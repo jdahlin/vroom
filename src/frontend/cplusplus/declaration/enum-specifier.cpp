@@ -1225,7 +1225,10 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     for (entity_index en = enumeration + 1; en.index() < entity_table.size();
          en++) {
         const entity &x = entity_table[en];
-        if (x.kind != entity_kind::enumerator || x.enclosing != enumeration)
+        /* (an unscoped enumeration's enumerators are declared in the
+           scope that encloses it, [basic.scope.enum]/1: they have its type) */
+        if (x.kind != entity_kind::enumerator ||
+            (x.enclosing != enumeration && x.type.unqualified() != type))
             continue;
         entity_index prior = entity_table.find(scope, x.name);
         /* [enum.udecl]/1: "as if by a using-declaration for each
