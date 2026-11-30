@@ -230,8 +230,9 @@ node_index parser::recover_declaration(node_index (parser::*alternative)())
     node_index n = unparsed_declaration();
     /* a declaration that named something the parser does not know may have
        failed for what the name is (a type, a template): a later step's */
-    if (!limit && (failed_with.beyond_step || unknown_name ||
-                   uses_later_grammar(*this, first, position, false))) {
+    if (!limit && !failed_with.whatever_the_names &&
+        (failed_with.beyond_step || unknown_name ||
+         uses_later_grammar(*this, first, position, false))) {
         /* whatever grammar its tokens are, a declaration ends with ';' or
            with the '}' of its own braces: one that runs into the '}' of
            the region it is in is erroneous in every step (the splitter

@@ -97,8 +97,9 @@ node_index parser::using_declarator()
     /* [namespace.udecl]/5: "A using-declarator shall not name a
        template-id." */
     if (at(preprocessing_op_or_punc::LESS))
-        return violates("no template-id in a using-declarator",
-                        "namespace.udecl", position);
+        return violates_whatever_the_names(
+            "no template-id in a using-declarator", "namespace.udecl",
+            position);
     /* [class.qual]/2: in a member-declaration, a name that is "the same as
        the identifier or the simple-template-id's template-name in the last
        component of the nested-name-specifier" names the constructor, and

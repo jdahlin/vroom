@@ -1006,6 +1006,10 @@ class parser
         /* parse_expected: "expected WHAT"; parse_violation: a rule the
            tokens break, quoted */
         diagnostic_id id = diagnostic_id::parse_expected;
+        /* a violation whatever the names in the declaration are (a type, a
+           template, a later step's entity): the declaration is erroneous
+           even when it named something the parser does not know */
+        bool whatever_the_names = false;
     } failure;
     bool failed() const
     {
@@ -1020,6 +1024,11 @@ class parser
        subclause), at token at; returns 0 */
     node_index violates(const char *rule, const char *subclause,
                         token_index at);
+    /* violates, for a rule on the tokens alone: no reading of the names
+       before them makes the tokens well-formed (failure.whatever_the_names) */
+    node_index violates_whatever_the_names(const char *rule,
+                                           const char *subclause,
+                                           token_index at);
 
     /*
      * A parse that may turn out not to be what the tokens are: the rules

@@ -219,6 +219,15 @@ node_index parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+node_index parser::violates_whatever_the_names(const char *rule,
+                                               const char *subclause,
+                                               token_index at)
+{
+    if (!failure.failed)
+        failure.whatever_the_names = true;
+    return violates(rule, subclause, at);
+}
+
 /*
  * [implimits]/1: "Because computers are finite, C++ implementations are
  * inevitably limited in the size of the programs they can successfully
