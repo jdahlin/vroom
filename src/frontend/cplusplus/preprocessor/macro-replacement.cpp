@@ -382,6 +382,8 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         e.token.at_start_of_line = false;
         if (is_identifier(t)) {
             uint32_t id = identifier(t);
+            /* (each expansion's copy keeps the number) */
+            e.token.identifier = id + 1;
             e.parameter = parameter_named(id);
             /* [cpp.replace]/6: "The identifiers __VA_ARGS__ and __VA_OPT__
                shall occur only in the replacement-list of a function-like

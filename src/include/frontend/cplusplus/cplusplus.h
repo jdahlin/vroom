@@ -326,6 +326,16 @@ class diagnostic_consumer
     };
     owned_array<group_mapping> mappings;
     owned_array<uint32_t> mapping_pushes;
+    /* severity_now's answer per diagnostic, valid while mappings_version
+       is the version it was found at (0: none): the answer changes only
+       when a #pragma diagnostic maps a group or a pop drops mappings, and
+       walking the groups of every mapping per check was a share of V8's
+       headers, which push and pop around much of their code */
+    uint32_t mappings_version = 1;
+    mutable uint32_t
+        severity_found_at[static_cast<size_t>(diagnostic_id::count)] = {};
+    mutable diagnostic_severity
+        severity_found[static_cast<size_t>(diagnostic_id::count)] = {};
 };
 
 const char *diagnostic_name(diagnostic_id id);
