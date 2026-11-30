@@ -1287,10 +1287,18 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
 entity_index semantic_analysis::lexical_parent(entity_index s) const
 {
     if (entity_table[s].kind == entity_kind::function &&
-        entity_table[s].inline_)
-        for (const friend_definition &d : friend_definitions)
-            if (d.function == s)
-                return d.granting;
+        entity_table[s].inline_) {
+        /* (by the index: a scan of every friend definition here was 5%
+           of a V8 TU's analysis) */
+        friends_by_function.update(
+            friend_definitions,
+            [](const friend_definition &d) { return d.function; });
+        /* (withdraw_friend_equality clears a record the chain keeps) */
+        for (uint32_t i = friends_by_function.first(s); i;
+             i = friends_by_function.after(i))
+            if (friend_definitions[i - 1].function == s)
+                return friend_definitions[i - 1].granting;
+    }
     return entity_table[s].enclosing;
 }
 
