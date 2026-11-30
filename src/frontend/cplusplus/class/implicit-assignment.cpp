@@ -875,11 +875,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
             expression_node(semantic_kind::entity, from, at, source.index());
         analysis_result r = analysis_result::well_formed;
         if (entity_table[e].base_subobject) {
-            VTRY_SET(
-                r,
-                to_base(at,
-                        type_table[entity_table[e].type.unqualified()].entity,
-                        from));
+            VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
             VTRY_SET(r, member_access(at, e, from));
         }

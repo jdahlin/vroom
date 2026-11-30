@@ -6179,12 +6179,43 @@ class semantic_analysis
     /* the same without c's own declarations */
     entity_index base_member_lookup(entity_index c, uint32_t name,
                                     bool &ambiguous) const;
+    bool proven_member_ambiguity(entity_index c, uint32_t name,
+                                 lookup_filter filter) const;
+    analysis_result ambiguous_member_name(token_index t);
+    /* (base_member_lookup's merge of the direct bases' lookups) */
+    entity_index base_member_merge(entity_index c, uint32_t name,
+                                   bool &ambiguous) const;
+    /* [class.member.lookup]/6.1: the one declaration of name in c's base
+       class subobjects that no other subobject declaring it hides, 0 when
+       there are more; proven when they are declarations of different
+       entities analysis knows (else they may be one) */
+    entity_index dominant_member(entity_index c, uint32_t name,
+                                 bool &proven) const;
+    struct subobject_node {
+        entity_index of;
+        uint32_t first_base, base_count; /* in the graph's edges */
+        bool virtual_base;
+    };
+    void subobject_graph(entity_index c, owned_array<subobject_node> &nodes,
+                         owned_array<uint32_t> &edges) const;
+    bool subobject_reaches(const owned_array<subobject_node> &nodes,
+                           const owned_array<uint32_t> &edges, uint32_t from,
+                           uint32_t to) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
     bool lexically_enclosed_in(entity_index inner, entity_index outer) const;
     analysis_result to_base(token_index at, entity_index base,
                             expression_meaning &m, bool check_access = true,
                             bool ambiguity_error = false);
+    entity_index direct_base_by_microsoft_extension(entity_index from,
+                                                    entity_index to) const;
+    /* m as its class's own base class subobject e (a direct base's or a
+       virtual base's entity), no conversion */
+    analysis_result base_subobject_of(token_index at, entity_index e,
+                                      expression_meaning &m);
+    analysis_result nonvirtual_base_subobject(token_index at, entity_index c,
+                                              entity_index step,
+                                              expression_meaning &m);
     /* the base-clause of class c ([class.derived]) */
     analysis_result base_clause(entity_index c, BaseClause n,
                                 standard_keyword key);

@@ -2779,8 +2779,7 @@ analysis_result semantic_analysis::subobject(token_index at, entity_index e,
         return r;
     }
     VTRY(r, this_object(at, m));
-    return to_base(at, type_table[entity_table[e].type.unqualified()].entity,
-                   m);
+    return base_subobject_of(at, e, m);
 }
 
 void semantic_analysis::construction_order(
@@ -4169,9 +4168,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
             expression_node(semantic_kind::entity, from, at, source.index());
         analysis_result r = analysis_result::well_formed;
         if (entity_table[e].base_subobject)
-            r = to_base(at,
-                        type_table[entity_table[e].type.unqualified()].entity,
-                        from);
+            r = base_subobject_of(at, e, from);
         else
             VTRY_SET(r, member_access(at, e, from));
         /* [class.copy.ctor]/14: the move constructor initializes each

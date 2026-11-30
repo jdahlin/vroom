@@ -621,6 +621,8 @@ analysis_result semantic_analysis::id_expression(token_index t,
     if (t && t == overload_target_token)
         return named_entity(t, overload_target_choice, m);
     lookup_result found = lookup_unqualified(name, lookup_filter::any);
+    if (found.ambiguous && found.naming_class)
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "a name found in two different namespaces "
@@ -1106,6 +1108,8 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         x.naming = c;
         using_named_members.append(x);
     }
+    if (found.ambiguous && found.naming_class)
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         /* [namespace.qual]/3: "if the use of m is not one that allows a
            unique declaration to be chosen from S(X, m), the program is

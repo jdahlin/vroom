@@ -92,7 +92,7 @@ class/class.base.init.1.cpp:0	pass
 class/class.base.init.10.cpp:0	pass
 class/class.base.init.11.cpp:0	pass
 class/class.base.init.12.cpp:0	pass
-class/class.base.init.2.cpp:7	refused
+class/class.base.init.2.cpp:7	pass
 class/class.base.init.4.cpp:0	pass
 class/class.base.init.5.cpp:5	pass
 class/class.base.init.9.cpp:0	pass
@@ -192,7 +192,7 @@ class/class.mem.2.cpp:9	pass
 class/class.mem.3.cpp:0	pass
 class/class.mem.4.cpp:0	pass
 class/class.mem.5.cpp:9	pass
-class/class.member.lookup.1.cpp:12	refused
+class/class.member.lookup.1.cpp:12	pass
 class/class.member.lookup.2.cpp:0	pass
 class/class.member.lookup.3.cpp:17	pass
 class/class.member.lookup.3.cpp:18	pass
@@ -200,8 +200,8 @@ class/class.member.lookup.3.cpp:19	pass
 class/class.member.lookup.3.cpp:20	pass
 class/class.member.lookup.4.cpp:14	pass
 class/class.member.lookup.4.cpp:15	pass
-class/class.member.lookup.4.cpp:16	refused
-class/class.member.lookup.4.cpp:17	refused
+class/class.member.lookup.4.cpp:16	pass
+class/class.member.lookup.4.cpp:17	pass
 class/class.member.lookup.5.cpp:13	pass
 class/class.member.lookup.5.cpp:14	pass
 class/class.mfct.1.cpp:0	pass
@@ -630,7 +630,7 @@ expr/conv.lval.1.cpp:12	pass
 expr/conv.rval.1.cpp:5	pass
 expr/expr.call.1.cpp:5	refused
 expr/expr.call.3.cpp:0	pass
-expr/expr.cast.1.cpp:9	refused
+expr/expr.cast.1.cpp:9	pass
 expr/expr.const.2.cpp:9	pass
 expr/expr.const.3.cpp:11	pass
 expr/expr.const.3.cpp:14	pass
@@ -646,7 +646,7 @@ expr/expr.const.5.cpp:8	pass
 expr/expr.const.6.cpp:0	pass
 expr/expr.dynamic.cast.1.cpp:0	pass
 expr/expr.dynamic.cast.2.cpp:15	pass
-expr/expr.dynamic.cast.2.cpp:24	refused
+expr/expr.dynamic.cast.2.cpp:24	pass
 expr/expr.eq.1.cpp:0	pass
 expr/expr.eq.2.cpp:0	refused
 expr/expr.new.2.cpp:4	pass

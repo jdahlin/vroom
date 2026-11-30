@@ -170,6 +170,17 @@ class class_layout
     const char *initialization();
     const char *allocation_of_members();
     const char *virtual_base_allocation();
+    /* [abi:class-types] III: a virtual base that is the primary base of a
+       base class subobject (an indirect primary base), at the offset of
+       that subobject: within c (anchor 0) or within virtual base anchor */
+    struct primary_claim {
+        entity_index virtual_class, anchor;
+        uint64_t offset;
+    };
+    void indirect_primary_bases(entity_index of, entity_index anchor,
+                                uint64_t offset,
+                                owned_array<primary_claim> &claims,
+                                owned_array<entity_index> &visited) const;
     const char *finalization();
     bool zero_size_members_only(const entity &x) const;
 
@@ -693,6 +704,48 @@ const char *class_layout::allocation_of_members()
  * that is the primary base of the class or of its primary base chain (an
  * indirect primary base) was allocated with it by II, and is left out.
  */
+/*
+ * [abi:class-types] III: "allocate any direct or indirect virtual base
+ * classes (except the primary base class or any indirect primary base
+ * classes)": an indirect primary base is shared with the first base class
+ * subobject, in a depth-first walk of the bases in declaration order (each
+ * virtual base once), that has it as its primary base (clang's and GCC's
+ * choice when several do).
+ */
+void class_layout::indirect_primary_bases(
+    entity_index of, entity_index anchor, uint64_t offset,
+    owned_array<primary_claim> &claims,
+    owned_array<entity_index> &visited) const
+{
+    const dynamic_class *dyn = analysis.dynamic_of(of);
+    if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
+        entity_index p = class_of_component(analysis, table[dyn->primary_base]);
+        bool claimed = false;
+        for (const primary_claim &k : claims)
+            claimed = claimed || k.virtual_class == p;
+        if (!claimed)
+            claims.append(primary_claim{p, anchor, offset});
+    }
+    const entity &x = table[of];
+    for (uint32_t i = 0; i < x.details().base_count; i++) {
+        const entity &b =
+            table[analysis.class_bases[x.details().first_base + i]];
+        entity_index k = class_of_component(analysis, b);
+        if (!b.virtual_base) {
+            indirect_primary_bases(k, anchor, offset + b.details().offset,
+                                   claims, visited);
+            continue;
+        }
+        bool seen = false;
+        for (entity_index v : visited)
+            seen = seen || v == k;
+        if (seen)
+            continue;
+        visited.append(k);
+        indirect_primary_bases(k, k, 0, claims, visited);
+    }
+}
+
 const char *class_layout::virtual_base_allocation()
 {
     entity &x = table[c];
@@ -703,6 +756,29 @@ const char *class_layout::virtual_base_allocation()
     owned_array<entity_index> order;
     analysis.virtual_bases_in_graph_order(c, order);
     const dynamic_class *dyn = analysis.dynamic_of(c);
+    owned_array<primary_claim> claims;
+    owned_array<entity_index> visited, placed, work;
+    indirect_primary_bases(c, 0, 0, claims, visited);
+    /* v placed: the indirect primary bases of its subobjects with it */
+    auto place_with = [&](entity_index v) {
+        placed.append(v);
+        work.clear();
+        work.append(v);
+        while (!work.empty()) {
+            entity_index a = work.back();
+            work.resize(work.size() - 1);
+            uint64_t at =
+                table[analysis.virtual_base_of(c, a)].details().offset;
+            for (const primary_claim &k : claims) {
+                if (k.anchor != a)
+                    continue;
+                table[analysis.virtual_base_of(c, k.virtual_class)].set(
+                    &entity_details::offset, at + k.offset);
+                placed.append(k.virtual_class);
+                work.append(k.virtual_class);
+            }
+        }
+    };
     for (entity_index v : order) {
         entity &b = table[analysis.virtual_base_of(c, v)];
         if (dyn && dyn->primary_base) {
@@ -712,6 +788,7 @@ const char *class_layout::virtual_base_allocation()
             entity_index pk = class_of_component(analysis, pb);
             if (dyn->primary_is_virtual && pk == v) {
                 b.set(&entity_details::offset, pb.details().offset);
+                place_with(v);
                 continue;
             }
             if (analysis.primary_chain_has(pk, v)) {
@@ -720,12 +797,45 @@ const char *class_layout::virtual_base_allocation()
                           table[analysis.virtual_base_of(pk, v)]
                               .details()
                               .offset);
+                place_with(v);
                 continue;
             }
         }
+        /* an indirect primary base: with the subobject whose primary base
+           it is, in c's non-virtual part or placed with its virtual base
+           (place_with) */
+        bool claimed = false, in_c = false;
+        uint64_t claimed_offset = 0;
+        for (const primary_claim &k : claims)
+            if (k.virtual_class == v && !claimed) {
+                claimed = true;
+                in_c = !k.anchor;
+                claimed_offset = k.offset;
+            }
+        if (claimed && in_c) {
+            b.set(&entity_details::offset, claimed_offset);
+            place_with(v);
+            continue;
+        }
+        if (claimed)
+            continue;
         const char *rule = base(b);
         if (rule)
             return rule;
+        place_with(v);
+    }
+    /* (an indirect primary base whose subobject was never placed: as any
+       virtual base) */
+    for (entity_index v : order) {
+        bool done = false;
+        for (entity_index p : placed)
+            done = done || p == v;
+        if (done)
+            continue;
+        const char *rule = base(table[analysis.virtual_base_of(c, v)]);
+        if (rule)
+            return rule;
+        place_with(v);
     }
     return nullptr;
 }
