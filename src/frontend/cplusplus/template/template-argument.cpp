@@ -1210,6 +1210,15 @@ analysis_result semantic_analysis::template_argument_for(
                 at, "temp.arg.nontype",
                 "a substituted parameter type that is not structural");
     }
+    /* [temp.param]/6, [temp.deduct]/11: before C++20 no non-type
+       template-parameter has a class type, substituted either
+       (template <class T, T v> with T a class) */
+    if (type_table[to.unqualified()].kind == type_kind::class_type &&
+        tokens.files.behavior.edition < standard_edition::cplusplus_20)
+        return ill_formed(at,
+                          "a non-type template-parameter of class type "
+                          "requires C++20",
+                          "temp.param");
     /* in a template's own declaration, a non-type template-parameter's
        name: a value dependent argument ([temp.dep.constexpr]/2), of a
        parameter of the same type */
@@ -1355,6 +1364,21 @@ analysis_result semantic_analysis::template_argument_for(
             deduced = decayed(deduced);
         else
             deduced = qualified_type::make(deduced.unqualified(), cv_none);
+        /* [dcl.type.auto.deduct]/5: decltype(auto)'s type is the
+           argument's decltype ([dcl.type.decltype]/1): a reference for a
+           parenthesized lvalue or an xvalue ((y) deduces Y&) */
+        bool by_decltype = false;
+        entity_index decltype_constraint = 0;
+        contains_placeholder(entity_table[p].type, by_decltype,
+                             decltype_constraint);
+        qualified_type declared_type;
+        if (by_decltype &&
+            decltype_of(m, names_entity(written), declared_type)) {
+            type_kind dk = type_table[declared_type.unqualified()].kind;
+            if (dk == type_kind::lvalue_reference ||
+                dk == type_kind::rvalue_reference)
+                deduced = declared_type;
+        }
         /* [temp.param]/6: a non-type parameter is not of type void */
         if (type_table[deduced.unqualified()].kind == type_kind::fundamental &&
             type_table[deduced.unqualified()].fundamental ==

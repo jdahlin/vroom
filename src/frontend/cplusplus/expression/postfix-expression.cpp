@@ -596,7 +596,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
        kept as a qualified-id (a member of a specialization it does not
        instantiate) whose name lookup finds a type.  In an instantiation
        such a name may have been dependent, and needs typename
-       ([temp.res.general]): class_member_value reports it */
+       ([temp.res]/10): class_member_value reports it */
     if ((parenthesized || braced) && !instantiation_depth &&
         n[0].is(syntax_kind::qualified_id) && n[0].size() == 2 &&
         n[0][0].is(syntax_kind::nested_name_specifier) && n[0][1].is_token() &&

@@ -115,7 +115,7 @@ bool c_lowering::without_linkage(qualified_type t) const
             checked_span<const qualified_type> p =
                 analysis.type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
-                if (without_linkage(p[i]))
+                if (!parameter_repeats(p, i) && without_linkage(p[i]))
                     return true;
             t = r.operand;
             continue;
@@ -203,8 +203,17 @@ ast_qualified_type c_lowering::type(qualified_type t, token_index at)
         owned_array<ast_qualified_type> parameters;
         checked_span<const qualified_type> p =
             analysis.type_table.parameters(t.unqualified());
-        for (uint32_t i = 0; i < r.parameter_count; i++)
-            parameters.append(parameter_type(p[i], at));
+        for (uint32_t i = 0; i < r.parameter_count; i++) {
+            /* (a parameter of an earlier one's type: its C type, made once) */
+            uint32_t same = 0;
+            while (same < i && !(p[same] == p[i]))
+                same++;
+            if (same < i) {
+                ast_qualified_type made_before = parameters[same];
+                parameters.append(made_before);
+            } else
+                parameters.append(parameter_type(p[i], at));
+        }
         refuse_dropped_trivial_abi(r.operand, at);
         made =
             ast_builder_type_function(c, type(r.operand, at), parameters.data(),

@@ -520,11 +520,19 @@ parser::simple_declaration_rest(size_t mark, token_index first,
             return 0;
         return finish_node(syntax_kind::function_definition, mark, first);
     }
-    if (!specifiers.node && !facts.qualified_id)
+    if (!specifiers.node && !facts.qualified_id) {
         /* nodeclspec-function-declaration is a member's, or an
            explicit-specialization's: a declaration at namespace scope
-           needs a decl-specifier-seq */
+           needs a decl-specifier-seq, whatever grammar a later step reads
+           in its declarator (f<int>(); of a function template f, clang's
+           "a type specifier is required for all declarations") */
+        if (!block_scope &&
+            names.kind_of(names.current()) == scope_kind::namespace_)
+            return violates_whatever_the_names(
+                "a decl-specifier-seq in a declaration at namespace scope",
+                "dcl.spec", first);
         return expected("a decl-specifier-seq", "dcl.spec");
+    }
 
     /* init-declarator-list:
            init-declarator

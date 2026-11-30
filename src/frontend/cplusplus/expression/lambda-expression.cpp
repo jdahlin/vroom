@@ -776,6 +776,18 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
             }
             if (!closed)
                 continue;
+            /* an init-capture's name in the noexcept-specifier:
+               [expr.prim.lambda.capture]/6 declares it in the
+               compound-statement, clang finds it in the declarator too
+               [impl.clang]; the specifier is analysed in a scope that does
+               not have it, so it is refused here, not taken as undeclared */
+            if (part.is(syntax_kind::noexcept_specifier) &&
+                names_init_capture(part, l)) {
+                r = not_supported_because(n, "expr.prim.lambda.capture",
+                                          "an init-capture named in the "
+                                          "noexcept-specifier");
+                continue;
+            }
             owned_array<SyntaxElement> specifiers;
             if (part.is(syntax_kind::decl_specifier_seq)) {
                 for (auto child : part.elements())

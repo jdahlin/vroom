@@ -890,6 +890,19 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         out_of_class_variable_member(o.definition);
     if (o.member_class)
         return define_member_of_member_class(member, index, recorded);
+    /* [temp.expl.spec]/1.7: a member enumeration explicitly specialized for
+       this specialization has that definition, not the template's */
+    if (!o.inner && o.definition.is(syntax_kind::simple_declaration)) {
+        token_index enum_name = 0;
+        if (out_of_class_member_enum(sole_decl_specifier(o.definition),
+                                     enum_name)) {
+            entity_index me = entity_table.find(x.specialization,
+                                                tokens.identifier(enum_name));
+            for (entity_index e : explicitly_specialized_enumerations)
+                if (me && e == me)
+                    return analysis_result::well_formed;
+        }
+    }
     record_renamed_parameters(o, x);
     if (o.inner && !member_variable_template)
         return define_member_template(member, index, recorded);
@@ -1327,7 +1340,7 @@ analysis_result semantic_analysis::define_member_template(uint32_t member,
  */
 analysis_result semantic_analysis::define_member_class_template_of(
     entity_index c, SyntaxRef declaration, SyntaxRef inner,
-    SyntaxRef definition, bool recorded)
+    SyntaxRef definition, bool recorded, bool specialization)
 {
     size_t refusals_before = unsupported.size();
     owned_array<SyntaxRef> parameters;
@@ -1373,10 +1386,22 @@ analysis_result semantic_analysis::define_member_class_template_of(
     if (r != analysis_result::well_formed || !held || !declared ||
         function_templates[declared].name != held ||
         function_templates[declared].primary ||
-        function_templates[declared].definition ||
         !function_templates[declared].is_class)
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
+    /* [temp.expl.spec]/16: an explicit specialization of the member class
+       template for the implicit specialization c replaces the definition
+       c's instantiation gave it, once, and before (/7) any specialization
+       of it that the old definition would have made */
+    bool replaces = false;
+    if (function_templates[declared].definition) {
+        if (!specialization ||
+            function_templates[declared].explicitly_specialized_member ||
+            member_template_specialized(declared))
+            return member_definition_unsupported(declaration, recorded,
+                                                 refusals_before);
+        replaces = true;
+    }
     const function_template d = function_templates[declared];
     /* [temp.over.link]/6: the same template-head */
     if (entity_table[d.entity].enclosing != c ||
@@ -1395,9 +1420,43 @@ analysis_result semantic_analysis::define_member_class_template_of(
     record.declaration = inner;
     record.definition = only;
     record.first_parameter = first;
+    /* [temp.class.spec.mfunc]/2: "If the primary member template is
+       explicitly specialized for a given (implicit) specialization of the
+       enclosing class template, the partial specializations of the member
+       template are ignored for this specialization of the enclosing class
+       template" */
+    if (replaces) {
+        record.explicitly_specialized_member = true;
+        ignore_partial_specializations(declared);
+    }
     entity_table[d.entity].defined = true;
     entity_table.add_declaration(d.entity, inner);
     return analysis_result::well_formed;
+}
+
+/* whether class template t has a specialization (an instantiation
+   record) already */
+bool semantic_analysis::member_template_specialized(template_ref t) const
+{
+    entity_index e = function_templates[t].entity;
+    for (uint32_t k = instantiations_of_templates().first(e); k;
+         k = instantiations_of_templates().after(k))
+        if (instantiations[instantiation_ref::from_number(k)].template_entity ==
+            e)
+            return true;
+    return false;
+}
+
+/* the partial specializations of class template t declared so far, no
+   longer matched (matching_specialization) */
+void semantic_analysis::ignore_partial_specializations(template_ref t)
+{
+    auto by_primary = [](const function_template &f) { return f.primary; };
+    templates_by_primary.update(function_templates, by_primary);
+    for (uint32_t n = templates_by_primary.first(t); n;
+         n = templates_by_primary.after(n))
+        if (function_templates.at_index(n - 1).primary == t)
+            function_templates.at_index(n - 1).unusable = true;
 }
 
 /* the member template of class c that the template-declaration

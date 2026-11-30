@@ -458,6 +458,22 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
         if (!x.defined)
             x.set(&entity_details::underlying, fundamental_type::none);
     }
+    /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
+       declared in the scope it is in; a definition analysis gave up in
+       declared only some, or none: the scope's names are not all known */
+    if (r == analysis_result::unsupported &&
+        !n.is(syntax_kind::opaque_enum_declaration)) {
+        bool scoped = false;
+        if (n.size() && n[0].is(syntax_kind::enum_head))
+            for (SyntaxElement c : n[0].elements())
+                if (c.is(syntax_kind::enum_key))
+                    scoped = true;
+        entity_index scope = current_scope;
+        if (defining_class)
+            scope = defining_class;
+        if (!scoped)
+            note_unknown_scope(scope);
+    }
     return r;
 }
 
@@ -1216,13 +1232,19 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");
     entity_index enumeration = t.entity;
+    /* [temp.inst]/3: a scoped member enumeration of a specialization,
+       defined where its enumerators are named */
+    define_member_enumeration(enumeration);
     bool any = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
     for (entity_index en = enumeration + 1; en.index() < entity_table.size();
          en++) {
         const entity &x = entity_table[en];
-        if (x.kind != entity_kind::enumerator || x.enclosing != enumeration)
+        /* (an unscoped enumeration's enumerators are declared in the
+           scope that encloses it, [basic.scope.enum]/1: they have its type) */
+        if (x.kind != entity_kind::enumerator ||
+            (x.enclosing != enumeration && x.type.unqualified() != type))
             continue;
         entity_index prior = entity_table.find(scope, x.name);
         /* [enum.udecl]/1: "as if by a using-declaration for each

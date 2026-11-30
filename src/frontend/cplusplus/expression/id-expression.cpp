@@ -409,7 +409,9 @@ node_index parser::id_expression(bool member)
         size_t id_mark = begin_node();
         token_index id_first = position;
         add_token();
-        if (kind == name_kind::not_declared && !template_keyword)
+        /* (a name declared nowhere is analysis's to diagnose) */
+        if (kind == name_kind::not_declared && !template_keyword &&
+            (qualifier || member || !known || !undeclared_for_certain(name)))
             unknown_name = true;
         /* [temp.names]/5: "A name prefixed by the keyword template shall be
            a template-id or the name shall refer to a class template or an
@@ -616,6 +618,60 @@ node_index parser::declarator_id(declarator_facts &facts)
  * may be one a declaration analysis has no rules for declares, or a
  * function argument-dependent lookup would find ([basic.lookup.argdep]).
  */
+/* whether name, looked up at t, may be declared by a declaration this
+   analysis has not bound where it is looked up: a parameter of the
+   function declarator analysed ([basic.scope.param]/1: in scope in its
+   default arguments, attributes, noexcept-specifier and
+   trailing-return-type, which are not always analysed in the parameters'
+   scope) or an init-capture of a lambda ([expr.prim.lambda.capture]/6,
+   which clang also finds in the lambda-declarator [impl.clang]).  Besides
+   the parameters analysis has, the name written earlier in the declaration
+   analysed, inside parentheses or brackets and followed by what ends a
+   declarator (, ) = [ ]), may be one whose scope the analysis of t was not
+   given (a function's attribute, a deduction guide's template-arguments).
+   Such a name is not known to be undeclared. */
+bool semantic_analysis::may_name_unbound_declaration(token_index t,
+                                                     uint32_t name) const
+{
+    for (const parameter_meaning &p : function_parameters)
+        if (p.pack_name == name || (p.id && tokens.identifier(p.id) == name))
+            return true;
+    for (const capture_record &c : lambda_captures) {
+        if (!c.init_capture)
+            continue;
+        uint32_t captured = c.pack_name;
+        if (c.variable)
+            captured = entity_table[c.variable].name;
+        if (captured == name)
+            return true;
+    }
+    if (!current_declaration)
+        return false;
+    int depth = 0;
+    for (token_index k = current_declaration.first_token(); k < t; k++) {
+        if (is_operator(tokens[k],
+                        preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+            is_operator(tokens[k], preprocessing_op_or_punc::LEFT_BRACKET))
+            depth++;
+        else if (is_operator(tokens[k],
+                             preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+                 is_operator(tokens[k],
+                             preprocessing_op_or_punc::RIGHT_BRACKET))
+            depth--;
+        if (depth <= 0 || tokens[k].kind != token_kind::identifier ||
+            tokens.identifier(k) != name)
+            continue;
+        const auto &next = tokens[k + 1];
+        if (is_operator(next, preprocessing_op_or_punc::COMMA) ||
+            is_operator(next, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+            is_operator(next, preprocessing_op_or_punc::EQUAL) ||
+            is_operator(next, preprocessing_op_or_punc::LEFT_BRACKET) ||
+            is_operator(next, preprocessing_op_or_punc::RIGHT_BRACKET))
+            return true;
+    }
+    return false;
+}
+
 analysis_result semantic_analysis::id_expression(token_index t,
                                                  expression_meaning &m)
 {
@@ -624,6 +680,8 @@ analysis_result semantic_analysis::id_expression(token_index t,
     if (t && t == overload_target_token)
         return named_entity(t, overload_target_choice, m);
     lookup_result found = lookup_unqualified(name, lookup_filter::any);
+    if (found.ambiguous && found.naming_class)
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "a name found in two different namespaces "
@@ -688,13 +746,14 @@ analysis_result semantic_analysis::id_expression(token_index t,
         (builtin_spelled(name) ||
          clang_has_builtin(tokens.files.behavior, spelled, spelled_length));
     bool called = callee && !implementation_name;
-    /* (only a call's name: a name some declarations analysis has no rules
-       for declare without marking their scope as unknown, an enumerator of
-       an enumeration with a fixed underlying type, a member of an anonymous
-       union, a lambda's init-capture in its noexcept-specifier, the
-       enumerators of a using-enum-declaration) */
-    if (!e && !found.unknown && !found.ambiguous && called && !adl_applies &&
-        !declaration_not_parsed_seen)
+    /* (a name that is no call's in an instantiation: [temp.res]/10 makes
+       the template's definition ill-formed, which clang diagnoses there,
+       not in the declaration that instantiates it [impl.clang]; this
+       front end does not analyse the definition alone) */
+    bool non_call_in_instantiation = !callee && instantiation_depth;
+    if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
+        !adl_applies && !declaration_not_parsed_seen &&
+        !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
     if (!e) {
@@ -1109,6 +1168,8 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         x.naming = c;
         using_named_members.append(x);
     }
+    if (found.ambiguous && found.naming_class)
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         /* [namespace.qual]/3: "if the use of m is not one that allows a
            unique declaration to be chosen from S(X, m), the program is
@@ -1398,7 +1459,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
                                    "a qualified-id naming a type is not an "
                                    "id-expression (a dependent type name "
                                    "needs typename)",
-                                   "temp.res.general");
+                                   "temp.res");
     if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
         return not_supported_because(
             n, "expr.prim.id.qual",

@@ -97,6 +97,23 @@ parser::reading parser::reading_at(unsigned ahead)
         case name_class::unknown:
             if (call_of_undeclared_name(ahead))
                 return reading::expression;
+            /* a name declared nowhere names no type ([stmt.ambig]/1 needs
+               a type-name to begin a declaration): as clang [impl.clang],
+               the statement is a declaration with that unknown type name
+               when a declarator's name follows it (Z z; Z *z;), else an
+               expression, which analysis diagnoses or binds by
+               argument-dependent lookup ([basic.lookup.argdep]) */
+            if (length == 1 && at_identifier(ahead) &&
+                undeclared_for_certain(tokens.identifier(position + ahead))) {
+                if (at_identifier(ahead + 1) ||
+                    ((at(preprocessing_op_or_punc::STAR, ahead + 1) ||
+                      at(preprocessing_op_or_punc::AMPERSAND, ahead + 1) ||
+                      at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+                         ahead + 1)) &&
+                     at_identifier(ahead + 2)))
+                    return reading::declaration;
+                return reading::expression;
+            }
             return reading::unknown;
         case name_class::constructor:
             return reading::unknown;

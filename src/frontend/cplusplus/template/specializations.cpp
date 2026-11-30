@@ -63,6 +63,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             owned_array<SyntaxRef> none;
             return class_specialization_definition(n, only, none);
         }
+        /* [temp.expl.spec]/1.7: a member enumeration of a class template,
+           template<> enum A<int>::E : int {...}; */
+        if (only && only.is(syntax_kind::enum_specifier)) {
+            analysis_result er = analysis_result::well_formed;
+            if (member_enumeration_specialization(n, only, er))
+                return er;
+        }
         /* template<> class-key simple-template-id ; declared only */
         auto d = n[3];
         if (only && only.is(syntax_kind::elaborated_type_specifier) &&
@@ -118,7 +125,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity))
                     return define_member_class_template_of(ns.entity, n, inner,
-                                                           def, false);
+                                                           def, false, true);
             }
             if (only && only.is(syntax_kind::class_specifier))
                 return not_supported_because(
@@ -1527,6 +1534,12 @@ analysis_result semantic_analysis::named_specialization(
     while (template_home != owner_scope && template_home &&
            entity_table[template_home].inline_)
         template_home = entity_table[template_home].enclosing;
+    /* [namespace.memdef]/3, [temp.friend]/1: an unqualified friend
+       template-id names the template unqualified lookup finds, of any
+       enclosing scope (friend void f2<>(int); in a namespace's class names
+       ::f2) */
+    if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
+        owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
         return not_supported_because(
             n, rule, "the template is a member of another scope or primary");
@@ -1613,8 +1626,10 @@ analysis_result semantic_analysis::named_specialization(
     /* clang's "explicit instantiation of undefined function template"; a
        member template may be defined further on, which clang accepts (the
        definition waits for the end of the unit, [temp.point]/7: abseil's
-       LogMessage) [impl.clang] */
-    if (!specialization && !extern_ && !f.definition && !member_of)
+       LogMessage) [impl.clang]; a conversion function template's
+       definition is not looked for further on: not yet */
+    if (!specialization && !extern_ && !f.definition &&
+        (!member_of || conversion))
         return not_supported_because(
             n, rule,
             "an explicit instantiation of an undefined function template");
@@ -1985,7 +2000,9 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         entity_index member = explicit_instantiation_target(
             c, m, type, cv, has_specifiers, false);
         entity_index held = 0;
-        if (!has_specifiers && !m.destructor) {
+        /* (no decl-specifier-seq: a constructor's, or a conversion
+           function's, [class.conv.fct]/1, found by its name) */
+        if (!has_specifiers && !m.destructor && !m.conversion_function) {
             held = c.details().constructor_templates;
         } else if (!m.destructor) {
             held = entity_table.find(m.qualifier, tokens.identifier(m.id));
@@ -2152,7 +2169,7 @@ entity_index semantic_analysis::explicit_instantiation_target(
     entity_index f = 0;
     if (m.destructor)
         return c.details().destructor;
-    if (!has_specifiers) {
+    if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
         for (entity_index k = c.details().first_constructor; k;
              k = entity_table[k].details().next_constructor)

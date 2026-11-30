@@ -788,8 +788,27 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
         to_virtual = base_subobjects(derived, base) == 1 &&
                      virtual_base_of(derived, base) &&
                      public_path_to(derived, base);
-    if (kinds != cast_static && !to_virtual &&
-        !single_nonvirtual_path(derived, base))
+    /* [expr.cast]/4: "If a conversion can be interpreted in more than one
+       of the ways listed above, the interpretation that appears first in
+       the list is used, even if a cast resulting from that interpretation
+       is ill-formed": base is a base class of derived, so the cast is the
+       static_cast, ill-formed when base is ambiguous ([conv.ptr]/3) or,
+       to the derived class, a virtual base or a base of one
+       ([expr.static.cast]/11) */
+    bool other_path = kinds != cast_static && !to_virtual &&
+                      !single_nonvirtual_path(derived, base);
+    if (other_path && base_subobjects(derived, base) > 1)
+        return ill_formed(at,
+                          "if B is an ambiguous base class of D, a program "
+                          "that necessitates this conversion is ill-formed",
+                          "conv.ptr");
+    if (other_path && to_derived)
+        return ill_formed(at,
+                          "if B is a virtual base class of D or a base class "
+                          "of a virtual base class of D, the program is "
+                          "ill-formed",
+                          "expr.static.cast");
+    if (other_path)
         return not_supported_because(at, "expr.cast",
                                      "a C-style or reinterpret cast along a "
                                      "virtual or ambiguous base path");

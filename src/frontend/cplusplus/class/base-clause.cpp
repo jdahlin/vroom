@@ -814,6 +814,170 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
                                                    uint32_t name,
                                                    bool &ambiguous) const
 {
+    bool merged_ambiguous = false;
+    entity_index found = base_member_merge(c, name, merged_ambiguous);
+    /* the merge compares the bases' results only: a declaration found
+       through one base may hide what another base's lookup found
+       ambiguous ([class.member.lookup]/6.1, Example 1's S(x,F)) */
+    if (merged_ambiguous) {
+        bool proven = false;
+        if (entity_index one = dominant_member(c, name, proven))
+            return one;
+        ambiguous = true;
+    }
+    return found;
+}
+
+/*
+ * [class.member.lookup]/5-/6: the lookup set of name in c as the
+ * declarations of the base class subobjects whose class declares the name
+ * and that no other such subobject has as a base class subobject (/6.1: "if
+ * each of the subobject members of S(N,Bi) is a base class subobject of at
+ * least one of the subobject members of S(N,C) ... S(N,C) is unchanged").
+ * Each non-virtual base is a subobject of its own, each virtual base one
+ * subobject of c ([class.mi]/4, /6).  The merge in base order of /6 keeps
+ * exactly the subobjects no other one dominates.
+ */
+/*
+ * [class.mi]/4, /6: the base class subobjects of c as a graph, node 0 c
+ * itself, each node with its direct bases' nodes (edges[first_base ..
+ * first_base + base_count)): a node per non-virtual base, one per virtual
+ * base class however many classes have it
+ */
+void semantic_analysis::subobject_graph(entity_index c,
+                                        owned_array<subobject_node> &nodes,
+                                        owned_array<uint32_t> &edges) const
+{
+    owned_array<entity_index> virtual_classes;
+    owned_array<uint32_t> virtual_nodes, work;
+    nodes.clear();
+    edges.clear();
+    nodes.append(subobject_node{c, 0, 0, false});
+    work.append(0);
+    while (!work.empty()) {
+        uint32_t i = work.back();
+        work.resize(work.size() - 1);
+        entity_index of = nodes[i].of;
+        require_complete(of);
+        const entity &x = entity_table[of];
+        uint32_t count = x.details().base_count;
+        uint32_t first = static_cast<uint32_t>(edges.size());
+        edges.extend(count);
+        nodes[i].first_base = first;
+        nodes[i].base_count = count;
+        for (uint32_t k = 0; k < count; k++) {
+            entity_index b = class_bases[x.details().first_base + k];
+            entity_index base_of =
+                type_table[entity_table[b].type.unqualified()].entity;
+            uint32_t node = UINT32_MAX;
+            if (entity_table[b].virtual_base)
+                for (size_t v = 0; v < virtual_classes.size(); v++)
+                    if (virtual_classes[v] == base_of)
+                        node = virtual_nodes[v];
+            if (node == UINT32_MAX) {
+                node = static_cast<uint32_t>(nodes.size());
+                nodes.append(subobject_node{base_of, 0, 0,
+                                            entity_table[b].virtual_base});
+                work.append(node);
+                if (entity_table[b].virtual_base) {
+                    virtual_classes.append(base_of);
+                    virtual_nodes.append(node);
+                }
+            }
+            edges[first + k] = node;
+        }
+    }
+}
+
+/* whether node to is a base class subobject of node from (or it) */
+bool semantic_analysis::subobject_reaches(
+    const owned_array<subobject_node> &nodes,
+    const owned_array<uint32_t> &edges, uint32_t from, uint32_t to) const
+{
+    owned_array<uint8_t> seen;
+    owned_array<uint32_t> work;
+    seen.resize(nodes.size());
+    for (size_t k = 0; k < seen.size(); k++)
+        seen[k] = 0;
+    work.append(from);
+    while (!work.empty()) {
+        uint32_t i = work.back();
+        work.resize(work.size() - 1);
+        if (i == to)
+            return true;
+        if (seen[i])
+            continue;
+        seen[i] = 1;
+        for (uint32_t k = 0; k < nodes[i].base_count; k++)
+            work.append(edges[nodes[i].first_base + k]);
+    }
+    return false;
+}
+
+entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
+                                                bool &proven) const
+{
+    owned_array<subobject_node> nodes;
+    owned_array<uint32_t> edges;
+    subobject_graph(c, nodes, edges);
+    /* the declaration of name each subobject's class has (c's own left
+       out: base_member_lookup's is of the bases) */
+    owned_array<entity_index> declares;
+    declares.resize(nodes.size());
+    for (size_t i = 0; i < nodes.size(); i++) {
+        entity_index of = nodes[i].of;
+        declares[i] = 0;
+        if (!i)
+            continue;
+        if (entity_index e = entity_table.find(of, name)) {
+            if (!names_template_argument(of, name, e))
+                declares[i] = e;
+            continue;
+        }
+        /* (a base's injected-class-name is a member of it, [class.pre]/2,
+           as base_member_merge has it) */
+        const entity &bx = entity_table[of];
+        if (bx.name == name && bx.kind == entity_kind::class_type &&
+            !bx.instantiation)
+            declares[i] = of;
+    }
+    entity_index found = 0;
+    bool several = false, unsure = false;
+    for (uint32_t i = 1; i < nodes.size(); i++) {
+        if (!declares[i])
+            continue;
+        bool hidden = false;
+        for (uint32_t j = 1; j < nodes.size() && !hidden; j++)
+            if (j != i && declares[j] && subobject_reaches(nodes, edges, j, i))
+                hidden = true;
+        if (hidden)
+            continue;
+        entity_index e = declares[i];
+        const entity &d = entity_table[e];
+        /* /3: type declarations are replaced by the types they designate
+           (two typedef-names may designate one) */
+        /* ... and using-declarations by the members they designate: a
+           set analysis does not compare (a class's binding to another
+           class's member) */
+        bool designated = e != nodes[i].of && d.enclosing != nodes[i].of;
+        if (designated || d.kind == entity_kind::none ||
+            d.kind == entity_kind::typedef_name ||
+            (d.kind == entity_kind::class_type && d.instantiation))
+            unsure = true;
+        if (found && found != e)
+            several = true;
+        if (!found)
+            found = e;
+    }
+    proven = several && !unsure;
+    if (several)
+        return 0;
+    return found;
+}
+
+entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
+                                                  bool &ambiguous) const
+{
     require_complete(c);
     const entity &x = entity_table[c];
     entity_index found = 0;
@@ -942,6 +1106,34 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
                                        "an invented public member of it is",
                                        "class.access.base");
         }
+        VTRY(r, nonvirtual_base_subobject(at, c, step, m));
+    }
+}
+
+/*
+ * [class.derived]/2: the base class subobject e of the glvalue m's class
+ * itself (one of its direct base-specifiers' or its virtual bases'), as
+ * the implicit members and a constructor's initialization of it name it:
+ * no conversion, so no [conv.ptr]/3 ambiguity (a direct non-virtual base A
+ * beside a virtual A, [class.base.init]/4's Example 2)
+ */
+analysis_result semantic_analysis::base_subobject_of(token_index at,
+                                                     entity_index e,
+                                                     expression_meaning &m)
+{
+    entity_index c = type_table[m.type.unqualified()].entity;
+    if (entity_table[e].virtual_base)
+        return to_virtual_base(
+            at, c, type_table[entity_table[e].type.unqualified()].entity, m);
+    return nonvirtual_base_subobject(at, c, e, m);
+}
+
+/* [expr.ref]/6.2: m, of class c, as its direct non-virtual base class
+   subobject step */
+analysis_result semantic_analysis::nonvirtual_base_subobject(
+    token_index at, entity_index c, entity_index step, expression_meaning &m)
+{
+    {
         expression_meaning result;
         result.type = qualified_type::make(
             entity_table[step].type.unqualified(), m.type.cv());
@@ -994,6 +1186,7 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
         }
         m = result;
     }
+    return analysis_result::well_formed;
 }
 
 /*
@@ -1017,6 +1210,15 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
         return not_supported_because(
             current_declaration, "class.derived",
             "a pointer conversion to a class for which no base step is found");
+    if (ambiguous)
+        if (entity_index step = direct_base_by_microsoft_extension(from, to)) {
+            /* the direct base subobject itself, one step */
+            m.type = type;
+            converted(m, conversion_kind::derived_to_base);
+            if (m.node)
+                semantics[m.node].set_entity_b(step);
+            return analysis_result::well_formed;
+        }
     if (ambiguous)
         return ill_formed_at_token(
             at,
@@ -1067,6 +1269,32 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
        class subobject of the derived class object.  The null pointer value
        is converted to the null pointer value of the destination type" */
     return pointer_along_path(at, from, to, type, false, true, m);
+}
+
+/* [ext:microsoft_inaccessible_direct_base] clang's -fms-compatibility
+   converts to a direct base that is ambiguous ("accessing inaccessible
+   direct base ... is a Microsoft extension", a warning): the direct base
+   subobject (a virtual base's entity of class from for a virtual one), 0
+   when there is none or no such extension */
+entity_index
+semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
+                                                      entity_index to) const
+{
+    if (!tokens.files.behavior.microsoft_compatibility)
+        return 0;
+    const entity &x = entity_table[from];
+    for (uint32_t i = 0; i < x.details().base_count; i++) {
+        entity_index b = class_bases[x.details().first_base + i];
+        if (type_table[entity_table[b].type.unqualified()].entity != to)
+            continue;
+        /* (only the ambiguity is overlooked: a public base) */
+        if (entity_table[b].access)
+            return 0;
+        if (entity_table[b].virtual_base)
+            return virtual_base_of(from, to);
+        return b;
+    }
+    return 0;
 }
 
 /* [conv.ptr]/3: "If B is an inaccessible or ambiguous base class of D, a
