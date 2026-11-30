@@ -715,6 +715,30 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     bool names_class_member =
         !is_namespace(q.entity) &&
         entity_table[q.entity].kind == entity_kind::class_type;
+    if (!is_namespace(q.entity) &&
+        entity_table[q.entity].kind == entity_kind::enumeration &&
+        kind == entity_kind::enumerator && !found.ambiguous &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_20) {
+        /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
+           either name an enumerator" (C++20: through its enumeration), the
+           name introduced in the scope the declaration is in */
+        entity_index scope = current_scope;
+        if (defining_class)
+            scope = defining_class;
+        entity_index prior = entity_table.find(scope, name);
+        if (prior && prior != e)
+            return not_supported_because(
+                n, "namespace.udecl",
+                "a using of an enumerator beside a declaration of the name");
+        if (!prior) {
+            if (defining_class)
+                entity_table.bind(scope, name, e, true, declaration_access);
+            else
+                entity_table.bind(scope, name, e, true);
+        }
+        used(t, e);
+        return analysis_result::well_formed;
+    }
     if (!is_namespace(q.entity) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
         return not_supported_because(
@@ -741,6 +765,21 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                                        "class of the class being defined",
                                        "namespace.udecl");
         bool ambiguous = false;
+        bool dependent_bases = false;
+        for (uint32_t k = 0; k < entity_table[c].details().base_count; k++)
+            if (entity_table[class_bases[entity_table[c].details().first_base +
+                                         k]]
+                    .dependent_base)
+                dependent_bases = true;
+        if (!base_step(c, q.entity, ambiguous) && !dependent_bases &&
+            entity_table[q.entity].kind == entity_kind::class_type &&
+            entity_table[q.entity].defined)
+            return ill_formed_at_token(
+                t,
+                "in a using-declaration used as a member-declaration, each "
+                "using-declarator shall have a nested-name-specifier naming "
+                "a base class of the class being defined",
+                "namespace.udecl");
         if (!base_step(c, q.entity, ambiguous))
             return not_supported_because(
                 n, "namespace.udecl",
