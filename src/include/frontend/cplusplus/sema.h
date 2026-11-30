@@ -2851,6 +2851,12 @@ class semantic_analysis
                                         uint32_t index);
     analysis_result function_template_definition(SyntaxRef n,
                                                  SyntaxRef definition);
+    /* [temp.res]/6, /8: a template's definition checked before any
+       instantiation (template/definition-check.cpp) */
+    void definition_checks(SyntaxRef body, uint32_t first_parameter,
+                           uint32_t count);
+    void nontype_parameter_value_uses(SyntaxRef body,
+                                      const owned_array<uint32_t> &names);
     analysis_result explicit_specialization(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);

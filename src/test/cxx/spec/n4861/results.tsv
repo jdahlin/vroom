@@ -1058,12 +1058,12 @@ temp/temp.param.10.cpp:12	pass
 temp/temp.param.10.cpp:9	refused
 temp/temp.param.11.cpp:15	pass
 temp/temp.param.2.cpp:0	pass
-temp/temp.param.3.cpp:10	wrong
+temp/temp.param.3.cpp:10	pass
 temp/temp.param.3.cpp:11	pass
-temp/temp.param.3.cpp:12	wrong
+temp/temp.param.3.cpp:12	pass
 temp/temp.param.3.cpp:13	pass
 temp/temp.param.3.cpp:14	pass
-temp/temp.param.3.cpp:7	wrong
+temp/temp.param.3.cpp:7	pass
 temp/temp.param.3.cpp:9	pass
 temp/temp.param.4.cpp:4	pass
 temp/temp.param.4.cpp:5	pass

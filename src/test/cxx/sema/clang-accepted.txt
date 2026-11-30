@@ -2125,7 +2125,6 @@ SemaCXX/access.cpp:58 -std=c++11
 SemaCXX/addr-of-overloaded-function.cpp:240 -std=c++11
 SemaCXX/addr-of-overloaded-function.cpp:240 -std=c++98
 SemaCXX/addr-of-overloaded-function.cpp:240 -std=gnu++17
-SemaCXX/address-of.cpp:28 -std=gnu++17
 SemaCXX/aggregate-default-member-initializers.cpp:59 -std=c++20 -Wno-unused-value
 SemaCXX/aggregate-default-member-initializers.cpp:59 -std=c++23 -Wno-unused-value
 SemaCXX/aggregate-initialization.cpp:70 -std=c++11
