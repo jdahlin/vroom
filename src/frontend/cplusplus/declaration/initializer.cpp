@@ -768,7 +768,7 @@ analysis_result semantic_analysis::converted_temporary_binding(
                T1" reference-compatible with it; an lvalue result, or one
                with more cv-qualification than cv1, binds no rvalue
                reference (/5.4.4: "cv1 shall be the same cv-qualification
-               as, or greater cv-qualification than, cv2"), as clang: no
+               as, or greater cv-qualification than, cv2"); [impl.clang] no
                viable conversion */
             if (m.category == value_category::lvalue)
                 return ill_formed(at,

@@ -1414,7 +1414,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
     SyntaxRef at, template_ref function_template, qualified_type target,
     owned_array<template_argument> &deduced, bool &failed,
     optional<const owned_array<template_argument> &> explicit_arguments,
-    bool *placeholder_return)
+    optional<bool &> placeholder_return)
 {
     failed = false;
     const struct function_template &ft = function_templates[function_template];
@@ -1423,7 +1423,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
        placeholder_return, finds the return type by instantiating the
        specialization, so the target's return type is not compared here */
     if (placeholder_return) {
-        *placeholder_return = false;
+        placeholder_return.value() = false;
         const struct type pf =
             type_table[entity_table[ft.entity].type.unqualified()];
         if (pf.kind == type_kind::function &&
@@ -1437,11 +1437,10 @@ analysis_result semantic_analysis::deduce_from_function_type(
             target = qualified_type::make(
                 type_table.function(pf.operand,
                                     {parameters.data(), parameters.size()},
-                                    tf.variadic,
-                                    tf.non_throwing, tf.function_cv,
-                                    tf.function_ref),
+                                    tf.variadic, tf.non_throwing,
+                                    tf.function_cv, tf.function_ref),
                 target.cv());
-            *placeholder_return = true;
+            placeholder_return.value() = true;
         }
     }
     owned_array<template_argument> values;
@@ -1514,7 +1513,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
                 "a pack not deduced from a function type");
     /* [temp.deduct.type]/2: a parameter neither deduced nor defaulted
        fails the deduction (reached with the return type not compared) */
-    if (placeholder_return && *placeholder_return)
+    if (placeholder_return && placeholder_return.value())
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             template_parameter_parts form;
             if (!set[i] &&
