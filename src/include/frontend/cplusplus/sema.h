@@ -5925,6 +5925,11 @@ class semantic_analysis
     /* [dcl.enum]: an enum-specifier, the enumeration's type */
     analysis_result enum_specifier(SyntaxRef n, type_index &type);
     analysis_result enum_specifier_rules(SyntaxRef n, type_index &type);
+    /* [dcl.enum]/4: the enumeration a qualified enum-head-name refers to */
+    analysis_result
+    enumeration_previously_declared(NestedNameSpecifier nested_name_specifier,
+                                    uint32_t identifier, token_index at,
+                                    entity_index &previous_declaration);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     analysis_result elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                               type_index &type);

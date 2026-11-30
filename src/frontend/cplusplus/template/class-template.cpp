@@ -137,6 +137,37 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
                                          scope, first));
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
+    /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
+       dependent type": an error of the template's definition, whatever
+       its arguments ([temp.res]/8), so diagnosed here; the members are
+       analysed per specialization.  A nested-name-specifier that begins
+       with one of the template's parameters names a dependent type
+       ([temp.dep.type]/9). */
+    if (specifier.is(syntax_kind::class_specifier))
+        for (auto member :
+             specifier.class_specifier().member_specification().elements()) {
+            if (!member.is(syntax_kind::using_enum_declaration) ||
+                member.size() != 3 ||
+                !member[1].is(syntax_kind::elaborated_enum_specifier))
+                continue;
+            SyntaxElement elaborated_enum_specifier = member[1];
+            SyntaxElement nested_name_specifier = elaborated_enum_specifier[1];
+            if (!nested_name_specifier.is(syntax_kind::nested_name_specifier))
+                continue;
+            token_index leading = nested_name_specifier.first_token();
+            if (tokens[leading].kind != token_kind::identifier)
+                continue;
+            uint32_t leading_name = tokens.identifier(leading);
+            for (uint32_t i = 0; i < parameters.size(); i++)
+                if (entity_table[template_parameter_entities[first + i]].name ==
+                    leading_name)
+                    return ill_formed_at_token(
+                        leading,
+                        "the elaborated-enum-specifier of a "
+                        "using-enum-declaration shall not name a dependent "
+                        "type",
+                        "enum.udecl");
+        }
     entity_index prior = entity_table.find(outer, name);
     template_ref declared = class_template_of(prior);
     if (prior && declared && function_templates[declared].name == prior &&

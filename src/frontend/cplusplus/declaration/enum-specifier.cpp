@@ -461,6 +461,90 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
     return r;
 }
 
+/*
+ * [dcl.enum]/4: "If an enum-head-name contains a nested-name-specifier, it
+ * shall not begin with a decltype-specifier and the enclosing
+ * enum-specifier or opaque-enum-declaration shall refer to an enumeration
+ * that was previously declared directly in the class or namespace to which
+ * the nested-name-specifier refers, or in an element of the inline
+ * namespace set ([namespace.def]) of that namespace (i.e., neither
+ * inherited nor introduced by a using-declaration), and the enum-specifier
+ * or opaque-enum-declaration shall appear in a namespace enclosing the
+ * previous declaration."
+ *
+ * The decltype-specifier is the parser's to refuse (enum_head_name).  The
+ * opaque-enum-declaration's case is [dcl.enum]/1's explicit
+ * specialization, also refused by the parser.  The rule itself is
+ * [class.pre]/3's for a class-head-name.
+ *
+ * An enum-specifier in the namespace it names (namespace A { enum A::E :
+ * int {}; }) is accepted: that namespace encloses itself ([impl.clang]
+ * warns, -Wextra-qualification).
+ */
+analysis_result semantic_analysis::enumeration_previously_declared(
+    NestedNameSpecifier nested_name_specifier, uint32_t identifier,
+    token_index at, entity_index &previous_declaration)
+{
+    previous_declaration = 0;
+    /* "the class or namespace to which the nested-name-specifier refers" */
+    nominated_scope refers_to;
+    VTRY(r, this->nested_name_specifier(nested_name_specifier, refers_to));
+    entity_index class_or_namespace = refers_to.entity;
+
+    lookup_result found =
+        lookup_qualified(class_or_namespace, identifier, lookup_filter::types);
+    if (found.unknown)
+        return not_supported_because(
+            nested_name_specifier, "dcl.enum",
+            "a qualified enum-head-name whose lookup is not concluded");
+    entity_index enumeration = found.entity;
+    bool refers_to_enumeration =
+        enumeration &&
+        entity_table[enumeration].kind == entity_kind::enumeration;
+
+    /* "previously declared directly in the class or namespace ..., or in
+       an element of the inline namespace set of that namespace": bound
+       where it was declared (no using-declaration's binding), and declared
+       in class_or_namespace (no base class's member) */
+    bool introduced_by_using_declaration =
+        refers_to_enumeration &&
+        found.found_in != entity_table[enumeration].enclosing;
+    bool declared_directly =
+        refers_to_enumeration && !introduced_by_using_declaration &&
+        declared_in_scope_of(enumeration, class_or_namespace);
+    if (!declared_directly)
+        return ill_formed_at_token(
+            at,
+            "a qualified enum-head-name shall refer to an enumeration "
+            "previously declared directly in the class or namespace to "
+            "which the nested-name-specifier refers",
+            "dcl.enum");
+
+    /* "and the enum-specifier ... shall appear in a namespace enclosing
+       the previous declaration" */
+    bool appears_in_namespace =
+        !defining_class && !at_block_scope() && !function_state.active;
+    /* (a member definition of a class template is instantiated in
+       define_template_member's scope, which stands for the template's
+       namespace) */
+    entity_index namespace_appeared_in = current_scope;
+    if (current_scope == template_member_scope)
+        namespace_appeared_in = enclosing_namespace(current_scope);
+    entity_index namespace_of_previous_declaration =
+        enclosing_namespace(entity_table[enumeration].enclosing);
+    if (!appears_in_namespace ||
+        !namespace_encloses(namespace_appeared_in,
+                            namespace_of_previous_declaration))
+        return ill_formed_at_token(
+            at,
+            "an enum-specifier with a qualified enum-head-name shall appear "
+            "in a namespace enclosing the previous declaration",
+            "dcl.enum");
+
+    previous_declaration = enumeration;
+    return analysis_result::well_formed;
+}
+
 analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                                         type_index &type)
 {
@@ -584,22 +668,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     entity_index scope = current_scope;
     if (defining_class)
         scope = defining_class;
-    /* [dcl.enum]/1: a qualified enum-head-name defines an enumeration
-       declared before by an opaque-enum-declaration in the class or
-       namespace it nominates */
+    /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
+       declared before; the redeclaration is in that enumeration's scope */
     if (qualifier) {
-        nominated_scope q;
-        VTRY(qr, nested_name_specifier(NestedNameSpecifier(qualifier), q));
-        entity_index prior = 0;
-        if (q.entity && !defining_class && !function_state.active)
-            prior = entity_table.find(q.entity, name);
-        if (!prior || entity_table[prior].kind != entity_kind::enumeration ||
-            entity_table[prior].enclosing != q.entity)
-            return not_supported_because(
-                n, "dcl.enum",
-                "a qualified enum-head-name that finds no enumeration "
-                "declared in the nominated scope");
-        scope = q.entity;
+        entity_index previous_declaration = 0;
+        VTRY(pr, enumeration_previously_declared(NestedNameSpecifier(qualifier),
+                                                 name, name_at,
+                                                 previous_declaration));
+        scope = entity_table[previous_declaration].enclosing;
     }
     entity_index e = 0;
     bool is_fixed = fixed != fundamental_type::none;
@@ -736,7 +812,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         }
     } restore_scope = {current_scope, current_scope};
     /* [basic.lookup.unqual]: after a qualified enum-head-name the names
-       are looked up as in the nominated scope, with its access */
+       are looked up as in the nominated scope, with its access.  From the
+       enumeration's own scope outward, so an enumeration declared in an
+       inline namespace finds that namespace's names first: P1787R6's
+       rule (C++23 [basic.lookup.unqual]/1, the scope's parent), which
+       clang trunk's SemaCXX/inline-namespace-redeclarations.cpp and MSVC
+       follow; n4861's /12 names "the ... scopes containing the
+       enum-specifier", and clang 23 and GCC 15 find both namespaces'
+       names (ambiguous) */
     if (scoped || qualifier)
         current_scope = e;
     entity_index context = access_class;

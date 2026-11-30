@@ -465,6 +465,10 @@ types SemaCXX/constexpr-late-instantiation.cpp -std=c++2c: 36:24: `f ( )` is not
 types SemaCXX/decltype.cpp -std=c++17 -Wno-c99-designator: 260:36: `C :: XBitMask < 0 >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 105:41: `returned ( ) . size == 2` is not the constant 1ULL
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 98:48: `functional_cast ( ) . size == 2` is not the constant 1ULL
+types SemaCXX/inline-namespace-redeclarations.cpp -std=c++11: 34:93: `static_cast < int > ( alias :: E :: test ) == 1` is not the constant 1ULL
+types SemaCXX/inline-namespace-redeclarations.cpp -std=c++11: 34:93: `static_cast < int > ( alias :: E :: test )` is not the constant 1ULL
+types SemaCXX/inline-namespace-redeclarations.cpp -std=c++20: 34:93: `static_cast < int > ( alias :: E :: test ) == 1` is not the constant 1ULL
+types SemaCXX/inline-namespace-redeclarations.cpp -std=c++20: 34:93: `static_cast < int > ( alias :: E :: test )` is not the constant 1ULL
 types SemaCXX/pass-object-size.cpp -std=c++11: 100:20: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 101:24: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 102:25: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
