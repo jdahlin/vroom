@@ -699,6 +699,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             return not_supported_because(n, "basic.scope.declarative",
                                          "a class definition of a name whose "
                                          "declaration was not analysed");
+        if (prior.kind == entity_kind::typedef_name &&
+            type_table[prior.type.unqualified()].kind == type_kind::fundamental)
+            /* [dcl.typedef]/6: a typedef-name of a fundamental type is no
+               class's name, and [basic.scope.declarative]/4 has no two
+               declarations of one name beside the class and variable
+               case */
+            return ill_formed_at_token(id,
+                                       "a class cannot be defined with the "
+                                       "name of a typedef-name of another "
+                                       "type in the same scope",
+                                       "dcl.typedef");
         if (prior.kind != entity_kind::class_type)
             /* a class and a variable or function of one name
                ([basic.scope.hiding]/2) */

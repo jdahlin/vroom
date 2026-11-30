@@ -540,8 +540,8 @@ dcl/dcl.typedef.4.cpp:6	pass
 dcl/dcl.typedef.4.cpp:7	refused
 dcl/dcl.typedef.5.cpp:7	pass
 dcl/dcl.typedef.5.cpp:9	pass
-dcl/dcl.typedef.6.cpp:5	refused
-dcl/dcl.typedef.7.cpp:5	refused
+dcl/dcl.typedef.6.cpp:5	pass
+dcl/dcl.typedef.7.cpp:5	pass
 dcl/dcl.typedef.8.cpp:11	pass
 dcl/dcl.typedef.8.cpp:12	pass
 dcl/dcl.typedef.9.cpp:0	pass
