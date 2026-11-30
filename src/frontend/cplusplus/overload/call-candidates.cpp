@@ -259,7 +259,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
         object_class && object_class != x.enclosing &&
         entity_table[object_class].kind == entity_kind::class_type) {
         bool ambiguous = false;
-        if (entity_table[object_class].size &&
+        if (entity_table[object_class].details().size &&
             base_step(object_class, x.enclosing, ambiguous) && ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "

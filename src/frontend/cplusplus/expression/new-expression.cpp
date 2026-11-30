@@ -693,7 +693,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         tokens.files.behavior.edition >= standard_edition::cplusplus_11) {
         const struct type &at_type =
             type_table[entity_table[function].type.unqualified()];
-        const qualified_type *allocation_parameters =
+        auto allocation_parameters =
             type_table.parameters(entity_table[function].type.unqualified());
         if (!at_type.variadic && at_type.parameter_count == 2 &&
             allocation_parameters[1] == size_type) {
@@ -715,7 +715,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 for (entity_index f : deallocations) {
                     const struct type &ft =
                         type_table[entity_table[f].type.unqualified()];
-                    const qualified_type *parameters = type_table.parameters(
+                    auto parameters = type_table.parameters(
                         entity_table[f].type.unqualified());
                     if (!ft.variadic && ft.parameter_count == 2 &&
                         parameters[1] == size_type)
