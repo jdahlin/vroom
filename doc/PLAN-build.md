@@ -148,9 +148,10 @@ Also: how much preprocessing and parsing two TUs have in common, and how
 much of that can be shared with certainty (`bench/build/tu-overlap.py`,
 below).
 **Validation:** a report in this file (Measurements); the scripts in
-`bench/build/`.  **Status:** started 2026-11-30: the overlap tool, the
-baseline cold build of Stockfish, peak memory per edge (`-d report=`);
-first numbers below.  Snapshot sizes and V8's per-TU memory not yet.
+`bench/build/`.  **Status:** started 2026-11-30: the overlap tool with the header-unit
+check, the baseline cold build of Stockfish, peak memory per edge (`-d
+report=`); numbers below.  Not yet: the memory of a parsed state per unit,
+V8's per-TU memory, why "expands otherwise".
 
 ### B1: Stockfish's build.ninja and the manifest reader
 - `bench/stockfish/gen-ninja.py`: build.ninja from Stockfish's sources and
@@ -251,20 +252,51 @@ subprocesses: 2.99 s, same binary.
 | Stockfish | 23 | 13.0 M | 0.4% | 72.7% | 21.2% | 5.8% |
 | V8 (60 TUs sampled from `src/`) | 60 | 121.5 M | 17.9% | 64.3% | 13.6% | 4.2% |
 
+**Which of the "possible" share is certain: header units (`--units`).**
+A shared header instance is counted certain when it behaves as a header
+unit in the TU: `#include "H"` alone, with the TU's options, parses; and
+the TU's expansion of H is that standalone expansion less nested headers
+the TU had already (left out whole by include guards or `#pragma once`;
+system-header flags ignored); and the `#include` is at file scope (brace
+depth 0).  A header that fails is looked into, up to four levels, for
+nested headers that pass.  (A first attempt, "does the TU's text of H parse
+alone", was the wrong test: it fails for nearly every header, because the
+guards removed what another header had brought in before; `size_t`,
+`is_integral`, `allocator` led its list.)
+
+| | header units | of "possible" | certain in all (prefix + units) | work if shared | distinct units used by 2+ TUs |
+|---|---|---|---|---|---|
+| Stockfish | 66.8% | 91.9% | 67.1% | 3.04x less | 503 |
+| V8 (60 TUs) | 54.5% (at least) | 84.7% | 72.4% | 3.63x less | 2061 |
+
+The V8 run (10 min, 46 CPU-min) had a bug since fixed (a relative header
+name looked up next to the temporary file: ~1.4 M tokens rejected as "file
+not found"), so its numbers are a lower bound.  What is left over, by
+reason (V8): the TU expands the header otherwise (macros defined before
+it, or a different order of nested headers: 8.0 M tokens, 6.6%), headers
+that may only be included from another (glibc's `bits/*.h`: they say so
+with `#error`), and `#include` inside a namespace or `extern "C"` block
+(0.15 M).
+
 What it says:
 - **Prefix sharing alone (vccd's prefix snapshots) is nearly worthless for
   C++ projects that include their own header first** (Stockfish: every TU
   diverges at `foo.h`); V8 gets 1.22x from it.
-- **The work that is possibly shared is 3.6x (Stockfish) to 5.6x (V8) of
-  all.**  Getting it needs header-level reuse that is proven safe per
-  header: the next measurement is which instances are context-independent
-  (the header's expansion refers to no declaration it does not itself
-  bring in), which turns "possible" into "certain" for that share.
-- An average V8 TU is 2 M tokens of preprocessed text, 96% of it shared
-  with some other TU in some form.
-- vpp's `-E -dD` gives the same picture (Stockfish: 72.5% instance, 5.8%
-  unique); it does not print the predefined macros, so its prefix counts
-  are smaller by those.
+- **Header units are the unit of sharing: two thirds or more of all
+  preprocessing and parsing, 3x to 3.6x less work, with certainty** in the
+  sense above.  They need a compiler that keeps one parsed state per
+  (header, options) and merges what two units both declare, as clang's
+  modules do; the plan's shared state (B5) is that, not prefix snapshots.
+- "Certain" here is about text and parsing alone.  What remains is the
+  difference between `#include` and `import` in C++ itself: a declaration
+  the TU makes before the `#include` can still change what the header's
+  code means (an overload that wins a call in a non-template function, a
+  specialization that comes first).  B5 must detect that (an earlier TU
+  declaration the unit's lookups would have seen) or verify it (compare
+  the unit's results with the TU's own parse while it is being built up).
+- Next measurements: why "expands otherwise" (which macros, which
+  headers), and the memory of one parsed state per unit (2061 units in 60
+  V8 TUs).
 
 **Manifests read by vbuild (`-t classify all`):**
 

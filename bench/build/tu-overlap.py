@@ -32,7 +32,15 @@ share a prefix when they also agree on those.
 
   bench/build/tu-overlap.py BUILD_DIR_OR_COMPDB [--pp clang|vpp] [-j N]
         [--pairs N] [--pair A B] [--causes N] [--json OUT] [--sample N]
-        [--match TEXT]
+        [--match TEXT] [--units]
+
+  --units      for each shared header instance: does it behave as a header
+               unit (preprocessed and parsed alone with the TU's options, it
+               parses, and the TU's expansion is that one less nested headers
+               the TU already had)?  Such an instance is certain to be
+               shareable, given a compiler that merges what header units
+               declare twice (as clang's modules do); a header that is not
+               is looked into for nested headers that are.
 
   --pair A B   where two TUs diverge, with the lines on each side
   --causes N   the N most common first divergence points (file:line), each
@@ -161,6 +169,10 @@ class Stream:
         self.tokens = [0] * n
         self.prefix = [0] * n
         self.where = [None] * n
+        # brace depth before each line: an #include inside a namespace,
+        # class or extern "C" block is in a context by construction
+        self.brace = [0] * n
+        depth = 0
         # (start, end, file, hash, tokens, depth) in preorder
         self.instances = []
         h = 0
@@ -181,8 +193,12 @@ class Stream:
                 cur_file = m.group(2)
                 cur_line = num - 1
             else:
-                t = len(TOKEN.findall(line))
+                toks = TOKEN.findall(line)
+                t = len(toks)
                 cur_line += 1
+            self.brace[i] = depth
+            if not m and not line.startswith('#'):
+                depth += toks.count('{') - toks.count('}')
             self.tokens[i] = t
             self.where[i] = (cur_file, cur_line)
             h = hash((h, line))
@@ -241,6 +257,11 @@ def analyse(streams):
         for i in range(k, len(s.lines)):
             if not matched[i] and s.where[i][0] in seen_file:
                 file_tok += s.tokens[i]
+        # every instance past the prefix that another TU had (nested ones
+        # too: the independence check may reject the outer one and accept
+        # its children)
+        s.matched = [(start, end, h, t) for start, end, f, h, t, depth in s.instances
+                     if start >= k and h in seen_inst]
         rows.append({'tu': s.name, 'tokens': s.total, 'prefix': prefix_tok,
                      'instance': inst_tok, 'file': file_tok,
                      'unique': s.total - prefix_tok - inst_tok - file_tok,
@@ -254,6 +275,210 @@ def analyse(streams):
             if w:
                 seen_file.setdefault(w[0], si)
     return rows
+
+
+def norm_marker(line, cwd):
+    """A flagged line marker as (file, flags) with the file made absolute
+    (a header has another spelling in another TU); None for other lines."""
+    m = MARKER.match(line)
+    if not m:
+        return None
+    f = m.group(2)
+    if not f.startswith('<'):
+        f = os.path.normpath(os.path.join(cwd, f))
+    return (f, m.group(3).strip())
+
+
+def significant(lines, cwd):
+    """The lines that carry meaning, for comparing two expansions: text and
+    -dD lines as they are, flagged markers by file and flag; plain line
+    syncs and blank lines dropped."""
+    out = []
+    for line in lines:
+        if not line.strip():
+            continue
+        if line.startswith('# '):
+            nm = norm_marker(line, cwd)
+            if nm is None:
+                continue
+            # enter (1) and return (2) only: system-header flags (3, 4)
+            # depend on how the header was found, not on what it says
+            fl = [x for x in nm[1].split() if x in ('1', '2')]
+            if not fl:
+                continue
+            out.append(('#', nm[0], fl[0]))
+            continue
+        out.append(line)
+    return out
+
+
+def skip_subtree(seq, i):
+    """seq[i] enters a file: the index after its return marker."""
+    depth = 0
+    while i < len(seq):
+        x = seq[i]
+        if isinstance(x, tuple):
+            if '1' in x[2].split():
+                depth += 1
+            elif '2' in x[2].split():
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return i
+
+
+def same_but_guards(tu, alone):
+    """Whether the TU's expansion of a header is its standalone expansion
+    with some nested headers left out whole (include guards, #pragma once):
+    then the TU sees exactly what a header unit gives it."""
+    i = j = 0
+    while i < len(tu) and j < len(alone):
+        if tu[i] == alone[j]:
+            i += 1
+            j += 1
+            continue
+        a = alone[j]
+        if isinstance(a, tuple) and '1' in a[2].split():
+            # a nested header the TU had already: its return marker (to
+            # the same file) is in neither or both; skip what it brought
+            j = skip_subtree(alone, j) + 1
+            continue
+        if isinstance(tu[i], tuple) and '2' in tu[i][2].split() and \
+                isinstance(a, tuple) and '2' in a[2].split() and tu[i][0] == a[0]:
+            i += 1
+            j += 1
+            continue
+        return False
+    # what is left of the standalone text may only be whole nested headers
+    while j < len(alone):
+        a = alone[j]
+        if isinstance(a, tuple) and '1' in a[2].split():
+            j = skip_subtree(alone, j) + 1
+            continue
+        if isinstance(a, tuple):
+            j += 1
+            continue
+        return False
+    return i == len(tu)
+
+
+def unit_job(job):
+    """Preprocess and parse `#include "H"` alone with a TU's flags:
+    (key, parses, standalone expansion of H or None, first error)."""
+    key, header, cc, args, cwd, tmpdir = job
+    path = os.path.join(tmpdir, key + '.cpp')
+    # the header by its absolute name: a relative one would be looked up
+    # next to the temporary file
+    with open(path, 'w') as f:
+        f.write(f'#include "{os.path.normpath(os.path.join(cwd, header))}"\n')
+    try:
+        p = subprocess.run([cc] + args + ['-fsyntax-only', '-w', '-ferror-limit=1',
+                                          '-fno-color-diagnostics', path],
+                           cwd=cwd, capture_output=True, text=True, errors='replace')
+        if p.returncode != 0:
+            m = CHECK_ERR.search(p.stderr)
+            msg = 'does not parse alone'
+            if m:
+                msg = 'alone: ' + m.group(1)
+            return key, False, None, msg
+        p = subprocess.run([cc] + args + ['-E', '-dD', path, '-o', '-'], cwd=cwd,
+                           capture_output=True, text=True, errors='replace')
+    finally:
+        os.unlink(path)
+    lines = p.stdout.split('\n')
+    target = os.path.normpath(os.path.join(cwd, header))
+    for k, line in enumerate(lines):
+        nm = norm_marker(line, cwd)
+        if nm and nm[0] == target and '1' in nm[1].split():
+            seq = significant(lines[k:], cwd)
+            end = skip_subtree(seq, 0)
+            return key, True, seq[:end + 1], ''
+    return key, False, None, 'not found in its own expansion'
+
+
+CHECK_ERR = re.compile(r'error: (.*)$', re.M)
+
+
+def header_units(streams, info, jobs_n, max_depth=4):
+    """Per stream, the tokens past the shared prefix in header instances
+    another TU also has that behave as header units (parse alone, and the
+    TU sees their standalone expansion less guarded-out headers); a header
+    that does not is looked into for nested ones that do."""
+    import hashlib
+    import tempfile
+    standalone = {}   # key -> (parses, seq, msg)
+    certain = {s.name: 0 for s in streams}
+    reasons = collections.Counter()
+    shared_units = collections.Counter()   # key -> TUs that use it
+    # frontier per stream: instances to judge, outermost first
+    frontier = {s.name: [m for m in s.matched] for s in streams}
+    covered = {s.name: [] for s in streams}   # (start, end) counted
+    with tempfile.TemporaryDirectory() as tmp:
+        for depth in range(max_depth):
+            todo = {}
+            pending = []
+            for s in streams:
+                cc, args, cwd = info[s.name]
+                skip_to = 0
+                for start, end, h, t in frontier[s.name]:
+                    if start < skip_to:
+                        continue
+                    if any(cs <= start < ce for cs, ce in covered[s.name]):
+                        continue
+                    skip_to = end
+                    m = MARKER.match(s.lines[start])
+                    header = m.group(2)
+                    key = hashlib.sha1((cc + '\0' + ' '.join(args) + '\0' + cwd + '\0' +
+                                        header).encode()).hexdigest()
+                    pending.append((s, start, end, t, key, cwd))
+                    if key not in standalone and key not in todo:
+                        todo[key] = (header, cc, args, cwd)
+            if not pending:
+                break
+            if todo:
+                print(f'header units, level {depth + 1}: {len(todo)} headers to try alone',
+                      file=sys.stderr)
+                with concurrent.futures.ThreadPoolExecutor(jobs_n) as ex:
+                    work = [(k, v[0], v[1], v[2], v[3], tmp) for k, v in todo.items()]
+                    for key, ok, seq, msg in ex.map(unit_job, work):
+                        standalone[key] = (ok, seq, msg)
+            nxt = {s.name: [] for s in streams}
+            for s, start, end, t, key, cwd in pending:
+                ok, seq, msg = standalone[key]
+                if ok and s.brace[start] != 0:
+                    ok = False
+                    msg = '#include inside a block (namespace, class, extern "C")'
+                if ok and not same_but_guards(significant(s.lines[start:end + 1], cwd), seq):
+                    ok = False
+                    msg = 'expands otherwise in the TU (macros or order)'
+                if ok:
+                    certain[s.name] += t
+                    covered[s.name].append((start, end))
+                    shared_units[key] += 1
+                    continue
+                children = [m for m in s.matched if start < m[0] < end]
+                if depth + 1 >= max_depth or not children:
+                    reasons[msg] += t
+                    continue
+                # the children are judged at the next level; what they do
+                # not cover is this header's own text, counted here
+                own = t - sum(c[3] for c in outermost(children))
+                reasons[msg] += own
+                nxt[s.name].extend(children)
+            frontier = nxt
+    return certain, reasons, len([k for k, n in shared_units.items() if n > 1])
+
+
+def outermost(instances):
+    out = []
+    skip_to = 0
+    for m in instances:
+        if m[0] < skip_to:
+            continue
+        out.append(m)
+        skip_to = m[1]
+    return out
 
 
 def shared_prefix(a, b):
@@ -288,6 +513,9 @@ def main():
     ap.add_argument('--json')
     ap.add_argument('--sample', type=int, default=0,
                     help='every k-th TU only, to reach N TUs (big builds)')
+    ap.add_argument('--units', action='store_true',
+                    help='which shared header instances behave as header units: '
+                         'the part of "possible" that is certain')
     ap.add_argument('--match', help='only TUs whose file contains this text')
     a = ap.parse_args()
 
@@ -309,6 +537,14 @@ def main():
         cmd, flagline = pp_command(args, src, a.pp)
         jobs.append((os.path.relpath(os.path.join(e['directory'], src), base),
                      cmd, flagline, e['directory']))
+    # the header-unit check preprocesses and parses with the build's own
+    # compiler and the TU's options
+    info = {}
+    for e in entries:
+        name = os.path.relpath(os.path.join(e['directory'], e['file']), base)
+        args = split_command(e)
+        cmd, _ = pp_command(args, e['file'], 'clang')
+        info[name] = (args[0], cmd[1:-5], e['directory'])
     streams = []
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
         for name, lines, err in ex.map(preprocess, jobs):
@@ -346,6 +582,20 @@ def main():
           f'({tot["tokens"] / max(tot["tokens"] - tot["prefix"], 1):.2f}x less); '
           f'with header instances too: {tot["tokens"] - tot["prefix"] - tot["instance"]} '
           f'({tot["tokens"] / max(tot["tokens"] - tot["prefix"] - tot["instance"], 1):.2f}x)')
+
+    if a.units:
+        certain, reasons, nunits = header_units(streams, info, a.j)
+        ind = sum(certain.values())
+        print(f'\nheader instances that behave as header units (parse alone, same '
+              f'expansion less guarded headers, at file scope): {ind} tokens')
+        print(f'  {100 * ind / t:.1f}% of all, {100 * ind / max(tot["instance"], 1):.1f}% '
+              f'of "possible"; {nunits} distinct units used by more than one TU')
+        print(f'  certain in all (prefix + header units): '
+              f'{100 * (tot["prefix"] + ind) / t:.1f}%, at most '
+              f'{tot["tokens"] / max(tot["tokens"] - tot["prefix"] - ind, 1):.2f}x less work')
+        print('  why the rest of "possible" is not (tokens, reason):')
+        for msg, n in reasons.most_common(12):
+            print(f'    {n:10}  {msg[:110]}')
 
     if a.causes:
         causes = collections.Counter()
