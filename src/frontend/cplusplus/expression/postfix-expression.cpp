@@ -2111,6 +2111,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 if (associated_namespaces(types, classes, spaces) &&
                     classes.empty() && spaces.empty() &&
                     !builtin_spelled(name) &&
+                    /* [lex.name]/3: an identifier with a double underscore
+                       is reserved to the implementation, which may declare
+                       it as a builtin at its use (__sync_fetch_and_add_4) */
+                    !(spelled_length >= 2 && spelled[0] == '_' &&
+                      spelled[1] == '_') &&
                     !clang_has_builtin(tokens.files.behavior, spelled,
                                        spelled_length))
                     return ill_formed_at_token(
