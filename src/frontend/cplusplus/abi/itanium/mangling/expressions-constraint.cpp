@@ -597,6 +597,17 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
     entity_index pe = analysis.constraint_parameter(t, a.token());
     if (!pe)
         pe = analysis.constraint_alias_parameter(t, a.token());
+    /* [abi:mangle.template-arg] a non-type parameter's name is an
+       expression: X <template-param> E */
+    if (pe && !analysis.template_template_parameter(pe) &&
+        record(analysis.entity_table[pe].type).kind !=
+            type_kind::template_parameter) {
+        enc.write(terminal::X_template_arg_expression);
+        if (!template_param_of_constraint(t, pe))
+            return false;
+        enc.write(terminal::E_end);
+        return true;
+    }
     if (pe)
         return template_param_of_constraint(t, pe);
     /* a fundamental type keyword (int, long, char, ...) */
