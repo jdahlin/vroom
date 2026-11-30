@@ -1272,6 +1272,27 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
     }
+    if (!same && !direct &&
+        type_table[m.type.unqualified()].kind == type_kind::class_type) {
+        /* [over.match.copy]/1.2: "When initializing a temporary to be bound
+           to the first parameter of a constructor ... or in copy-initialization
+           of a class by user-defined conversion, ... conversion functions
+           that are not explicit": the one explicit conversion function that
+           yields the class is no candidate, and nothing else is one
+           (no constructor above, no base class) */
+        qualified_type unqualified =
+            qualified_type::make(type.unqualified(), cv_none);
+        bool conv_ambiguous = false, unknown = false;
+        entity_index conv = conversion_function_for(m, unqualified, true,
+                                                    conv_ambiguous, unknown);
+        if (conv && entity_table[conv].explicit_ && !conv_ambiguous &&
+            !unknown && !entity_table[target.entity].details().base_count)
+            return ill_formed(at,
+                              "no conversion function candidate for "
+                              "copy-initialization: an explicit conversion "
+                              "function is not one",
+                              "over.match.copy");
+    }
     /* /17.6.3: "If the conversion cannot be done or is ambiguous, the
        initialization is ill-formed": a copy-initialization of a class
        with no constructor from a non-class, or with no base class either
@@ -1281,8 +1302,16 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        (is_assignable<S&, const U> of libc++ and json: false; elsewhere an
        overload candidate the analysis takes for this one may be the
        cause); other forms not analysed */
-    if (!same && !direct && substituting &&
+    /* (outside a substitution, one from a scalar, and in a translation unit
+       with no error yet: a class source's conversion functions are not all
+       analysed here, and clang does not follow an error with this one when
+       a class it names is broken) */
+    bool scalar_source =
+        type_table[m.type.unqualified()].kind == type_kind::fundamental ||
+        type_table[m.type.unqualified()].kind == type_kind::pointer;
+    if (!same && !direct &&
         type_table[m.type.unqualified()].kind != type_kind::none &&
+        (substituting || (scalar_source && !diagnostics.error_count)) &&
         (type_table[m.type.unqualified()].kind != type_kind::class_type ||
          !entity_table[target.entity].details().base_count))
         return ill_formed(at,

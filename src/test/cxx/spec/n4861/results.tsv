@@ -118,7 +118,7 @@ class/class.conv.ctor.2.cpp:18	pass
 class/class.conv.ctor.2.cpp:19	pass
 class/class.conv.fct.1.cpp:6	refused
 class/class.conv.fct.2.cpp:20	pass
-class/class.conv.fct.2.cpp:21	refused
+class/class.conv.fct.2.cpp:21	pass
 class/class.conv.fct.2.cpp:22	pass
 class/class.conv.fct.3.cpp:4	pass
 class/class.conv.fct.4.cpp:4	pass
@@ -391,7 +391,7 @@ dcl/dcl.init.aggr.1.cpp:0	pass
 dcl/dcl.init.aggr.10.cpp:0	pass
 dcl/dcl.init.aggr.12.cpp:0	pass
 dcl/dcl.init.aggr.13.cpp:11	refused
-dcl/dcl.init.aggr.13.cpp:7	refused
+dcl/dcl.init.aggr.13.cpp:7	pass
 dcl/dcl.init.aggr.13.cpp:8	pass
 dcl/dcl.init.aggr.13.cpp:9	pass
 dcl/dcl.init.aggr.2.cpp:0	pass
