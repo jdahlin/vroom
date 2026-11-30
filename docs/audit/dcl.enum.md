@@ -112,3 +112,19 @@ and to the enumeration (the probes only parse them).
 ```
 for f in docs/audit/dcl.enum/*.cpp; do build/linux/src/vpp -x c++ -std=c++20 -fsyntax-only $f; done
 ```
+
+## Four compilers on the disputed cases (2026-11-30)
+
+clang 23.1.6, g++-15 15.2.0, MSVC 19.52 (`/std:c++20 /permissive- /Zs`,
+the msvc skill), vcc after the fixes.  "C++23" is P1787R6's lookup, which
+clang trunk's own test expects.
+
+| case | standard | vcc | clang 23 | GCC 15 | MSVC 19.52 |
+|---|---|---|---|---|---|
+| `enum class qualified::E { test = value }`, E declared in inline namespace `v1` | C++23: `v1::value`, 1 (n4861 /12 literally: scopes containing the enum-specifier) | 1 | ambiguous | ambiguous | 1 |
+| `namespace ns` reopened inside inline `v1`, `value` used (inline-namespace-redeclarations.cpp:14) | 1 | 1 | ambiguous | 1 | ambiguous |
+| `enum class a::E {}` through `namespace a = q` | well-formed | ok | ok | crash (UPSTREAM-BUGS.md G1) | ok |
+| `enum U::E : int {}` after `using G::E` | ill-formed, [dcl.enum]/4 | rejects | accepts | rejects | rejects |
+
+vcc agrees with the standard on all four; each other compiler differs on at
+least one.
