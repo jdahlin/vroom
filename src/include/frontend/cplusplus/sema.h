@@ -7595,6 +7595,12 @@ class semantic_analysis
     void grow_argument_scopes();
     bool explicitly_specialized_class(entity_index c) const;
     /* [temp.expl.spec]/17: a member class of a specialization */
+    bool member_enumeration_specialization(SyntaxRef n, SyntaxRef specifier,
+                                           analysis_result &result);
+    void define_member_enumeration(entity_index e);
+    /* the member enumerations of implicit specializations that an explicit
+       specialization defined ([temp.expl.spec]/1.7) */
+    owned_array<entity_index> explicitly_specialized_enumerations;
     bool member_class_specialization(SyntaxRef n, SyntaxRef specifier,
                                      analysis_result &result);
     /* [temp.class.spec], [temp.expl.spec]: a class template's partial

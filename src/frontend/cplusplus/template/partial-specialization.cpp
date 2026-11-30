@@ -347,6 +347,77 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
 }
 
 /*
+ * [temp.expl.spec]/1.7: "A member ... enumeration of a class template"
+ * explicitly specialized for an implicit instantiation of the class
+ * template, template<> enum A<int>::E : int {...};.  The instantiation
+ * declared the member (opaque, its definition not yet instantiated); the
+ * specialization defines it for that specialization only, as an
+ * out-of-class definition of a member enumeration does.  /7: it shall be
+ * declared before the use that would instantiate the member's definition:
+ * one defined already is not specialized.
+ */
+bool semantic_analysis::member_enumeration_specialization(
+    SyntaxRef n, SyntaxRef specifier, analysis_result &result)
+{
+    SyntaxElement head = specifier[0];
+    if (!head.is(syntax_kind::enum_head))
+        return false;
+    SyntaxRef nested;
+    token_index id = 0;
+    for (SyntaxElement part : head.elements())
+        if (part.is(syntax_kind::enum_head_name) && part.size() == 2 &&
+            part[0].is(syntax_kind::nested_name_specifier) &&
+            part[1].is_identifier()) {
+            nested = part[0];
+            id = part[1].token();
+        }
+    if (!nested)
+        return false;
+    nominated_scope ns;
+    analysis_result nr = nested_name_specifier(nested.index(), ns);
+    if (nr != analysis_result::well_formed) {
+        result = nr;
+        return true;
+    }
+    if (!is_class_entity(ns.entity))
+        return false;
+    uint32_t record = entity_table[ns.entity].instantiation.number();
+    if (!record ||
+        instantiations[instantiation_ref::from_number(record)].specialization !=
+            ns.entity)
+        return false;
+    /* [temp.expl.spec]/5: the members of an explicitly specialized class
+       are defined as a normal class's, without template<> */
+    if (explicitly_specialized_class(ns.entity)) {
+        result = ill_formed(n,
+                            "extraneous 'template<>' in the declaration of "
+                            "a member of an explicitly specialized class",
+                            "temp.expl.spec");
+        return true;
+    }
+    entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
+    if (!member || entity_table[member].kind != entity_kind::enumeration)
+        return false;
+    if (entity_table[member].defined) {
+        result = ill_formed_at_token(
+            id,
+            "an explicit specialization shall be declared before the first "
+            "use of the specialization that would cause an implicit "
+            "instantiation: the member enumeration is defined already",
+            "temp.expl.spec");
+        return true;
+    }
+    /* (the template's definition waiting for it, of a scoped one,
+       replaced: define_waiting_members) */
+    define_waiting_members(ns.entity, id, false);
+    flag_set exempt(explicit_declaration_names, true);
+    result = simple_declaration(n[3]);
+    if (result == analysis_result::well_formed)
+        explicitly_specialized_enumerations.append(member);
+    return true;
+}
+
+/*
  * [temp.class.spec]/1: "A partial specialization of a class template
  * provides an alternative definition of the template that is used instead
  * of the primary definition when the arguments in a specialization match

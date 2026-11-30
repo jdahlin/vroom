@@ -63,6 +63,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             owned_array<SyntaxRef> none;
             return class_specialization_definition(n, only, none);
         }
+        /* [temp.expl.spec]/1.7: a member enumeration of a class template,
+           template<> enum A<int>::E : int {...}; */
+        if (only && only.is(syntax_kind::enum_specifier)) {
+            analysis_result er = analysis_result::well_formed;
+            if (member_enumeration_specialization(n, only, er))
+                return er;
+        }
         /* template<> class-key simple-template-id ; declared only */
         auto d = n[3];
         if (only && only.is(syntax_kind::elaborated_type_specifier) &&

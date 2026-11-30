@@ -890,6 +890,19 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         out_of_class_variable_member(o.definition);
     if (o.member_class)
         return define_member_of_member_class(member, index, recorded);
+    /* [temp.expl.spec]/1.7: a member enumeration explicitly specialized for
+       this specialization has that definition, not the template's */
+    if (!o.inner && o.definition.is(syntax_kind::simple_declaration)) {
+        token_index enum_name = 0;
+        if (out_of_class_member_enum(sole_decl_specifier(o.definition),
+                                     enum_name)) {
+            entity_index me = entity_table.find(x.specialization,
+                                                tokens.identifier(enum_name));
+            for (entity_index e : explicitly_specialized_enumerations)
+                if (me && e == me)
+                    return analysis_result::well_formed;
+        }
+    }
     record_renamed_parameters(o, x);
     if (o.inner && !member_variable_template)
         return define_member_template(member, index, recorded);

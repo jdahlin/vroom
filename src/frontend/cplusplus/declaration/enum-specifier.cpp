@@ -1216,6 +1216,9 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");
     entity_index enumeration = t.entity;
+    /* [temp.inst]/3: a scoped member enumeration of a specialization,
+       defined where its enumerators are named */
+    define_member_enumeration(enumeration);
     bool any = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
