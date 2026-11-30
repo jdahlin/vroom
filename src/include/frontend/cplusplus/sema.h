@@ -7694,17 +7694,12 @@ class semantic_analysis
     /* analysing a partial specialization's template arguments, which
        matching substitutes again (substitute_specialization) */
     uint32_t partial_arguments = 0;
-    /* how many template-argument-lists template_id_arguments is analysing:
-       1 for the specialization's own, more for a template-id nested in one
-       ([temp.class.spec]/8.2 is about the former) */
-    uint32_t template_argument_depth = 0;
-    /* an argument of the partial specialization itself, not of a
-       template-id among its arguments (__single_iterator<__bit_iterator<_Cp,
-       false>>: false is __bit_iterator's) */
-    bool specialized_argument() const
-    {
-        return partial_arguments && template_argument_depth == 1;
-    }
+    /* the partial_arguments level that a template-id's argument list has
+       taken: a template-id nested in a partial specialization's arguments
+       (S<int, X<T, false>>'s X<...>) is not one of the specialization's
+       own arguments, which [temp.class.spec]/8 restricts */
+    uint32_t partial_arguments_taken = 0;
+    bool specialized_arguments = false;
     /* concept arguments met by constraint_atoms that are reference types,
        and how often one was substituted where a pointer to it is formed
        (which fails, [temp.constr.normal]/1) */
@@ -7775,6 +7770,9 @@ class semantic_analysis
     analysis_result
     template_id_arguments(SyntaxRef id, template_ref ct,
                           owned_array<template_argument> &arguments);
+    analysis_result
+    template_id_arguments_scoped(SyntaxRef id, template_ref ct,
+                                 owned_array<template_argument> &arguments);
     /* [temp.class]: a class template declared without a definition
        (template<class T> struct S;) */
     analysis_result class_template_declaration(SyntaxRef n,

@@ -1193,7 +1193,7 @@ analysis_result semantic_analysis::template_argument_for(
                corresponding to a specialized non-type argument shall not be
                dependent on a parameter of the specialization" (A<X, &array>
                of int (*)[X]) */
-            if (specialized_argument() && !names_parameter)
+            if (specialized_arguments && !names_parameter)
                 return ill_formed(at,
                                   "the type of the template parameter of a "
                                   "specialized non-type argument depends on a "
@@ -1432,7 +1432,7 @@ analysis_result semantic_analysis::template_argument_for(
     }
     /* [temp.class.spec]/8.2: the parameter's type shall not depend on a
        parameter of the specialization (A<X, &array> of int (*)[X]) */
-    if (specialized_argument() && depends_on_template_parameter(to))
+    if (specialized_arguments && depends_on_template_parameter(to))
         return ill_formed(at,
                           "the type of the template parameter of a specialized "
                           "non-type argument depends on a parameter of the "
@@ -1501,7 +1501,7 @@ analysis_result semantic_analysis::template_argument_for(
        corresponding to a specialized non-type argument shall not be
        dependent on a parameter of the specialization" (C<T, 1> of
        template<class T, T t> struct C) */
-    if (specialized_argument() &&
+    if (specialized_arguments &&
         type_table[to.unqualified()].kind == type_kind::template_parameter)
         return ill_formed(at,
                           "the type of the template parameter of a specialized "

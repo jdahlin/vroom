@@ -1520,6 +1520,13 @@ class parser
     };
     owned_array<specialization_region> specialization_regions;
     bool same_template_id(token_index a, token_index b, uint32_t length);
+    /* a name in a class template, else in one of its explicit or partial
+       specializations: what C<args>::name may name before the parser knows
+       which of them the arguments select */
+    name_kind
+    lookup_qualified_or_specialization(scope_index scope, uint32_t name,
+                                       optional<scope_index &> found = {},
+                                       optional<bool &> dependent = {}) const;
     bool abstract_pack_follows();
     /* the token ends a template-argument-list: '>', or '>>', '>=', '>>='
        of which the first '>' does ([temp.names]/3) */

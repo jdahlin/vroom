@@ -82,7 +82,10 @@ static unsigned nested_component_length(parser &p, bool qualified, bool known,
         uint32_t name = p.tokens.identifier(p.position + i);
         name_kind kind;
         if (qualified)
-            kind = p.names.lookup_qualified(scope, name);
+            /* [temp.spec.partial.match]: the arguments may select a
+               partial or explicit specialization, whose member templates
+               the primary template need not declare */
+            kind = p.lookup_qualified_or_specialization(scope, name);
         else
             kind = p.names.lookup_unqualified(name);
         names = p.names_template(kind, qualified, false) &&
