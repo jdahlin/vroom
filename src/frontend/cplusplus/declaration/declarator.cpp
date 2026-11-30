@@ -90,6 +90,8 @@ node_index parser::init_declarator(const decl_specifier_facts &specifiers,
     scope_index outer = names.current();
     if (facts.has_member_of)
         names.reenter(facts.member_of);
+    flag_set detour(lookup_in_member_scope,
+                    lookup_in_member_scope || facts.has_member_of);
     node_index init = initializer();
     names.reenter(outer);
     if (!init && !failed())
@@ -344,6 +346,9 @@ node_index parser::noptr_declarator(declarator_form form,
                     scope_index outer = names.current();
                     if (facts.has_member_of)
                         names.reenter(facts.member_of);
+                    flag_set detour(lookup_in_member_scope,
+                                    lookup_in_member_scope ||
+                                        facts.has_member_of);
                     parameters_and_qualifiers(facts.parameters);
                     names.reenter(outer);
                     if (!failed()) {

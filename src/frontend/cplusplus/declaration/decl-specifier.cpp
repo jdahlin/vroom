@@ -788,8 +788,18 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
                      at_attribute_specifier(length) ||
                      at(preprocessing_op_or_punc::COMMA, length) ||
                      at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, length) ||
-                     at(preprocessing_op_or_punc::SEMICOLON, length)))
+                     at(preprocessing_op_or_punc::SEMICOLON, length))) {
+                    /* [dcl.type.simple]/2: a type-name is a name lookup
+                       finds declared as a type; one declared nowhere is
+                       clang's "unknown type name" */
+                    if (length == 1 && at_identifier() &&
+                        undeclared_for_certain(tokens.identifier(position)))
+                        return violates_whatever_the_names(
+                            "a type-name that lookup finds declared, not "
+                            "an undeclared name",
+                            "basic.lookup.unqual", position);
                     return beyond_this_step();
+                }
                 /* in an expression's type-id (a cast, new T[n]), what
                    follows is read by what the name is */
                 if (facts.type_specifier_seq)
@@ -809,6 +819,18 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
             /* auto int x: C++03's storage-class-specifier auto
                ([diff.cpp03.dcl.dcl]/1), in a later edition [ext.clang]
                clang's extension: P9 */
+            /* [impl.clang] it is an error at namespace scope ("illegal
+               storage class on file-scoped variable") and for a member
+               ("storage class specified for a member declaration"), as
+               C++03's auto was only for an object of block scope or a
+               parameter (C++03 [dcl.stc]/2) */
+            scope_kind in = names.kind_of(names.current());
+            if (has_auto &&
+                (in == scope_kind::namespace_ || in == scope_kind::class_))
+                return violates_whatever_the_names(
+                    "the placeholder auto, not C++03's storage-class-"
+                    "specifier auto, outside a block or parameter",
+                    "dcl.spec.auto", specifier);
             if (has_auto)
                 return beyond_this_step();
             return violates("at most one defining-type-specifier, except "
@@ -1033,6 +1055,13 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
                     kind = names.lookup_qualified(scope, name, primary);
                 else
                     kind = names.lookup_unqualified(name, primary);
+                /* (a name declared nowhere is not a later step's) */
+                if (kind == name_kind::not_declared && !qualifier &&
+                    undeclared_for_certain(name, true))
+                    return violates_whatever_the_names(
+                        "a class template's name before the "
+                        "template-argument-list, not an undeclared name",
+                        "dcl.type.elab", id_first);
                 if (kind != name_kind::template_name)
                     return violates("a class template's name before the "
                                     "template-argument-list",

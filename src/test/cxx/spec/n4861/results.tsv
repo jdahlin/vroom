@@ -15,7 +15,7 @@ basic/basic.link.1.cpp:0	refused
 basic/basic.link.2.cpp:11	pass
 basic/basic.link.2.cpp:6	pass
 basic/basic.lookup.argdep.1.cpp:11	pass
-basic/basic.lookup.argdep.1.cpp:12	refused
+basic/basic.lookup.argdep.1.cpp:12	pass
 basic/basic.lookup.argdep.2.cpp:12	pass
 basic/basic.lookup.argdep.2.cpp:14	pass
 basic/basic.lookup.classref.1.cpp:12	pass
@@ -155,7 +155,7 @@ class/class.friend.3.cpp:10	pass
 class/class.friend.3.cpp:14	pass
 class/class.friend.4.cpp:5	pass
 class/class.friend.5.cpp:12	pass
-class/class.friend.5.cpp:13	refused
+class/class.friend.5.cpp:13	pass
 class/class.friend.5.cpp:14	pass
 class/class.friend.5.cpp:22	pass
 class/class.friend.5.cpp:8	pass
@@ -169,7 +169,7 @@ class/class.friend.9.cpp:13	pass
 class/class.friend.9.cpp:14	pass
 class/class.friend.9.cpp:15	pass
 class/class.friend.9.cpp:17	pass
-class/class.friend.9.cpp:18	refused
+class/class.friend.9.cpp:18	pass
 class/class.inhctor.init.2.cpp:23	pass
 class/class.inhctor.init.2.cpp:24	pass
 class/class.inhctor.init.2.cpp:31	pass
@@ -180,7 +180,7 @@ class/class.local.1.cpp:17	pass
 class/class.local.1.cpp:18	pass
 class/class.local.1.cpp:19	pass
 class/class.local.1.cpp:20	pass
-class/class.local.1.cpp:24	refused
+class/class.local.1.cpp:24	pass
 class/class.mem.1.cpp:6	pass
 class/class.mem.1.cpp:7	pass
 class/class.mem.2.cpp:10	pass
@@ -223,11 +223,11 @@ class/class.nest.1.cpp:15	pass
 class/class.nest.1.cpp:16	pass
 class/class.nest.1.cpp:17	pass
 class/class.nest.1.cpp:20	pass
-class/class.nest.1.cpp:25	refused
+class/class.nest.1.cpp:25	pass
 class/class.nest.2.cpp:0	pass
 class/class.nest.3.cpp:0	pass
-class/class.nested.type.1.cpp:10	refused
-class/class.nested.type.1.cpp:11	refused
+class/class.nested.type.1.cpp:10	pass
+class/class.nested.type.1.cpp:11	pass
 class/class.nested.type.1.cpp:12	pass
 class/class.nested.type.1.cpp:13	pass
 class/class.paths.1.cpp:8	pass
@@ -322,7 +322,7 @@ dcl/dcl.decl.1.cpp:10	pass
 dcl/dcl.decl.1.cpp:12	pass
 dcl/dcl.decl.1.cpp:4	pass
 dcl/dcl.decl.1.cpp:6	pass
-dcl/dcl.decl.1.cpp:8	refused
+dcl/dcl.decl.1.cpp:8	pass
 dcl/dcl.decl.1.cpp:9	pass
 dcl/dcl.enum.1.cpp:6	pass
 dcl/dcl.enum.2.cpp:0	pass
@@ -336,7 +336,7 @@ dcl/dcl.enum.4.cpp:17	pass
 dcl/dcl.enum.4.cpp:7	pass
 dcl/dcl.enum.4.cpp:8	pass
 dcl/dcl.enum.4.cpp:9	pass
-dcl/dcl.enum.5.cpp:10	refused
+dcl/dcl.enum.5.cpp:10	pass
 dcl/dcl.enum.5.cpp:12	pass
 dcl/dcl.enum.5.cpp:13	pass
 dcl/dcl.enum.5.cpp:14	pass
@@ -482,7 +482,7 @@ dcl/dcl.spec.auto.1.cpp:10	pass
 dcl/dcl.spec.auto.1.cpp:4	pass
 dcl/dcl.spec.auto.1.cpp:5	pass
 dcl/dcl.spec.auto.1.cpp:6	pass
-dcl/dcl.spec.auto.1.cpp:7	refused
+dcl/dcl.spec.auto.1.cpp:7	pass
 dcl/dcl.spec.auto.1.cpp:8	pass
 dcl/dcl.spec.auto.1.cpp:9	pass
 dcl/dcl.spec.auto.2.cpp:4	pass
@@ -864,7 +864,7 @@ stmt/stmt.iter.2.cpp:15	pass
 stmt/stmt.ranged.1.cpp:0	pass
 stmt/stmt.return.2.cpp:7	pass
 stmt/stmt.while.1.cpp:0	pass
-temp/temp.alias.2.cpp:6	refused
+temp/temp.alias.2.cpp:6	pass
 temp/temp.alias.4.cpp:0	pass
 temp/temp.arg.2.cpp:0	pass
 temp/temp.arg.3.cpp:11	pass
@@ -931,7 +931,7 @@ temp/temp.constr.atomic.1.cpp:23	pass
 temp/temp.constr.decl.1.cpp:0	pass
 temp/temp.constr.decl.2.cpp:11	pass
 temp/temp.constr.normal.1.cpp:0	pass
-temp/temp.decls.1.cpp:4	refused
+temp/temp.decls.1.cpp:4	pass
 temp/temp.decls.1.cpp:5	refused
 temp/temp.deduct.2.cpp:0	pass
 temp/temp.deduct.3.cpp:10	pass
@@ -998,7 +998,7 @@ temp/temp.expl.spec.9.cpp:0	pass
 temp/temp.explicit.3.cpp:11	refused
 temp/temp.explicit.3.cpp:13	pass
 temp/temp.explicit.3.cpp:14	pass
-temp/temp.explicit.3.cpp:8	refused
+temp/temp.explicit.3.cpp:8	pass
 temp/temp.explicit.4.cpp:0	pass
 temp/temp.explicit.5.cpp:6	pass
 temp/temp.fct.1.cpp:0	pass

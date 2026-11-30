@@ -281,15 +281,24 @@ node_index parser::constraint_logical_or_expression()
         node_index n = primary_expression();
         if (failed())
             return 0;
+        /* a postfix operator continues no constraint-logical-and-expression
+           whatever the names are: in a declarator, a trailing-return-type
+           after the requires-clause is clang's "trailing return type must
+           appear before trailing requires clause" ([dcl.decl]/1) */
+        if (at(preprocessing_op_or_punc::DOT) ||
+            at(preprocessing_op_or_punc::ARROW) ||
+            at(preprocessing_op_or_punc::PLUS_PLUS) ||
+            at(preprocessing_op_or_punc::MINUS_MINUS))
+            return violates_whatever_the_names(
+                "parentheses around a postfix-expression in a "
+                "requires-clause; a trailing-return-type comes before "
+                "the requires-clause",
+                "temp.pre", at_first);
         if ((binary_operator_follows() &&
              !at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
              !at(preprocessing_op_or_punc::BAR_BAR)) ||
             (at(preprocessing_op_or_punc::LEFT_BRACKET) &&
              !at_attribute_specifier()) ||
-            at(preprocessing_op_or_punc::DOT) ||
-            at(preprocessing_op_or_punc::ARROW) ||
-            at(preprocessing_op_or_punc::PLUS_PLUS) ||
-            at(preprocessing_op_or_punc::MINUS_MINUS) ||
             (type && position == at_first + length &&
              at(preprocessing_op_or_punc::LEFT_BRACE)))
             return violates("parentheses around an expression that is no "

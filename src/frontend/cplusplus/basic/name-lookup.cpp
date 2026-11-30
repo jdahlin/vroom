@@ -922,7 +922,8 @@ bool semantic_analysis::associated_with(qualified_type t,
         checked_span<const qualified_type> parameters =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < record.parameter_count; i++)
-            if (!associated_with(parameters[i], classes, namespaces, complete))
+            if (!parameter_repeats(parameters, i) &&
+                !associated_with(parameters[i], classes, namespaces, complete))
                 return false;
         return associated_with(record.operand, classes, namespaces, complete);
     }
