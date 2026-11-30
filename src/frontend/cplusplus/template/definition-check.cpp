@@ -424,14 +424,25 @@ void semantic_analysis::dependent_template_name_without_template(
  */
 bool semantic_analysis::spelled_once(uint32_t name)
 {
-    uint32_t seen = 0;
-    for (size_t i = 1; i < tokens.made() && seen < 2; i++) {
-        token_index t{static_cast<uint32_t>(i)};
-        if (tokens[t].kind == token_kind::identifier &&
-            tokens.identifier(t) == name)
-            seen++;
+    /* the counts extended to the tokens made since the last call: a
+       scan per call made the check quadratic in the translation unit */
+    for (; spelled_scanned < tokens.made(); spelled_scanned++) {
+        token_index t{static_cast<uint32_t>(spelled_scanned)};
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        uint32_t id = tokens.identifier(t);
+        if (id >= spelled_counts.size()) {
+            size_t old = spelled_counts.size();
+            spelled_counts.resize(static_cast<size_t>(id) + 1 + old / 2);
+            for (size_t k = old; k < spelled_counts.size(); k++)
+                spelled_counts[k] = 0;
+        }
+        if (spelled_counts[id] < 2)
+            spelled_counts[id]++;
     }
-    return seen == 1;
+    if (name >= spelled_counts.size())
+        return false;
+    return spelled_counts[name] == 1;
 }
 
 /*

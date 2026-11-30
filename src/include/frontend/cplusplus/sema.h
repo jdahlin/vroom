@@ -2877,6 +2877,10 @@ class semantic_analysis
     void value_parameter_names(uint32_t first_parameter, uint32_t count,
                                owned_array<uint32_t> &value_parameters) const;
     bool spelled_once(uint32_t name);
+    /* spelled_once's counts per identifier (0, 1, 2: twice or more) over
+       the tokens before spelled_scanned */
+    owned_array<uint8_t> spelled_counts;
+    size_t spelled_scanned = 1;
     void undeclared_operands(SyntaxRef body);
     bool names_current_instantiation(token_index first, token_index end,
                                      uint32_t name,
