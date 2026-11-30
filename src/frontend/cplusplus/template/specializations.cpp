@@ -1570,8 +1570,17 @@ analysis_result semantic_analysis::named_specialization(
             /* [temp.expl.spec]/7: a specialization used (or explicitly
                instantiated) before is clang's error; one declared by an
                explicit specialization before is declared again */
-            if (!x.explicit_specialization ||
-                entity_table[e].inline_ != (s.inline_ || s.constexpr_) ||
+            if (!x.explicit_specialization &&
+                (x.wanted_by || x.requested_by || x.defined || x.pending ||
+                 entity_table[e].details().explicitly_instantiated !=
+                     instantiation_kind::none))
+                return ill_formed(
+                    n,
+                    "an explicit specialization shall be declared before the "
+                    "first use of the specialization that would cause an "
+                    "implicit instantiation",
+                    "temp.expl.spec");
+            if (entity_table[e].inline_ != (s.inline_ || s.constexpr_) ||
                 entity_table[e].constexpr_ != s.constexpr_ ||
                 !(entity_table[e].type == type))
                 return not_supported_because(

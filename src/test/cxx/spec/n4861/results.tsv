@@ -980,7 +980,7 @@ temp/temp.expl.spec.10.cpp:0	pass
 temp/temp.expl.spec.11.cpp:17	refused
 temp/temp.expl.spec.3.cpp:38	refused
 temp/temp.expl.spec.3.cpp:43	refused
-temp/temp.expl.spec.4.cpp:12	refused
+temp/temp.expl.spec.4.cpp:12	pass
 temp/temp.expl.spec.4.cpp:13	pass
 temp/temp.expl.spec.4.cpp:18	refused
 temp/temp.expl.spec.4.cpp:19	pass
