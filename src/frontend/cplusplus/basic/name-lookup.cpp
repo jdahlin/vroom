@@ -90,6 +90,16 @@ bool semantic_analysis::within_unnamed_namespace(entity_index n) const
  * class or enumeration (entity::hidden_type) for the lookups that ignore
  * non-type names.
  */
+__attribute__((noinline)) entity_index
+semantic_analysis::using_hidden_type_of(entity_index scope, uint32_t name) const
+{
+    entity_index hidden = 0;
+    for (const using_hidden_type &u : using_hidden_types)
+        if (u.scope == scope && u.name == name)
+            hidden = u.hidden;
+    return hidden;
+}
+
 entity_index semantic_analysis::declared_in(entity_index scope, uint32_t name,
                                             lookup_filter filter) const
 {
@@ -107,15 +117,18 @@ entity_index semantic_analysis::declared_in(entity_index scope, uint32_t name,
                    kind == entity_kind::enumeration ||
                    kind == entity_kind::typedef_name;
     bool is_namespace_name = kind == entity_kind::namespace_entity;
+    entity_index hidden = entity_table[e].details().hidden_type;
+    if (!hidden && !is_type && !is_namespace_name)
+        hidden = using_hidden_type_of(scope, name);
     switch (filter) {
     case lookup_filter::types:
         if (is_type)
             return e;
-        return entity_table[e].details().hidden_type;
+        return hidden;
     case lookup_filter::scopes:
         if (is_type || is_namespace_name)
             return e;
-        return entity_table[e].details().hidden_type;
+        return hidden;
     case lookup_filter::namespaces:
         if (is_namespace_name)
             return e;

@@ -453,6 +453,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
     function_state.loops = 0;
     function_state.breakable = 0;
     function_state.labels.clear();
+    jump_region = 0;
     function_state.gotos.clear();
     function_state.indirect_gotos.clear();
     function_state.label_addresses.clear();
@@ -791,6 +792,25 @@ analysis_result semantic_analysis::analyse_function_body_of(
                 worse(result, not_supported_because(
                                   g.node, "stmt.dcl",
                                   "a goto to a label that was not analysed"));
+            continue;
+        }
+        /* [except.handle]/2: "A goto or switch statement shall not be used
+           to transfer control into a try block or into a handler." */
+        bool enters = false;
+        if (uint32_t into = target.value().point.region) {
+            enters = true;
+            for (uint32_t r = g.point.region; r && enters;
+                 r = jump_region_parents[r - 1])
+                if (r == into)
+                    enters = false;
+        }
+        if (enters) {
+            result = worse(
+                result, ill_formed(g.node,
+                                   "a goto or switch statement shall not be "
+                                   "used to transfer control into a try block "
+                                   "or into a handler",
+                                   "except.handle"));
             continue;
         }
         if (jump_bypasses(g.point, target.value().point))

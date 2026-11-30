@@ -596,6 +596,10 @@ analysis_result semantic_analysis::declare(
            function template is not such a function: a function of other
            parameters, or one beside only templates, is another overload of
            the set, which this scope now holds by itself */
+        if (analysis_result conflict =
+                using_function_conflict(id, prior, scope, kind, type);
+            conflict != analysis_result::well_formed)
+            return conflict;
         bool join = kind == entity_kind::function && is_namespace(scope) &&
                     entity_table[prior].kind == entity_kind::none &&
                     entity_table[prior].held_by_template &&
@@ -1322,6 +1326,39 @@ analysis_result semantic_analysis::mismatched_exceptions(token_index id)
                                "except.spec");
 }
 
+/*
+ * [namespace.udecl]/14: "If a function declaration in namespace scope or
+ * block scope has the same name and parameter-type-list as a function
+ * introduced by a using-declaration, and the declarations do not declare the
+ * same function, the program is ill-formed."  (Not in a template's
+ * instantiation: clang does not diagnose those either.)
+ */
+__attribute__((noinline)) analysis_result
+semantic_analysis::using_function_conflict(token_index id, entity_index prior,
+                                           entity_index scope, entity_kind kind,
+                                           qualified_type type)
+{
+    if (kind != entity_kind::function || instantiating || class_instantiating ||
+        instantiation_depth ||
+        entity_table[prior].kind != entity_kind::function)
+        return analysis_result::well_formed;
+    owned_array<entity_index> introduced;
+    overload_set(prior, introduced);
+    for (entity_index f : introduced)
+        if (entity_table[f].kind == entity_kind::function &&
+            entity_table[f].enclosing != scope &&
+            same_parameters(type_table, entity_table[f].type.unqualified(),
+                            type.unqualified()))
+            return ill_formed_at_token(
+                id,
+                "a function declaration with the same name and "
+                "parameter-type-list as a function introduced by a "
+                "using-declaration, which does not declare the same "
+                "function, is ill-formed",
+                "namespace.udecl");
+    return analysis_result::well_formed;
+}
+
 /* [dcl.constexpr]/1: every redeclaration must repeat constexpr. */
 analysis_result semantic_analysis::constexpr_redeclaration(token_index id,
                                                            entity_index prior,
@@ -1479,6 +1516,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                        "functions",
                                        "basic.scope.declarative");
     }
+    bool overloading = false;
     lookup_result visible = lookup_unqualified(name, lookup_filter::any);
     if (visible.unknown || visible.ambiguous)
         return not_supported_because(
@@ -1498,9 +1536,47 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                              "a block extern found through a "
                                              "using declaration or directive");
             analysis_result r;
-            if (!matches(visible.entity, r))
-                return r;
-            target = visible.entity;
+            /* [over.dcl]/1 ff.: a function of another signature is another
+               function of the name, an overload, which hides the outer
+               scope's functions: [basic.scope.block]/2 */
+            entity_index same = visible.entity;
+            if (kind == entity_kind::function) {
+                owned_array<entity_index> functions;
+                overload_set(visible.entity, functions);
+                same = 0;
+                for (entity_index f : functions)
+                    if (entity_table[f].kind == entity_kind::function &&
+                        same_parameters(type_table,
+                                        entity_table[f].type.unqualified(),
+                                        type.unqualified()))
+                        same = f;
+            }
+            /* [basic.link]/6: one of the namespace's functions of the name
+               that the block's overloads hide is still what a declaration
+               of its signature would redeclare */
+            if (!same && kind == entity_kind::function) {
+                owned_array<entity_index> namespace_functions;
+                if (entity_index member = entity_table.find(space, name))
+                    overload_set(member, namespace_functions);
+                for (entity_index f : block_declared)
+                    if (entity_table[f].enclosing == space &&
+                        entity_table[f].name == name)
+                        namespace_functions.append(f);
+                for (entity_index f : namespace_functions)
+                    if (entity_table[f].kind == entity_kind::function &&
+                        entity_table[f].enclosing == space &&
+                        same_parameters(type_table,
+                                        entity_table[f].type.unqualified(),
+                                        type.unqualified()))
+                        same = f;
+            }
+            if (same) {
+                if (!matches(same, r))
+                    return r;
+                target = same;
+            } else {
+                overloading = true;
+            }
         } else if (!is_namespace(visible.found_in) ||
                    visible.found_in == space) {
             /* a local name that hides the namespace's, a using-declaration
@@ -1513,7 +1589,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
         }
         /* else: an entity of an outer namespace, which is ignored */
     }
-    if (!target) {
+    if (!target && !overloading) {
         /* the name is not visible: one a block declared before, or (a
            name hidden by nothing) one of the namespace */
         for (entity_index e : block_declared)
@@ -1557,7 +1633,23 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                    "a block scope declaration",
                                    "dcl.inline");
     entity_table.add_declaration(target, declaration);
-    entity_table.bind(block, name, target);
+    if (kind == entity_kind::function) {
+        using_hidden_type b;
+        b.scope = block;
+        b.name = name;
+        block_function_scopes.append(b);
+    }
+    if (here && overloading) {
+        /* another function of the name this block declared: it follows
+           them in the block's overload set */
+        entity_index last = here;
+        while (entity_table[last].details().next_overload)
+            last = entity_table[last].details().next_overload;
+        if (last != target)
+            entity_table[last].set(&entity_details::next_overload, target);
+    } else {
+        entity_table.bind(block, name, target);
+    }
     declared_entity = target;
     declared_name d;
     d.declaration = declaration;

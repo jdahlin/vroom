@@ -6527,7 +6527,15 @@ class semantic_analysis
     struct jump_point {
         entity_index scope = 0;
         token_index at = 0;
+        /* [except.handle]/2: the try-block or handler it is in (1-based
+           into semantic_analysis::jump_region_parents, 0 none) */
+        uint32_t region = 0;
     };
+    /* [except.handle]/2: each region's enclosing one, kept for the whole
+       analysis (function_context is copied at every instantiation) */
+    owned_array<uint32_t> jump_region_parents;
+    /* the innermost try-block or handler of the analysis now (0 none) */
+    uint32_t jump_region = 0;
     struct label_record {
         uint32_t name = 0;
         jump_point point;
@@ -6876,6 +6884,23 @@ class semantic_analysis
         entity_index name = 0, function = 0;
     };
     owned_array<template_name_function> template_name_functions;
+    /* [basic.scope.hiding]/2: a class or enumeration a using-declaration's
+       variable or function hides in a scope, which a lookup that ignores
+       non-type names finds (declared_in) */
+    struct using_hidden_type {
+        entity_index scope = 0, hidden = 0;
+        uint32_t name = 0;
+    };
+    owned_array<using_hidden_type> using_hidden_types;
+    entity_index using_hidden_type_of(entity_index scope, uint32_t name) const;
+    analysis_result using_function_conflict(token_index id, entity_index prior,
+                                            entity_index scope,
+                                            entity_kind kind,
+                                            qualified_type type);
+    /* [basic.lookup.argdep]/3.2: the blocks (scope) that declare a function
+       of a name (name, hidden unused) by a block-scope function declaration:
+       its lookup set holds one, so argument-dependent lookup finds nothing */
+    owned_array<using_hidden_type> block_function_scopes;
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
     bool keep_wide_value(entity_index e, uint32_t node);

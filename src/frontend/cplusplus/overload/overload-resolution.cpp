@@ -713,6 +713,11 @@ analysis_result semantic_analysis::best_viable_function(
                    called" */
                 a.kind = sequence::form::ellipsis;
             }
+            /* [over.ics.rank]/3.1: any conversion of a braced-init-list
+               argument is a list-initialization sequence ([over.ics.list]) */
+            if (written_arguments && k < written_arguments.value().size() &&
+                written_arguments.value()[k].is(syntax_kind::braced_init_list))
+                a.from_list = true;
             ics[base + k] = a;
         }
         for (size_t i = 0; i <= n && v != viability::not_viable; i++) {

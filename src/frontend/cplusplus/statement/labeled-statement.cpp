@@ -109,6 +109,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         for (label_record &l : function_state.labels)
             if (l.point.at == first) {
                 l.point.scope = current_scope;
+                l.point.region = jump_region;
                 l.analysed = true;
             }
         uint32_t labelled = 0;

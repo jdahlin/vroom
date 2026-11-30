@@ -1948,6 +1948,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                         is_namespace(fx.enclosing) &&
                         (is_namespace(x.found_in) ||
                          entity_table.bound_by_using(x.found_in, name));
+            /* (3.2) the block also declares a function of the name that is
+               no using-declaration */
+            for (const using_hidden_type &b : block_function_scopes)
+                if (b.scope == x.found_in && b.name == name)
+                    dependent = false;
         }
         if (dependent && !expanded.empty()) {
             owned_array<qualified_type> types;

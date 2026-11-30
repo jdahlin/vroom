@@ -302,6 +302,9 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
         return not_supported_because(
             n, "namespace.udecl",
             "a named function the using-declaration cannot merge");
+    /* (in a block the same signature from two namespaces is no conflict
+       until a call: ambiguous, [namespace.udecl]/12 example) */
+    bool is_class = entity_table[c].kind == entity_kind::class_type;
     owned_array<entity_index> introduced;
     owned_array<entity_index> found;
     overload_set(e, found);
@@ -315,9 +318,24 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
             if (o == f) {
                 skip = true; /* /9: introduced already */
             } else if (same_signature(o, f)) {
+                /* [namespace.udecl]/14: in a block, one declared there
+                   (no using-declaration's) with the signature of a
+                   function named conflicts */
+                if (!is_class && !instantiating && !class_instantiating &&
+                    !instantiation_depth &&
+                    !entity_table[o].details().using_shadow_of)
+                    for (const using_hidden_type &b : block_function_scopes)
+                        if (b.scope == c && b.name == name)
+                            return ill_formed_at_token(
+                                t,
+                                "a using-declaration shall not name a "
+                                "function with the same name and "
+                                "parameter-type-list as one declared in the "
+                                "block",
+                                "namespace.udecl");
                 if (entity_table[o].enclosing == c)
                     skip = true; /* /15: hidden by the class's own */
-                else if (!skip)
+                else if (!skip && is_class)
                     return not_supported_because(
                         n, "namespace.udecl",
                         "a base function with the signature of an earlier "
@@ -325,7 +343,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
             }
         }
         for (entity_index o : introduced)
-            if (same_signature(o, f))
+            if (is_class && same_signature(o, f))
                 return not_supported_because(
                     n, "namespace.udecl",
                     "two introduced functions with the same signature");
@@ -930,9 +948,29 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             used(t, e);
             return analysis_result::well_formed;
         }
-        return not_supported_because(
-            n, "over",
-            "a using of a function beside a function of the same name");
+        /* [namespace.udecl]/12, [basic.scope.block]/2: in a block the
+           functions of the name are the block's: copies of those the
+           name had and of those it now names, as a class's */
+        return using_join_chains(n, t, scope, name, prior, e);
+    }
+    /* [basic.scope.hiding]/2: a variable or function a using-declaration
+       names hides the class or enumeration the name has in the block: kept
+       for the lookups that ignore non-type names */
+    if (!is_namespace(scope) &&
+        entity_table[scope].kind != entity_kind::class_type &&
+        (prior_kind == entity_kind::class_type ||
+         prior_kind == entity_kind::enumeration) &&
+        (kind == entity_kind::variable || kind == entity_kind::function) &&
+        !entity_table[e].details().hidden_type &&
+        entity_table.bound_by_using(scope, name)) {
+        using_hidden_type h;
+        h.scope = scope;
+        h.name = name;
+        h.hidden = prior;
+        using_hidden_types.append(h);
+        entity_table.bind(scope, name, e, true);
+        used(t, e);
+        return analysis_result::well_formed;
     }
     bool plain =
         (kind == entity_kind::variable || kind == entity_kind::function) &&
