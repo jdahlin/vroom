@@ -5389,6 +5389,10 @@ class semantic_analysis
            (argument_named), so a return statement's checks against the
            return type are argument-dependent */
         bool returns_argument_dependent = false;
+        /* [stmt.if]/2: inside a discarded statement (outside a template, where
+           it is analysed): [dcl.type.auto.deduct]/2 "a non-discarded return
+           statement" deduces, a discarded one does not */
+        unsigned discarded = 0;
         unsigned loops = 0, breakable = 0;
         owned_array<label_record> labels;
         owned_array<goto_record> gotos;

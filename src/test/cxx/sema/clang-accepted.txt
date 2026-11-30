@@ -317,7 +317,6 @@ CXX/dcl.dcl/dcl.spec/dcl.fct.spec/p4.cpp:27 -std=gnu++17
 CXX/dcl.dcl/dcl.spec/dcl.fct.spec/p4.cpp:32 -std=gnu++17
 CXX/dcl.dcl/dcl.spec/dcl.fct.spec/p4.cpp:6 -std=gnu++17
 CXX/dcl.dcl/dcl.spec/dcl.stc/p9.cpp:8 -std=gnu++17
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp:44 -std=c++1z
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p5.cpp:22 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p5.cpp:63 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p5.cpp:65 -std=c++11
