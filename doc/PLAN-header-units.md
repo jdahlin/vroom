@@ -423,6 +423,55 @@ no hash); the replay's arrays are the parser's, reused.  Canary
 232 differ): preprocessing+parsing 351.1G -> 220.2G with the conversions,
 -> 199.7G with the keys and arrays (1.76x).
 
+### Exploration: what reaches 10x and more on Skia (2026-11-30)
+
+Skia `src/core`, 232 TUs, instructions without units: **478G**:
+preprocessing 169G (35%), parsing 181G (38%), analysis 118G (25%), code
+about 10G (2%).
+
+| measure | value | what it says |
+|---|---|---|
+| main files' own work | < 1% | all of it is headers |
+| text unique to one TU (tu-overlap, vpp) | 1.6% (+4.4% variants of a header) | **ceiling 16.7x** if each shared header instance costs once |
+| shared from the first token (prefix) | 7.1% | snapshots of whole states cannot get there |
+| code symbols another object also defines (clang's objects) | 5% | code generation is no lever (2% of the work) |
+| today with units, preprocessing+parsing | 351.1G -> 199.7G | 1.76x |
+
+Why today's units stop near 2x: a replay still costs every TU work in
+proportion to the size of the headers it includes.  The preprocessor
+replays each unit token through `next()` with its identifier translated
+by spelling (per-TU identifier numbers), the token stream appends each
+token, the parsed chunk re-runs its names log (a hash lookup per call) and
+copies its nodes.  That is cheaper than preprocessing and parsing, but not
+by 10x.
+
+What 10x needs: the per-TU cost of an included header far below what
+processing it costs: **loading, not replaying**.  A header's state
+(tokens, tree, the parser's names, then the analysis' records) as arrays
+that a TU takes by a copy and an index offset, or refers to without copying:
+- **Build-wide identifiers (HU2)** first: with one identifier table shared
+  by all TUs (concurrent, insert-mostly: the place for a battle-tested
+  concurrent hash map), a unit's tokens and names need no translation per
+  token, and its arrays can be copied as they are (memcpy plus a location
+  and index offset).  Estimate: a Skia TU has about 500k tokens: 20 MB of
+  tokens plus a tree of similar size, a copy of some 10 ms (tens of
+  millions of instructions) against about 1.5G instructions to preprocess
+  and parse them today: 30x or more cheaper.
+- **The parser's names per unit as a delta**: what a header declares, by
+  scope path, merged into the TU's `declared_names` in bulk; the names it
+  depended on checked once per unit (the decision tree's inputs), not per
+  call.
+- **The analysis (118G)** the same way: the object-file leaf of the design
+  above, loaded by copy and relocation.  Instantiations the TUs share
+  (zapcc's lever) are part of it.
+- **Lazy, demand-driven use** of a header (a TU analyses only what it
+  names) is the step after: it makes the per-TU cost follow use, not size.
+
+Next experiment, cheap and decisive: load a unit's preprocessed tokens in
+bulk (one copy per unit, no `next()` per token) on build-wide identifiers,
+and measure the per-TU cost of a header against today's replay and against
+preprocessing it.
+
 **The goal set (2026-11-30): Skia 10x, ideally 20-25x, by each header
 parsed (and analysed) once for the whole build and shared by every TU,
 in-process.**  What stands between today and that:
