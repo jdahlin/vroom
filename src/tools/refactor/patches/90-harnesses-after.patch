@@ -1,4 +1,4 @@
-From e8715ed522445c0ff39216d7416a15807df49cc9 Mon Sep 17 00:00:00 2001
+From ac0e30a2521121138fb4a6290e20386b922438c7 Mon Sep 17 00:00:00 2001
 From: Johan Dahlin <jdahlin@gmail.com>
 Date: Sun, 29 Nov 2026 07:24:53 +0100
 Subject: [PATCH] test: vperf-test and the x86 feature fixture compile as C++
@@ -42,7 +42,7 @@ index f82f1936e..86a8af56e 100644
   assert(x86_native_detect(&io,&bits,&off,&cpu));assert(!strcmp(cpu,"znver5"));
   assert(!f.xcalls && !f.subcalls);assert(!x86_feature_has(bits,X86_FEATURE_AVX));
 diff --git a/bench/vcc-host-dispatch.py b/bench/vcc-host-dispatch.py
-index 581c01ad0..c4da57693 100644
+index c218892c9..51a65e423 100644
 --- a/bench/vcc-host-dispatch.py
 +++ b/bench/vcc-host-dispatch.py
 @@ -39,7 +39,7 @@ int main(void) {
@@ -77,8 +77,8 @@ index 581c01ad0..c4da57693 100644
 +        subprocess.run([hostenv.llvm('clang++'), '-O2', '-march=x86-64', '-D_GNU_SOURCE',
 +                        '-I'+str(ROOT/'src/include'), '-x', 'c++', '-std=gnu++20', str(d/'crc.c'),
                          str(ROOT/'src/common/intern.cpp'), str(ROOT/'src/common/fail.cpp'),
--                        str(ROOT/'src/port/job-regions.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
-+                        str(ROOT/'src/port/job-regions.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c++', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
+-                        str(ROOT/'src/port/job-regions.cpp'), str(ROOT/'src/port/reserve.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
++                        str(ROOT/'src/port/job-regions.cpp'), str(ROOT/'src/port/reserve.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c++', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
          src = d/'input.c'
          src.write_text(''.join('/*'+'x'*n+'*/\nconst char *s%d="%s\\\"";\n' % (n,'y'*n)
                                 for n in (15,16,17,31,32,33,63,64,65,127,128,129)) +
