@@ -481,9 +481,23 @@ header text than it uses.  So the design that can reach 30x: each header
 preprocessed once per build and split into its top-level declarations
 cheaply (bracket matching, the names they declare); a declaration parsed
 and analysed only when a TU looks it up, once per build, and shared.
-Next measurements: the same closure for all 232 TUs, and its union over the
-build (what is used at all); then what an indexing pass (split into
-declarations, record names) costs against parsing.
+All of `src/core` (`bench/build/header-use.py JOBS AN LC`, 231 TUs with
+both dumps):
+
+| header lines | count | |
+|---|---|---|
+| processed today (every TU its headers) | 11.76 M | |
+| distinct over the build (16,014 top-level declarations) | 182 k | **64.6x less: sharing** |
+| used by any TU (834 declarations) | 20 k | 585x less: sharing and laziness |
+
+The sharing figure counts declarations once each; tu-overlap's 16.7x was
+lower because it counted every differing expansion of a header as work of
+its own (a declaration-level cache shares more than a header-level one).
+The use figure is not to be relied on: vcc's lookup claims come only from
+what its analysis fully analyses, and it refuses or skips much of Skia's
+C++ yet (`SkYUVPlanesCache.cpp` shows 6 of 4,968 declarations used, the
+median TU 0.1%).  Real use lies above that; a measure from clang (its AST
+of each TU against the declarations it references) would bound it.
 
 Next experiment, cheap and decisive: load a unit's preprocessed tokens in
 bulk (one copy per unit, no `next()` per token) on build-wide identifiers,
