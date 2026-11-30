@@ -3135,7 +3135,6 @@ SemaCXX/inline-namespace-redeclarations.cpp:32 -std=c++20
 SemaCXX/inline-namespace-redeclarations.cpp:33 -std=c++11
 SemaCXX/inline-namespace-redeclarations.cpp:33 -std=c++20
 SemaCXX/instantiate-template-fatal-error.cpp:6 -std=c++14
-SemaCXX/invalid-aligned-attr.cpp:4 -std=gnu++17
 SemaCXX/invalid-instantiated-field-decl.cpp:13 -std=gnu++17
 SemaCXX/invalid-std-initializer-list.cpp:5 -std=c++20
 SemaCXX/invalid-template-base-specifier.cpp:12 -std=gnu++17
