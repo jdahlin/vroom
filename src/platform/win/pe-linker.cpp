@@ -72,10 +72,10 @@ static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
 
-typedef struct pe_arena_block {
+struct pe_arena_block {
     struct pe_arena_block *next;
     size_t used, cap;
-} pe_arena_block;
+};
 static pe_arena_block *pe_arena;
 
 static __attribute__((noreturn)) void pe_oom(void)

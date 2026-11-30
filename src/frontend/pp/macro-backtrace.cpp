@@ -161,11 +161,11 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
  * own body leads to it, depth first.  pp keeps no per-token provenance (the hot path
  * stays as it is): the chain is rebuilt from the definitions when a diagnostic needs it.
  */
-typedef struct pp_expansion_frame {
+struct pp_expansion_frame {
     const pp_macro *m;
     const lex_token *ft;
     uint32_t base, bi, loc, len;
-} pp_expansion_frame;
+};
 
 /* a #define's site: the name's token in file entry fe */
 struct pp_macro_define_record {
@@ -408,10 +408,10 @@ static void pp_expansion_argument_spans(pp *p, diag_record *k,
 /* ---- the expansion as text (vcc's help line): the definitions with the arguments put in ---- */
 
 enum { PP_EXPANSION_ARGUMENTS_MAX = 16, XS = 240 };
-typedef struct xstr {
+struct xstr {
     char s[XS];
     uint32_t n;
-} xstr;
+};
 
 static void pp_expansion_text_append(xstr *x, const char *s, uint32_t n)
 {

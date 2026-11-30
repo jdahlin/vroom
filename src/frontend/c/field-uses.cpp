@@ -7,17 +7,17 @@
 #include <errno.h>
 #include "common/span.h"
 
-typedef struct fu_sel {
+struct fu_sel {
     char *owner, *field, *neu;
     uint32_t fid;
     bool star;
-} fu_sel;
+};
 
-typedef struct fu_use {
+struct fu_use {
     ptok t;
     uint32_t tag, idx;
     uint8_t role;
-} fu_use;
+};
 
 struct cc_field_uses {
     fu_sel *sel;

@@ -63,10 +63,10 @@ static void cc_statement_assignment_condition_warn(cc *c, uint32_t e)
 
 /* Large switches are checked with a sorted interval sweep, rather than a
  * quadratic scan at every label. Keep the small-switch diagnostic order. */
-typedef struct cc_switch_case_order {
+struct cc_switch_case_order {
     struct cc_switch_case v;
     uint32_t index;
-} cc_switch_case_order;
+};
 
 static int cc_statement_case_compare(const void *ap, const void *bp)
 {

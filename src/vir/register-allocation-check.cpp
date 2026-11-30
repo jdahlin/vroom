@@ -26,7 +26,7 @@
 #include "vir/register-allocation.h"
 #include "common/span.h"
 
-typedef struct vir_alloc_checker {
+struct vir_alloc_checker {
     vir_function *function;
     const vir_target_registers *registers;
     const vir_alloc_out *out;
@@ -34,7 +34,7 @@ typedef struct vir_alloc_checker {
     uint32_t location_count, error_count, *names;
     uint64_t written_count[2];
     bool in_worklist; /* report (the last round) */
-} vir_alloc_checker;
+};
 
 #define VIR_ALLOC_CHECK_SLOT_LOCATION(s) (256u + (s))
 

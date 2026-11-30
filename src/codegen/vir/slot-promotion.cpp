@@ -10,11 +10,11 @@
 
 #define VIRBUILD_PROMOTE_NO_CONVERSION UINT32_MAX
 
-typedef struct virbuild_promote_field {
+struct virbuild_promote_field {
     uint32_t slot;
     int64_t relative_offset;
     uint32_t size, type;
-} virbuild_promote_field;
+};
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: VIRBUILD_PROMOTE_NO_CONVERSION
  * none, VIR_OP_EXT/P2I/BITCAST one instruction; false if it takes more */

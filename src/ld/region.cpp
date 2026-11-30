@@ -7,10 +7,10 @@
 /* ---------------- arenas ---------------- */
 
 #define LD_REGION_BLOCK_SIZE (8u << 20)
-typedef struct ld_region_block {
+struct ld_region_block {
     struct ld_region_block *next;
     size_t size;
-} ld_region_block;
+};
 static ld_region_block *ld_region_blocks; /* all blocks, freed after the link */
 static pthread_mutex_t ld_region_blocks_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread uint8_t *ld_region_current, *ld_region_end;

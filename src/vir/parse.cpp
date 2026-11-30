@@ -40,17 +40,17 @@
         (a).n = (a).cap = 0;                                                   \
     } while (0)
 
-typedef struct vir_parse_name_entry {
+struct vir_parse_name_entry {
     const char *string;
     uint32_t name_length, hash;
     uint32_t state;        /* 0 not defined, 1 defined */
     uint32_t id;           /* what it names */
     uint32_t line, column; /* first mention */
-} vir_parse_name_entry;
-typedef struct vir_parse_names {
+};
+struct vir_parse_names {
     uint32_t *table, capacity;
     PV(vir_parse_name_entry) entries;
-} vir_parse_names;
+};
 
 static uint32_t vir_parse_name_hash(const char *s, uint32_t n)
 {
@@ -139,12 +139,12 @@ enum {
     VIR_PARSE_TOKEN_DOTDOT
 };
 
-typedef struct vir_parse_token {
+struct vir_parse_token {
     uint8_t kind, character;
     uint32_t line, column, len;
     const char *string;
     uint64_t value; /* INT: the value; STR: offset in the string buffer */
-} vir_parse_token;
+};
 
 /* a pop: an operand as written; resolved when the function is complete */
 enum {
@@ -156,14 +156,14 @@ enum {
     VIR_PARSE_OPERAND_KIND_SLOT,
     VIR_PARSE_OPERAND_KIND_LABEL
 };
-typedef struct vir_parse_operand_record {
+struct vir_parse_operand_record {
     uint8_t kind, type, is_negative; /* ty: the suffix, or 0xff */
     uint32_t line, column;
     uint32_t id; /* name entry, unit symbol, slot, block name entry */
     uint64_t
         value; /* integer (two's complement), float bits (as a double or the bits) */
     int64_t addend; /* addend of a symbol or slot */
-} vir_parse_operand_record;
+};
 
 enum { VIR_PARSE_FIXUP_VAL, VIR_PARSE_FIXUP_BLK };
 enum {
@@ -171,7 +171,7 @@ enum {
     VIR_PARSE_LIST_MODE_LIST,
     VIR_PARSE_LIST_MODE_BR
 }; /* how the wanted type of a value is known */
-typedef struct vir_parse_fixup {
+struct vir_parse_fixup {
     uint8_t kind, mode,
         field;          /* fld: 0..2 an instruction field, 3 an extra word */
     uint32_t kind_code; /* the instruction (index into B) */
@@ -182,24 +182,24 @@ typedef struct vir_parse_fixup {
         auxiliary; /* VIR_PARSE_LIST_MODE_BR: the target's name entry (the argument index is `at - the list start` via cnt) */
     uint32_t index; /* VIR_PARSE_LIST_MODE_BR: the argument index */
     uint32_t line, col;
-} vir_parse_fixup;
+};
 
-typedef struct vir_parse_switch_case {
+struct vir_parse_switch_case {
     uint64_t low, high;
     uint32_t block, line, column;
-} vir_parse_switch_case;
-typedef struct vir_parse_position {
+};
+struct vir_parse_position {
     uint32_t line, column, count, column_start, column_end;
-} vir_parse_position; /* per instruction; cnt: br args, switch cases [c0, c1) */
-typedef struct vir_parse_block {
+}; /* per instruction; cnt: br args, switch cases [c0, c1) */
+struct vir_parse_block {
     uint32_t first, insn_count, parameter_count, flags, name;
-} vir_parse_block;
-typedef struct vir_parse_constant_definition {
+};
+struct vir_parse_constant_definition {
     vir_insn insn;
     uint32_t operand, name;
-} vir_parse_constant_definition; /* a constant written as an instruction line */
+}; /* a constant written as an instruction line */
 
-typedef struct vir_parse_state {
+struct vir_parse_state {
     const char *source;
     vir_unit *unit;
     vir_parse_error *error_record;
@@ -226,7 +226,7 @@ typedef struct vir_parse_state {
     PV(uint32_t) scratch;
     uint32_t function_symbol;
     uint32_t function_signature_offset;
-} vir_parse_state;
+};
 
 static void vir_parse_error_at(vir_parse_state *p, uint32_t line, uint32_t col,
                                const char *fmt, ...)

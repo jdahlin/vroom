@@ -32,11 +32,10 @@
 
 /* ---------------- fixdep's hash sets (per job) ---------------- */
 
-typedef struct fixdep_item {
+struct fixdep_item {
     struct fixdep_item *next;
     unsigned int len, hash;
-
-} fixdep_item;
+};
 
 static inline char *fixdep_item_name(fixdep_item *p)
 {
@@ -156,12 +155,12 @@ static int fixdep_file_is_unparsed(const char *s, size_t len)
            fixdep_string_ends_with(s, len, ".so");
 }
 
-typedef struct fixdep_job {
+struct fixdep_job {
     const char *cwd;
     vbuffer *output;
     fixdep_item **configs;
     char error_message[512];
-} fixdep_job;
+};
 
 static int fixdep_file_use(fixdep_job *j, const char *path)
 {

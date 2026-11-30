@@ -792,10 +792,10 @@ VPRIV void x64_begin(codegen_context *e, uint32_t s)
     e->asm_statement_count = 0;
 }
 
-typedef struct x64_compact_debug {
+struct x64_compact_debug {
     codegen_context *context;
     uint32_t cursor;
-} x64_compact_debug;
+};
 
 static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 {

@@ -15,7 +15,7 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-typedef struct em_sibling_state {
+struct em_sibling_state {
     em_value_table table;
     uint32_t next, nodes;
     uint32_t target, match, symbol, symnode;
@@ -23,7 +23,7 @@ typedef struct em_sibling_state {
     uint32_t nkilled;
     bool check_killed;
     em_value_key last_key, target_key;
-} em_sibling_state;
+};
 
 static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
 {

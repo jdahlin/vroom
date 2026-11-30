@@ -30,7 +30,7 @@ enum {
  * stores: the body writes through a pointer, so only constants are substituted.
  * a64_native: the arm64 code generators lower it themselves, in one adds/adcs;
  * the body is not used there. */
-typedef struct cc_body_binding {
+struct cc_body_binding {
     const char *spelling;
     const char *params;
     const char *names; /* the parameters' names in the body, space separated */
@@ -38,7 +38,7 @@ typedef struct cc_body_binding {
     uint8_t type;      /* BODY_T_* */
     bool stores;
     bool a64_native;
-} cc_body_binding;
+};
 
 /* x + y + carry-in; the carry out is that of either addition (clang's two uadd.with.overflow) */
 #define BODY_ADDC                                                              \
@@ -347,12 +347,12 @@ CC_PRIVATE uint32_t cc_builtin_body_apply(cc *c, const cc_body_binding *k,
  * a call is the instruction.  A program's own definition (vcc's headers for
  * Windows) is called as any function.
  */
-typedef struct cc_x86_header_body {
+struct cc_x86_header_body {
     const char *name;
     const char *text; /* __x: the parameter */
     char result;      /* a signature letter */
     uint8_t params;   /* 0 or 1 */
-} cc_x86_header_body;
+};
 
 #define X86_ASM(text) "({ __asm__ __volatile__(\"" text "\" ::: \"memory\"); })"
 

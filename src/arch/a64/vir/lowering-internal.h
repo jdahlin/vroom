@@ -11,11 +11,11 @@
 
 #define A64_VIR_OPERAND_MAX 512
 
-typedef struct a64_vir_argument {
+struct a64_vir_argument {
     uint8_t reg;
     uint8_t size;
     int32_t stack_offset;
-} a64_vir_argument; /* reg VIR_REGISTER_NONE: at stk */
+}; /* reg VIR_REGISTER_NONE: at stk */
 
 struct a64_vir_chain {
     uint32_t first, xv;
@@ -23,7 +23,7 @@ struct a64_vir_chain {
     int64_t k;
 };
 
-typedef struct a64_vir_context {
+struct a64_vir_context {
     codegen_context *context;
     vir_function *function;
     const vir_alloc_out *allocation;
@@ -96,7 +96,7 @@ typedef struct a64_vir_context {
     uint32_t edge_branch_count;
     virbuild_lowering
         drv; /* the shared driver's inputs (codegen/vir/lowering-driver.h) */
-} a64_vir_context;
+};
 
 struct a64_vir_thread_state {
     int64_t *slot_offsets, *spill_offsets;
@@ -222,9 +222,9 @@ static inline int a64_vir_slot_size_log2(const a64_vir_context *L, uint32_t s)
 }
 
 /* a branch's condition: flags (r < 0) or register r against zero (cc EQ or NE) */
-typedef struct a64_vir_condition {
+struct a64_vir_condition {
     int code, register_number, is_64_bit, bit;
-} a64_vir_condition; /* bit >= 0: of r (tbz, tbnz) */
+}; /* bit >= 0: of r (tbz, tbnz) */
 
 /* a folded value: used once, by the next instruction, never in a slot */
 static inline bool a64_vir_value_is_folded(const a64_vir_context *L, uint32_t v)
@@ -232,7 +232,7 @@ static inline bool a64_vir_value_is_folded(const a64_vir_context *L, uint32_t v)
     return L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE;
 }
 
-typedef struct a64_vir_chain a64_vir_chain;
+struct a64_vir_chain;
 
 extern _Thread_local struct a64_vir_thread_state a64_vir_thread_state_instance;
 extern const uint8_t a64_vir_integer_condition_codes[10];

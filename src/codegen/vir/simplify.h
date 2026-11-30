@@ -15,11 +15,11 @@
  * address and type).  Constants are numbered first: the walker makes one per use.  What
  * nothing uses any more goes at the end. */
 
-typedef struct virbuild_value_entry {
+struct virbuild_value_entry {
     uint32_t opcode, type, flags, a, b, c, generation, value;
-} virbuild_value_entry; /* (key) -> value */
+}; /* (key) -> value */
 
-typedef struct virbuild_simplify_state {
+struct virbuild_simplify_state {
     uint32_t *
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint32_t *use_counts,
@@ -51,13 +51,13 @@ typedef struct virbuild_simplify_state {
         *loop_parent; /* per loop: first and last index, the loop round it */
     uint8_t
         *loop_is_merged; /* ... made of retreating edges to different blocks */
-} virbuild_simplify_state;
+};
 
-typedef struct virbuild_address {
+struct virbuild_address {
     uint32_t base;
     bool slot;
     int64_t off;
-} virbuild_address;
+};
 
 #define VIRBUILD_FAR_LOAD_OFFSET_MAX                                           \
     ((int64_t)1 << 40)                   /* offsets beyond are not compared */

@@ -13,7 +13,7 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-typedef struct svproof {
+struct svproof {
     cc *c;
     unsigned budget, n, first;
     em_switch_case cases[64];
@@ -23,7 +23,7 @@ typedef struct svproof {
     uint64_t fallback, pending_value;
     uint32_t destination;
     ast_qualified_type ty;
-} svproof;
+};
 
 static bool sv_integer(cc *c, ast_qualified_type t)
 {

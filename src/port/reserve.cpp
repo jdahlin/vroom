@@ -66,14 +66,14 @@ void vaddress_drop(void *p, size_t n)
 /* a range of the zone: [base, base + size) is ours, [base, base + limit)
    the reservation (the rest a guard gap); base's page is mapped while the
    range is in use */
-typedef struct vaddress_range {
+struct vaddress_range {
     uintptr_t base;
     size_t size;
     size_t limit;
     uintptr_t frontier; /* the end of the chunks mapped front to back */
     uint32_t faults;    /* chunks mapped at the frontier */
     size_t scattered;   /* bytes mapped for touches away from it */
-} vaddress_range;
+};
 
 enum {
     VADDRESS_RANGES = 1 << 14,

@@ -25,7 +25,7 @@
 #include "preir.h"
 #include "pass-table.h"
 
-typedef struct virbuild_preir_checker {
+struct virbuild_preir_checker {
     virbuild_context *context;
     uint8_t *
         is_live; /* per value: a live instruction or parameter of a block in V->order */
@@ -33,7 +33,7 @@ typedef struct virbuild_preir_checker {
     char *buf;
     size_t count;
     const char *bad;
-} virbuild_preir_checker;
+};
 
 static void virbuild_preir_check_fail(virbuild_preir_checker *k,
                                       const char *fmt, ...)

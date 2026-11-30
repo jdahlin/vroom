@@ -15,12 +15,12 @@
 #include "vir/layout.h"
 #include "common/span.h"
 
-typedef struct vir_layout_state {
+struct vir_layout_state {
     const vir_function *function;
     const vir_loops *loops;
     const uint32_t *chase;
     uint32_t *order, *rotation;
-} vir_layout_state;
+};
 
 static bool vir_layout_block_is_lone_branch(const vir_function *f,
                                             const vir_alloc_out *o, uint32_t t)

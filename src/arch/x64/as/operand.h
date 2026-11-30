@@ -43,7 +43,7 @@ enum {
     XM_SECREL
 }; /* (the last two: COFF) */
 
-typedef struct {
+struct XOp {
     uint8_t kind, cls, reg, size, hi8, star,
         needrex;        /* register: class, number, size; hi8: ah..bh */
     uint8_t mask, zero; /* EVEX destination writemask and zeroing */
@@ -51,7 +51,7 @@ typedef struct {
     uint8_t scale, seg, mod, addr32; /* seg: 0 none, 0x64 fs, 0x65 gs */
     ElfVal v;                        /* immediate / displacement / target */
     int hasv;
-} XOp;
+};
 
 /* Encode already parsed operands using the assembler's instruction families.
  * The mnemonic and operands may be modified; no text parsing is performed. */

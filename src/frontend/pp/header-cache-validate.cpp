@@ -14,10 +14,10 @@ VPRIV bool pp_header_cache_region_is_allowed(const pp *p)
 }
 
 /* exclusions along a path of child entries: reads of these ids are not inputs */
-typedef struct pp_header_cache_exclusion_set {
+struct pp_header_cache_exclusion_set {
     const uint32_t *ex;
     uint32_t n;
-} pp_header_cache_exclusion_set;
+};
 
 static bool
 pp_header_cache_exclusion_set_has(const pp_header_cache_exclusion_set *xs,

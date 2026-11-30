@@ -73,7 +73,7 @@
 
 /* ---------------- request state ---------------- */
 
-typedef struct ar_member {
+struct ar_member {
     char *name;          /* as stored: relative to the archive's directory */
     char *absolute_name; /* absolute, normalized */
     uint32_t mode;
@@ -82,9 +82,9 @@ typedef struct ar_member {
         data; /* a regular archive's member: its bytes in the old archive (abs NULL) */
     int64_t mtime; /* U (not deterministic): the header's date, uid and gid */
     uint64_t uid, gid;
-} ar_member;
+};
 
-typedef struct ar_member_list {
+struct ar_member_list {
     ar_member *members;
     size_t count, capacity;
 
@@ -93,9 +93,9 @@ typedef struct ar_member_list {
     {
         return vspan(members, count);
     }
-} ar_member_list;
+};
 
-typedef struct ar_request {
+struct ar_request {
     const char *cwd;
     int outfd, errfd;
     char *directory; /* the archive's directory, absolute, normalized */
@@ -104,7 +104,7 @@ typedef struct ar_request {
     bool
         real_times; /* U: each member's date, uid, gid and mode; the symbol tables' date now */
     int64_t now;
-} ar_request;
+};
 
 static __attribute__((format(printf, 2, 3))) void
 ar_error_report(ar_request *q, const char *fmt, ...)
@@ -384,11 +384,11 @@ static uint64_t ar_load_u64_le(const unsigned char *p)
  * member's symbol-table order: names[offset, offset + length) (followed by a
  * NUL in names; a COFF short name can hold a NUL of its own).
  */
-typedef struct ar_symbol {
+struct ar_symbol {
     uint32_t offset, length, member;
-} ar_symbol;
+};
 
-typedef struct ar_symbol_table {
+struct ar_symbol_table {
     vbuffer names;
     ar_symbol *symbols;
     size_t count, capacity;
@@ -397,7 +397,7 @@ typedef struct ar_symbol_table {
     bool coff_arm64,
         coff_other; /* COFF members for ARM64, for another machine */
     bool failed;
-} ar_symbol_table;
+};
 
 static void ar_symbol_table_finish(ar_symbol_table *t)
 {
@@ -507,13 +507,13 @@ static bool ar_elf_symbols_read(const vfile_mapping *d, ar_symbol_table *t,
  * bigobj ("\0\0\xff\xff" with bigobj's UUID at 12), or a short import record
  * (the same signature without it).  Files under 4 bytes are nothing.
  */
-typedef enum ar_file_type {
+enum ar_file_type {
     AR_FILE_OTHER,
     AR_FILE_ELF,
     AR_FILE_MACHO,
     AR_FILE_COFF,
     AR_FILE_COFF_IMPORT,
-} ar_file_type;
+};
 
 static const unsigned char ar_coff_bigobj_magic[16] = {
     0xc7, 0xa1, 0xba, 0xd1, 0xee, 0xba, 0xa9, 0x4b,
@@ -594,11 +594,11 @@ static void ar_coff_machine_note(ar_symbol_table *t, unsigned machine)
         t->coff_other = true;
 }
 
-typedef enum ar_read_result {
+enum ar_read_result {
     AR_READ_OK,
     AR_READ_MALFORMED, /* llvm-ar fails on it too */
     AR_READ_UNSUPPORTED, /* llvm-ar would write a member var does not (ARM64EC's "/<ECSYMBOLS>/") */
-} ar_read_result;
+};
 
 /*
  * A COFF object's archive symbols (llvm's isArchiveSymbol on COFF's symbol
@@ -1045,11 +1045,11 @@ static void ar_request_finish(ar_request *q)
  * symbol table would need 64-bit offsets, llvm-ar falls back to GNU's
  * "/SYM64/" (every symbol, one table).
  */
-typedef enum ar_kind {
+enum ar_kind {
     AR_KIND_GNU,
     AR_KIND_COFF,
     AR_KIND_BSD,
-} ar_kind;
+};
 
 /* llvm-ar's format for an archive whose first member is p[0, n) (its getKindFromMember) */
 static ar_kind ar_kind_of_member(const unsigned char *p, size_t n)
@@ -1372,11 +1372,11 @@ static bool ar_fd_write_all(int fd, const void *p, size_t n)
 }
 
 /* what a regular archive's first members say about its format (llvm's Archive) */
-typedef struct ar_old_format {
+struct ar_old_format {
     bool bsd;          /* "#1/" names */
     bool symbol_table; /* the first member is a symbol table */
     bool coff;         /* the first two are "/": COFF's two linker members */
-} ar_old_format;
+};
 
 /* the members of the regular archive d, in order: names as stored, data in d,
    date, uid, gid and mode from their headers */

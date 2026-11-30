@@ -86,18 +86,18 @@ enum {
     PP_DIRECTIVE_EMBED,
 };
 
-typedef struct pp_directive_span {
+struct pp_directive_span {
     uint32_t hash_token; /* the '#' */
     uint32_t end_token;  /* first token after the line */
     uint32_t
         next_in_group; /* conditionals: next #elif/#else/#endif of the group */
     uint32_t kind;
-} pp_directive_span;
+};
 
-typedef struct pp_macro pp_macro;
-typedef struct pp_include_answer pp_include_answer;
+struct pp_macro;
+struct pp_include_answer;
 
-typedef struct pp_skeleton {
+struct pp_skeleton {
     const pp_directive_span *directives;
     _Atomic(const pp_macro *)
         *macros; /* per directive: the #define's macro, built once */
@@ -110,7 +110,7 @@ typedef struct pp_skeleton {
     uint32_t
         *line_offsets; /* offsets of '\n', built on first __LINE__ (atomic) */
     uint32_t line_count;
-} pp_skeleton;
+};
 
 /* ---------------- arenas ---------------- */
 
@@ -195,7 +195,7 @@ enum {
     PP_CONTEXT_SERVED
 };
 
-typedef struct pp_context {
+struct pp_context {
     uint8_t type;
     uint8_t
         barrier; /* yields LEX_TOKEN_EOF when exhausted instead of popping */
@@ -233,9 +233,9 @@ typedef struct pp_context {
         top_level; /* outermost: owes the entry's pend_out when done (2: a top-level region) */
     uint8_t
         unrecorded; /* replayed while recording: its token positions are reserved, not copied */
-} pp_context;
+};
 
-typedef struct pp_file_entry {
+struct pp_file_entry {
     uint32_t location_base;
     const lex_file *lex_file;
     const pp_skeleton *skeleton;
@@ -253,7 +253,7 @@ typedef struct pp_file_entry {
         diagnostic_state; /* the #pragma diagnostic state where it was entered (pdnode index) */
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
-} pp_file_entry;
+};
 
 #define PP_CONTEXT_MAX (1u << 15)
 #define PP_SCRATCH_TOKENS_MAX (1u << 24)
@@ -490,10 +490,10 @@ static inline bool pp_warning_is_possible(pp *p, int k)
 
 /* ---------------- #if expressions ---------------- */
 
-typedef struct pp_if_value {
+struct pp_if_value {
     uint64_t v;
     bool u;
-} pp_if_value;
+};
 
 /* ---------------- across files ---------------- */
 /* translation-unit.c */

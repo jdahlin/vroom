@@ -5,13 +5,13 @@
 #include "port/file.h"
 
 /* a #embed / __has_embed parameter list (after the file name) */
-typedef struct pp_embed_parameters {
+struct pp_embed_parameters {
     uint64_t limit, offset;
     bool has_limit, unknown, bad;
     const ptok *prefix, *suffix,
         *if_empty; /* prefix(), suffix(), if_empty() token lists */
     uint32_t prefix_count, suffix_count, if_empty_count;
-} pp_embed_parameters;
+};
 
 /* the spelling of n (0..255): pp_embed_digit_spellings[4 n] */
 static char pp_embed_digit_spellings[256 * 4 + 16];

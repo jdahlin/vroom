@@ -67,13 +67,13 @@
 #define LD_NONE 0xffffffffu
 
 /* ---- the command line (option-parse.c) ---- */
-typedef struct {
+struct ld_input_argument {
     const char *path;
     bool whole;
     bool as_needed;
     const uint8_t *buf;
     size_t size;
-} ld_input_argument;
+};
 
 struct ld_options {
     const char *output_path;
@@ -108,7 +108,7 @@ struct ld_options {
 };
 
 /* ---- the inputs: objects, input sections, merge inputs and merge sets, all addressed by index ---- */
-typedef struct ld_object {
+struct ld_object {
     const char *path; /* for diagnostics */
     const uint8_t *file_bytes;
     size_t size;
@@ -134,7 +134,7 @@ typedef struct ld_object {
     /* the mapping, when file_bytes is a copy of it (CREL) */
     const uint8_t *mapping;
     size_t mapping_size;
-} ld_object;
+};
 
 /* ld_compact_relocations_expand */
 enum ld_crel_result {
@@ -171,7 +171,7 @@ enum {
     LD_SECTION_KIND_VERSION_REQUIREMENTS
 };
 
-typedef struct ld_input_section {
+struct ld_input_section {
     const uint8_t *data;
     const char *name;
     uint64_t size, flags, offset;
@@ -201,21 +201,21 @@ typedef struct ld_input_section {
     {
         return vspan(rela, rela_count);
     }
-} ld_input_section;
+};
 
 #define LD_OUTPUT_SECTION_DISCARD 0xfffffffeu
 
 /* SHF_MERGE input split into pieces */
-typedef struct {
+struct ld_merge_input {
     uint32_t input_section;
     uint32_t synthetic_section; /* merge synthetic ISec id */
     uint32_t piece_count;
     uint32_t *input_offsets;  /* piece input offsets */
     uint32_t *hash;           /* 31-bit hash */
     uint32_t *output_offsets; /* offset in the synthetic section */
-} ld_merge_input;
+};
 
-typedef struct {
+struct ld_merge_section {
     uint32_t synthetic_section; /* the synthetic ISec */
     uint32_t output_section;
     uint64_t flags;
@@ -224,14 +224,14 @@ typedef struct {
     uint64_t shard_offsets[32], shard_sizes[32];
     /* piece lists per shard for writing: (mergein, piece) of unique pieces */
     VVEC(uint64_t) unique_pieces[32];
-} ld_merge_section;
+};
 
 /* an archive member or object waiting to be loaded (input-mapping.c) */
-typedef struct {
+struct ld_pending_member {
     const char *path;
     const uint8_t *file_bytes;
     size_t size;
-} ld_pending_member;
+};
 typedef VVEC(ld_pending_member) ld_pending_member_vector;
 
 /* the lazy-archive pass (lazy-archive.c) */
@@ -242,25 +242,25 @@ enum {
     LD_LAZY_SYMBOL_DEFINED,
     LD_LAZY_SYMBOL_LAZY
 };
-typedef struct {
+struct ld_lazy_symbol {
     const char *name;
     uint32_t length, hash;
     uint8_t state;
     uint32_t candidate;
-} ld_lazy_symbol;
+};
 struct ld_lazy_symbol_table {
     ld_lazy_symbol *v;
     uint32_t mask, n;
 };
 
 /* ---- symbols (global-symbols.c) ---- */
-typedef struct {
+struct ld_expression_value {
     uint8_t
         kind; /* LD_VALUE_KIND_ABSOLUTE / LD_VALUE_KIND_OUTPUT_SECTION / LD_VALUE_KIND_INPUT_SECTION */
     uint8_t force_absolute, type;
     uint32_t index;
     uint64_t value, alignment;
-} ld_expression_value;
+};
 enum {
     LD_VALUE_KIND_ABSOLUTE,
     LD_VALUE_KIND_OUTPUT_SECTION,
@@ -273,7 +273,7 @@ enum {
     LD_SYMBOL_STATE_SCRIPT
 };
 
-typedef struct ld_global_symbol {
+struct ld_global_symbol {
     _Atomic uint64_t
         definition; /* best definition: rank<<62 | obj<<32 | symidx (rank: 0 strong, 1 common, 2 weak) */
     _Atomic uint64_t
@@ -302,10 +302,10 @@ typedef struct ld_global_symbol {
     uint32_t dynamic_index;    /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
     _Atomic uint8_t needplt, needcopy, canon;
-} ld_global_symbol;
+};
 
 /* ---- the parsed linker script: expressions, input section descriptions, output sections, PHDRS, VERSION nodes and symbol assignments ---- */
-typedef struct ld_expression ld_expression;
+struct ld_expression;
 enum {
     LD_EXPRESSION_NUMBER,
     LD_EXPRESSION_SYMBOL,
@@ -339,14 +339,14 @@ struct ld_expression {
     const char *message;
 };
 
-typedef struct {
+struct ld_pattern {
     const char **globs; /* section name globs */
     uint32_t glob_count;
     uint8_t sort; /* LD_SORT_NONE, LD_SORT_NAME, LD_SORT_ALIGNMENT */
-} ld_pattern;
+};
 enum { LD_SORT_NONE, LD_SORT_NAME, LD_SORT_ALIGNMENT };
 
-typedef struct ld_input_section_description {
+struct ld_input_section_description {
     uint32_t output_section;
     ld_pattern *patterns;
     uint32_t pattern_count;
@@ -358,29 +358,29 @@ typedef struct ld_input_section_description {
     struct a64_ld_call
         *calls; /* CALL26/JUMP26 relocations, built by thunk pass 0 */
     uint32_t call_count;
-} ld_input_section_description;
+};
 
 enum {
     LD_COMMAND_ASSIGNMENT,
     LD_COMMAND_OUTPUT_SECTION,
     LD_COMMAND_INPUT_SECTION_DESCRIPTION
 };
-typedef struct ld_assignment {
+struct ld_assignment {
     uint32_t symbol; /* LD_NONE for '.' */
     ld_expression *expression;
     char operator_character; /* '=' or the operator of op= */
     bool provide, hidden;
     bool defined; /* shouldDefineSym() */
     bool is_assert;
-} ld_assignment;
-typedef struct ld_command {
+};
+struct ld_command {
     uint8_t kind;
     uint32_t
         index; /* LD_COMMAND_OUTPUT_SECTION: osec, LD_COMMAND_INPUT_SECTION_DESCRIPTION: isd */
     ld_assignment *assignment;
-} ld_command;
+};
 
-typedef struct ld_output_section {
+struct ld_output_section {
     const char *name;
     ld_expression *address_expression, *align_expression,
         *load_address_expression, *subalign_expression;
@@ -397,42 +397,42 @@ typedef struct ld_output_section {
     ld_expression *fill;                 /* =fill */
     const char *program_header_names[4]; /* :phdr names */
     uint8_t program_header_name_count;
-} ld_output_section;
+};
 
 /* PHDRS */
-typedef struct {
+struct ld_script_segment {
     const char *name;
     uint32_t type;
     ld_expression *flags; /* FLAGS(expr) or NULL */
     bool file_header, program_headers;
-} ld_script_segment;
+};
 
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
-typedef struct {
+struct ld_version_node {
     const char *name; /* "" for an anonymous node */
     VVEC(const char *) globs;
-} ld_version_node;
+};
 
 /* names referenced by expressions, in parse order (lld referencedSymbols) */
-typedef struct {
+struct ld_provide {
     uint32_t symbol;
     VVEC(uint32_t) references;
-} ld_provide;
+};
 
 #define LD_OUTPUT_SECTION_AETHER 0xfffffffdu
 
 /* the first and last output section of a program header; hdr: FILEHDR/PHDRS */
-typedef struct {
+struct ld_segment_sections {
     int first_output_section, last_output_section;
     bool load_address_set, includes_headers;
-} ld_segment_sections;
+};
 
 /* an entry of the input-section-name cache: name -> its ld_input_section_description or LD_NONE */
-typedef struct {
+struct ld_name_cache_entry {
     const char *name;
     uint32_t hash;
     uint32_t input_description;
-} ld_name_cache_entry;
+};
 
 /* the VLD_TIME=1 phase timer (the diagnostics, struct ld_diagnostics, are in ld/ld.h) */
 struct ld_phase_timing {
@@ -478,7 +478,7 @@ struct ld_layout {
 };
 
 /* an arm64 range-extension thunk (arch/a64/ld/thunk-creation.cpp) */
-typedef struct {
+struct a64_ld_thunk {
     uint32_t global_symbol; /* destination global (or LD_NONE) */
     uint32_t input_section; /* destination ISec for local/section targets */
     uint64_t value;
@@ -488,26 +488,26 @@ typedef struct {
     uint32_t size;          /* 4 (b) or 12 (adrp/add/br) */
     bool is_long;           /* long form; sticky once chosen (lld) */
     const char *name;
-} a64_ld_thunk;
-typedef struct {
+};
+struct a64_ld_thunk_section {
     VVEC(uint32_t) list;
-} a64_ld_thunk_section;
+};
 
 /* a .got slot of a local symbol: object and symbol index */
-typedef struct {
+struct ld_got_location {
     uint32_t object_index, symbol_index;
-} ld_got_location;
+};
 
 /* a global symbol's place in .symtab */
-typedef struct {
+struct ld_global_symbol_output {
     uint32_t global_symbol;
     uint32_t index;
     uint64_t string_offset;
     bool is_local;
-} ld_global_symbol_output;
+};
 
 /* an output section of ld -r, grouped by name */
-typedef struct {
+struct ld_relocatable_section {
     const char *name;
     uint32_t hash;
     uint32_t type, alignment, entry_size;
@@ -520,7 +520,7 @@ typedef struct {
     uint32_t group; /* a .group: its input SHT_GROUP ISec + 1 */
     bool
         is_group_member; /* a group member: its own output section, SHF_GROUP */
-} ld_relocatable_section;
+};
 
 /* the relocation scan, thunks and the final addresses relocations read */
 struct ld_relocations {
@@ -685,19 +685,19 @@ struct ld_context {
 /* ---- shared by the parts: types and constants ---- */
 
 /* the image and where the chunk hashes go, for ld_build_id_chunk_hash */
-typedef struct {
+struct ld_build_id_job {
     const uint8_t *image;
     uint64_t size;
     uint8_t *hashes;
-} ld_build_id_job;
+};
 
 /* an input .eh_frame split into CIE and FDE records (lld EhInputSection::split) */
-typedef struct {
+struct ld_eh_frame_record {
     uint32_t offset, size, first_relocation, end_relocation, cie_offset;
     bool is_cie;
-} ld_eh_frame_record;
+};
 
-typedef struct {
+struct ld_relocation_target {
     uint64_t address;        /* S + A, merge-aware */
     uint64_t symbol_address; /* S (without addend; for relaxation) */
     bool is_absolute;        /* target is absolute (no dynamic relocation) */
@@ -705,7 +705,7 @@ typedef struct {
     bool discarded;
     uint32_t key; /* identity for ADRP relaxation */
     bool is_global;
-} ld_relocation_target;
+};
 
 enum {
     LD_SECTION_ORDER_NAME,

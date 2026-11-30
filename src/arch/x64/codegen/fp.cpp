@@ -311,9 +311,9 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
  * rax:rdx out).
  */
 enum { TQ, TX, TD, TF, TI, TW };
-typedef struct {
+struct tfarg {
     int k, r;
-} tfarg;
+};
 
 static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                                 int n, int rk)

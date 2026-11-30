@@ -9,9 +9,9 @@
 #include "lowering-driver.h"
 #include "common/span.h"
 
-typedef struct {
+struct virbuild_record_init {
     uint32_t zero, fields[4], count;
-} virbuild_record_init;
+};
 
 /* Overwrite the copy at its original program point. All field values have
  * already been evaluated, including loads that might alias the destination. */
@@ -99,10 +99,10 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
 /* A wrapper returning a callee's memory result can pass its own ABI
  * result buffer. Count uses by slot, including derived slot addresses and
  * call/edge arguments, so another reader cannot observe the removed copy. */
-typedef struct {
+struct virbuild_copy_slot {
     uint32_t count;
     bool escaped;
-} virbuild_copy_slot;
+};
 
 static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
 {
@@ -189,13 +189,13 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
  * nothing else names (clang marks it noalias), or a local whose address goes
  * nowhere; either way D is not touched between $S's first use and the copy.
  */
-typedef struct {
+struct virbuild_retarget {
     uint32_t slot;        /* $S */
     uint32_t to;          /* $T, or VIRBUILD_BLOCK_NONE for the result */
     uint32_t destination; /* D's value; the result object's for it */
     uint64_t base;        /* D's offset in $T or in the result */
     uint32_t align;       /* what D is known to be aligned to */
-} virbuild_retarget;
+};
 
 /* the slot an operand of q addresses, resolved: its slotaddr, else NULL */
 static const vir_insn *virbuild_retarget_address(virbuild_context *V,
@@ -210,10 +210,10 @@ static const vir_insn *virbuild_retarget_address(virbuild_context *V,
 
 /* the straight line of blocks that ends in the one with the copy: each but the
  * first has the one before it as its only predecessor */
-typedef struct {
+struct virbuild_straight_line {
     const uint32_t *blocks;
     uint32_t count;
-} virbuild_straight_line;
+};
 
 /* whether value points into D's object (the result, or $T), and where */
 static bool virbuild_retarget_points_in(virbuild_context *V,

@@ -44,28 +44,28 @@
 #define AS_SECTION_STACK_MAX 256
 #define AS_OPERANDS_MAX 8
 
-typedef struct {
+struct as_text {
     const char *text;
     uint32_t length;
-} as_text;
+};
 
-typedef struct {
+struct as_macro_parameter {
     as_text name, default_value;
     uint8_t is_required, is_variadic;
-} as_macro_parameter;
+};
 
 /* a body split at its substitutions: body[off, off + len), then k (-1 nothing,
  * -2 \@, -3 \+, >= 0 argument k) */
-typedef struct {
+struct as_template_piece {
     uint32_t offset, length;
     int32_t argument_index;
-} as_template_piece;
-typedef struct {
+};
+struct as_template {
     as_template_piece *pieces;
     uint32_t count;
-} as_template;
+};
 
-typedef struct as_macro {
+struct as_macro {
     as_text name;
     as_macro_parameter *params;
     uint32_t parameter_count;
@@ -74,9 +74,9 @@ typedef struct as_macro {
     as_template
         asm_template; /* compiled at the first instantiation (template.pieces == 0 before) */
     struct as_macro *next;
-} as_macro;
+};
 
-typedef struct {
+struct as_frame {
     const char *cursor, *end;
     uint8_t kind;          /* AS_FRAME_FILE, AS_FRAME_MACRO, AS_FRAME_LOOP */
     uint8_t at_line_start; /* at beginning of a line */
@@ -86,30 +86,30 @@ typedef struct {
     uint32_t statement_line; /* line of the current statement */
     uint32_t
         caller_line; /* the instantiating statement's line in the frame below */
-} as_frame;
+};
 enum { AS_FRAME_FILE, AS_FRAME_MACRO, AS_FRAME_LOOP };
 
-typedef struct {
+struct as_condition {
     uint8_t kind, is_met, is_ignored;
-} as_condition; /* kind: 1 if, 2 elseif, 3 else */
+}; /* kind: 1 if, 2 elseif, 3 else */
 
-typedef struct {
+struct as_numeric_label {
     uint32_t number, current, forward;
-} as_numeric_label;
+};
 
-typedef struct {
+struct as_register_alias {
     as_text name;
     as_text register_name;
     uint32_t older;
-} as_register_alias; /* next: older entry in the bucket, index + 1 */
+}; /* next: older entry in the bucket, index + 1 */
 #define AS_ALIAS_BUCKETS 64
 
 typedef ElfVal as_value;
 
-typedef struct {
+struct as_variable {
     uint32_t symbol;
     ElfVal value;
-} as_variable; /* .set with a non-absolute value */
+}; /* .set with a non-absolute value */
 
 struct as_variable_item {
     uint32_t fragment, end_symbol;
@@ -463,10 +463,10 @@ enum {
     AS_VARIABLE_ITEM_SKIP
 };
 /* AS_VARIABLE_ITEM_SKIP: .skip v, fill with v settled by the layout */ /* AS_VARIABLE_ITEM_X64_BRANCH: jmp (code 16) / jcc (code cc) to v */
-typedef struct {
+struct as_byte_span {
     uint8_t *p;
     size_t n;
-} as_byte_span;
+};
 /* LEB128 into a caller's bytes */
 static inline void as_leb128_unsigned_append(as_byte_span *b, uint64_t v)
 {

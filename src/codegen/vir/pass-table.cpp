@@ -403,13 +403,13 @@ VPRIV bool virbuild_pass_step(codegen_context *e, const virbuild_pass *p)
 }
 
 /* per TU (keyed by its emitter, so codegen-internal.h gains no field): counters per row, plus @build and @lower */
-typedef struct virbuild_pass_count {
+struct virbuild_pass_count {
     uint64_t runs, changed, instructions, checked, changes;
-} virbuild_pass_count;
-typedef struct virbuild_pass_tu {
+};
+struct virbuild_pass_tu {
     codegen_unit *E;
     virbuild_pass_count c[VIRBUILD_PASS_COUNT + 2];
-} virbuild_pass_tu;
+};
 
 static pthread_mutex_t virbuild_pass_count_mutex = PTHREAD_MUTEX_INITIALIZER;
 static virbuild_pass_tu *virbuild_pass_count_units;

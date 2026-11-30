@@ -110,11 +110,11 @@ enum vfold_op {
 #define VFOLD_CXX 2
 #define VFOLD_BOTH 3
 
-typedef struct vfold_row {
+struct vfold_row {
     const char *name;
     uint8_t op;
     uint8_t languages;
-} vfold_row;
+};
 
 /*
  * The row of a spelling, or NULL when no front end evaluates it.  The rows

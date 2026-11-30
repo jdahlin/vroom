@@ -58,9 +58,9 @@ CC_PRIVATE uint32_t cc_builtin_x86_addcarry_build(cc *c, const cc_builtin *b,
         c, pre, cc_lowering_sequence(c, store, cc_node_rvalue(c, carry)));
 }
 
-typedef struct x86_instruction_name {
+struct x86_instruction_name {
     const char *name, *signature;
-} x86_instruction_name;
+};
 
 static const x86_instruction_name x86_instruction_names[] = {
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \

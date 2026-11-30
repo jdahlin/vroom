@@ -23,13 +23,13 @@ void vir_alloc_register_name(char *o, uint32_t r)
         snprintf(o, 8, "?%u", r);
 }
 
-typedef struct vir_alloc_printer {
+struct vir_alloc_printer {
     vbuffer *buffer;
     const vir_unit *unit;
     vir_function *function;
     const vir_alloc_out *out;
     uint32_t *names;
-} vir_alloc_printer;
+};
 
 static void vir_alloc_print_value_name(const vir_alloc_printer *d, char *o,
                                        size_t n, uint32_t v)

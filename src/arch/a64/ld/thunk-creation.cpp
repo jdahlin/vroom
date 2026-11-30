@@ -10,10 +10,10 @@
  * resolved to (plain input section, offset) where the layout cannot change
  * which section it is; anything else (script symbols, merge sections,
  * undefined, absolute, discarded) takes ld_relocation_target_find() every pass */
-typedef struct a64_ld_call {
+struct a64_ld_call {
     uint32_t input_section, relocation_index, destination_section, thunk;
     uint64_t destination_offset;
-} a64_ld_call;
+};
 static void a64_ld_thunk_calls_collect(struct ld_context *ctx,
                                        ld_input_section_description *d)
 {

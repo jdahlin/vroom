@@ -156,7 +156,7 @@ static pp_if_value pp_character_constant_parse(pp *p, const ptok *t)
     return r;
 }
 
-typedef struct pp_if_evaluation {
+struct pp_if_evaluation {
     pp *p;
     ptok lookahead; /* lookahead */
     uint32_t loc;
@@ -164,7 +164,7 @@ typedef struct pp_if_evaluation {
     uint32_t primary_first,
         primary_last; /* the last primary expression: first and last token */
     bool failed;
-} pp_if_evaluation;
+};
 
 static void pp_if_token_advance(pp_if_evaluation *e)
 {

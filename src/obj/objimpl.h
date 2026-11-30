@@ -63,7 +63,7 @@ static inline void put(uint8_t *p, uint64_t v, int n)
 }
 
 /* the object file writer's relocation output (platform/linux/elf.cpp) */
-typedef struct Out Out;
+struct Out;
 
 /* arch/<cpu>/obj/fixup.c: a fixup resolved in place or turned into a relocation */
 VPRIV void elf_resolve(ElfObj *o, Out *w, ElfFix *x);
@@ -79,12 +79,12 @@ VPRIV int x64_pcrel(uint32_t t);
 /* COFF (platform/win): what an object keeps besides the model, created on first use in the arena
  * (so elf_reset drops it): the .file names, the .drectve section, and the SEH frames with their unwind
  * codes in order (a frame's codes are contiguous: frames do not nest). */
-typedef struct {
+struct CoffSehCode {
     uint8_t op, reg;
     uint32_t label;
     uint64_t offset;
-} CoffSehCode;
-typedef struct {
+};
+struct CoffSehFrame {
     uint32_t function, begin, end,
         prolog_end;   /* the .seh_proc symbol and the labels */
     uint32_t section; /* the function's section */
@@ -93,8 +93,8 @@ typedef struct {
     uint32_t first, count; /* its codes */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
-} CoffSehFrame;
-typedef struct CoffState {
+};
+struct CoffState {
     struct {
         const char *name;
         uint32_t length;
@@ -108,7 +108,7 @@ typedef struct CoffState {
     uint32_t late_sections[8],
         late_count; /* written after the sections coff_finish creates (coff_section_late) */
     char message[320]; /* a message with a name in it (coff_seh_*) */
-} CoffState;
+};
 /* platform/win/coff.cpp */
 VPRIV CoffState *coff_state(ElfObj *o);
 VPRIV void *coff_grow(ElfObj *o, void *old, uint32_t count, uint32_t *capacity,

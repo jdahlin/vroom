@@ -12,10 +12,10 @@
 
 /* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
    result inverted; both signs flipped first for an unsigned order */
-typedef struct x64_simd_plan {
+struct x64_simd_plan {
     const char *op;
     bool swap, invert, bias;
-} x64_simd_plan;
+};
 
 static const char *x64_simd_by_width(unsigned size, const char *b,
                                      const char *w, const char *d,
@@ -341,7 +341,7 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
 /* ---- shuffles: a __builtin_shufflevector of two 16-byte vectors, as the 16
  * source bytes it takes (0-15 the first operand, 16-31 the second, -1 any) */
 
-typedef enum x64_shuffle_kind {
+enum x64_shuffle_kind {
     X64_SHUFFLE_NONE,
     X64_SHUFFLE_UNPACK, /* punpckl/h of lanes `width` wide */
     X64_SHUFFLE_DWORDS, /* pshufd */
@@ -350,15 +350,15 @@ typedef enum x64_shuffle_kind {
     X64_SHUFFLE_HIGH,   /* pshufhw */
     X64_SHUFFLE_ROTATE, /* 16 consecutive bytes of the two */
     X64_SHUFFLE_EVEN    /* the even lanes `width` wide of both */
-} x64_shuffle_kind;
+};
 
-typedef struct x64_shuffle_plan {
+struct x64_shuffle_plan {
     x64_shuffle_kind kind;
     int first, second; /* the operands used: 0 or 1 */
     int width;         /* unpack and even: lane bytes; rotate: the start */
     int control;
     bool high;
-} x64_shuffle_plan;
+};
 
 static bool x64_shuffle_byte_is(int have, int want)
 {
@@ -615,7 +615,7 @@ VPRIV bool x64_vector_shuffle(codegen_context *e, const int *bytes, int ra,
 
 /* ---- builtins that are one instruction (frontend/x86-instructions.inc) */
 
-typedef enum x64_form {
+enum x64_form {
     BINARY,         /* op b, a */
     UNARY,          /* op a, a */
     BINARY_CONTROL, /* op $k, b, a */
@@ -627,13 +627,13 @@ typedef enum x64_form {
     COMPARE,        /* the mask's lowest bit of cmp b, a */
     COMPARE_SWAPPED,
     PTEST /* ptest b, a, then the mnemonic's condition */
-} x64_form;
+};
 
-typedef struct x64_instruction {
+struct x64_instruction {
     const char *name, *signature, *mnemonic;
     x64_form form;
     const char *feature;
-} x64_instruction;
+};
 
 static const x64_instruction x64_instructions[] = {
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
@@ -658,20 +658,20 @@ static void x64_simd_general_text(codegen_context *e, const char *before, int r,
 
 /* ---- builtins that are a stencil of clang's code (tools/gen-x86stencils.py) */
 
-typedef struct x64_stencil {
+struct x64_stencil {
     uint8_t features;  /* in x64_stencil_features_names */
     uint8_t constants; /* the constant operands, as a mask */
     uint8_t groups;
-} x64_stencil;
+};
 
 /* a builtin's variants of one length: one code, and what differs */
-typedef struct x64_stencil_group {
+struct x64_stencil_group {
     uint32_t code;    /* in the code bytes: constants, then code */
     uint32_t columns; /* ... : `stored` bytes per variant */
     uint16_t shape;   /* in x64_stencil_shapes */
-} x64_stencil_group;
+};
 
-typedef struct x64_stencil_shape {
+struct x64_stencil_shape {
     uint16_t fixups; /* in x64_stencil_fixups: stored, then patched */
     uint16_t keys;   /* in x64_stencil_keys */
     uint16_t length;
@@ -679,12 +679,12 @@ typedef struct x64_stencil_shape {
     uint16_t stored;
     uint16_t patched;
     uint16_t ranges;
-} x64_stencil_shape;
+};
 
-typedef struct x64_stencil_key {
+struct x64_stencil_key {
     uint32_t key; /* the constants, a byte each */
     uint16_t keys;
-} x64_stencil_key;
+};
 
 /* (no pointers in these tables but the few feature lists: no relocations) */
 static const char *const x64_stencil_features_names[] = {

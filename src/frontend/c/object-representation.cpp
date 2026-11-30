@@ -291,10 +291,10 @@ static bool cc_bit_cast_source_is_ok(cc *c, uint32_t n, unsigned depth)
 
 /* Per-read validation memo: nested casts reuse the proof for each intermediate
  * representation. It is local to this invocation, never shared by emitters. */
-typedef struct {
+struct cc_bit_cast_state {
     uint32_t *valid;
     size_t capacity, used;
-} cc_bit_cast_state;
+};
 
 static bool cc_bit_cast_memo_has(const cc_bit_cast_state *state, uint32_t n)
 {

@@ -3,11 +3,11 @@
  * No floating intermediate or runtime helper can discard high integer limbs. */
 #include "cc-internal.h"
 
-typedef struct {
+struct cc_bitint_cast_builder {
     cc *c;
     uint32_t loc;
     cc_id_list body;
-} cc_bitint_cast_builder;
+};
 static uint32_t cc_bitint_cast_int_node(cc_bitint_cast_builder *b, i128 v)
 {
     return cc_node_integer_new(b->c, v, cc_type_basic(AST_TYPE_INT), b->loc);

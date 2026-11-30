@@ -26,16 +26,16 @@
  * after the TU only if something names it (AST_SYMBOL_FLAG_REFERENCED), like clang's deferred
  * emission one step earlier.  Most of a kernel TU's tokens are such bodies.
  */
-typedef struct cc_lazy_token {
+struct cc_lazy_token {
     uint32_t loc;
     uint32_t
         v; /* LEX_TOKEN_IDENTIFIER: interned id; otherwise: offset of the spelling in lzs */
     uint32_t len;
     uint8_t kind, flags;
     uint16_t _pad;
-} cc_lazy_token;
+};
 
-typedef struct cc_lazy_function {
+struct cc_lazy_function {
     uint32_t sym;
     uint32_t tk, ntk; /* its tokens in lzt, '{' to '}' */
     uint32_t
@@ -47,7 +47,7 @@ typedef struct cc_lazy_function {
     pp_lazy z;
     uint32_t
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
-} cc_lazy_function;
+};
 
 struct pweak {
     uint32_t key, alias, loc, sym;
@@ -499,7 +499,7 @@ enum {
     CC_VALUE_BITINT
 };
 
-typedef struct cc_value {
+struct cc_value {
     int kind;
     uint32_t big,
         nbig; /* CC_VALUE_BITINT: immutable LE32 storage words in lists */
@@ -513,7 +513,7 @@ typedef struct cc_value {
     uint32_t label;    /* CC_VALUE_ADDRESS base: &&label */
     uint32_t
         sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
-} cc_value;
+};
 
 #define AST_TYPE_OF(c, t) (&(c)->ty[AST_QUALIFIED_TYPE_INDEX(t)])
 #define AST_TYPE_KIND_OF(c, t) ((c)->ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)

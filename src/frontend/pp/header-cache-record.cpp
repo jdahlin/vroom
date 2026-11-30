@@ -157,10 +157,10 @@ VPRIV void pp_header_cache_token_record(pp *p, const ptok *t)
 
 /* ---------------- entries as trees of child entries ---------------- */
 
-typedef struct pp_header_cache_exclusion_run {
+struct pp_header_cache_exclusion_run {
     const uint32_t *ex;
     uint32_t n;
-} pp_header_cache_exclusion_run;
+};
 
 static bool
 pp_header_cache_child_exclusion_has(const pp_header_cache_exclusion_run *xs,

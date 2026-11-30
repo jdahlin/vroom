@@ -78,11 +78,11 @@ VPRIV uint32_t ld_input_section_description_match(struct ld_context *ctx,
 
 /* input section ids sorted by a key taken from the context first, so that the
    comparator needs no context; ties by id, so the order is total (stable) */
-typedef struct {
+struct ld_section_sort_entry {
     uint64_t key;
     const char *name;
     uint32_t section;
-} ld_section_sort_entry;
+};
 
 static int ld_section_sort_entry_cmp(const void *a, const void *b)
 {

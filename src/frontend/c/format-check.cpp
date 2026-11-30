@@ -3,13 +3,13 @@
 #include "cc-internal.h"
 #include <ctype.h>
 
-typedef struct cc_format_table_entry {
+struct cc_format_table_entry {
     char spec[6];    /* length modifier and conversion, e.g. "lld", "I64d" */
     uint8_t badlen;  /* the length modifier is invalid with the conversion */
     const char *exp; /* the expected type as clang prints it */
     uint8_t fix
         [32]; /* per argument class: 0 matches, 1 mismatch, 255 bool with %c, k: fix-it cc_format_table_fix[k - 1] */
-} cc_format_table_entry;
+};
 
 #include "fmttab.inc"
 
@@ -141,7 +141,7 @@ static int cc_format_check_class(cc *c, ast_qualified_type t)
     return -1;
 }
 
-typedef struct cc_format_check_state {
+struct cc_format_check_state {
     cc *c;
     uint32_t node; /* the AST_NODE_STRING */
     diag_span all; /* the format string expression */
@@ -150,7 +150,7 @@ typedef struct cc_format_check_state {
     diag_span
         via; /* the format argument when the string is a const variable's initializer */
     bool isvia;
-} cc_format_check_state;
+};
 
 /* the source location of byte i of the format string, 0 if it cannot be mapped */
 static uint32_t cc_format_check_location_end(cc_format_check_state *x,
@@ -221,7 +221,7 @@ static uint32_t cc_format_check_location_end(cc_format_check_state *x,
 }
 
 /* one conversion specification */
-typedef struct cc_format_specification {
+struct cc_format_specification {
     uint32_t start, end; /* bytes [start, end) of the string */
     int32_t pos;         /* n$: n - 1, -1 none */
     uint32_t fminus, fplus, fspace, fhash, fzero, fquote; /* flag byte + 1 */
@@ -232,7 +232,7 @@ typedef struct cc_format_specification {
     int32_t wpos, ppos; /* *n$: n - 1, -1 none */
     uint32_t lb, le;    /* length modifier */
     uint32_t conv;      /* the conversion byte */
-} cc_format_specification;
+};
 
 static bool cc_format_check_report(cc_format_check_state *x, const char *flag,
                                    uint32_t loc, const diag_span *r, int nr,

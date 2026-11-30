@@ -34,7 +34,7 @@ enum {
         128, /* #embed's last byte: -E prints a space after it (clang) */
 };
 
-typedef struct ptok {
+struct ptok {
     const char *s; /* spelling; raw (with splices) if LEX_TOKEN_FLAG_SPLICED */
     uint32_t len;
     uint32_t id;  /* interned id (LEX_TOKEN_IDENTIFIER) */
@@ -43,9 +43,9 @@ typedef struct ptok {
         flags; /* lex_token_kind / PP_TOKEN_KIND_*, LEX_TOKEN_FLAG_* | PP_TOKEN_FLAG_* */
     uint16_t
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
-} ptok;
+};
 
-typedef struct pp_opts {
+struct pp_opts {
     const char *main; /* the source file ("<stdin>" with main_src) */
     const char *
         main_src; /* non-NULL: the main file's bytes (stdin), main_len of them */
@@ -111,7 +111,7 @@ typedef struct pp_opts {
     unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */
     int imacros;
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
-} pp_opts;
+};
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
 static inline bool pp_digit_separators(const pp_opts *o)
@@ -136,7 +136,7 @@ enum {
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
 extern int (*pp_builtin_known)(const char *name);
 
-typedef struct pp pp;
+struct pp;
 
 /* NULL if the main file cannot be read or has a fatal error (reported) */
 pp *pp_open(const pp_opts *o);
@@ -203,7 +203,7 @@ void diag_report_va(pp *p, uint32_t loc, const char *what, const char *fmt,
  * header warning another TU of this build printed is counted, not rendered (seen:
  * true when key was seen before in this build).
  */
-typedef struct diag_sink_record {
+struct diag_sink_record {
     int level;        /* VDL_* */
     const char *flag; /* NULL: none */
     const char *path; /* the primary location's file (NULL: none) */
@@ -212,24 +212,24 @@ typedef struct diag_sink_record {
         json; /* the record as -fdiagnostics-format=json writes it, without "rendered" and the
 				   newline (NULL once the sink says nojson) */
     size_t jlen;
-} diag_sink_record;
-typedef struct diag_sink {
+};
+struct diag_sink {
     int dedup;
     unsigned ndup; /* left out in this TU */
     int nojson; /* set by record(): the rest of the TU's records without JSON */
     bool (*seen)(struct diag_sink *, uint64_t key);
     void (*record)(struct diag_sink *, const diag_sink_record *);
-} diag_sink;
+};
 
-typedef struct diag_span {
+struct diag_span {
     uint32_t b, e;
-} diag_span;
-typedef struct diag_fixit {
+};
+struct diag_fixit {
     uint32_t b, e;
     const char *s;
     uint8_t app;
-} diag_fixit; /* app: VDA_* (0: unspecified) */
-typedef struct diag_info {
+}; /* app: VDA_* (0: unspecified) */
+struct diag_info {
     const char *what;
     uint32_t loc;
     const diag_span *r;
@@ -239,7 +239,7 @@ typedef struct diag_info {
     /* the diagnosed token when it came from a macro expansion (loc: the expansion's): its spelling */
     const char *ms;
     uint32_t mlen;
-} diag_info;
+};
 void diag_report_extended_va(pp *p, const diag_info *d, const char *fmt,
                              va_list ap);
 __attribute__((format(printf, 3, 4))) void
@@ -284,16 +284,16 @@ enum {
 };
 #define DIAG_APPLICABILITY_NAME                                                \
     0x80 /* (or'ed in) the fix changes a macro's name itself, not its body: kept */
-typedef struct diag_record_span {
+struct diag_record_span {
     uint32_t b, e;
     const char *label;
-} diag_record_span;
-typedef struct diag_record_fixit {
+};
+struct diag_record_fixit {
     uint32_t b, e;
     const char *s;
     uint8_t app;
-} diag_record_fixit;
-typedef struct diag_record diag_record;
+};
+struct diag_record;
 struct diag_record {
     diag_record *next; /* the next record (top level), or the next child */
     diag_record *kids, *klast; /* notes, in order */
@@ -426,24 +426,24 @@ int pp_macro_name_is_defined(const pp *p, const char *name);
  * token, its end after its last; e identifies the cached entry (the same
  * pointer means the same tokens), NULL for a region that was not stored.
  */
-typedef struct pp_topev {
+struct pp_topev {
     const void *e;
     uint64_t pos;
     uint32_t base;    /* location base of the region */
     unsigned ctr;     /* __COUNTER__ at its start */
     uint8_t end, hit; /* hit: replayed (can be skipped) */
-} pp_topev;
+};
 /* this TU's events so far; NULL once there were too many */
 const pp_topev *pp_top_events(const pp *p, uint32_t *n);
 /* tokens delivered so far; tokens pp_top_region_skip dropped */
 uint64_t pp_token_count(const pp *p);
 uint64_t pp_skipped_token_count(const pp *p);
 /* VCC_DRCOV: the header-cache hits of the TU so far, as [first token, end) in delivered positions */
-typedef struct pp_hitreg {
+struct pp_hitreg {
     uint64_t b, e;
     uint32_t nfile;
     const void *he;
-} pp_hitreg;
+};
 const pp_hitreg *pp_hit_regions(const pp *p, uint32_t *n);
 /* VCC_DRCOV/VCC_DRREC/VCC_DR: the hit whose replay is open (its first token's position, its entry; if base:
    its location base, __COUNTER__ at its start, location span); false if none */
@@ -469,7 +469,7 @@ int pp_top_region_skip(pp *p);
  * then hands out '{' .. '}' again, later in the same TU (z is a cursor).
  * The entry is immutable and lives as long as the process.
  */
-typedef struct pp_lazy {
+struct pp_lazy {
     const void *e;
     uint32_t open, close; /* own-token indices of '{' and '}' */
     uint32_t base;        /* location base of the replay */
@@ -478,7 +478,7 @@ typedef struct pp_lazy {
     uint32_t k;           /* cursor: next token (pp_lazy_body_token_get) */
     uint32_t rloc;        /* the '}': location and flags */
     uint8_t rflags;
-} pp_lazy;
+};
 int pp_lazy_body_skip(pp *p, const ptok *lbrace, pp_lazy *z);
 void pp_lazy_body_token_get(pp *p, pp_lazy *z, ptok *t);
 

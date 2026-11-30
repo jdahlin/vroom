@@ -92,32 +92,32 @@ enum {
 };
 enum { DEBUG_ATTRIBUTES = 8, DEBUG_SHAPES = 96 };
 
-typedef struct debug_attribute {
+struct debug_attribute {
     uint16_t attribute;
     uint8_t form;
     const char *text; /* DEBUG_FORM_STRING, of number bytes */
     uint64_t number;  /* the value, type label or function symbol */
-} debug_attribute;
+};
 
-typedef struct debug_die {
+struct debug_die {
     uint16_t tag;
     bool children;
     uint8_t count;
     debug_attribute attributes[DEBUG_ATTRIBUTES];
-} debug_die;
+};
 
-typedef struct debug_type {
+struct debug_type {
     ast_qualified_type type;
     uint32_t tdef;
     uint8_t reference; /* AST_DEBUG_*REFERENCE: the pointer type is one */
-} debug_type;
+};
 
-typedef struct debug_member {
+struct debug_member {
     uint32_t type; /* its class's type index */
     uint32_t symbol;
-} debug_member;
+};
 
-typedef struct debug_writer {
+struct debug_writer {
     cc *c;
     tbuf *b;
     const char *word, *quad;
@@ -136,7 +136,7 @@ typedef struct debug_writer {
     uint32_t member_count, member_capacity;
     debug_member *statics; /* the static locals here, by their function */
     uint32_t static_count;
-} debug_writer;
+};
 
 static bool debug_chunk_is_function(const cc *c, const codegen_chunk *chunk)
 {
@@ -1049,9 +1049,9 @@ static uint32_t debug_scope_of(const codegen_debug_frame *frame, uint32_t scope)
 
 /* a function's blocks as chains: each block's variables and blocks in order (0 ends a chain; the
    variables are numbered from 1) */
-typedef struct debug_tree {
+struct debug_tree {
     uint32_t *first_local, *next_local, *first_block, *next_block;
-} debug_tree;
+};
 
 static debug_tree debug_tree_make(const cc *c, uint32_t function,
                                   const codegen_debug_frame *frame)

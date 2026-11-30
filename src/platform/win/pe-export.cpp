@@ -195,10 +195,10 @@ static void pe_exports_fixup(void)
 
 /* ---------------- --out-implib ---------------- */
 
-typedef struct {
+struct pe_bytes {
     uint8_t *p;
     size_t n, cap;
-} pe_bytes;
+};
 
 static void pe_bytes_put(pe_bytes *b, const void *d, size_t n)
 {
@@ -217,7 +217,7 @@ static void pe_bytes_u32(pe_bytes *b, uint32_t v)
 }
 
 /* a small COFF object: sections with data and relocations, symbols */
-typedef struct {
+struct pe_mini_section {
     const char *name;
     uint32_t chars;
     const uint8_t *data;
@@ -227,14 +227,14 @@ typedef struct {
         uint16_t type;
     } rel[4];
     uint32_t nrel;
-} pe_mini_section;
+};
 
-typedef struct {
+struct pe_mini_symbol {
     const char *name;
     uint32_t value;
     int16_t sec;
     uint8_t sclass;
-} pe_mini_symbol;
+};
 
 static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
                            pe_mini_symbol *syms, uint32_t nsym)
@@ -304,12 +304,12 @@ static void pe_mini_object(pe_bytes *out, pe_mini_section *secs, uint32_t nsec,
     (void)start;
 }
 
-typedef struct {
+struct pe_ar_member {
     const char *name;
     pe_bytes body;
     const char **syms;
     uint32_t nsyms;
-} pe_ar_member;
+};
 
 static void pe_ar_header(pe_bytes *b, const char *name, size_t size)
 {
@@ -329,10 +329,10 @@ static void pe_be32_put(pe_bytes *b, uint32_t v)
     pe_bytes_put(b, x, 4);
 }
 
-typedef struct {
+struct pe_ar_sym {
     const char *name;
     uint32_t member;
-} pe_ar_sym;
+};
 static int pe_ar_sym_cmp(const void *a, const void *b)
 {
     return strcmp(((const pe_ar_sym *)a)->name, ((const pe_ar_sym *)b)->name);

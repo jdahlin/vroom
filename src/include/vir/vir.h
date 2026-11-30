@@ -257,16 +257,16 @@ enum {
 enum { VIR_VALID_CFG = 1, VIR_VALID_DOM = 2 };
 
 /* ---- 3: the records ---- */
-typedef struct vir_insn {
+struct vir_insn {
     uint8_t op;     /* VO_* */
     uint8_t type;   /* VT_* of the result */
     uint16_t flags; /* per-op flags (7.2) */
     uint32_t a, b,
         c; /* per op: a value, an immediate, a table index or an extra offset */
-} vir_insn;
+};
 _Static_assert(sizeof(vir_insn) == 16, "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
 
-typedef struct vir_block {
+struct vir_block {
     uint32_t first, insn_count; /* instructions [first, first+n) */
     uint16_t
         parameter_count; /* the first nparam instructions are VIR_OP_BPARAM */
@@ -280,25 +280,25 @@ typedef struct vir_block {
         immediate_dominator; /* immediate dominator (block 0: itself); VIR_BLOCK_NONE if unreachable; valid after vir_dominators_build */
     uint32_t preorder,
         preorder_last; /* dominator-tree preorder number and the largest one in the subtree (22.5) */
-} vir_block;
+};
 _Static_assert(sizeof(vir_block) == 36, "vir_blk is 36 bytes");
 
-typedef struct vir_slot {
+struct vir_slot {
     uint64_t size;
     uint32_t align; /* power of two */
     uint32_t
         flags; /* VIR_SLOT_FLAG_PARAM incoming memory argument, VIR_SLOT_FLAG_EXPOSED (computed, 6.4) */
     int64_t hint; /* frame offset the builder proposes; INT64_MIN: none */
-} vir_slot;
+};
 _Static_assert(sizeof(vir_slot) == 24, "vir_slot is 24 bytes");
 
 /* 22.7: a run of instructions with one source location (loc: the compiler's id) */
-typedef struct vir_location {
+struct vir_location {
     uint32_t first; /* first instruction index of the run */
     uint32_t source_location;
-} vir_location;
+};
 
-typedef struct vir_function {
+struct vir_function {
     uint32_t version; /* 1 */
     uint32_t
         target; /* VIR_TARGET_X86_64_LINUX, VIR_TARGET_A64_LINUX, VIR_TARGET_A64_DARWIN */
@@ -328,7 +328,7 @@ typedef struct vir_function {
     {
         return vspan(blocks, block_count);
     }
-} vir_function;
+};
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
@@ -337,10 +337,10 @@ static inline uint32_t vir_switch_stride(uint32_t selector_type)
     return selector_type == VIR_TYPE_I64 ? 5 : 3;
 }
 
-typedef struct vir_switch_case {
+struct vir_switch_case {
     uint64_t lo, hi; /* inclusive */
     uint32_t block;
-} vir_switch_case;
+};
 
 static inline uint32_t vir_switch_count(const vir_function *f,
                                         const vir_insn *in)
@@ -520,14 +520,14 @@ enum { /* text forms, 11.4 */
        VIR_FORM_LANDINGPAD, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VIR_FORM_SYMBOL      /* `ehtypeid @T` */
 };
-typedef struct vir_opcode_info {
+struct vir_opcode_info {
     const char *name; /* NULL: not an opcode */
     uint8_t op, form;
     uint16_t type_mask;       /* allowed result types (TM_*) */
     uint8_t operand_kinds[3]; /* operand kinds of a, b, c */
     uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
     uint16_t effects;         /* EF_* */
-} vir_opcode_info;
+};
 extern const vir_opcode_info vir_opcode_table[256];
 const vir_opcode_info *vir_opcode_find(const char *s,
                                        size_t n); /* by name, or NULL */
@@ -547,7 +547,7 @@ uint32_t vir_operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k);
 uint32_t vir_type_size(uint32_t ty); /* bytes of a scalar type, 0 otherwise */
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
-typedef struct vir_context vir_context;
+struct vir_context;
 vir_context *vir_context_get(void);
 bool vir_is_failed(
     void); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
@@ -614,7 +614,7 @@ bool vir_canon(
         f); /* 2.4; false (function unchanged) when it exceeds a limit or its graph is malformed */
 
 /* iterating the value operands and the block references of an instruction */
-typedef struct vir_operand_iterator {
+struct vir_operand_iterator {
     vir_function *function;
     vir_insn *insn;
     uint32_t field_mask,
@@ -622,7 +622,7 @@ typedef struct vir_operand_iterator {
     uint32_t base, count, stride,
         index;    /* the extra words: base + i * stride, for i < n */
     uint32_t pos; /* 0 a, 1 b, 2 c, 3 an extra word: the word last returned */
-} vir_operand_iterator;
+};
 /* The state is read when the iterator is made, so the instruction's fields
  * may be rewritten while it runs.  Values mode: every operand that is a
  * value (including the lists of call, br, ret, asm); blocks mode: every
@@ -641,29 +641,29 @@ enum {
     VIR_UNIT_ITEM_FUNC,
     VIR_UNIT_ITEM_UNDECL
 };
-typedef struct
+struct
     vir_item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
     uint8_t type;    /* VT_*, or 0xff zero, 0xfe bytes */
     uint32_t symbol; /* ptr item: the symbol + 1, or 0 */
     uint64_t value;  /* the value, the addend, the zero count, the byte count */
     const char *bytes;
-} vir_item;
-typedef struct vir_unit_symbol {
+};
+struct vir_unit_symbol {
     const char *name;
     uint8_t kind;
     uint32_t align, item_count,
         item_first;        /* data: align, items [item0, item0+nitem) */
     uint32_t line, column; /* first mention (for errors) */
-} vir_unit_symbol;
-typedef struct vir_unit_signature {
+};
+struct vir_unit_signature {
     uint32_t offset, count;
-} vir_unit_signature; /* words [off, off+n) of unit->sigw */
-typedef struct vir_unit_asm {
+}; /* words [off, off+n) of unit->sigw */
+struct vir_unit_asm {
     const char *asm_template;
     uint32_t output_count, input_count, clobber_count, labels;
     const char **outputs, **inputs, **clobbers;
-} vir_unit_asm;
-typedef struct vir_unit {
+};
+struct vir_unit {
     uint32_t version, target;
     vir_unit_symbol *symbols;
     uint32_t symbol_count, symbol_capacity;
@@ -688,7 +688,7 @@ typedef struct vir_unit {
     {
         return vspan(symbols, symbol_count);
     }
-} vir_unit;
+};
 void vir_unit_init(vir_unit *u);
 void vir_unit_free(vir_unit *u);
 void vir_function_save(vir_unit *u, const vir_function *f,
@@ -707,10 +707,10 @@ vir_unit_signature_words_intern(vir_unit *u, const uint32_t *w,
                                 uint32_t n); /* find or add; the index */
 
 /* ---- text form (11) ---- */
-typedef struct vir_parse_error {
+struct vir_parse_error {
     uint32_t line, col;
     char message[200];
-} vir_parse_error;
+};
 bool vir_parse(vir_unit *u, const char *src, size_t n,
                vir_parse_error *err); /* false: err says where */
 void vir_print_function(vbuffer *b, const vir_unit *u, const vir_function *f);

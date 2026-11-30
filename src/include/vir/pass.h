@@ -20,7 +20,7 @@
 
 #include "vir/vir.h"
 
-typedef struct vir_pass_context {
+struct vir_pass_context {
     const vir_unit *
         unit; /* virtest: the unit the function came from; the compiler: NULL */
     uint32_t
@@ -30,7 +30,7 @@ typedef struct vir_pass_context {
         checked; /* -fvir-passes=verify or virtest: the pass may check its own invariants */
     bool
         check_analyses; /* -fvir-passes=analyses: vir_pass_run checks the pass's `keeps` (checked asks for it too) */
-} vir_pass_context;
+};
 
 enum { VIR_PASS_BUDGET = 4 };
 
@@ -40,7 +40,7 @@ enum {
         1 /* reads vir_target_facts_get (there is no such table yet) */
 };
 
-typedef struct vir_pass_info {
+struct vir_pass_info {
     const char *
         name; /* stable: -fvir-passes, `; PASSES:`, virtest --passes, the statistics */
     bool (*run)(
@@ -52,7 +52,7 @@ typedef struct vir_pass_info {
     uint8_t
         keeps; /* VIR_VALID_*: still valid after it if they were valid before */
     uint8_t flags; /* VIR_PASS_* */
-} vir_pass_info;
+};
 
 const vir_pass_info *vir_pass_find(const char *name,
                                    size_t n); /* NULL: no such pass */

@@ -1927,7 +1927,7 @@ enum {
     LEX_CACHE_MISSING
 };
 
-typedef struct lex_cache_entry {
+struct lex_cache_entry {
     lex_file f;
     struct lex_cache_entry
         *next; /* the bucket's chain, newest first; set before publication */
@@ -1940,8 +1940,7 @@ typedef struct lex_cache_entry {
     _Atomic int
         racy; /* modified just before it was read: checked at every lookup (below) */
     uint64_t sm[2]; /* size and mtime (ns) of the file as read */
-
-} lex_cache_entry;
+};
 
 static inline const char *lex_cache_path(const lex_cache_entry *p)
 {

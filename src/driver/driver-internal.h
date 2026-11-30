@@ -42,12 +42,12 @@
 #endif
 #endif
 
-typedef struct driver_buffer {
+struct driver_buffer {
     char *data;
     size_t length, capacity;
     vjob_region *
         region; /* the first 16 MB come from this per-thread region (driver_buffer_free puts it back) */
-} driver_buffer;
+};
 
 /* job-buffer.c */
 extern vjob_region_pool driver_buffer_pool;

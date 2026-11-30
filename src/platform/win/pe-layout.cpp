@@ -28,12 +28,12 @@ static pe_chunk **pe_idata_dirs, **pe_idata_lookups, **pe_idata_addresses,
 static uint32_t pe_ndirs, pe_nlookups, pe_naddresses, pe_nhints, pe_nnames;
 static uint32_t pe_cdirs, pe_clookups, pe_caddresses, pe_chints, pe_cnames;
 
-typedef struct {
+struct pe_pseudo_reloc {
     pe_symbol *sym;
     pe_chunk *target;
     uint32_t offset;
     uint32_t flags;
-} pe_pseudo_reloc;
+};
 
 static void pe_layout_reset(void)
 {
@@ -726,10 +726,10 @@ static void pe_remove_unused_sections(void)
     pe_output_count = n;
 }
 
-typedef struct {
+struct pe_baserel {
     uint32_t rva;
     uint8_t type;
-} pe_baserel;
+};
 
 static int pe_baserel_cmp(const void *a, const void *b)
 {

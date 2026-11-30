@@ -54,13 +54,13 @@ extern char **environ;
 #include "driver/driver.h"
 #include "port/task.h"
 
-typedef struct vpp_job {
+struct vpp_job {
     char **argv;
     int argc;
     int status;
     double milliseconds;
     vperf total_counters, phase_counters[DRIVER_PHASE_COUNT];
-} vpp_job;
+};
 
 static vpp_job *vpp_jobs;
 static int vpp_job_count, vpp_compare_mode, vpp_warmup;

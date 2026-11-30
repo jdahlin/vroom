@@ -41,13 +41,13 @@ enum {
     DIAG_CONTEXT_LINES = 5
 };
 
-typedef struct mark {
+struct mark {
     uint32_t b, e;   /* offsets in the file */
     uint32_t lb, le; /* the starts of its first and last lines */
     const char *label;
     char ch;     /* '^', '~', '-' */
     uint8_t pri; /* who wins a column: '^' 3, '~' 2, '-' 1 */
-} mark;
+};
 
 VPRIV uint32_t lstart(const char *s, uint32_t off)
 {

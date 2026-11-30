@@ -169,14 +169,14 @@ enum {
 
 /* ---------------- emitter state ---------------- */
 
-typedef struct codegen_chunk {
+struct codegen_chunk {
     uint64_t key; /* output order */
     const char *text;
     size_t length;
     const uint32_t *
         log; /* the item's log (ecx.rlog): what a later round needs to reuse it */
     uint32_t log_count;
-} codegen_chunk;
+};
 
 /*
  * A round that marks functions for inlining (need_fold) is followed by
@@ -187,20 +187,20 @@ typedef struct codegen_chunk {
  * __used static locals), and the static functions whose mark it read.
  */
 enum { CODEGEN_LOG_REFERENCE, CODEGEN_LOG_DEPENDENCY, CODEGEN_LOG_WALK };
-typedef struct codegen_keep_entry {
+struct codegen_keep_entry {
     uint64_t key;
     const char *text;
     size_t length;
     const uint32_t *log;
     uint32_t log_count;
-} codegen_keep_entry;
-typedef struct codegen_keep {
+};
+struct codegen_keep {
     uint32_t *indexes; /* per sym: kent index + 1 */
     codegen_keep_entry *entries;
     char *bytes;
     uint32_t *logs;
     size_t index_count, entry_count, byte_count, log_count;
-} codegen_keep;
+};
 
 /* analysis bits (prepass, read-only while emitting) */
 enum {
@@ -229,20 +229,20 @@ enum {
     CODEGEN_NODE_FRAME_EXPOSED = 4
 }; /* per node: statement contains a label or case */
 
-typedef struct codegen_call_edge {
+struct codegen_call_edge {
     uint32_t callee, call;
-} codegen_call_edge;
+};
 
 /* Tarjan's numbering, kept across the searches of VIR's inlining sizes (prepass.c) */
-typedef struct codegen_inline_search_state {
+struct codegen_inline_search_state {
     uint32_t *index, *low, *stack, *calls, *next, count;
     uint8_t *on_stack;
-} codegen_inline_search_state;
+};
 
 #define CODEGEN_RECORD_PASS_MAX 24
 
 /* -fvir-passes (codegen/vir/pass-table.cpp reads it, once per TU) */
-typedef struct virbuild_pass_switch {
+struct virbuild_pass_switch {
     uint64_t skip;   /* bit per row: left out */
     uint64_t verify; /* bit per row: the check runs after it */
     bool time; /* per pass: runs, changed, instructions (with -fvir-stats) */
@@ -250,11 +250,11 @@ typedef struct virbuild_pass_switch {
         analyses; /* a VIR pass's `keeps` is checked against a fresh computation (vir_pass_run) */
     bool
         active; /* skip, verify or time: virbuild_function_emit takes the instrumented path */
-} virbuild_pass_switch;
+};
 
 /* -g -O0: where a function's named locals and parameters are: offsets from the value of the
    DWARF register frame_register (debug-unit.cpp's DW_AT_frame_base) */
-typedef struct codegen_debug_local {
+struct codegen_debug_local {
     uint32_t symbol;
     bool is_placed;   /* offset is the lowering's, not yet the VIR walker's */
     bool is_indirect; /* the slot holds the object's address (a VLA, an
@@ -263,28 +263,28 @@ typedef struct codegen_debug_local {
     uint8_t base_register; /* offset is from this DWARF register, not the
                               frame base (0: the frame base) */
     uint32_t scope;        /* the block that declares it (0: the function) */
-} codegen_debug_local;
+};
 /* a block of a function: its parent and, once printed, the line rows it
    spans: [first_row, end_row), UINT32_MAX as end_row the function's end */
-typedef struct codegen_debug_scope {
+struct codegen_debug_scope {
     uint32_t parent;
     uint32_t first_row, end_row;
     bool is_ranged;   /* it has rows of its own, apart from its siblings' */
     bool has_objects; /* it or a block inside it declares something */
-} codegen_debug_scope;
+};
 /* a statement's location, noted in the block it is in */
-typedef struct codegen_debug_position {
+struct codegen_debug_position {
     uint32_t scope, location;
-} codegen_debug_position;
-typedef struct codegen_debug_frame {
+};
+struct codegen_debug_frame {
     uint8_t frame_register;
     uint32_t count;
     uint32_t scope_count;        /* blocks, numbered from 1 */
     codegen_debug_scope *scopes; /* [scope_count + 1] */
     codegen_debug_local locals[];
-} codegen_debug_frame;
+};
 
-typedef struct codegen_unit {
+struct codegen_unit {
     cc *compile_context;
     const cc_options *options;
     _Atomic uint8_t *claimed;      /* per sym: queued for emission */
@@ -390,16 +390,16 @@ typedef struct codegen_unit {
     {
         return vspan(chunks, chunk_count);
     }
-} codegen_unit;
+};
 
-typedef struct codegen_value {
+struct codegen_value {
     uint8_t kind; /* V_* */
     uint8_t register_number,
         register_high; /* CODEGEN_VALUE_REGISTER: r; CODEGEN_VALUE_REGISTER_PAIR: r (low), r2 (high) */
     uint32_t reference; /* CODEGEN_VALUE_ADDRESS */
     i128
         integer; /* CODEGEN_VALUE_CONSTANT value / CODEGEN_VALUE_ADDRESS addend */
-} codegen_value;
+};
 
 enum {
     CODEGEN_VALUE_NONE,
@@ -428,7 +428,7 @@ enum {
     CODEGEN_LABEL_BACKWARD = 4
 };
 
-typedef struct codegen_binding {
+struct codegen_binding {
     uint32_t instance;
     uint8_t kind;
     uint8_t register_number; /* register variable: asm("xN") (0xff: none) */
@@ -436,11 +436,11 @@ typedef struct codegen_binding {
         known_value_index; /* known-value tracking: index + 1 (0: untracked) */
     int64_t slot;          /* CODEGEN_BINDING_SLOT, CODEGEN_BINDING_INDIRECT */
     codegen_value value;   /* CODEGEN_BINDING_CONSTANT */
-} codegen_binding;
+};
 
-typedef struct codegen_label {
+struct codegen_label {
     uint32_t instance, id;
-} codegen_label;
+};
 
 #define CODEGEN_KNOWN_VALUE_MAX 16
 #define CODEGEN_KNOWN_VALUES_CAPACITY (1u << 18)
@@ -450,19 +450,19 @@ enum {
     CODEGEN_KNOWN_LABEL_KNOWN = UINT32_MAX - 1,
     CODEGEN_KNOWN_LABEL_DROPPED = UINT32_MAX
 };
-typedef struct codegen_known_values {
+struct codegen_known_values {
     uint16_t valid;
     int64_t values[CODEGEN_KNOWN_VALUE_MAX];
-} codegen_known_values;
+};
 
 #define CODEGEN_NESTING_CAPACITY                                               \
     (1u << 22) /* loops/switches and cleanups in scope */
-typedef struct codegen_loop {
+struct codegen_loop {
     uint32_t break_label, continue_label; /* local labels (cont 0: switch) */
     int cleanup_depth;
-} codegen_loop;
+};
 
-typedef struct
+struct
     codegen_function_instance { /* one function instance: the emitted function or an inlined body */
     uint32_t function, instance, call;
     uint32_t return_label;
@@ -476,7 +476,7 @@ typedef struct
     int cleanup_base; /* cleanup stack depth at entry */
     int loop_depth;   /* loop stack depth at entry */
     struct codegen_function_instance *outer;
-} codegen_function_instance;
+};
 
 #define CODEGEN_TEMPORARY_COUNT 17
 #define CODEGEN_LOCAL_REGISTER_MAX 10 /* x19-x28 */
@@ -486,10 +486,10 @@ typedef struct
 #define CODEGEN_INLINE_FREE_SAFE 8
 
 /* a stack slot handed out by slot() (offsets are reused across scopes) */
-typedef struct codegen_slot_allocation {
+struct codegen_slot_allocation {
     int64_t offset;
     uint64_t size;
-} codegen_slot_allocation;
+};
 #define CODEGEN_SLOT_ALLOCATION_CAPACITY (1u << 20)
 /*
  * At -O1 and up a record addressing a frame slot (A64_OP_LD/A64_OP_ST, add/sub
@@ -528,7 +528,7 @@ struct codegen_debug_row {
 #define CODEGEN_EH_TYPES 32
 #define CODEGEN_EH_CHAINS 32
 #define CODEGEN_EH_CHAIN_TYPES 8
-typedef struct codegen_eh_chain {
+struct codegen_eh_chain {
     uint32_t types
         [CODEGEN_EH_CHAIN_TYPES]; /* catch types, innermost first (0: catch (...), the chain's end) */
     uint32_t count;
@@ -536,14 +536,14 @@ typedef struct codegen_eh_chain {
         cleanup; /* a cleanup runs on the way (the chain ends in filter 0 unless it ends in catch (...)) */
     bool closed; /* a catch (...) was added: nothing outside it is reachable */
     uint16_t offset; /* in the action table, of the first record */
-} codegen_eh_chain;
-typedef struct codegen_eh_lsda {
+};
+struct codegen_eh_lsda {
     uint32_t types[CODEGEN_EH_TYPES], type_count;
     codegen_eh_chain chains[CODEGEN_EH_CHAINS];
     uint32_t chain_count, action_size;
     uint8_t actions[CODEGEN_EH_CHAINS * (CODEGEN_EH_CHAIN_TYPES + 1) * 2];
-} codegen_eh_lsda;
-typedef struct codegen_context {
+};
+struct codegen_context {
     codegen_unit *unit;
     /* AST_NODE_CALL_INTO: the frame slot of the address the next call
        writes its in-memory result at (0: none) */
@@ -716,7 +716,7 @@ typedef struct codegen_context {
     {
         return vspan(records, record_count);
     }
-} codegen_context;
+};
 enum {
     CODEGEN_LIBRARY_MEMCPY,
     CODEGEN_LIBRARY_MEMSET,
@@ -798,12 +798,12 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
-typedef struct x64_x86_shuffle {
+struct x64_x86_shuffle {
     int first, second; /* the operands, 0 or 1; second < 0: one operand */
     int steps;
     uint32_t before[2][2]; /* [operand][step] */
     uint32_t code;
-} x64_x86_shuffle;
+};
 
 /* ---------------- object backend: records -> machine code ---------------- */
 
@@ -838,40 +838,40 @@ enum {
     CODEGEN_ITEM_OBJECT_SIZE,
     CODEGEN_ITEM_X64
 };
-typedef struct codegen_item {
+struct codegen_item {
     uint32_t kind, length;
-} codegen_item; /* len payload bytes follow, padded to 8 */
-typedef struct codegen_code_header {
+}; /* len payload bytes follow, padded to 8 */
+struct codegen_code_header {
     uint32_t function_id, record_count, raw_count, label_count, symbol_labels,
         padding;
-} codegen_code_header;
-typedef struct codegen_data_header {
+};
+struct codegen_data_header {
     uint64_t size, count;
     uint32_t relocation_count, zero;
-} codegen_data_header;
-typedef struct codegen_item_relocation {
+};
+struct codegen_item_relocation {
     uint64_t offset;
     uint32_t reference, sequence;
     int64_t addend;
     uint32_t subtrahend, size_bytes;
-} codegen_item_relocation;
+};
 /*
  * A symbol's header after its section directive, what the assembler does
  * for ".globl/.weak s; .hidden/.protected s; .p2align p2; .type s,@function
  * or @object; s:" (CODEGEN_ITEM_SYMBOL_HEADER), for ".Lfe<s>: .size s, .Lfe<s>-s" (CODEGEN_ITEM_FUNCTION_END)
  * and ".size s, n" (CODEGEN_ITEM_OBJECT_SIZE), without the text.
  */
-typedef struct codegen_symbol_header {
+struct codegen_symbol_header {
     uint32_t symbol;
     uint8_t bind, visibility, alignment_log2, is_function;
-} codegen_symbol_header; /* bind: 0, STB_GLOBAL, STB_WEAK */
-typedef struct codegen_object_size {
+}; /* bind: 0, STB_GLOBAL, STB_WEAK */
+struct codegen_object_size {
     uint32_t symbol, padding;
     uint64_t size;
-} codegen_object_size;
+};
 
 /* replay state: one per TU */
-typedef struct codegen_commit_context {
+struct codegen_commit_context {
     cc *compile_context;
     as_context *assembler;
     ElfObj *object;
@@ -891,26 +891,26 @@ typedef struct codegen_commit_context {
         uint32_t function, label, symbol;
     } x64_labels[256]; /* recent .LBB lookups in this TU */
     tbuf name_buffer;  /* name scratch */
-} codegen_commit_context;
+};
 
 /* a pending fixup on word k of an instruction */
-typedef struct codegen_commit_fixup {
+struct codegen_commit_fixup {
     uint8_t word_index, label_flag;
     uint32_t type, reference;
     int64_t offset;
-} codegen_commit_fixup;
-typedef struct codegen_commit_patch {
+};
+struct codegen_commit_patch {
     uint32_t record_index, word_position;
     codegen_commit_fixup fixup;
     uint8_t is_relaxed;
-} codegen_commit_patch; /* record k at word at; lng: relaxed (a64_commit_relax) */
-typedef struct codegen_commit_label {
+}; /* record k at word at; lng: relaxed (a64_commit_relax) */
+struct codegen_commit_label {
     uint32_t serial, flags, fragment, offset, pending;
-} codegen_commit_label;
-typedef struct codegen_commit_pending_branch {
+};
+struct codegen_commit_pending_branch {
     uint32_t next, record_index, fragment, offset;
     uint8_t *bytes;
-} codegen_commit_pending_branch; /* a branch waiting for its label */
+}; /* a branch waiting for its label */
 
 /* ---------------- lvalues ---------------- */
 
@@ -927,7 +927,7 @@ enum {
    X3), its number in lval.ref, no address.  Only that target makes one; the
    real targets treat it as an internal error. */
 
-typedef struct codegen_lvalue {
+struct codegen_lvalue {
     uint8_t kind;
     uint8_t
         register_number; /* CODEGEN_LVALUE_REGISTER: base register (a temp, owned); CODEGEN_LVALUE_GLOBAL_REGISTER: the register */
@@ -939,7 +939,7 @@ typedef struct codegen_lvalue {
     uint16_t bit_offset, width; /* bit-field: bits from the byte at off */
     uint32_t reference;         /* CODEGEN_LVALUE_SYMBOL */
     int64_t offset; /* byte offset (CODEGEN_LVALUE_FRAME: slot offset) */
-} codegen_lvalue;
+};
 
 enum {
     A64_ABI_ARGUMENT_IGNORE,
@@ -952,22 +952,22 @@ enum {
     A64_ABI_ARGUMENT_BOOL_LANES
 }; /* A64_ABI_ARGUMENT_VECTOR_REGISTER: float/double in v<reg>; A64_ABI_ARGUMENT_HFA: nreg members of fsz bytes in v<reg>.. */
 
-typedef struct a64_abi_argument {
+struct a64_abi_argument {
     uint8_t kind, register_number, register_count, float_member_size;
     int32_t
         stack_offset; /* A64_ABI_ARGUMENT_STACK / A64_ABI_ARGUMENT_REFERENCE_STACK: offset in the argument area */
     uint32_t size;
-} a64_abi_argument;
+};
 
 /* ---------------- spilling caller-saved temporaries around calls ---------------- */
 
 /* ins.sh of the A64_OP_ST/A64_OP_LD pair a64_abi_temporaries_spill/unspill put around a call (opt.c drops dead ones) */
 #define A64_SPILL_RECORD 1
 
-typedef struct a64_abi_spill {
+struct a64_abi_spill {
     uint32_t mask;
     int64_t slots[CODEGEN_TEMPORARY_COUNT];
-} a64_abi_spill;
+};
 
 #define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
 
@@ -984,18 +984,18 @@ struct codegen_eh_node {
     bool vir;
 };
 
-typedef struct a64_call_argument {
+struct a64_call_argument {
     codegen_value value;
     ast_qualified_type type;
     a64_abi_argument argument;
     int64_t
         slot; /* value parked in a frame slot (-1: v is a constant/address) */
-} a64_call_argument;
+};
 
 /* ---------------- across files ---------------- */
 
 /* opt/switch-values.c: bounded integer-result tables, no AST mutation. */
-typedef struct em_switch_values_recipe {
+struct em_switch_values_recipe {
     i128 lo;
     uint64_t values[256], fallback;
     ast_qualified_type ty;
@@ -1003,7 +1003,7 @@ typedef struct em_switch_values_recipe {
     uint16_t slots;
     uint8_t selector_bits, element_bytes;
     bool is_return;
-} em_switch_values_recipe;
+};
 VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r);
 VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
                                   const em_switch_values_recipe *r);
@@ -1048,10 +1048,10 @@ VPRIV i128 codegen_integer_truncate(cc *c, i128 v, ast_qualified_type t);
 /* opt/divpow2.c */
 VPRIV bool em_divpow2(cc *c, ast_qualified_type ty, int *op, i128 *rhs);
 /* opt/sdivpow2.c: bias negative dividends to preserve truncation toward zero. */
-typedef struct em_sdivpow2_recipe {
+struct em_sdivpow2_recipe {
     uint8_t bits, shift;
     bool negative, remainder;
-} em_sdivpow2_recipe;
+};
 VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
                        em_sdivpow2_recipe *r);
 /* opt/mulconst.c: shift for x + (x << shift), or zero to retain multiply. */
@@ -1059,11 +1059,11 @@ VPRIV unsigned em_mulconst(unsigned bits, i128 rhs);
 
 /* opt/udivconst.c: unsigned32/64 reciprocal; quotient = high_bits(n*magic),
  * optional ((n-q)>>1)+q correction, then shift. compare means q=(n>=d). */
-typedef struct em_udivconst_recipe {
+struct em_udivconst_recipe {
     uint64_t divisor, magic;
     uint8_t bits, shift;
     bool add, compare, remainder;
-} em_udivconst_recipe;
+};
 VPRIV bool em_udivconst32(uint32_t divisor, bool remainder,
                           em_udivconst_recipe *r);
 VPRIV bool em_udivconst64(uint64_t divisor, bool remainder,
@@ -1076,12 +1076,12 @@ VPRIV codegen_value a64_udivconst(codegen_context *e, codegen_value a,
                                   const em_udivconst_recipe *r);
 /* opt/sdivconst.c: reciprocal for a positive divisor magnitude. Signed high
  * product, optional numerator addition, arithmetic shift, then sign correction. */
-typedef struct em_sdivconst_recipe {
+struct em_sdivconst_recipe {
     uint64_t divisor;
     int64_t magic;
     uint8_t bits, shift;
     bool add, negative, remainder;
-} em_sdivconst_recipe;
+};
 VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
                           em_sdivconst_recipe *r);
 VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
@@ -1116,10 +1116,10 @@ VPRIV int em_bin_identity(cc *c, ast_qualified_type ty, int op, i128 rhs);
 /* opt/switch.c: inclusive ranges in controlling-type order. Preparation only
  * for tree dispatch (>=8 cases); no allocation or target state in the policy.
  * Preparation rejects wrapped/overlapping ranges: callers retain the chain. */
-typedef struct em_switch_case {
+struct em_switch_case {
     i128 lo, hi;
     uint32_t target;
-} em_switch_case;
+};
 enum { EM_SWITCH_LINEAR, EM_SWITCH_TREE, EM_SWITCH_TABLE };
 VPRIV int em_switch_strategy(uint32_t n, i128 lo, i128 hi, bool ranges,
                              bool tables);
@@ -1127,12 +1127,12 @@ VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
                              bool sg);
 /* One bounded membership test for a run of stacked case labels. The original
  * body remains intact; node names its final case label, not a new destination. */
-typedef struct em_switch_bitset_recipe {
+struct em_switch_bitset_recipe {
     i128 lo;
     uint64_t mask;
     uint32_t node;
     uint8_t span, bits;
-} em_switch_bitset_recipe;
+};
 VPRIV bool em_switch_bitset_plan(cc *c, uint32_t body, uint32_t nlabels,
                                  unsigned bits, bool sg,
                                  em_switch_bitset_recipe *out);
@@ -1169,10 +1169,10 @@ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
                                 vspan_range<uint32_t> cand,
                                 bool (*target_ok)(cc *, ast_qualified_type));
 /* rec/fallthrough.c: opaque records; no shared struct layout is assumed. */
-typedef struct record_layout {
+struct record_layout {
     size_t stride, op_offset, label_offset;
     uint8_t jump_op, label_op;
-} record_layout;
+};
 VPRIV uint32_t record_fallthrough_drop(
     void *records, uint32_t count, const record_layout *layout,
     void (*remap)(void *, uint32_t, uint32_t), void *ctx);
@@ -1186,7 +1186,7 @@ record_unreachable_remove(void *records, uint32_t count, size_t stride,
  * the same rewrite must then succeed. Existing conservative liveness is only
  * enlarged, and no effects/liveness table is built by this scan.
  */
-typedef struct record_copy_scan {
+struct record_copy_scan {
     void *records;
     size_t stride, op_offset;
     uint8_t deleted_op;
@@ -1202,7 +1202,7 @@ typedef struct record_copy_scan {
     bool (*rewrite)(void *ctx, uint32_t j, uint8_t from, uint8_t to,
                     bool apply);
     void *ctx;
-} record_copy_scan;
+};
 VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v);
 /* logical-immediate.c */

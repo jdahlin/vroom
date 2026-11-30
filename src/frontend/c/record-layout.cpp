@@ -8,7 +8,7 @@ static uint64_t cc_layout_align_to(uint64_t v, uint64_t a)
     return a ? (v + a - 1) / a * a : v;
 }
 
-typedef struct cc_record_layout {
+struct cc_record_layout {
     bool is_union, packed, ms_struct;
     uint64_t last_unit; /* Microsoft bit-field storage-unit size, or zero */
     uint64_t max_field_align; /* bits; #pragma pack */
@@ -16,7 +16,7 @@ typedef struct cc_record_layout {
     uint64_t unfilled;        /* bits unfilled in the last bit-field unit */
     uint64_t align, unpacked_align; /* bits */
     uint64_t padded_field_size;
-} cc_record_layout;
+};
 
 static void cc_layout_update(cc_record_layout *l, uint64_t a, uint64_t ua)
 {

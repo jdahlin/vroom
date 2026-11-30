@@ -12,11 +12,11 @@
 
 /* Exact spellings preserve driver dialects such as "-gdwarf-4". A metavar
  * denotes one operand, either attached to the spelling or in the next argv. */
-typedef struct cmdlib_option {
+struct cmdlib_option {
     int id;
     const char *spelling, *metavar, *description;
     bool attached;
-} cmdlib_option;
+};
 
 static inline int cmdlib_match(const cmdlib_option *options, int argc,
                                char **argv, const char **value)

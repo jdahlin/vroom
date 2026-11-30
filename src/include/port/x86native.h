@@ -11,12 +11,12 @@
 #include "arch/x64/x86features.h"
 /* Injectable reads let tests exercise missing leaves and OS-save masks without
  * executing unsupported instructions on the test machine. Return true on error. */
-typedef struct x86_native_io {
+struct x86_native_io {
     void *context;
     bool (*cpuid)(void *, unsigned, unsigned, unsigned *, unsigned *,
                   unsigned *, unsigned *);
     bool (*xcr0)(void *, unsigned *, unsigned *);
-} x86_native_io;
+};
 static inline bool x86_native_cpuid(const x86_native_io *io, unsigned leaf,
                                     unsigned sub, unsigned *a, unsigned *b,
                                     unsigned *c, unsigned *d)

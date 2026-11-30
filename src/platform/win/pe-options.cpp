@@ -7,10 +7,10 @@
  * directory, the .dll.a forms only under -Bdynamic).
  */
 
-typedef struct {
+struct pe_input_arg {
     const char *path;
     bool whole_archive;
-} pe_input_arg;
+};
 
 static pe_input_arg *pe_inputs;
 static uint32_t pe_input_count, pe_input_capacity;

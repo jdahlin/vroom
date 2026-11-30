@@ -5,10 +5,10 @@
 #ifndef VCC_LD_DYN_H
 #define VCC_LD_DYN_H
 #define NRESERVED 18
-typedef struct {
+struct NeedVer {
     uint32_t dso, name, hash;
     uint16_t other;
-} NeedVer;
+};
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
 struct ld_dynamic_executable {
     bool dynexe, deflayout;

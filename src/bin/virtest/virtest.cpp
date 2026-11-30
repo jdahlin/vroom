@@ -445,9 +445,9 @@ static int virtest_selftest(void)
 
 /* the passes of a run, in order: canon, or a pass of the registry */
 #define MAX_STEPS 32
-typedef struct step {
+struct step {
     const vir_pass_info *pass; /* NULL: canon */
-} step;
+};
 
 /* the names in s[0..n) (separated by commas, spaces or tabs) appended to steps; false (and a message in err) for an unknown one */
 static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,

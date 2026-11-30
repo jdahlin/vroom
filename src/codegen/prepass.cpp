@@ -110,7 +110,7 @@ VPRIV bool codegen_target_supports_bitint(cc *c)
     return true;
 }
 
-typedef struct codegen_prepass_state {
+struct codegen_prepass_state {
     codegen_unit *E;
     cc *c;
     uint32_t fn;    /* the function being walked */
@@ -128,7 +128,7 @@ typedef struct codegen_prepass_state {
     bool
         record_calls; /* VIR's inlining sizes: the direct calls go to codegen_prepass_calls */
     uint32_t call_count;
-} codegen_prepass_state;
+};
 
 /* the direct calls of the function being walked, until codegen_function_walk_ensure publishes them */
 static _Thread_local codegen_call_edge *codegen_prepass_calls;

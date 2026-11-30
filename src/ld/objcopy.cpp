@@ -87,7 +87,7 @@ static uint64_t objcopy_value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 
 /* ---------------- input ---------------- */
 
-typedef struct objcopy_elf {
+struct objcopy_elf {
     const uint8_t *file_bytes;
     size_t size;
     const elf_file_header *file_header;
@@ -102,7 +102,7 @@ typedef struct objcopy_elf {
     {
         return vspan(section_headers, section_header_count);
     }
-} objcopy_elf;
+};
 
 /* a table of n entries of sz bytes at off, inside the file and 8-aligned */
 static bool objcopy_table_is_in_file(const objcopy_elf *e, uint64_t off,
@@ -224,18 +224,18 @@ static void objcopy_elf_close(objcopy_elf *e)
 
 /* ---------------- StringTableBuilder (ELF, optimized) ---------------- */
 
-typedef struct {
+struct objcopy_string_entry {
     const char *string;
     uint32_t length, hash;
     uint64_t offset;
-} objcopy_string_entry;
-typedef struct {
+};
+struct objcopy_string_table {
     objcopy_string_entry *entries;
     uint32_t count, capacity;
     uint32_t *hash_table; /* dedup hash: index+1 */
     uint32_t hash_mask;
     uint64_t size;
-} objcopy_string_table;
+};
 
 static void objcopy_string_table_grow(objcopy_string_table *t)
 {
@@ -309,12 +309,12 @@ static uint64_t objcopy_string_table_find(const objcopy_string_table *t,
    descending lexicographic order of the reversed strings, so each entry
    carries its reversed name (one shared buffer) and comparisons are
    memcmp, with the first 8 bytes as an integer key. */
-typedef struct {
+struct objcopy_sort_entry {
     uint64_t key;
     const char *reversed_name;
     uint32_t length;
     objcopy_string_entry *entry;
-} objcopy_sort_entry;
+};
 static int objcopy_string_table_cmp(const void *a, const void *b)
 {
     const objcopy_sort_entry *p = (const objcopy_sort_entry *)a,
@@ -416,7 +416,7 @@ enum {
     OBJCOPY_SECTION_KIND_RELA
 };
 
-typedef struct {
+struct objcopy_section {
     const char *name;
     char *new_name;
     const char
@@ -430,7 +430,7 @@ typedef struct {
     uint32_t new_index;          /* new index */
     uint64_t new_offset;         /* new offset */
     uint8_t *generated_contents; /* generated contents */
-} objcopy_section;
+};
 
 /* --set-section-flags/--rename-section flags (llvm-objcopy's getNewShfFlags; NOBITS
  * with contents or load becomes PROGBITS) */
@@ -475,15 +475,15 @@ static void objcopy_section_flags_set(objcopy_section *s, const char *f)
     }
 }
 
-typedef struct {
+struct objcopy_segment {
     elf_program_header program_header;
     uint64_t original_offset, offset;
     uint64_t file_size, virtual_address, alignment;
     uint32_t index;
     int parent_segment;
-} objcopy_segment;
+};
 
-typedef struct {
+struct objcopy_symbol {
     const char *name;
     char *new_name;
     uint8_t info, other;
@@ -491,11 +491,11 @@ typedef struct {
     uint64_t value, size;
     bool removed;
     uint32_t new_index, string_index; /* new index, string table entry */
-} objcopy_symbol;
+};
 
-typedef struct {
+struct objcopy_pattern {
     const char *text;
-} objcopy_pattern;
+};
 
 static struct objcopy_option_set {
     const char *input_path, *output_path;
@@ -694,12 +694,12 @@ static int objcopy_binary_input(int dirfd)
 /* what objcopy_run owns besides plain allocations: the generated contents of
    sections and the new names of symbols (the arrays are zeroed, so the whole
    capacity can be walked) */
-typedef struct {
+struct objcopy_owned {
     objcopy_section *sections;
     uint32_t section_count;
     objcopy_symbol *symbols;
     uint32_t symbol_count;
-} objcopy_owned;
+};
 
 static void objcopy_owned_free(objcopy_owned *o)
 {
@@ -1531,12 +1531,12 @@ int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
 
 /* ================= nm ================= */
 
-typedef struct {
+struct nm_symbol {
     const char *name;
     uint64_t addr, size;
     char type;
     bool defined;
-} nm_symbol;
+};
 
 static int nm_symbol_name_cmp(const void *a, const void *b)
 {
@@ -1755,13 +1755,13 @@ static bool nm_coff_import_symbols(const uint8_t *p, size_t n, bool undef,
 }
 
 /* nm's inputs: files, or the members of an archive (regular: copied out, 8-aligned; thin: by path) */
-typedef struct {
+struct nm_input {
     char *label, *path;
     uint8_t *member_bytes;
     size_t size;
     bool is_member;
     const char *archive;
-} nm_input;
+};
 
 static void nm_input_append(nm_input **v, int *n, nm_input x)
 {

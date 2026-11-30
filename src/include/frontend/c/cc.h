@@ -96,7 +96,7 @@ enum {
         128, /* _Atomic(T): n is T's index; clang's layout (cc_type_atomic) */
 };
 
-typedef struct ctype {
+struct ctype {
     uint8_t kind, flags;
     uint16_t
         ext; /* vector: ext_vector_type's element count (a distinct type, as clang), 0: GNU */
@@ -108,7 +108,7 @@ typedef struct ctype {
     uint32_t aux; /* function: index into params; record/enum: tag index */
     uint32_t
         canon; /* canonical type index (itself unless an aligned variant) */
-} ctype;
+};
 
 /*
  * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
@@ -132,7 +132,7 @@ enum {
     AST_DEBUG_RVALUE_REFERENCE, /* ... T && */
 };
 
-typedef struct field {
+struct field {
     uint32_t
         name; /* identifier id, 0 for anonymous members and unnamed bit-fields */
     ast_qualified_type ty;
@@ -151,7 +151,7 @@ typedef struct field {
     uint32_t
         tdef; /* declared with exactly this typedef name's type (sym), 0: none */
     uint32_t depr; /* deprecated/unavailable: attrs record index, 0: none */
-} field;
+};
 
 enum {
     AST_RECORD_FLAG_COMPLETE = 1,
@@ -181,7 +181,7 @@ enum {
                   x86-64's classification passes in no register */
 };
 
-typedef struct tag {
+struct tag {
     uint32_t name; /* identifier id, 0 if anonymous */
     uint32_t loc;
     uint32_t ty;    /* type index */
@@ -210,7 +210,7 @@ typedef struct tag {
     {
         return vspan(f, nfield);
     }
-} tag;
+};
 
 /* ---------------- symbols ---------------- */
 
@@ -279,7 +279,7 @@ enum {
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
 };
 
-typedef struct sym {
+struct sym {
     uint32_t name, loc;
     uint8_t kind, sc;
     uint16_t
@@ -306,7 +306,7 @@ typedef struct sym {
         tdef; /* object/typedef: declared with exactly this typedef name's type (sym), 0: none */
     uint32_t
         defloc; /* the definition's name (a redeclaration keeps the first loc), 0: loc */
-} sym;
+};
 
 /* ---------------- nodes ---------------- */
 
@@ -417,13 +417,13 @@ enum { AST_CALL_MUSTTAIL = 1 };
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
 enum { AST_NODE_COMMA_FP_NONNEGATIVE = 1 };
 
-typedef struct node {
+struct node {
     uint8_t op, flags;
     uint16_t aux;
     ast_qualified_type ty;
     uint32_t loc;
     uint32_t a, b, c;
-} node;
+};
 
 /* ---------------- the TU ---------------- */
 
@@ -467,11 +467,11 @@ enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */
     X(carry_flags, "carry-flags",                                              \
       2) /* an unsigned carry or borrow test reads the addition's flags */
 
-typedef struct cc_optimizations {
+struct cc_optimizations {
 #define X(field, name, level) bool field;
     CC_OPTIMIZATIONS(X)
 #undef X
-} cc_optimizations;
+};
 
 enum {
 #define X(field, name, level) +1
@@ -485,7 +485,7 @@ enum { CC_CCMP_SELECT, CC_CCMP_ALL, CC_CCMP_NONE };
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
  * that goes through VIR, except build_only, functions, passes, ccmp, probe and map. */
-typedef struct cc_vir_aids {
+struct cc_vir_aids {
     bool
         build_only; /* -fno-vir-lower: VIR is built (verified, printed), the direct emitter makes the code */
     bool
@@ -513,9 +513,9 @@ typedef struct cc_vir_aids {
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
     const char *
         functions; /* -fvir-functions=FILE: only the functions named in FILE, one per line, are lowered */
-} cc_vir_aids;
+};
 
-typedef struct
+struct
     cc_options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
     int unsigned_char;
@@ -594,11 +594,11 @@ typedef struct
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
     struct vbuffer
         *wasm_obj; /* emit == 2 for wasm64: the object's bytes (arch/wasm/as) */
-} cc_options;
+};
 
 void cc_builtin_disable(uint64_t *bits, const char *name);
 
-typedef struct cc cc;
+struct cc;
 
 /* parse and analyse the whole TU; returns the number of errors */
 int cc_translation_unit_run(pp *p, const cc_options *o);

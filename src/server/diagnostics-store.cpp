@@ -35,17 +35,17 @@ struct vccd_diagnostics_record {
 #define VCCD_DIAGNOSTICS_UNIT_JSON_MAX 500
 #define VCCD_DIAGNOSTICS_JSON_BUDGET (64u << 20)
 
-typedef struct vccd_diagnostics_unit {
+struct vccd_diagnostics_unit {
     struct vccd_diagnostics_unit *next;
     char *unit_path, *json;
     size_t json_length;
     struct vccd_diagnostics_record *records;
     unsigned record_count;
-} vccd_diagnostics_unit;
+};
 
-typedef struct vccd_diagnostics_interned_string {
+struct vccd_diagnostics_interned_string {
     struct vccd_diagnostics_interned_string *next;
-} vccd_diagnostics_interned_string;
+};
 
 static inline char *
 vccd_diagnostics_string_text(vccd_diagnostics_interned_string *p)
@@ -317,10 +317,10 @@ void vccd_diagnostics_build_new(void)
 
 /* ---------------- queries ---------------- */
 
-typedef struct {
+struct vccd_diagnostics_key_count {
     const char *key;
     unsigned counts[2];
-} vccd_diagnostics_key_count; /* warnings, errors */
+}; /* warnings, errors */
 
 static void vccd_diagnostics_key_count_add(vccd_diagnostics_key_count **v,
                                            unsigned *n, unsigned *c,

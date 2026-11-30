@@ -34,11 +34,11 @@
 
 #define VSTRING_INDEX_NONE UINT32_MAX
 
-typedef struct vstring_index {
+struct vstring_index {
     uint32_t *slot; /* index + 1, or 0 */
     uint32_t nslot; /* a power of two, or 0 */
     uint32_t count;
-} vstring_index;
+};
 
 typedef const char *(*vstring_index_name_fn)(const void *entries,
                                              uint32_t index, uint32_t *length);

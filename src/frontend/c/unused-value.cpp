@@ -45,12 +45,12 @@ CC_PRIVATE void cc_unused_result_check(cc *c, uint32_t e, bool last)
 }
 
 /* clang's Expr::isUnusedResultAWarning: does dropping e's value warn, where */
-typedef struct cc_unused_value_state {
+struct cc_unused_value_state {
     uint32_t loc;
     diag_span r[2];
     int nr;
     uint32_t e;
-} cc_unused_value_state;
+};
 
 static bool vol(cc *c, uint32_t e)
 {

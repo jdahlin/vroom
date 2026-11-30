@@ -198,12 +198,12 @@ void elf_define_abs(ElfObj *o, uint32_t s, uint64_t v)
     y->value = v;
 }
 
-typedef struct ElfExpr {
+struct ElfExpr {
     uint32_t sym;
     int op;
     ElfVal x, y;
     struct ElfExpr *next;
-} ElfExpr;
+};
 
 void elf_expr_sym(ElfObj *o, uint32_t s, int op, ElfVal x, ElfVal y)
 {

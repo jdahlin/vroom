@@ -13,10 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
+struct DBuf {
     char *p;
     size_t n, cap;
-} DBuf;
+};
 
 static void db_put(DBuf *b, const char *s, size_t n)
 {

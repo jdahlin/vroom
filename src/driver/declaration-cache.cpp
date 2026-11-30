@@ -62,17 +62,17 @@ enum {
     DRIVER_SNAPSHOT_ARRAY_COUNT
 };
 
-typedef struct driver_snapshot_array {
+struct driver_snapshot_array {
     size_t bytes;       /* bytes */
     const char **pages; /* ceil(n / DRIVER_SNAPSHOT_PAGE_SIZE) pages */
-} driver_snapshot_array;
+};
 
-typedef struct driver_snapshot {
+struct driver_snapshot {
     cc state; /* the scalar state; pointers into the heap as offsets */
     driver_snapshot_array arrays[DRIVER_SNAPSHOT_ARRAY_COUNT];
-} driver_snapshot;
+};
 
-typedef struct driver_snapshot_node {
+struct driver_snapshot_node {
     const void *element;
     unsigned counter;
     struct driver_snapshot_node *_Atomic children;
@@ -80,7 +80,7 @@ typedef struct driver_snapshot_node {
     struct driver_snapshot_node *parent;
     _Atomic uint32_t visits;
     driver_snapshot *_Atomic snapshot;
-} driver_snapshot_node;
+};
 
 static struct driver_snapshot_root {
     uint64_t signature;
@@ -168,13 +168,13 @@ static char *driver_snapshot_array_base(const cc *c, int k, size_t *n)
 
 /* ---------------- encoding: heap pointers and locations ---------------- */
 
-typedef struct driver_snapshot_coder {
+struct driver_snapshot_coder {
     const char *heap; /* the heap the pointers point into */
     size_t heap_size;
     char *target_heap;      /* decoding: the heap they will point into */
     uint32_t location_base; /* location base of the chain */
     bool failed;
-} driver_snapshot_coder;
+};
 
 static void *driver_snapshot_pointer_encode(driver_snapshot_coder *k,
                                             const void *p)

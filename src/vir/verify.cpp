@@ -13,7 +13,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 
-typedef struct vir_verify_state {
+struct vir_verify_state {
     vir_function *function;
     const vir_unit *unit;
     vbuffer *output;
@@ -21,7 +21,7 @@ typedef struct vir_verify_state {
     uint32_t
         *value_blocks; /* value -> its block (VIR_BLOCK_NONE: a constant) */
     bool is_stopped;   /* phase 1 found what makes the graph unusable */
-} vir_verify_state;
+};
 
 static void vir_verify_fail(vir_verify_state *v, const char *rule, uint32_t blk,
                             uint32_t ins, const char *fmt, ...)
@@ -199,15 +199,15 @@ static bool vir_verify_word_type_is_ok(uint32_t want, uint32_t have)
 
 /* Backward exposure edges: a derived value -> each pointer it depends on.
  * A single traversal classifies every slot, including cycles and backedges. */
-typedef struct vir_verify_exposure_edge {
+struct vir_verify_exposure_edge {
     uint32_t source, next;
-} vir_verify_exposure_edge;
-typedef struct vir_verify_exposure_graph {
+};
+struct vir_verify_exposure_graph {
     void *memory_values;
     uint32_t *head, *queue;
     vir_verify_exposure_edge *edge;
     uint8_t *slots;
-} vir_verify_exposure_graph;
+};
 enum {
     VIR_VERIFY_EXPOSURE_SAFE,
     VIR_VERIFY_EXPOSURE_SINK,

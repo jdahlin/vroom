@@ -11,10 +11,10 @@
 /* Reusable heap-backed workspace for passes that can size all tables up front.
  * Zero-initialize the owner. Each get starts a new lifetime for every view,
  * returns uninitialized storage, and leaves the owner intact on failure. */
-typedef struct vscratch {
+struct vscratch {
     void *p;
     size_t cap;
-} vscratch;
+};
 
 static inline void *vscratch_get(vscratch *s, size_t bytes)
 {

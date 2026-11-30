@@ -17,7 +17,7 @@
 #include "../codegen-internal.h"
 #include "vir/layout.h"
 
-typedef struct virbuild_lowering_target {
+struct virbuild_lowering_target {
     /* the block's per-block state is reset (arm64: the flags the next instruction reads, the block's edits) */
     void (*block_begin)(void *ctx, uint32_t b);
     /* the block's label has been defined and the block is about to be lowered from the layout (not for a copy of it, vir_layout_duplicate) */
@@ -52,10 +52,10 @@ typedef struct virbuild_lowering_target {
         edits_at_block_end; /* x86-64: the edits at pos = first + n run after the last instruction; arm64: none */
     bool
         skip_multi_operands; /* arm64: a VIR_TYPE_MULTI operand has no register and instruction() reads them from ov/opr; x86-64 rejects such functions */
-} virbuild_lowering_target;
+};
 
 /* the driver's inputs for one function; the target fills it, the driver reads it */
-typedef struct virbuild_lowering {
+struct virbuild_lowering {
     const virbuild_lowering_target *target;
     void *ctx;
     vir_function *f;
@@ -77,7 +77,7 @@ typedef struct virbuild_lowering {
     /* -g: a line-table row at the next record, called at each block and wherever f->locations starts a run; NULL: none */
     void (*row)(codegen_context *e, uint32_t loc);
     codegen_context *row_e;
-} virbuild_lowering;
+};
 
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
 VPRIV void virbuild_lower_body(const virbuild_lowering *d);

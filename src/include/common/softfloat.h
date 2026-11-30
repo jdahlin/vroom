@@ -505,10 +505,10 @@ F128_UNUSED static i128 vsoftfloat_to_integer_wrapping(u128 a)
 
 /* ---- parsing: decimal (exact, with a bignum) and hexadecimal ---- */
 
-typedef struct qbig {
+struct qbig {
     uint32_t *w;
     int n, cap;
-} qbig; /* little-endian limbs */
+}; /* little-endian limbs */
 
 F128_UNUSED static void vsoftfloat_big_multiply_small(qbig *b, uint32_t mul,
                                                       uint32_t add)

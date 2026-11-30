@@ -22,7 +22,7 @@ struct diag_sink; /* diag/: the engine a compile reports through */
 struct driver_files {
     const char *main_file, *output_file, *depfile, *depfile_target;
 };
-typedef struct driver_environment {
+struct driver_environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
@@ -43,7 +43,7 @@ typedef struct driver_environment {
        not (as the process is to see it); or NULL */
     void (*cxx_probe)(void *context, const char *path);
     void *cxx_probe_context;
-} driver_environment;
+};
 
 /* the client's umask for files a job creates (-1: the process's own) */
 extern _Thread_local int driver_client_umask;

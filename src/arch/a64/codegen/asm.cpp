@@ -12,13 +12,13 @@ enum {
     A64_ASM_OPERAND_VECTOR_REGISTER
 };
 
-typedef struct a64_asm_operand {
+struct a64_asm_operand {
     uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;
     codegen_value value; /* A64_ASM_OPERAND_IMMEDIATE: the constant / address */
     codegen_lvalue lvalue; /* outputs: where the result goes */
     ast_qualified_type type;
     uint32_t name;
-} a64_asm_operand;
+};
 
 /* the register named by a clobber string, or -1 */
 /*

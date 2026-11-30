@@ -8,18 +8,18 @@
  * (SOURCE_DATE_EPOCH, the time, or 0 with --no-insert-timestamp).
  */
 
-typedef struct {
+struct pe_out_symbol {
     uint8_t raw[COFF_SYMBOL_SIZE];
     int32_t str;
-} pe_out_symbol;
+};
 static pe_out_symbol *pe_out_symbols;
 static uint32_t pe_out_symbol_count, pe_out_symbol_capacity;
 /* the string table: lld builds it with StringTableBuilder(WinCOFF), so the strings are
    deduplicated, sorted by their reversed text (descending) and tails are shared */
-typedef struct {
+struct pe_string {
     const char *s;
     uint32_t n, offset;
-} pe_string;
+};
 static pe_string *pe_strings;
 static uint32_t pe_string_count, pe_string_capacity;
 static char *pe_strtab;

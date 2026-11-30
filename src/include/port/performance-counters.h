@@ -13,9 +13,9 @@
 #include "common/literal.h"
 #include <stdint.h>
 
-typedef struct vperf {
+struct vperf {
     uint64_t ins, cyc;
-} vperf;
+};
 
 #ifdef __APPLE__
 #include <sys/syscall.h>
@@ -41,9 +41,9 @@ static inline vperf vperformance_now(void)
 
 /* Linux: one counter group per calling thread.  Keep both descriptors until
  * thread exit; closing only the leader does not close the group's members. */
-typedef struct vperformance_linux_group {
+struct vperformance_linux_group {
     int leader, cycles;
-} vperformance_linux_group;
+};
 
 static pthread_key_t vperformance_linux_key;
 static pthread_once_t vperformance_linux_once = PTHREAD_ONCE_INIT;

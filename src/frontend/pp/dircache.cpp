@@ -36,15 +36,14 @@ enum {
     PP_DIRECTORY_MISSING
 };
 
-typedef struct pp_directory_node {
+struct pp_directory_node {
     struct pp_directory_node
         *next; /* the bucket's chain (see lex.c's lex_cache_entry_get) */
     uint32_t hash, path_length;
     _Atomic int state;
     _Atomic uint32_t
         epoch; /* the cache epoch (lex.h) a PP_DIRECTORY_MISSING answer was last checked in */
-
-} pp_directory_node;
+};
 
 static inline char *pp_directory_path(pp_directory_node *p)
 {

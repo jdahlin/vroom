@@ -11,16 +11,16 @@
 
 /* ---------------- fix-its applied: -fdiagnostics-generate-patch, --fix ---------------- */
 
-typedef struct diag_fixit_edit {
+struct diag_fixit_edit {
     const lex_file *f;
     uint32_t b, e, seq;
     const char *s;
-} diag_fixit_edit;
+};
 
-typedef struct diag_fixit_edit_list {
+struct diag_fixit_edit_list {
     diag_fixit_edit *v;
     uint32_t n, cap;
-} diag_fixit_edit_list;
+};
 
 static void diag_fixit_edit_add(const pp *p, diag_fixit_edit_list *x,
                                 const diag_record *d, bool machine)

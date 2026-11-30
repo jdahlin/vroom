@@ -77,18 +77,17 @@ enum { STV_DEFAULT = 0, STV_INTERNAL = 1, STV_HIDDEN = 2, STV_PROTECTED = 3 };
 #include "arch/a64/reloc.h"
 #include "arch/x64/reloc.h"
 
-typedef struct ElfChunk {
+struct ElfChunk {
     struct ElfChunk *next;
     uint32_t used, cap;
-
-} ElfChunk;
+};
 
 static inline uint8_t *elf_chunk_data(ElfChunk *p)
 {
     return (uint8_t *)(p + 1);
 }
 
-typedef struct {
+struct ElfFrag {
     uint32_t sec;  /* owning section */
     int32_t sub;   /* subsection number */
     uint32_t next; /* next frag of the section, subsection order */
@@ -103,9 +102,9 @@ typedef struct {
     uint32_t aux; /* the assembler's use (its variable item) */
     uint32_t
         last_cont; /* last known continuation; cont retains the immediate successor */
-} ElfFrag;
+};
 
-typedef struct {
+struct ElfSec {
     const char *name;
     uint32_t len;
     uint32_t type, entsize;
@@ -126,9 +125,9 @@ typedef struct {
         linksym; /* ... and the symbol named (one section per symbol, as MC) */
     uint32_t
         unique; /* COFF ".section ..., unique, N": N + 1 (never found by name alone), 0 none */
-} ElfSec;
+};
 
-typedef struct {
+struct ElfSym {
     const char *name;
     uint32_t len, hash;
     uint32_t frag; /* 0 = undefined / absolute (see flags) */
@@ -149,7 +148,7 @@ typedef struct {
         coff_class; /* .scl N: IMAGE_SYM_CLASS_* (0: not given, external or static by binding) */
     uint8_t
         coff_weak; /* weak external characteristics: 3 .weak (search alias), 4 .weak_anti_dep */
-} ElfSym;
+};
 
 enum { /* ElfSym.flags */
        ESYM_DEFINED = 1,
@@ -162,21 +161,21 @@ enum { /* ElfSym.flags */
        ESYM_NOSYMTAB = 128, /* never written (e.g. .set temporaries) */
 };
 
-typedef struct {
+struct ElfVal {
     uint32_t add, sub;
     int64_t c;
-} ElfVal; /* add - sub + c */
+}; /* add - sub + c */
 
-typedef struct {
+struct ElfFix {
     uint32_t frag, next;
     uint32_t type;
     uint32_t pad;
     uint64_t off; /* frag-relative */
     uint8_t *p;   /* where the field lives */
     ElfVal v;
-} ElfFix;
+};
 
-typedef struct ElfObj {
+struct ElfObj {
     vregion arena; /* chunks, names, hash tables */
     vregion secs, frags, syms, fixes, regs;
     uint32_t nsec, nfrag, nsym, nfix, nreg;
@@ -196,7 +195,7 @@ typedef struct ElfObj {
         format; /* OBJ_ELF (the default) or OBJ_COFF: obj_set_format, kept across elf_reset */
     struct CoffState *
         coff; /* COFF: .file names, SEH frames (platform/win), in the arena; 0 after elf_reset */
-} ElfObj;
+};
 
 ElfObj *elf_new(void);
 void elf_reset(ElfObj *o);

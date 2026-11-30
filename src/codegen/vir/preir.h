@@ -39,16 +39,16 @@
 #include "vir/register-allocation.h"
 #include "common/span.h"
 
-typedef struct
+struct
     virbuild_preir_insn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
     vir_insn insn;
     uint32_t block;         /* its block; VIRBUILD_BLOCK_NONE for a constant */
     uint32_t next;          /* the next one in the block's list (0: last) */
     uint32_t location;      /* source location */
     uint32_t slot_plus_one; /* load, store: its frame slot + 1, 0 none */
-} virbuild_preir_insn;
+};
 
-typedef struct virbuild_preir_block {
+struct virbuild_preir_block {
     uint32_t first_insn, last_insn;           /* instructions, in order */
     uint32_t first_parameter, last_parameter; /* parameters (Braun's phis) */
     uint32_t terminator;                      /* terminator (0: open) */
@@ -59,14 +59,14 @@ typedef struct virbuild_preir_block {
     uint8_t
         has_definition; /* a variable is written in it: not empty, whatever its instructions */
     uint8_t is_landing_pad; /* VIR_BLOCK_FLAG_LPAD (exceptions.cpp) */
-} virbuild_preir_block;
+};
 
-typedef struct virbuild_variable_entry {
+struct virbuild_variable_entry {
     uint64_t key;
     uint32_t value, generation;
-} virbuild_variable_entry; /* (block, variable) -> current definition */
+}; /* (block, variable) -> current definition */
 
-typedef struct virbuild_preir_slot {
+struct virbuild_preir_slot {
     int64_t off; /* the walker's frame offset */
     uint64_t size;
     uint32_t align;
@@ -81,23 +81,23 @@ typedef struct virbuild_preir_slot {
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
     uint8_t is_pinned; /* -O0's named local: stays in memory as written */
-} virbuild_preir_slot;
+};
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
     0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
-typedef struct virbuild_store_entry {
+struct virbuild_store_entry {
     uint32_t slot;
     int64_t offset;
     int size;
     uint32_t v;
-} virbuild_store_entry; /* store table */
-typedef struct virbuild_location {
+}; /* store table */
+struct virbuild_location {
     uint32_t symbol, instance;
-} virbuild_location;
+};
 
 #define VIRBUILD_EH_NODES 1025 /* WALK_CLEANUP_MAX + 1 */
 
-typedef struct virbuild_context {
+struct virbuild_context {
     virbuild_preir_insn *insns;
     uint32_t insn_count, insn_capacity;
     virbuild_preir_block *blocks;
@@ -189,7 +189,7 @@ typedef struct virbuild_context {
     {
         return vspan(blocks, block_count);
     }
-} virbuild_context;
+};
 
 #define VIRBUILD_REGISTER_NONE 255
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \

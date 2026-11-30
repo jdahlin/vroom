@@ -15,11 +15,11 @@
  * The data is the argument after default promotions; a conversion without
  * an argument has no item, an argument without a conversion is not evaluated. */
 enum { CC_BUILTIN_OS_LOG_MAX = 64 };
-typedef struct {
+struct cc_builtin_os_log_item {
     uint8_t desc, size;
     int arg;
     uint64_t imm;
-} cc_builtin_os_log_item;
+};
 
 static int cc_builtin_os_log_layout(cc *c, const char *f, size_t len,
                                     const uint32_t *args, unsigned nargs,

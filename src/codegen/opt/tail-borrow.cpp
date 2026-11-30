@@ -15,7 +15,7 @@
 
 enum { EM_BORROW_DEPTH_MAX = 8 };
 
-typedef struct em_borrow {
+struct em_borrow {
     cc *c;
     uint32_t parameter;
     int depth;
@@ -24,7 +24,7 @@ typedef struct em_borrow {
     uint32_t body; /* the function's */
     bool
         table; /* parameter is not the pointer but a local array holding such pointers */
-} em_borrow;
+};
 
 static bool em_borrow_derived(em_borrow *B, uint32_t n);
 static int em_borrow_memory_kind(cc *c, uint32_t callee, uint32_t ref);

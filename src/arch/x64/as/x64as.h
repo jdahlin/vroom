@@ -18,7 +18,7 @@
  * immediate of isz bytes.  w: REX.W; opsz16: 0x66.  gotx: 2 for mov-like
  * instructions whose GOTPCREL relaxes (REX_)GOTPCRELX, 1 for others that do.
  */
-typedef struct {
+struct XForm {
     int w, opsz16, rep; /* rep: a mandatory F2/F3 prefix */
     const uint8_t *op;
     int nop;
@@ -35,7 +35,7 @@ typedef struct {
     int evex_length;       /* EVEX L'L: 0 128-bit, 1 256-bit, 2 512-bit */
     int vex, vvvv,
         vl; /* VEX: the second source (0..15), 256-bit; the map from op (0f, 0f 38, 0f 3a) */
-} XForm;
+};
 #define F(...) VCC_LITERAL(XForm, __VA_ARGS__)
 
 #define OPB(bytes) ((const uint8_t *)(bytes))

@@ -106,16 +106,16 @@ static inline bool lex_token_is_comparison(int op)
            op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL;
 }
 
-typedef struct lex_token {
+struct lex_token {
     uint32_t off; /* byte offset in the file */
     uint32_t len; /* raw length in the file (splices included) */
     uint32_t id;  /* interned id (LEX_TOKEN_IDENTIFIER), else 0 */
     uint8_t kind;
     uint8_t flags;
     uint16_t _pad;
-} lex_token;
+};
 
-typedef struct lex_file {
+struct lex_file {
     const char *path;
     const char *src; /* readable to at least src[size + 128], zero padded */
     uint32_t size;
@@ -127,7 +127,7 @@ typedef struct lex_file {
         fixdep; /* utils/fixdep.cpp's CONFIG_ names in src, set once with __atomic */
     uint64_t dev,
         ino; /* the file's identity (0, 0: unknown): #pragma once, as clang */
-} lex_file;
+};
 
 /* clang's name for a token kind (as in -dump-raw-tokens) */
 const char *lex_token_name(int kind);

@@ -5,7 +5,7 @@
 /* ---------------- -Wreturn-type: can control reach the end of the body ---------------- */
 
 /* a walk of one function body as clang's CFG sees it: what is reachable from the entry */
-typedef struct cc_return_path_reach_state {
+struct cc_return_path_reach_state {
     bool brk,
         cont; /* a break / continue of the innermost loop (break: or switch) reached */
     bool ret;     /* a return reached */
@@ -14,7 +14,7 @@ typedef struct cc_return_path_reach_state {
     bool unsure;  /* an indirect goto: no answer */
     uint8_t *lab; /* reached labels, by index - lab0 */
     uint32_t lab0, nlab;
-} cc_return_path_reach_state;
+};
 
 static bool cc_return_path_reach(cc *c, uint32_t n, bool reach,
                                  cc_return_path_reach_state *f);
@@ -377,19 +377,19 @@ static bool cc_return_path_reach(cc *c, uint32_t n, bool reach,
    which condition is false, which case the switch jumps to, which break leaves a loop.
    Only for the warning: it re-walks the subtrees with cc_return_path_reach, quadratic in the nesting
    depth, on a body that warns. */
-typedef struct {
+struct cc_return_path_step {
     uint32_t b, e;    /* the step's range */
     const char *what; /* its text */
     uint32_t tb, te;  /* the source in quotes (te > tb), else none */
-} cc_return_path_step;
+};
 
-typedef struct {
+struct cc_return_path {
     cc_return_path_reach_state *f;
     cc_return_path_step st[12];
     int n;
     bool fail;       /* a goto or a label: no path given */
     const char *brk; /* what a break leaves: "loop", "switch" */
-} cc_return_path;
+};
 
 static void cc_return_path_step_add(cc *c, cc_return_path *P, uint32_t b,
                                     uint32_t e, const char *what, uint32_t q)

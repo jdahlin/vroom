@@ -106,10 +106,10 @@ enum {
 #define LK_DEAD                                                                \
     0xfe /* a list nothing in the state refers to (declarator scratch): copied as is */
 
-typedef struct fd {
+struct fd {
     uint16_t off, size;
     uint8_t kind;
-} fd;
+};
 #define FD(AST_TYPE, f, k)                                                     \
     VCC_LITERAL(fd, offsetof(AST_TYPE, f), sizeof(((AST_TYPE *)0)->f),         \
                 (uint8_t)(k))
@@ -433,45 +433,45 @@ static inline void wr(void *r, fd f, uint64_t v)
 
 enum { W_SYM, W_TAG, W_TY, W_ATTR, W_STR, W_LIST, W_N };
 
-typedef struct wsym {
+struct wsym {
     uint32_t a;
     sym s;
-} wsym;
+};
 /* fields at wf[fo]; k: its values interned (tc_intern), set at publish */
-typedef struct wtag {
+struct wtag {
     uint32_t a, fo;
     const void *k;
     tag t;
-} wtag;
-typedef struct wty {
+};
+struct wty {
     uint32_t a, po;
     uint8_t intern;
     ctype t;
-} wty; /* params at wp[po]; intern: only as an
+}; /* params at wp[po]; intern: only as an
 									   interning result, not compared */
-typedef struct wattr {
+struct wattr {
     uint32_t a;
     attrs r;
-} wattr;
-typedef struct wstr {
+};
+struct wstr {
     uint32_t a, bo;
     cstr s;
-} wstr; /* bytes at wb[bo] */
-typedef struct wlist {
+}; /* bytes at wb[bo] */
+struct wlist {
     uint32_t a, n, vo;
-} wlist; /* syms at wv[vo] */
+}; /* syms at wv[vo] */
 
 enum { OP_INTERN, OP_NEW, OP_FUNC };
-typedef struct drop {
+struct drop {
     uint8_t op;
     uint32_t a, po;
     ctype t;
-} drop; /* FUNC: params at opar[po], t.n of them */
-typedef struct drread {
+}; /* FUNC: params at opar[po], t.n of them */
+struct drread {
     uint32_t id, s, flags;
     uint8_t ns, kind;
-} drread; /* kind, flags: of s in A */
-typedef struct xrec {
+}; /* kind, flags: of s in A */
+struct xrec {
     uint32_t w, mask;
     union {
         sym s;
@@ -479,7 +479,7 @@ typedef struct xrec {
         attrs r;
         ctype y;
     } u;
-} xrec;                 /* a write: W position,
+}; /* a write: W position,
 											   changed fields */
 #define XF_F (1u << 31) /* tag.f changed */
 
@@ -507,13 +507,13 @@ enum {
     RO_TIOWN,
     RO_TIW
 };
-typedef struct drrel {
+struct drrel {
     uint32_t off;
     uint8_t op, size, wk, _pad;
     uint32_t arg;
-} drrel;
+};
 
-typedef struct drent {
+struct drent {
     struct drent *_Atomic next;
     _Atomic uint32_t
         hits; /* successful validations (tries go by most hits first) */
@@ -584,7 +584,7 @@ typedef struct drent {
     uint8_t prevflags;
     uint64_t ntok;
     size_t bytes;
-} drent;
+};
 
 #define DR_NB 65536
 #define DR_VARIANTS 8
@@ -738,11 +738,11 @@ static const char *const fname[F_N] = {
     "unhooked-write", "ext-bind", "unmapped",     "type-mutated", "type-log",
     "heap",           "budget",   "variants",     "no gain"};
 
-typedef struct wmap {
+struct wmap {
     uint64_t *k;
     uint32_t *v;
     uint32_t cap, n;
-} wmap; /* (kind << 32 | A index) -> position */
+}; /* (kind << 32 | A index) -> position */
 
 struct drrec {
     bool open;
@@ -844,11 +844,11 @@ static void count(int k, uint64_t tok)
  * validation only pairs its references (tag_known).  Enumerators are never
  * written after their enum body.
  */
-typedef struct tcont {
+struct tcont {
     struct tcont *next;
     uint64_t h;
     uint32_t n;
-} tcont;
+};
 
 static inline char *replay_content_bytes(tcont *p)
 {
@@ -1508,7 +1508,7 @@ static void rec_open(cc *c, uint64_t b, const void *he, uint32_t base,
 
 /* ---------------- translation (A's indices to CC_COMPLEX_BINARY's) ---------------- */
 
-typedef struct trx {
+struct trx {
     cc *c; /* CC_COMPLEX_BINARY (check: A) */
     const drent *e;
     struct drrec *r;
@@ -1517,7 +1517,7 @@ typedef struct trx {
         da; /* own records: CC_COMPLEX_BINARY start - A start */
     uint32_t baseB;
     char *heapB;
-} trx;
+};
 
 static int64_t wfind(const drent *e, int k, uint32_t a)
 {
@@ -1750,10 +1750,10 @@ static uint32_t heap_piece(cvec *h, const cc *c, size_t heap0, const void *p,
 }
 
 typedef VEC(drrel) relvec;
-typedef struct relset {
+struct relset {
     relvec g;
     VEC(uint32_t) d[RO_DA + 1];
-} relset;
+};
 
 /* the relocation of field f (value v64) of an own record at byte offset off; false: unmapped */
 static inline __attribute__((always_inline)) bool
@@ -2821,11 +2821,11 @@ nopub:
 
 /* ---------------- replay: validation ---------------- */
 
-typedef struct un {
+struct un {
     cc *c;
     const drent *e;
     struct drrec *r;
-} un;
+};
 
 static uint32_t *ensure(uint32_t **a, uint32_t *cap, uint32_t n, bool zero)
 {

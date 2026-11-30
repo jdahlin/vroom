@@ -4,7 +4,7 @@
  */
 #ifndef VCC_LD_DSO_H
 #define VCC_LD_DSO_H
-typedef struct {
+struct Dso {
     const char *path, *soname;
     const uint8_t *buf;
     size_t size;
@@ -17,13 +17,13 @@ typedef struct {
     uint32_t nver;
     bool as_needed;
     _Atomic bool used; /* some symbol resolved to it */
-} Dso;
+};
 
 /* name -> first default-version definition among the shared objects */
-typedef struct {
+struct DsoSym {
     const char *name;
     uint32_t len, h, dso, idx;
-} DsoSym;
+};
 struct ld_dso_state {
     VVEC(Dso *) dsos;
     struct {

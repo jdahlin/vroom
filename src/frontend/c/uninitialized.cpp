@@ -11,12 +11,12 @@
  * where the variable can only be uninitialized is reported, the first per
  * variable; a "sometimes" one (-Wsometimes-uninitialized) is not.
  */
-typedef struct cc_uninitialized_state {
+struct cc_uninitialized_state {
     uint64_t u, i;
     bool live;
-} cc_uninitialized_state;
+};
 
-typedef struct cc_uninitialized_walk {
+struct cc_uninitialized_walk {
     cc *c;
     cc_reach_state
         fl; /* for cc_reach_condition_constant / cc_reach_case_matches */
@@ -82,7 +82,7 @@ typedef struct cc_uninitialized_walk {
     uint64_t selfv;
     uint32_t xloc[64], xsym[64];
     diag_span xr[64];
-} cc_uninitialized_walk;
+};
 
 /* the condition can be a constant (cc_reach_condition_constant's cases): most are not, and cc_eval is not free */
 static bool cc_uninitialized_condition_may_be_constant(cc *c, uint32_t n)

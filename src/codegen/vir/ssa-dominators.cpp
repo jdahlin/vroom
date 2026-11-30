@@ -13,20 +13,20 @@
 #include "common/span.h"
 
 /* growable words; kept from one function to the next */
-typedef struct virbuild_words {
+struct virbuild_words {
     uint32_t *at;
     uint32_t count, capacity;
-} virbuild_words;
+};
 
 /* one variable: its definitions in definition_blocks, and (once read) the breakpoints of its
    answer over the dominator tree's preorder */
-typedef struct virbuild_dominator_variable {
+struct virbuild_dominator_variable {
     uint32_t definition_first, definition_count;
     uint32_t break_first, break_count;
     bool built;
-} virbuild_dominator_variable;
+};
 
-typedef struct virbuild_dominator_ssa {
+struct virbuild_dominator_ssa {
     /* per block */
     uint32_t *immediate_dominators, *first_child, *next_sibling,
         *reverse_postorder_index;
@@ -37,7 +37,7 @@ typedef struct virbuild_dominator_ssa {
         break_block;
     virbuild_dominator_variable *variables;
     uint32_t variable_count, variable_capacity;
-} virbuild_dominator_ssa;
+};
 
 static void virbuild_word_push(codegen_context *e, virbuild_words *w,
                                uint32_t v)

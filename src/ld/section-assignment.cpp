@@ -4,11 +4,11 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-typedef struct ld_orphan_entry {
+struct ld_orphan_entry {
     uint64_t key;
     uint32_t ordinal; /* equal keys keep the input order */
     uint32_t section;
-} ld_orphan_entry;
+};
 
 static int ld_orphan_entry_compare(const void *a, const void *b)
 {

@@ -27,11 +27,11 @@
 #include <pthread.h>
 #include <stddef.h>
 
-typedef struct vtask_cpus {
-	int performance;	/* P cores: macOS hw.perflevel0; elsewhere = granted */
-	int efficiency;		/* E cores: macOS hw.perflevel1; elsewhere 0 */
-	int granted;		/* cores the process may use: affinity, cgroup quota, online */
-} vtask_cpus;
+struct vtask_cpus {
+    int performance; /* P cores: macOS hw.perflevel0; elsewhere = granted */
+    int efficiency;  /* E cores: macOS hw.perflevel1; elsewhere 0 */
+    int granted; /* cores the process may use: affinity, cgroup quota, online */
+};
 
 /* the machine, probed once (all fields >= 0, granted >= 1) */
 vtask_cpus vtask_cpus_probe(void);
@@ -52,10 +52,10 @@ typedef void vtask_item_fn(void *arg, size_t index);
 typedef void vtask_fn(void *arg);
 
 enum {
-	/* most items are tiny: the caller runs items alone for 30 us, then wakes
+    /* most items are tiny: the caller runs items alone for 30 us, then wakes
 	   only as many helpers as the measured cost of the rest keeps busy for
 	   60 us each (a link of four small objects never wakes one) */
-	VTASK_SMALL_ITEMS = 1,
+    VTASK_SMALL_ITEMS = 1,
 };
 
 /* fn(arg, i) exactly once for each i in [0, n), on the caller and at most
@@ -63,7 +63,8 @@ enum {
    Items are handed out in increasing order by one atomic index.  The caller
    takes every item no helper took, so the loop finishes without any pool
    thread, and an item may itself run a vtask_parallel_for. */
-void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg, unsigned flags);
+void vtask_parallel_for(size_t n, int width, vtask_item_fn *fn, void *arg,
+                        unsigned flags);
 
 /* a job: queued (FIFO) and run on a pool thread when the budget allows */
 void vtask_spawn(vtask_fn *fn, void *arg);
@@ -82,25 +83,25 @@ void vtask_blocking_end(void);
    time): a wait for it is a blocking region */
 static inline void vtask_mutex_lock(pthread_mutex_t *m)
 {
-	if (pthread_mutex_trylock(m)) {
-		vtask_blocking_begin();
-		pthread_mutex_lock(m);
-		vtask_blocking_end();
-	}
+    if (pthread_mutex_trylock(m)) {
+        vtask_blocking_begin();
+        pthread_mutex_lock(m);
+        vtask_blocking_end();
+    }
 }
 
 /* 0..n-1 on a pool thread (stable for the thread's life), -1 elsewhere */
 int vtask_worker_index(void);
 
 /* counters for tests and measurements */
-typedef struct vtask_stats {
-	int threads;		/* pool threads created */
-	int running;		/* threads counted against the budget now */
-	int blocked;		/* counted threads inside a blocking region */
-	int idle;		/* pool threads asleep */
-	unsigned long wakes;	/* idle threads woken */
-	unsigned long jobs;	/* jobs spawned */
-} vtask_stats;
+struct vtask_stats {
+    int threads;         /* pool threads created */
+    int running;         /* threads counted against the budget now */
+    int blocked;         /* counted threads inside a blocking region */
+    int idle;            /* pool threads asleep */
+    unsigned long wakes; /* idle threads woken */
+    unsigned long jobs;  /* jobs spawned */
+};
 vtask_stats vtask_stats_get(void);
 
 #endif

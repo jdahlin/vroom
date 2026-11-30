@@ -218,10 +218,10 @@ void ast_builder_symbol_preserve(cc *c, uint32_t s, ast_preserve preserve);
 void ast_builder_exceptions_ready(cc *c, bool cxx);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
-typedef struct ast_builder_catch {
+struct ast_builder_catch {
     uint32_t type; /* _ZTI symbol, 0: catch (...) */
     uint32_t body; /* the handler's statement */
-} ast_builder_catch;
+};
 /* A try statement: body, then the handlers.  `exception` is a void * local the builder declares in the
    statement's own block (the caller does not): when a handler is entered it holds the pointer the
    unwinder delivered, the operand of __cxa_begin_catch.  The statement the handler runs to its end
@@ -359,16 +359,16 @@ uint32_t ast_builder_case_range(cc *c, int64_t lo, int64_t hi, uint32_t s);
 
 /* GNU asm: a string (the template, a constraint, a clobber) after its
    escape sequences, text[0..length) */
-typedef struct ast_builder_asm_text {
+struct ast_builder_asm_text {
     const char *text;
     size_t length;
-} ast_builder_asm_text;
+};
 /* one operand: its [symbolic name] (text NULL: none), its constraint and
    the expression's node (an lvalue for an output) */
-typedef struct ast_builder_asm_operand {
+struct ast_builder_asm_operand {
     ast_builder_asm_text name, constraint;
     uint32_t expr;
-} ast_builder_asm_operand;
+};
 /* AST_NODE_ASM of an asm statement: operands[0 .. outputs) are the
    outputs, the rest inputs; extended is false for basic asm (no colon) */
 uint32_t ast_builder_asm(cc *c, ast_builder_asm_text tmpl, bool is_volatile,

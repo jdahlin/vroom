@@ -37,7 +37,7 @@
 
 #define VTASK_MAX_THREADS 512
 
-typedef struct vtask_loop {
+struct vtask_loop {
     vtask_item_fn *fn;
     void *arg;
     size_t n;
@@ -46,9 +46,9 @@ typedef struct vtask_loop {
     int active;                   /* helpers assigned and not done (under mu) */
     pthread_cond_t done;          /* active reached 0 */
     struct vtask_loop *next_open; /* in open_loops while want > 0 */
-} vtask_loop;
+};
 
-typedef struct vtask_thread {
+struct vtask_thread {
     pthread_cond_t wake;
     struct vtask_thread *next_idle;
     int index;
@@ -56,12 +56,12 @@ typedef struct vtask_thread {
     vtask_loop *loop; /* help this loop, or */
     vtask_fn *job_fn; /* run this job */
     void *job_arg;
-} vtask_thread;
+};
 
-typedef struct vtask_job {
+struct vtask_job {
     vtask_fn *fn;
     void *arg;
-} vtask_job;
+};
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t idle_jobs =

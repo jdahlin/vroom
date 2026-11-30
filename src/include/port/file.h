@@ -33,10 +33,10 @@
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
 
-typedef struct vfile_mapping {
+struct vfile_mapping {
     const unsigned char *p;
     size_t n;
-} vfile_mapping;
+};
 
 /* map an open file (st is its fstat): as vfile_map, for a caller that opens the file itself */
 static inline bool vfile_map_fd(int fd, vfile_mapping *m, struct stat *st)

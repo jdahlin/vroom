@@ -55,14 +55,14 @@ enum {
 };
 #define VBUFFER_STICKY_INIT {.flags = VBUFFER_STICKY}
 
-typedef struct vbuffer {
+struct vbuffer {
     char *p;
     size_t n, cap; /* bytes used (without the NUL), bytes of storage */
     int fd;        /* VBUFFER_FD: where the bytes go */
     unsigned char flags;
     bool
         failed; /* an append failed (VBUFFER_STICKY: later appends do nothing) */
-} vbuffer;
+};
 
 /* a buffer over `size` bytes of the caller's storage; fails when more is appended */
 static inline VNONNULL(1, 2) void vbuffer_fixed(vbuffer *b, char *storage,

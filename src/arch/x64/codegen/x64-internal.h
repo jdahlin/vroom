@@ -201,7 +201,7 @@ enum {
     X64_CONDITION_G
 };
 
-typedef struct x64_lowering_context {
+struct x64_lowering_context {
     record *records; /* the function's records */
     uint32_t record_count, record_capacity;
     record *two_address_records; /* twoaddr.c's output */
@@ -241,7 +241,7 @@ typedef struct x64_lowering_context {
     uint32_t vector_save_bytes;
     uint64_t csmask;
     int64_t wsave;
-} x64_lowering_context;
+};
 
 /* in an X64_OP_RAW text: the next number is a local's frame displacement, which print.c moves below the
    Windows frame's save area */

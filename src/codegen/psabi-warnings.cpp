@@ -17,13 +17,13 @@
 #include "codegen-internal.h"
 #include "frontend/c/ast-builder.h"
 
-typedef struct codegen_psabi {
+struct codegen_psabi {
     cc *c;
     uint8_t *queued; /* per symbol */
     uint32_t *queue, count;
     uint32_t function; /* being walked, 0: a variable's initializer */
     int errors;
-} codegen_psabi;
+};
 
 /* the feature a vector of type t needs to travel in registers, 0: none */
 static int codegen_psabi_feature(cc *c, ast_qualified_type t)

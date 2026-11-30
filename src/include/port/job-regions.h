@@ -48,12 +48,12 @@
 #include "common/fail.h"
 #include "port/reserve.h"
 
-typedef struct vjob_region {
+struct vjob_region {
     char *p;
     size_t cap;
     const char *name;
     int busy; /* got, not yet put (a job that never put it: map afresh) */
-} vjob_region;
+};
 
 #define VJOB_REGION_SCRATCH ((size_t)-1)
 #define VJOB_REGION_KEEP ((size_t)64 << 20)
@@ -136,11 +136,11 @@ static inline void vjob_region_release(vjob_region *r, size_t used)
 
 /* ---- pools of region sets ---- */
 
-typedef struct vjob_region_pool {
+struct vjob_region_pool {
     pthread_mutex_t mu;
     int n;      /* regions per set */
     void *free; /* sets handed back: a list through the word before the set */
-} vjob_region_pool;
+};
 
 #define VJOB_REGION_POOL_INIT(nreg) {PTHREAD_MUTEX_INITIALIZER, (nreg), NULL}
 

@@ -23,14 +23,14 @@
 #include "common/string-table.h"
 
 /* Relocation records, kept per section in layout order. */
-typedef struct {
+struct Rel {
     uint64_t off;
     uint32_t sym, type;
     int64_t addend;
     uint32_t sec, pad;
-} Rel;
+};
 
-typedef struct Out {
+struct Out {
     Rel *rel;
     uint32_t nrel;
     uint32_t *symtab;
@@ -48,7 +48,7 @@ typedef struct Out {
     uint64_t *secoff, *relaoff, symoff_, stroff, shoff, size;
     uint32_t *relbeg; /* per section: first Rel index */
     uint32_t nshdr;
-} Out;
+};
 
 static Out out_of(ElfObj *o)
 {

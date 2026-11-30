@@ -198,11 +198,11 @@ static bool cc_constexpr_unwrap(cc *c, uint32_t n, uint32_t *out, bool *ice)
 /* A zero initializer or a string element need not exist as an AST node.
    Keep those values here rather than appending nodes/pool entries while emit
    workers are traversing the already parsed translation unit. */
-typedef struct cc_constexpr_object {
+struct cc_constexpr_object {
     uint32_t init; /* 0: implicit zero or the integer value below */
     ast_qualified_type ty;
     i128 integer;
-} cc_constexpr_object;
+};
 
 static bool cc_constexpr_object_unwrap(cc *c, cc_constexpr_object *obj,
                                        bool *ice)

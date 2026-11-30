@@ -45,10 +45,10 @@ const uint64_t vintern_wmask[17][2] = {
 #undef BM
 #undef CL8
 
-typedef struct vintern_table {
+struct vintern_table {
     uint32_t bits;
     _Atomic uint64_t slot[];
-} vintern_table;
+};
 
 static _Atomic(vintern_table *) table;
 static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;

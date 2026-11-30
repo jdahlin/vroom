@@ -37,12 +37,12 @@ enum {
     0x80000000u                 /* CoffRelocation.target: a section's symbol */
 #define COFF_SECTIONS_MAX 65279 /* beyond: /bigobj, not written */
 
-typedef struct {
+struct CoffRelocation {
     uint32_t offset, target;
     uint16_t type;
-} CoffRelocation;
+};
 
-typedef struct { /* one symbol-table record and its auxiliary records */
+struct CoffEntry { /* one symbol-table record and its auxiliary records */
     uint8_t kind, aux_count, storage_class, has_definition;
     uint32_t ref;   /* the section, ElfSym or .file name */
     uint32_t link;  /* a weak external: the entry its auxiliary record names */
@@ -53,9 +53,9 @@ typedef struct { /* one symbol-table record and its auxiliary records */
     int32_t section_number;
     uint16_t type;
     uint32_t comdat_of; /* the section whose COMDAT symbol this is */
-} CoffEntry;
+};
 
-typedef struct CoffOut {
+struct CoffOut {
     CoffRelocation *relocations;
     uint32_t relocation_count;
     uint32_t *relocation_first; /* per section */
@@ -81,7 +81,7 @@ typedef struct CoffOut {
     {
         return vspan(entries, entry_count);
     }
-} CoffOut;
+};
 
 /* ---- the per-object state (objimpl.h) ---- */
 

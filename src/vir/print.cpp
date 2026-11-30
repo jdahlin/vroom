@@ -12,12 +12,12 @@
 #include "vir-internal.h"
 #include "common/span.h"
 
-typedef struct vir_print_state {
+struct vir_print_state {
     vbuffer *buffer;
     const vir_unit *unit;
     const vir_function *function;
     const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
-} vir_print_state;
+};
 
 static const char *const vir_target_names[VIR_TARGET_COUNT] = {
     "none", "x86_64-linux", "arm64-linux", "arm64-darwin"};

@@ -24,7 +24,7 @@ enum {
     VIRBUILD_VECTORIZE_OBJECT_PTR
 };
 
-typedef struct virbuild_vectorize_info {
+struct virbuild_vectorize_info {
     uint8_t kind, is_exact, has_object;
     uint8_t
         is_unsigned; /* an i32 whose form is its unsigned value (zero-extends; a signed operation on it is not exact) */
@@ -35,17 +35,17 @@ typedef struct virbuild_vectorize_info {
     int64_t term_factor, constant; /* ... its factor; the constant term */
     uint32_t entry_value, body_value, first_lane_value,
         lanes; /* its value at entry (in VPRE), in the vector body or VPH, at t = 0 (in VPH), its lanes */
-} virbuild_vectorize_info;
+};
 
-typedef struct virbuild_vectorize_access {
+struct virbuild_vectorize_access {
     uint32_t insn, position;
     bool store;
-} virbuild_vectorize_access;
-typedef struct virbuild_vectorize_reduction {
+};
+struct virbuild_vectorize_reduction {
     uint32_t parameter, update, operand, accumulator, accumulator_next;
-} virbuild_vectorize_reduction;
+};
 
-typedef struct virbuild_vectorize_state {
+struct virbuild_vectorize_state {
     codegen_context *context;
     virbuild_vectorize_info *infos;
     uint32_t value_count; /* per value below n0 */
@@ -126,7 +126,7 @@ typedef struct virbuild_vectorize_state {
     {
         return vspan(fold, nfold);
     }
-} virbuild_vectorize_state;
+};
 
 enum {
     VIRBUILD_VECTORIZE_MODE_ENTRY,

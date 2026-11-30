@@ -17,7 +17,7 @@ enum {
     X64_ASM_OPERAND_X87
 }; /* X64_ASM_OPERAND_X87: on the x87 stack, reg 0 st(0) (t), 1 st(1) (u) */
 
-typedef struct x64_asm_operand {
+struct x64_asm_operand {
     uint8_t kind, register_number, is_output, is_input_output, is_float, fixed,
         is_stack_pointer; /* sp: register ... asm("rsp") (ASM_CALL_CONSTRAINT): %rsp itself, nothing moved */
     int8_t
@@ -33,7 +33,7 @@ typedef struct x64_asm_operand {
         address_parked_slot; /* a register output's address parked in this slot until the store (0: none) */
     ast_qualified_type type;
     uint32_t name;
-} x64_asm_operand;
+};
 
 /* the register a constraint letter names, -1 for none */
 static int x64_asm_constraint_register(int ch)

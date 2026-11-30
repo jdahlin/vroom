@@ -20,7 +20,7 @@
 #define VIRBUILD_UNROLL_BLOCKS 32
 #define VIRBUILD_UNROLL_PARAMETERS 24
 
-typedef struct virbuild_unroll_loop {
+struct virbuild_unroll_loop {
     uint32_t header, entry, exit;
     uint32_t entry_index, latch_index;      /* in the header's predecessors */
     uint32_t block[VIRBUILD_UNROLL_BLOCKS]; /* the header, then the chain */
@@ -34,7 +34,7 @@ typedef struct virbuild_unroll_loop {
     bool has_vector;  /* the loop computes with vectors already */
     uint32_t from[VIRBUILD_UNROLL_SIZE], to[VIRBUILD_UNROLL_SIZE];
     uint32_t mapped;
-} virbuild_unroll_loop;
+};
 
 static bool virbuild_unroll_copyable(const vir_insn *in)
 {

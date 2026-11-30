@@ -760,9 +760,9 @@ static void slots(codegen_context *e)
  * with nothing known.
  */
 #define XU 64
-typedef struct xf {
+struct xf {
     uint8_t z[64];
-} xf; /* z[r], then s[r] at z[32 + r] */
+}; /* z[r], then s[r] at z[32 + r] */
 #define XS(f) ((f)->z + 32)
 
 static _Thread_local struct {
@@ -1340,9 +1340,9 @@ VPRIV bool a64_function_is_frameless(codegen_context *e, uint32_t n)
  * record between writes what d read.
  */
 enum { FD_NONE, FD_LSL, FD_LSR, FD_ASR, FD_EXT };
-typedef struct fdef {
+struct fdef {
     int kind, src, sh, opt, bits;
-} fdef; /* FD_EXT: option (0-7), then << sh; bits: field */
+}; /* FD_EXT: option (0-7), then << sh; bits: field */
 
 static fdef fclass(const a64_record *d)
 {
@@ -1944,12 +1944,12 @@ static void fmulk(codegen_context *e, uint32_t k)
  * endian, as LLVM.  Nothing between may store, call or be unknown, nor read or
  * write the result's register; the base is the same for every load.
  */
-typedef struct fbyte {
+struct fbyte {
     uint32_t at;
     int base;
     int64_t off;
     int sh, sgn;
-} fbyte; /* sgn: ldrsb's cond */
+}; /* sgn: ldrsb's cond */
 #define FB_MAX 8
 #define FB_CHAIN 24
 

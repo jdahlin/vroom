@@ -16,13 +16,13 @@ static inline void cc_initializer_empty_extension_check(cc *c)
 
 /* ---------------- initializers ---------------- */
 
-typedef struct cc_initializer_run {
+struct cc_initializer_run {
     uint32_t lo, hi; /* element range */
     uint32_t node;   /* value (0 while sub is being built) */
     struct cc_initializer_list *sub;
-} cc_initializer_run;
+};
 
-typedef struct cc_initializer_list {
+struct cc_initializer_list {
     ast_qualified_type ty;
     bool array, isunion, unknown;
     bool shared;    /* range elements share this list until a later write */
@@ -44,7 +44,7 @@ typedef struct cc_initializer_list {
     {
         return vspan(runs, nrun);
     }
-} cc_initializer_list;
+};
 
 static cc_initializer_list *cc_initializer_list_new(cc *c,
                                                     ast_qualified_type ty)

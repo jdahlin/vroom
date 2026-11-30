@@ -6,10 +6,10 @@
  * past the input; nothing in a file is trusted.
  */
 
-typedef struct {
+struct pe_mapping {
     void *base;
     size_t size;
-} pe_mapping;
+};
 static pe_mapping *pe_mappings;
 static uint32_t pe_mapping_count, pe_mapping_capacity;
 static pe_archive **pe_archives;

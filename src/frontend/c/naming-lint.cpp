@@ -14,11 +14,11 @@
  */
 #include "cc-internal.h"
 
-typedef struct lint_module {
+struct lint_module {
     const char *dir; /* after src/, with the trailing slash */
     const char *prefix
         [3]; /* any of these (NULL ends); "v" is the common/ rule: v + facility + _ */
-} lint_module;
+};
 
 /* longest directory first within one parent (codegen/walk/ before codegen/) */
 static const lint_module lint_modules[] = {

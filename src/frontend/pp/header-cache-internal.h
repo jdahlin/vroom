@@ -39,49 +39,49 @@
 #define PP_HEADER_CACHE_NONE 0xffffffffu
 #define PP_HEADER_CACHE_LEVEL_MAX 64
 
-typedef struct pp_header_cache_read {
+struct pp_header_cache_read {
     uint32_t id, _pad;
     uintptr_t value; /* value at entry (enabled), or PP_HEADER_CACHE_DEFINED */
-} pp_header_cache_read;
+};
 
-typedef struct pp_header_cache_once_mark {
+struct pp_header_cache_once_mark {
     const lex_file *f;
     uint32_t was_present;
-} pp_header_cache_once_mark;
+};
 
-typedef struct pp_header_cache_file {
+struct pp_header_cache_file {
     const lex_file *f;
     const pp_skeleton *fi;
     const char *name, *spath;
     uint32_t namelen, record_base;
     uint8_t sys, guard_open;
-} pp_header_cache_file;
+};
 
 /* __COUNTER__ digits: in a token's spelling (cprov) or in an entry's own text (hctr) */
-typedef struct pp_header_cache_counter_provenance {
+struct pp_header_cache_counter_provenance {
     uint32_t value;
     uint32_t offset;
     uint16_t length,
         next_run; /* next run in the same token (a chain, increasing off) */
-} pp_header_cache_counter_provenance;
+};
 
-typedef struct pp_header_cache_counter_run {
+struct pp_header_cache_counter_run {
     uint32_t off, len, relative; /* own-text offset; value - counter at entry */
-} pp_header_cache_counter_run; /* tokens: off = own-token index, len = byte offset << 16 | length */
+}; /* tokens: off = own-token index, len = byte offset << 16 | length */
 
 /* a lookup of an identifier pasted from __COUNTER__ (it was undefined) */
-typedef struct pp_header_cache_counter_name_read {
+struct pp_header_cache_counter_name_read {
     const char *s;
     uint32_t len, off, digit_length, relative;
-} pp_header_cache_counter_name_read;
+};
 
-typedef struct pp_header_cache_entry pp_header_cache_entry;
+struct pp_header_cache_entry;
 
-typedef struct pp_header_cache_child {
+struct pp_header_cache_child {
     const pp_header_cache_entry *e;
     const uint32_t *exclusions;
     uint32_t exclusion_count;
-} pp_header_cache_child;
+};
 
 /*
  * A stored token (12 bytes; ptok is 24).  LEX_TOKEN_IDENTIFIER: sp is the id and the
@@ -89,12 +89,12 @@ typedef struct pp_header_cache_child {
  * shared region (pp_header_cache_blob_get: stored once).  PP_HEADER_CACHE_TOKEN_ESCAPE: sp indexes the entry's
  * escapes (full ptoks: spliced identifiers, long spellings, odd ids).
  */
-typedef struct pp_header_cache_token {
+struct pp_header_cache_token {
     uint32_t spelling;
     uint32_t loc; /* offset from the base + 1, 0: none */
     uint8_t kind, flags;
     uint16_t len;
-} pp_header_cache_token;
+};
 #define PP_HEADER_CACHE_TOKEN_ESCAPE 128
 
 static inline void pp_header_cache_token_load(ptok *t,
@@ -120,13 +120,13 @@ static inline void pp_header_cache_token_load(ptok *t,
     t->loc = h->loc ? base + h->loc - 1 : 0;
 }
 
-typedef struct pp_header_cache_segment {
+struct pp_header_cache_segment {
     uint32_t
         at; /* own-text offset (tokens: own-token index) the child goes before */
     uint32_t counter_delta; /* child's counter at entry - ours */
     const pp_header_cache_entry *child;
     uint32_t location_base_delta; /* tokens: child's location base - ours */
-} pp_header_cache_segment;
+};
 
 /*
  * Arrays of reads and writes are stored as chunks deduplicated across all
@@ -134,22 +134,21 @@ typedef struct pp_header_cache_segment {
  * cuts are content defined (by id), so the same run of ids cuts the same
  * way wherever it occurs.
  */
-typedef struct pp_header_cache_chunk {
+struct pp_header_cache_chunk {
     _Alignas(16) uint64_t h;
     uint32_t n,
         element_size; /* elements, element size (1: a blob of n bytes) */
-
-} pp_header_cache_chunk;
+};
 
 static inline const char *pp_header_chunk_data(const pp_header_cache_chunk *p)
 {
     return (const char *)(p + 1);
 }
 
-typedef struct pp_header_cache_vector {
+struct pp_header_cache_vector {
     const pp_header_cache_chunk *const *chunks;
     uint32_t chunk_count, n; /* chunks, elements */
-} pp_header_cache_vector;
+};
 
 /* for (const T *x ...) over the elements of v; break leaves only the inner loop */
 #define PP_HEADER_CACHE_VECTOR_FOR(v, T, x)                                    \
@@ -166,7 +165,7 @@ typedef struct pp_header_cache_vector {
  * each such lookup gives the same answer here (pp_header_cache_lookups_match): PostgreSQL
  * puts a per-target directory first, which every lookup passes through.
  */
-typedef struct pp_header_cache_lookup {
+struct pp_header_cache_lookup {
     const char *name; /* as written */
     const char *from; /* the includer's spath (NULL: no includer) */
     const char *path; /* the answer's spelling (NULL: not found) */
@@ -174,7 +173,7 @@ typedef struct pp_header_cache_lookup {
     int32_t from_search_directory, search_directory;
     uint32_t name_length, from_directory_length;
     uint8_t angled, next, from_builtin, is_system;
-} pp_header_cache_lookup;
+};
 
 struct pp_header_cache_entry {
     pp_header_cache_entry *next_variant;
@@ -224,7 +223,7 @@ struct pp_header_cache_entry {
         previous_after_period; /* the printer's last token at the end (pp.pk...) */
 };
 
-typedef struct pp_header_cache_key {
+struct pp_header_cache_key {
     uint64_t hash;
     const lex_file *f;
     const char *spath;
@@ -233,7 +232,7 @@ typedef struct pp_header_cache_key {
     uint8_t is_system;
     _Atomic(pp_header_cache_entry *) head;
     _Atomic uint32_t variant_count;
-} pp_header_cache_key;
+};
 
 /* recording, per TU */
 enum {
@@ -244,35 +243,33 @@ enum {
         8 /* the last write was the level's own (not a child entry's) */
 };
 
-typedef struct
-    pp_header_cache_touch_record { /* a level's first touch of an id */
-    uint32_t id, flags;            /* HT_* */
+struct pp_header_cache_touch_record { /* a level's first touch of an id */
+    uint32_t id, flags;               /* HT_* */
     uintptr_t
         v; /* PP_HEADER_CACHE_TOUCH_READ: value at entry or PP_HEADER_CACHE_DEFINED */
     uint64_t previous_stamp; /* the id's stamp before (the enclosing levels') */
-} pp_header_cache_touch_record;
+};
 
-typedef struct
-    pp_header_cache_counter_position { /* __COUNTER__ digits in the output */
+struct pp_header_cache_counter_position { /* __COUNTER__ digits in the output */
     size_t position;
     uint32_t len, val;
-} pp_header_cache_counter_position;
+};
 
-typedef struct
+struct
     pp_header_cache_counter_read { /* hcread while recording: absolute value */
     const char *s;
     uint32_t len, off, dlen, val;
-} pp_header_cache_counter_read;
+};
 
-typedef struct
+struct
     pp_header_cache_recorded_segment { /* a child entry's text (tokens) in the output */
     size_t start, end;
     const pp_header_cache_entry *child;
     uint32_t counter_at_start;
     uint32_t location_base_at_start; /* tokens: its location base */
-} pp_header_cache_recorded_segment;
+};
 
-typedef struct pp_header_cache_level {
+struct pp_header_cache_level {
     pp_header_cache_key *key;
     uint32_t serial;
     int depth, errors_at_start, warnings_at_start, text_started;
@@ -288,14 +285,14 @@ typedef struct pp_header_cache_level {
     uint32_t children_at_start,
         child_exclusions_at_start; /* starts in rec.children, rec.child_exclusions */
     uint32_t lookups_at_start; /* start in rec.lookups */
-} pp_header_cache_level;
+};
 
-typedef struct
+struct
     pp_header_cache_recorded_child { /* a child entry of a level while recording */
     const pp_header_cache_entry *e;
     uint32_t exclusions_start,
         exclusion_count; /* its exclusions in rec.child_exclusions */
-} pp_header_cache_recorded_child;
+};
 
 #define PP_HEADER_CACHE_TOUCH_MAX (1u << 24)
 
@@ -305,13 +302,13 @@ typedef struct
 
 /* ---------------- header cache: shared table ---------------- */
 
-typedef struct {
+struct pp_header_cache_statistics_counters {
     _Atomic unsigned long hit, miss, rec, uncacheable, full, bytes_replayed,
         bytes_rec, mem;
     _Atomic unsigned long nru, nrv, ndl, nfe, nvalid, nchecked;
     _Atomic unsigned long b_rd, b_dl, b_once, b_fe, b_text, b_seg,
         b_ent; /* bytes stored, by kind */
-} pp_header_cache_statistics_counters;
+};
 
 /* ---------------- header cache: regions ---------------- */
 
@@ -325,7 +322,7 @@ typedef struct {
 #define PP_HEADER_CACHE_CHILD_EXCLUSION_MAX (1u << 22)
 #define PP_HEADER_CACHE_LOOKUP_MAX (1u << 16)
 
-typedef struct {
+struct pp_recording_spare_buffer_set {
     pp_header_cache_touch_record *t;
     pp_header_cache_once_mark *ord;
     pp_header_cache_counter_position *ctr;
@@ -335,6 +332,6 @@ typedef struct {
     uint32_t *kex;
     pp_header_cache_lookup *lk;
     pp_header_cache_counter_provenance *cp;
-} pp_recording_spare_buffer_set;
+};
 
 #endif

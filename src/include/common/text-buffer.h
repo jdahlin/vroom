@@ -16,10 +16,10 @@
 
 #include "port/job-regions.h"
 
-typedef struct tbuf {
+struct tbuf {
     char *p;
     size_t n, cap;
-} tbuf;
+};
 
 static inline void vtext_init(tbuf *b, size_t cap)
 {

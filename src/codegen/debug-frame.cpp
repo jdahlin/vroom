@@ -140,9 +140,9 @@ VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
 }
 
 /* a noted position as the line rows have it */
-typedef struct debug_place {
+struct debug_place {
     uint32_t file, line, column, scope;
-} debug_place;
+};
 
 static int debug_place_compare(const void *a, const void *b)
 {
@@ -166,9 +166,9 @@ static bool debug_row_is_printed(const codegen_context *e, uint32_t r)
 }
 
 /* a ranged block as the sibling check orders them */
-typedef struct debug_span {
+struct debug_span {
     uint32_t parent, first_row, scope;
-} debug_span;
+};
 
 static int debug_span_compare(const void *a, const void *b)
 {

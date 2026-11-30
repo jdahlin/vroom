@@ -22,13 +22,13 @@
 #include "common/fail.h"
 
 /* a bump region over a reservation, by offset (the assembler, the object writer) */
-typedef struct vregion {
+struct vregion {
     uint8_t *base;
     size_t used, cap;
 #if VCC_ASAN
     size_t poisoned; /* [used, poisoned) is poisoned */
 #endif
-} vregion;
+};
 
 #if VCC_ASAN
 /* keep at least half a window poisoned past end */

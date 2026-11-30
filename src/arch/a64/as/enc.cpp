@@ -13,11 +13,11 @@
 #include <pthread.h>
 #include "common/span.h"
 
-typedef struct {
+struct SysReg {
     const char *name;
     uint16_t enc;
     uint8_t rw;
-} SysReg;
+};
 static const SysReg sysregs[] = {
 #include "../a64sysreg.inc"
 };
@@ -171,14 +171,14 @@ int a64_logimm(uint64_t imm, int is64)
 
 /* ---------------------------------------------------------------- helpers */
 
-typedef struct {
+struct Ctx {
     const A64Op *op;
     int n;
     uint32_t *out;
     A64Fix *fix;
     const char **err;
     const char *mn;
-} Ctx;
+};
 
 #define FAIL(msg)                                                              \
     do {                                                                       \
@@ -355,12 +355,12 @@ enum {
     K_FP,
 };
 
-typedef struct {
+struct Mn {
     const char *name;
     uint8_t k;
     uint32_t base;
     uint32_t x;
-} Mn;
+};
 
 /* sorted by name */
 static const Mn mns[] = {
@@ -2414,10 +2414,10 @@ static int k_mrs(Ctx *c, const Mn *m)
     return 0;
 }
 
-typedef struct {
+struct SysOp {
     const char *n;
     uint8_t op1, crn, crm, op2, needreg;
-} SysOp;
+};
 
 static const SysOp dcops[] = {
     {"zva", 3, 7, 4, 1, 1},    {"ivac", 0, 7, 6, 1, 1},
@@ -3773,11 +3773,11 @@ enum {
     VS_SHRN,
     VS_FMOV
 };
-typedef struct {
+struct Vf {
     const char *name;
     uint8_t sub, fl;
     uint32_t base, b2, b3;
-} Vf;
+};
 enum { VF_NO2D = 1, VF_NOB = 2, VF_WIDE = 4, VF_BHS = 8 };
 static const Vf vtab[] = {
     /* sorted by name */

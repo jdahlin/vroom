@@ -87,7 +87,7 @@ static int fimmv(const A64Op *o, double *d)
 	return 0;
 }
 
-typedef struct { const char *n; uint32_t b; } SveOp;
+struct SveOp { const char *n; uint32_t b; };
 static int sveop(const SveOp *t, size_t nt, const char *mn, size_t n, uint32_t *b)
 {
 	for (size_t i = 0; i < nt; i++) if (strlen(t[i].n) == n && !memcmp(t[i].n, mn, n)) { *b = t[i].b; return 1; }

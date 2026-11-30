@@ -92,24 +92,24 @@ enum {
     R_ADDEND,
 };
 
-typedef struct {
+struct macho_section_header {
     char section_name[16], segment_name[16];
     uint64_t address, size;
     uint32_t offset, align, relocations_offset, relocation_count, flags,
         reserved1, reserved2, reserved3;
-} macho_section_header;
-typedef struct {
+};
+struct macho_nlist {
     uint32_t string_index;
     uint8_t type, section_number;
     uint16_t description;
     uint64_t value;
-} macho_nlist;
-typedef struct {
+};
+struct macho_relocation {
     int32_t address;
     uint32_t info;
-} macho_relocation;
+};
 
-typedef struct {
+struct macho_object {
     const char *path;
     uint8_t *file_bytes;
     size_t size;
@@ -125,19 +125,19 @@ typedef struct {
     uint32_t
         *global_ids; /* per symbol: global id (external ones) or MACHO_NONE */
     uint32_t minimum_os_version;
-} macho_object;
+};
 
 enum { SEG_TEXT, SEG_DATA_CONST, SEG_DATA, SEG_LINKEDIT, MACHO_SEGMENT_COUNT };
-typedef struct {
+struct macho_output_section {
     char segment_name[16], name[16];
     int segment_index;
     uint32_t flags, align; /* align: bytes */
     uint64_t size, address, file_offset;
     bool zerofill;
     uint8_t *data; /* output image pointer once laid out */
-} macho_output_section;
+};
 
-typedef struct {
+struct macho_global_symbol {
     const char *name;
     uint32_t object, symbol; /* definition, or MACHO_NONE */
     bool weak, common;
@@ -147,11 +147,11 @@ typedef struct {
     uint32_t got_slot, stub_slot;    /* slots, or MACHO_NONE */
     uint32_t first_reference_object; /* first referencing object */
     uint64_t address;                /* final address of a definition */
-} macho_global_symbol;
-typedef struct {
+};
+struct macho_fixup {
     uint64_t address;
     uint64_t value;
-} macho_fixup; /* val: bind import + 1 << 63, or rebase target */
+}; /* val: bind import + 1 << 63, or rebase target */
 
 /*
  * One Mach-O link's state, created by macho_link and freed by
@@ -595,11 +595,11 @@ static uint32_t macho_stub_index(struct macho_context *ctx, uint32_t g)
 }
 
 /* address of symbol i of object o (defined), or of the global it resolves to */
-typedef struct {
+struct macho_target {
     bool is_import;
     uint32_t global;
     uint64_t address;
-} macho_target;
+};
 
 static uint64_t macho_local_symbol_address(struct macho_context *ctx,
                                            const macho_object *o, uint32_t i)
@@ -832,10 +832,10 @@ static void macho_relocations_process(struct macho_context *ctx, int pass,
 
 /* ---------------- output helpers ---------------- */
 
-typedef struct {
+struct macho_buffer {
     uint8_t *bytes;
     size_t length, capacity;
-} macho_buffer;
+};
 static void macho_buffer_append(struct macho_context *ctx, macho_buffer *b,
                                 const void *d, size_t n)
 {
@@ -879,10 +879,10 @@ static int macho_fixup_cmp(const void *a, const void *b)
              y = ((const macho_fixup *)b)->address;
     return (x > y) - (x < y);
 }
-typedef struct {
+struct macho_named_global {
     const char *name;
     uint32_t id;
-} macho_named_global;
+};
 static int macho_named_global_cmp(const void *a, const void *b)
 {
     return strcmp(((const macho_named_global *)a)->name,
@@ -903,12 +903,12 @@ static void macho_global_ids_sort_by_name(struct macho_context *ctx,
     free(v);
 }
 
-typedef struct {
+struct macho_output_symbol {
     const char *name;
     uint64_t address;
     uint8_t type, section;
     uint16_t description;
-} macho_output_symbol;
+};
 
 /* ---------------- driver ---------------- */
 

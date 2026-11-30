@@ -12,7 +12,7 @@
 /* the allocator's float registers 16-31 */
 #define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
 
-typedef struct x64_vir_context {
+struct x64_vir_context {
     codegen_context *context;
     vir_function *function;
     vir_alloc_out *allocation;
@@ -67,7 +67,7 @@ typedef struct x64_vir_context {
     int64_t test_immediate;
     virbuild_lowering
         drv; /* the shared driver's inputs (codegen/vir/lowering-driver.h) */
-} x64_vir_context;
+};
 
 VPRIV void x64_vir_landing_pad_enter(x64_vir_context *L, uint32_t b);
 

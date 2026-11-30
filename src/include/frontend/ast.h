@@ -19,21 +19,21 @@
 typedef __int128 i128;
 typedef unsigned __int128 u128;
 
-typedef struct cstr { /* a string literal */
-    const char *s;    /* bytes, element size each, zero terminated */
-    uint32_t n;       /* elements, terminator included */
-    uint8_t esz;      /* element size: 1, 2, 4 */
-    uint8_t kind;     /* LEX_TOKEN_STRING / LEX_TOKEN_WIDE_STRING / ... */
-} cstr;
+struct cstr {      /* a string literal */
+    const char *s; /* bytes, element size each, zero terminated */
+    uint32_t n;    /* elements, terminator included */
+    uint8_t esz;   /* element size: 1, 2, 4 */
+    uint8_t kind;  /* LEX_TOKEN_STRING / LEX_TOKEN_WIDE_STRING / ... */
+};
 
-typedef struct label {
+struct label {
     uint32_t name, loc;
     uint32_t defined; /* node of the AST_NODE_LABEL, 0 if only referenced */
     uint32_t shadow;  /* __label__ scoping */
     uint32_t depth;
     uint8_t local; /* declared with __label__ */
     uint8_t addr_taken;
-} label;
+};
 
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
 enum {
@@ -58,7 +58,7 @@ enum {
 };
 typedef uint8_t ast_preserve; /* an AST_PRESERVE_* (C has no enum base) */
 
-typedef struct attrs { /* the attributes of one declaration */
+struct attrs { /* the attributes of one declaration */
     x86_features x86_features;
     uint32_t x86_target; /* effective function target features are present */
     uint32_t aligned;    /* bytes; 0: none */
@@ -113,15 +113,15 @@ typedef struct attrs { /* the attributes of one declaration */
     uint32_t debug_type;  /* the type -g says in place of C's (0: C's) */
     uint32_t debug_class; /* a class's member: the class's struct, for -g */
     uint32_t debug_owner; /* a static local: its function's symbol, for -g */
-} attrs;
+};
 
-typedef struct ast_asm_operand {
+struct ast_asm_operand {
     uint32_t name;       /* [name] id, 0 */
     uint32_t constraint; /* string index */
     uint32_t expr;       /* node */
-} ast_asm_operand;
+};
 
-typedef struct ast_asm_statement {
+struct ast_asm_statement {
     uint32_t tmpl; /* string index */
     uint32_t nout, nin, nclob, nlabel;
     ast_asm_operand *ops; /* outputs then inputs */
@@ -140,7 +140,7 @@ typedef struct ast_asm_statement {
     {
         return vspan(clob, nclob);
     }
-} ast_asm_statement;
+};
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.

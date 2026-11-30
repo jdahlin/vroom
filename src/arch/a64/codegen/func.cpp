@@ -174,10 +174,10 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     codegen_chunk_add(e, (uint64_t)s << 1, start);
 }
 
-typedef struct a64_fallthrough_debug {
+struct a64_fallthrough_debug {
     codegen_context *context;
     uint32_t cursor;
-} a64_fallthrough_debug;
+};
 
 static void a64_fallthrough_remap(void *ctx, uint32_t old, uint32_t next)
 {

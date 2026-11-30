@@ -10,13 +10,13 @@
  * moved last; COMMON alignment from -aligncomm; --gc-sections.
  */
 
-typedef struct {
+struct pe_task {
     const char *path; /* a command-line file, or NULL: an archive member */
     bool whole;
     pe_archive *archive;
     uint32_t offset;
     const char *why;
-} pe_task;
+};
 
 static pe_task *pe_tasks;
 static uint32_t pe_task_count, pe_task_capacity, pe_task_next;

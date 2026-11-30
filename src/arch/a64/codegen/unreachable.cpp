@@ -1,10 +1,10 @@
 /* arm64 flow classification and debug adapter for shared unreachable-record cleanup. */
 #include "../../../codegen/codegen-internal.h"
 
-typedef struct a64_unreachable_debug {
+struct a64_unreachable_debug {
     codegen_context *context;
     uint32_t cursor;
-} a64_unreachable_debug;
+};
 
 static void a64_unreachable_remap(void *ctx, uint32_t old, uint32_t next)
 {

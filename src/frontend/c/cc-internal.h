@@ -59,9 +59,9 @@ CC_PRIVATE void cc_translation_unit_close(cc *c);
 
 /* ---------------- types ---------------- */
 
-typedef struct {
+struct cc_basic_type_layout {
     uint8_t size, align;
-} cc_basic_type_layout;
+};
 
 #define AST_TYPE(c, t) (&(c)->ty[AST_QUALIFIED_TYPE_INDEX(t)])
 #define AST_TYPE_KIND(c, t) ((c)->ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
@@ -84,7 +84,7 @@ enum { CC_SYMBOL_NAMESPACE_TAG = 16 };
      AST_NODE_FLAG_ERROR) /* an error node: say nothing more about it */
 
 /* lists: append to a temporary vector, then freeze into c->lists */
-typedef struct cc_id_list {
+struct cc_id_list {
     uint32_t *v;
     uint32_t n, cap;
     uint32_t inl[16];
@@ -98,23 +98,23 @@ typedef struct cc_id_list {
     {
         return v + n;
     }
-} cc_id_list;
+};
 
 /* ---------------- builtins ---------------- */
 
-typedef struct cc_builtin {
+struct cc_builtin {
     const char *name;
     uint8_t id;
     uint8_t flags; /* bit 0: constexpr; upper bits: CC_LIB_* kind */
     const char
         *sig;     /* return type then parameters; '.' variadic (see sigtype) */
     uint8_t body; /* 1: a C body is bound to the spelling (builtin-body.cpp) */
-} cc_builtin;
+};
 
-typedef struct cc_object_bound {
+struct cc_object_bound {
     i128 offset, whole, sub;
     ast_qualified_type storage;
-} cc_object_bound;
+};
 
 CC_PRIVATE const cc_builtin *cc_builtin_table_get(void);
 CC_PRIVATE uint32_t cc_builtin_atomic_lock_free_build(cc *c,
@@ -208,7 +208,7 @@ enum {
 
 /* ---------------- declaration specifiers ---------------- */
 
-typedef struct cc_declaration_specifiers {
+struct cc_declaration_specifiers {
     ast_qualified_type ty;
     int sc;
     bool inline_, noreturn, thread, auto_type, has_type, constexpr_;
@@ -226,9 +226,9 @@ typedef struct cc_declaration_specifiers {
         tag_bare; /* "struct S" with no body (a reference or forward declaration) */
     uint32_t
         tds; /* the typedef the type was named by (its sym, 0: none), for diagnostics */
-} cc_declaration_specifiers;
+};
 
-typedef struct cc_declarator_operation {
+struct cc_declarator_operation {
     uint8_t kind; /* 0 ptr, 1 array, 2 func */
     uint8_t q;    /* ptr quals / array param quals */
     uint16_t fl;  /* array: TF_*; func: TF_* */
@@ -238,9 +238,9 @@ typedef struct cc_declarator_operation {
         np; /* func: parameter syms (after the types; K&R: no types); array: the size's location */
     uint32_t loc; /* array: opening bracket for element-type diagnostics */
     bool kr;      /* func: K&R identifier list */
-} cc_declarator_operation;
+};
 
-typedef struct cc_declarator {
+struct cc_declarator {
     uint32_t name, loc;
     attrs at;
     uint32_t psyms,
@@ -249,7 +249,7 @@ typedef struct cc_declarator {
     bool kr; /* ... from a K&R identifier list (types follow the declarator) */
     bool has_func;
     bool invalid; /* declare reported its type (a void variable) */
-} cc_declarator;
+};
 
 /* the declarator op stack (shared, nested declarators push and pop) */
 #define CC_DECLARATOR_OPERATIONS_MAX (1u << 20)
@@ -260,12 +260,12 @@ typedef struct cc_declarator {
 
 /* member scratch for cc_record_body_parse, per thread and kept across TUs: a stack
  * (a nested body pushes its members above the enclosing one's) */
-typedef struct cc_record_scratch {
+struct cc_record_scratch {
     field *fs;
     uint32_t *fa; /* aligned() per member */
     uint8_t *fp;  /* packed per member */
     uint32_t n, cap;
-} cc_record_scratch;
+};
 
 /* ---------------- across files ---------------- */
 
@@ -512,7 +512,7 @@ cc_token_expect_here_fail(cc *c, const char *what);
    one, which restores the parser's state and skips to the end of the statement or
    declaration (GCC's c_parser_skip_to_end_of_block_or_statement); parsing goes on.
    One _setjmp per block, none per statement.  CC_RECOVERY_ARM is true after a jump. */
-typedef struct cc_recovery_point {
+struct cc_recovery_point {
     jmp_buf jb;
     struct cc_recovery_point *prev;
     uint32_t depth, ndops, ncase, case_base, dead, fn, constexpr_init;
@@ -522,7 +522,7 @@ typedef struct cc_recovery_point {
     bool sw_default, has_pend, for_head;
     uint32_t
         again; /* the token of the last recovery: an error there again skips it */
-} cc_recovery_point;
+};
 CC_PRIVATE void cc_recovery_save(cc *c, cc_recovery_point *r);
 CC_PRIVATE void cc_recovery_skip_statement(cc *c, bool top);
 CC_PRIVATE void cc_recovery_skip_semicolon(cc *c);
@@ -846,7 +846,7 @@ static inline bool cc_attribute_is_empty(const attrs *a);
 #define CC_WIN64(c) ((c)->o->target == PP_WIN64)
 CC_PRIVATE void cc_attribute_merge(attrs *to, const attrs *from);
 /* flow.c: reach.c */
-typedef struct cc_reach_state {
+struct cc_reach_state {
     cc *c;
     uint8_t *lab; /* label reached, from first */
     uint32_t first, nlab;
@@ -857,7 +857,7 @@ typedef struct cc_reach_state {
     i128 sw_val;
     bool sw_hit;         /* ... that some case matches */
     bool live_ret, fake; /* a reachable return; a reachable noreturn call */
-} cc_reach_state;
+};
 CC_PRIVATE int cc_reach_condition_constant(cc_reach_state *f, uint32_t n);
 CC_PRIVATE bool cc_reach_is_noreturn(cc_reach_state *f, uint32_t e);
 CC_PRIVATE bool cc_reach_case_matches(cc_reach_state *f, uint32_t n, i128 v);

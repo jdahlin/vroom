@@ -4,7 +4,7 @@
 
 /* ---------------- arguments ---------------- */
 
-typedef struct pp_macro_arguments {
+struct pp_macro_arguments {
     const ptok *tokens;
     uint32_t *starts, *lengths; /* per parameter: start, length in tok */
     const ptok **preexpanded;   /* pre-expanded, lazily */
@@ -13,7 +13,7 @@ typedef struct pp_macro_arguments {
     size_t base;                /* tok is sv + base */
     bool
         variadic_elided; /* the variadic argument was left out (clang's isVarargsElidedUse) */
-} pp_macro_arguments;
+};
 
 /* "macro 'X' defined here": the #define's name, found from the body's file (errors only) */
 VPRIV void pp_macro_note_at(pp *p, const pp_macro *m, uint32_t before,

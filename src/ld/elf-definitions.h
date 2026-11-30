@@ -6,34 +6,34 @@
 #define VCC_LDELF_H
 #include <stdint.h>
 
-typedef struct {
+struct elf_file_header {
     uint8_t e_ident[16];
     uint16_t e_type, e_machine;
     uint32_t e_version;
     uint64_t e_entry, e_phoff, e_shoff;
     uint32_t e_flags;
     uint16_t e_ehsize, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx;
-} elf_file_header;
-typedef struct {
+};
+struct elf_section_header {
     uint32_t sh_name, sh_type;
     uint64_t sh_flags, sh_addr, sh_offset, sh_size;
     uint32_t sh_link, sh_info;
     uint64_t sh_addralign, sh_entsize;
-} elf_section_header;
-typedef struct {
+};
+struct elf_symbol {
     uint32_t st_name;
     uint8_t st_info, st_other;
     uint16_t st_shndx;
     uint64_t st_value, st_size;
-} elf_symbol;
-typedef struct {
+};
+struct elf_rela {
     uint64_t r_offset, r_info;
     int64_t r_addend;
-} elf_rela;
-typedef struct {
+};
+struct elf_program_header {
     uint32_t p_type, p_flags;
     uint64_t p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align;
-} elf_program_header;
+};
 
 enum {
     SHT_NULL = 0,

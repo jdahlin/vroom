@@ -11,12 +11,12 @@
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "simplify.h"
 
-typedef struct virbuild_elements {
+struct virbuild_elements {
     uint32_t slot;      /* + 1; 0: none */
     uint32_t value[64]; /* at each byte where a store begins */
     uint8_t width[64];  /* ... its bytes; 0: none begins here */
     uint64_t covered;   /* a bit per byte stored */
-} virbuild_elements;
+};
 
 /* a slot a memset has zeroed: the 8-byte half no store has touched holds 0 */
 static void virbuild_elements_zero_half(codegen_context *e,
@@ -51,11 +51,11 @@ static bool virbuild_elements_one_value(const virbuild_elements *E,
     return true;
 }
 
-typedef struct virbuild_elements_at {
+struct virbuild_elements_at {
     codegen_context *context;
     uint32_t block;
     uint32_t *prev; /* new instructions go after it */
-} virbuild_elements_at;
+};
 
 static uint32_t virbuild_elements_insn(const virbuild_elements_at *W,
                                        uint32_t op, uint32_t ty, uint32_t a,

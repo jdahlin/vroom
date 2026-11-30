@@ -10,10 +10,10 @@
      +-----+-----+-----+-----+     +-----+
      '- 'a': 4 x 'int', 16 bytes -'
                                      ^ index 6: bytes 24..27, 8 bytes past the end   */
-typedef struct {
+struct cc_array_bounds_art {
     char *s;
     size_t n, cap;
-} cc_array_bounds_art;
+};
 
 static void cc_array_bounds_art_append(cc_array_bounds_art *a, const char *s)
 {

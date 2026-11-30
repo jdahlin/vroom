@@ -21,11 +21,11 @@
 #include <string.h>
 #include "common/span.h"
 
-typedef struct vstring_ref {
+struct vstring_ref {
     const char *s;
     uint32_t n;
     uint32_t *out; /* where its offset goes */
-} vstring_ref;
+};
 
 static inline int vstring_ref_tail_compare(const void *pa, const void *pb)
 {

@@ -96,12 +96,12 @@ static const struct {
     [M_TBSS] = {"__DATA", "__thread_bss", S_THREAD_LOCAL_ZEROFILL},
 };
 
-typedef struct {
+struct MRel {
     uint32_t addr;
     uint32_t word;
-} MRel; /* r_address, packed info */
+}; /* r_address, packed info */
 
-typedef struct {
+struct Mo {
     int8_t *map;     /* per ELF section: M_* or -1 */
     uint64_t *vaddr; /* per ELF section: address in the object */
     uint64_t maddr[M_N], msize[M_N], moff[M_N];
@@ -122,7 +122,7 @@ typedef struct {
     uint32_t flags[M_N];
     int nuser;
     int8_t ord[M_N]; /* output sections in file order: zero-fill last */
-} Mo;
+};
 
 static void *zalloc(ElfObj *o, size_t n)
 {

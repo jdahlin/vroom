@@ -38,10 +38,10 @@ enum {
 #define VIR_ALLOC_WEB_MAX                                                      \
     4096 /* a web with more members is not shared (the loop check walks them) */
 
-typedef struct vir_alloc_parallel_move {
+struct vir_alloc_parallel_move {
     uint32_t dst, src, value;
     uint8_t kind;
-} vir_alloc_parallel_move;
+};
 
 /* the thread's arrays; functions reach them through a->x (`ax`): a thread-local
  * access costs a call on Darwin */
@@ -198,7 +198,7 @@ static void vir_alloc_thread_arrays_init(void)
 }
 #undef R
 
-typedef struct vir_allocator {
+struct vir_allocator {
     vir_function *function;
     const vir_loops *loops;
     const vir_target_registers *registers;
@@ -221,7 +221,7 @@ typedef struct vir_allocator {
     uint8_t operand_state
         [512]; /* step 1: operand j is 0 fixed and not placed yet, 1 placed, 2 not fixed */
     uint32_t operand_next_use[512];
-} vir_allocator;
+};
 
 #define ax (*a->arrays)
 

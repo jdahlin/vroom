@@ -76,10 +76,10 @@ static void as_value_defer_operation(as_context *a, int op, as_value *x,
     *x = VCC_LITERAL(as_value, t, 0, 0);
 }
 
-typedef struct {
+struct as_expression_reader {
     as_context *context;
     const char *cursor, *end;
-} as_expression_reader;
+};
 
 static int as_expression_parse(as_expression_reader *l, as_value *v);
 

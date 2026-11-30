@@ -130,16 +130,16 @@
     X(x64_calling_convention,                                                  \
       "VIR x86-64: ms_abi/sysv_abi other than the target's")
 
-typedef enum {
+enum virbuild_failure {
 #define X(name, message) VIRBUILD_FAILURE_##name,
     VIRBUILD_FAILURES(X)
 #undef X
         VIRBUILD_FAILURE_COUNT
-} virbuild_failure;
+};
 
-typedef struct {
+struct virbuild_failure_info {
     const char *name, *message;
-} virbuild_failure_info;
+};
 
 /* the table is defined in build-attempt.c; the message of a reason, which is what vir_failure_reason holds */
 #define VIRBUILD_FAILURE(name)                                                 \
