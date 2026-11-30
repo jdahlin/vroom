@@ -515,9 +515,9 @@ dcl/dcl.stc.3.cpp:5	pass
 dcl/dcl.stc.3.cpp:6	pass
 dcl/dcl.struct.bind.1.cpp:0	refused
 dcl/dcl.struct.bind.2.cpp:0	pass
-dcl/dcl.type.auto.deduct.1.cpp:12	refused
-dcl/dcl.type.auto.deduct.1.cpp:13	refused
-dcl/dcl.type.auto.deduct.3.cpp:22	refused
+dcl/dcl.type.auto.deduct.1.cpp:12	pass
+dcl/dcl.type.auto.deduct.1.cpp:13	pass
+dcl/dcl.type.auto.deduct.3.cpp:22	pass
 dcl/dcl.type.auto.deduct.3.cpp:24	pass
 dcl/dcl.type.class.deduct.1.cpp:7	refused
 dcl/dcl.type.class.deduct.1.cpp:8	refused

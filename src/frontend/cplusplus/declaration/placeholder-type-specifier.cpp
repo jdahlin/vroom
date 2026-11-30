@@ -458,6 +458,52 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
         }
         if (done)
             return analysis_result::well_formed;
+        if (type_table[type.unqualified()].kind == type_kind::placeholder &&
+            !placeholder_class_template(type)) {
+            /* [dcl.type.auto.deduct]/2: "if the initialization is
+               direct-list-initialization, the initializer shall be a
+               braced-init-list containing only a single
+               assignment-expression" */
+            if (parts.form == InitializerParts::syntax_form::braced) {
+                owned_array<SyntaxElement> clauses;
+                owned_array<uint32_t> packs;
+                designation_set designations;
+                VTRY(gathered,
+                     list_clauses(parts.clause, clauses, packs, designations));
+                bool expanded = false;
+                for (uint32_t x : packs)
+                    if (x != no_expansion)
+                        expanded = true;
+                if (!expanded && !designations.any && clauses.size() != 1)
+                    return ill_formed(
+                        init,
+                        "if the initialization is direct-list-initialization, "
+                        "the initializer shall be a braced-init-list "
+                        "containing only a single assignment-expression",
+                        "dcl.type.auto.deduct");
+            }
+            /* [dcl.spec.auto]: "the expression-list shall be a single
+               assignment-expression" */
+            bool several = false;
+            if (parts.form == InitializerParts::syntax_form::parenthesized &&
+                parts.list_of_several()) {
+                owned_array<SyntaxElement> clauses;
+                owned_array<uint32_t> packs;
+                designation_set designations;
+                VTRY(gathered,
+                     list_clauses(parts.list, clauses, packs, designations));
+                several = clauses.size() > 1;
+                for (uint32_t x : packs)
+                    if (x != no_expansion)
+                        several = false;
+            }
+            if (several)
+                return ill_formed(
+                    init,
+                    "in an initializer of the form ( expression-list ) the "
+                    "expression-list shall be a single assignment-expression",
+                    "dcl.spec.auto");
+        }
         /* copy-list-initialization (std::initializer_list<U>), an
            expression-list or braced-init-list of other than one
            expression */
@@ -485,14 +531,18 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
         return not_supported_because(
             braced, "dcl.type.class.deduct",
             "class template argument deduction in this context");
-    if (type_table[type.unqualified()].kind != type_kind::placeholder ||
-        declaration_deduced.unqualified())
+    if (type_table[type.unqualified()].kind != type_kind::placeholder)
         return analysis_result::well_formed;
     for (token_index t = current_declaration.first_token();
          t < braced.first_token(); t++)
         if (tokens[t].kind == token_kind::keyword &&
             syntax_parser.keyword_of(tokens[t]) == standard_keyword::decltype_)
-            return analysis_result::well_formed;
+            return ill_formed(
+                braced,
+                "if the placeholder-type-specifier is of the form "
+                "decltype(auto), E shall be an expression, which a "
+                "braced-init-list is not",
+                "dcl.type.auto.deduct");
     owned_array<SyntaxElement> clauses;
     owned_array<uint32_t> packs;
     designation_set designations;
@@ -532,7 +582,11 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
                  of.kind != type_kind::class_type)
             return analysis_result::well_formed;
         if (element.unqualified() && !(element == decayed))
-            return analysis_result::well_formed;
+            return ill_formed(
+                braced,
+                "if the deduction fails, the declaration is ill-formed (the "
+                "elements of the list deduce different types)",
+                "dcl.type.auto.deduct");
         element = decayed;
     }
     template_ref list_template = 0;
@@ -550,9 +604,19 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     if (entity_table[c].kind != entity_kind::class_type ||
         !entity_table[c].details().size)
         return analysis_result::well_formed;
-    type = qualified_type::make(entity_table[c].type.unqualified(), type.cv());
-    declaration_deduced =
+    qualified_type replacement =
         qualified_type::make(entity_table[c].type.unqualified(), cv_none);
+    /* [dcl.spec.auto]/7: the type that replaces the placeholder is the same
+       in each deduction */
+    if (declaration_deduced.unqualified() &&
+        !(declaration_deduced == replacement))
+        return ill_formed(braced,
+                          "if the type that replaces the placeholder type is "
+                          "not the same in each deduction, the program is "
+                          "ill-formed",
+                          "dcl.spec.auto");
+    type = qualified_type::make(entity_table[c].type.unqualified(), type.cv());
+    declaration_deduced = replacement;
     entity_table[e].type = type;
     done = true;
     return list_initialization(braced, type, false, value);
