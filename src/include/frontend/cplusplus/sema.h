@@ -3553,7 +3553,8 @@ class semantic_analysis
     /* friends by the entity they name (template_entity, else befriended)
        and by the identifier of a class they name by name: the friends
        that can name an entity without a scan of all of them */
-    mutable record_chains friends_by_entity, friends_by_name;
+    mutable record_chains friends_by_entity, friends_by_name,
+        friends_by_granting;
     /* whether a friend declaration that names e (friend_names) has
        test(granting class) true */
     template <typename Test> bool friend_naming(entity_index e, Test test) const

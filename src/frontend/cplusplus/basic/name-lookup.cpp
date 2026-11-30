@@ -19,6 +19,7 @@
  * of more than one namespace is unknown, and so is one a declaration that
  * was not analysed may have declared (hold_names).
  */
+#include <algorithm>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -987,19 +988,30 @@ bool semantic_analysis::argument_dependent_lookup(
     }
     /* /4.3: the friend functions of the associated classes not declared
        in their namespaces */
-    for (const friend_record &f : friends) {
+    /* (the associated classes' friends by the index of them by granting
+       class, in declaration order: a scan of every friend was 4% of a V8
+       TU's analysis) */
+    friends_by_granting.update(
+        friends, [](const friend_record &f) { return f.granting; });
+    owned_array<uint32_t> granted;
+    for (entity_index k : classes)
+        for (uint32_t i = friends_by_granting.first(k); i;
+             i = friends_by_granting.after(i))
+            granted.append(i);
+    std::sort(granted.begin(), granted.begin() + granted.size());
+    for (size_t g = 0; g < granted.size(); g++) {
+        if (g && granted[g] == granted[g - 1])
+            continue;
+        const friend_record &f = friends[granted[g] - 1];
         entity_index e = f.befriended;
         if (!e || entity_table[e].kind != entity_kind::function ||
             entity_table[e].name != name)
             continue;
-        bool associated = false, visible = false;
-        for (entity_index k : classes)
-            if (k == f.granting)
-                associated = true;
+        bool visible = false;
         for (entity_index n : namespaces)
             if (n == entity_table[e].enclosing)
                 visible = true;
-        if (!associated || !visible)
+        if (!visible)
             continue;
         for (entity_index o =
                  entity_table.find(entity_table[e].enclosing, name);
