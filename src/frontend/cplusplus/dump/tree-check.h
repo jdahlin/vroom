@@ -50,6 +50,8 @@ struct tree_checker {
         return (k >= semantic_kind::constant &&
                 k <= semantic_kind::member_pointer_access) ||
                k == semantic_kind::condition_declaration ||
+               /* [ext:gnu_statement_expressions] ({ ... }) */
+               k == semantic_kind::statement_expression ||
                /* T(args), a prvalue of class type ([expr.type.conv]/2) */
                k == semantic_kind::construct ||
                (k >= semantic_kind::new_object &&
