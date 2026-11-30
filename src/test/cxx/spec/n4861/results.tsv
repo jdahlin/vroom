@@ -864,7 +864,7 @@ stmt/stmt.iter.2.cpp:15	pass
 stmt/stmt.ranged.1.cpp:0	pass
 stmt/stmt.return.2.cpp:7	pass
 stmt/stmt.while.1.cpp:0	pass
-temp/temp.alias.2.cpp:6	refused
+temp/temp.alias.2.cpp:6	pass
 temp/temp.alias.4.cpp:0	pass
 temp/temp.arg.2.cpp:0	pass
 temp/temp.arg.3.cpp:11	pass
