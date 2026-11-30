@@ -4,6 +4,8 @@
 #include "codegen/emit.h"
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
+#include "common/string-index.h"
+#include <pthread.h>
 
 cc *ast_builder_open(pp *p, const cc_options *o)
 {
@@ -619,13 +621,47 @@ uint32_t ast_builder_list(cc *c, const uint32_t *items, uint32_t count)
 
 /* a builtin the table's own node is (a library builtin is a call of the
    library function: not one) */
+/* the builtin table's rows by name, the first of each name that is not a
+   library builtin: the C++ parser asks for every name it classifies, and a
+   scan of the table (strlen of each row) was 3% of a V8 TU */
+static vstring_index ast_builder_builtin_names;
+static pthread_once_t ast_builder_builtin_names_once = PTHREAD_ONCE_INIT;
+
+static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
+                                            uint32_t *length)
+{
+    const char *name = ((const cc_builtin *)entries)[index].name;
+    *length = (uint32_t)strlen(name);
+    return name;
+}
+
+static void ast_builder_builtin_names_init(void)
+{
+    const cc_builtin *table = cc_builtin_table_get();
+    for (uint32_t i = 0; table[i].name; i++)
+        if (table[i].id != CC_BUILTIN_LIBRARY &&
+            vstring_index_find(&ast_builder_builtin_names, table,
+                               ast_builder_builtin_name, table[i].name,
+                               (uint32_t)strlen(table[i].name)) ==
+                VSTRING_INDEX_NONE)
+            vstring_index_add(&ast_builder_builtin_names, table,
+                              ast_builder_builtin_name, i);
+}
+
 static const cc_builtin *ast_builder_builtin(const char *name, size_t length)
 {
-    for (const cc_builtin *b = cc_builtin_table_get(); b->name; b++)
-        if (b->id != CC_BUILTIN_LIBRARY && strlen(b->name) == length &&
-            !memcmp(b->name, name, length))
-            return b;
-    return NULL;
+    const cc_builtin *table = cc_builtin_table_get();
+    uint32_t i;
+
+    if (length >= UINT32_MAX)
+        return NULL;
+    pthread_once(&ast_builder_builtin_names_once,
+                 ast_builder_builtin_names_init);
+    i = vstring_index_find(&ast_builder_builtin_names, table,
+                           ast_builder_builtin_name, name, (uint32_t)length);
+    if (i == VSTRING_INDEX_NONE)
+        return NULL;
+    return &table[i];
 }
 
 const char *ast_builder_builtin_signature(const char *name, size_t length)
