@@ -752,8 +752,13 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
        temporary is the call's object argument, as for its call operator) */
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
         const char *why = "";
-        if (!at_block_scope() && !constant_only)
-            why = "an aggregate prvalue at namespace scope";
+        /* (at namespace scope too: the temporary is the initializer's own,
+           as in a block, [class.temporary]/4; one with a destructor, or the
+           conversion function of a template there, is not analysed) */
+        if (!at_block_scope() && !constant_only &&
+            (entity_table[f].instantiation || entity_table[c].instantiation))
+            why = "an aggregate prvalue at namespace scope, a conversion "
+                  "function of a template";
         else if (entity_table[c].details().destructor)
             why = "an aggregate prvalue with a destructor";
         else if (!result_destructible(to))

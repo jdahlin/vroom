@@ -443,7 +443,7 @@ dcl/dcl.init.list.8.cpp:5	pass
 dcl/dcl.init.ref.1.cpp:0	pass
 dcl/dcl.init.ref.2.cpp:4	pass
 dcl/dcl.init.ref.2.cpp:5	pass
-dcl/dcl.init.ref.3.cpp:0	refused
+dcl/dcl.init.ref.3.cpp:0	pass
 dcl/dcl.init.ref.4.cpp:4	pass
 dcl/dcl.init.ref.4.cpp:6	pass
 dcl/dcl.init.ref.5.cpp:0	pass
@@ -452,7 +452,7 @@ dcl/dcl.init.ref.6.cpp:11	pass
 dcl/dcl.init.ref.6.cpp:17	pass
 dcl/dcl.init.ref.6.cpp:19	pass
 dcl/dcl.init.ref.6.cpp:22	pass
-dcl/dcl.init.ref.6.cpp:24	refused
+dcl/dcl.init.ref.6.cpp:24	pass
 dcl/dcl.init.ref.6.cpp:9	pass
 dcl/dcl.init.string.1.cpp:0	pass
 dcl/dcl.init.string.2.cpp:4	pass
@@ -845,8 +845,8 @@ over/over.match.funcs.1.cpp:13	pass
 over/over.match.funcs.2.cpp:0	wrong
 over/over.match.oper.1.cpp:12	pass
 over/over.match.oper.2.cpp:0	pass
-over/over.match.oper.3.cpp:12	refused
-over/over.match.oper.3.cpp:13	refused
+over/over.match.oper.3.cpp:12	pass
+over/over.match.oper.3.cpp:13	pass
 over/over.over.1.cpp:19	pass
 over/over.over.1.cpp:20	refused
 over/over.over.1.cpp:21	refused
@@ -946,7 +946,7 @@ temp/temp.deduct.call.6.cpp:0	pass
 temp/temp.deduct.call.7.cpp:0	pass
 temp/temp.deduct.call.8.cpp:0	pass
 temp/temp.deduct.call.9.cpp:11	pass
-temp/temp.deduct.guide.1.cpp:0	refused
+temp/temp.deduct.guide.1.cpp:0	pass
 temp/temp.deduct.partial.2.cpp:0	pass
 temp/temp.deduct.type.1.cpp:5	pass
 temp/temp.deduct.type.10.cpp:10	refused
