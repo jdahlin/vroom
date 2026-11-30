@@ -1161,6 +1161,7 @@ analysis_result semantic_analysis::template_argument_for(
            ([temp.dep.constexpr]/2), checked against the parameter's type
            ([temp.arg.nontype]/2) once an instantiation gives C */
         if (depends_on_template_parameter(to)) {
+            bool names_parameter = false;
             token_index first = written.token();
             token_index end = first + 1;
             if (!written.is_token()) {
@@ -1174,6 +1175,9 @@ analysis_result semantic_analysis::template_argument_for(
                 entity_index named = x.entity;
                 if (!named)
                     named = x.unknown_entity;
+                names_parameter =
+                    named && entity_table[named].kind == entity_kind::none &&
+                    entity_table[named].template_record;
                 if (named && entity_table[named].kind == entity_kind::none &&
                     entity_table[named].template_record &&
                     !entity_table[named].held_by_template &&
@@ -1185,6 +1189,16 @@ analysis_result semantic_analysis::template_argument_for(
                     return analysis_result::well_formed;
                 }
             }
+            /* [temp.class.spec]/8.2: "The type of a template parameter
+               corresponding to a specialized non-type argument shall not be
+               dependent on a parameter of the specialization" (A<X, &array>
+               of int (*)[X]) */
+            if (partial_arguments && !names_parameter)
+                return ill_formed(at,
+                                  "the type of the template parameter of a "
+                                  "specialized non-type argument depends on a "
+                                  "parameter of the specialization",
+                                  "temp.class.spec");
             out.kind = template_argument::kind_t::value;
             out.type = to;
             out.template_entity = dependent_value_entity(written);
