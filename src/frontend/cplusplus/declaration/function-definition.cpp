@@ -310,6 +310,24 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
 {
     token_index first = definition.first_token();
     uint32_t pragma = tokens.target_pragma_at(first);
+    /* (an attribute is written after [[ or __attribute__: without either,
+       which is most functions, no spelling is read) */
+    bool attributes = false;
+    for (token_index i = first; i < body && !attributes; i++) {
+        const token &k = tokens[i];
+        if (k.kind == token_kind::operator_or_punctuator)
+            attributes =
+                k.op_or_punc == preprocessing_op_or_punc::LEFT_BRACKET &&
+                i + 1 < body &&
+                tokens[i + 1].kind == token_kind::operator_or_punctuator &&
+                tokens[i + 1].op_or_punc ==
+                    preprocessing_op_or_punc::LEFT_BRACKET;
+        else if (k.kind == token_kind::keyword)
+            attributes = syntax_parser.extension_keyword_of(k) ==
+                         extension_keyword::attribute;
+    }
+    if (!pragma && !attributes)
+        return;
     owned_buffer features;
     if (pragma) {
         const char *s = tokens.files.target_strings.data() + pragma - 1;
