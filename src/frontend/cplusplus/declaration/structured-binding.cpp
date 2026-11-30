@@ -915,6 +915,18 @@ analysis_result semantic_analysis::structured_binding_use(token_index t,
            local entity, captured as a variable of its type; in a local
            class's member function it is not odr-usable
            ([basic.def.odr]/10) */
+        /* [basic.def.odr]/5: "A structured binding is odr-used if it
+           appears as a potentially-evaluated expression"; /9: in a
+           member function of a local class of the function it is
+           declared in it is not odr-usable, so such a use is ill-formed */
+        if (function_state.active && !current_lambda() && !unevaluated && s &&
+            entity_table[s].kind == entity_kind::function)
+            return ill_formed_at_token(t,
+                                       "if a local entity is odr-used in a "
+                                       "declarative region in which it is "
+                                       "not odr-usable, the program is "
+                                       "ill-formed",
+                                       "basic.def.odr");
         if (!function_state.active || !current_lambda())
             return not_supported_because(
                 current_declaration, "basic.def.odr",

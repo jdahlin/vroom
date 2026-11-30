@@ -737,6 +737,10 @@ struct entity_details {
        in constant expressions; that variable, which a name of the
        reference designates where it is not odr-used ([basic.def.odr]/5) */
     entity_index constant_referent = 0;
+    /* [dcl.spec.auto]/13: a function whose return type was deduced: its
+       declared return type, with the placeholder, which a redeclaration
+       shall use (the entity's type has the deduced one) */
+    qualified_type declared_returns;
     /* a dependent_value that is an expression naming a non-type template
        parameter with no other structure (S<I + 1>): its structure
        (semantic_analysis::expression_structure, hash-consed: one entity
@@ -4548,8 +4552,13 @@ class semantic_analysis
            through after the body */
         entity_index this_entity = 0;
         bool read = false;
+        /* [basic.def.odr]/9: named in function `function` (a local
+           class's member), where the variable is not odr-usable: an
+           odr-use is ill-formed (resolve_not_odr_usable_uses) */
+        entity_index not_odr_usable_in = 0;
     };
     owned_array<pending_use> pending_uses;
+    analysis_result resolve_not_odr_usable_uses(entity_index function);
     /* the name being analysed is the capture's own initialization
        ([expr.prim.lambda.capture]/15): an odr-use */
     bool forced_odr_use = false;
