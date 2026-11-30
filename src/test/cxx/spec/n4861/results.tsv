@@ -84,7 +84,7 @@ class/class.access.spec.1.cpp:0	pass
 class/class.access.spec.2.cpp:0	pass
 class/class.access.spec.3.cpp:8	pass
 class/class.access.spec.3.cpp:9	pass
-class/class.access.spec.4.cpp:7	wrong
+class/class.access.spec.4.cpp:7	pass
 class/class.access.spec.4.cpp:8	pass
 class/class.access.virt.1.cpp:19	pass
 class/class.access.virt.1.cpp:20	pass
