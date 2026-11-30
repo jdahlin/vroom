@@ -4930,7 +4930,17 @@ constness semantic_analysis::evaluate_invocation(
              instantiations[e.instantiation].template_entity == declared &&
              tokens.files.behavior.edition >= standard_edition::cplusplus_17);
     }
-    bool implicit_constexpr = call_operator || (e.implicit && e.definition);
+    /* [expr.prim.lambda.closure]/7, /10: the function F whose address
+       the conversion function returns (__invoke, the closure's static
+       member function) "is a constexpr function if the function call
+       operator is": its body, the call operator's call, is evaluated and
+       is not a constant expression where the call operator's is not */
+    bool invoker =
+        e.enclosing && entity_table[e.enclosing].details().lambda &&
+        !call_operator && !e.nonstatic_member && !e.implicit &&
+        tokens.files.behavior.edition >= standard_edition::cplusplus_17;
+    bool implicit_constexpr =
+        call_operator || invoker || (e.implicit && e.definition);
     if (!e.constexpr_ && !implicit_constexpr) {
         /* (a library builtin, declared with C language linkage, may be
            one the evaluator does not know clang evaluates) */
