@@ -971,7 +971,17 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     function_empty_pack = 0;
     last_declared = l.call;
     lambdas.append(l);
+    /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
+       a template parameter is not considered part of the immediate context
+       for the purposes of template argument deduction": an error in its
+       body is the program's, not a deduction failure (as
+       define_class_outside) */
+    unsigned outer_substituting = substituting;
+    substituting = 0;
     analysis_result r = analyse_function_body(n, body);
+    substituting = outer_substituting;
+    if (outer_substituting && r == analysis_result::ill_formed)
+        definition_failures++;
     if (r == analysis_result::well_formed)
         r = resolve_pending_uses(lambdas.back());
     else
