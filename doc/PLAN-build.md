@@ -201,6 +201,47 @@ archives in-process (Stockfish's link is clang++ against libc++), the
 node-count check (needs the last TU), Skia.
 
 ### B4: the scheduler
+The user's direction (2026-11-30): vbuild schedules everything itself.  It
+detects the machine (cores and SMT siblings, caches, memory, the cgroup's
+CPU and memory limits, the storage) and the build, decides how many CPU
+threads and I/O threads to run, and dispatches so that the machine is used
+fully and the build is parallel as far as its graph allows.  Designed in:
+- **The machine, measured at start:** online CPUs and the cgroup's
+  `cpu.max` and `cpuset` (a container or `systemd-run` scope may allow
+  fewer), physical cores against SMT threads (a compile thread on each
+  sibling of a core runs at well under twice one), L3 size (the units'
+  hot set), `MemoryMax` of the cgroup or physical memory, and whether the
+  files are on a page-cached tmpfs or a disk (the I/O threads' number).
+  `-j` and the memory budget become caps on what is detected, not the
+  plan.
+- **Work as tasks, not processes:** one pool of CPU threads (one per core
+  first, siblings when the measured gain says so) runs tasks: a TU's
+  preprocessing and parsing, its analysis, its code generation per
+  function batch, a link's stages; a few I/O threads read sources and
+  headers ahead (mmap and readahead of the files a TU's depfile from the
+  last run, or its header units, will want), write objects and depfiles,
+  and stat for dirtiness.  Subprocess edges (code generators, scripts) get
+  a CPU slot each while they run.
+- **Order:** critical path first (durations from the log); among ready
+  TUs, the ones that make header units others need (the first TU of each
+  header set records, the rest replay: start one TU per set first, then
+  fan out); TUs that share units close together while those units are hot.
+- **Admission by memory:** each task's expected peak (the log's) against
+  the budget; the units' cache counted too, and evicted by remaining reuse.
+- **No serialization:** shared caches read without a lock (published
+  once, immutable after), so wall time follows CPU time.  Today with 6
+  threads on Skia the units' one mutex makes wall time worse
+  (doc/PLAN-header-units.md, Skia).
+- **Measured, not assumed:** every run reports CPU utilization over time
+  (busy threads per interval), the critical path against the wall time, and
+  idle time by cause (waiting for a dependency, for memory, for I/O); the
+  scheduler's decisions are tested against those numbers on Stockfish,
+  Skia and V8 at several CPU and memory limits (`systemd-run --user --scope
+  -p CPUQuota= -p MemoryMax=8G`).
+
+This machine: AMD Ryzen 7 9700X, 8 cores / 16 threads, 32 MB L3, one NUMA
+node, 59 GB.
+
 Cost and memory admission, critical path, locality; the memory report every
 run.
 **Validation:** cold build time vs `ninja` + clang on Stockfish and Skia
