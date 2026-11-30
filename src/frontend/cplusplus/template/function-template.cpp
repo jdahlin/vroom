@@ -12,6 +12,23 @@
 namespace cplusplus
 {
 
+/* [class.conv.fct]/6: whether the conversion-type-id of the
+   conversion-function-id id has a placeholder type (auto, decltype(auto))
+   among its type-specifiers */
+static bool conversion_has_placeholder(SyntaxRef id)
+{
+    if (id.size() != 2 || id[1].is_token())
+        return false;
+    SyntaxRef seq = id[1];
+    if (seq.is(syntax_kind::conversion_type_id))
+        seq = seq[0].index();
+    for (auto child : seq.elements())
+        if (child.is(standard_keyword::auto_) ||
+            child.is(syntax_kind::placeholder_type_specifier))
+            return true;
+    return false;
+}
+
 /*
  * A function template's decl-specifier-seq, after the lead GNU attributes
  * of definition (its specializations'), and declarator, in the
@@ -65,6 +82,11 @@ analysis_result semantic_analysis::function_template_declarator(
             r = ill_formed(definition[lead],
                            "no return type can be specified for a "
                            "conversion function",
+                           "class.conv.fct");
+        else if (conversion && conversion_has_placeholder(conversion))
+            r = ill_formed(conversion,
+                           "a conversion function template shall not have a "
+                           "deduced return type",
                            "class.conv.fct");
         else if (conversion)
             r = qualified_conversion_type(definition, conversion, type);

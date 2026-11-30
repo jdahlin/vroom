@@ -2969,11 +2969,23 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     /* (an initializer whose value needs its own: clang's "default member
        initializer needed within definition of enclosing class" when the
        class is not complete yet) */
-    for (SyntaxRef d : member_defaults_analysed)
-        if (d == default_initializer)
-            return not_supported_because(
-                list, "dcl.init.aggr",
-                "a default member initializer that needs itself");
+    for (SyntaxRef d : member_defaults_analysed) {
+        if (d != default_initializer)
+            continue;
+        /* [dcl.init.aggr]/12: "If a member has a default member initializer
+           and a potentially-evaluated subexpression thereof is an aggregate
+           initialization that would use that default member initializer,
+           the program is ill-formed." */
+        if (!unevaluated)
+            return ill_formed(list,
+                              "an aggregate initialization in a member's "
+                              "default member initializer shall not use that "
+                              "default member initializer",
+                              "dcl.init.aggr");
+        return not_supported_because(
+            list, "dcl.init.aggr",
+            "a default member initializer that needs itself");
+    }
     /* (in a function body: the lowering has no rule for the
        default_member_initializer node, whose `this` is the aggregate) */
     /* (in a default argument ([dcl.fct.default]/1): the lowering of the
