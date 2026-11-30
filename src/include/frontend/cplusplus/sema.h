@@ -9531,6 +9531,9 @@ class semantic_analysis
     analysis_result literal_operator_declaration(SyntaxRef n, entity_index f);
     /* [lex.ext]: the user-defined-literal t as its literal operator's call */
     analysis_result user_defined_literal(token_index t, expression_meaning &m);
+    analysis_result floating_literal_call(token_index t, const char *s,
+                                          size_t length, entity_index chosen,
+                                          expression_meaning &m);
     /* [over.match.oper]: the operator op applied to the analysed operands
        (their syntax, for the call), at the token at: handled when an
        operator function is chosen (m its call), not when the operator is
