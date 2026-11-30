@@ -3550,6 +3550,42 @@ class semantic_analysis
                                          FunctionDefinition definition,
                                          entity_index f);
     bool friend_names(const friend_record &f, entity_index e) const;
+    /* friends by the entity they name (template_entity, else befriended)
+       and by the identifier of a class they name by name: the friends
+       that can name an entity without a scan of all of them */
+    mutable record_chains friends_by_entity, friends_by_name;
+    /* whether a friend declaration that names e (friend_names) has
+       test(granting class) true */
+    template <typename Test> bool friend_naming(entity_index e, Test test) const
+    {
+        friends_by_entity.update(friends, [](const friend_record &f) {
+            if (f.template_entity)
+                return f.template_entity;
+            return f.befriended;
+        });
+        friends_by_name.update(friends,
+                               [](const friend_record &f) { return f.name; });
+        entity_index keys[2] = {e, 0};
+        uint32_t i = entity_table[e].instantiation.number();
+        if (i)
+            keys[1] = instantiations[instantiation_ref::from_number(i)]
+                          .template_entity;
+        for (entity_index k : keys)
+            if (k)
+                for (uint32_t r = friends_by_entity.first(k); r;
+                     r = friends_by_entity.after(r))
+                    if (friend_names(friends[r - 1], e) &&
+                        test(friends[r - 1].granting))
+                        return true;
+        const entity &x = entity_table[e];
+        if (x.kind == entity_kind::class_type)
+            for (uint32_t r = friends_by_name.first(x.name); r;
+                 r = friends_by_name.after(r))
+                if (friend_names(friends[r - 1], e) &&
+                    test(friends[r - 1].granting))
+                    return true;
+        return false;
+    }
     bool grants(entity_index k, entity_index e) const;
     bool in_friend_of(entity_index k) const;
     /* a function of block_declared whose name and parameter-type-list
