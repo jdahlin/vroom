@@ -315,7 +315,7 @@ dcl/dcl.constexpr.3.cpp:0	pass
 dcl/dcl.constexpr.5.cpp:4	pass
 dcl/dcl.constexpr.5.cpp:7	pass
 dcl/dcl.constexpr.6.cpp:7	pass
-dcl/dcl.constexpr.6.cpp:8	refused
+dcl/dcl.constexpr.6.cpp:8	pass
 dcl/dcl.constinit.1.cpp:6	pass
 dcl/dcl.constinit.1.cpp:7	pass
 dcl/dcl.decl.1.cpp:10	pass
