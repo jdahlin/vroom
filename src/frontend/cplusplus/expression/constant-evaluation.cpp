@@ -2526,7 +2526,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
        any variable may be its source: an automatic one that is no constant
        (Highway's MaxLanes(d)), a namespace-scope one of no value, a
        constexpr one default-initialized (V8's constexpr nullrep_t
-       nullrep;), as clang; not a closure's */
+       nullrep;) ([impl.clang] as clang); not a closure's */
     if (tk == type_kind::class_type && x.kind == semantic_kind::entity && x.a &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
