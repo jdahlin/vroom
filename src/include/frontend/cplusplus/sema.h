@@ -7811,6 +7811,9 @@ class semantic_analysis
        the end, a template template-parameter's pack) and answered false
        without knowing: a caller that compares the count refuses */
     uint32_t deduction_unknowns = 0;
+    /* a deduction failed for the type of a non-type argument differing from
+       its parameter's ([temp.deduct.type]/17): the failure is certain */
+    uint32_t deduction_value_type_mismatches = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     qualified_type remove_cv(qualified_type t, uint32_t cv);

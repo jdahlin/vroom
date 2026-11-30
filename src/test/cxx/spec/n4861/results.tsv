@@ -953,7 +953,7 @@ temp/temp.deduct.type.10.cpp:10	refused
 temp/temp.deduct.type.10.cpp:11	pass
 temp/temp.deduct.type.10.cpp:12	pass
 temp/temp.deduct.type.11.cpp:16	pass
-temp/temp.deduct.type.11.cpp:8	refused
+temp/temp.deduct.type.11.cpp:8	pass
 temp/temp.deduct.type.11.cpp:9	pass
 temp/temp.deduct.type.12.cpp:12	refused
 temp/temp.deduct.type.12.cpp:13	pass
@@ -1081,7 +1081,7 @@ temp/temp.spec.1.cpp:0	pass
 temp/temp.spec.2.cpp:0	pass
 temp/temp.static.1.cpp:0	pass
 temp/temp.static.2.cpp:8	refused
-temp/temp.variadic.1.cpp:9	refused
+temp/temp.variadic.1.cpp:9	pass
 temp/temp.variadic.4.cpp:0	pass
 temp/temp.variadic.6.cpp:9	pass
 temp/temp.variadic.7.cpp:0	pass

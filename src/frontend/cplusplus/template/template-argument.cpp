@@ -1100,6 +1100,15 @@ analysis_result semantic_analysis::template_argument_for(
                 return analysis_result::well_formed;
             }
         }
+        /* [temp.arg.type]/1: "A template-argument for a template
+           template-parameter..." is a type-id for a type parameter: a
+           literal names no type */
+        if (written.is_token() &&
+            tokens[written.token()].kind == token_kind::literal)
+            return ill_formed(at,
+                              "a literal is not a type, the template argument "
+                              "of a type parameter",
+                              "temp.arg.type");
         if (!written.is(syntax_kind::type_id))
             return not_supported_because(
                 at, "temp.arg",
@@ -1239,6 +1248,18 @@ analysis_result semantic_analysis::template_argument_for(
             bool converted =
                 type_table[to.unqualified()].kind == type_kind::class_type &&
                 !(entity_table[named].type == to);
+            /* [temp.deduct.type]/17: in a type deduction matches, a
+               parameter whose type differs from the one of the template
+               named is the argument as it is (the types are compared by
+               the deduction, which fails then); cv-qualifiers of the
+               parameter's type are ignored ([temp.param]/6) */
+            bool matched_elsewhere =
+                is_integral(to) &&
+                (type_table[from.unqualified()].kind ==
+                     type_kind::template_parameter ||
+                 (parameter_specifiers && is_integral(from)));
+            if (matched_elsewhere)
+                deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
                 return not_supported_because(
                     at, "temp.arg.nontype",
@@ -1246,6 +1267,9 @@ analysis_result semantic_analysis::template_argument_for(
             if (!converted) {
                 out.kind = template_argument::kind_t::value;
                 out.type = to;
+                /* (what the deduction compares with the argument's type) */
+                if (matched_elsewhere)
+                    out.type = entity_table[named].type;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
                 return analysis_result::well_formed;
