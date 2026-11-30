@@ -9,12 +9,24 @@ static uint32_t builtin_bit_count_fixed(cc::Context *c, int id, uint32_t x,
                                         bool wide, uint32_t loc)
 {
     cc::IdList args;
-    int fid =
-        id == cc::CC_BUILTIN_CLZG
-            ? (wide ? cc::CC_BUILTIN_CLZLL : cc::CC_BUILTIN_CLZ)
-        : id == cc::CC_BUILTIN_CTZG
-            ? (wide ? cc::CC_BUILTIN_CTZLL : cc::CC_BUILTIN_CTZ)
-            : (wide ? cc::CC_BUILTIN_POPCOUNTLL : cc::CC_BUILTIN_POPCOUNT);
+    int fid;
+    if (id == cc::CC_BUILTIN_CLZG) {
+        if (wide) {
+            fid = cc::CC_BUILTIN_CLZLL;
+        } else {
+            fid = cc::CC_BUILTIN_CLZ;
+        }
+    } else if (id == cc::CC_BUILTIN_CTZG) {
+        if (wide) {
+            fid = cc::CC_BUILTIN_CTZLL;
+        } else {
+            fid = cc::CC_BUILTIN_CTZ;
+        }
+    } else if (wide) {
+        fid = cc::CC_BUILTIN_POPCOUNTLL;
+    } else {
+        fid = cc::CC_BUILTIN_POPCOUNT;
+    }
     cc::id_list_init(&args);
     cc::id_list_append(c, &args, x);
     return cc::builtin_node_new(c, fid, cc::type_basic(cc::AST_TYPE_INT), loc,
@@ -56,7 +68,12 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
         unsigned count = 0, words = (bits + 31) / 32;
         bool nonzero = false;
         for (unsigned j = 0; j < words; j++) {
-            unsigned i = id == cc::CC_BUILTIN_CLZG ? words - 1 - j : j;
+            unsigned i;
+            if (id == cc::CC_BUILTIN_CLZG) {
+                i = words - 1 - j;
+            } else {
+                i = j;
+            }
             uint32_t w = c->lists[cv.big + i];
             if (i == words - 1 && (bits & 31))
                 w &= UINT32_MAX >> (32 - (bits & 31));
@@ -64,9 +81,13 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
             if (id == cc::CC_BUILTIN_POPCOUNTG)
                 count += static_cast<unsigned>(__builtin_popcount(w));
             else if (w) {
-                count += static_cast<unsigned>(id == cc::CC_BUILTIN_CLZG
-                                                   ? __builtin_clz(w)
-                                                   : __builtin_ctz(w));
+                unsigned int selected;
+                if (id == cc::CC_BUILTIN_CLZG) {
+                    selected = static_cast<unsigned int>(__builtin_clz(w));
+                } else {
+                    selected = static_cast<unsigned int>(__builtin_ctz(w));
+                }
+                count += static_cast<unsigned>(selected);
                 break;
             } else
                 count += 32;
@@ -86,11 +107,13 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
     cc::id_list_init(&found);
     uint32_t value = cc::lowering_local_new(
         c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty), x, loc);
-    uint32_t fb =
-        fallback
-            ? cc::lowering_local_new(c, &body, cc::type_basic(cc::AST_TYPE_INT),
-                                     fallback, loc)
-            : 0;
+    uint32_t fb;
+    if (fallback) {
+        fb = cc::lowering_local_new(c, &body, cc::type_basic(cc::AST_TYPE_INT),
+                                    fallback, loc);
+    } else {
+        fb = 0;
+    }
     uint32_t result = cc::lowering_local_new(
         c, &body, cc::type_basic(cc::AST_TYPE_INT),
         cc::node_integer_new(c, 0, cc::type_basic(cc::AST_TYPE_INT), loc), loc);
@@ -220,7 +243,13 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
         maxargs = 1;
     cc::builtin_arguments_parse(c, &args);
     if (!args.n || args.n > maxargs) {
-        cc::builtin_arity_check(c, loc, args.n ? maxargs : 1, &args);
+        unsigned int want;
+        if (args.n) {
+            want = maxargs;
+        } else {
+            want = 1;
+        }
+        cc::builtin_arity_check(c, loc, want, &args);
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AST_TYPE_INT),
                                     loc);
     }
@@ -284,9 +313,24 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
         if (id == cc::CC_BUILTIN_POPCOUNTG)
             r = cc::binary_build(c, lex::LEX_TOKEN_PLUS, low, high, loc);
         else {
-            uint32_t first = id == cc::CC_BUILTIN_CLZG ? hi : lo;
-            uint32_t count = id == cc::CC_BUILTIN_CLZG ? high : low;
-            uint32_t other = id == cc::CC_BUILTIN_CLZG ? low : high;
+            uint32_t first;
+            if (id == cc::CC_BUILTIN_CLZG) {
+                first = hi;
+            } else {
+                first = lo;
+            }
+            uint32_t count;
+            if (id == cc::CC_BUILTIN_CLZG) {
+                count = high;
+            } else {
+                count = low;
+            }
+            uint32_t other;
+            if (id == cc::CC_BUILTIN_CLZG) {
+                other = low;
+            } else {
+                other = high;
+            }
             uint32_t cond = cc::binary_build(
                 c, lex::LEX_TOKEN_EXCLAMATION_EQUAL, first,
                 cc::node_integer_new(
@@ -302,10 +346,13 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
                 loc);
         }
     } else {
-        uint32_t w = cc::conversion_apply(
-            c, x,
-            cc::type_basic(width == 64 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                                       : cc::AST_TYPE_UNSIGNED_INT));
+        int selected;
+        if (width == 64) {
+            selected = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+        } else {
+            selected = cc::AST_TYPE_UNSIGNED_INT;
+        }
+        uint32_t w = cc::conversion_apply(c, x, cc::type_basic(selected));
         r = cc::builtin_bit_count_fixed(c, id, w, width == 64, loc);
     }
     if (id == cc::CC_BUILTIN_CLZG && bits < width)
@@ -355,19 +402,22 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
     unsigned bits = AST_TYPE_KIND(c, t) == cc::AST_TYPE_BOOL
                         ? 1
                         : cc::type_integer_bits(c, t);
-    cc::ast_qualified_type work =
-        bits > 128
-            ? t
-            : cc::type_basic(bits <= 32   ? cc::AST_TYPE_UNSIGNED_INT
-                             : bits <= 64 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                                          : cc::AST_TYPE_UINT128);
+    cc::ast_qualified_type work;
+    if (bits > 128) {
+        work = t;
+    } else {
+        work = cc::type_basic(bits <= 32   ? cc::AST_TYPE_UNSIGNED_INT
+                              : bits <= 64 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
+                                           : cc::AST_TYPE_UINT128);
+    }
     unsigned countbits = cc::type_integer_bits(c, ct);
-    ct =
-        countbits > 128
-            ? cc::type_unsigned(c, ct)
-            : cc::type_basic(countbits <= 32   ? cc::AST_TYPE_UNSIGNED_INT
-                             : countbits <= 64 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                                               : cc::AST_TYPE_UINT128);
+    if (countbits > 128) {
+        ct = cc::type_unsigned(c, ct);
+    } else {
+        ct = cc::type_basic(countbits <= 32   ? cc::AST_TYPE_UNSIGNED_INT
+                            : countbits <= 64 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
+                                              : cc::AST_TYPE_UINT128);
+    }
     uint32_t x = cc::lowering_once(
         c, cc::conversion_apply(c, cc::node_rvalue(c, args.v[0]), work), &prex);
     uint32_t count = cc::lowering_once(

@@ -7,7 +7,12 @@ namespace pp
 
 static void *header_cache_copy(pp::Context *p, const void *s, size_t n)
 {
-    void *d = n ? pp::header_cache_allocate(p, n) : nullptr;
+    void *d;
+    if (n) {
+        d = pp::header_cache_allocate(p, n);
+    } else {
+        d = nullptr;
+    }
 
     if (n)
         memcpy(d, s, n);
@@ -95,7 +100,12 @@ static void header_cache_tokens_collect(pp::Context *p,
     tk = static_cast<pp::HeaderCacheToken *>(common::arena_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp::HeaderCacheToken)));
     for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
-        size_t to = i < r->segment_count ? r->segments[i].start : end;
+        size_t to;
+        if (i < r->segment_count) {
+            to = r->segments[i].start;
+        } else {
+            to = end;
+        }
 
         for (; ci < r->counter_position_count &&
                r->counter_positions[ci].position < to;
@@ -110,7 +120,11 @@ static void header_cache_tokens_collect(pp::Context *p,
             pp::ptok t = r->tokens[at];
             pp::HeaderCacheToken *h = &tk[w];
 
-            t.loc = t.loc ? t.loc - L->location_base_at_start + 1 : 0;
+            if (t.loc) {
+                t.loc = t.loc - L->location_base_at_start + 1;
+            } else {
+                t.loc = 0;
+            }
             t.ctr = 0;
             *h = VCC_LITERAL(pp::HeaderCacheToken, 0, t.loc, t.kind, t.flags,
                              (uint16_t)t.len);
@@ -133,9 +147,15 @@ static void header_cache_tokens_collect(pp::Context *p,
             }
             /* escape: the full token, its spelling stored */
             if (lex_character_next == xcap) {
-                pp::ptok *n2 = static_cast<pp::ptok *>(common::arena_alloc(
-                    &p->temporary_region,
-                    (xcap = xcap ? 2 * xcap : 16) * sizeof(pp::ptok)));
+                uint32_t selected;
+                if (xcap) {
+                    selected = 2 * xcap;
+                } else {
+                    selected = 16;
+                }
+                pp::ptok *n2 = static_cast<pp::ptok *>(
+                    common::arena_alloc(&p->temporary_region,
+                                        (xcap = selected) * sizeof(pp::ptok)));
 
                 if (lex_character_next)
                     memcpy(n2, xt, lex_character_next * sizeof(pp::ptok));
@@ -357,14 +377,18 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
             lk[i] = *l;
             lk[i].name =
                 pp::header_cache_string_share(p, l->name, l->name_length);
-            lk[i].from =
-                l->from
-                    ? pp::header_cache_string_share(p, l->from, strlen(l->from))
-                    : nullptr;
-            lk[i].path =
-                l->path
-                    ? pp::header_cache_string_share(p, l->path, strlen(l->path))
-                    : nullptr;
+            if (l->from) {
+                lk[i].from =
+                    pp::header_cache_string_share(p, l->from, strlen(l->from));
+            } else {
+                lk[i].from = nullptr;
+            }
+            if (l->path) {
+                lk[i].path =
+                    pp::header_cache_string_share(p, l->path, strlen(l->path));
+            } else {
+                lk[i].path = nullptr;
+            }
         }
         e->lookups = lk;
     }
@@ -396,7 +420,11 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     e->token_span = p->next_location_base - L->location_base_at_start;
     e->counter_delta = p->counter_value - L->counter_at_start;
     e->owed_spacing_at_end = p->owed_spacing;
-    e->include_level = L->uses_level ? static_cast<int32_t>(L->nfile) : -1;
+    if (L->uses_level) {
+        e->include_level = static_cast<int32_t>(L->nfile);
+    } else {
+        e->include_level = -1;
+    }
     e->search_directory_count = L->ndirs;
     e->search_path_signature = p->search_path_signatures[L->ndirs];
     {
@@ -444,7 +472,12 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
         t = static_cast<char *>(
             common::arena_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = L->segments_at_start; i <= r->segment_count; i++) {
-            size_t to = i < r->segment_count ? r->segments[i].start : end;
+            size_t to;
+            if (i < r->segment_count) {
+                to = r->segments[i].start;
+            } else {
+                to = end;
+            }
 
             for (; ci < r->counter_position_count &&
                    r->counter_positions[ci].position < to;
@@ -534,8 +567,13 @@ VPRIV void header_cache_region_end(pp::Context *p)
             r->uncacheable_levels = r->level_count;
         } else {
             p->entry_bytes = 0;
-            e = pp::header_cache_entry_publish(
-                p, L, p->output_mode == 2 ? r->token_count : p->output_length);
+            size_t selected;
+            if (p->output_mode == 2) {
+                selected = r->token_count;
+            } else {
+                selected = p->output_length;
+            }
+            e = pp::header_cache_entry_publish(p, L, selected);
             atomic_fetch_add_explicit(&pp::header_cache_statistics.mem,
                                       p->entry_bytes, memory_order_relaxed);
             atomic_fetch_add_explicit(&pp::header_cache_statistics.bytes_rec,
@@ -561,7 +599,13 @@ VPRIV void header_cache_region_end(pp::Context *p)
         }
     }
     if (r->level_count == 1 && p->top_region_recording) {
-        pp::top_event_record(p, linked ? e : nullptr, 0, 0, 1, 0);
+        const void *selected_2;
+        if (linked) {
+            selected_2 = e;
+        } else {
+            selected_2 = nullptr;
+        }
+        pp::top_event_record(p, selected_2, 0, 0, 1, 0);
         p->top_region_recording = 0;
     }
     r->level_count--;

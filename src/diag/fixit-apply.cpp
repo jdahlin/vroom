@@ -52,13 +52,32 @@ static int diag_fixit_edit_compare(const void *a, const void *b)
     const diag_fixit_edit *x = static_cast<const diag_fixit_edit *>(a),
                           *y = static_cast<const diag_fixit_edit *>(b);
 
-    if (x->f != y->f)
-        return x->f < y->f ? -1 : 1;
-    if (x->b != y->b)
-        return x->b < y->b ? -1 : 1;
-    if (x->e != y->e)
-        return x->e < y->e ? -1 : 1;
-    return x->seq < y->seq ? -1 : x->seq > y->seq;
+    if (x->f != y->f) {
+        if (x->f < y->f) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->b != y->b) {
+        if (x->b < y->b) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->e != y->e) {
+        if (x->e < y->e) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->seq < y->seq) {
+        return -1;
+    } else {
+        return static_cast<int>(x->seq > y->seq);
+    }
 }
 
 /* every record's fix-its (machine: only machine-applicable ones, notes' too; else a
@@ -140,8 +159,13 @@ static uint32_t diag_fixit_patch_lines_append(common::Buffer *b, char c,
             j++;
         common::buffer_append(b, &c, 1);
         common::buffer_append(b, s + i, j - i);
-        common::buffer_string_append(
-            b, j < n ? "\n" : "\n\\ No newline at end of file\n");
+        const char *selected;
+        if (j < n) {
+            selected = "\n";
+        } else {
+            selected = "\n\\ No newline at end of file\n";
+        }
+        common::buffer_string_append(b, selected);
         i = j + 1, k++;
     }
     return k;
@@ -171,7 +195,11 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
         uint32_t c1 = line_of(s, v[i].b), c2, prev = 0, no = 0, nn = 0;
         common::Buffer h = {nullptr};
 
-        c1 = c1 > 3 ? c1 - 3 : 1;
+        if (c1 > 3) {
+            c1 = c1 - 3;
+        } else {
+            c1 = 1;
+        }
         for (;;) { /* the blocks of one hunk */
             uint32_t j = i + 1, l1 = line_of(s, v[i].b),
                      l2 = line_of(s, v[i].e), mb, me, k;
@@ -182,23 +210,38 @@ static void diag_fixit_patch_format(common::Buffer *b, const lex::File *f,
 
                 l2 = le > l2 ? le : l2, j++;
             }
+            uint32_t line;
+            if (prev) {
+                line = prev + 1;
+            } else {
+                line = c1;
+            }
             mb = diag_fixit_line_offset(
-                s, f->size,
-                prev ? prev + 1 : c1); /* context since the last block */
+                s, f->size, line); /* context since the last block */
             me = diag_fixit_line_offset(s, f->size, l1);
             no += k = diag_fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
             mb = me, me = diag_fixit_line_offset(s, f->size, l2 + 1);
             fix_apply(&mid, s, mb, me, v + i, j - i);
             no += diag_fixit_patch_lines_append(&h, '-', s + mb, me - mb);
-            nn += diag_fixit_patch_lines_append(&h, '+', mid.p ? mid.p : "",
+            const char *selected;
+            if (mid.p) {
+                selected = mid.p;
+            } else {
+                selected = "";
+            }
+            nn += diag_fixit_patch_lines_append(&h, '+', selected,
                                                 static_cast<uint32_t>(mid.n));
             free(mid.p);
             prev = l2, i = j;
             if (i >= n || line_of(s, v[i].b) > prev + 7)
                 break;
         }
-        c2 = prev + 3 < total ? prev + 3 : total;
+        if (prev + 3 < total) {
+            c2 = prev + 3;
+        } else {
+            c2 = total;
+        }
         {
             uint32_t mb = diag_fixit_line_offset(s, f->size, prev + 1),
                      me = diag_fixit_line_offset(s, f->size, c2 + 1), k;
@@ -242,15 +285,25 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         unlink(tmp);
     } else {
-        dprintf(fd, "%s: note: applied %u fix-it%s\n", f->path, n,
-                n > 1 ? "s" : "");
+        const char *selected;
+        if (n > 1) {
+            selected = "s";
+        } else {
+            selected = "";
+        }
+        dprintf(fd, "%s: note: applied %u fix-it%s\n", f->path, n, selected);
     }
     free(o.p);
 }
 
 VPRIV void diag_fixit_output(pp::Context *p)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
 
     for (int machine = 0; machine < 2; machine++) {
         diag_fixit_edit_list x = {nullptr};

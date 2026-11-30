@@ -167,8 +167,18 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
         obj::ElfFrag *f = obj::elf_frag(o, x->frag);
         uint32_t S = f->sec;
         uint64_t P = f->base + x->off;
-        obj::ElfSym *a = x->v.add ? obj::elf_symp(o, x->v.add) : nullptr;
-        obj::ElfSym *b = x->v.sub ? obj::elf_symp(o, x->v.sub) : nullptr;
+        obj::ElfSym *a;
+        if (x->v.add) {
+            a = obj::elf_symp(o, x->v.add);
+        } else {
+            a = nullptr;
+        }
+        obj::ElfSym *b;
+        if (x->v.sub) {
+            b = obj::elf_symp(o, x->v.sub);
+        } else {
+            b = nullptr;
+        }
         int64_t c = x->v.c;
         uint32_t type = x->type;
         if (a && (a->flags & obj::ESYM_ABS)) {

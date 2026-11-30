@@ -57,7 +57,11 @@ static int parse_regnum(const char *s, size_t n, int max)
     }
     if (n == 2 && s[0] == '0')
         return -1;
-    return v <= max ? v : -1;
+    if (v <= max) {
+        return v;
+    } else {
+        return -1;
+    }
 }
 
 static int arrangement(const char *s, size_t n)
@@ -88,7 +92,12 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
             dot = s + i;
             break;
         }
-    size_t bn = dot ? static_cast<size_t>(dot - s) : n;
+    size_t bn;
+    if (dot) {
+        bn = static_cast<size_t>(dot - s);
+    } else {
+        bn = n;
+    }
     if (depth < 4 && reg_alias(a, s, bn, &al)) {
         char buf[64];
         if (al.length + (n - bn) >= sizeof buf)
@@ -107,7 +116,11 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         case 'w':
             if ((r = parse_regnum(s + 1, n - 1, 30)) >= 0) {
                 op->kind = A64O_REG;
-                op->cls = c == 'x' ? A64_X : A64_W;
+                if (c == 'x') {
+                    op->cls = A64_X;
+                } else {
+                    op->cls = A64_W;
+                }
                 op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
@@ -201,12 +214,27 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         return 0;
     }
     if (c == 'p' || c == 'z') { /* SVE: p0.b, z1.d */
-        int r = parse_regnum(s + 1, bn - 1, c == 'z' ? 31 : 15);
-        int ar = r < 0 ? -1 : arrangement(dot + 1, n - bn - 1);
+        int selected_2;
+        if (c == 'z') {
+            selected_2 = 31;
+        } else {
+            selected_2 = 15;
+        }
+        int r = parse_regnum(s + 1, bn - 1, selected_2);
+        int ar;
+        if (r < 0) {
+            ar = -1;
+        } else {
+            ar = arrangement(dot + 1, n - bn - 1);
+        }
         if (ar < A64_ELB || ar > A64_ELQ)
             return 0;
         op->kind = A64O_REG;
-        op->cls = c == 'z' ? A64_Z : A64_P;
+        if (c == 'z') {
+            op->cls = A64_Z;
+        } else {
+            op->cls = A64_P;
+        }
         op->reg = static_cast<uint8_t>(r);
         op->arr = static_cast<uint8_t>(ar);
         return 1;
@@ -361,9 +389,12 @@ static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
              ((*q == 'e' || *q == 'E') && !(d[0] == '0' && q - d == 1)))) {
             if (*q == '.' || *q == 'e' || *q == 'E') {
                 char tmp[64];
-                size_t k = static_cast<size_t>(e - p) < 63
-                               ? static_cast<size_t>(e - p)
-                               : 63;
+                size_t k;
+                if (static_cast<size_t>(e - p) < 63) {
+                    k = static_cast<size_t>(e - p);
+                } else {
+                    k = 63;
+                }
                 memcpy(tmp, p, k);
                 tmp[k] = 0;
                 char *end;
@@ -563,8 +594,12 @@ static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
                 return q->label;
         }
     if (a->literal_pool_count == a->literal_pool_capacity) {
-        uint32_t nc =
-            a->literal_pool_capacity ? a->literal_pool_capacity * 2 : 64;
+        uint32_t nc;
+        if (a->literal_pool_capacity) {
+            nc = a->literal_pool_capacity * 2;
+        } else {
+            nc = 64;
+        }
         Pool *t = static_cast<Pool *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->literal_pool_count)
@@ -596,7 +631,13 @@ VPRIV int a64_as_pools_flush(as::Context *a)
             Pool *q = &a->literal_pools[j];
             if (q->sec != sec)
                 continue;
-            obj::elf_align(a->object, sec, q->size == 8 ? 3 : 2, 0, 0, 0);
+            unsigned int selected;
+            if (q->size == 8) {
+                selected = 3;
+            } else {
+                selected = 2;
+            }
+            obj::elf_align(a->object, sec, selected, 0, 0, 0);
             obj::elf_define(a->object, q->label, sec,
                             obj::elf_frag(a->object, sec)->size);
             as::Value v = q->v;
@@ -618,8 +659,13 @@ VPRIV int a64_as_pools_ltorg(as::Context *a)
             a->literal_pools[k++] = *q;
             continue;
         }
-        obj::elf_align(a->object, a->fragment_current, q->size == 8 ? 3 : 2, 0,
-                       0, 0);
+        unsigned int selected;
+        if (q->size == 8) {
+            selected = 3;
+        } else {
+            selected = 2;
+        }
+        obj::elf_align(a->object, a->fragment_current, selected, 0, 0, 0);
         obj::elf_define(a->object, q->label, a->fragment_current,
                         obj::elf_frag(a->object, a->fragment_current)->size);
         as::Value v = q->v;
@@ -660,9 +706,12 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         e - p > 3 && (p[0] | 32) == 'z' && (p[1] | 32) == 'a' && p[2] == '[') {
         char buf[96], tail[16] = "";
         unsigned v, i1, n, i2 = 0;
-        size_t l = static_cast<size_t>(e - p) < sizeof buf - 1
-                       ? static_cast<size_t>(e - p)
-                       : sizeof buf - 1;
+        size_t l;
+        if (static_cast<size_t>(e - p) < sizeof buf - 1) {
+            l = static_cast<size_t>(e - p);
+        } else {
+            l = sizeof buf - 1;
+        }
         memcpy(buf, p, l);
         buf[l] = 0;
         for (char *q = buf; *q; q++)
@@ -705,7 +754,11 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 if (first) {
                     op->reg = r.reg;
                     op->arr = r.arr;
-                    op->cls = r.kind == A64O_REG ? A64_Z : A64_V;
+                    if (r.kind == A64O_REG) {
+                        op->cls = A64_Z;
+                    } else {
+                        op->cls = A64_V;
+                    }
                     op->nregs = 1;
                     first = 0;
                 } else
@@ -774,7 +827,11 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 } else if (op->kind == A64O_REG && op->cls == A64_P &&
                            q + 1 < e && *q == '/' &&
                            ((q[1] | 32) == 'z' || (q[1] | 32) == 'm')) {
-                    op->pq = (q[1] | 32) == 'z' ? 1 : 2;
+                    if ((q[1] | 32) == 'z') {
+                        op->pq = 1;
+                    } else {
+                        op->pq = 2;
+                    }
                     p = q + 2;
                 } else if (op->kind == A64O_REG && op->cls == A64_Z &&
                            op->arr && q < e && *q == '[') { /* SVE Zn.T[i] */
@@ -882,7 +939,13 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 goto enc;
             }
         }
-        uint32_t lab = pool_entry(a, ops[1].v, x ? 8 : 4);
+        uint32_t size_2;
+        if (x) {
+            size_2 = 8;
+        } else {
+            size_2 = 4;
+        }
+        uint32_t lab = pool_entry(a, ops[1].v, size_2);
         ops[1].v = VCC_LITERAL(as::Value, lab, 0, 0);
         ops[1].hassym = 1;
         ops[1].hash = 0;
@@ -890,12 +953,23 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     }
 enc:;
     if (a64_asm(mn, mlen, ops, nop, &w, &fx, &msg)) {
-        if (as::trace_level != 2)
-            return as::error_report(a, "%s: %s", mn,
-                                    msg ? msg : "invalid instruction");
+        if (as::trace_level != 2) {
+            const char *selected;
+            if (msg) {
+                selected = msg;
+            } else {
+                selected = "invalid instruction";
+            }
+            return as::error_report(a, "%s: %s", mn, selected);
+        }
         /* --trace-all: report and go on (finding every unsupported form at once) */
-        printf("FAIL %s\t%.*s\n", msg ? msg : "invalid",
-               static_cast<int>(e - p0), p0);
+        const char *selected_2;
+        if (msg) {
+            selected_2 = msg;
+        } else {
+            selected_2 = "invalid";
+        }
+        printf("FAIL %s\t%.*s\n", selected_2, static_cast<int>(e - p0), p0);
         w = 0, fx.type = 0;
     }
 put:;

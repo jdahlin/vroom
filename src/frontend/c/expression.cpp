@@ -71,10 +71,13 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
                (cc::type_size(c, st) == cc::type_size(c, et) &&
                 (!cc::type_is_signed(c, et) || cc::type_is_signed(c, st)));
     }
-    if (k && v.kind == cc::CC_VALUE_INTEGER)
-        return cc::type_size(c, et) == 4
-                   ? static_cast<i128>(static_cast<float>(v.i)) == v.i
-                   : static_cast<i128>(static_cast<double>(v.i)) == v.i;
+    if (k && v.kind == cc::CC_VALUE_INTEGER) {
+        if (cc::type_size(c, et) == 4) {
+            return static_cast<i128>(static_cast<float>(v.i)) == v.i;
+        } else {
+            return static_cast<i128>(static_cast<double>(v.i)) == v.i;
+        }
+    }
     if (k && v.kind == cc::CC_VALUE_FLOAT && !v.ld)
         return cc::type_size(c, et) != 4 ||
                static_cast<double>(static_cast<float>(v.f)) == v.f;
@@ -106,7 +109,11 @@ static int swizzle_index(char ch, int set)
     static const char *const sets[2] = {"xyzw", "rgba"};
     const char *q = strchr(sets[set], ch);
 
-    return ch && q ? static_cast<int>(q - sets[set]) : -1;
+    if (ch && q) {
+        return static_cast<int>(q - sets[set]);
+    } else {
+        return -1;
+    }
 }
 
 static void swizzle_range_error(cc::Context *c, uint32_t loc,
@@ -137,8 +144,13 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
     }
 
     if (len == 2 && !memcmp(s, "hi", 2)) {
-        for (int i = 0; i < (ne + 1) / 2; i++)
-            ix[k++] = (ne + 1) / 2 + i < ne ? (ne + 1) / 2 + i : -1;
+        for (int i = 0; i < (ne + 1) / 2; i++) {
+            if ((ne + 1) / 2 + i < ne) {
+                ix[k++] = (ne + 1) / 2 + i;
+            } else {
+                ix[k++] = -1;
+            }
+        }
     } else if (len == 2 && !memcmp(s, "lo", 2)) {
         for (int i = 0; i < (ne + 1) / 2; i++)
             ix[k++] = i;
@@ -148,10 +160,14 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[k++] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
-            int d = isdigit(static_cast<unsigned char>(s[i])) ? s[i] - '0'
-                    : isxdigit(static_cast<unsigned char>(s[i]))
-                        ? (s[i] | 32) - 'a' + 10
-                        : 99;
+            int d;
+            if (isdigit(static_cast<unsigned char>(s[i]))) {
+                d = s[i] - '0';
+            } else if (isxdigit(static_cast<unsigned char>(s[i]))) {
+                d = (s[i] | 32) - 'a' + 10;
+            } else {
+                d = 99;
+            }
 
             if (d >= ne) {
                 cc::swizzle_range_error(c, loc, vt);
@@ -160,7 +176,12 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[k++] = d;
         }
     } else {
-        int set = cc::swizzle_index(s[0], 0) >= 0 ? 0 : 1;
+        int set;
+        if (cc::swizzle_index(s[0], 0) >= 0) {
+            set = 0;
+        } else {
+            set = 1;
+        }
 
         for (int i = 0; i < len && k < 16; i++) {
             int d = cc::swizzle_index(s[i], set);
@@ -281,8 +302,13 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
                 l, l, loc); /* (stands in; diagnosed) */
         if (both) {
             l = cc::conversion_apply(c, l, vt);
-            r = cc::conversion_apply(
-                c, r, both && shift ? AST_QUALIFIED_TYPE_UNQUALIFIED(rt) : vt);
+            cc::ast_qualified_type selected;
+            if (both && shift) {
+                selected = AST_QUALIFIED_TYPE_UNQUALIFIED(rt);
+            } else {
+                selected = vt;
+            }
+            r = cc::conversion_apply(c, r, selected);
         } else if (cc::type_is_vector(c, lt)) {
             r = cc::conversion_apply(c, r, et);
         } else {
@@ -333,7 +359,12 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
     }
     if (lex::token_is_comparison(op) &&
         (cc::type_is_pointer(c, lt) || cc::type_is_pointer(c, rt))) {
-        cc::ast_qualified_type ot = cc::type_is_pointer(c, lt) ? rt : lt;
+        cc::ast_qualified_type ot;
+        if (cc::type_is_pointer(c, lt)) {
+            ot = rt;
+        } else {
+            ot = lt;
+        }
 
         if (!cc::type_is_pointer(c, ot) && !cc::type_is_integer(c, ot) &&
             AST_TYPE_KIND(c, ot) != cc::AST_TYPE_ENUM) { /* (p == 0.5) */
@@ -441,7 +472,11 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
     uint32_t ra, rb, n;
     cc::ast_qualified_type at, bt, t;
 
-    ra = a ? cc::node_rvalue(c, a) : cc::node_rvalue(c, cond);
+    if (a) {
+        ra = cc::node_rvalue(c, a);
+    } else {
+        ra = cc::node_rvalue(c, cond);
+    }
     rb = cc::node_rvalue(c, b);
     at = AST_NODE(ra)->ty, bt = AST_NODE(rb)->ty;
     if (cc::type_is_bool_vector(c, AST_NODE(cond)->ty)) {
@@ -514,9 +549,14 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
                (cc::type_is_pointer(c, bt) && cc::type_is_integer(c, at))) {
         bool pa = cc::type_is_pointer(c, at);
 
+        uint32_t selected;
+        if (pa) {
+            selected = rb;
+        } else {
+            selected = ra;
+        }
         if (!cc::expression_is_null_pointer_constant(
-                c,
-                pa ? rb : ra)) { /* (clang: not for a null pointer constant) */
+                c, selected)) { /* (clang: not for a null pointer constant) */
             pp::diag_span r[2] = {cc::node_range(c, ra), cc::node_range(c, rb)};
             char an[256];
 
@@ -527,7 +567,11 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
                                "expression ('%s' and '%s')",
                                an, cc::tyname(c, bt));
         }
-        t = pa ? at : bt;
+        if (pa) {
+            t = at;
+        } else {
+            t = bt;
+        }
         if (pa)
             rb = cc::conversion_apply(c, rb, t);
         else
@@ -815,9 +859,19 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
 
 static uint32_t function_name_build(cc::Context *c, uint32_t loc)
 {
-    const cc::sym *f = c->fn ? &c->syms[c->fn] : nullptr;
+    const cc::sym *f;
+    if (c->fn) {
+        f = &c->syms[c->fn];
+    } else {
+        f = nullptr;
+    }
     int len = 0;
-    const char *s = f ? cc::identifier_name(f->name, &len) : "";
+    const char *s;
+    if (f) {
+        s = cc::identifier_name(f->name, &len);
+    } else {
+        s = "";
+    }
     char *buf =
         static_cast<char *>(cc::heap_allocate(c, static_cast<size_t>(len) + 1));
     uint32_t si = c->nstr++, n;
@@ -1011,9 +1065,12 @@ static __attribute__((noinline)) uint32_t primary_unbound_parse(cc::Context *c,
     if (id == c->id_func || id == c->id_FUNCTION || id == c->id_PRETTY)
         return cc::function_name_build(c, loc);
     {
-        uint32_t s = cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)
-                         ? cc::library_builtin_declare(c, id, loc)
-                         : 0;
+        uint32_t s;
+        if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+            s = cc::library_builtin_declare(c, id, loc);
+        } else {
+            s = 0;
+        }
 
         if (s)
             return cc::primary_symbol_build(c, s, id, loc);
@@ -1071,15 +1128,24 @@ static __attribute__((noinline)) uint32_t primary_unbound_parse(cc::Context *c,
             uint32_t bid = common::intern_find(
                 "__builtin_alloca", 16,
                 common::intern_hash("__builtin_alloca", 16));
-            const cc::Builtin *b = bid ? cc::builtin_lookup(bid) : nullptr;
+            const cc::Builtin *b;
+            if (bid) {
+                b = cc::builtin_lookup(bid);
+            } else {
+                b = nullptr;
+            }
 
             if (b)
                 return cc::builtin_call_build(c, b, loc);
         }
         {
             /* clang: a library function gets its library type (asin(x) is a double) */
-            uint32_t fs = lt ? cc::library_implicit_declare(c, id, loc, lt)
-                             : cc::implicit_function_declare(c, id, loc);
+            uint32_t fs;
+            if (lt) {
+                fs = cc::library_implicit_declare(c, id, loc, lt);
+            } else {
+                fs = cc::implicit_function_declare(c, id, loc);
+            }
             uint32_t n =
                 cc::node_new(c, cc::AST_NODE_VARIABLE, c->syms[fs].ty, loc);
 
@@ -1274,12 +1340,15 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::ast_qualified_type p)
                                ep = AST_TYPE(c, p)->base;
 
         if (cc::type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(ea),
-                                   AST_QUALIFIED_TYPE_UNQUALIFIED(ep)))
-            return (AST_QUALIFIED_TYPE_QUALIFIERS(ep) &
-                    AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
-                           AST_QUALIFIED_TYPE_QUALIFIERS(ea)
-                       ? 1
-                       : 4;
+                                   AST_QUALIFIED_TYPE_UNQUALIFIED(ep))) {
+            if ((AST_QUALIFIED_TYPE_QUALIFIERS(ep) &
+                 AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
+                AST_QUALIFIED_TYPE_QUALIFIERS(ea)) {
+                return 1;
+            } else {
+                return 4;
+            }
+        }
         if ((cc::type_is_void(c, ea) || cc::type_is_void(c, ep)) &&
             (AST_QUALIFIED_TYPE_QUALIFIERS(ep) &
              AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
@@ -1317,9 +1386,11 @@ CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
         bool better = false, worse = false;
 
         for (uint32_t i = 0; ok && i < args->n; i++) {
-            r[i] = i < f->n
-                       ? cc::overload_rank(c, args->v[i], c->params[f->aux + i])
-                       : 5;
+            if (i < f->n) {
+                r[i] = cc::overload_rank(c, args->v[i], c->params[f->aux + i]);
+            } else {
+                r[i] = 5;
+            }
             ok = r[i] >= 0;
         }
         if (!ok)
@@ -1386,7 +1457,12 @@ postfix_error_parse(cc::Context *c, uint32_t n)
 CC_PRIVATE __attribute__((noinline)) uint32_t
 postfix_operators_parse(cc::Context *c, uint32_t n)
 {
-    uint32_t b0 = c->span[n].e ? c->span[n].b : AST_NODE(n)->loc;
+    uint32_t b0;
+    if (c->span[n].e) {
+        b0 = c->span[n].b;
+    } else {
+        b0 = AST_NODE(n)->loc;
+    }
 
     for (;; cc::node_span_set(c, n, b0)) {
         uint32_t loc = cc::tok(c)->loc;
@@ -1397,8 +1473,12 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
         case lex::LEX_TOKEN_LEFT_SQUARE: {
             uint32_t ix, r;
             cc::ast_qualified_type at, it;
-            cc::ast_qualified_type vector_type =
-                cc::type_is_vector(c, AST_NODE(n)->ty) ? AST_NODE(n)->ty : 0;
+            cc::ast_qualified_type vector_type;
+            if (cc::type_is_vector(c, AST_NODE(n)->ty)) {
+                vector_type = AST_NODE(n)->ty;
+            } else {
+                vector_type = 0;
+            }
 
             cc::next(c);
             ix = cc::expr(c);
@@ -1494,7 +1574,12 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                 cc::next(c);
                 if (cc::type_is_vector(c, AST_NODE(n)->ty) &&
                     AST_TYPE(c, AST_NODE(n)->ty)->ext) {
-                    uint32_t b = c->span[n].e ? c->span[n].b : AST_NODE(n)->loc;
+                    uint32_t b;
+                    if (c->span[n].e) {
+                        b = c->span[n].b;
+                    } else {
+                        b = AST_NODE(n)->loc;
+                    }
 
                     n = cc::vector_swizzle_build(c, n, id, loc);
                     (void)nloc;
@@ -1561,9 +1646,12 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
             continue;
         case lex::LEX_TOKEN_PLUS_PLUS:
         case lex::LEX_TOKEN_MINUS_MINUS: {
-            int op = cc::tok(c)->kind == lex::LEX_TOKEN_PLUS_PLUS
-                         ? cc::AST_NODE_POST_INCREMENT
-                         : cc::AST_NODE_POST_DECREMENT;
+            int op;
+            if (cc::tok(c)->kind == lex::LEX_TOKEN_PLUS_PLUS) {
+                op = cc::AST_NODE_POST_INCREMENT;
+            } else {
+                op = cc::AST_NODE_POST_DECREMENT;
+            }
             uint32_t r;
 
             cc::next(c);
@@ -1575,11 +1663,14 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
             if ((AST_TYPE(c, AST_NODE(n)->ty)->flags &
                  cc::AST_TYPE_FLAG_ATOMIC) &&
                 cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
-                n = cc::atomic_wide_assignment_build(
-                    c, n, 0,
-                    op == cc::AST_NODE_POST_INCREMENT ? lex::LEX_TOKEN_PLUS
-                                                      : lex::LEX_TOKEN_MINUS,
-                    true, loc);
+                int selected;
+                if (op == cc::AST_NODE_POST_INCREMENT) {
+                    selected = lex::LEX_TOKEN_PLUS;
+                } else {
+                    selected = lex::LEX_TOKEN_MINUS;
+                }
+                n = cc::atomic_wide_assignment_build(c, n, 0, selected, true,
+                                                     loc);
                 continue;
             }
             cc::node_require_scalar(c, n, "increment");

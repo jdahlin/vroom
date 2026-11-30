@@ -78,7 +78,13 @@ static int pe_partial_cmp(const char *name, uint32_t chars,
     int c = strcmp(name, p->name);
     if (c)
         return c;
-    return chars < p->chars ? -1 : chars > p->chars ? 1 : 0;
+    if (chars < p->chars) {
+        return -1;
+    } else if (chars > p->chars) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 /* lld createPartialSection: find or insert, keeping the list sorted */
@@ -148,11 +154,20 @@ static ld::pe_output *pe_output_find(const char *name)
 static const char *pe_output_section_name(const char *name)
 {
     size_t n = strcspn(name, "$");
-    const char *dot = static_cast<const char *>(
-        n > 1 ? memchr(name + 1, '.', n - 1) : nullptr);
+    const void *selected;
+    if (n > 1) {
+        selected = memchr(name + 1, '.', n - 1);
+    } else {
+        selected = nullptr;
+    }
+    const char *dot = static_cast<const char *>(selected);
     if (dot)
         n = static_cast<size_t>(dot - name);
-    return name[n] ? pe_strndup(name, n) : name;
+    if (name[n]) {
+        return pe_strndup(name, n);
+    } else {
+        return name;
+    }
 }
 
 static bool pe_strip_suffix(const ld::pe_chunk *c)
@@ -186,7 +201,11 @@ static int pe_import_name_cmp(const void *a, const void *b)
     int c = strcmp(nx, ny);
     if (c)
         return c;
-    return x->order < y->order ? -1 : x->order > y->order;
+    if (x->order < y->order) {
+        return -1;
+    } else {
+        return static_cast<int>(x->order > y->order);
+    }
 }
 
 static bool pe_idata_create(void)
@@ -453,10 +472,18 @@ static void pe_create_sections(void)
     for (int cls = 0; cls < 4; cls++)
         for (uint32_t i = 0; i < pe_output_count; i++) {
             ld::pe_output *o = pe_outputs[i];
-            int c = (o->chars & IMAGE_SCN_MEM_DISCARDABLE)
-                        ? (!strncmp(o->name, ".debug_", 7) ? 3 : 2)
-                    : !strcmp(o->name, ".rsrc") ? 1
-                                                : 0;
+            int c;
+            if ((o->chars & IMAGE_SCN_MEM_DISCARDABLE)) {
+                if (!strncmp(o->name, ".debug_", 7)) {
+                    c = 3;
+                } else {
+                    c = 2;
+                }
+            } else if (!strcmp(o->name, ".rsrc")) {
+                c = 1;
+            } else {
+                c = 0;
+            }
             if (c == cls)
                 sorted[n++] = o;
         }
@@ -493,7 +520,12 @@ static void pe_runtime_pseudo_relocs(void)
                 const uint8_t *rel =
                     c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE;
                 uint32_t ix = pe_rd32(rel + 4);
-                ld::pe_symbol *t = ix < f->nsyms ? f->syms[ix] : nullptr;
+                ld::pe_symbol *t;
+                if (ix < f->nsyms) {
+                    t = f->syms[ix];
+                } else {
+                    t = nullptr;
+                }
                 if (!t || !t->runtime_pseudo_reloc || !pe_sym_is_defined(t) ||
                     !(t->kind == ld::PE_SYM_IMPORT_DATA
                           ? (t->file ? t->file->location
@@ -501,13 +533,17 @@ static void pe_runtime_pseudo_relocs(void)
                           : t->chunk))
                     continue;
                 uint16_t type = pe_rd16(rel + 8);
-                int bits = type == IMAGE_REL_AMD64_ADDR64 ? 64
-                           : (type == IMAGE_REL_AMD64_ADDR32 ||
-                              type == IMAGE_REL_AMD64_ADDR32NB ||
-                              (type >= IMAGE_REL_AMD64_REL32 &&
-                               type <= IMAGE_REL_AMD64_REL32_5))
-                               ? 32
-                               : 0;
+                int bits;
+                if (type == IMAGE_REL_AMD64_ADDR64) {
+                    bits = 64;
+                } else if ((type == IMAGE_REL_AMD64_ADDR32 ||
+                            type == IMAGE_REL_AMD64_ADDR32NB ||
+                            (type >= IMAGE_REL_AMD64_REL32 &&
+                             type <= IMAGE_REL_AMD64_REL32_5))) {
+                    bits = 32;
+                } else {
+                    bits = 0;
+                }
                 if (!bits) {
                     pe_error("unable to automatically import from %s with "
                              "relocation type %u in %s",
@@ -540,8 +576,13 @@ static void pe_runtime_pseudo_relocs(void)
                      "function _pei386_runtime_relocator is missing; it is "
                      "needed for fixing the relocations at runtime");
     }
-    ld::pe_chunk *table =
-        pe_synth(ld::PE_CHUNK_PSEUDO_RELOC_TABLE, n ? 12 + 12 * n : 0, 4);
+    uint32_t size;
+    if (n) {
+        size = 12 + 12 * n;
+    } else {
+        size = 0;
+    }
+    ld::pe_chunk *table = pe_synth(ld::PE_CHUNK_PSEUDO_RELOC_TABLE, size, 4);
     if (n) {
         /* (into the arena: the table lives as long as the link) */
         pe_pseudo_reloc *keep =
@@ -754,7 +795,11 @@ static int pe_baserel_cmp(const void *a, const void *b)
 {
     const pe_baserel *x = static_cast<const pe_baserel *>(a),
                      *y = static_cast<const pe_baserel *>(b);
-    return x->rva < y->rva ? -1 : x->rva > y->rva;
+    if (x->rva < y->rva) {
+        return -1;
+    } else {
+        return static_cast<int>(x->rva > y->rva);
+    }
 }
 
 static void pe_baserel_blocks(pe_baserel *v, uint32_t n)
@@ -808,8 +853,12 @@ static void pe_add_baserels(void)
                 if (pe_rd16(rel + 8) != IMAGE_REL_AMD64_ADDR64)
                     continue;
                 uint32_t ix = pe_rd32(rel + 4);
-                ld::pe_symbol *t =
-                    ix < c->file->nsyms ? c->file->syms[ix] : nullptr;
+                ld::pe_symbol *t;
+                if (ix < c->file->nsyms) {
+                    t = c->file->syms[ix];
+                } else {
+                    t = nullptr;
+                }
                 if (!t || t->kind == ld::PE_SYM_ABSOLUTE)
                     continue;
                 pe_baserel b = {c->rva + pe_rd32(rel), IMAGE_REL_BASED_DIR64};

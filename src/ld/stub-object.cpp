@@ -41,7 +41,11 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
     char *shstr = str + strsz;
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     eh->e_type = 1;
-    eh->e_machine = ctx->inputs.x86 ? 62 : 183;
+    if (ctx->inputs.x86) {
+        eh->e_machine = 62;
+    } else {
+        eh->e_machine = 183;
+    }
     eh->e_shoff = sizeof(ld::elf_file_header);
     eh->e_shnum = 5;
     eh->e_shstrndx = 1;

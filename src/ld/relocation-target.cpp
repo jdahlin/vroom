@@ -94,12 +94,14 @@ static void input_section_final_address_set(void *arg, size_t i)
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     uint32_t os =
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
-    ctx->relocations.final_section_addresses[i] =
-        is->kind == ld::LD_SECTION_KIND_NONE ||
-                is->kind == ld::LD_SECTION_KIND_MERGE_INPUT || os == LD_NONE ||
-                os == LD_OUTPUT_SECTION_DISCARD
-            ? UINT64_MAX
-            : ctx->script.sections.v[os].address + is->offset;
+    if (is->kind == ld::LD_SECTION_KIND_NONE ||
+        is->kind == ld::LD_SECTION_KIND_MERGE_INPUT || os == LD_NONE ||
+        os == LD_OUTPUT_SECTION_DISCARD) {
+        ctx->relocations.final_section_addresses[i] = UINT64_MAX;
+    } else {
+        ctx->relocations.final_section_addresses[i] =
+            ctx->script.sections.v[os].address + is->offset;
+    }
 }
 static void global_symbol_final_address_set(void *arg, size_t g)
 {

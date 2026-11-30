@@ -153,7 +153,12 @@ static void mangle_type(cc::Context *c, cc::Mangler *m,
         break;
     default: { /* struct, union, enum */
         const cc::tag *r = &c->tags[x->aux];
-        uint32_t id = r->name ? r->name : r->typedef_name;
+        uint32_t id;
+        if (r->name) {
+            id = r->name;
+        } else {
+            id = r->typedef_name;
+        }
 
         if (id) {
             cc::mangle_source_name(m, id);

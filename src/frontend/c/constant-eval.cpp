@@ -18,10 +18,13 @@ CC_PRIVATE i128 constant_truncate(cc::Context *c, i128 v,
     if (k == cc::AST_TYPE_POINTER)
         return static_cast<i128>(static_cast<uint64_t>(v));
     bits = cc::type_integer_bits(c, t);
-    if (bits >= 128)
-        return cc::type_is_signed(c, t)
-                   ? v
-                   : static_cast<i128>(static_cast<u128>(v));
+    if (bits >= 128) {
+        if (cc::type_is_signed(c, t)) {
+            return v;
+        } else {
+            return static_cast<i128>(static_cast<u128>(v));
+        }
+    }
     {
         u128 m = (static_cast<u128>(1) << bits) - 1;
         u128 x = static_cast<u128>(v) & m;
@@ -133,17 +136,24 @@ static void constant_float128_set(cc::Value *v, u128 q)
 }
 static u128 constant_float128_get(const cc::Value *v, bool sgn)
 {
-    return v->kind == cc::CC_VALUE_INTEGER
-               ? common::softfloat_of_integer(v->i, sgn)
-           : v->ld ? v->q
-                   : common::softfloat_of_double(v->f);
+    if (v->kind == cc::CC_VALUE_INTEGER) {
+        return common::softfloat_of_integer(v->i, sgn);
+    } else if (v->ld) {
+        return v->q;
+    } else {
+        return common::softfloat_of_double(v->f);
+    }
 }
 /* nonzero, as a condition */
 static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
 {
-    return v->kind == cc::CC_VALUE_BITINT ? cc::bitint_value_is_nonzero(c, v)
-           : v->ld                        ? common::softfloat_is_nonzero(v->q)
-                                          : v->f != 0;
+    if (v->kind == cc::CC_VALUE_BITINT) {
+        return cc::bitint_value_is_nonzero(c, v);
+    } else if (v->ld) {
+        return common::softfloat_is_nonzero(v->q);
+    } else {
+        return v->f != 0;
+    }
 }
 /* an address that may be null: a weak symbol's (clang: Decl::isWeak) */
 static bool value_is_weak(const cc::Context *c, const cc::Value *v)
@@ -297,7 +307,11 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
         if (!init || AST_NODE(init)->op == cc::AST_NODE_ZERO)
             return true;
         if (AST_NODE(init)->op == cc::AST_NODE_COMPLEX && x->c < 2) {
-            out->init = x->c ? AST_NODE(init)->b : AST_NODE(init)->a;
+            if (x->c) {
+                out->init = AST_NODE(init)->b;
+            } else {
+                out->init = AST_NODE(init)->a;
+            }
             return true;
         }
         if (AST_NODE(init)->op != cc::AST_NODE_INITIALIZER ||
@@ -404,8 +418,11 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
             ok = cc::constant_eval(c, obj.init, v);
         else {
             memset(v, 0, sizeof *v);
-            v->kind = cc::type_is_float(c, obj.ty) ? cc::CC_VALUE_FLOAT
-                                                   : cc::CC_VALUE_INTEGER;
+            if (cc::type_is_float(c, obj.ty)) {
+                v->kind = cc::CC_VALUE_FLOAT;
+            } else {
+                v->kind = cc::CC_VALUE_INTEGER;
+            }
             v->i = obj.integer;
             ok = cc::type_is_scalar(c, obj.ty);
         }
@@ -447,8 +464,13 @@ CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 2 && i != x->a)
                 continue;
-            if (!cc::constexpr_initializer_is_ok(
-                    c, a[x->aux == 1 ? 3 * i + 2 : i]))
+            uint32_t selected;
+            if (x->aux == 1) {
+                selected = 3 * i + 2;
+            } else {
+                selected = i;
+            }
+            if (!cc::constexpr_initializer_is_ok(c, a[selected]))
                 return false;
         }
         return true;
@@ -589,13 +611,15 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
     }
     if (a.kind == cc::CC_VALUE_BITINT)
         exact = cc::bitint_conversion_is_exact(c, &a, from, to);
-    else if (cc::type_is_integer(c, to) && a.kind == cc::CC_VALUE_INTEGER)
-        exact = cc::type_is_bitint(c, to)
-                    ? (cc::type_is_signed(c, to) ||
-                       !cc::type_is_signed(c, from) || a.i >= 0)
-                    : cc::constant_truncate(c, a.i, to) == a.i;
-    else if (cc::type_is_float(c, to) &&
-             (a.kind == cc::CC_VALUE_INTEGER || a.kind == cc::CC_VALUE_FLOAT)) {
+    else if (cc::type_is_integer(c, to) && a.kind == cc::CC_VALUE_INTEGER) {
+        if (cc::type_is_bitint(c, to)) {
+            exact = (cc::type_is_signed(c, to) ||
+                     !cc::type_is_signed(c, from) || a.i >= 0);
+        } else {
+            exact = cc::constant_truncate(c, a.i, to) == a.i;
+        }
+    } else if (cc::type_is_float(c, to) && (a.kind == cc::CC_VALUE_INTEGER ||
+                                            a.kind == cc::CC_VALUE_FLOAT)) {
         uint32_t converted = cc::conversion_apply(c, n, to);
 
         if (!cc::constant_eval(c, converted, &b) ||
@@ -612,9 +636,12 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
             AST_TYPE_KIND(c, from) != AST_TYPE_KIND(c, to))
             exact = false;
         if (a.kind == cc::CC_VALUE_INTEGER) {
-            u128 magnitude = cc::type_is_signed(c, from) && a.i < 0
-                                 ? static_cast<u128>(0) - static_cast<u128>(a.i)
-                                 : static_cast<u128>(a.i);
+            u128 magnitude;
+            if (cc::type_is_signed(c, from) && a.i < 0) {
+                magnitude = static_cast<u128>(0) - static_cast<u128>(a.i);
+            } else {
+                magnitude = static_cast<u128>(a.i);
+            }
             unsigned bits =
                 128u - static_cast<unsigned>(
                            cc::count_leading_zeros_128(magnitude, 128));
@@ -636,9 +663,12 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
     }
     if (!exact) {
         char value[96];
-        char *wide = a.kind == cc::CC_VALUE_BITINT
-                         ? cc::bitint_value_format(c, &a, from)
-                         : nullptr;
+        char *wide;
+        if (a.kind == cc::CC_VALUE_BITINT) {
+            wide = cc::bitint_value_format(c, &a, from);
+        } else {
+            wide = nullptr;
+        }
 
         if (a.kind == cc::CC_VALUE_INTEGER)
             cc::format_i128(value, sizeof value, a.i);
@@ -819,9 +849,13 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             v->q = cc::float_pool_float128(c, x->a), v->ld = true;
         v->ice = true; /* only as the operand of a cast; arithmetic clears it */
         return true;
-    case cc::AST_NODE_ZERO:
-        v->kind = cc::type_is_float(c, x->ty) ? cc::CC_VALUE_FLOAT
-                                              : cc::CC_VALUE_INTEGER;
+    case cc::AST_NODE_ZERO: {
+        if (cc::type_is_float(c, x->ty)) {
+            v->kind = cc::CC_VALUE_FLOAT;
+        } else {
+            v->kind = cc::CC_VALUE_INTEGER;
+        }
+    }
         v->ice = true;
         return cc::type_is_scalar(c, x->ty);
     case cc::AST_NODE_MEMBER:
@@ -919,9 +953,11 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                            cc::float_precision_bits(c, to)));
                 return true;
             }
-            v->f = cc::type_is_signed(c, AST_NODE(x->a)->ty)
-                       ? static_cast<double>(a.i)
-                       : static_cast<double>(static_cast<u128>(a.i));
+            if (cc::type_is_signed(c, AST_NODE(x->a)->ty)) {
+                v->f = static_cast<double>(a.i);
+            } else {
+                v->f = static_cast<double>(static_cast<u128>(a.i));
+            }
             if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_BFLOAT16)
                 v->f = common::bf_to_d(
                     common::softfloat_to_bfloat16(common::softfloat_of_integer(
@@ -930,11 +966,14 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 v->f = common::h_to_d(
                     common::softfloat_to_half(common::softfloat_of_integer(
                         a.i, cc::type_is_signed(c, AST_NODE(x->a)->ty))));
-            else if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_FLOAT)
-                v->f = cc::type_is_signed(c, AST_NODE(x->a)->ty)
-                           ? static_cast<double>(static_cast<float>(a.i))
-                           : static_cast<double>(static_cast<float>(
-                                 static_cast<u128>(a.i))); /* one rounding */
+            else if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_FLOAT) {
+                if (cc::type_is_signed(c, AST_NODE(x->a)->ty)) {
+                    v->f = static_cast<double>(static_cast<float>(a.i));
+                } else {
+                    v->f = static_cast<double>(
+                        static_cast<float>(static_cast<u128>(a.i)));
+                }
+            } /* one rounding */
             return true;
         case cc::AST_CAST_FLOAT_TO_INTEGER:
             if (a.kind != cc::CC_VALUE_FLOAT)
@@ -1102,7 +1141,12 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                   b.kind == cc::CC_VALUE_ADDRESS))) {
                 const cc::Value *pv = a.kind == cc::CC_VALUE_ADDRESS ? &a : &b,
                                 *iv = a.kind == cc::CC_VALUE_ADDRESS ? &b : &a;
-                i128 d = op == lex::LEX_TOKEN_MINUS ? -iv->i : iv->i;
+                i128 d;
+                if (op == lex::LEX_TOKEN_MINUS) {
+                    d = -iv->i;
+                } else {
+                    d = iv->i;
+                }
 
                 *v = *pv;
                 v->ice = false;
@@ -1169,10 +1213,13 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             (a.ld || b.ld || cc::type_is_float128(c, x->ty) ||
              cc::type_is_float128(c, AST_NODE(x->a)->ty) ||
              cc::type_is_float128(c, AST_NODE(x->b)->ty))) {
-            int p = cc::float_precision_bits(c, AST_NODE(x->a)->ty) <
-                            cc::float_precision_bits(c, AST_NODE(x->b)->ty)
-                        ? cc::float_precision_bits(c, AST_NODE(x->a)->ty)
-                        : cc::float_precision_bits(c, AST_NODE(x->b)->ty);
+            int p;
+            if (cc::float_precision_bits(c, AST_NODE(x->a)->ty) <
+                cc::float_precision_bits(c, AST_NODE(x->b)->ty)) {
+                p = cc::float_precision_bits(c, AST_NODE(x->a)->ty);
+            } else {
+                p = cc::float_precision_bits(c, AST_NODE(x->b)->ty);
+            }
             u128 l = common::softfloat_to_precision(
                      cc::constant_float128_get(
                          &a, cc::type_is_signed(c, AST_NODE(x->a)->ty)),
@@ -1299,18 +1346,25 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 v->i = static_cast<i128>(static_cast<u128>(l) -
                                          static_cast<u128>(r));
                 break;
-            case lex::LEX_TOKEN_STAR:
-                v->i = sg ? l * r
-                          : static_cast<i128>(static_cast<u128>(l) *
-                                              static_cast<u128>(r));
-                break;
+            case lex::LEX_TOKEN_STAR: {
+                if (sg) {
+                    v->i = l * r;
+                } else {
+                    v->i = static_cast<i128>(static_cast<u128>(l) *
+                                             static_cast<u128>(r));
+                }
+            } break;
             case lex::LEX_TOKEN_SLASH:
             case lex::LEX_TOKEN_PERCENT:
                 if (r == 0)
                     return false;
-                if (sg)
-                    v->i = op == lex::LEX_TOKEN_SLASH ? l / r : l % r;
-                else
+                if (sg) {
+                    if (op == lex::LEX_TOKEN_SLASH) {
+                        v->i = l / r;
+                    } else {
+                        v->i = l % r;
+                    }
+                } else
                     v->i = static_cast<i128>(
                         op == lex::LEX_TOKEN_SLASH
                             ? static_cast<u128>(cc::constant_truncate(
@@ -1337,13 +1391,16 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                     r = static_cast<i128>(w - 1);
                 if (left)
                     v->i = static_cast<i128>(static_cast<u128>(l) << r);
-                else
-                    v->i = cc::type_is_signed(c, x->ty)
-                               ? l >> r
-                               : static_cast<i128>(
-                                     static_cast<u128>(cc::constant_truncate(
-                                         c, l, cc::type_unsigned(c, x->ty))) >>
-                                     r);
+                else {
+                    if (cc::type_is_signed(c, x->ty)) {
+                        v->i = l >> r;
+                    } else {
+                        v->i = static_cast<i128>(
+                            static_cast<u128>(cc::constant_truncate(
+                                c, l, cc::type_unsigned(c, x->ty))) >>
+                            r);
+                    }
+                }
                 break;
             }
             case lex::LEX_TOKEN_AMPERSAND:
@@ -1355,34 +1412,50 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             case lex::LEX_TOKEN_CARET:
                 v->i = l ^ r;
                 break;
-            case lex::LEX_TOKEN_LESS:
-                v->i = sg ? l < r
-                          : static_cast<u128>(cc::constant_truncate(
-                                c, l, cc::type_unsigned(c, ot))) <
-                                static_cast<u128>(cc::constant_truncate(
-                                    c, r, cc::type_unsigned(c, ot)));
-                break;
-            case lex::LEX_TOKEN_LESS_EQUAL:
-                v->i = sg ? l <= r
-                          : static_cast<u128>(cc::constant_truncate(
-                                c, l, cc::type_unsigned(c, ot))) <=
-                                static_cast<u128>(cc::constant_truncate(
-                                    c, r, cc::type_unsigned(c, ot)));
-                break;
-            case lex::LEX_TOKEN_GREATER:
-                v->i = sg ? l > r
-                          : static_cast<u128>(cc::constant_truncate(
-                                c, l, cc::type_unsigned(c, ot))) >
-                                static_cast<u128>(cc::constant_truncate(
-                                    c, r, cc::type_unsigned(c, ot)));
-                break;
-            case lex::LEX_TOKEN_GREATER_EQUAL:
-                v->i = sg ? l >= r
-                          : static_cast<u128>(cc::constant_truncate(
-                                c, l, cc::type_unsigned(c, ot))) >=
-                                static_cast<u128>(cc::constant_truncate(
-                                    c, r, cc::type_unsigned(c, ot)));
-                break;
+            case lex::LEX_TOKEN_LESS: {
+                if (sg) {
+                    v->i = static_cast<i128>(l < r);
+                } else {
+                    v->i = static_cast<i128>(
+                        static_cast<u128>(cc::constant_truncate(
+                            c, l, cc::type_unsigned(c, ot))) <
+                        static_cast<u128>(cc::constant_truncate(
+                            c, r, cc::type_unsigned(c, ot))));
+                }
+            } break;
+            case lex::LEX_TOKEN_LESS_EQUAL: {
+                if (sg) {
+                    v->i = static_cast<i128>(l <= r);
+                } else {
+                    v->i = static_cast<i128>(
+                        static_cast<u128>(cc::constant_truncate(
+                            c, l, cc::type_unsigned(c, ot))) <=
+                        static_cast<u128>(cc::constant_truncate(
+                            c, r, cc::type_unsigned(c, ot))));
+                }
+            } break;
+            case lex::LEX_TOKEN_GREATER: {
+                if (sg) {
+                    v->i = static_cast<i128>(l > r);
+                } else {
+                    v->i = static_cast<i128>(
+                        static_cast<u128>(cc::constant_truncate(
+                            c, l, cc::type_unsigned(c, ot))) >
+                        static_cast<u128>(cc::constant_truncate(
+                            c, r, cc::type_unsigned(c, ot))));
+                }
+            } break;
+            case lex::LEX_TOKEN_GREATER_EQUAL: {
+                if (sg) {
+                    v->i = static_cast<i128>(l >= r);
+                } else {
+                    v->i = static_cast<i128>(
+                        static_cast<u128>(cc::constant_truncate(
+                            c, l, cc::type_unsigned(c, ot))) >=
+                        static_cast<u128>(cc::constant_truncate(
+                            c, r, cc::type_unsigned(c, ot))));
+                }
+            } break;
             case lex::LEX_TOKEN_EQUAL_EQUAL:
                 v->i = cc::constant_truncate(c, l, ot) ==
                        cc::constant_truncate(c, r, ot);
@@ -1410,10 +1483,14 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             return false;
         if (cc::value_is_weak(c, &a))
             return false;
-        t = a.kind == cc::CC_VALUE_INTEGER ? a.i != 0
-            : a.kind == cc::CC_VALUE_FLOAT || a.kind == cc::CC_VALUE_BITINT
-                ? cc::value_is_nonzero(c, &a)
-                : true;
+        if (a.kind == cc::CC_VALUE_INTEGER) {
+            t = a.i != 0;
+        } else if (a.kind == cc::CC_VALUE_FLOAT ||
+                   a.kind == cc::CC_VALUE_BITINT) {
+            t = cc::value_is_nonzero(c, &a);
+        } else {
+            t = true;
+        }
         v->kind = cc::CC_VALUE_INTEGER;
         if (a.kind == cc::CC_VALUE_ADDRESS)
             a.ice = false;
@@ -1425,10 +1502,14 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         }
         if (!cc::constant_eval(c, x->b, &b) || cc::value_is_weak(c, &b))
             return false;
-        v->i = b.kind == cc::CC_VALUE_INTEGER ? b.i != 0
-               : b.kind == cc::CC_VALUE_FLOAT || b.kind == cc::CC_VALUE_BITINT
-                   ? cc::value_is_nonzero(c, &b)
-                   : 1;
+        if (b.kind == cc::CC_VALUE_INTEGER) {
+            v->i = static_cast<i128>(b.i != 0);
+        } else if (b.kind == cc::CC_VALUE_FLOAT ||
+                   b.kind == cc::CC_VALUE_BITINT) {
+            v->i = static_cast<i128>(cc::value_is_nonzero(c, &b));
+        } else {
+            v->i = 1;
+        }
         v->ice = a.ice && b.ice && b.kind != cc::CC_VALUE_ADDRESS;
         return true;
     }
@@ -1439,10 +1520,14 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             return false;
         if (cc::value_is_weak(c, &a))
             return false;
-        t = a.kind == cc::CC_VALUE_INTEGER ? a.i != 0
-            : a.kind == cc::CC_VALUE_FLOAT || a.kind == cc::CC_VALUE_BITINT
-                ? cc::value_is_nonzero(c, &a)
-                : true;
+        if (a.kind == cc::CC_VALUE_INTEGER) {
+            t = a.i != 0;
+        } else if (a.kind == cc::CC_VALUE_FLOAT ||
+                   a.kind == cc::CC_VALUE_BITINT) {
+            t = cc::value_is_nonzero(c, &a);
+        } else {
+            t = true;
+        }
         ice = a.ice && a.kind != cc::CC_VALUE_ADDRESS;
         if (!x->b) { /* a ?: c */
             if (t) {
@@ -1454,7 +1539,13 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             v->ice = v->ice && ice;
             return true;
         }
-        if (!cc::constant_eval(c, t ? x->b : x->c, v))
+        uint32_t selected;
+        if (t) {
+            selected = x->b;
+        } else {
+            selected = x->c;
+        }
+        if (!cc::constant_eval(c, selected, v))
             return false;
         v->ice = v->ice && ice;
         return true;
@@ -1479,7 +1570,12 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             return true;
         /* "abc"[1], *"abc": an element of a string literal folds (clang) */
         const cstr *st;
-        size_t sz = cc::type_is_integer(c, x->ty) ? cc::type_size(c, x->ty) : 0;
+        size_t sz;
+        if (cc::type_is_integer(c, x->ty)) {
+            sz = cc::type_size(c, x->ty);
+        } else {
+            sz = 0;
+        }
         int64_t e;
 
         if (!sz || !cc::constant_eval_address(c, n, &a) ||

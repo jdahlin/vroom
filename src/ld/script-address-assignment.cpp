@@ -31,7 +31,13 @@ static ld::ExpressionValue assignment_operator_apply(ld::Context *ctx, char op,
     case '/':
         if (!y)
             ld::error_report(ctx, "division by zero");
-        return ld::expression_value_absolute_make(y ? x / y : 0);
+        uint64_t selected;
+        if (y) {
+            selected = x / y;
+        } else {
+            selected = 0;
+        }
+        return ld::expression_value_absolute_make(selected);
     case '<':
         return ld::expression_value_absolute_make(x << (y % 64));
     case '>':
@@ -150,8 +156,11 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
 VPRIV bool addresses_assign(ld::Context *ctx)
 {
     bool changed = false, symchg = false;
-    ctx->layout.dot =
-        ctx->dyn.deflayout ? ctx->dyn.image_base + ld::headers_size(ctx) : 0;
+    if (ctx->dyn.deflayout) {
+        ctx->layout.dot = ctx->dyn.image_base + ld::headers_size(ctx);
+    } else {
+        ctx->layout.dot = 0;
+    }
     ctx->dyn.dl_prev = LD_NONE;
     ctx->layout.tbss_offset = 0;
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;

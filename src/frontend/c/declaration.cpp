@@ -168,7 +168,11 @@ uint32_t symbol_global_find(cc::Context *c, const char *s)
     size_t n = strlen(s);
     uint32_t id = common::intern_find(s, n, common::intern_hash(s, n));
 
-    return id ? cc::symbol_file_scope_find(c, id) : 0;
+    if (id) {
+        return cc::symbol_file_scope_find(c, id);
+    } else {
+        return 0;
+    }
 }
 
 CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
@@ -198,10 +202,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         t = cc::declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
     if (unlikely(at.fnabi)) {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
-        int conv =
-            at.fnabi == (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)
-                ? cc::CC_FNABI_DEFAULT
-                : static_cast<int>(at.fnabi);
+        int conv;
+        if (at.fnabi == (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
+            conv = cc::CC_FNABI_DEFAULT;
+        } else {
+            conv = static_cast<int>(at.fnabi);
+        }
         cc::ast_qualified_type ft = cc::ty_fnabi(c, t, conv);
 
         if (ft)
@@ -264,10 +270,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         }
         s = cc::symbol_new(c, cc::AST_SYMBOL_TYPEDEF, d->name, t, d->loc);
         c->syms[s].sc = cc::AST_STORAGE_TYPEDEF;
-        c->syms[s].tdef = ds->tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                                          AST_QUALIFIED_TYPE_UNQUALIFIED(ds->ty)
-                              ? ds->tdef
-                              : 0;
+        if (ds->tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
+                            AST_QUALIFIED_TYPE_UNQUALIFIED(ds->ty)) {
+            c->syms[s].tdef = ds->tdef;
+        } else {
+            c->syms[s].tdef = 0;
+        }
         if (unlikely(at.depr)) { /* only what a typedef's use needs */
             attrs da = {0};
 
@@ -288,8 +296,11 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             c->toplevel[c->ntoplevel++] = s;
         return s;
     }
-    kind = cc::type_is_function(c, t) ? cc::AST_SYMBOL_FUNCTION
-                                      : cc::AST_SYMBOL_VARIABLE;
+    if (cc::type_is_function(c, t)) {
+        kind = cc::AST_SYMBOL_FUNCTION;
+    } else {
+        kind = cc::AST_SYMBOL_VARIABLE;
+    }
     if (kind == cc::AST_SYMBOL_VARIABLE && cc::type_is_void(c, t) &&
         ds->sc != cc::AST_STORAGE_EXTERN) {
         cc::report_error(c, d->loc, "variable has incomplete type 'void'");
@@ -313,7 +324,11 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             /* An extern declaration inherits the nearest visible declaration
 			   with linkage, including one in an enclosing block. */
             inherit_type = p && (c->syms[p].flags & cc::AST_SYMBOL_FLAG_GLOBAL);
-            prev = inherit_type ? p : cc::symbol_file_scope_find(c, d->name);
+            if (inherit_type) {
+                prev = p;
+            } else {
+                prev = cc::symbol_file_scope_find(c, d->name);
+            }
         }
     }
     if (prev && kind == cc::AST_SYMBOL_FUNCTION &&
@@ -403,13 +418,15 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             else
                 cc::report_note(c, y->loc, "previous declaration is here");
         } else {
-            cc::ast_qualified_type merged =
-                inherit_type
-                    ? AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(
-                                             cc::type_composite(c, y->ty, t)),
-                                         AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) |
-                                             AST_QUALIFIED_TYPE_QUALIFIERS(t))
-                    : t;
+            cc::ast_qualified_type merged;
+            if (inherit_type) {
+                merged = AST_QUALIFIED_TYPE(
+                    AST_QUALIFIED_TYPE_INDEX(cc::type_composite(c, y->ty, t)),
+                    AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) |
+                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            } else {
+                merged = t;
+            }
             bool inner = !file && y->depth != c->depth;
             /* A composite bound is visible in the new declaration's scope;
 			   completing an inner extern must not complete its outer binding. */
@@ -444,8 +461,13 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         cc::sym *y = &c->syms[s];
 
         y->tdef = cc::typedef_sugar_declared(c, ds->tdef, ds->ty, t);
-        y->sc = static_cast<uint8_t>(
-            ds->sc == cc::AST_STORAGE_TYPEDEF ? cc::AST_STORAGE_NONE : ds->sc);
+        uint8_t selected;
+        if (ds->sc == cc::AST_STORAGE_TYPEDEF) {
+            selected = cc::AST_STORAGE_NONE;
+        } else {
+            selected = static_cast<uint8_t>(ds->sc);
+        }
+        y->sc = static_cast<uint8_t>(selected);
         if (file || ds->sc == cc::AST_STORAGE_EXTERN ||
             kind == cc::AST_SYMBOL_FUNCTION)
             y->flags |= cc::AST_SYMBOL_FLAG_GLOBAL;
@@ -858,17 +880,17 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         if (cc::token_accept(c, lex::LEX_TOKEN_EQUAL)) {
             cc::sym *y = &c->syms[s];
             /* int a[]: the size of an earlier declaration (the composite type), if it had one */
-            cc::ast_qualified_type it =
-                cc::type_is_array(c, t) &&
-                        (AST_TYPE(c, t)->flags &
-                         cc::AST_TYPE_FLAG_INCOMPLETE) &&
-                        cc::type_is_array(c, y->ty) &&
-                        !(AST_TYPE(c, y->ty)->flags &
-                          (cc::AST_TYPE_FLAG_INCOMPLETE |
-                           cc::AST_TYPE_FLAG_VLA))
-                    ? AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(y->ty),
-                                         AST_QUALIFIED_TYPE_QUALIFIERS(t))
-                    : t;
+            cc::ast_qualified_type it;
+            if (cc::type_is_array(c, t) &&
+                (AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
+                cc::type_is_array(c, y->ty) &&
+                !(AST_TYPE(c, y->ty)->flags &
+                  (cc::AST_TYPE_FLAG_INCOMPLETE | cc::AST_TYPE_FLAG_VLA))) {
+                it = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(y->ty),
+                                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            } else {
+                it = t;
+            }
             bool st = file || ds.sc == cc::AST_STORAGE_STATIC;
             uint32_t v;
             int nerr = c->errors;
@@ -934,7 +956,11 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 
                 uint32_t saved_constexpr = c->constexpr_init;
 
-                c->constexpr_init = ds.constexpr_ ? s : 0;
+                if (ds.constexpr_) {
+                    c->constexpr_init = s;
+                } else {
+                    c->constexpr_init = 0;
+                }
                 c->defer_rt = st || ds.constexpr_, c->ndefer = 0;
                 v = cc::initializer_parse(c, &it, st);
                 c->constexpr_init = saved_constexpr;
@@ -1025,11 +1051,11 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 if (file &&
                     unlikely(y->attrs &&
                              c->attr[y->attrs].dll == cc::CC_DLLIMPORT &&
-                             !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED)))
-                    y->sc =
-                        y->sc == cc::AST_STORAGE_NONE
-                            ? cc::AST_STORAGE_EXTERN
-                            : y->sc; /* Windows: dllimport int x; declares, as extern */
+                             !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED))) {
+                    if (y->sc == cc::AST_STORAGE_NONE) {
+                        y->sc = cc::AST_STORAGE_EXTERN;
+                    }
+                } /* Windows: dllimport int x; declares, as extern */
                 else if (file)
                     y->flags |= cc::AST_SYMBOL_FLAG_TENTATIVE;
                 else if (!cc::type_complete(c, y->ty) &&

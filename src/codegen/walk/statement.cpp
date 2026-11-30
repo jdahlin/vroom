@@ -542,11 +542,13 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
         return;
     }
     {
-        unsigned recipe = em_unused_init(
-            e, x,
-            e->walk_state->inline_call ? e->walk_state->inline_call->function
-                                       : e->walk_state->function_symbol,
-            64);
+        uint32_t selected;
+        if (e->walk_state->inline_call) {
+            selected = e->walk_state->inline_call->function;
+        } else {
+            selected = e->walk_state->function_symbol;
+        }
+        unsigned recipe = em_unused_init(e, x, selected, 64);
 
         if (recipe != EM_UNUSED_KEEP) {
             if (recipe == EM_UNUSED_EVAL) {
@@ -981,7 +983,12 @@ static void walk_switch_tree_emit_t(codegen_context *e,
         Target::op_jump(e, dflt);
         return;
     }
-    uint32_t left = mid ? walk_label_new_t<Target>(e) : dflt;
+    uint32_t left;
+    if (mid) {
+        left = walk_label_new_t<Target>(e);
+    } else {
+        left = dflt;
+    }
     Target::op_cmpbr(e, lex::LEX_TOKEN_LESS, w, sg, v,
                      codegen_value_constant(k->lo), left);
     Target::op_tkeep(e, r);
@@ -1005,7 +1012,12 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
     walk_state *W = e->walk_state;
     const cc::node *x = N(n);
     cc::ast_qualified_type ct = N(x->a)->ty;
-    int w = walk_type_size_t<Target>(c, ct) > 4 ? 8 : 4;
+    int w;
+    if (walk_type_size_t<Target>(c, ct) > 4) {
+        w = 8;
+    } else {
+        w = 4;
+    }
     bool sg = walk_type_is_signed_t<Target>(c, ct);
     uint32_t c0 = W->case_count, lbrk = walk_label_new_t<Target>(e),
              ldef = lbrk;
@@ -1253,9 +1265,12 @@ static void walk_goto_emit_t(codegen_context *e, uint32_t label)
 
     if (W->cleanup_count) {
         /* the cleanups of the scopes left: those not around the target label */
-        uint32_t t = W->label_cleanup_generations[label] == W->generation
-                         ? W->label_cleanup_nodes[label]
-                         : 0;
+        uint32_t t;
+        if (W->label_cleanup_generations[label] == W->generation) {
+            t = W->label_cleanup_nodes[label];
+        } else {
+            t = 0;
+        }
         int k = W->cleanup_count;
 
         for (; k > 0; k--) {
@@ -1621,9 +1636,13 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         if (i < 0)
             codegen_fatal_report(e, x->loc, "break/continue outside a loop");
         walk_cleanups_run_t<Target>(e, W->loop[i].cleanup_depth);
-        Target::op_jump(e, x->op == cc::AST_NODE_BREAK
-                               ? W->loop[i].break_label
-                               : W->loop[i].continue_label);
+        uint32_t selected_2;
+        if (x->op == cc::AST_NODE_BREAK) {
+            selected_2 = W->loop[i].break_label;
+        } else {
+            selected_2 = W->loop[i].continue_label;
+        }
+        Target::op_jump(e, selected_2);
         e->is_reachable = false;
         return;
     }
@@ -1852,9 +1871,12 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
         N(y->body)->aux > 64)
         return false;
     if (CODEGEN_IS_X64(c)) {
-        uint32_t caller = e->walk_state->inline_call
-                              ? e->walk_state->inline_call->function
-                              : e->walk_state->function_symbol;
+        uint32_t caller;
+        if (e->walk_state->inline_call) {
+            caller = e->walk_state->inline_call->function;
+        } else {
+            caller = e->walk_state->function_symbol;
+        }
         x86_features need = cc::x86_features_get(c, s),
                      have = cc::x86_features_get(c, caller);
         if (!x86_features_subset(need, have)) {
@@ -1922,9 +1944,12 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
 		   static function called once is its only copy, so inlined up to a large body
 		   (clang's last-call-to-static bonus) */
             if (e->vir_try && e->unit->inline_sizes) {
-                uint32_t caller = e->walk_state->inline_call
-                                      ? e->walk_state->inline_call->function
-                                      : e->walk_state->function_symbol;
+                uint32_t caller;
+                if (e->walk_state->inline_call) {
+                    caller = e->walk_state->inline_call->function;
+                } else {
+                    caller = e->walk_state->function_symbol;
+                }
                 /* Keep the ordinary/context budget when the caller already
 			 * exceeds the large-copy budget: even one copy can grow its
 			 * allocation unit and register pressure substantially. */
@@ -1957,7 +1982,11 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
                     lim = WALK_INLINE_VIR_OUTSIDE_LOOP_MAX;
                 /* codegen_inline_size includes the same constant-argument sites bottom-up,
 			 * so selected nested copies are included in the caller's bound. */
-                size = once ? 0 : codegen_inline_size(e->unit, c, s);
+                if (once) {
+                    size = 0;
+                } else {
+                    size = codegen_inline_size(e->unit, c, s);
+                }
                 if (!once && size > lim &&
                     size <= WALK_INLINE_CONSTANT_FACTOR * WALK_INLINE_VIR_MAX &&
                     codegen_inline_has_constant_argument(e->unit, c, s, call))
@@ -2172,9 +2201,11 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
         if (W->cleanup_count) {
             uint32_t cs = W->cleanups[W->cleanup_count - 1];
 
-            top = W->cleanup_symbol_generations[cs] == W->generation
-                      ? W->cleanup_symbol_nodes[cs]
-                      : 0;
+            if (W->cleanup_symbol_generations[cs] == W->generation) {
+                top = W->cleanup_symbol_nodes[cs];
+            } else {
+                top = 0;
+            }
         }
         walk_vla_scan_t<Target>(e, c->syms[s].body, &top);
     }
@@ -2303,10 +2334,12 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     }
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
-    W->canary =
-        e->unit->options->sprot
-            ? static_cast<int32_t>(walk_slot_temporary_t<Target>(e, 8, 8))
-            : 0;
+    if (e->unit->options->sprot) {
+        W->canary =
+            static_cast<int32_t>(walk_slot_temporary_t<Target>(e, 8, 8));
+    } else {
+        W->canary = 0;
+    }
     W->stack_pointer_needed = e->unit->options->sprot == 3;
     if (KIND(c, W->return_type) != cc::AST_TYPE_VOID) {
         int k = KIND(c, W->return_type);
@@ -2342,18 +2375,18 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
                 cc::AST_TYPE_DOUBLE); /* K&R: received as the caller promoted it */
         Target::op_classify(e, pt, &pa[i], false);
         codegen_lvalue home;
-        pa[i].slot =
-            Target::op_local(e, p, &home) ? 0
-            : Target::op_byref(e, p)
-                ? walk_slot_permanent_kind_t<Target>(e, 8, 8,
-                                                     WALK_SLOT_PARAMETER)
-                : walk_slot_permanent_kind_t<Target>(
-                      e,
-                      pa[i].size > 8
-                          ? (pa[i].size + 7) & ~static_cast<uint64_t>(7)
-                          : 8,
-                      pa[i].align,
-                      WALK_SLOT_PARAMETER); /* (sdepth is 0: walk_slot_temporary was walk_slot_permanent) */
+        if (Target::op_local(e, p, &home)) {
+            pa[i].slot = 0;
+        } else if (Target::op_byref(e, p)) {
+            pa[i].slot = walk_slot_permanent_kind_t<Target>(
+                e, 8, 8, WALK_SLOT_PARAMETER);
+        } else {
+            pa[i].slot = walk_slot_permanent_kind_t<Target>(
+                e,
+                pa[i].size > 8 ? (pa[i].size + 7) & ~static_cast<uint64_t>(7)
+                               : 8,
+                pa[i].align, WALK_SLOT_PARAMETER);
+        } /* (sdepth is 0: walk_slot_temporary was walk_slot_permanent) */
     }
     em_abi(e, y->ty);
     Target::op_params(e, pa, static_cast<int>(body->aux),

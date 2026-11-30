@@ -875,7 +875,12 @@ static bool x86_native_values(const port::x86_native_io *io, bool values[X86_FEA
   bool HasLeaf24 = MaxLevel >= 0x24 &&
                    !port::x86_native_cpuid(io, 0x24, 0x0, &EAX, &EBX, &ECX, &EDX);
 
-  int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
+  int AVX10Ver;
+if (HasLeaf24) {
+AVX10Ver = static_cast<int>((EBX & 0xff));
+} else {
+AVX10Ver = 0;
+}
   values[X86_FEATURE_AVX10_1] = HasAVX10 && AVX10Ver >= 1;
   values[X86_FEATURE_AVX10_2] = HasAVX10 && AVX10Ver >= 2;
 

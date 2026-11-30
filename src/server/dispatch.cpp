@@ -56,11 +56,19 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         /* vsh: a recipe, run here if rsh knows all of it */
         int st = vccd::recipe_run(r);
 
-        *kind = st == SHELL_DECLINE ? "sh-decl" : "sh";
+        if (st == SHELL_DECLINE) {
+            *kind = "sh-decl";
+        } else {
+            *kind = "sh";
+        }
         atomic_fetch_add(st == SHELL_DECLINE ? &vccd::recipe_declined_count
                                              : &vccd::recipe_count,
                          1);
-        return st == SHELL_DECLINE ? VCCD_STATUS_DECLINE : st;
+        if (st == SHELL_DECLINE) {
+            return VCCD_STATUS_DECLINE;
+        } else {
+            return st;
+        }
     }
     if (!strcmp(r->tool, "vcc")) {
         const char *dg = vccd::request_environment_get(r, "VCC_DELEGATE");
@@ -77,7 +85,11 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
     }
     if (!strcmp(r->tool, "vcc-nm") || !strcmp(r->tool, "vcc-objcopy")) {
         /* ld/objcopy.cpp in this thread: the build's nm and objcopy, not llvm's */
-        *kind = r->tool[4] == 'n' ? "nm" : "objcopy";
+        if (r->tool[4] == 'n') {
+            *kind = "nm";
+        } else {
+            *kind = "objcopy";
+        }
         atomic_fetch_add(&vccd::objcopy_count, 1);
         return vccd::objcopy_run(r, r->tool[4] == 'n');
     }
@@ -91,11 +103,13 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             (!strcmp(r->argv[1], "-v") || !strcmp(r->argv[1], "--version"))) {
             *kind = "ld-version";
             atomic_fetch_add(&vccd::probe_count, 1);
-            return vccd::fd_write_full(
-                       r->fds[1], vccd::capabilities_ld_version_text,
-                       strlen(vccd::capabilities_ld_version_text))
-                       ? 0
-                       : 1;
+            if (vccd::fd_write_full(
+                    r->fds[1], vccd::capabilities_ld_version_text,
+                    strlen(vccd::capabilities_ld_version_text))) {
+                return 0;
+            } else {
+                return 1;
+            }
         }
         for (int i = 1; i < r->argc; i++)
             if (vccd::capabilities_ld_option_is_rejected(
@@ -120,11 +134,12 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
     if (r->argc == 2 && !strcmp(r->argv[1], "--version")) {
         *kind = "cc-version";
         atomic_fetch_add(&vccd::probe_count, 1);
-        return vccd::fd_write_full(r->fds[1],
-                                   vccd::capabilities_cc_version_text,
-                                   strlen(vccd::capabilities_cc_version_text))
-                   ? 0
-                   : 1;
+        if (vccd::fd_write_full(r->fds[1], vccd::capabilities_cc_version_text,
+                                strlen(vccd::capabilities_cc_version_text))) {
+            return 0;
+        } else {
+            return 1;
+        }
     }
     if (r->argc == 3 && !strcmp(r->argv[2], "-dumpmachine") &&
         !strncmp(r->argv[1], "--target=", 9) && !strchr(r->argv[1], ' ')) {
@@ -141,11 +156,12 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                          static_cast<int>(d1 - t), t, d1);
         else
             n = snprintf(line, sizeof line, "%s\n", t);
-        return n >= 0 && n < static_cast<int>(sizeof line) &&
-                       vccd::fd_write_full(r->fds[1], line,
-                                           static_cast<size_t>(n))
-                   ? 0
-                   : 1;
+        if (n >= 0 && n < static_cast<int>(sizeof line) &&
+            vccd::fd_write_full(r->fds[1], line, static_cast<size_t>(n))) {
+            return 0;
+        } else {
+            return 1;
+        }
     }
     if (r->argc == 2 && !strncmp(r->argv[1], "-print-file-name=", 17)) {
         const char *name = r->argv[1] + 17;
@@ -154,15 +170,19 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
 
         *kind = "cc-print";
         atomic_fetch_add(&vccd::probe_count, 1);
-        n = snprintf(line, sizeof(line), "%s\n",
-                     strcmp(name, "include")
-                         ? name
-                         : vccd::capabilities_resource_include);
-        return n >= 0 && n < static_cast<int>(sizeof(line)) &&
-                       vccd::fd_write_full(r->fds[1], line,
-                                           static_cast<size_t>(n))
-                   ? 0
-                   : 1;
+        const char *selected_2;
+        if (strcmp(name, "include")) {
+            selected_2 = name;
+        } else {
+            selected_2 = vccd::capabilities_resource_include;
+        }
+        n = snprintf(line, sizeof(line), "%s\n", selected_2);
+        if (n >= 0 && n < static_cast<int>(sizeof(line)) &&
+            vccd::fd_write_full(r->fds[1], line, static_cast<size_t>(n))) {
+            return 0;
+        } else {
+            return 1;
+        }
     }
     for (int i = 1; i < r->argc; i++)
         if (!strcmp(r->argv[i], "--explain") ||
@@ -175,7 +195,11 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                                      .envp = r->envp,
                                      .infd = r->fds[0]};
 
-            *kind = r->argv[i][2] == 'e' ? "cc-explain" : "cc-fix";
+            if (r->argv[i][2] == 'e') {
+                *kind = "cc-explain";
+            } else {
+                *kind = "cc-fix";
+            }
             atomic_fetch_add(&vccd::compile_count, 1);
             return driver::job_run(r->argc, r->argv, &e);
         }
@@ -183,8 +207,13 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         (!r->argv[1][18] || r->argv[1][18] == '=')) {
         *kind = "cc-diags";
         atomic_fetch_add(&vccd::probe_count, 1);
-        return vccd::diagnostics_query(
-            r->argv[1][18] ? r->argv[1] + 19 : nullptr, r->fds[1], r->fds[2]);
+        char *what_2;
+        if (r->argv[1][18]) {
+            what_2 = r->argv[1] + 19;
+        } else {
+            what_2 = nullptr;
+        }
+        return vccd::diagnostics_query(what_2, r->fds[1], r->fds[2]);
     }
     probe = vccd::probe_kind_classify(r);
     if (probe) {
@@ -204,7 +233,11 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                                  .envp = r->envp,
                                  .infd = r->fds[0]};
 
-        *kind = banner ? "cc-version" : "cc-E";
+        if (banner) {
+            *kind = "cc-version";
+        } else {
+            *kind = "cc-E";
+        }
         atomic_fetch_add(banner ? &vccd::probe_count : &vccd::preprocess_count,
                          1);
         return driver::job_run(r->argc, r->argv, &e);
@@ -219,14 +252,25 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             **lv;
         bool deps = false, mt = false;
         int n = 0, ln = 0, fd, st;
+        int selected_3;
+        if (vccd::log_requests) {
+            selected_3 = 2;
+        } else {
+            selected_3 = -1;
+        }
         driver::Environment e = {.cwd = r->cwd,
                                  .outfd = r->fds[1],
-                                 .errfd = vccd::log_requests ? 2 : -1,
+                                 .errfd = selected_3,
                                  .envp = r->envp,
                                  .infd = r->fds[0]};
 
-        snprintf(tmp, sizeof(tmp), "%s/vccd-%s-XXXXXX.o",
-                 td && *td ? td : "/tmp", "host");
+        const char *selected_4;
+        if (td && *td) {
+            selected_4 = td;
+        } else {
+            selected_4 = "/tmp";
+        }
+        snprintf(tmp, sizeof(tmp), "%s/vccd-%s-XXXXXX.o", selected_4, "host");
         if (!av || (fd = mkstemps(tmp, 2)) < 0) {
             free(av);
             goto plain;
@@ -270,7 +314,11 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                     i++;
                     continue;
                 }
-                lv[ln++] = a == in ? tmp : r->argv[i];
+                if (a == in) {
+                    lv[ln++] = tmp;
+                } else {
+                    lv[ln++] = r->argv[i];
+                }
             }
             lv[ln] = nullptr;
             atomic_fetch_add(&vccd::compile_count, 1);

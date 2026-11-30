@@ -14,7 +14,12 @@ static __attribute__((noinline)) uint32_t conversion_float_to_integer_fold(
 
     if (!cc::type_is_bitint(c, to) && cc::constant_eval(c, n, &v) &&
         v.kind == cc::CC_VALUE_FLOAT && v.f > -9.3e18 && v.f < 1.8e19) {
-        u128 q = v.ld ? v.q : common::softfloat_of_double(v.f);
+        u128 q;
+        if (v.ld) {
+            q = v.q;
+        } else {
+            q = common::softfloat_of_double(v.f);
+        }
         int bits = static_cast<int>(cc::type_integer_bits(c, to));
         bool sg = cc::type_is_signed(c, to);
         i128 i = common::softfloat_to_integer_saturating(q, 128, true);
@@ -119,10 +124,13 @@ CC_PRIVATE cc::ast_qualified_type node_promoted_type(cc::Context *c, uint32_t n)
         AST_TYPE_KIND(c, t) != cc::AST_TYPE_BOOL && !AST_TYPE(c, t)->n) {
         if (f->width < 32)
             return cc::type_basic(cc::AST_TYPE_INT);
-        if (f->width == 32 && cc::type_rank(c, t) <= 4)
-            return cc::type_is_signed(c, t)
-                       ? cc::type_basic(cc::AST_TYPE_INT)
-                       : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+        if (f->width == 32 && cc::type_rank(c, t) <= 4) {
+            if (cc::type_is_signed(c, t)) {
+                return cc::type_basic(cc::AST_TYPE_INT);
+            } else {
+                return cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+            }
+        }
         return AST_QUALIFIED_TYPE(AST_TYPE(c, t)->canon, 0);
     }
     if (cc::type_is_integer(c, t))
@@ -137,13 +145,21 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::ast_qualified_type from,
 
     if (tk == cc::AST_TYPE_VOID)
         return cc::AST_CAST_VOID;
-    if (tk == cc::AST_TYPE_BOOL)
-        return fk == cc::AST_TYPE_BOOL ? cc::AST_CAST_NOP : cc::AST_CAST_BOOL;
+    if (tk == cc::AST_TYPE_BOOL) {
+        if (fk == cc::AST_TYPE_BOOL) {
+            return cc::AST_CAST_NOP;
+        } else {
+            return cc::AST_CAST_BOOL;
+        }
+    }
     if (cc::type_kind_is_integer(tk) || tk == cc::AST_TYPE_ENUM) {
-        if (cc::type_kind_is_integer(fk) || fk == cc::AST_TYPE_ENUM)
-            return cc::type_size(c, from) == cc::type_size(c, to)
-                       ? cc::AST_CAST_NOP
-                       : cc::AST_CAST_INTEGER;
+        if (cc::type_kind_is_integer(fk) || fk == cc::AST_TYPE_ENUM) {
+            if (cc::type_size(c, from) == cc::type_size(c, to)) {
+                return cc::AST_CAST_NOP;
+            } else {
+                return cc::AST_CAST_INTEGER;
+            }
+        }
         if (cc::type_kind_is_float(fk))
             return cc::AST_CAST_FLOAT_TO_INTEGER;
         if (fk == cc::AST_TYPE_POINTER)
@@ -160,10 +176,13 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::ast_qualified_type from,
     if (tk == cc::AST_TYPE_POINTER) {
         if (fk == cc::AST_TYPE_POINTER)
             return cc::AST_CAST_POINTER_TO_POINTER;
-        if (cc::type_kind_is_integer(fk) || fk == cc::AST_TYPE_ENUM)
-            return n && cc::expression_is_null_pointer_constant(c, n)
-                       ? cc::AST_CAST_NULL_POINTER
-                       : cc::AST_CAST_INTEGER_TO_POINTER;
+        if (cc::type_kind_is_integer(fk) || fk == cc::AST_TYPE_ENUM) {
+            if (n && cc::expression_is_null_pointer_constant(c, n)) {
+                return cc::AST_CAST_NULL_POINTER;
+            } else {
+                return cc::AST_CAST_INTEGER_TO_POINTER;
+            }
+        }
         return -1;
     }
     if ((tk == cc::AST_TYPE_STRUCT || tk == cc::AST_TYPE_UNION) &&

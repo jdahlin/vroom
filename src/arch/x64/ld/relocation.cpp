@@ -44,7 +44,11 @@ static int x64_ld_got_relaxation_kind(ld::Context *ctx, const ld::Object *o,
             return 1;
         if (type == R_X86_64_GOTPCRELX || rl->r_offset < 3)
             return 0; /* (the immediate form rewrites the REX byte too) */
-        return ctx->relocations.pic ? 0 : 2;
+        if (ctx->relocations.pic) {
+            return 0;
+        } else {
+            return 2;
+        }
     }
 }
 
@@ -178,10 +182,12 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
     ld::RelocationTarget t;
-    ld::elf_rela *dyn =
-        ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count
-            ? ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation
-            : nullptr;
+    ld::elf_rela *dyn;
+    if (ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count) {
+        dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
+    } else {
+        dyn = nullptr;
+    }
     uint32_t nd = 0;
 
     for (uint32_t r = 0; r < is->rela_count; r++) {
@@ -236,17 +242,27 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case R_X86_64_16:
         case R_X86_64_PC16: {
-            uint16_t x = static_cast<uint16_t>(
-                type == R_X86_64_16 ? t.address : t.address - P);
+            uint16_t selected;
+            if (type == R_X86_64_16) {
+                selected = static_cast<uint16_t>(t.address);
+            } else {
+                selected = static_cast<uint16_t>(t.address - P);
+            }
+            uint16_t x = static_cast<uint16_t>(selected);
 
             memcpy(loc, &x, 2);
             break;
         }
         case R_X86_64_8:
-        case R_X86_64_PC8:
-            *loc = static_cast<uint8_t>(type == R_X86_64_8 ? t.address
-                                                           : t.address - P);
-            break;
+        case R_X86_64_PC8: {
+            uint8_t selected_2;
+            if (type == R_X86_64_8) {
+                selected_2 = static_cast<uint8_t>(t.address);
+            } else {
+                selected_2 = static_cast<uint8_t>(t.address - P);
+            }
+            *loc = static_cast<uint8_t>(selected_2);
+        } break;
         case R_X86_64_PC32:
         case R_X86_64_PLT32:
             v = static_cast<int64_t>(t.address - P);
@@ -257,13 +273,14 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case R_X86_64_SIZE32:
         case R_X86_64_SIZE64: {
-            uint64_t sz =
-                symi < o->first_global_index
-                    ? o->symbols[symi].st_size
-                    : ctx->symbols
-                          .globals[o->global_slots[symi -
-                                                   o->first_global_index]]
-                          .size;
+            uint64_t sz;
+            if (symi < o->first_global_index) {
+                sz = o->symbols[symi].st_size;
+            } else {
+                sz = ctx->symbols
+                         .globals[o->global_slots[symi - o->first_global_index]]
+                         .size;
+            }
 
             if (type == R_X86_64_SIZE32)
                 ld::u32_store(loc,
@@ -308,16 +325,19 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 loc[-3] = static_cast<uint8_t>((rex & ~0x4) | (rex & 0x4) >> 2);
                 ld::u32_store(loc, static_cast<uint32_t>(a));
             } else {
+                uint64_t selected_3;
+                if (symi < o->first_global_index) {
+                    selected_3 = o->local_got_index[symi];
+                } else {
+                    selected_3 =
+                        ctx->symbols
+                            .globals[o->global_slots[symi -
+                                                     o->first_global_index]]
+                            .got_index;
+                }
                 uint64_t slot = ld::input_section_address(
                     ctx, ctx->output.got_section,
-                    8 * static_cast<uint64_t>(
-                            symi < o->first_global_index
-                                ? o->local_got_index[symi]
-                                : ctx->symbols
-                                      .globals[o->global_slots
-                                                   [symi -
-                                                    o->first_global_index]]
-                                      .got_index));
+                    8 * static_cast<uint64_t>(selected_3));
 
                 v = static_cast<int64_t>(
                     slot + static_cast<uint64_t>(rl->r_addend) - P);

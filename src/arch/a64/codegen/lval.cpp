@@ -7,7 +7,11 @@ VPRIV uint32_t align_at(uint64_t off, uint32_t a)
 {
     while (a > 1 && (off & (a - 1)))
         a >>= 1;
-    return a ? a : 1;
+    if (a) {
+        return a;
+    } else {
+        return 1;
+    }
 }
 
 VPRIV uint64_t elem_size(cc::Context *c, cc::ast_qualified_type ptr)
@@ -31,10 +35,12 @@ VPRIV codegen_value ptr_add(codegen_context *e, codegen_value p,
             d = -d;
         if (p.kind == CODEGEN_VALUE_CONSTANT ||
             p.kind == CODEGEN_VALUE_ADDRESS) {
-            p.integer =
-                p.kind == CODEGEN_VALUE_CONSTANT
-                    ? static_cast<i128>(static_cast<uint64_t>(p.integer + d))
-                    : p.integer + d;
+            if (p.kind == CODEGEN_VALUE_CONSTANT) {
+                p.integer =
+                    static_cast<i128>(static_cast<uint64_t>(p.integer + d));
+            } else {
+                p.integer = p.integer + d;
+            }
             return p;
         }
         {
@@ -50,15 +56,26 @@ VPRIV codegen_value ptr_add(codegen_context *e, codegen_value p,
         int rp = toreg(e, &p), ri = toreg(e, &i);
 
         if (scale > 0 && !(scale & (scale - 1))) {
+            int selected;
+            if (sub) {
+                selected = A64_OP_SUB;
+            } else {
+                selected = A64_OP_ADD;
+            }
             a64_record_emit_three_registers_shifted(
-                e, sub ? A64_OP_SUB : A64_OP_ADD, 1, rp, rp, ri, 0,
+                e, selected, 1, rp, rp, ri, 0,
                 __builtin_ctzll(static_cast<uint64_t>(scale)));
         } else {
             a64_record_emit_move_immediate(e, 1, R_X16, scale);
             a64_record_emit_four_registers(e, A64_OP_MADD, 1, ri, ri, R_X16,
                                            ZR);
-            a64_record_emit_three_registers(e, sub ? A64_OP_SUB : A64_OP_ADD, 1,
-                                            rp, rp, ri);
+            int selected_2;
+            if (sub) {
+                selected_2 = A64_OP_SUB;
+            } else {
+                selected_2 = A64_OP_ADD;
+            }
+            a64_record_emit_three_registers(e, selected_2, 1, rp, rp, ri);
         }
         tfree(e, ri);
         return p;
@@ -118,16 +135,24 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
                 int want = ta && ta->tlsmodel ? ta->tlsmodel : c->o->tlsmodel,
                     def;
 
-                def = c->o->pic == 2 ? cc::CC_TLS_GLOBAL_DYNAMIC
-                      : (c->syms[cs].flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                                              cc::AST_SYMBOL_FLAG_TENTATIVE))
-                          ? cc::CC_TLS_LOCAL_EXEC
-                          : cc::CC_TLS_INITIAL_EXEC;
+                if (c->o->pic == 2) {
+                    def = cc::CC_TLS_GLOBAL_DYNAMIC;
+                } else if ((c->syms[cs].flags &
+                            (cc::AST_SYMBOL_FLAG_DEFINED |
+                             cc::AST_SYMBOL_FLAG_TENTATIVE))) {
+                    def = cc::CC_TLS_LOCAL_EXEC;
+                } else {
+                    def = cc::CC_TLS_INITIAL_EXEC;
+                }
                 if (want > def)
                     def = want;
-                model = def == cc::CC_TLS_LOCAL_EXEC     ? A64_TLS_LOCAL_EXEC
-                        : def == cc::CC_TLS_INITIAL_EXEC ? A64_TLS_INITIAL_EXEC
-                                                         : A64_TLS_DESCRIPTOR;
+                if (def == cc::CC_TLS_LOCAL_EXEC) {
+                    model = A64_TLS_LOCAL_EXEC;
+                } else if (def == cc::CC_TLS_INITIAL_EXEC) {
+                    model = A64_TLS_INITIAL_EXEC;
+                } else {
+                    model = A64_TLS_DESCRIPTOR;
+                }
             }
             codegen_reference_note(
                 e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, cs));
@@ -188,8 +213,13 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
         else
             l = lfromval(e, gen(e, x->a), codegen_type_alignment(c, b->ty));
         l.offset += static_cast<int64_t>(f->off / 8);
-        l.align =
-            align_at(static_cast<uint64_t>(l.offset), l.align ? l.align : 1);
+        uint32_t selected;
+        if (l.align) {
+            selected = l.align;
+        } else {
+            selected = 1;
+        }
+        l.align = align_at(static_cast<uint64_t>(l.offset), selected);
         if (l.kind != CODEGEN_LVALUE_SYMBOL && l.kind != CODEGEN_LVALUE_FRAME)
             l.align =
                 align_at(f->off / 8, codegen_type_alignment(c, f->ty) < l.align
@@ -301,7 +331,15 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
 }
 static int bf_bytes(int bits)
 {
-    return bits <= 8 ? 1 : bits <= 16 ? 2 : bits <= 32 ? 4 : 8;
+    if (bits <= 8) {
+        return 1;
+    } else if (bits <= 16) {
+        return 2;
+    } else if (bits <= 32) {
+        return 4;
+    } else {
+        return 8;
+    }
 }
 
 /*
@@ -410,8 +448,11 @@ static void stlr_store(codegen_context *e, codegen_lvalue *l,
         r = treg(e);
         a64_lvalue_load(e, r, &src, static_cast<int>(1u << sz), 0);
     } else {
-        r = v->kind == CODEGEN_VALUE_CONSTANT && v->integer == 0 ? ZR
-                                                                 : toreg(e, v);
+        if (v->kind == CODEGEN_VALUE_CONSTANT && v->integer == 0) {
+            r = ZR;
+        } else {
+            r = toreg(e, v);
+        }
     }
     ra = atomic_addr(e, l, &own);
     a64_record_emit_word(e, static_cast<unsigned>(sz) << 30 | 0x089ffc00u |
@@ -428,7 +469,15 @@ static void stlr_store(codegen_context *e, codegen_lvalue *l,
 static int bf_piece(int pos, int width)
 {
     int bytes = (pos + width + 7) / 8;
-    return bytes >= 8 ? 8 : bytes >= 4 ? 4 : bytes >= 2 ? 2 : 1;
+    if (bytes >= 8) {
+        return 8;
+    } else if (bytes >= 4) {
+        return 4;
+    } else if (bytes >= 2) {
+        return 2;
+    } else {
+        return 1;
+    }
 }
 
 static int bf_read_word(codegen_context *e, const codegen_lvalue *l, int start,
@@ -487,13 +536,23 @@ static void bf_extend_wide(codegen_context *e, const codegen_lvalue *l,
                            codegen_value *v)
 {
     if (l->width > 64) {
-        a64_record_emit_bitfield(e, l->is_signed ? A64_OP_SBFM : A64_OP_UBFM, 1,
-                                 v->register_high, v->register_high, 0,
-                                 l->width - 65);
+        int selected;
+        if (l->is_signed) {
+            selected = A64_OP_SBFM;
+        } else {
+            selected = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected, 1, v->register_high,
+                                 v->register_high, 0, l->width - 65);
     } else {
-        a64_record_emit_bitfield(e, l->is_signed ? A64_OP_SBFM : A64_OP_UBFM, 1,
-                                 v->register_number, v->register_number, 0,
-                                 l->width - 1);
+        int selected_2;
+        if (l->is_signed) {
+            selected_2 = A64_OP_SBFM;
+        } else {
+            selected_2 = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected_2, 1, v->register_number,
+                                 v->register_number, 0, l->width - 1);
         if (l->is_signed)
             a64_record_emit_bitfield(e, A64_OP_SBFM, 1, v->register_high,
                                      v->register_number, 63, 63);
@@ -504,7 +563,12 @@ static void bf_extend_wide(codegen_context *e, const codegen_lvalue *l,
 
 static codegen_value bf_load_wide(codegen_context *e, const codegen_lvalue *l)
 {
-    int low = l->width < 64 ? l->width : 64;
+    int low;
+    if (l->width < 64) {
+        low = static_cast<int>(l->width);
+    } else {
+        low = 64;
+    }
     codegen_value v = {.kind = CODEGEN_VALUE_REGISTER_PAIR,
                        .register_number =
                            static_cast<uint8_t>(bf_read_word(e, l, 0, low))};
@@ -625,15 +689,24 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
                 e, A64_OP_BFM, 1, r, h, l->bit_offset,
                 bits - 64 - 1); /* bfi r, h, #(64 - bitoff), #(bits - 64) */
             tfree(e, h);
-            a64_record_emit_bitfield(e,
-                                     l->is_signed ? A64_OP_SBFM : A64_OP_UBFM,
-                                     1, r, r, 0, l->width - 1);
+            int selected;
+            if (l->is_signed) {
+                selected = A64_OP_SBFM;
+            } else {
+                selected = A64_OP_UBFM;
+            }
+            a64_record_emit_bitfield(e, selected, 1, r, r, 0, l->width - 1);
             return codegen_value_register(r);
         }
         r = treg(e);
         a64_lvalue_load(e, r, l, nb, 0);
-        a64_record_emit_bitfield(e, l->is_signed ? A64_OP_SBFM : A64_OP_UBFM, 1,
-                                 r, r, l->bit_offset,
+        int selected_2;
+        if (l->is_signed) {
+            selected_2 = A64_OP_SBFM;
+        } else {
+            selected_2 = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected_2, 1, r, r, l->bit_offset,
                                  l->bit_offset + l->width - 1);
         return codegen_value_register(r);
     }
@@ -717,7 +790,12 @@ static void store1(codegen_context *e, codegen_lvalue *l,
 
         if (codegen_type_is_sve(c, t)) {
             /* the bytes of this vector length, through z31 or p15: ldr, str */
-            uint32_t z = codegen_type_is_sve_predicate(c, t) ? 15 : 0x4000 | 31;
+            uint32_t z;
+            if (codegen_type_is_sve_predicate(c, t)) {
+                z = 15;
+            } else {
+                z = static_cast<uint32_t>(0x4000 | 31);
+            }
 
             a64_record_emit_word(e, 0x85800000u | z |
                                         static_cast<unsigned>(rs) << 5);
@@ -793,8 +871,13 @@ static void store1(codegen_context *e, codegen_lvalue *l,
 
     if (l->is_bitfield && size == 16) {
         toreg2(e, v, l->is_signed);
-        bf_write_word(e, l, 0, l->width < 64 ? l->width : 64,
-                      v->register_number);
+        int width_2;
+        if (l->width < 64) {
+            width_2 = static_cast<int>(l->width);
+        } else {
+            width_2 = 64;
+        }
+        bf_write_word(e, l, 0, width_2, v->register_number);
         if (l->width > 64)
             bf_write_word(e, l, 64, l->width - 64, v->register_high);
         bf_extend_wide(e, l, v);

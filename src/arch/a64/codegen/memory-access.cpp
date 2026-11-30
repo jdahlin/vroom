@@ -138,7 +138,15 @@ VPRIV int a64_lvalue_base_register(codegen_context *e, const codegen_lvalue *l,
 
 VPRIV int a64_size_log2(uint64_t n)
 {
-    return n == 1 ? 0 : n == 2 ? 1 : n == 4 ? 2 : 3;
+    if (n == 1) {
+        return 0;
+    } else if (n == 2) {
+        return 1;
+    } else if (n == 4) {
+        return 2;
+    } else {
+        return 3;
+    }
 }
 
 /* the alignment the object a reference names is known to have */
@@ -163,7 +171,11 @@ static uint32_t a64_reference_alignment(codegen_context *e,
     default:
         return l->align;
     }
-    return a < l->align ? a : l->align;
+    if (a < l->align) {
+        return a;
+    } else {
+        return l->align;
+    }
 }
 
 /* load a scalar of size n (1,2,4,8) into rd; ext: 0 zero, 1 sign to x */

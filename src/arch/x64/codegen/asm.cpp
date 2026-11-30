@@ -89,17 +89,29 @@ VPRIV int x64_asm_register_find(const char *s)
         }
     }
     if (s[0] && s[1]) {
-        int r = s[0] == 'a'   ? RAX
-                : s[0] == 'c' ? RCX
-                : s[0] == 'd' ? RDX
-                : s[0] == 'b' ? RBX
-                              : -1;
+        int r;
+        if (s[0] == 'a') {
+            r = RAX;
+        } else if (s[0] == 'c') {
+            r = RCX;
+        } else if (s[0] == 'd') {
+            r = RDX;
+        } else if (s[0] == 'b') {
+            r = RBX;
+        } else {
+            r = -1;
+        }
         if (r >= 0 && (s[1] == 'x' || s[1] == 'l' || s[1] == 'h') && !s[2])
             return r;
         if ((s[0] == 's' || s[0] == 'b' || s[0] == 'd') &&
             (s[1] == 'p' || s[1] == 'i') && (!s[2] || (s[2] == 'l' && !s[3]))) {
-            if (s[0] == 's')
-                return s[1] == 'p' ? RSP : RSI;
+            if (s[0] == 's') {
+                if (s[1] == 'p') {
+                    return RSP;
+                } else {
+                    return RSI;
+                }
+            }
             if (s[0] == 'b' && s[1] == 'p')
                 return RBP;
             if (s[0] == 'd' && s[1] == 'i')
@@ -109,12 +121,20 @@ VPRIV int x64_asm_register_find(const char *s)
     if (s[0] == 'r' && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        return r >= 8 && r <= 15 ? r : -1;
+        if (r >= 8 && r <= 15) {
+            return r;
+        } else {
+            return -1;
+        }
     }
     if (s[0] == 'x' && s[1] == 'm' && s[2] == 'm') {
         int r = atoi(s + 3);
 
-        return r >= 0 && r <= 15 ? XMM0 + r : -1;
+        if (r >= 0 && r <= 15) {
+            return XMM0 + r;
+        } else {
+            return -1;
+        }
     }
     return -1;
 }
@@ -143,10 +163,17 @@ static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
         return;
     }
     if (r < 8) {
-        common::vtext_string_append(b, size == 8   ? n64[r]
-                                       : size == 4 ? n32[r]
-                                       : size == 2 ? n16[r]
-                                                   : n8[r]);
+        const char *selected;
+        if (size == 8) {
+            selected = n64[r];
+        } else if (size == 4) {
+            selected = n32[r];
+        } else if (size == 2) {
+            selected = n16[r];
+        } else {
+            selected = n8[r];
+        }
+        common::vtext_string_append(b, selected);
         return;
     }
     common::vtext_char_append(b, 'r');
@@ -272,7 +299,13 @@ static void x64_asm_operand_park(codegen_context *e, x64_asm_operand *o)
                         .offset = o->parked_slot =
                             walk_slot_temporary(e, 8, 8)};
 
-    x64_store(e, r, &l, o->is_float ? o->size : 8);
+    int size_2;
+    if (o->is_float) {
+        size_2 = o->size;
+    } else {
+        size_2 = 8;
+    }
+    x64_store(e, r, &l, size_2);
     walk_value_free(e, &o->value);
     o->value = VCC_LITERAL(codegen_value, 0);
 }
@@ -354,7 +387,11 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
             }
             size_t len = strcspn(cs, ",");
             char *copy = (char *)alloca(len + 2);
-            copy[0] = i < a->nout ? original[0] : ' ';
+            if (i < a->nout) {
+                copy[0] = original[0];
+            } else {
+                copy[0] = ' ';
+            }
             memcpy(copy + 1, cs, len);
             copy[len + 1] = 0;
             csop[i] = copy;
@@ -431,7 +468,14 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         const char *cs = csop[i];
         if (op[i].fixed || strpbrk(cs, "rqgX["))
             continue;
-        uint32_t allowed = strchr(cs, 'Q') ? 15u : strchr(cs, 'R') ? 0xcfu : 0;
+        uint32_t allowed;
+        if (strchr(cs, 'Q')) {
+            allowed = 15u;
+        } else if (strchr(cs, 'R')) {
+            allowed = 0xcfu;
+        } else {
+            allowed = 0;
+        }
         if (!allowed)
             continue;
         allowed &= ~fixed;
@@ -462,8 +506,13 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                                     .offset = sslot[r] = walk_slot_temporary(
                                         e, r >= XMM0 ? 16 : 8, 16)};
 
-                x64_record_emit_memory(e, X64_OP_ST, r >= XMM0 ? 16 : 8, r, &s,
-                                       false);
+                int selected_2;
+                if (r >= XMM0) {
+                    selected_2 = 16;
+                } else {
+                    selected_2 = 8;
+                }
+                x64_record_emit_memory(e, X64_OP_ST, selected_2, r, &s, false);
                 saved |= 1u << r;
             }
             /* A home gets a snapshot but no lasting temporary ownership. */
@@ -506,7 +555,11 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         o->lvalue = walk_lvalue_emit(e, en);
         if (strpbrk(cs, "tu") && codegen_type_is_float(c, o->type)) {
             o->kind = X64_ASM_OPERAND_X87;
-            o->register_number = strchr(cs, 'u') ? 1 : 0;
+            if (strchr(cs, 'u')) {
+                o->register_number = 1;
+            } else {
+                o->register_number = 0;
+            }
             if (o->is_input_output)
                 o->value = x64_asm_x87_value(
                     e, walk_lvalue_reload(e, &o->lvalue, o->type), o->type);
@@ -591,7 +644,11 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         }
         if (strpbrk(cs, "tu") && codegen_type_is_float(c, o->type)) {
             o->kind = X64_ASM_OPERAND_X87;
-            o->register_number = strchr(cs, 'u') ? 1 : 0;
+            if (strchr(cs, 'u')) {
+                o->register_number = 1;
+            } else {
+                o->register_number = 0;
+            }
             o->value = x64_asm_x87_value(e, walk_value_emit(e, en), o->type);
             continue;
         }
@@ -726,8 +783,13 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                                     walk_slot_temporary(e, 8, 8)};
             int r = walk_value_to_register(e, &v);
 
-            x64_record_emit_memory(e, X64_OP_ST, o->is_float ? o->size : 8, r,
-                                   &s, false);
+            int selected_3;
+            if (o->is_float) {
+                selected_3 = o->size;
+            } else {
+                selected_3 = 8;
+            }
+            x64_record_emit_memory(e, X64_OP_ST, selected_3, r, &s, false);
             x64_tfree(e, r);
         } else {
             walk_value_to_register(e, &v);
@@ -761,8 +823,13 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                                 .align = 8,
                                 .offset = operand.parked_slot};
 
-            x64_record_emit_memory(e, X64_OP_LD,
-                                   operand.is_float ? operand.size : 8,
+            int selected_4;
+            if (operand.is_float) {
+                selected_4 = operand.size;
+            } else {
+                selected_4 = 8;
+            }
+            x64_record_emit_memory(e, X64_OP_LD, selected_4,
                                    operand.register_number, &s, false);
         }
     /* x87 inputs pushed: st(1) first, then st(0) */
@@ -835,7 +902,12 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                 mod = *p++;
             if (*p == '[') {
                 const char *q = strchr(p, ']');
-                uint32_t len = q ? static_cast<uint32_t>(q - p - 1) : 0;
+                uint32_t len;
+                if (q) {
+                    len = static_cast<uint32_t>(q - p - 1);
+                } else {
+                    len = 0;
+                }
 
                 for (uint32_t i = 0; i < nops; i++)
                     if (op[i].name &&
@@ -894,14 +966,24 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                     o = &op[o->tied_output];
                 switch (o->kind) {
                 case X64_ASM_OPERAND_REGISTER: {
-                    int sz = mod == 'b' || mod == 'h'     ? 1
-                             : mod == 'w'                 ? 2
-                             : mod == 'k'                 ? 4
-                             : mod == 'q'                 ? 8
-                             : o->size > 8 || o->size < 1 ? 8
-                             : o->size == 3               ? 4
-                             : o->size > 4                ? 8
-                                                          : o->size;
+                    int sz;
+                    if (mod == 'b' || mod == 'h') {
+                        sz = 1;
+                    } else if (mod == 'w') {
+                        sz = 2;
+                    } else if (mod == 'k') {
+                        sz = 4;
+                    } else if (mod == 'q') {
+                        sz = 8;
+                    } else if (o->size > 8 || o->size < 1) {
+                        sz = 8;
+                    } else if (o->size == 3) {
+                        sz = 4;
+                    } else if (o->size > 4) {
+                        sz = 8;
+                    } else {
+                        sz = o->size;
+                    }
 
                     if (mod == 'a') {
                         common::vtext_char_append(rb, '(');
@@ -909,10 +991,17 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                                                 false);
                         common::vtext_char_append(rb, ')');
                     } else if (mod == 'z') {
-                        common::vtext_char_append(rb, sz == 8   ? 'q'
-                                                      : sz == 4 ? 'l'
-                                                      : sz == 2 ? 'w'
-                                                                : 'b');
+                        char selected_5;
+                        if (sz == 8) {
+                            selected_5 = 'q';
+                        } else if (sz == 4) {
+                            selected_5 = 'l';
+                        } else if (sz == 2) {
+                            selected_5 = 'w';
+                        } else {
+                            selected_5 = 'b';
+                        }
+                        common::vtext_char_append(rb, selected_5);
                     } else {
                         x64_asm_register_append(rb, o->register_number, sz,
                                                 mod == 'h');
@@ -924,10 +1013,15 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                         c, rb, &o->lvalue,
                         X->winframe && e->walk_state->frame_alignment <= 16);
                     break;
-                case X64_ASM_OPERAND_X87:
-                    common::vtext_string_append(
-                        rb, o->register_number ? "%st(1)" : "%st");
-                    break;
+                case X64_ASM_OPERAND_X87: {
+                    const char *selected_6;
+                    if (o->register_number) {
+                        selected_6 = "%st(1)";
+                    } else {
+                        selected_6 = "%st";
+                    }
+                    common::vtext_string_append(rb, selected_6);
+                } break;
                 case X64_ASM_OPERAND_IMMEDIATE:
                     if (mod != 'c' && mod != 'P' && mod != 'a' && mod != 'n')
                         common::vtext_char_append(rb, '$');
@@ -1072,8 +1166,13 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                                     .align = 8,
                                     .offset = sslot[r]};
 
-                x64_record_emit_memory(e, X64_OP_LD, r >= XMM0 ? 16 : 8, r, &s,
-                                       false);
+                int selected_7;
+                if (r >= XMM0) {
+                    selected_7 = 16;
+                } else {
+                    selected_7 = 8;
+                }
+                x64_record_emit_memory(e, X64_OP_LD, selected_7, r, &s, false);
             }
         if (edge)
             walk_goto_emit(e, a->labels[edge - 1]);

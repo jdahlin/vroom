@@ -69,10 +69,13 @@ predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
              "#define __GCC_ATOMIC_CHAR8_T_LOCK_FREE 2\n");
     for (auto entry : fmt) {
         /* Darwin's 64-bit types are long long */
-        const char *l = (darwin && strstr(entry[0], "64")) ||
-                                (llp64 && !strcmp(entry[1], "l"))
-                            ? "ll"
-                            : entry[1];
+        const char *l;
+        if ((darwin && strstr(entry[0], "64")) ||
+            (llp64 && !strcmp(entry[1], "l"))) {
+            l = "ll";
+        } else {
+            l = entry[1];
+        }
 
         snprintf(b, sizeof(b),
                  "#define __%s_FMTB__ \"%sB\"\n#define __%s_FMTb__ \"%sb\"\n",
@@ -96,25 +99,38 @@ VPRIV const char *const *predef_darwin_framework_directories(size_t *n)
 /* the -dD order and the predefine text of the job */
 VPRIV void predef_build(driver::Job *job)
 {
-    job->pp_options.dd_order = job->darwin            ? predef_order_darwin
-                               : job->wasm_bits == 64 ? predef_order_wasm64
-                               : job->wasm_bits       ? predef_order_wasm32
-                               : job->target_win64    ? predef_order_win64
-                               : job->target_x64      ? predef_order_x86_64
-                                                      : predef_order_linux;
-    job->pp_options.ndd_order =
-        job->target_win64      ? static_cast<int>(sizeof(predef_order_win64) /
-                                                  sizeof(*predef_order_win64))
-        : job->target_x64      ? static_cast<int>(sizeof(predef_order_x86_64) /
-                                                  sizeof(*predef_order_x86_64))
-        : job->darwin          ? static_cast<int>(sizeof(predef_order_darwin) /
-                                                  sizeof(*predef_order_darwin))
-        : job->wasm_bits == 64 ? static_cast<int>(sizeof(predef_order_wasm64) /
-                                                  sizeof(*predef_order_wasm64))
-        : job->wasm_bits       ? static_cast<int>(sizeof(predef_order_wasm32) /
-                                                  sizeof(*predef_order_wasm32))
-                               : static_cast<int>(sizeof(predef_order_linux) /
-                                                  sizeof(*predef_order_linux));
+    if (job->darwin) {
+        job->pp_options.dd_order = predef_order_darwin;
+    } else if (job->wasm_bits == 64) {
+        job->pp_options.dd_order = predef_order_wasm64;
+    } else if (job->wasm_bits) {
+        job->pp_options.dd_order = predef_order_wasm32;
+    } else if (job->target_win64) {
+        job->pp_options.dd_order = predef_order_win64;
+    } else if (job->target_x64) {
+        job->pp_options.dd_order = predef_order_x86_64;
+    } else {
+        job->pp_options.dd_order = predef_order_linux;
+    }
+    if (job->target_win64) {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_win64) / sizeof(*predef_order_win64));
+    } else if (job->target_x64) {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_x86_64) / sizeof(*predef_order_x86_64));
+    } else if (job->darwin) {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_darwin) / sizeof(*predef_order_darwin));
+    } else if (job->wasm_bits == 64) {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_wasm64) / sizeof(*predef_order_wasm64));
+    } else if (job->wasm_bits) {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_wasm32) / sizeof(*predef_order_wasm32));
+    } else {
+        job->pp_options.ndd_order = static_cast<int>(
+            sizeof(predef_order_linux) / sizeof(*predef_order_linux));
+    }
 
     if (job->undefine_predefined)
         driver::buffer_append_string(&job->predefines, job->asm_mode
@@ -131,9 +147,14 @@ VPRIV void predef_build(driver::Job *job)
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
-        int t = job->darwin       ? pp::PP_DARWIN
-                : job->target_x64 ? pp::PP_LINUX_X86_64
-                                  : pp::PP_LINUX_AARCH64;
+        int t;
+        if (job->darwin) {
+            t = pp::PP_DARWIN;
+        } else if (job->target_x64) {
+            t = pp::PP_LINUX_X86_64;
+        } else {
+            t = pp::PP_LINUX_AARCH64;
+        }
 
         driver::buffer_append_string(
             &job->predefines,
@@ -168,9 +189,13 @@ VPRIV void predef_build(driver::Job *job)
         if (job->standard_version || ver[job->standard]) {
             driver::buffer_append_string(&job->predefines,
                                          "#define __STDC_VERSION__ ");
-            driver::buffer_append_string(
-                &job->predefines, job->standard_version ? job->standard_version
-                                                        : ver[job->standard]);
+            const char *selected;
+            if (job->standard_version) {
+                selected = job->standard_version;
+            } else {
+                selected = ver[job->standard];
+            }
+            driver::buffer_append_string(&job->predefines, selected);
             driver::buffer_append_string(&job->predefines, "\n");
         }
         if (job->standard == 89)
@@ -197,12 +222,19 @@ VPRIV void predef_build(driver::Job *job)
         !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
-    job->pp_options.target = job->darwin            ? pp::PP_DARWIN
-                             : job->wasm_bits == 64 ? pp::PP_WASM64
-                             : job->wasm_bits       ? pp::PP_WASM32
-                             : job->target_win64    ? pp::PP_WIN64
-                             : job->target_x64      ? pp::PP_LINUX_X86_64
-                                                    : pp::PP_LINUX_AARCH64;
+    if (job->darwin) {
+        job->pp_options.target = pp::PP_DARWIN;
+    } else if (job->wasm_bits == 64) {
+        job->pp_options.target = pp::PP_WASM64;
+    } else if (job->wasm_bits) {
+        job->pp_options.target = pp::PP_WASM32;
+    } else if (job->target_win64) {
+        job->pp_options.target = pp::PP_WIN64;
+    } else if (job->target_x64) {
+        job->pp_options.target = pp::PP_LINUX_X86_64;
+    } else {
+        job->pp_options.target = pp::PP_LINUX_AARCH64;
+    }
     if (job->optimize == 0 && !job->undefine_predefined)
         driver::buffer_append_string(
             &job->predefines, "#undef __OPTIMIZE__\n#define __NO_INLINE__ 1\n");
@@ -212,7 +244,12 @@ VPRIV void predef_build(driver::Job *job)
     if ((job->pie || job->pic) && !job->undefine_predefined &&
         !job->target_win64) { /* Windows: always __PIC__ 2 (the table) */
         char b[160];
-        int l = job->pie ? job->pie : job->pic;
+        int l;
+        if (job->pie) {
+            l = job->pie;
+        } else {
+            l = job->pic;
+        }
 
         snprintf(b, sizeof(b), "#define __PIC__ %d\n#define __pic__ %d\n", l,
                  l);
@@ -267,8 +304,11 @@ VPRIV void predef_build(driver::Job *job)
         char b[320];
 
         sscanf(job->macos_minimum_version, "%u.%u.%u", &maj, &min, &pat);
-        vv = maj == 10 && min < 10 ? 1000 + min * 10 + (pat > 9 ? 9 : pat)
-                                   : maj * 10000 + min * 100 + pat;
+        if (maj == 10 && min < 10) {
+            vv = 1000 + min * 10 + (pat > 9 ? 9 : pat);
+        } else {
+            vv = maj * 10000 + min * 100 + pat;
+        }
         snprintf(b, sizeof(b),
                  "#undef __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__\n"
                  "#define __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ %u\n"
@@ -351,10 +391,15 @@ VPRIV void predef_build(driver::Job *job)
                                      "#define __ARM_FP 0xE\n#define __ARM_NEON "
                                      "1\n#define __ARM_NEON_FP 0xE\n");
     /* -march wins over -mcpu (clang); Darwin: Apple cores, LSE always */
-    job->lse = job->darwin               ? 1
-               : job->march_has_lse >= 0 ? job->march_has_lse
-               : job->mcpu_has_lse >= 0  ? job->mcpu_has_lse
-                                         : 0;
+    if (job->darwin) {
+        job->lse = 1;
+    } else if (job->march_has_lse >= 0) {
+        job->lse = job->march_has_lse;
+    } else if (job->mcpu_has_lse >= 0) {
+        job->lse = job->mcpu_has_lse;
+    } else {
+        job->lse = 0;
+    }
     if (job->target_linux && job->lse && !job->undefine_predefined)
         driver::buffer_append_string(&job->predefines,
                                      "#define __ARM_FEATURE_ATOMICS 1\n");

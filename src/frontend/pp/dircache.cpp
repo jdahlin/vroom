@@ -152,10 +152,12 @@ static int directory_state_probe(pp::DirectoryNode *n)
                                        pp::PP_DIRECTORY_PROBING)) {
         atomic_fetch_add_explicit(&pp::directory_probe_count, 1,
                                   memory_order_relaxed);
-        s = !stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
-                    S_ISDIR(st.st_mode)
-                ? pp::PP_DIRECTORY_EXISTS
-                : pp::PP_DIRECTORY_MISSING;
+        if (!stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
+            S_ISDIR(st.st_mode)) {
+            s = pp::PP_DIRECTORY_EXISTS;
+        } else {
+            s = pp::PP_DIRECTORY_MISSING;
+        }
         atomic_store_explicit(&n->epoch, cur, memory_order_relaxed);
         atomic_store_explicit(&n->state, s, memory_order_release);
         return s;
@@ -171,10 +173,12 @@ int directory_exists(const char *path, size_t len)
         ;
     if (dl <= 1)
         return -1;
-    return pp::directory_state_probe(pp::directory_cache_node_get(
-               path, dl - 1)) == pp::PP_DIRECTORY_MISSING
-               ? 0
-               : -1;
+    if (pp::directory_state_probe(pp::directory_cache_node_get(path, dl - 1)) ==
+        pp::PP_DIRECTORY_MISSING) {
+        return 0;
+    } else {
+        return -1;
+    }
 }
 
 } // namespace pp

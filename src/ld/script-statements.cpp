@@ -33,8 +33,16 @@ static ld::Assignment *script_assignment_rest_parse(ld::Context *ctx,
     ctx->script.cursor += n;
     ld::Assignment *a =
         static_cast<ld::Assignment *>(ld::region_alloc(sizeof *a));
-    a->operator_character = op[0] == '=' ? '=' : op[0];
-    a->symbol = strcmp(name, ".") ? ld::global_name_intern(ctx, name) : LD_NONE;
+    if (op[0] == '=') {
+        a->operator_character = '=';
+    } else {
+        a->operator_character = op[0];
+    }
+    if (strcmp(name, ".")) {
+        a->symbol = ld::global_name_intern(ctx, name);
+    } else {
+        a->symbol = LD_NONE;
+    }
     a->expression = ld::script_expression_parse(ctx);
     return a;
 }
@@ -97,8 +105,11 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
         if ((!strcmp(w, "SORT") || !strcmp(w, "SORT_BY_NAME") ||
              !strcmp(w, "SORT_BY_ALIGNMENT")) &&
             ld::script_character_peek(ctx, '(')) {
-            p.sort = w[5] == 'B' && w[8] == 'A' ? ld::LD_SORT_ALIGNMENT
-                                                : ld::LD_SORT_NAME;
+            if (w[5] == 'B' && w[8] == 'A') {
+                p.sort = ld::LD_SORT_ALIGNMENT;
+            } else {
+                p.sort = ld::LD_SORT_NAME;
+            }
             ld::script_character_expect(ctx, '(');
             while (!ld::script_is_at_end(ctx) &&
                    !ld::script_character_peek(ctx, ')'))
@@ -217,10 +228,16 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             ld::script_character_consume(ctx, ';');
             continue;
         }
-        int pk = ld::script_word_consume(ctx, "PROVIDE")          ? 1
-                 : ld::script_word_consume(ctx, "PROVIDE_HIDDEN") ? 2
-                 : ld::script_word_consume(ctx, "HIDDEN")         ? 3
-                                                                  : 0;
+        int pk;
+        if (ld::script_word_consume(ctx, "PROVIDE")) {
+            pk = 1;
+        } else if (ld::script_word_consume(ctx, "PROVIDE_HIDDEN")) {
+            pk = 2;
+        } else if (ld::script_word_consume(ctx, "HIDDEN")) {
+            pk = 3;
+        } else {
+            pk = 0;
+        }
         if (pk) {
             bool hid = pk >= 2, prov = pk <= 2;
             ld::Assignment *a = ld::script_provide_parse(ctx, hid);

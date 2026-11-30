@@ -23,14 +23,19 @@ VPRIV i128 codegen_integer_truncate(cc::Context *c, i128 v,
         return v != 0;
     if (k == cc::AST_TYPE_POINTER)
         return static_cast<i128>(static_cast<uint64_t>(v));
-    bits = codegen_type_is_integer(c, t) && T(c, t)->n &&
-                   !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)
-               ? T(c, t)->n
-               : static_cast<unsigned>(codegen_type_size(c, t)) * 8;
-    if (bits >= 128)
-        return codegen_type_is_signed(c, t)
-                   ? v
-                   : static_cast<i128>(static_cast<u128>(v));
+    if (codegen_type_is_integer(c, t) && T(c, t)->n &&
+        !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+        bits = T(c, t)->n;
+    } else {
+        bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
+    }
+    if (bits >= 128) {
+        if (codegen_type_is_signed(c, t)) {
+            return v;
+        } else {
+            return static_cast<i128>(static_cast<u128>(v));
+        }
+    }
     {
         u128 m = (static_cast<u128>(1) << bits) - 1;
         u128 x = static_cast<u128>(v) & m;
@@ -75,7 +80,11 @@ VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
 {
     static const attrs none = {0};
 
-    return c->syms[s].attrs ? &c->attr[c->syms[s].attrs] : &none;
+    if (c->syms[s].attrs) {
+        return &c->attr[c->syms[s].attrs];
+    } else {
+        return &none;
+    }
 }
 
 VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,

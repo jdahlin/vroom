@@ -131,15 +131,23 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
     d->level = static_cast<uint8_t>(level);
     d->loc = loc;
     d->fmt = fmt;
-    d->id = pp::diag_next_id ? pp::diag_next_id : diag_format_id_lookup(fmt);
+    if (pp::diag_next_id) {
+        d->id = pp::diag_next_id;
+    } else {
+        d->id = diag_format_id_lookup(fmt);
+    }
     pp::diag_next_id = nullptr;
     d->track = pp::diag_report_site_pc;
     pp::diag_report_site_pc = nullptr;
-    d->msg =
-        dstr(p, msg,
-             n < 0                                  ? 0
-             : static_cast<size_t>(n) < sizeof(msg) ? static_cast<size_t>(n)
-                                                    : sizeof(msg) - 1);
+    unsigned long selected;
+    if (n < 0) {
+        selected = 0;
+    } else if (static_cast<size_t>(n) < sizeof(msg)) {
+        selected = static_cast<size_t>(n);
+    } else {
+        selected = sizeof(msg) - 1;
+    }
+    d->msg = dstr(p, msg, selected);
     return d;
 }
 
@@ -160,7 +168,12 @@ void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
                            uint32_t e, const char *label)
 {
     if (d->nspan == d->cspan) {
-        uint32_t c = d->cspan ? d->cspan * 2 : 4;
+        uint32_t c;
+        if (d->cspan) {
+            c = d->cspan * 2;
+        } else {
+            c = 4;
+        }
         pp::diag_record_span *n = static_cast<pp::diag_record_span *>(
             common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 
@@ -175,9 +188,13 @@ void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
 
 int diag_art_style(const pp::Context *p)
 {
-    return p->options->diag_style != pp::DIAG_STYLE_VCC ? 0
-           : p->options->diag_unicode                   ? 2
-                                                        : 1;
+    if (p->options->diag_style != pp::DIAG_STYLE_VCC) {
+        return 0;
+    } else if (p->options->diag_unicode) {
+        return 2;
+    } else {
+        return 1;
+    }
 }
 
 void diag_record_art_set(pp::Context *p, pp::diag_record *d, const char *s,
@@ -215,7 +232,12 @@ void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
         return;
     app &= ~DIAG_APPLICABILITY_NAME;
     if (d->nfix == d->cfix) {
-        uint32_t c = d->cfix ? d->cfix * 2 : 4;
+        uint32_t c;
+        if (d->cfix) {
+            c = d->cfix * 2;
+        } else {
+            c = 4;
+        }
         pp::diag_record_fixit *n = static_cast<pp::diag_record_fixit *>(
             common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 

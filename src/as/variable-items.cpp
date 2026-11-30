@@ -33,8 +33,12 @@ VPRIV void fragment_offsets_cache(obj::ElfObj *o)
 VPRIV as::VariableItem *variable_item_add(as::Context *a, int kind)
 {
     if (a->variable_item_count == a->variable_item_capacity) {
-        uint32_t nc =
-            a->variable_item_capacity ? a->variable_item_capacity * 2 : 64;
+        uint32_t nc;
+        if (a->variable_item_capacity) {
+            nc = a->variable_item_capacity * 2;
+        } else {
+            nc = 64;
+        }
         void *t =
             as::region_alloc(&a->definitions, sizeof *a->variable_items * nc);
         if (a->variable_item_count)
@@ -126,11 +130,13 @@ static _Thread_local const uint64_t *
  * index dense without allocating a table for the unused reservation. */
 static uint32_t variable_item_index(obj::ElfObj *o, uint32_t f)
 {
-    return f < o->nsec ? f
-                       : o->nsec +
-                             static_cast<uint32_t>(o->frags.cap /
-                                                   sizeof(obj::ElfFrag)) -
-                             1 - f;
+    if (f < o->nsec) {
+        return f;
+    } else {
+        return o->nsec +
+               static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) - 1 -
+               f;
+    }
 }
 
 static uint64_t variable_offset_sum(as::Context *a, uint32_t i)
@@ -164,11 +170,14 @@ static uint64_t fragment_base(as::Context *a, uint32_t frag)
     for (uint32_t f = obj::elf_frag(o, frag)->sec; f && f != frag;
          f = obj::elf_frag(o, f)->next) {
         off += obj::elf_frag(o, f)->size;
-        if (obj::elf_frag(o, f)->cont && obj::elf_frag(o, f)->aux)
-            off +=
-                as::variable_sizes_previous
-                    ? as::variable_sizes_previous[obj::elf_frag(o, f)->aux - 1]
-                    : a->variable_items[obj::elf_frag(o, f)->aux - 1].size;
+        if (obj::elf_frag(o, f)->cont && obj::elf_frag(o, f)->aux) {
+            if (as::variable_sizes_previous) {
+                off +=
+                    as::variable_sizes_previous[obj::elf_frag(o, f)->aux - 1];
+            } else {
+                off += a->variable_items[obj::elf_frag(o, f)->aux - 1].size;
+            }
+        }
     }
     return off;
 }
@@ -350,10 +359,19 @@ VPRIV void variable_items_finish(as::Context *a)
                     as::error_report(a, "expected absolute expression");
                     return;
                 }
-                ns = x > 0 ? static_cast<uint64_t>(x) : 0;
+                if (x > 0) {
+                    ns = static_cast<uint64_t>(x);
+                } else {
+                    ns = 0;
+                }
             } else if (v->kind == as::AS_VARIABLE_ITEM_X64_BRANCH) {
                 /* the short form while the target is a local label of this section within reach */
-                uint64_t big = v->code == 16 ? 5 : 6;
+                uint64_t big;
+                if (v->code == 16) {
+                    big = 5;
+                } else {
+                    big = 6;
+                }
                 as::Value t = v->value;
                 uint32_t sc;
                 int64_t to = 0;
@@ -361,7 +379,12 @@ VPRIV void variable_items_finish(as::Context *a)
                 as::value_fold(a, &t);
                 ns = v->size;
                 if (ns == 2 && it >= 0) {
-                    obj::ElfSym *y = t.add ? obj::elf_symp(o, t.add) : nullptr;
+                    obj::ElfSym *y;
+                    if (t.add) {
+                        y = obj::elf_symp(o, t.add);
+                    } else {
+                        y = nullptr;
+                    }
                     int r;
 
                     uint64_t pend;
@@ -431,8 +454,13 @@ VPRIV void variable_items_finish(as::Context *a)
                 int64_t to = 0;
 
                 as::symbol_section_offset(a, t.add, &sc, &to);
-                q[0] =
-                    static_cast<uint8_t>(v->code == 16 ? 0xeb : 0x70 + v->code);
+                uint8_t selected;
+                if (v->code == 16) {
+                    selected = 0xeb;
+                } else {
+                    selected = static_cast<uint8_t>(0x70 + v->code);
+                }
+                q[0] = static_cast<uint8_t>(selected);
                 q[1] = static_cast<uint8_t>(
                     to + t.c -
                     static_cast<int64_t>(as::fragment_base(a, v->fragment) +
@@ -464,12 +492,18 @@ VPRIV void variable_items_finish(as::Context *a)
             if (b.n <
                 pad) { /* padded to the relaxed size (MC: padding bytes 0x80 ..) */
                 t[b.n - 1] |= 0x80;
-                while (b.n < pad - 1)
-                    t[b.n++] = v->kind == as::AS_VARIABLE_ITEM_SLEB && x < 0
-                                   ? 0xff
-                                   : 0x80;
-                t[b.n++] =
-                    v->kind == as::AS_VARIABLE_ITEM_SLEB && x < 0 ? 0x7f : 0;
+                while (b.n < pad - 1) {
+                    if (v->kind == as::AS_VARIABLE_ITEM_SLEB && x < 0) {
+                        t[b.n++] = 0xff;
+                    } else {
+                        t[b.n++] = 0x80;
+                    }
+                }
+                if (v->kind == as::AS_VARIABLE_ITEM_SLEB && x < 0) {
+                    t[b.n++] = 0x7f;
+                } else {
+                    t[b.n++] = 0;
+                }
             }
             memcpy(q, t, pad);
             continue;

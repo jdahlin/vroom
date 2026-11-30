@@ -20,8 +20,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     double t0 = ld::clock_now();
     ctx->timing.start_time = t0;
     ctx->timing.start_counters = port::performance_now();
-    ctx->timing.start_faults =
-        ctx->timing.enabled ? ld::minor_fault_count() : 0;
+    if (ctx->timing.enabled) {
+        ctx->timing.start_faults = ld::minor_fault_count();
+    } else {
+        ctx->timing.start_faults = 0;
+    }
     ctx->relocations.pic = ctx->options.shared || ctx->options.pie;
 
     ld::inputs_load(ctx);
@@ -40,7 +43,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
          (ctx->options.pie && !ctx->options.static_libraries_only));
     ctx->dyn.deflayout = ctx->inputs.x86 && !ctx->options.script &&
                          !ctx->options.relocatable && !ctx->options.shared;
-    ctx->dyn.image_base = ctx->options.pie ? 0 : 0x200000;
+    if (ctx->options.pie) {
+        ctx->dyn.image_base = 0;
+    } else {
+        ctx->dyn.image_base = 0x200000;
+    }
     ld::global_table_init(ctx);
     if (ctx->options.script) {
         size_t n;
@@ -125,10 +132,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (object->file_bytes && object->first_global_index)
                 object->local_needs_got = static_cast<_Atomic(uint8_t) *>(
                     calloc(object->first_global_index, 1));
-    ld::parallel_for(ctx->inputs.sections.n,
-                     ctx->inputs.x86 ? ld::x64_ld_relocation_scan
-                                     : ld::a64_ld_relocation_scan,
-                     ctx);
+    void (*selected)(void *, size_t);
+    if (ctx->inputs.x86) {
+        selected = ld::x64_ld_relocation_scan;
+    } else {
+        selected = ld::a64_ld_relocation_scan;
+    }
+    ld::parallel_for(ctx->inputs.sections.n, selected, ctx);
     ld::dyn_localize(ctx);
     /* .got: one slot per symbol, globals in symbol id order, then the locals by
 	 * file (lld postScanRelocations) */
@@ -392,7 +402,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 ld::region_unmap(dso->buf, dso->size);
     ld::global_table_free(ctx);
     common::string_index_free(&ctx->dyn.xstr_index);
-    return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;
+    if (rc || atomic_load(&ctx->diagnostics.error_count)) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 } // namespace ld

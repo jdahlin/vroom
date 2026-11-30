@@ -45,7 +45,12 @@ VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
         return;
     }
     uint32_t ref = 0;
-    int base = l ? x64_memory_base_register(e, l, &ref) : 0;
+    int base;
+    if (l) {
+        base = x64_memory_base_register(e, l, &ref);
+    } else {
+        base = 0;
+    }
     record *i = x64_record_emit(e, X64_OP_X87);
 
     i->condition = static_cast<uint8_t>(xf);
@@ -132,7 +137,13 @@ VPRIV codegen_value x64_fconst(codegen_context *e, uint64_t bits, int size)
     int r = x64_ftreg(e);
 
     x64_record_emit_move_immediate(e, R11, static_cast<int64_t>(bits));
-    x64_record_emit_three_registers(e, X64_OP_MOV, size <= 4 ? 4 : 8, r, R11,
+    int selected;
+    if (size <= 4) {
+        selected = 4;
+    } else {
+        selected = 8;
+    }
+    x64_record_emit_three_registers(e, X64_OP_MOV, selected, r, R11,
                                     X64_REGISTER_NONE);
     return x64_vr(r);
 }
@@ -142,10 +153,16 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op,
                              codegen_value b)
 {
     cc::Context *c = e->compile_context;
-    int k = op == lex::LEX_TOKEN_PLUS    ? 0
-            : op == lex::LEX_TOKEN_MINUS ? 1
-            : op == lex::LEX_TOKEN_STAR  ? 2
-                                         : 3;
+    int k;
+    if (op == lex::LEX_TOKEN_PLUS) {
+        k = 0;
+    } else if (op == lex::LEX_TOKEN_MINUS) {
+        k = 1;
+    } else if (op == lex::LEX_TOKEN_STAR) {
+        k = 2;
+    } else {
+        k = 3;
+    }
 
     if (x64_isq(c, t))
         return x64_qbin(e, k, a, b);
@@ -258,9 +275,12 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op,
         op ==
             lex::
                 LEX_TOKEN_LESS_EQUAL; /* a < b is b > a: "above" is false for NaN */
-    int cc = op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER
-                 ? X64_CONDITION_A
-                 : X64_CONDITION_AE;
+    int cc;
+    if (op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER) {
+        cc = X64_CONDITION_A;
+    } else {
+        cc = X64_CONDITION_AE;
+    }
     int rd;
 
     if (x64_isq(c, t))
@@ -281,8 +301,20 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op,
         codegen_lvalue ma = x64_at(ra), mb = x64_at(rb);
 
         /* fucomip compares st0 with st1: st0 is the left of the comparison */
-        x64_x87(e, X64_X87_LDT, swap ? &ma : &mb, 10);
-        x64_x87(e, X64_X87_LDT, swap ? &mb : &ma, 10);
+        codegen_lvalue *selected;
+        if (swap) {
+            selected = &ma;
+        } else {
+            selected = &mb;
+        }
+        x64_x87(e, X64_X87_LDT, selected, 10);
+        codegen_lvalue *selected_2;
+        if (swap) {
+            selected_2 = &mb;
+        } else {
+            selected_2 = &ma;
+        }
+        x64_x87(e, X64_X87_LDT, selected_2, 10);
         x64_x87(e, X64_X87_UCOMIP, nullptr, 0);
         x64_x87(e, X64_X87_POP, nullptr, 0);
         x64_tfree(e, ra);
@@ -347,8 +379,13 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
         cc::ast_qualified_type ty[2];
 
         for (int k = 0; k < n; k++) {
-            codegen_lvalue d = x64_tmpslot(
-                e, a[k].k == TQ || a[k].k == TX || a[k].k == TW ? 16 : 8);
+            uint64_t selected;
+            if (a[k].k == TQ || a[k].k == TX || a[k].k == TW) {
+                selected = 16;
+            } else {
+                selected = 8;
+            }
+            codegen_lvalue d = x64_tmpslot(e, selected);
 
             ty[k] = codegen_type_primitive(kinds[a[k].k]);
             in[k] = d.offset;
@@ -368,9 +405,18 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
                     codegen_type_primitive(kinds[rk]));
         if (rk == TQ || rk == TX || rk == TW)
             return x64_vr(x64_laddr(e, &out));
-        res = rk == TI ? x64_treg(e) : x64_ftreg(e);
-        x64_record_emit_memory(e, X64_OP_LD, rk == TF ? 4 : 8, res, &out,
-                               false);
+        if (rk == TI) {
+            res = x64_treg(e);
+        } else {
+            res = x64_ftreg(e);
+        }
+        int selected_2;
+        if (rk == TF) {
+            selected_2 = 4;
+        } else {
+            selected_2 = 8;
+        }
+        x64_record_emit_memory(e, X64_OP_LD, selected_2, res, &out, false);
         return x64_vr(res);
     }
     for (auto &entry : common::vspan(a, n))
@@ -384,9 +430,18 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
         out = x64_tmpslot(e, 16);
     e->has_calls = true;
     x64_temporaries_save(e, saved, fsaved);
-    for (auto &entry : common::vspan(a, n))
-        stk += entry.k == TX ? 16 : 0;
-    pad = X->outstanding_pushes & 1 ? 8 : 0;
+    for (auto &entry : common::vspan(a, n)) {
+        if (entry.k == TX) {
+            stk += 16;
+        } else {
+            stk += 0;
+        }
+    }
+    if (X->outstanding_pushes & 1) {
+        pad = 8;
+    } else {
+        pad = 0;
+    }
     if (pad + stk)
         x64_record_emit(e, X64_OP_ADJSP)->immediate = -(pad + stk);
     for (int k = 0, so = 0; k < n; k++) {
@@ -501,20 +556,38 @@ static codegen_value x64_qcmp(codegen_context *e, int op, codegen_value a,
         x64_tfree(e, gt.register_number);
         return lt;
     }
-    int fn = op == WALK_FLOAT_COMPARE_UNORDERED       ? CODEGEN_LIBRARY_UNORDTF2
-             : op == lex::LEX_TOKEN_EQUAL_EQUAL       ? CODEGEN_LIBRARY_EQTF2
-             : op == lex::LEX_TOKEN_EXCLAMATION_EQUAL ? CODEGEN_LIBRARY_NETF2
-             : op == lex::LEX_TOKEN_LESS              ? CODEGEN_LIBRARY_LTTF2
-             : op == lex::LEX_TOKEN_LESS_EQUAL        ? CODEGEN_LIBRARY_LETF2
-             : op == lex::LEX_TOKEN_GREATER           ? CODEGEN_LIBRARY_GTTF2
-                                                      : CODEGEN_LIBRARY_GETF2;
-    int cc = op == WALK_FLOAT_COMPARE_UNORDERED       ? X64_CONDITION_NE
-             : op == lex::LEX_TOKEN_EQUAL_EQUAL       ? X64_CONDITION_E
-             : op == lex::LEX_TOKEN_EXCLAMATION_EQUAL ? X64_CONDITION_NE
-             : op == lex::LEX_TOKEN_LESS              ? X64_CONDITION_L
-             : op == lex::LEX_TOKEN_LESS_EQUAL        ? X64_CONDITION_LE
-             : op == lex::LEX_TOKEN_GREATER           ? X64_CONDITION_G
-                                                      : X64_CONDITION_GE;
+    int fn;
+    if (op == WALK_FLOAT_COMPARE_UNORDERED) {
+        fn = CODEGEN_LIBRARY_UNORDTF2;
+    } else if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+        fn = CODEGEN_LIBRARY_EQTF2;
+    } else if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) {
+        fn = CODEGEN_LIBRARY_NETF2;
+    } else if (op == lex::LEX_TOKEN_LESS) {
+        fn = CODEGEN_LIBRARY_LTTF2;
+    } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+        fn = CODEGEN_LIBRARY_LETF2;
+    } else if (op == lex::LEX_TOKEN_GREATER) {
+        fn = CODEGEN_LIBRARY_GTTF2;
+    } else {
+        fn = CODEGEN_LIBRARY_GETF2;
+    }
+    int cc;
+    if (op == WALK_FLOAT_COMPARE_UNORDERED) {
+        cc = X64_CONDITION_NE;
+    } else if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+        cc = X64_CONDITION_E;
+    } else if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) {
+        cc = X64_CONDITION_NE;
+    } else if (op == lex::LEX_TOKEN_LESS) {
+        cc = X64_CONDITION_L;
+    } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+        cc = X64_CONDITION_LE;
+    } else if (op == lex::LEX_TOKEN_GREATER) {
+        cc = X64_CONDITION_G;
+    } else {
+        cc = X64_CONDITION_GE;
+    }
     tfarg ar[2] = {{TQ, x64_toreg(e, &a)}, {TQ, x64_toreg(e, &b)}};
     codegen_value r = x64_tfcall(e, fn, ar, 2, TI);
 
@@ -543,7 +616,12 @@ static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
 {
     cc::Context *c = e->compile_context;
     bool fq = x64_isq(c, from);
-    cc::ast_qualified_type o = fq ? to : from; /* the other side */
+    cc::ast_qualified_type o;
+    if (fq) {
+        o = to;
+    } else {
+        o = from;
+    } /* the other side */
     int os = walk_type_size(c, o), k = KIND(c, o);
     bool sg = walk_type_is_signed(c, o);
 
@@ -559,39 +637,72 @@ static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
 
         if (fq) {
             tfarg arg = {TQ, a.r};
-            return x64_tfcall(
-                e,
-                k == cc::AST_TYPE_LONG_DOUBLE ? CODEGEN_LIBRARY_TRUNCTFXF2
-                : k == cc::AST_TYPE_FLOAT     ? CODEGEN_LIBRARY_TRUNCTFSF2
-                                              : CODEGEN_LIBRARY_TRUNCTFDF2,
-                &arg, 1,
-                k == cc::AST_TYPE_LONG_DOUBLE ? TX
-                : k == cc::AST_TYPE_FLOAT     ? TF
-                                              : TD);
+            int selected;
+            if (k == cc::AST_TYPE_LONG_DOUBLE) {
+                selected = CODEGEN_LIBRARY_TRUNCTFXF2;
+            } else if (k == cc::AST_TYPE_FLOAT) {
+                selected = CODEGEN_LIBRARY_TRUNCTFSF2;
+            } else {
+                selected = CODEGEN_LIBRARY_TRUNCTFDF2;
+            }
+            int selected_2;
+            if (k == cc::AST_TYPE_LONG_DOUBLE) {
+                selected_2 = TX;
+            } else if (k == cc::AST_TYPE_FLOAT) {
+                selected_2 = TF;
+            } else {
+                selected_2 = TD;
+            }
+            return x64_tfcall(e, selected, &arg, 1, selected_2);
         }
-        return x64_tfcall(
-            e,
-            k == cc::AST_TYPE_LONG_DOUBLE ? CODEGEN_LIBRARY_EXTENDXFTF2
-            : k == cc::AST_TYPE_FLOAT     ? CODEGEN_LIBRARY_EXTENDSFTF2
-                                          : CODEGEN_LIBRARY_EXTENDDFTF2,
-            &a, 1, TQ);
+        int selected_3;
+        if (k == cc::AST_TYPE_LONG_DOUBLE) {
+            selected_3 = CODEGEN_LIBRARY_EXTENDXFTF2;
+        } else if (k == cc::AST_TYPE_FLOAT) {
+            selected_3 = CODEGEN_LIBRARY_EXTENDSFTF2;
+        } else {
+            selected_3 = CODEGEN_LIBRARY_EXTENDDFTF2;
+        }
+        return x64_tfcall(e, selected_3, &a, 1, TQ);
     }
     if (k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) {
         tfarg a = {fq ? TQ : TW, x64_toreg(e, &v)};
 
-        return x64_tfcall(
-            e,
-            fq ? (sg ? CODEGEN_LIBRARY_FIXTFTI : CODEGEN_LIBRARY_FIXUNSTFTI)
-               : (sg ? CODEGEN_LIBRARY_FLOATTITF : CODEGEN_LIBRARY_FLOATUNTITF),
-            &a, 1, fq ? TW : TQ);
+        int selected_4;
+        if (fq) {
+            if (sg) {
+                selected_4 = CODEGEN_LIBRARY_FIXTFTI;
+            } else {
+                selected_4 = CODEGEN_LIBRARY_FIXUNSTFTI;
+            }
+        } else if (sg) {
+            selected_4 = CODEGEN_LIBRARY_FLOATTITF;
+        } else {
+            selected_4 = CODEGEN_LIBRARY_FLOATUNTITF;
+        }
+        int selected_5;
+        if (fq) {
+            selected_5 = TW;
+        } else {
+            selected_5 = TQ;
+        }
+        return x64_tfcall(e, selected_4, &a, 1, selected_5);
     }
     if (fq) {
         /* to an integer: through 32 or 64 bits, unsigned 32 by the 64-bit fix */
         tfarg a = {TQ, x64_toreg(e, &v)};
-        int fn = os == 8          ? (sg ? CODEGEN_LIBRARY_FIXTFDI
-                                        : CODEGEN_LIBRARY_FIXUNSTFDI)
-                 : os == 4 && !sg ? CODEGEN_LIBRARY_FIXTFDI
-                                  : CODEGEN_LIBRARY_FIXTFSI;
+        int fn;
+        if (os == 8) {
+            if (sg) {
+                fn = CODEGEN_LIBRARY_FIXTFDI;
+            } else {
+                fn = CODEGEN_LIBRARY_FIXUNSTFDI;
+            }
+        } else if (os == 4 && !sg) {
+            fn = CODEGEN_LIBRARY_FIXTFDI;
+        } else {
+            fn = CODEGEN_LIBRARY_FIXTFSI;
+        }
         codegen_value r = x64_tfcall(e, fn, &a, 1, TI);
 
         if (os < 8)
@@ -604,11 +715,15 @@ static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
 
         if (os < 8)
             x64_ext(e, r, os, sg);
-        return x64_tfcall(e,
-                          os < 8 ? CODEGEN_LIBRARY_FLOATDITF
-                          : sg   ? CODEGEN_LIBRARY_FLOATDITF
-                                 : CODEGEN_LIBRARY_FLOATUNDITF,
-                          &a, 1, TQ);
+        int selected_6;
+        if (os < 8) {
+            selected_6 = CODEGEN_LIBRARY_FLOATDITF;
+        } else if (sg) {
+            selected_6 = CODEGEN_LIBRARY_FLOATDITF;
+        } else {
+            selected_6 = CODEGEN_LIBRARY_FLOATUNDITF;
+        }
+        return x64_tfcall(e, selected_6, &a, 1, TQ);
     }
 }
 
@@ -663,15 +778,26 @@ static codegen_value x64_f2i(codegen_context *e, int x, int fs, int ts,
     int r = x64_treg(e);
 
     if (sgn || ts < 8) {
-        x64_record_emit_three_registers(
-            e, X64_OP_CVTF2I, ts > 4 || !sgn ? 8 : 4, r, x, X64_REGISTER_NONE)
+        int selected;
+        if (ts > 4 || !sgn) {
+            selected = 8;
+        } else {
+            selected = 4;
+        }
+        x64_record_emit_three_registers(e, X64_OP_CVTF2I, selected, r, x,
+                                        X64_REGISTER_NONE)
             ->shift = static_cast<uint8_t>(fs);
     } else {
         /* unsigned 64 bits: values from 2^63 up are converted less 2^63, the top bit set after */
         uint32_t lbig = walk_label_new(e), ldone = walk_label_new(e);
 
-        x64_record_emit_move_immediate(
-            e, R11, fs == 4 ? 0x5f000000 : 0x43e0000000000000);
+        long selected_2;
+        if (fs == 4) {
+            selected_2 = 0x5f000000;
+        } else {
+            selected_2 = 0x43e0000000000000;
+        }
+        x64_record_emit_move_immediate(e, R11, selected_2);
         x64_record_emit_three_registers(e, X64_OP_MOV, fs, XMM15, R11,
                                         X64_REGISTER_NONE);
         x64_record_emit_three_registers(e, X64_OP_FCMP, fs, X64_REGISTER_NONE,
@@ -840,11 +966,19 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
 
         if (v.kind == CODEGEN_VALUE_CONSTANT && !tl) {
             /* folded as C converts (round to nearest) */
-            double d = sg ? static_cast<double>(v.integer)
-                          : static_cast<double>(static_cast<u128>(
-                                static_cast<uint64_t>(v.integer)));
-            float f = sg ? static_cast<float>(v.integer)
-                         : static_cast<float>(static_cast<uint64_t>(v.integer));
+            double d;
+            if (sg) {
+                d = static_cast<double>(v.integer);
+            } else {
+                d = static_cast<double>(
+                    static_cast<u128>(static_cast<uint64_t>(v.integer)));
+            }
+            float f;
+            if (sg) {
+                f = static_cast<float>(v.integer);
+            } else {
+                f = static_cast<float>(static_cast<uint64_t>(v.integer));
+            }
             uint64_t bits = 0;
 
             if (ts == 4)
@@ -886,7 +1020,13 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
 
             if (fs < 4)
                 x64_ext(e, r, fs, sg);
-            return x64_i2f(e, r, fs < 4 ? 4 : fs, sg, ts);
+            int size;
+            if (fs < 4) {
+                size = 4;
+            } else {
+                size = fs;
+            }
+            return x64_i2f(e, r, size, sg, ts);
         }
     }
     /* float -> integer */

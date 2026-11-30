@@ -36,20 +36,37 @@ static inline void vbi_norm(uint32_t *a, size_t n, unsigned bits, bool sign)
     if (used < 32)
         a[last] =
             (a[last] & ((1u << used) - 1)) | (neg ? ~((1u << used) - 1) : 0);
-    for (size_t i = last + 1; i < n; i++)
-        a[i] = neg ? UINT32_MAX : 0;
+    for (size_t i = last + 1; i < n; i++) {
+        if (neg) {
+            a[i] = UINT32_MAX;
+        } else {
+            a[i] = 0;
+        }
+    }
 }
 static inline void vbi_copy(uint32_t *d, size_t n, const uint32_t *a, size_t m,
                             bool neg)
 {
-    for (size_t i = 0; i < n; i++)
-        d[i] = i < m ? a[i] : neg ? UINT32_MAX : 0;
+    for (size_t i = 0; i < n; i++) {
+        if (i < m) {
+            d[i] = a[i];
+        } else if (neg) {
+            d[i] = UINT32_MAX;
+        } else {
+            d[i] = 0;
+        }
+    }
 }
 static inline int vbi_cmp(const uint32_t *a, const uint32_t *b, size_t n)
 {
     while (n--)
-        if (a[n] != b[n])
-            return a[n] > b[n] ? 1 : -1;
+        if (a[n] != b[n]) {
+            if (a[n] > b[n]) {
+                return 1;
+            } else {
+                return -1;
+            }
+        }
     return 0;
 }
 static inline void vbi_neg(uint32_t *d, const uint32_t *a, size_t n)
@@ -100,16 +117,29 @@ static inline void vbi_shift(uint32_t *d, const uint32_t *a, size_t n,
 {
     size_t word = static_cast<size_t>(shift / 32);
     unsigned bit = static_cast<unsigned>(shift % 32);
-    uint32_t fill = neg ? UINT32_MAX : 0;
+    uint32_t fill;
+    if (neg) {
+        fill = UINT32_MAX;
+    } else {
+        fill = 0;
+    }
     for (size_t i = 0; i < n; i++) {
         if (right) {
             size_t k = i + word;
             uint32_t lo = k < n ? a[k] : fill, hi = k + 1 < n ? a[k + 1] : fill;
-            d[i] = bit ? (lo >> bit) | (hi << (32 - bit)) : lo;
+            if (bit) {
+                d[i] = (lo >> bit) | (hi << (32 - bit));
+            } else {
+                d[i] = lo;
+            }
         } else {
             uint32_t lo = i >= word ? a[i - word] : 0,
                      hi = i > word ? a[i - word - 1] : 0;
-            d[i] = bit ? (lo << bit) | (hi >> (32 - bit)) : lo;
+            if (bit) {
+                d[i] = (lo << bit) | (hi >> (32 - bit));
+            } else {
+                d[i] = lo;
+            }
         }
     }
 }

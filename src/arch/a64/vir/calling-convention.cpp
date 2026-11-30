@@ -27,13 +27,23 @@ VPRIV uint32_t a64_vir_arguments_assign(
                 a.reg = VIR_REGISTER_MAKE(1, nfr++);
         }
         if (a.reg == vir::VIR_REGISTER_NONE) {
-            uint32_t al =
-                darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED) ? size : 8;
+            uint32_t al;
+            if (darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED)) {
+                al = size;
+            } else {
+                al = 8;
+            }
 
             s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
                                      ~(al - 1));
             a.stack_offset = s;
-            a.size = static_cast<uint8_t>(al == 8 ? 8 : size);
+            uint8_t selected;
+            if (al == 8) {
+                selected = 8;
+            } else {
+                selected = static_cast<uint8_t>(size);
+            }
+            a.size = static_cast<uint8_t>(selected);
             s += static_cast<int32_t>(a.size);
         } else {
             a.size = static_cast<uint8_t>(size);
@@ -67,12 +77,18 @@ constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in)
 {
-    uint64_t n =
-        a64_vir_value_is_constant(f, in->c)
-            ? static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]))
-            : ~0ull;
+    uint64_t n;
+    if (a64_vir_value_is_constant(f, in->c)) {
+        n = static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
+    } else {
+        n = ~0ull;
+    }
 
-    return in->op == vir::VIR_OP_MEMCPY ? n > 128 : n > 256;
+    if (in->op == vir::VIR_OP_MEMCPY) {
+        return n > 128;
+    } else {
+        return n > 256;
+    }
 }
 
 static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
@@ -252,8 +268,16 @@ VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
     r->alloc[1] =
         A64_VIR_ALLOCATABLE_FLOAT | (fcs ? A64_VIR_CALLEE_SAVED_FLOAT_LOW : 0);
     r->callee[0] = A64_VIR_ALLOCATABLE_INTEGER & ~A64_VIR_CALLER_SAVED_INTEGER;
-    r->callee[1] = fcs ? A64_VIR_CALLEE_SAVED_FLOAT_LOW : 0;
+    if (fcs) {
+        r->callee[1] = A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+    } else {
+        r->callee[1] = 0;
+    }
     r->fixed = a64_vir_fixed_registers_get;
-    r->context = darwin ? reinterpret_cast<void *>(1) : nullptr;
+    if (darwin) {
+        r->context = reinterpret_cast<void *>(1);
+    } else {
+        r->context = nullptr;
+    }
     r->operand_fixes = a64_vir_operand_fixes;
 }

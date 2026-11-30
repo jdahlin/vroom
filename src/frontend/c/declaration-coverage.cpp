@@ -29,7 +29,11 @@ static _Atomic uint64_t replay_coverage_tokens, replay_coverage_hits,
 CC_PRIVATE void replay_coverage_boundary(cc::Context *c)
 {
     if (c->ndrb == c->cdrb) {
-        c->cdrb = c->cdrb ? c->cdrb * 2 : 4096;
+        if (c->cdrb) {
+            c->cdrb = c->cdrb * 2;
+        } else {
+            c->cdrb = 4096;
+        }
         c->drb = static_cast<uint64_t *>(
             realloc(c->drb, c->cdrb * sizeof(uint64_t)));
     }

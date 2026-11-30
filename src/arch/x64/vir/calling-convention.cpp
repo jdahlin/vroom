@@ -33,9 +33,13 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         bool fp =
             VIR_GROUP_CLASS(f->extra[sig + 3 + 2 * g], 0) != vir::VIR_CLASS_INT;
         *stack = 16 + 8 * static_cast<int>(g);
-        return g >= 4 ? vir::VIR_REGISTER_NONE
-               : fp   ? VIR_REGISTER_MAKE(1, g)
-                      : static_cast<uint8_t>(x64w_argreg(static_cast<int>(g)));
+        if (g >= 4) {
+            return vir::VIR_REGISTER_NONE;
+        } else if (fp) {
+            return VIR_REGISTER_MAKE(1, g);
+        } else {
+            return static_cast<uint8_t>(x64w_argreg(static_cast<int>(g)));
+        }
     }
     for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
         uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
@@ -43,7 +47,12 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         for (uint32_t j = 0; j < pieces; j++)
             gp += VIR_GROUP_CLASS(w0, j) == vir::VIR_CLASS_INT;
         bool memory = VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM;
-        uint32_t words = memory ? 1 : pieces;
+        uint32_t words;
+        if (memory) {
+            words = 1;
+        } else {
+            words = pieces;
+        }
         if (memory || ni + gp > 6 || nf + pieces - gp > 8) {
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
             off = (off + align - 1) & -align;
@@ -78,8 +87,13 @@ VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
         uint32_t at = sig + 3 + 2 * k;
         bool mem = VIR_GROUP_KIND(f->extra[at]) == vir::VIR_GROUP_MEM;
         uint32_t n = mem ? 1 : VIR_GROUP_PIECE_COUNT(f->extra[at]);
-        if (word < n)
-            return mem ? VIR_GROUP_SIZE(f->extra[at + 1]) : 0;
+        if (word < n) {
+            if (mem) {
+                return VIR_GROUP_SIZE(f->extra[at + 1]);
+            } else {
+                return 0;
+            }
+        }
         word -= n;
     }
     return 0;
@@ -90,7 +104,13 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     bool fp = VIR_GROUP_CLASS(group, piece) != vir::VIR_CLASS_INT;
     bool second =
         piece && (VIR_GROUP_CLASS(group, 0) != vir::VIR_CLASS_INT) == fp;
-    return fp ? VIR_REGISTER_MAKE(1, second) : second ? RDX : RAX;
+    if (fp) {
+        return VIR_REGISTER_MAKE(1, second);
+    } else if (second) {
+        return RDX;
+    } else {
+        return RAX;
+    }
 }
 
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
@@ -112,7 +132,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                 i->op == vir::VIR_OP_ALOAD) &&
                x64_vir_is_frame_operand(f, i->a)) {
         /* The displacement is part of the memory operand. */
-        x->operand_count = i->op == vir::VIR_OP_STORE ? 2 : 1;
+        if (i->op == vir::VIR_OP_STORE) {
+            x->operand_count = 2;
+        } else {
+            x->operand_count = 1;
+        }
         x->mem = 1;
     } else if (i->op == vir::VIR_OP_SWITCH && r10) {
         /* A private dense selector can be produced directly in the dispatch
@@ -136,7 +160,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             return;
         }
         x->operands[0] = RDI;
-        x->operands[1] = i->op == vir::VIR_OP_MEMSET ? RAX : RSI;
+        if (i->op == vir::VIR_OP_MEMSET) {
+            x->operands[1] = RAX;
+        } else {
+            x->operands[1] = RSI;
+        }
         x->operands[2] = RCX;
         x->clobbered[0] = (1u << RDI) | (1u << RCX) |
                           (i->op == vir::VIR_OP_MEMCPY ? 1u << RSI : 0);
@@ -164,8 +192,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             CODEGEN_REFERENCE_KIND(callee->a) < CODEGEN_REFERENCE_TLS_LE &&
             !callee->b && !callee->c)
             x->mem |= 1;
-        x->clobbered[0] =
-            r10 ? X64_TEMPORARIES : X64_TEMPORARIES & ~(1u << R10);
+        if (r10) {
+            x->clobbered[0] = X64_TEMPORARIES;
+        } else {
+            x->clobbered[0] = X64_TEMPORARIES & ~(1u << R10);
+        }
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
         if (ms) { /* a Microsoft callee keeps rsi, rdi and xmm6-xmm15 */
             x->clobbered[0] &= ~((1u << RSI) | (1u << RDI));
@@ -180,12 +211,20 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         /* (an invoke ends its block: its lowering moves the result, 8.8) */
         if (i->type != vir::VIR_TYPE_VOID && i->type != vir::VIR_TYPE_MULTI &&
-            i->op == vir::VIR_OP_CALL)
-            x->result =
-                vir::register_class(i->type) ? VIR_REGISTER_MAKE(1, 0) : RAX;
+            i->op == vir::VIR_OP_CALL) {
+            if (vir::register_class(i->type)) {
+                x->result = VIR_REGISTER_MAKE(1, 0);
+            } else {
+                x->result = RAX;
+            }
+        }
     } else if (i->op == vir::VIR_OP_PROJ &&
                f->insns[i->a].op == vir::VIR_OP_LANDINGPAD) {
-        x->result = i->b ? RDX : RAX; /* the exception, the selector */
+        if (i->b) {
+            x->result = RDX;
+        } else {
+            x->result = RAX;
+        } /* the exception, the selector */
     } else if (i->op == vir::VIR_OP_PROJ) {
         x->result =
             x64_vir_return_register(f->extra[f->insns[i->a].b + 1], i->b);
@@ -199,11 +238,12 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                i->op == vir::VIR_OP_SMULHI || i->op == vir::VIR_OP_UMULHI) {
         x->operand_count = 2;
         x->operands[0] = RAX;
-        x->result = i->op == vir::VIR_OP_SREM || i->op == vir::VIR_OP_UREM ||
-                            i->op == vir::VIR_OP_SMULHI ||
-                            i->op == vir::VIR_OP_UMULHI
-                        ? RDX
-                        : RAX;
+        if (i->op == vir::VIR_OP_SREM || i->op == vir::VIR_OP_UREM ||
+            i->op == vir::VIR_OP_SMULHI || i->op == vir::VIR_OP_UMULHI) {
+            x->result = RDX;
+        } else {
+            x->result = RAX;
+        }
         x->clobbered[0] = (1u << RAX) | (1u << RDX);
     } else if (i->op == vir::VIR_OP_SHL || i->op == vir::VIR_OP_LSHR ||
                i->op == vir::VIR_OP_ASHR) {

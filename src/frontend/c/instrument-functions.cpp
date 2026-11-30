@@ -15,7 +15,11 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
         cc::type_pointer(c, cc::type_basic(cc::AST_TYPE_VOID));
     cc::IdList args;
 
-    f = id ? cc::symbol_file_scope_find(c, id) : 0;
+    if (id) {
+        f = cc::symbol_file_scope_find(c, id);
+    } else {
+        f = 0;
+    }
     if (!f || c->syms[f].kind != cc::AST_SYMBOL_FUNCTION) {
         cc::ast_qualified_type pt[2] = {vp, vp};
 

@@ -151,22 +151,34 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c->ndops = first;
             {
                 /* int __attribute__((vector_size(16))) p: a vector parameter, as a declaration */
-                uint32_t vs = d.at.vecsize ? d.at.vecsize : ds.at.vecsize;
+                uint32_t vs;
+                if (d.at.vecsize) {
+                    vs = d.at.vecsize;
+                } else {
+                    vs = ds.at.vecsize;
+                }
 
                 if (vs)
                     t = cc::declarator_vector_attribute_apply(c, t, vs, d.loc);
             }
             {
                 /* ms_abi int (*f)(int): on the function type through the pointer, as declare() */
-                uint32_t fa = d.at.fnabi ? d.at.fnabi : ds.at.fnabi;
+                uint32_t fa;
+                if (d.at.fnabi) {
+                    fa = d.at.fnabi;
+                } else {
+                    fa = ds.at.fnabi;
+                }
 
                 if (unlikely(fa)) {
-                    cc::ast_qualified_type ft =
-                        cc::ty_fnabi(c, t,
-                                     fa == (CC_WIN64(c) ? cc::CC_FNABI_MS
-                                                        : cc::CC_FNABI_SYSV)
-                                         ? cc::CC_FNABI_DEFAULT
-                                         : static_cast<int>(fa));
+                    int conv;
+                    if (fa ==
+                        (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
+                        conv = cc::CC_FNABI_DEFAULT;
+                    } else {
+                        conv = static_cast<int>(fa);
+                    }
+                    cc::ast_qualified_type ft = cc::ty_fnabi(c, t, conv);
 
                     if (ft)
                         t = ft;
@@ -178,9 +190,18 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             int pk = AST_TYPE_KIND(c, t);
 
             if (pk == cc::AST_TYPE_ARRAY) {
-                const cc::DeclaratorOperation *ad =
-                    nops ? &c->dops[first + nops - 1] : nullptr;
-                int q = ad && ad->kind == 1 ? ad->q : 0;
+                const cc::DeclaratorOperation *ad;
+                if (nops) {
+                    ad = &c->dops[first + nops - 1];
+                } else {
+                    ad = nullptr;
+                }
+                int q;
+                if (ad && ad->kind == 1) {
+                    q = static_cast<int>(ad->q);
+                } else {
+                    q = 0;
+                }
 
                 /* int a[n++]: the size is still evaluated on entry (cc_function_definition_parse) */
                 if ((AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA) &&
@@ -221,8 +242,13 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     d.name = 0; /* clang: the parameter loses its name */
                 }
             }
-            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, d.name, t,
-                               d.loc ? d.loc : ds.loc);
+            uint32_t selected;
+            if (d.loc) {
+                selected = d.loc;
+            } else {
+                selected = ds.loc;
+            }
+            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, d.name, t, selected);
             c->syms[s].tdef = cc::typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             c->syms[s].flags |=
                 cc::AST_SYMBOL_FLAG_PARAMETER |
@@ -234,9 +260,11 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                                        "an invalid parameter without an error");
             c->syms[s].body =
                 vsize; /* parameters: a decayed VLA's size expression with side effects */
-            c->syms[s].sc = ds.sc == cc::AST_STORAGE_REGISTER
-                                ? cc::AST_STORAGE_REGISTER
-                                : cc::AST_STORAGE_AUTO;
+            if (ds.sc == cc::AST_STORAGE_REGISTER) {
+                c->syms[s].sc = cc::AST_STORAGE_REGISTER;
+            } else {
+                c->syms[s].sc = cc::AST_STORAGE_AUTO;
+            }
             cc::symbol_bind(c, s);
             cc::id_list_append(c, &psyms, s);
             if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
@@ -678,16 +706,23 @@ CC_PRIVATE cc::ast_qualified_type type_name_parse(cc::Context *c)
     if (d.name) /* clang: the abstract declarator ends before it */
         cc::report_error(c, d.loc, "expected ')'");
     {
-        uint32_t vs = d.at.vecsize ? d.at.vecsize : ds.at.vecsize;
+        uint32_t vs;
+        if (d.at.vecsize) {
+            vs = d.at.vecsize;
+        } else {
+            vs = ds.at.vecsize;
+        }
 
         /* (__attribute__((vector_size(AST_NODE))) AST_TYPE) */
         if (vs)
             t = cc::declarator_vector_attribute_apply(c, t, vs, d.loc);
     }
-    c->tn_tdef = ds.tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                                AST_QUALIFIED_TYPE_UNQUALIFIED(ds.ty)
-                     ? ds.tdef
-                     : 0;
+    if (ds.tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
+                       AST_QUALIFIED_TYPE_UNQUALIFIED(ds.ty)) {
+        c->tn_tdef = ds.tdef;
+    } else {
+        c->tn_tdef = 0;
+    }
     return t;
 }
 

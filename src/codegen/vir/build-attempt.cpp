@@ -55,13 +55,23 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
     if (k <
         0) { /* a diagnostic of the shared walker or emitter: its format (a literal) is the detail */
         k = other;
-        detail = why ? why : "";
+        if (why) {
+            detail = why;
+        } else {
+            detail = "";
+        }
     }
     pthread_mutex_lock(&E->diagnostic_mutex);
     if (!E->vir_failures[k].count++) {
         E->vir_failures[k].sym = s;
+        const char *selected;
+        if (detail) {
+            selected = detail;
+        } else {
+            selected = "";
+        }
         snprintf(E->vir_failures[k].detail, sizeof E->vir_failures[k].detail,
-                 "%s", detail ? detail : "");
+                 "%s", selected);
     }
     pthread_mutex_unlock(&E->diagnostic_mutex);
 }
@@ -258,8 +268,20 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         }
         if (m & VIRBUILD_MODE_DUMP) {
             vir::print_function(&b, nullptr, &V->f);
-            fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?",
-                    static_cast<int>(b.n), b.p ? static_cast<char *>(b.p) : "");
+            const char *selected;
+            if (nm[0]) {
+                selected = nm;
+            } else {
+                selected = "?";
+            }
+            const char *selected_2;
+            if (b.p) {
+                selected_2 = static_cast<char *>(b.p);
+            } else {
+                selected_2 = "";
+            }
+            fprintf(stderr, "; %s\n%.*s", selected, static_cast<int>(b.n),
+                    selected_2);
         }
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",

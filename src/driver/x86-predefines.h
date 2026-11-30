@@ -16,7 +16,13 @@ namespace driver
 static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
                                          const char *value)
 {
-    driver::buffer_append_string(pre, value ? "#define " : "#undef ");
+    const char *selected;
+    if (value) {
+        selected = "#define ";
+    } else {
+        selected = "#undef ";
+    }
+    driver::buffer_append_string(pre, selected);
     driver::buffer_append_string(pre, name);
     if (value) {
         driver::buffer_append_string(pre, " ");

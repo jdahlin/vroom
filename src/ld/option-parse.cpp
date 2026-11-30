@@ -317,7 +317,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         if (!strncmp(a, "--build-id=", 11) && (v = a + 11)) {
-            ctx->options.build_id = strcmp(v, "none") ? v : nullptr;
+            if (strcmp(v, "none")) {
+                ctx->options.build_id = v;
+            } else {
+                ctx->options.build_id = nullptr;
+            }
             continue;
         }
         if (LD_ARGUMENT_IS("--build-id")) {
@@ -340,7 +344,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--threads"))) {
-            ld::thread_count = atoi(v) > 0 ? atoi(v) : 1;
+            if (atoi(v) > 0) {
+                ld::thread_count = atoi(v);
+            } else {
+                ld::thread_count = 1;
+            }
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-Map")) ||

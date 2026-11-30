@@ -45,7 +45,11 @@ VPRIV void x64_switch_table(codegen_context *e, int source, int size,
         while (k < n && cases[k].hi < v)
             k++;
         record *w = x64_record_emit(e, X64_OP_JTE);
-        w->label = k < n && cases[k].lo <= v ? cases[k].target : dflt;
+        if (k < n && cases[k].lo <= v) {
+            w->label = cases[k].target;
+        } else {
+            w->label = dflt;
+        }
         w->reference = tab;
     }
     e->is_reachable = false;

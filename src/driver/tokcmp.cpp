@@ -89,8 +89,14 @@ static void tokens_context_print(const char *what, const lex::File *f,
     for (uint32_t k = a; k < e; k++) {
         size_t n = driver::tokens_spelling_get(f, &f->tok[k], b);
 
+        int selected;
+        if (n > 200) {
+            selected = 200;
+        } else {
+            selected = static_cast<int>(n);
+        }
         fprintf(stderr, k == i ? " >>>%.*s<<<" : " %.*s",
-                static_cast<int>(n > 200 ? 200 : n), b);
+                static_cast<int>(selected), b);
     }
     fputc('\n', stderr);
 }
@@ -293,8 +299,11 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
             DRIVER_TOKENS_HASH_BYTES(
                 &t.loc,
                 4); /* the same in every run: file bases are assigned in order */
-            sp = t.len < sizeof(tmp) ? pp::token_spell(&t, tmp, &sl)
-                                     : (sl = 0, "");
+            if (t.len < sizeof(tmp)) {
+                sp = pp::token_spell(&t, tmp, &sl);
+            } else {
+                sp = (sl = 0, "");
+            }
             DRIVER_TOKENS_HASH_BYTES(sp, sl);
             if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
                 DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
@@ -306,11 +315,13 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
 #undef DRIVER_TOKENS_HASH_BYTES
         snprintf(line, sizeof(line), "%016llx %lu\n",
                  static_cast<unsigned long long>(h), n);
-        job->status =
-            pp::error_count(p)
-                ? 1
-                : driver::output_write(env->cwd, job->output_file, env->outfd,
-                                       line, strlen(line), job->errfd);
+        if (pp::error_count(p)) {
+            job->status = 1;
+        } else {
+            job->status =
+                driver::output_write(env->cwd, job->output_file, env->outfd,
+                                     line, strlen(line), job->errfd);
+        }
         return;
     }
 }

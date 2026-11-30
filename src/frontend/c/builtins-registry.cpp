@@ -18,9 +18,15 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;
 
+    const char *selected;
+    if (have < want) {
+        selected = "few";
+    } else {
+        selected = "many";
+    }
     cc::report(c, "error", c->prevloc, &r, 1, nullptr, 0,
                "too %s arguments to function call, expected %u, have %u",
-               have < want ? "few" : "many", want, have);
+               selected, want, have);
 }
 
 static const cc::Builtin builtin_table[] = {
@@ -800,7 +806,12 @@ static const cc::Builtin *builtin_stencil_search(uint32_t id)
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
 {
     uint32_t *pg = cc::builtin_directory[id >> CC_DIRECTORY_BITS];
-    uint32_t i = pg ? pg[id & (CC_DIRECTORY_PAGE - 1)] : 0;
+    uint32_t i;
+    if (pg) {
+        i = pg[id & (CC_DIRECTORY_PAGE - 1)];
+    } else {
+        i = 0;
+    }
 
     if (i)
         return &cc::builtin_table[i - 1];

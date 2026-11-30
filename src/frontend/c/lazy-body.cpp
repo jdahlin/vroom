@@ -47,7 +47,12 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
                                    const cc::Declarator *d)
 {
     const cc::sym *y = &c->syms[s];
-    const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
+    const attrs *a;
+    if (y->attrs) {
+        a = &c->attr[y->attrs];
+    } else {
+        a = nullptr;
+    }
 
     int off = __atomic_load_n(&cc::lazy_body_disabled, __ATOMIC_RELAXED);
 
@@ -197,10 +202,11 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     c->lzz = L->z;
     c->lzc = L->tk, c->lze = L->hc ? L->z.base : L->tk + L->ntk;
     c->lz_wm = L->wm;
-    c->npack =
-        L->pack
-            ? 1
-            : 0; /* the #pragma pack of the definition (MinGW-w64's headers are inside one) */
+    if (L->pack) {
+        c->npack = 1;
+    } else {
+        c->npack = 0;
+    } /* the #pragma pack of the definition (MinGW-w64's headers are inside one) */
     c->pack[0] = L->pack, c->packid[0] = 0;
     cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
@@ -252,7 +258,12 @@ CC_PRIVATE void lazy_body_closure(cc::Context *c)
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const cc::LazyFunction *L = &c->lzf[i];
             const cc::sym *y = &c->syms[L->sym];
-            const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
+            const attrs *a;
+            if (y->attrs) {
+                a = &c->attr[y->attrs];
+            } else {
+                a = nullptr;
+            }
 
             if (L->done ||
                 !((y->flags &

@@ -418,9 +418,14 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
 
         if (n) {
+            const char *selected;
+            if (msg.p) {
+                selected = static_cast<char *>(msg.p);
+            } else {
+                selected = "";
+            }
             fprintf(stderr, "vir: allocation check: %u failures\n%.*s", n,
-                    static_cast<int>(msg.n),
-                    msg.p ? static_cast<char *>(msg.p) : "");
+                    static_cast<int>(msg.n), selected);
             free(msg.p);
             *why = VIRBUILD_FAILURE(allocation_check_failed);
             return false;
@@ -563,8 +568,14 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (uint32_t k = 0; k < f->slot_count; k++) {
         if (f->slot[k].align > 16)
             a64_vir_fail(&L, VIRBUILD_FAILURE(over_aligned_slot));
-        L.slot_offsets[k] = a64_frame_slot_allocate(
-            e, f->slot[k].size ? f->slot[k].size : 1, f->slot[k].align);
+        uint64_t size_2;
+        if (f->slot[k].size) {
+            size_2 = f->slot[k].size;
+        } else {
+            size_2 = 1;
+        }
+        L.slot_offsets[k] =
+            a64_frame_slot_allocate(e, size_2, f->slot[k].align);
     }
     virbuild_debug_locals_place(e, L.slot_offsets);
     for (uint32_t k = 0; k < V->allocation.spill_count; k++)

@@ -11,12 +11,16 @@ namespace ld
 
 VPRIV uint64_t headers_size(ld::Context *ctx)
 {
+    uint64_t selected;
+    if (ctx->script.has_phdrs) {
+        selected = ctx->script.segments.n;
+    } else if (ctx->dyn.deflayout) {
+        selected = ctx->dyn.def_nph;
+    } else {
+        selected = ctx->layout.program_headers.n;
+    }
     return sizeof(ld::elf_file_header) +
-           static_cast<uint64_t>(ctx->script.has_phdrs ? ctx->script.segments.n
-                                 : ctx->dyn.deflayout
-                                     ? ctx->dyn.def_nph
-                                     : ctx->layout.program_headers.n) *
-               sizeof(ld::elf_program_header);
+           static_cast<uint64_t>(selected) * sizeof(ld::elf_program_header);
 }
 
 /* ---------------- section assignment ---------------- */
@@ -100,8 +104,13 @@ static int section_sort_entry_cmp(const void *a, const void *b)
         if (c)
             return c;
     }
-    if (x->key != y->key)
-        return x->key < y->key ? -1 : 1;
+    if (x->key != y->key) {
+        if (x->key < y->key) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     return (x->section > y->section) - (x->section < y->section);
 }
 
@@ -132,10 +141,13 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
 {
     if (os->type != is->type) {
         if (!os->has_input) /* (lld's .eh_frame is PROGBITS, x86-64's input too) */
-            os->type = is->type == 0x70000001 && !ctx->options.relocatable
-                           ? ld::SHT_PROGBITS
-                           : is->type;
-        else if (os->type != ld::SHT_NOBITS || is->type != ld::SHT_NOBITS)
+        {
+            if (is->type == 0x70000001 && !ctx->options.relocatable) {
+                os->type = ld::SHT_PROGBITS;
+            } else {
+                os->type = is->type;
+            }
+        } else if (os->type != ld::SHT_NOBITS || is->type != ld::SHT_NOBITS)
             os->type = ld::SHT_PROGBITS;
     }
     if (!os->has_input) {
@@ -172,9 +184,13 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 
     if (!(flags & ld::SHF_ALLOC))
         return -1;
-    r = (flags & ld::SHF_WRITE)       ? ld::LD_ORPHAN_RANK_WRITE
-        : (flags & ld::SHF_EXECINSTR) ? ld::LD_ORPHAN_RANK_EXECUTE
-                                      : ld::LD_ORPHAN_RANK_READ_ONLY_DATA;
+    if ((flags & ld::SHF_WRITE)) {
+        r = ld::LD_ORPHAN_RANK_WRITE;
+    } else if ((flags & ld::SHF_EXECINSTR)) {
+        r = ld::LD_ORPHAN_RANK_EXECUTE;
+    } else {
+        r = ld::LD_ORPHAN_RANK_READ_ONLY_DATA;
+    }
     bool relro = (flags & ld::SHF_WRITE) &&
                  ((flags & ld::SHF_TLS) || type == ld::SHT_INIT_ARRAY ||
                   type == ld::SHT_FINI_ARRAY || type == ld::SHT_PREINIT_ARRAY ||
@@ -200,17 +216,27 @@ VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
         ctx, is->flags, is->type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));
-    unsigned syn = ld::dynamic_synthetic(ctx, is)       ? 0
-                   : !strcmp(is->name, ".eh_frame_hdr") ? 2
-                   : !strcmp(is->name, ".eh_frame")     ? 3
-                                                        : 1;
+    unsigned syn;
+    if (ld::dynamic_synthetic(ctx, is)) {
+        syn = 0;
+    } else if (!strcmp(is->name, ".eh_frame_hdr")) {
+        syn = 2;
+    } else if (!strcmp(is->name, ".eh_frame")) {
+        syn = 3;
+    } else {
+        syn = 1;
+    }
 
     return static_cast<uint64_t>(r) << 2 | syn;
 }
 
 VPRIV int rank_proximity(int a, int b)
 {
-    return a == b ? 32 : __builtin_clz(static_cast<unsigned>(a ^ b));
+    if (a == b) {
+        return 32;
+    } else {
+        return __builtin_clz(static_cast<unsigned>(a ^ b));
+    }
 }
 
 /* the rank of a script output section, from its first input section */
@@ -249,9 +275,14 @@ VPRIV void name_cache_init(ld::Context *ctx)
 /* __start_NAME / __stop_NAME with NAME a C identifier: the NAME, else NULL */
 VPRIV const char *start_stop_section_name(const char *n)
 {
-    const char *s = !strncmp(n, "__start_", 8)  ? n + 8
-                    : !strncmp(n, "__stop_", 7) ? n + 7
-                                                : nullptr;
+    const char *s;
+    if (!strncmp(n, "__start_", 8)) {
+        s = n + 8;
+    } else if (!strncmp(n, "__stop_", 7)) {
+        s = n + 7;
+    } else {
+        s = nullptr;
+    }
 
     if (!s || !*s || isdigit(static_cast<unsigned char>(*s)))
         return nullptr;

@@ -36,7 +36,13 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
             break;
         }
     if (r == PP_HEADER_CACHE_NONE && pp::signature_count < (1 << 16)) {
-        char *c = static_cast<char *>(malloc(n ? n : 1));
+        size_t __size;
+        if (n) {
+            __size = n;
+        } else {
+            __size = 1;
+        }
+        char *c = static_cast<char *>(malloc(__size));
 
         memcpy(c, b, n);
         pp::signature_strings[pp::signature_count] = c;

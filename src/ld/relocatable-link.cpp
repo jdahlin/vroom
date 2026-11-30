@@ -87,14 +87,15 @@ static void relocatable_locals_write(void *arg, size_t i)
         const ld::elf_symbol *y = &o->symbols[s];
         if ((y->st_info & 15) == ld::STT_SECTION) {
             uint32_t sec = o->first_input_section + y->st_shndx;
-            ctx->relocatable.local_symbol_map[i][s] =
-                y->st_shndx < o->section_header_count &&
-                        ctx->inputs.sections.v[sec].kind !=
-                            ld::LD_SECTION_KIND_NONE
-                    ? ctx->relocatable.sections
-                          .v[ctx->inputs.sections.v[sec].output_section]
-                          .section_symbol
-                    : 0;
+            if (y->st_shndx < o->section_header_count &&
+                ctx->inputs.sections.v[sec].kind != ld::LD_SECTION_KIND_NONE) {
+                ctx->relocatable.local_symbol_map[i][s] =
+                    ctx->relocatable.sections
+                        .v[ctx->inputs.sections.v[sec].output_section]
+                        .section_symbol;
+            } else {
+                ctx->relocatable.local_symbol_map[i][s] = 0;
+            }
             continue;
         }
         uint16_t shndx = y->st_shndx;
@@ -229,12 +230,18 @@ VPRIV int relocatable_link(ld::Context *ctx)
     ctx->relocatable.section_map_mask = cap - 1;
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
-        const ld::Object *io =
-            is->object != LD_NONE ? ctx->inputs.objects.v[is->object] : nullptr;
-        const ld::elf_section_header *ih =
-            io && is->section_header_index < io->section_header_count
-                ? &io->section_headers[is->section_header_index]
-                : nullptr;
+        const ld::Object *io;
+        if (is->object != LD_NONE) {
+            io = ctx->inputs.objects.v[is->object];
+        } else {
+            io = nullptr;
+        }
+        const ld::elf_section_header *ih;
+        if (io && is->section_header_index < io->section_header_count) {
+            ih = &io->section_headers[is->section_header_index];
+        } else {
+            ih = nullptr;
+        }
 
         if (ih && ih->sh_type == ld::SHT_GROUP) {
             /* a group whose members are kept (a later COMDAT copy is dropped) */
@@ -259,8 +266,12 @@ VPRIV int relocatable_link(ld::Context *ctx)
         if (is->kind != ld::LD_SECTION_KIND_NORMAL)
             continue;
         bool member = ih && (ih->sh_flags & ld::SHF_GROUP);
-        uint32_t ri = member ? ld::relocatable_section_create(ctx, is->name)
-                             : ld::relocatable_section_find(ctx, is->name);
+        uint32_t ri;
+        if (member) {
+            ri = ld::relocatable_section_create(ctx, is->name);
+        } else {
+            ri = ld::relocatable_section_find(ctx, is->name);
+        }
         ld::RelocatableSection *r = &ctx->relocatable.sections.v[ri];
 
         if (member) {
@@ -420,11 +431,14 @@ VPRIV int relocatable_link(ld::Context *ctx)
             if (mi->kind == ld::LD_SECTION_KIND_NONE ||
                 mi->output_section == LD_NONE)
                 continue;
-            uint32_t x = m->sh_type == ld::SHT_RELA
-                             ? ctx->relocatable.sections.v[mi->output_section]
-                                   .rela_section_header_index
-                             : ctx->relocatable.sections.v[mi->output_section]
-                                   .section_header_index;
+            uint32_t x;
+            if (m->sh_type == ld::SHT_RELA) {
+                x = ctx->relocatable.sections.v[mi->output_section]
+                        .rela_section_header_index;
+            } else {
+                x = ctx->relocatable.sections.v[mi->output_section]
+                        .section_header_index;
+            }
 
             if (x)
                 d[n++] = x;
@@ -463,12 +477,15 @@ VPRIV int relocatable_link(ld::Context *ctx)
             shd[r->section_header_index].sh_size = r->size;
             shd[r->section_header_index].sh_link =
                 ctx->relocatable.symtab_index;
-            shd[r->section_header_index].sh_info =
-                y >= o->first_global_index
-                    ? ctx->symbols
-                          .globals[o->global_slots[y - o->first_global_index]]
-                          .output_index
-                    : ctx->relocatable.local_symbol_map[gs->object][y];
+            if (y >= o->first_global_index) {
+                shd[r->section_header_index].sh_info =
+                    ctx->symbols
+                        .globals[o->global_slots[y - o->first_global_index]]
+                        .output_index;
+            } else {
+                shd[r->section_header_index].sh_info =
+                    ctx->relocatable.local_symbol_map[gs->object][y];
+            }
         }
         if (r->rela_count) {
             sprintf(shstr + r->rela_name_offset, ".rela%s", r->name);
@@ -507,7 +524,11 @@ VPRIV int relocatable_link(ld::Context *ctx)
         reinterpret_cast<ld::elf_file_header *>(ctx->relocatable.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     eh->e_type = 1;
-    eh->e_machine = ctx->inputs.x86 ? 62 : 183;
+    if (ctx->inputs.x86) {
+        eh->e_machine = 62;
+    } else {
+        eh->e_machine = 183;
+    }
     eh->e_version = 1;
     eh->e_shoff = shoff_r;
     eh->e_ehsize = sizeof(ld::elf_file_header);
@@ -528,7 +549,11 @@ VPRIV int relocatable_link(ld::Context *ctx)
         ld::object_unmap(object);
     ld::global_table_free(ctx);
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
-    return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;
+    if (rc || atomic_load(&ctx->diagnostics.error_count)) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 } // namespace ld

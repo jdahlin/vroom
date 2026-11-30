@@ -75,7 +75,11 @@ static uint32_t diag_line_next_find(const char *s, uint32_t size, uint32_t ls)
 {
     while (ls < size && s[ls] != '\n')
         ls++;
-    return ls < size ? ls + 1 : size;
+    if (ls < size) {
+        return ls + 1;
+    } else {
+        return size;
+    }
 }
 
 /* lines from a to b (starts), a <= b */
@@ -102,7 +106,11 @@ static int diag_snippet_line_compare(const void *a, const void *b)
     uint32_t x = *static_cast<const uint32_t *>(a),
              y = *static_cast<const uint32_t *>(b);
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 /* a range's mark: in the file of e, else none */
@@ -162,15 +170,25 @@ static void diag_gutter_render(pp::Context *p, common::Buffer *b,
 
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num);
-    common::buffer_string_append(b, p->options->diag_unicode ? " \xe2\x94\x82 "
-                                                             : " | ");
+    const char *selected;
+    if (p->options->diag_unicode) {
+        selected = " \xe2\x94\x82 ";
+    } else {
+        selected = " | ";
+    }
+    common::buffer_string_append(b, selected);
 }
 
 static void bar(pp::Context *p, common::Buffer *b, uint32_t width)
 {
     pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-    common::buffer_string_append(b, p->options->diag_unicode ? "\xe2\x94\x82 "
-                                                             : "| ");
+    const char *selected;
+    if (p->options->diag_unicode) {
+        selected = "\xe2\x94\x82 ";
+    } else {
+        selected = "| ";
+    }
+    common::buffer_string_append(b, selected);
 }
 
 /* one source line with its marks, labels and fix-its */
@@ -219,10 +237,22 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
 
             if (m[i].le < ls || m[i].lb > ls)
                 continue;
-            rb = m[i].b > ls ? m[i].b : ls;
-            re = m[i].e < le ? m[i].e : le;
+            if (m[i].b > ls) {
+                rb = m[i].b;
+            } else {
+                rb = ls;
+            }
+            if (m[i].e < le) {
+                re = m[i].e;
+            } else {
+                re = le;
+            }
             c0 = pp::diag_columns_width(s, ls, rb, 0);
-            c1 = re > rb ? pp::diag_columns_width(s, ls, re, 0) : c0 + 1;
+            if (re > rb) {
+                c1 = pp::diag_columns_width(s, ls, re, 0);
+            } else {
+                c1 = c0 + 1;
+            }
             if (c1 <= c0)
                 c1 = c0 + 1;
             for (uint32_t c = c0; c < c1 && c <= lw; c++)
@@ -299,8 +329,13 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
                     common::buffer_string_append(&r, m[lab[j]].label);
                     break;
                 }
-                common::buffer_string_append(
-                    &r, p->options->diag_unicode ? "\xe2\x94\x82" : "|");
+                const char *selected;
+                if (p->options->diag_unicode) {
+                    selected = "\xe2\x94\x82";
+                } else {
+                    selected = "|";
+                }
+                common::buffer_string_append(&r, selected);
                 col = c + 1;
             }
             bar(p, b, width);
@@ -507,7 +542,11 @@ static const pp::diag_record *diag_note_macro_run_last(const pp::diag_record *k)
          q = q->next)
         if (diag_note_is_macro(q))
             nm++, last = q;
-    return nm >= 3 ? last : nullptr;
+    if (nm >= 3) {
+        return last;
+    } else {
+        return nullptr;
+    }
 }
 
 static void diag_vcc_record_render(pp::Context *p, common::Buffer *b,
@@ -559,7 +598,12 @@ static void diag_vcc_record_render(pp::Context *p, common::Buffer *b,
 
 VPRIV void diag_vcc_flush(pp::Context *p)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
     pp::diag_record *d = p->diagnostic_pending_text;
     common::Buffer b = {nullptr};
 

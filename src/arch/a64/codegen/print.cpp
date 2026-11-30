@@ -40,11 +40,25 @@ static void a64_print_move_immediate(common::tbuf *b, int rd, int x, uint64_t v)
     for (int i = 0; i < chunks; i++) {
         uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
-        if (h == (neg ? 0xffff : 0))
+        int selected;
+        if (neg) {
+            selected = 0xffff;
+        } else {
+            selected = 0;
+        }
+        if (h == selected)
             continue;
         if (first) {
-            common::vtext_string_append(b, neg ? "\tmovn\t" : "\tmovz\t");
-            h = neg ? static_cast<uint16_t>(~h) : h;
+            const char *selected_2;
+            if (neg) {
+                selected_2 = "\tmovn\t";
+            } else {
+                selected_2 = "\tmovz\t";
+            }
+            common::vtext_string_append(b, selected_2);
+            if (neg) {
+                h = static_cast<uint16_t>(~h);
+            }
             first = false;
         } else {
             common::vtext_string_append(b, "\tmovk\t");
@@ -108,7 +122,13 @@ static void a64_print_memory(common::tbuf *b, const a64_record *i)
             b, a64_load_names[!scaled][sz][v ? 0 : i->condition]);
     common::vtext_char_append(b, '\t');
     if (v) {
-        common::vtext_char_append(b, sz == 3 ? 'd' : 's');
+        char selected;
+        if (sz == 3) {
+            selected = 'd';
+        } else {
+            selected = 's';
+        }
+        common::vtext_char_append(b, selected);
         common::vtext_unsigned_append(b, i->rd);
     } else {
         a64_register_name_append(b, i->rd, x);
@@ -178,8 +198,18 @@ static void a64_print_add_immediate(common::tbuf *b, const a64_record *i)
         v &= 0xffffffff;
     if (v >= 0 && (v < 4096 || ((v & 0xfff) == 0 && v < (1 << 24)) ||
                    (!flags && v < (1 << 24)))) {
-        const char *mn =
-            sub ? (flags ? "subs" : "sub") : (flags ? "adds" : "add");
+        const char *mn;
+        if (sub) {
+            if (flags) {
+                mn = "subs";
+            } else {
+                mn = "sub";
+            }
+        } else if (flags) {
+            mn = "adds";
+        } else {
+            mn = "add";
+        }
         int rn = i->rn;
 
         if (v >= 4096 && (v & 0xfff)) {
@@ -218,7 +248,13 @@ static void a64_print_add_immediate(common::tbuf *b, const a64_record *i)
     a64_register_name_append(b, i->rd, i->size);
     common::vtext_string_append(b, ", ");
     a64_register_name_append(b, i->rn, i->size);
-    common::vtext_string_append(b, i->size ? ", x17\n" : ", w17\n");
+    const char *selected;
+    if (i->size) {
+        selected = ", x17\n";
+    } else {
+        selected = ", w17\n";
+    }
+    common::vtext_string_append(b, selected);
 }
 
 /* a register name (x0, w30, b1, q7, v31, sp, xzr, ...) */
@@ -295,9 +331,15 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         }
         a64_print_three_registers(b, a64_alu_names[i->opcode], i);
         if (i->shift) {
-            common::vtext_string_append(b, i->condition == 0   ? ", lsl #"
-                                           : i->condition == 1 ? ", lsr #"
-                                                               : ", asr #");
+            const char *selected;
+            if (i->condition == 0) {
+                selected = ", lsl #";
+            } else if (i->condition == 1) {
+                selected = ", lsr #";
+            } else {
+                selected = ", asr #";
+            }
+            common::vtext_string_append(b, selected);
             common::vtext_unsigned_append(b, i->shift);
         }
         common::vtext_char_append(b, '\n');
@@ -319,9 +361,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         common::vtext_string_append(b, ", ");
         a64_register_name_append(b, i->rn, i->size);
         common::vtext_string_append(b, ", #");
-        common::vtext_hex_prefixed_append(
-            b, i->size ? static_cast<uint64_t>(i->immediate)
-                       : static_cast<uint32_t>(i->immediate));
+        uint64_t selected_2;
+        if (i->size) {
+            selected_2 = static_cast<uint64_t>(i->immediate);
+        } else {
+            selected_2 = static_cast<uint32_t>(i->immediate);
+        }
+        common::vtext_hex_prefixed_append(b, selected_2);
         common::vtext_char_append(b, '\n');
         return;
     case A64_OP_MOVI:
@@ -397,9 +443,15 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         a64_print_memory(b, i);
         return;
     case A64_OP_SMADDL:
-    case A64_OP_UMADDL:
-        common::vtext_string_append(
-            b, i->opcode == A64_OP_SMADDL ? "\tsmaddl\t" : "\tumaddl\t");
+    case A64_OP_UMADDL: {
+        const char *selected_3;
+        if (i->opcode == A64_OP_SMADDL) {
+            selected_3 = "\tsmaddl\t";
+        } else {
+            selected_3 = "\tumaddl\t";
+        }
+        common::vtext_string_append(b, selected_3);
+    }
         a64_register_name_append(b, i->rd, 1);
         common::vtext_string_append(b, ", ");
         a64_register_name_append(b, i->rn, 0);
@@ -412,10 +464,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
     case A64_OP_LDX:
     case A64_OP_STX:
         common::vtext_char_append(b, '\t');
-        common::vtext_name_append(
-            b, i->opcode == A64_OP_STX
-                   ? a64_store_names[0][i->size]
-                   : a64_load_names[0][i->size][i->condition]);
+        const char *selected_4;
+        if (i->opcode == A64_OP_STX) {
+            selected_4 = a64_store_names[0][i->size];
+        } else {
+            selected_4 = a64_load_names[0][i->size][i->condition];
+        }
+        common::vtext_name_append(b, selected_4);
         common::vtext_char_append(b, '\t');
         a64_register_name_append(
             b, i->rd,
@@ -435,9 +490,15 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         common::vtext_string_append(b, "]\n");
         return;
     case A64_OP_LDP:
-    case A64_OP_STP:
-        common::vtext_string_append(b, i->opcode == A64_OP_LDP ? "\tldp\t"
-                                                               : "\tstp\t");
+    case A64_OP_STP: {
+        const char *selected_5;
+        if (i->opcode == A64_OP_LDP) {
+            selected_5 = "\tldp\t";
+        } else {
+            selected_5 = "\tstp\t";
+        }
+        common::vtext_string_append(b, selected_5);
+    }
         a64_register_name_append(b, i->rd, 1);
         common::vtext_string_append(b, ", ");
         a64_register_name_append(b, i->ra, 1);
@@ -452,7 +513,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
                 common::vtext_string_append(b, ", #");
                 common::vtext_signed_append(b, i->immediate);
             }
-            common::vtext_string_append(b, i->condition == 1 ? "]!\n" : "]\n");
+            const char *selected_6;
+            if (i->condition == 1) {
+                selected_6 = "]!\n";
+            } else {
+                selected_6 = "]\n";
+            }
+            common::vtext_string_append(b, selected_6);
         }
         return;
     case A64_OP_ADRP:
@@ -474,10 +541,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
     case A64_OP_LDLO:
     case A64_OP_STLO:
         common::vtext_char_append(b, '\t');
-        common::vtext_string_append(
-            b, i->opcode == A64_OP_STLO
-                   ? a64_store_names[0][i->size]
-                   : a64_load_names[0][i->size][i->condition]);
+        const char *selected_7;
+        if (i->opcode == A64_OP_STLO) {
+            selected_7 = a64_store_names[0][i->size];
+        } else {
+            selected_7 = a64_load_names[0][i->size][i->condition];
+        }
+        common::vtext_string_append(b, selected_7);
         common::vtext_char_append(b, '\t');
         a64_register_name_append(b, i->rd,
                                  i->opcode == A64_OP_STLO
@@ -529,18 +599,30 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         common::vtext_char_append(b, '\n');
         return;
     case A64_OP_CBZ:
-    case A64_OP_CBNZ:
-        common::vtext_string_append(b, i->opcode == A64_OP_CBZ ? "\tcbz\t"
-                                                               : "\tcbnz\t");
+    case A64_OP_CBNZ: {
+        const char *selected_8;
+        if (i->opcode == A64_OP_CBZ) {
+            selected_8 = "\tcbz\t";
+        } else {
+            selected_8 = "\tcbnz\t";
+        }
+        common::vtext_string_append(b, selected_8);
+    }
         a64_register_name_append(b, i->rd, i->size);
         common::vtext_string_append(b, ", ");
         a64_print_label(b, fid, i->label);
         common::vtext_char_append(b, '\n');
         return;
     case A64_OP_TBZ:
-    case A64_OP_TBNZ:
-        common::vtext_string_append(b, i->opcode == A64_OP_TBZ ? "\ttbz\t"
-                                                               : "\ttbnz\t");
+    case A64_OP_TBNZ: {
+        const char *selected_9;
+        if (i->opcode == A64_OP_TBZ) {
+            selected_9 = "\ttbz\t";
+        } else {
+            selected_9 = "\ttbnz\t";
+        }
+        common::vtext_string_append(b, selected_9);
+    }
         a64_register_name_append(b, i->rd, i->size);
         common::vtext_string_append(b, ", #");
         common::vtext_unsigned_append(b, i->shift);
@@ -554,8 +636,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         /* symbol quoting is identical for bl and b. */
         __attribute__((fallthrough));
     case A64_OP_BL: {
-        common::vtext_string_append(b, i->opcode == A64_OP_TAIL ? "\tb\t"
-                                                                : "\tbl\t");
+        const char *selected_10;
+        if (i->opcode == A64_OP_TAIL) {
+            selected_10 = "\tb\t";
+        } else {
+            selected_10 = "\tbl\t";
+        }
+        common::vtext_string_append(b, selected_10);
         size_t at = b->n;
 
         codegen_reference_name_append(c, b, i->reference);
@@ -572,9 +659,15 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
         return;
     }
     case A64_OP_BLR:
-    case A64_OP_BR:
-        common::vtext_string_append(b, i->opcode == A64_OP_BLR ? "\tblr\t"
-                                                               : "\tbr\t");
+    case A64_OP_BR: {
+        const char *selected_11;
+        if (i->opcode == A64_OP_BLR) {
+            selected_11 = "\tblr\t";
+        } else {
+            selected_11 = "\tbr\t";
+        }
+        common::vtext_string_append(b, selected_11);
+    }
         a64_register_name_append(b, i->rn, 1);
         common::vtext_char_append(b, '\n');
         return;
@@ -620,7 +713,13 @@ VPRIV void a64_record_print(cc::Context *c, common::tbuf *b,
              "]\n\tadd\tx0, x0, :tlsdesc_lo12:", "\n\t.tlsdesccall\t",
              "\n\tblr\tx1\n\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, x0\n"},
         };
-        const char *const *q = seq[i->condition < 4 ? i->condition : 0];
+        int selected_12;
+        if (i->condition < 4) {
+            selected_12 = static_cast<int>(i->condition);
+        } else {
+            selected_12 = 0;
+        }
+        const char *const *q = seq[selected_12];
 
         for (int k = 0; q[k + 1]; k++) {
             common::vtext_string_append(b, q[k]);

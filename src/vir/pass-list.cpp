@@ -70,8 +70,14 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     if ((vir_alloc_checker & vir::VIR_VALID_CFG) && end >= mark &&
         end <= f->extra_count) {
         nl = end - mark;
-        lists = static_cast<uint32_t *>(
-            malloc(static_cast<size_t>(nl ? nl : 1) * 4));
+        size_t selected;
+        if (nl) {
+            selected = nl;
+        } else {
+            selected = 1;
+        }
+        lists =
+            static_cast<uint32_t *>(malloc(static_cast<size_t>(selected) * 4));
         if (!lists) {
             free(snap);
             return nullptr;

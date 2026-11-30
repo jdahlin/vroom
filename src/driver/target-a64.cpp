@@ -18,7 +18,12 @@ namespace driver
 VPRIV int target_lse_detect(const char *v, bool cpu)
 {
     const char *plus = strchr(v, '+');
-    size_t n = plus ? static_cast<size_t>(plus - v) : strlen(v);
+    size_t n;
+    if (plus) {
+        n = static_cast<size_t>(plus - v);
+    } else {
+        n = strlen(v);
+    }
     int lse = -1;
 
     if (!cpu) {

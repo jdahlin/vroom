@@ -9,7 +9,11 @@ static inline void a64_register_name_append(common::tbuf *b, int r, int x)
 
     common::vtext_need(b, 4);
     p = b->p + b->n;
-    p[0] = x ? 'x' : 'w';
+    if (x) {
+        p[0] = 'x';
+    } else {
+        p[0] = 'w';
+    }
     if (likely(r < 10)) {
         p[1] = static_cast<char>('0' + r);
         b->n += 2;

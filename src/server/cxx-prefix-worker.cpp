@@ -117,7 +117,11 @@ static void cxx_prefix_probe(void *context, const char *path)
     cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
 
     if (s->count == s->capacity) {
-        s->capacity = s->capacity ? 2 * s->capacity : 1024;
+        if (s->capacity) {
+            s->capacity = 2 * s->capacity;
+        } else {
+            s->capacity = 1024;
+        }
         s->files = static_cast<cxx_prefix_file *>(
             realloc(s->files, s->capacity * sizeof *s->files));
         if (!s->files)
@@ -286,8 +290,13 @@ VPRIV int cxx_prefix_worker_main(int control)
 
     if (s.reply < 0) /* the parent: the stop was not reached */
         return 1;
-    cxx_prefix_answer(s.reply,
-                      status ? vccd::CXX_PREFIX_FAILED : vccd::CXX_PREFIX_OK);
+    char status_2;
+    if (status) {
+        status_2 = vccd::CXX_PREFIX_FAILED;
+    } else {
+        status_2 = vccd::CXX_PREFIX_OK;
+    }
+    cxx_prefix_answer(s.reply, status_2);
     _exit(0);
 }
 
@@ -410,8 +419,13 @@ static void cxx_prefix_describe(int argc, char **argv,
     char here[4096];
     const char *cwd = env->cwd;
 
-    if (!cwd)
-        cwd = getcwd(here, sizeof here) ? here : ".";
+    if (!cwd) {
+        if (getcwd(here, sizeof here)) {
+            cwd = here;
+        } else {
+            cwd = ".";
+        }
+    }
     cxx_prefix_put(key, cwd);
     cxx_prefix_put(start, cwd);
     for (char **e = env->envp; e && *e; e++)
@@ -579,8 +593,20 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
     snprintf(mask, sizeof mask, "%d", umask_);
     cxx_prefix_put(m, j->main_file);
     cxx_prefix_put(m, j->output_file);
-    cxx_prefix_put(m, j->dependency_file ? j->dependency_file : "");
-    cxx_prefix_put(m, j->dependency_target ? j->dependency_target : "");
+    const char *selected;
+    if (j->dependency_file) {
+        selected = j->dependency_file;
+    } else {
+        selected = "";
+    }
+    cxx_prefix_put(m, selected);
+    const char *selected_2;
+    if (j->dependency_target) {
+        selected_2 = j->dependency_target;
+    } else {
+        selected_2 = "";
+    }
+    cxx_prefix_put(m, selected_2);
     cxx_prefix_put(m, mask);
 
     int descriptors[3] = {outfd, errfd, reply[1]};

@@ -115,12 +115,21 @@ static int codegen_commit_data(codegen_commit_context *R,
         return 0;
     }
     for (uint32_t k = 0; k <= h->relocation_count; k++) {
-        uint64_t end = k < h->relocation_count ? rel[k].offset : h->size;
+        uint64_t end;
+        if (k < h->relocation_count) {
+            end = rel[k].offset;
+        } else {
+            end = h->size;
+        }
 
         if (end > at) {
             /* bytes in [at, end): what was initialised, then zeros */
-            uint64_t have =
-                at < h->count ? (end < h->count ? end : h->count) - at : 0;
+            uint64_t have;
+            if (at < h->count) {
+                have = (end < h->count ? end : h->count) - at;
+            } else {
+                have = 0;
+            }
 
             if (have)
                 obj::elf_bytes(o, frag, d + at, have);
@@ -128,7 +137,12 @@ static int codegen_commit_data(codegen_commit_context *R,
             at = end;
         }
         if (k < h->relocation_count) {
-            uint32_t sz = rel[k].size_bytes ? rel[k].size_bytes : 8;
+            uint32_t sz;
+            if (rel[k].size_bytes) {
+                sz = rel[k].size_bytes;
+            } else {
+                sz = 8;
+            }
             uint64_t off = obj::elf_frag(o, frag)->size;
             uint8_t *p = obj::elf_grow(o, frag, sz);
             obj::ElfVal v = as::symbol_value(
@@ -199,7 +213,13 @@ static int codegen_commit_symbol_header(codegen_commit_context *R,
                         obj::SHF_EXECINSTR) != 0,
                        0, 0);
     obj::elf_reg(o, y);
-    obj::elf_type(o, y, h->is_function ? obj::STT_FUNC : obj::STT_OBJECT);
+    int type;
+    if (h->is_function) {
+        type = obj::STT_FUNC;
+    } else {
+        type = obj::STT_OBJECT;
+    }
+    obj::elf_type(o, y, type);
     return as::label_define_symbol(R->assembler, y);
 }
 

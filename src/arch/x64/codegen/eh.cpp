@@ -133,7 +133,13 @@ VPRIV void x64_eh_pads(codegen_context *e)
             walk_cleanup_call(e, W->cleanup_nodes[m].symbol);
             W->eh_in_pads = 1;
         }
-        x64_jump(e, p && p <= n && need[p] ? run[p] : resume);
+        uint32_t selected;
+        if (p && p <= n && need[p]) {
+            selected = run[p];
+        } else {
+            selected = resume;
+        }
+        x64_jump(e, selected);
     }
     walk_label_place(e, resume);
     walk_call_slot_argument(e, c->eh_resume_sym, slot);
@@ -216,7 +222,12 @@ VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
     uint32_t f = W->function_symbol;
     uint32_t *action = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof *action));
-    uint32_t *pads = action ? action + W->eh_nsites : nullptr;
+    uint32_t *pads;
+    if (action) {
+        pads = action + W->eh_nsites;
+    } else {
+        pads = nullptr;
+    }
     bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
 
     if (!action)
@@ -235,7 +246,11 @@ VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
         if (pad && !W->eh_seen[pad])
             pad = 0;
         pads[k] = pad;
-        action[k] = pad ? x64_eh_site_action(e, m) : 0;
+        if (pad) {
+            action[k] = x64_eh_site_action(e, m);
+        } else {
+            action[k] = 0;
+        }
     }
     codegen_eh_table_begin(b, &W->eh_lsda, f);
     /* every address of the function is in the table: C++'s personality

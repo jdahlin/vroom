@@ -185,7 +185,16 @@ VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
         int t = R_X16; /* not x17: the backend uses it for large offsets */
 
         while (o < n) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, t, src,
                                    static_cast<int64_t>(o));
@@ -205,7 +214,16 @@ VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n)
         uint64_t o = 0;
 
         while (o < n) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, dst,
                                    static_cast<int64_t>(o));

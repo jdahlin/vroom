@@ -10,7 +10,12 @@ _Thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {
-    uint32_t cap = x->cap ? x->cap : 1024;
+    uint32_t cap;
+    if (x->cap) {
+        cap = x->cap;
+    } else {
+        cap = 1024;
+    }
 
     while (cap < need)
         cap *= 2;
@@ -34,7 +39,13 @@ record_member_semicolon_expect(cc::Context *c)
         e, e, ";", static_cast<uint8_t>(cc::token_semicolon_approximate(c))};
     bool end = cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE);
 
-    cc::report(c, end ? "warning" : "error", e, nullptr, 0, &fx, 1,
+    const char *what;
+    if (end) {
+        what = "warning";
+    } else {
+        what = "error";
+    }
+    cc::report(c, what, e, nullptr, 0, &fx, 1,
                "expected ';' at end of declaration list");
     if (!end)
         cc::recovery_skip_semicolon(c);
@@ -125,8 +136,11 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
                     cc::record_scratch_grow(x, base + nf + 1);
                 x->fs[base + nf] =
                     VCC_LITERAL(cc::field, .ty = ds.ty, .loc = ds.loc);
-                x->fa[base + nf] =
-                    ds.at.aligned > ds.align ? ds.at.aligned : ds.align;
+                if (ds.at.aligned > ds.align) {
+                    x->fa[base + nf] = ds.at.aligned;
+                } else {
+                    x->fa[base + nf] = ds.align;
+                }
                 x->fp[base + nf] = ds.at.packed;
                 x->n = base + ++nf;
             }
@@ -241,8 +255,11 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
                 }
             if (base + nf >= x->cap)
                 cc::record_scratch_grow(x, base + nf + 1);
-            x->fa[base + nf] =
-                d.at.aligned > ds.align ? d.at.aligned : ds.align;
+            if (d.at.aligned > ds.align) {
+                x->fa[base + nf] = d.at.aligned;
+            } else {
+                x->fa[base + nf] = ds.align;
+            }
             x->fp[base + nf] = d.at.packed;
             x->fs[base + nf] = f;
             if (unlikely(c->field_uses) && f.name)
@@ -411,10 +428,18 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
                     ? 1
                     : static_cast<unsigned>(cc::type_size(c, fixed)) * 8;
             bool sign = cc::type_is_signed(c, fixed);
-            i128 lo =
-                sign && bits < 128 ? -(static_cast<i128>(1) << (bits - 1)) : 0;
-            u128 hi = bits == 128 ? ~static_cast<u128>(0) >> sign
-                                  : (static_cast<u128>(1) << (bits - sign)) - 1;
+            i128 lo;
+            if (sign && bits < 128) {
+                lo = -(static_cast<i128>(1) << (bits - 1));
+            } else {
+                lo = 0;
+            }
+            u128 hi;
+            if (bits == 128) {
+                hi = ~static_cast<u128>(0) >> sign;
+            } else {
+                hi = (static_cast<u128>(1) << (bits - sign)) - 1;
+            }
 
             if (bits < 128 &&
                 (v < lo || (v >= 0 && static_cast<u128>(v) > hi))) {
@@ -496,29 +521,39 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
         if (fixed) {
             best = AST_QUALIFIED_TYPE_UNQUALIFIED(fixed);
         } else if (after->packed) {
-            if (mn < 0)
-                best = mn >= INT8_MIN && mx <= INT8_MAX
-                           ? cc::type_basic(cc::AST_TYPE_SIGNED_CHAR)
-                       : mn >= INT16_MIN && mx <= INT16_MAX
-                           ? cc::type_basic(cc::AST_TYPE_SHORT)
-                       : mn >= INT32_MIN && mx <= INT32_MAX
-                           ? cc::type_basic(cc::AST_TYPE_INT)
-                           : cc::type_basic(CC_I64(c, false));
-            else
-                best = mx <= UINT8_MAX
-                           ? cc::type_basic(cc::AST_TYPE_UNSIGNED_CHAR)
-                       : mx <= UINT16_MAX
-                           ? cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT)
-                       : mx <= UINT32_MAX
-                           ? cc::type_basic(cc::AST_TYPE_UNSIGNED_INT)
-                           : cc::type_basic(CC_I64(c, true));
+            if (mn < 0) {
+                if (mn >= INT8_MIN && mx <= INT8_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_SIGNED_CHAR);
+                } else if (mn >= INT16_MIN && mx <= INT16_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_SHORT);
+                } else if (mn >= INT32_MIN && mx <= INT32_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_INT);
+                } else {
+                    best = cc::type_basic(CC_I64(c, false));
+                }
+            } else {
+                if (mx <= UINT8_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
+                } else if (mx <= UINT16_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
+                } else if (mx <= UINT32_MAX) {
+                    best = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+                } else {
+                    best = cc::type_basic(CC_I64(c, true));
+                }
+            }
         } else if (mn < 0) {
-            best = mn >= INT32_MIN && mx <= INT32_MAX
-                       ? cc::type_basic(cc::AST_TYPE_INT)
-                       : cc::type_basic(CC_I64(c, false));
+            if (mn >= INT32_MIN && mx <= INT32_MAX) {
+                best = cc::type_basic(cc::AST_TYPE_INT);
+            } else {
+                best = cc::type_basic(CC_I64(c, false));
+            }
         } else {
-            best = mx <= UINT32_MAX ? cc::type_basic(cc::AST_TYPE_UNSIGNED_INT)
-                                    : cc::type_basic(CC_I64(c, true));
+            if (mx <= UINT32_MAX) {
+                best = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+            } else {
+                best = cc::type_basic(CC_I64(c, true));
+            }
         }
         et->base = best;
         et->size = cc::type_size(c, best);

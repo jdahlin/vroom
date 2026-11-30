@@ -63,8 +63,13 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
             bool hit = false;
             for (uint32_t k = 0; k < vn->globs.n && !hit; k++)
                 hit = ld::glob_match(vn->globs.v[k], n);
-            if (hit)
-                s->version = *vn->name ? named : 1;
+            if (hit) {
+                if (*vn->name) {
+                    s->version = named;
+                } else {
+                    s->version = 1;
+                }
+            }
             if (*vn->name)
                 named++;
         }
@@ -73,8 +78,12 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
 
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)
 {
-    uint32_t o =
-        isec == LD_NONE ? LD_NONE : ctx->inputs.sections.v[isec].output_section;
+    uint32_t o;
+    if (isec == LD_NONE) {
+        o = LD_NONE;
+    } else {
+        o = ctx->inputs.sections.v[isec].output_section;
+    }
     return o != LD_NONE && o != LD_OUTPUT_SECTION_DISCARD;
 }
 
@@ -133,7 +142,11 @@ VPRIV void dynamic_sections_build(ld::Context *ctx)
             ctx->symbols.globals[entry].demoted)
             tmp[nund++] = entry;
     uint32_t nh = n - nund;
-    ctx->dynamic.gnu_hash_buckets = nh / 4 > 1 ? nh / 4 : 1;
+    if (nh / 4 > 1) {
+        ctx->dynamic.gnu_hash_buckets = nh / 4;
+    } else {
+        ctx->dynamic.gnu_hash_buckets = 1;
+    }
     uint64_t words = static_cast<uint64_t>(nh) * 12 / 64;
     ctx->dynamic.gnu_hash_mask_words = 1;
     while (ctx->dynamic.gnu_hash_mask_words <=
@@ -169,8 +182,12 @@ VPRIV void dynamic_sections_build(ld::Context *ctx)
         ctx->dynamic.symbol_names[i] = ld::dynamic_string_add(
             ctx, ld::global_name(ctx, ctx->dynamic.symbols.v[i]));
     }
-    const char *fname =
-        ctx->options.soname ? ctx->options.soname : ctx->options.output_path;
+    const char *fname;
+    if (ctx->options.soname) {
+        fname = ctx->options.soname;
+    } else {
+        fname = ctx->options.output_path;
+    }
     ctx->dynamic.version_name_offsets =
         static_cast<uint32_t *>(ld::region_alloc(
             (ctx->script.version_definition_count + 1) * sizeof(uint32_t)));
@@ -280,20 +297,25 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
         d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
         d->st_other = s->visibility;
         if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
-            d->st_shndx =
-                s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE
-                    ? ld::SHN_ABS
-                : s->expression_value.kind == ld::LD_VALUE_KIND_OUTPUT_SECTION
-                    ? static_cast<uint16_t>(ld::output_section_header_index(
-                          ctx, s->expression_value.index))
-                    : ld::symbol_section_index_of_input_section(
-                          ctx, s->expression_value.index);
+            if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {
+                d->st_shndx = ld::SHN_ABS;
+            } else if (s->expression_value.kind ==
+                       ld::LD_VALUE_KIND_OUTPUT_SECTION) {
+                d->st_shndx =
+                    static_cast<uint16_t>(ld::output_section_header_index(
+                        ctx, s->expression_value.index));
+            } else {
+                d->st_shndx = ld::symbol_section_index_of_input_section(
+                    ctx, s->expression_value.index);
+            }
             d->st_value = ld::global_symbol_address(ctx, g);
         } else if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
-            d->st_shndx = s->input_section == LD_NONE
-                              ? ld::SHN_ABS
-                              : ld::symbol_section_index_of_input_section(
-                                    ctx, s->input_section);
+            if (s->input_section == LD_NONE) {
+                d->st_shndx = ld::SHN_ABS;
+            } else {
+                d->st_shndx = ld::symbol_section_index_of_input_section(
+                    ctx, s->input_section);
+            }
             d->st_value = ld::global_symbol_address(ctx, g);
             d->st_size = s->size;
         }
@@ -335,7 +357,11 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
         bool last = i + 1 == n || ctx->dynamic.symbol_hashes[i + 1] %
                                           ctx->dynamic.gnu_hash_buckets !=
                                       b;
-        *gv++ = last ? hv | 1 : hv & ~1u;
+        if (last) {
+            *gv++ = hv | 1;
+        } else {
+            *gv++ = hv & ~1u;
+        }
         if (b != old) {
             gb[b] = i + 1;
             old = b;
@@ -352,8 +378,12 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
         }
         uint8_t *vd =
             ld::input_section_image_pointer(ctx, ctx->output.verdef_section);
-        const char *fname = ctx->options.soname ? ctx->options.soname
-                                                : ctx->options.output_path;
+        const char *fname;
+        if (ctx->options.soname) {
+            fname = ctx->options.soname;
+        } else {
+            fname = ctx->options.output_path;
+        }
         for (uint32_t k = 0; k <= ctx->script.version_definition_count; k++) {
             uint8_t *e = vd + 28 * k;
             const char *nm = fname;
@@ -370,10 +400,20 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
             memcpy(e + 6, &cnt, 2);
             ld::u32_store(e + 8, ld::symbol_name_elf_hash(nm));
             ld::u32_store(e + 12, 20);
-            ld::u32_store(e + 16,
-                          k == ctx->script.version_definition_count ? 0 : 28);
-            ld::u32_store(e + 20, k ? ctx->dynamic.version_name_offsets[k - 1]
-                                    : ctx->dynamic.soname_offset);
+            uint32_t selected;
+            if (k == ctx->script.version_definition_count) {
+                selected = 0;
+            } else {
+                selected = 28;
+            }
+            ld::u32_store(e + 16, selected);
+            uint32_t selected_2;
+            if (k) {
+                selected_2 = ctx->dynamic.version_name_offsets[k - 1];
+            } else {
+                selected_2 = ctx->dynamic.soname_offset;
+            }
+            ld::u32_store(e + 20, selected_2);
             ld::u32_store(e + 24, 0);
         }
     }

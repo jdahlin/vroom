@@ -23,10 +23,13 @@ VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
 /* Each request invalidates earlier views into this worker's scratch storage. */
 VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes)
 {
-    void *buf = bytes <= SIZE_MAX
-                    ? common::vscratch_get(&e->vir_builder->pass_scratch,
-                                           static_cast<size_t>(bytes))
-                    : nullptr;
+    void *buf;
+    if (bytes <= SIZE_MAX) {
+        buf = common::vscratch_get(&e->vir_builder->pass_scratch,
+                                   static_cast<size_t>(bytes));
+    } else {
+        buf = nullptr;
+    }
     if (!buf)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     return buf;
@@ -149,7 +152,12 @@ VPRIV uint32_t virbuild_label_block(codegen_context *e, uint32_t l)
     virbuild_context *V = e->vir_builder;
 
     if (l >= V->label_capacity) {
-        uint32_t nc = V->label_capacity ? V->label_capacity : 256;
+        uint32_t nc;
+        if (V->label_capacity) {
+            nc = V->label_capacity;
+        } else {
+            nc = 256;
+        }
 
         while (nc <= l)
             nc *= 2;

@@ -83,13 +83,18 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
             !cc::function_local_is_constant(c, x.b, stable, nsym, depth + 1,
                                             budget, &b))
             return false;
-        x.a = a.kind == cc::CC_VALUE_INTEGER
-                  ? cc::node_integer_new(c, a.i, AST_NODE(x.a)->ty, x.loc)
-                  : cc::node_float_new(c, a.f, AST_NODE(x.a)->ty, x.loc);
-        if (x.op == cc::AST_NODE_BINARY)
-            x.b = b.kind == cc::CC_VALUE_INTEGER
-                      ? cc::node_integer_new(c, b.i, AST_NODE(x.b)->ty, x.loc)
-                      : cc::node_float_new(c, b.f, AST_NODE(x.b)->ty, x.loc);
+        if (a.kind == cc::CC_VALUE_INTEGER) {
+            x.a = cc::node_integer_new(c, a.i, AST_NODE(x.a)->ty, x.loc);
+        } else {
+            x.a = cc::node_float_new(c, a.f, AST_NODE(x.a)->ty, x.loc);
+        }
+        if (x.op == cc::AST_NODE_BINARY) {
+            if (b.kind == cc::CC_VALUE_INTEGER) {
+                x.b = cc::node_integer_new(c, b.i, AST_NODE(x.b)->ty, x.loc);
+            } else {
+                x.b = cc::node_float_new(c, b.f, AST_NODE(x.b)->ty, x.loc);
+            }
+        }
         uint32_t tmp = cc::node_new(c, x.op, x.ty, x.loc);
         *AST_NODE(tmp) = x;
         return cc::eval(c, tmp, v) &&
@@ -208,16 +213,26 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
         cc::Value v = {0};
         unsigned budget = 512;
         uint32_t nn = c->nnode, ni = c->nipool, nf = c->nfpool;
-        bool known = cc::function_local_is_constant(
-            c, constant_p ? c->lists[x.b] : n, stable, nsym, 0, &budget, &v);
+        uint32_t selected;
+        if (constant_p) {
+            selected = c->lists[x.b];
+        } else {
+            selected = n;
+        }
+        bool known = cc::function_local_is_constant(c, selected, stable, nsym,
+                                                    0, &budget, &v);
         /* All scratch expressions/pool entries are private to this query. */
         c->nnode = nn;
         c->nipool = ni;
         c->nfpool = nf;
         if (!known)
             continue;
-        uint32_t folded = constant_p ? cc::node_integer_new(c, 1, x.ty, x.loc)
-                                     : cc::node_float_new(c, v.f, x.ty, x.loc);
+        uint32_t folded;
+        if (constant_p) {
+            folded = cc::node_integer_new(c, 1, x.ty, x.loc);
+        } else {
+            folded = cc::node_float_new(c, v.f, x.ty, x.loc);
+        }
         *AST_NODE(n) = *AST_NODE(folded);
     }
     free(stable);

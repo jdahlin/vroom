@@ -16,12 +16,22 @@ CC_PRIVATE void recovery_jump(cc::Context *c)
 CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
                                            uint32_t open)
 {
-    const char *cl = kind == lex::LEX_TOKEN_RIGHT_PAREN    ? ")"
-                     : kind == lex::LEX_TOKEN_RIGHT_SQUARE ? "]"
-                                                           : "}";
-    const char *op = kind == lex::LEX_TOKEN_RIGHT_PAREN    ? "("
-                     : kind == lex::LEX_TOKEN_RIGHT_SQUARE ? "["
-                                                           : "{";
+    const char *cl;
+    if (kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+        cl = ")";
+    } else if (kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
+        cl = "]";
+    } else {
+        cl = "}";
+    }
+    const char *op;
+    if (kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+        op = "(";
+    } else if (kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
+        op = "[";
+    } else {
+        op = "{";
+    }
 
     if (c->miss_loc !=
         cc::tok(c)->loc) { /* nested ones missing at the same token: once */
@@ -215,11 +225,12 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->in_stmtexpr = r->in_stmtexpr;
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
-    int open =
-        cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)
-            ? 0
-            : c->ibr -
-                  r->ibr; /* initializer braces left open, unless a ';' ends them */
+    int open;
+    if (cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
+        open = 0;
+    } else {
+        open = c->ibr - r->ibr;
+    } /* initializer braces left open, unless a ';' ends them */
 
     c->ibr = r->ibr;
     c->switch_cases = r->switch_cases, c->switch_ty = r->switch_ty;

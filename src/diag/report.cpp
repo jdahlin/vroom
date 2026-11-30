@@ -72,7 +72,12 @@ diag_sink_is_duplicate(pp::Context *p, const pp::diag_record *d)
 
 void diag_record_emit(pp::Context *p, pp::diag_record *d)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
     pp::diag_record *top = d;
     common::Buffer b = {nullptr};
 
@@ -109,10 +114,14 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
             p->diagnostic_pending_text = d;
         }
     } else if (p->options->diag_format != pp::DIAG_FORMAT_SARIF) {
+        void (*selected)(pp::Context *, common::Buffer *, pp::diag_record *);
+        if (p->options->diag_style == pp::DIAG_STYLE_NARRATED) {
+            selected = pp::diag_narrated_render;
+        } else {
+            selected = pp::diag_clang_render;
+        }
         void (*r)(pp::Context *, common::Buffer *, pp::diag_record *) =
-            p->options->diag_style == pp::DIAG_STYLE_NARRATED
-                ? pp::diag_narrated_render
-                : pp::diag_clang_render;
+            selected;
 
         if (!top->emitted)
             r(p, &b, top), top->emitted = 1;
@@ -166,7 +175,12 @@ int diag_warning_count(const pp::Context *p)
 
 void diag_summary_print(pp::Context *p)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
     char b[192];
     int n = 0;
 
@@ -218,7 +232,12 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
 
 void diag_finish(pp::Context *p)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
 
     if (p->diagnostic_finished)
         return;

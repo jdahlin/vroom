@@ -63,9 +63,12 @@ static void lextest_stringify(const char *s, size_t n)
 static int lextest_dump(const char *arg)
 {
     char path[4096] = {0}; /* padded: lex_file_get reads path[len + 7] */
-    const lex::File *f = strlen(arg) < sizeof(path) - 8
-                             ? lex::file_get(strcpy(path, arg), strlen(arg))
-                             : nullptr;
+    const lex::File *f;
+    if (strlen(arg) < sizeof(path) - 8) {
+        f = lex::file_get(strcpy(path, arg), strlen(arg));
+    } else {
+        f = nullptr;
+    }
     size_t line = 1, bol = 0, pos = 0;
     char *buf;
 
@@ -123,7 +126,11 @@ static void lextest_list_read(const char *list)
             continue;
         line[n] = 0;
         if (lextest_path_count == cap) {
-            cap = cap ? cap * 2 : 4096;
+            if (cap) {
+                cap = cap * 2;
+            } else {
+                cap = 4096;
+            }
             lextest_paths = static_cast<char **>(
                 realloc(lextest_paths, cap * sizeof(*lextest_paths)));
             lextest_path_lengths = static_cast<size_t *>(realloc(
@@ -148,13 +155,17 @@ static void *lextest_worker(void *arg)
     while ((i = atomic_fetch_add(&lextest_next_file, 1)) <
            lextest_path_count * lextest_repetitions) {
         lex::File u;
-        const lex::File *f =
-            lextest_repetitions > 1
-                ? (lex::file_load_uncached(
-                       lextest_paths[i % lextest_path_count], &u)
-                       ? &u
-                       : nullptr)
-                : lex::file_get(lextest_paths[i], lextest_path_lengths[i]);
+        const lex::File *f;
+        if (lextest_repetitions > 1) {
+            if (lex::file_load_uncached(lextest_paths[i % lextest_path_count],
+                                        &u)) {
+                f = &u;
+            } else {
+                f = nullptr;
+            }
+        } else {
+            f = lex::file_get(lextest_paths[i], lextest_path_lengths[i]);
+        }
 
         if (f) {
             b += f->size;
@@ -215,13 +226,18 @@ static int lextest_core(const char *list, int repetitions)
             continue;
         src[i] = f->src;
         sz[i] = f->size;
-        max = sz[i] > max ? sz[i] : max;
+        if (sz[i] > max) {
+            max = sz[i];
+        }
         bytes += sz[i];
     }
     scratch = malloc(lex::scratch_size(max));
     out = static_cast<lex::Token *>(malloc((max + 2) * sizeof(lex::Token)));
-    lex::identifiers_not_interned =
-        getenv("NOINTERN") ? atoi(getenv("NOINTERN")) : 0;
+    if (getenv("NOINTERN")) {
+        lex::identifiers_not_interned = atoi(getenv("NOINTERN"));
+    } else {
+        lex::identifiers_not_interned = 0;
+    }
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
     uint64_t c0[PMC_N], c1[PMC_N], cb[PMC_N] = {0};
     port::Perf vbest = {~0ull, ~0ull}, v0;
@@ -238,8 +254,12 @@ static int lextest_core(const char *list, int repetitions)
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
         t0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - t0;
         v0 = port::performance_subtract(port::performance_now(), v0);
-        vbest.ins = v0.ins < vbest.ins ? v0.ins : vbest.ins;
-        vbest.cyc = v0.cyc < vbest.cyc ? v0.cyc : vbest.cyc;
+        if (v0.ins < vbest.ins) {
+            vbest.ins = v0.ins;
+        }
+        if (v0.cyc < vbest.cyc) {
+            vbest.cyc = v0.cyc;
+        }
         if (pmc)
             pmc_read(c1);
         if (t0 < best) {
@@ -371,8 +391,15 @@ int main(int argc, char **argv)
     }
     if (argc >= 3 && command == OPT_IDCHECK)
         return lextest_identifier_check(argv[2]);
-    if (argc >= 3 && command == OPT_CORE)
-        return lextest_core(argv[2], argc > 3 ? atoi(argv[3]) : 5);
+    if (argc >= 3 && command == OPT_CORE) {
+        int repetitions;
+        if (argc > 3) {
+            repetitions = atoi(argv[3]);
+        } else {
+            repetitions = 5;
+        }
+        return lextest_core(argv[2], repetitions);
+    }
     fprintf(
         stderr,
         "usage: lextest dump FILE... | bench [-j N] LIST | core LIST [REPS]\n");

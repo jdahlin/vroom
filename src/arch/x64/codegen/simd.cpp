@@ -39,32 +39,66 @@ static x64_simd_plan x64_simd_float_plan(int op, bool single)
 {
     x64_simd_plan p = {};
     switch (op) {
-    case lex::LEX_TOKEN_PLUS:
-        p.op = single ? "addps" : "addpd";
-        break;
-    case lex::LEX_TOKEN_MINUS:
-        p.op = single ? "subps" : "subpd";
-        break;
-    case lex::LEX_TOKEN_STAR:
-        p.op = single ? "mulps" : "mulpd";
-        break;
-    case lex::LEX_TOKEN_SLASH:
-        p.op = single ? "divps" : "divpd";
-        break;
-    case lex::LEX_TOKEN_EQUAL_EQUAL:
-        p.op = single ? "cmpeqps" : "cmpeqpd";
-        break;
-    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
-        p.op = single ? "cmpneqps" : "cmpneqpd";
-        break;
+    case lex::LEX_TOKEN_PLUS: {
+        if (single) {
+            p.op = "addps";
+        } else {
+            p.op = "addpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_MINUS: {
+        if (single) {
+            p.op = "subps";
+        } else {
+            p.op = "subpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_STAR: {
+        if (single) {
+            p.op = "mulps";
+        } else {
+            p.op = "mulpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_SLASH: {
+        if (single) {
+            p.op = "divps";
+        } else {
+            p.op = "divpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_EQUAL_EQUAL: {
+        if (single) {
+            p.op = "cmpeqps";
+        } else {
+            p.op = "cmpeqpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL: {
+        if (single) {
+            p.op = "cmpneqps";
+        } else {
+            p.op = "cmpneqpd";
+        }
+    } break;
     case lex::LEX_TOKEN_LESS:
-    case lex::LEX_TOKEN_GREATER:
-        p.op = single ? "cmpltps" : "cmpltpd";
+    case lex::LEX_TOKEN_GREATER: {
+        if (single) {
+            p.op = "cmpltps";
+        } else {
+            p.op = "cmpltpd";
+        }
+    }
         p.swap = op == lex::LEX_TOKEN_GREATER;
         break;
     case lex::LEX_TOKEN_LESS_EQUAL:
-    case lex::LEX_TOKEN_GREATER_EQUAL:
-        p.op = single ? "cmpleps" : "cmplepd";
+    case lex::LEX_TOKEN_GREATER_EQUAL: {
+        if (single) {
+            p.op = "cmpleps";
+        } else {
+            p.op = "cmplepd";
+        }
+    }
         p.swap = op == lex::LEX_TOKEN_GREATER_EQUAL;
         break;
     default:
@@ -235,7 +269,13 @@ static void x64_simd_splat(codegen_context *e, int x, int r, unsigned size)
     char text[128];
     int n = x - XMM0;
 
-    x64_record_emit_three_registers(e, X64_OP_MOV, size == 8 ? 8 : 4, x, r,
+    int selected;
+    if (size == 8) {
+        selected = 8;
+    } else {
+        selected = 4;
+    }
+    x64_record_emit_three_registers(e, X64_OP_MOV, selected, x, r,
                                     X64_REGISTER_NONE);
     if (size == 8) {
         x64_simd_two(e, "punpcklqdq", x, x);
@@ -297,7 +337,13 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
     if (unary) {
         /* -a is 0 - a, ~a is a ^ -1 */
         x64_simd_operand(e, y, ra, true, size);
-        x64_simd_two(e, op == lex::LEX_TOKEN_TILDE ? "pcmpeqd" : "pxor", x, x);
+        const char *selected;
+        if (op == lex::LEX_TOKEN_TILDE) {
+            selected = "pcmpeqd";
+        } else {
+            selected = "pxor";
+        }
+        x64_simd_two(e, selected, x, x);
         x64_simd_two(e, p.op, y, x);
     } else {
         x64_simd_operand(e, x, ra, a_vector, size);
@@ -888,9 +934,12 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     unsigned count = x->c - 1;
     unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_stencil *s = &x64_stencil_kinds[x64_stencil_rows[row]];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     const char *features = x64_stencil_features_names[s->features];
 
     x64_nofp(e);
@@ -975,9 +1024,12 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
     unsigned count = x->c - 1;
     const x64_instruction *in =
         &x64_instructions[static_cast<unsigned>(c->ipool[N(arg[count])->a])];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     int feature = x86_feature_find(in->feature);
 
     if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
@@ -1317,9 +1369,12 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
     unsigned count = x->c - 1;
     unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_instruction *in = &x64_instructions[row];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     int feature = x86_feature_find(in->feature);
 
     if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),

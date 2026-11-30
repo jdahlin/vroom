@@ -104,7 +104,12 @@ static inline void vtext_signed_append(common::tbuf *b, int64_t v)
 /* lower-case hex digits, no prefix: label numbers */
 static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
 {
-    int n = v ? (35 - __builtin_clz(v)) >> 2 : 1;
+    int n;
+    if (v) {
+        n = (35 - __builtin_clz(v)) >> 2;
+    } else {
+        n = 1;
+    }
     char *p;
 
     common::vtext_need(b, 8);
@@ -137,7 +142,11 @@ static inline void vtext_name_append(common::tbuf *b, const char s[8])
     common::vtext_need(b, 8);
     memcpy(b->p + b->n, &w, 8);
     z = (w - 0x0101010101010101ull) & ~w & 0x8080808080808080ull;
-    b->n += z ? static_cast<size_t>(__builtin_ctzll(z) >> 3) : 8;
+    if (z) {
+        b->n += static_cast<size_t>(__builtin_ctzll(z) >> 3);
+    } else {
+        b->n += 8;
+    }
 }
 
 __attribute__((format(printf, 2, 3))) static inline void

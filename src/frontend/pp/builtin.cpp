@@ -289,8 +289,13 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 
             if (!c)
                 c = strcmp(mn, name);
-            if (!c)
-                return win ? has_tab_win64[mid].v : has_tab_x86[mid].v;
+            if (!c) {
+                if (win) {
+                    return has_tab_win64[mid].v;
+                } else {
+                    return has_tab_x86[mid].v;
+                }
+            }
             if (c < 0)
                 xl = mid + 1;
             else
@@ -305,11 +310,15 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 
         if (!c)
             c = strcmp(has_tab[mid].name, name);
-        if (!c)
-            return has_tab[mid]
-                .v[p->options->target == pp::PP_WASM32
-                       ? pp::PP_WASM64
-                       : p->options->target]; /* wasm32 asks as wasm64 */
+        if (!c) {
+            int selected;
+            if (p->options->target == pp::PP_WASM32) {
+                selected = pp::PP_WASM64;
+            } else {
+                selected = p->options->target;
+            }
+            return has_tab[mid].v[selected];
+        } /* wasm32 asks as wasm64 */
         if (c < 0)
             lo = mid + 1;
         else
@@ -414,18 +423,23 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
     case pp::PP_BUILTIN_INCLUDE_LEVEL:
         for (int i = 0; i < p->recording.level_count; i++)
             p->recording.levels[i].uses_level = 1;
-        pp::token_number_make(
-            p, t,
-            p->file_context_count > 1
-                ? static_cast<unsigned>(p->file_context_count) - 1
-                : 0);
+        unsigned long long selected;
+        if (p->file_context_count > 1) {
+            selected = static_cast<unsigned>(p->file_context_count) - 1;
+        } else {
+            selected = 0;
+        }
+        pp::token_number_make(p, t, selected);
         break;
     case pp::PP_BUILTIN_DATE:
     case pp::PP_BUILTIN_TIME:
     case pp::PP_BUILTIN_TIMESTAMP: {
-        time_t now = p->options->has_epoch
-                         ? static_cast<time_t>(p->options->epoch)
-                         : time(nullptr);
+        time_t now;
+        if (p->options->has_epoch) {
+            now = static_cast<time_t>(p->options->epoch);
+        } else {
+            now = time(nullptr);
+        }
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm;
@@ -445,11 +459,15 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
             gmtime_r(&now, &tm);
         else
             localtime_r(&now, &tm);
-        strftime(buf, sizeof(buf),
-                 m->builtin == pp::PP_BUILTIN_DATE   ? "%b %e %Y"
-                 : m->builtin == pp::PP_BUILTIN_TIME ? "%H:%M:%S"
-                                                     : "%a %b %e %H:%M:%S %Y",
-                 &tm);
+        const char *__format;
+        if (m->builtin == pp::PP_BUILTIN_DATE) {
+            __format = "%b %e %Y";
+        } else if (m->builtin == pp::PP_BUILTIN_TIME) {
+            __format = "%H:%M:%S";
+        } else {
+            __format = "%a %b %e %H:%M:%S %Y";
+        }
+        strftime(buf, sizeof(buf), __format, &tm);
         pp::token_string_make(p, t, buf, strlen(buf));
         break;
     }

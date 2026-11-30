@@ -23,7 +23,11 @@ VPRIV int parallel_default_width(void)
 {
     int n = port::task_cpus_probe().performance;
 
-    return n > 64 ? 64 : n;
+    if (n > 64) {
+        return 64;
+    } else {
+        return n;
+    }
 }
 
 } // namespace ld

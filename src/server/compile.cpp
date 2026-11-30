@@ -44,14 +44,21 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
     if (vccd::compile_capture_fd < 0) {
         FILE *f = tmpfile(); /* already unlinked */
 
-        vccd::compile_capture_fd =
-            f ? fcntl(fileno(f), F_DUPFD_CLOEXEC, 3) : -1;
+        if (f) {
+            vccd::compile_capture_fd = fcntl(fileno(f), F_DUPFD_CLOEXEC, 3);
+        } else {
+            vccd::compile_capture_fd = -1;
+        }
         if (f)
             fclose(f);
     }
-    e.errfd = vccd::compile_capture_fd >= 0 ? vccd::compile_capture_fd
-              : vccd::log_requests          ? 2
-                                            : -1;
+    if (vccd::compile_capture_fd >= 0) {
+        e.errfd = vccd::compile_capture_fd;
+    } else if (vccd::log_requests) {
+        e.errfd = 2;
+    } else {
+        e.errfd = -1;
+    }
     vccd::diagnostics_job_begin(&j, r->cwd, r->argv[r->argc - 1],
                                 dd && *dd && strcmp(dd, "0"));
     st = vccd::cxx_prefix_compile(r->argc, r->argv, &e);
@@ -62,14 +69,22 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
         (n = lseek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
         char buf[1 << 14];
 
-        to = st == 0 || final ? r->fds[2] : vccd::log_requests ? 2 : -1;
+        if (st == 0 || final) {
+            to = r->fds[2];
+        } else if (vccd::log_requests) {
+            to = 2;
+        } else {
+            to = -1;
+        }
         for (off_t o = 0; to >= 0 && o < n;) {
-            ssize_t k =
-                pread(vccd::compile_capture_fd, buf,
-                      static_cast<size_t>(n - o < static_cast<off_t>(sizeof buf)
-                                              ? n - o
-                                              : static_cast<off_t>(sizeof buf)),
-                      o);
+            size_t selected;
+            if (n - o < static_cast<off_t>(sizeof buf)) {
+                selected = static_cast<size_t>(n - o);
+            } else {
+                selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
+            }
+            ssize_t k = pread(vccd::compile_capture_fd, buf,
+                              static_cast<size_t>(selected), o);
 
             if (k <= 0 || !vccd::fd_write_full(to, buf, static_cast<size_t>(k)))
                 break;

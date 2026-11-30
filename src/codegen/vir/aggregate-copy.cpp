@@ -502,7 +502,11 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                 call = 0;
                 continue;
             }
-            call = in.op == vir::VIR_OP_CALL ? q : 0;
+            if (in.op == vir::VIR_OP_CALL) {
+                call = q;
+            } else {
+                call = 0;
+            }
             if (init.zero && in.op == vir::VIR_OP_LOAD &&
                 virbuild_record_word_forward(e, q, slot, size, &init)) {
                 changed = true;
@@ -543,7 +547,11 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
             }
         }
         const vir::Insn *term = &V->insns[V->blocks[b].terminator].insn;
-        successor = term->op == vir::VIR_OP_BR ? term->a : VIRBUILD_BLOCK_NONE;
+        if (term->op == vir::VIR_OP_BR) {
+            successor = term->a;
+        } else {
+            successor = VIRBUILD_BLOCK_NONE;
+        }
     }
     free(slot_uses);
     return changed;

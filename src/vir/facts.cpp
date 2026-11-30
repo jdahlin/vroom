@@ -113,7 +113,11 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
             (shift->type == vir::VIR_TYPE_I32 || !shift->c)) {
             uint32_t k = shift->b;
             uint32_t mask = vir::value_possible_bits(f, i->a, depth - 1);
-            return i->op == vir::VIR_OP_SHL ? mask << k : mask >> k;
+            if (i->op == vir::VIR_OP_SHL) {
+                return mask << k;
+            } else {
+                return mask >> k;
+            }
         }
         return UINT32_MAX;
     }
@@ -201,16 +205,25 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
     uint32_t end;
     if (first >= limit || limit > f->insn_count)
         return 0;
-    unsigned width = vir::big_endian_word_match(f, first, limit, 4, &end)   ? 4
-                     : vir::big_endian_word_match(f, first, limit, 2, &end) ? 2
-                                                                            : 0;
+    unsigned width;
+    if (vir::big_endian_word_match(f, first, limit, 4, &end)) {
+        width = 4;
+    } else if (vir::big_endian_word_match(f, first, limit, 2, &end)) {
+        width = 2;
+    } else {
+        width = 0;
+    }
     if (!width)
         return 0;
     if (width == 4 && limit - end > 18) {
         const vir::Insn *ext = &f->insns[end + 1], *shift = &f->insns[end + 2],
                         *addr = &f->insns[end + 3];
-        const vir::Insn *k =
-            shift->op == vir::VIR_OP_SHL ? &f->insns[shift->b] : &f->insns[0];
+        const vir::Insn *k;
+        if (shift->op == vir::VIR_OP_SHL) {
+            k = &f->insns[shift->b];
+        } else {
+            k = &f->insns[0];
+        }
         uint32_t low;
         uint64_t a = 0, b = 0;
         if (ext->op == vir::VIR_OP_EXT && ext->type == vir::VIR_TYPE_I64 &&

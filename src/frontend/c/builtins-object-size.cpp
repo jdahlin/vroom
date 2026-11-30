@@ -18,10 +18,12 @@ static uint64_t builtin_object_size_initializer_extent(
     if (cc::type_is_array(c, ty) && x->op == cc::AST_NODE_STRING) {
         const cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
-        return (AST_TYPE(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
-                       n > size
-                   ? n
-                   : size;
+        if ((AST_TYPE(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
+            n > size) {
+            return n;
+        } else {
+            return size;
+        }
     }
     if (x->op != cc::AST_NODE_INITIALIZER)
         return size;
@@ -77,8 +79,13 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
     switch (x->op) {
     case cc::AST_NODE_VARIABLE:
     case cc::AST_NODE_COMPOUND_LITERAL: {
-        const cc::sym *s =
-            &c->syms[x->op == cc::AST_NODE_VARIABLE ? x->a : x->b];
+        uint32_t selected;
+        if (x->op == cc::AST_NODE_VARIABLE) {
+            selected = x->a;
+        } else {
+            selected = x->b;
+        }
+        const cc::sym *s = &c->syms[selected];
         if (s->kind != cc::AST_SYMBOL_VARIABLE ||
             (cc::type_is_array(c, s->ty) &&
              ((AST_TYPE(c, s->ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
@@ -193,7 +200,12 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
         else
             return false;
         const cc::ctype *ft = AST_TYPE(c, s->ty);
-        uint32_t nargs = multiply || ai ? 2 : 1;
+        uint32_t nargs;
+        if (multiply || ai) {
+            nargs = 2;
+        } else {
+            nargs = 1;
+        }
         if (ft->kind != cc::AST_TYPE_FUNCTION ||
             (ft->flags &
              (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
@@ -275,10 +287,19 @@ bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
     if (mode > 3 ||
         !cc::builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))
         return false;
-    i128 end = (mode & 1) && (b.whole < 0 || b.sub < b.whole) ? b.sub : b.whole;
+    i128 end;
+    if ((mode & 1) && (b.whole < 0 || b.sub < b.whole)) {
+        end = b.sub;
+    } else {
+        end = b.whole;
+    }
     if (end < 0)
         return false;
-    *size = b.offset < 0 || b.offset > end ? 0 : end - b.offset;
+    if (b.offset < 0 || b.offset > end) {
+        *size = 0;
+    } else {
+        *size = end - b.offset;
+    }
     return true;
 }
 

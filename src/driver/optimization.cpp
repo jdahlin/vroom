@@ -99,9 +99,13 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
-        v->ccmp = !strcmp(m, "all")    ? cc::CC_CCMP_ALL
-                  : !strcmp(m, "none") ? cc::CC_CCMP_NONE
-                                       : cc::CC_CCMP_SELECT;
+        if (!strcmp(m, "all")) {
+            v->ccmp = cc::CC_CCMP_ALL;
+        } else if (!strcmp(m, "none")) {
+            v->ccmp = cc::CC_CCMP_NONE;
+        } else {
+            v->ccmp = cc::CC_CCMP_SELECT;
+        }
         if (v->ccmp == cc::CC_CCMP_SELECT && strcmp(m, "select"))
             job->bad_value_option = a;
     } else if (!no && !strncmp(name, "vir-probe=", 10)) {
@@ -119,9 +123,13 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->passes = name + 11;
     else if (!no && !strncmp(name, "vir-functions=", 14))
         v->functions = name + 14;
-    else if ((row = driver::optimization_find(name)) >= 0)
-        job->optimization[row] = no ? -1 : 1;
-    else
+    else if ((row = driver::optimization_find(name)) >= 0) {
+        if (no) {
+            job->optimization[row] = static_cast<signed char>(-1);
+        } else {
+            job->optimization[row] = 1;
+        }
+    } else
         return false;
     return true;
 }
@@ -132,10 +140,13 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
     bool on[cc::CC_OPTIMIZATION_COUNT];
     bool vir;
 
-    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++)
-        on[i] = job->optimization[i]
-                    ? job->optimization[i] > 0
-                    : job->optimization_level >= driver::optimizations[i].level;
+    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++) {
+        if (job->optimization[i]) {
+            on[i] = job->optimization[i] > 0;
+        } else {
+            on[i] = job->optimization_level >= driver::optimizations[i].level;
+        }
+    }
     vir = on[driver::DRIVER_OPT_vir];
     cc::Optimizations result = {
 #define X(field, name, level) .field = vir && on[DRIVER_OPT_##field],

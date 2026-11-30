@@ -143,11 +143,19 @@ VPRIV void virbuild_far_load_init(codegen_context *e,
                     S->loop_is_merged[stk[k]] = 1;
             } else {
                 S->loop_start[nl] = i, S->loop_end[nl] = iend[i];
-                S->loop_parent[nl] = sp ? stk[sp - 1] : VIRBUILD_BLOCK_NONE;
+                if (sp) {
+                    S->loop_parent[nl] = stk[sp - 1];
+                } else {
+                    S->loop_parent[nl] = VIRBUILD_BLOCK_NONE;
+                }
                 stk[sp++] = nl++;
             }
         }
-        S->loop_innermost[i] = sp ? stk[sp - 1] : VIRBUILD_BLOCK_NONE;
+        if (sp) {
+            S->loop_innermost[i] = stk[sp - 1];
+        } else {
+            S->loop_innermost[i] = VIRBUILD_BLOCK_NONE;
+        }
     }
 }
 

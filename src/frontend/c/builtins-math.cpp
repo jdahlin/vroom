@@ -99,11 +99,14 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
             uint32_t pos = cc::node_integer_new(
                 c, !!(mask & (static_cast<i128>(1) << bits[i][1])),
                 cc::type_basic(cc::AST_TYPE_INT), loc);
-            uint32_t cond =
-                i ? sign
-                  : cc::builtin_node_new(c, cc::CC_BUILTIN_ISSIGNALING,
-                                         cc::type_basic(cc::AST_TYPE_INT), loc,
-                                         &unary);
+            uint32_t cond;
+            if (i) {
+                cond = sign;
+            } else {
+                cond = cc::builtin_node_new(c, cc::CC_BUILTIN_ISSIGNALING,
+                                            cc::type_basic(cc::AST_TYPE_INT),
+                                            loc, &unary);
+            }
             member[i] = cc::conditional_build(c, cond, neg, pos, loc);
         }
         uint32_t n = cc::conditional_build(c, a, member[3], member[4], loc);

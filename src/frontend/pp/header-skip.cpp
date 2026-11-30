@@ -8,9 +8,13 @@ namespace pp
 const pp::Topev *top_events(const pp::Context *p, uint32_t *n)
 {
     *n = p->top_event_count;
-    return p->top_events_full ? nullptr
-           : p->top_events    ? p->top_events
-                              : reinterpret_cast<const pp::Topev *>("");
+    if (p->top_events_full) {
+        return nullptr;
+    } else if (p->top_events) {
+        return p->top_events;
+    } else {
+        return reinterpret_cast<const pp::Topev *>("");
+    }
 }
 
 uint64_t token_count(const pp::Context *p)
@@ -84,9 +88,12 @@ VPRIV void coverage_hit_end(pp::Context *p)
 
 int top_region_skip(pp::Context *p)
 {
-    const pp::Topev *s = p->top_event_count && !p->top_events_full
-                             ? &p->top_events[p->top_event_count - 1]
-                             : nullptr;
+    const pp::Topev *s;
+    if (p->top_event_count && !p->top_events_full) {
+        s = &p->top_events[p->top_event_count - 1];
+    } else {
+        s = nullptr;
+    }
     int d0 = -1;
 
     if (!s || s->end || !s->hit || s->pos + 1 != p->tokens_delivered)
@@ -134,14 +141,21 @@ int hit_skip(pp::Context *p, int dry)
         return 0; /* an enclosing header is being recorded: it needs the tokens */
     top = p->contexts[d0].top_level;
     if (top == 2) {
-        const pp::Topev *t = p->top_event_count && !p->top_events_full
-                                 ? &p->top_events[p->top_event_count - 1]
-                                 : nullptr;
+        const pp::Topev *t;
+        if (p->top_event_count && !p->top_events_full) {
+            t = &p->top_events[p->top_event_count - 1];
+        } else {
+            t = nullptr;
+        }
 
         if (!t || t->end || !t->hit || t->pos + 1 != p->tokens_delivered ||
             t->e != p->contexts[d0].entry)
             return 0;
-        return dry ? 1 : pp::top_region_skip(p);
+        if (dry) {
+            return 1;
+        } else {
+            return pp::top_region_skip(p);
+        }
     }
     if (dry)
         return 1;

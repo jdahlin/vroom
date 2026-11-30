@@ -26,8 +26,13 @@ input_stdin_read(int fd, int errfd, const char **src, size_t *len)
         ssize_t k;
 
         if (icap - n < 65536) {
-            char *nb = static_cast<char *>(
-                realloc(ib, icap = icap ? icap * 2 : 1 << 20));
+            size_t selected;
+            if (icap) {
+                selected = icap * 2;
+            } else {
+                selected = static_cast<size_t>(1 << 20);
+            }
+            char *nb = static_cast<char *>(realloc(ib, icap = selected));
 
             if (!nb) {
                 dprintf(errfd, "vcc: error: out of memory reading stdin\n");

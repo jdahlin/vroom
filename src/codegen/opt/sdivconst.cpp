@@ -13,8 +13,13 @@
 VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
                           em_sdivconst_recipe *r)
 {
-    uint32_t d = static_cast<uint32_t>(
-        divisor < 0 ? -static_cast<int64_t>(divisor) : divisor);
+    uint32_t selected;
+    if (divisor < 0) {
+        selected = static_cast<uint32_t>(-static_cast<int64_t>(divisor));
+    } else {
+        selected = static_cast<uint32_t>(divisor);
+    }
+    uint32_t d = static_cast<uint32_t>(selected);
 
     if (!d || !(d & (d - 1)))
         return false;
@@ -36,8 +41,13 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
 VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
                           em_sdivconst_recipe *r)
 {
-    uint64_t d = static_cast<uint64_t>(divisor < 0 ? -static_cast<i128>(divisor)
-                                                   : divisor);
+    uint64_t selected;
+    if (divisor < 0) {
+        selected = static_cast<uint64_t>(-static_cast<i128>(divisor));
+    } else {
+        selected = static_cast<uint64_t>(divisor);
+    }
+    uint64_t d = static_cast<uint64_t>(selected);
 
     if (!d || !(d & (d - 1)))
         return false;

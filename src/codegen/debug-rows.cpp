@@ -34,8 +34,11 @@ static uint32_t codegen_debug_file_find(codegen_context *e, const char *name,
             f = i + 1;
     if (!f) {
         if (E->debug_file_count == E->debug_file_capacity) {
-            E->debug_file_capacity =
-                E->debug_file_capacity ? 2 * E->debug_file_capacity : 16;
+            if (E->debug_file_capacity) {
+                E->debug_file_capacity = 2 * E->debug_file_capacity;
+            } else {
+                E->debug_file_capacity = 16;
+            }
             E->debug_files = static_cast<char **>(
                 realloc(E->debug_files,
                         E->debug_file_capacity * sizeof *E->debug_files));
@@ -85,8 +88,11 @@ VPRIV void codegen_debug_row_add(codegen_context *e, uint32_t loc)
         e->debug_rows[e->debug_row_count - 1].record_index >= e->record_count)
         e->debug_row_count--; /* nothing emitted for the previous one */
     if (e->debug_row_count == e->debug_row_capacity) {
-        e->debug_row_capacity =
-            e->debug_row_capacity ? 2 * e->debug_row_capacity : 256;
+        if (e->debug_row_capacity) {
+            e->debug_row_capacity = 2 * e->debug_row_capacity;
+        } else {
+            e->debug_row_capacity = 256;
+        }
         e->debug_rows = static_cast<codegen_debug_row *>(realloc(
             e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }

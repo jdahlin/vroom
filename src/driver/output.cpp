@@ -114,7 +114,11 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 {
     if (out && strcmp(out, "-"))
         return driver::output_file_write(cwd, out, s, n, errfd);
-    return driver::output_write_all(outfd, s, n) ? 1 : 0;
+    if (driver::output_write_all(outfd, s, n)) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
@@ -201,14 +205,22 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 {
     unsigned long long t0 = driver::clock_nanoseconds();
     port::Perf v0 = port::performance_now();
-    size_t n = macho ? obj::macho_finish(driver::object)
-                     : obj::elf_finish(driver::object);
+    size_t n;
+    if (macho) {
+        n = obj::macho_finish(driver::object);
+    } else {
+        n = obj::elf_finish(driver::object);
+    }
     int r;
 
     if (!n || driver::object->has_err) {
-        dprintf(errfd, "vcc: error: %s\n",
-                driver::object->err[0] ? driver::object->err
-                                       : "cannot lay out the object");
+        const char *selected;
+        if (driver::object->err[0]) {
+            selected = driver::object->err;
+        } else {
+            selected = "cannot lay out the object";
+        }
+        dprintf(errfd, "vcc: error: %s\n", selected);
         return 1;
     }
     if (n > DRIVER_OBJECT_BUFFER_CAPACITY) {
@@ -231,12 +243,21 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 /* the default object name: the source's basename with .o */
 VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
 {
-    const char *b =
-        strrchr(main_file, '/') ? strrchr(main_file, '/') + 1 : main_file;
+    const char *b;
+    if (strrchr(main_file, '/')) {
+        b = strrchr(main_file, '/') + 1;
+    } else {
+        b = main_file;
+    }
     const char *dot = strrchr(b, '.');
 
-    snprintf(buf, cap, "%.*s.o",
-             static_cast<int>(dot ? dot - b : static_cast<long>(strlen(b))), b);
+    int selected;
+    if (dot) {
+        selected = static_cast<int>(dot - b);
+    } else {
+        selected = static_cast<int>(static_cast<long>(strlen(b)));
+    }
+    snprintf(buf, cap, "%.*s.o", static_cast<int>(selected), b);
     return buf;
 }
 

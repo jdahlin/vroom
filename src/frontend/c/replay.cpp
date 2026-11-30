@@ -73,7 +73,13 @@ typedef VEC(char) cvec;
 
 static void *xdup(const void *p, size_t n)
 {
-    void *q = malloc(n ? n : 1);
+    size_t __size;
+    if (n) {
+        __size = n;
+    } else {
+        __size = 1;
+    }
+    void *q = malloc(__size);
 
     if (n)
         memcpy(q, p, n);
@@ -926,7 +932,12 @@ static bool rs_add(drrec *r, uint64_t k)
     uint32_t m;
 
     if (r->hn * 2 >= r->hcap) {
-        uint32_t ncap = r->hcap ? r->hcap * 2 : 1024;
+        uint32_t ncap;
+        if (r->hcap) {
+            ncap = r->hcap * 2;
+        } else {
+            ncap = 1024;
+        }
         uint64_t *nh = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
 
         for (auto entry : common::vspan(r->hs, r->hcap))
@@ -959,7 +970,12 @@ static uint32_t wm_get(wmap *w, uint64_t k, uint32_t v)
 
     k++;
     if (w->n * 2 >= w->cap) {
-        uint32_t ncap = w->cap ? w->cap * 2 : 1024;
+        uint32_t ncap;
+        if (w->cap) {
+            ncap = w->cap * 2;
+        } else {
+            ncap = 1024;
+        }
         uint64_t *nk = static_cast<uint64_t *>(calloc(ncap, sizeof(uint64_t)));
         uint32_t *nv = static_cast<uint32_t *>(malloc(ncap * sizeof(uint32_t)));
 
@@ -1579,8 +1595,13 @@ static uint32_t tr_ty(trx *x, uint32_t a)
 
     if (a < e->nty_bi)
         return a;
-    if (a >= e->y0 && a < e->y1)
-        return x->check ? a : x->r->tymap[a - e->y0];
+    if (a >= e->y0 && a < e->y1) {
+        if (x->check) {
+            return a;
+        } else {
+            return x->r->tymap[a - e->y0];
+        }
+    }
     b = tr_w(x, cc::W_TY, a, &ok);
     if (!ok)
         x->bad = true;
@@ -1601,16 +1622,26 @@ static uint64_t tr(trx *x, int k, uint64_t v64)
     case cc::K_LOC:
         if (!v)
             return 0;
-        if (v - e->base < e->span)
-            return x->check ? v : x->baseB + (v - e->base);
+        if (v - e->base < e->span) {
+            if (x->check) {
+                return v;
+            } else {
+                return x->baseB + (v - e->base);
+            }
+        }
         x->bad = true;
         return 0;
     case cc::K_SHADOW:
     case cc::K_SYM:
         if (!v)
             return 0;
-        if (v >= e->s0 && v < e->s1)
-            return x->check ? v : static_cast<uint32_t>(v + x->ds);
+        if (v >= e->s0 && v < e->s1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->ds);
+            }
+        }
         b = tr_w(x, cc::W_SYM, v, &ok);
         if (ok)
             return b;
@@ -1622,8 +1653,13 @@ static uint64_t tr(trx *x, int k, uint64_t v64)
     case cc::K_TAG:
         if (!v)
             return 0;
-        if (v >= e->t0 && v < e->t1)
-            return x->check ? v : static_cast<uint32_t>(v + x->dt);
+        if (v >= e->t0 && v < e->t1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->dt);
+            }
+        }
         b = tr_w(x, cc::W_TAG, v, &ok);
         if (ok)
             return b;
@@ -1639,51 +1675,95 @@ static uint64_t tr(trx *x, int k, uint64_t v64)
     case cc::K_NODE:
         if (!v)
             return 0;
-        if (v >= e->n0 && v < e->n1)
-            return x->check ? v : static_cast<uint32_t>(v + x->dn);
+        if (v >= e->n0 && v < e->n1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->dn);
+            }
+        }
         x->bad = true;
         return 0;
     case cc::K_LIST:
         if (v >= e->l0 && v <= e->l1) /* (as rel_one) */
-            return x->check ? v : static_cast<uint32_t>(v + x->dl);
+        {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->dl);
+            }
+        }
         if (!v)
             return 0;
         b = tr_w(x, cc::W_LIST, v, &ok);
         if (!ok)
             x->bad = true;
         return b;
-    case cc::K_LIST1:
-        return v ? tr(x, cc::K_LIST, v - 1) + 1 : 0;
-    case cc::K_LISTO:
-        return v >= e->l0 && v <= e->l1 && !x->check
-                   ? static_cast<uint32_t>(v + x->dl)
-                   : v;
+    case cc::K_LIST1: {
+        if (v) {
+            return tr(x, cc::K_LIST, v - 1) + 1;
+        } else {
+            return 0;
+        }
+    }
+    case cc::K_LISTO: {
+        if (v >= e->l0 && v <= e->l1 && !x->check) {
+            return static_cast<uint32_t>(v + x->dl);
+        } else {
+            return v;
+        }
+    }
     case cc::K_IPOOL:
-        if (v >= e->i0 && v < e->i1)
-            return x->check ? v : static_cast<uint32_t>(v + x->di);
+        if (v >= e->i0 && v < e->i1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->di);
+            }
+        }
         x->bad = true;
         return 0;
     case cc::K_FPOOL:
-        if (v >= e->f0 && v < e->f1)
-            return x->check ? v : static_cast<uint32_t>(v + x->df);
+        if (v >= e->f0 && v < e->f1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->df);
+            }
+        }
         x->bad = true;
         return 0;
     case cc::K_STR:
         if (!v)
             return 0;
-        if (v >= e->r0 && v < e->r1)
-            return x->check ? v : static_cast<uint32_t>(v + x->dr);
+        if (v >= e->r0 && v < e->r1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->dr);
+            }
+        }
         b = tr_w(x, cc::W_STR, v, &ok);
         if (!ok)
             x->bad = true;
         return b;
-    case cc::K_STR1:
-        return v ? tr(x, cc::K_STR, v - 1) + 1 : 0;
+    case cc::K_STR1: {
+        if (v) {
+            return tr(x, cc::K_STR, v - 1) + 1;
+        } else {
+            return 0;
+        }
+    }
     case cc::K_ATTR:
         if (!v)
             return 0;
-        if (v >= e->a0 && v < e->a1)
-            return x->check ? v : static_cast<uint32_t>(v + x->da);
+        if (v >= e->a0 && v < e->a1) {
+            if (x->check) {
+                return v;
+            } else {
+                return static_cast<uint32_t>(v + x->da);
+            }
+        }
         b = tr_w(x, cc::W_ATTR, v, &ok);
         if (!ok)
             x->bad = true;
@@ -1833,8 +1913,13 @@ rel_one(const drent *e, relset *rl, uint32_t off, fd f, uint64_t v64)
         }
         return v < e->ntag_bi;
     case cc::K_TYPE:
-    case cc::K_TIDX:
-        ix = k == cc::K_TYPE ? AST_QUALIFIED_TYPE_INDEX(v) : v;
+    case cc::K_TIDX: {
+        if (k == cc::K_TYPE) {
+            ix = AST_QUALIFIED_TYPE_INDEX(v);
+        } else {
+            ix = v;
+        }
+    }
         if (ix < e->nty_bi)
             return true;
         if (ix >= e->y0 && ix < e->y1) {
@@ -1880,7 +1965,11 @@ rel_one(const drent *e, relset *rl, uint32_t off, fd f, uint64_t v64)
         if (k == cc::K_IPOOL ? v < e->i0 || v >= e->i1
                              : v < e->f0 || v >= e->f1)
             return false;
-        x.op = k == cc::K_IPOOL ? cc::RO_DI : cc::RO_DF;
+        if (k == cc::K_IPOOL) {
+            x.op = cc::RO_DI;
+        } else {
+            x.op = cc::RO_DF;
+        }
         break;
     case cc::K_STR:
     case cc::K_STR1:
@@ -2511,7 +2600,11 @@ static void rec_close(cc::Context *c, uint64_t endpos)
 #undef CC_EXPRESSION_OPERAND_NAME_APPEND
 #undef PUTM
 #undef PUTR
-            w->k = ok ? tc_intern(cb.v, cb.n) : nullptr;
+            if (ok) {
+                w->k = tc_intern(cb.v, cb.n);
+            } else {
+                w->k = nullptr;
+            }
             if (w->k) { /* (A's tag has these values now too unless the region wrote it) */
                 bool wrote = false;
 
@@ -2927,9 +3020,14 @@ static bool pair_wp(un *u, int k, uint32_t a, uint32_t b, bool *found,
         return *s - 1 == b;
     *s = b + 1;
     if (k <= cc::W_TY) {
-        uint32_t lim = k == cc::W_SYM   ? u->c->nsym
-                       : k == cc::W_TAG ? u->c->ntag
-                                        : u->c->nty;
+        uint32_t lim;
+        if (k == cc::W_SYM) {
+            lim = u->c->nsym;
+        } else if (k == cc::W_TAG) {
+            lim = u->c->ntag;
+        } else {
+            lim = u->c->nty;
+        }
         uint32_t *st = u->r->stamp[k]; /* (validate: sized) */
 
         if (b >= lim)
@@ -2976,7 +3074,13 @@ static bool slot_set(un *u, int k, uint32_t p, uint32_t b)
     if (*s)
         return *s - 1 == b;
     *s = b + 1;
-    lim = k == cc::W_SYM ? u->c->nsym : k == cc::W_TAG ? u->c->ntag : u->c->nty;
+    if (k == cc::W_SYM) {
+        lim = u->c->nsym;
+    } else if (k == cc::W_TAG) {
+        lim = u->c->ntag;
+    } else {
+        lim = u->c->nty;
+    }
     if (b >= lim)
         return false;
     st = u->r->stamp[k];
@@ -3139,7 +3243,11 @@ static void vm_init(void)
     cc::sym s = {0};
 
     for (int t = 0; t < 2; t++) {
-        s.kind = t ? cc::CC_SYMBOL_NAMESPACE_TAG : cc::AST_SYMBOL_VARIABLE;
+        if (t) {
+            s.kind = cc::CC_SYMBOL_NAMESPACE_TAG;
+        } else {
+            s.kind = cc::AST_SYMBOL_VARIABLE;
+        }
         n = sym_fd(&s, f);
         vm_build(common::vspan(f, n), vm_sym[t]);
     }
@@ -3148,9 +3256,13 @@ static void vm_init(void)
     for (int v = 0; v < 32; v++) {
         cc::ctype y = {0};
 
-        y.kind = v & 4   ? cc::AST_TYPE_STRUCT
-                 : v & 8 ? cc::AST_TYPE_FUNCTION
-                         : cc::AST_TYPE_ARRAY;
+        if (v & 4) {
+            y.kind = cc::AST_TYPE_STRUCT;
+        } else if (v & 8) {
+            y.kind = cc::AST_TYPE_FUNCTION;
+        } else {
+            y.kind = cc::AST_TYPE_ARRAY;
+        }
         y.flags = (v & 1 ? cc::AST_TYPE_FLAG_VLA : 0) |
                   (v & 2 ? cc::AST_TYPE_FLAG_ATOMIC : 0) |
                   (v & 16 ? cc::AST_TYPE_FLAG_ALIGNED : 0);
@@ -3174,7 +3286,12 @@ static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
 
     for (size_t i = 0; i < nw; i++) {
         uint64_t x = 0, y = 0;
-        size_t k = i * 8 + 8 <= size ? 8 : size - i * 8;
+        size_t k;
+        if (i * 8 + 8 <= size) {
+            k = 8;
+        } else {
+            k = size - i * 8;
+        }
 
         memcpy(&x, static_cast<const char *>(a) + i * 8, k);
         memcpy(&y, static_cast<const char *>(b) + i * 8, k);
@@ -3330,7 +3447,13 @@ static bool validate(cc::Context *c, const drent *e)
     /* first the bindings themselves (bound or not, kind, flags): most variants that fail, fail here */
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const drread *d = &entry;
-        uint32_t b = cc::scope_get(d->ns ? c->tdir : c->odir, d->id);
+        uint32_t **selected;
+        if (d->ns) {
+            selected = c->tdir;
+        } else {
+            selected = c->odir;
+        }
+        uint32_t b = cc::scope_get(selected, d->id);
 
         if (!d->s != !b ||
             (b && (c->syms[b].kind != d->kind || c->syms[b].flags != d->flags)))
@@ -3338,7 +3461,13 @@ static bool validate(cc::Context *c, const drent *e)
     }
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const drread *d = &entry;
-        uint32_t b = cc::scope_get(d->ns ? c->tdir : c->odir, d->id);
+        uint32_t **selected_2;
+        if (d->ns) {
+            selected_2 = c->tdir;
+        } else {
+            selected_2 = c->odir;
+        }
+        uint32_t b = cc::scope_get(selected_2, d->id);
 
         if (!pair(&u, cc::K_SYM, d->s, b))
             return false;
@@ -3544,12 +3673,14 @@ static void apply(cc::Context *c, const drent *e, uint32_t baseB)
         for (int k = 0; k < n; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.t, f[k])));
-        if (w->mask & XF_F)
-            b->f =
-                w->u.t.f
-                    ? reinterpret_cast<cc::field *>(
-                          x.heapB + (reinterpret_cast<uintptr_t>(w->u.t.f) - 1))
-                    : nullptr;
+        if (w->mask & XF_F) {
+            if (w->u.t.f) {
+                b->f = reinterpret_cast<cc::field *>(
+                    x.heapB + (reinterpret_cast<uintptr_t>(w->u.t.f) - 1));
+            } else {
+                b->f = nullptr;
+            }
+        }
     }
     for (const auto &entry : common::vspan(e->xy, e->nxy)) {
         const xrec *w = &entry;
@@ -3612,7 +3743,11 @@ static bool chk_rec(cc::Context *c, trx *x, const char *what, uint32_t i,
 
         if (f[k].kind == cc::K_SHADOW)
             continue;
-        want = f[k].kind == cc::K_SELF ? self : tr(x, f[k].kind, rd(a, f[k]));
+        if (f[k].kind == cc::K_SELF) {
+            want = self;
+        } else {
+            want = tr(x, f[k].kind, rd(a, f[k]));
+        }
         got = rd(b, f[k]);
         if (x->bad) {
             char w[64];
@@ -3743,10 +3878,12 @@ static void drcheck(cc::Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->l1 - e->l0; i++) {
-        uint32_t want =
-            e->lk[i] == cc::K_IMM || e->lk[i] == LK_DEAD
-                ? e->lists[i]
-                : static_cast<uint32_t>(tr(&x, e->lk[i], e->lists[i]));
+        uint32_t want;
+        if (e->lk[i] == cc::K_IMM || e->lk[i] == LK_DEAD) {
+            want = e->lists[i];
+        } else {
+            want = static_cast<uint32_t>(tr(&x, e->lk[i], e->lists[i]));
+        }
 
         if (x.bad) {
             chk_report(c, "unmapped list elem", i, e->lk[i], e->lists[i],
@@ -3966,7 +4103,13 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
             cc::token_fetch_out_of_line(c, &c->tk[0]);
             return true;
         }
-        count(any ? cc::S_MISS : cc::S_NOENT, 0);
+        int selected;
+        if (any) {
+            selected = cc::S_MISS;
+        } else {
+            selected = cc::S_NOENT;
+        }
+        count(selected, 0);
     } else {
         count(
             cc::S_NOSKIP,
@@ -4011,11 +4154,17 @@ static void schema_check(void)
     cc::node x = {0};
 
     for (int pass = 0; pass < 5; pass++) {
-        n = pass == 0   ? sym_fd(&s, f)
-            : pass == 1 ? tag_fd(&t, f)
-            : pass == 2 ? field_fd(f)
-            : pass == 3 ? ty_fd(&y, f)
-                        : attr_fd(f);
+        if (pass == 0) {
+            n = sym_fd(&s, f);
+        } else if (pass == 1) {
+            n = tag_fd(&t, f);
+        } else if (pass == 2) {
+            n = field_fd(f);
+        } else if (pass == 3) {
+            n = ty_fd(&y, f);
+        } else {
+            n = attr_fd(f);
+        }
         for (const auto &entry : common::vspan(f, n))
             bad |= entry.size > 8 || !entry.size;
     }
@@ -4027,9 +4176,16 @@ static void schema_check(void)
         fd want[24];
         int m = 0;
 
-        s.kind =
-            pass == 0 ? cc::CC_SYMBOL_NAMESPACE_TAG : cc::AST_SYMBOL_VARIABLE;
-        n = pass < 2 ? sym_fd(&s, f) : field_fd(f);
+        if (pass == 0) {
+            s.kind = cc::CC_SYMBOL_NAMESPACE_TAG;
+        } else {
+            s.kind = cc::AST_SYMBOL_VARIABLE;
+        }
+        if (pass < 2) {
+            n = sym_fd(&s, f);
+        } else {
+            n = field_fd(f);
+        }
 #define X(fl, k)                                                               \
     if (offsetof(cc::sym, fl) != offsetof(cc::sym, val) ||                     \
         s.kind == cc::CC_SYMBOL_NAMESPACE_TAG)                                 \
@@ -4065,7 +4221,13 @@ static void dr_env(void)
 {
     const char *m = getenv("VCC_DR_MAX_MB");
 
-    dr_mode = getenv("VCC_DR") ? 1 : getenv("VCC_DRREC") ? 2 : 0;
+    if (getenv("VCC_DR")) {
+        dr_mode = 1;
+    } else if (getenv("VCC_DRREC")) {
+        dr_mode = 2;
+    } else {
+        dr_mode = 0;
+    }
     dr_check = getenv("VCC_DRCHECK") != nullptr;
     if (getenv("VCC_DR_GAIN"))
         dr_gain = static_cast<uint32_t>(atoi(getenv("VCC_DR_GAIN")));

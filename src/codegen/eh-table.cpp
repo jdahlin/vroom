@@ -87,8 +87,11 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
             f = codegen_eh_type_index(e, l, k->types[i]);
         l->actions[l->action_size++] =
             static_cast<uint8_t>(f); /* sleb128, below 64 */
-        l->actions[l->action_size++] =
-            i + 1 < records ? 1 : 0; /* the next record follows, or none */
+        if (i + 1 < records) {
+            l->actions[l->action_size++] = 1;
+        } else {
+            l->actions[l->action_size++] = 0;
+        } /* the next record follows, or none */
     }
     return o->offset + 1u;
 }

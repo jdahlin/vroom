@@ -137,7 +137,11 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
         } else {
             c = static_cast<unsigned char>(*s++);
         }
-        v = narrow ? (v << 8) | (c & 0xff) : c;
+        if (narrow) {
+            v = (v << 8) | (c & 0xff);
+        } else {
+            v = c;
+        }
     }
     if (cnt > 1 && t->kind == lex::LEX_TOKEN_CHARACTER) {
         pp::diag_span sp;
@@ -386,16 +390,27 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
                 l.v = 0;
                 break;
             }
-            if (u)
-                l.v = op == lex::LEX_TOKEN_SLASH ? l.v / r.v : l.v % r.v;
-            else if (static_cast<int64_t>(r.v) == -1)
-                l.v = op == lex::LEX_TOKEN_SLASH ? -l.v : 0;
-            else
-                l.v = op == lex::LEX_TOKEN_SLASH
-                          ? static_cast<uint64_t>(static_cast<int64_t>(l.v) /
-                                                  static_cast<int64_t>(r.v))
-                          : static_cast<uint64_t>(static_cast<int64_t>(l.v) %
-                                                  static_cast<int64_t>(r.v));
+            if (u) {
+                if (op == lex::LEX_TOKEN_SLASH) {
+                    l.v = l.v / r.v;
+                } else {
+                    l.v = l.v % r.v;
+                }
+            } else if (static_cast<int64_t>(r.v) == -1) {
+                if (op == lex::LEX_TOKEN_SLASH) {
+                    l.v = -l.v;
+                } else {
+                    l.v = 0;
+                }
+            } else {
+                if (op == lex::LEX_TOKEN_SLASH) {
+                    l.v = static_cast<uint64_t>(static_cast<int64_t>(l.v) /
+                                                static_cast<int64_t>(r.v));
+                } else {
+                    l.v = static_cast<uint64_t>(static_cast<int64_t>(l.v) %
+                                                static_cast<int64_t>(r.v));
+                }
+            }
             break;
         case lex::LEX_TOKEN_PLUS:
             l.v = l.v + r.v;
@@ -403,37 +418,66 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         case lex::LEX_TOKEN_MINUS:
             l.v = l.v - r.v;
             break;
-        case lex::LEX_TOKEN_LESS_LESS:
-            l.v = r.v >= 64 ? 0 : l.v << r.v;
+        case lex::LEX_TOKEN_LESS_LESS: {
+            if (r.v >= 64) {
+                l.v = 0;
+            } else {
+                l.v = l.v << r.v;
+            }
+        }
             u = l.u;
             break;
         case lex::LEX_TOKEN_GREATER_GREATER:
-            if (r.v >= 64)
-                l.v = l.u || static_cast<int64_t>(l.v) >= 0 ? 0 : ~0ull;
-            else
-                l.v = l.u ? l.v >> r.v
-                          : static_cast<uint64_t>(static_cast<int64_t>(l.v) >>
-                                                  r.v);
+            if (r.v >= 64) {
+                if (l.u || static_cast<int64_t>(l.v) >= 0) {
+                    l.v = 0;
+                } else {
+                    l.v = ~0ull;
+                }
+            } else {
+                if (l.u) {
+                    l.v = l.v >> r.v;
+                } else {
+                    l.v =
+                        static_cast<uint64_t>(static_cast<int64_t>(l.v) >> r.v);
+                }
+            }
             u = l.u;
             break;
-        case lex::LEX_TOKEN_LESS:
-            l.v = u ? l.v < r.v
-                    : static_cast<int64_t>(l.v) < static_cast<int64_t>(r.v);
+        case lex::LEX_TOKEN_LESS: {
+            if (u) {
+                l.v = l.v < r.v;
+            } else {
+                l.v = static_cast<int64_t>(l.v) < static_cast<int64_t>(r.v);
+            }
+        }
             u = false;
             break;
-        case lex::LEX_TOKEN_GREATER:
-            l.v = u ? l.v > r.v
-                    : static_cast<int64_t>(l.v) > static_cast<int64_t>(r.v);
+        case lex::LEX_TOKEN_GREATER: {
+            if (u) {
+                l.v = l.v > r.v;
+            } else {
+                l.v = static_cast<int64_t>(l.v) > static_cast<int64_t>(r.v);
+            }
+        }
             u = false;
             break;
-        case lex::LEX_TOKEN_LESS_EQUAL:
-            l.v = u ? l.v <= r.v
-                    : static_cast<int64_t>(l.v) <= static_cast<int64_t>(r.v);
+        case lex::LEX_TOKEN_LESS_EQUAL: {
+            if (u) {
+                l.v = l.v <= r.v;
+            } else {
+                l.v = static_cast<int64_t>(l.v) <= static_cast<int64_t>(r.v);
+            }
+        }
             u = false;
             break;
-        case lex::LEX_TOKEN_GREATER_EQUAL:
-            l.v = u ? l.v >= r.v
-                    : static_cast<int64_t>(l.v) >= static_cast<int64_t>(r.v);
+        case lex::LEX_TOKEN_GREATER_EQUAL: {
+            if (u) {
+                l.v = l.v >= r.v;
+            } else {
+                l.v = static_cast<int64_t>(l.v) >= static_cast<int64_t>(r.v);
+            }
+        }
             u = false;
             break;
         case lex::LEX_TOKEN_EQUAL_EQUAL:
@@ -495,8 +539,14 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
                        uint32_t e)
 {
     int d = p->context_depth;
-    pp::IfEvaluation E = {
-        .p = p, .loc = fc->location + fc->lexed_tokens[b > 0 ? b - 1 : 0].off};
+    uint32_t selected;
+    if (b > 0) {
+        selected = b - 1;
+    } else {
+        selected = 0;
+    }
+    pp::IfEvaluation E = {.p = p,
+                          .loc = fc->location + fc->lexed_tokens[selected].off};
     pp::IfValue r;
 
     if (b >= e) {
@@ -538,7 +588,13 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::ptok *t, uint32_t n,
                               uint64_t *v)
 {
     int d = p->context_depth;
-    pp::IfEvaluation E = {.p = p, .loc = n ? t[0].loc : 0};
+    uint32_t selected;
+    if (n) {
+        selected = t[0].loc;
+    } else {
+        selected = 0;
+    }
+    pp::IfEvaluation E = {.p = p, .loc = selected};
     pp::IfValue r;
 
     if (!n)

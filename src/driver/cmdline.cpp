@@ -244,10 +244,13 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         if (!strncmp(a, "-fdiagnostics-format=", 21)) {
             const char *f = a + 21;
 
-            job->diagnostic_format = !strcmp(f, "json") ? pp::DIAG_FORMAT_JSON
-                                     : !strcmp(f, "sarif")
-                                         ? pp::DIAG_FORMAT_SARIF
-                                         : pp::DIAG_FORMAT_TEXT;
+            if (!strcmp(f, "json")) {
+                job->diagnostic_format = pp::DIAG_FORMAT_JSON;
+            } else if (!strcmp(f, "sarif")) {
+                job->diagnostic_format = pp::DIAG_FORMAT_SARIF;
+            } else {
+                job->diagnostic_format = pp::DIAG_FORMAT_TEXT;
+            }
             continue;
         }
         if (!strncmp(a, "-fdiagnostics-add-output=sarif:file=", 36)) {
@@ -262,10 +265,13 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                      20)) { /* vcc (default), clang, narrated */
             const char *f = a + 20;
 
-            job->diagnostic_style = !strcmp(f, "clang") ? pp::DIAG_STYLE_CLANG
-                                    : !strcmp(f, "narrated")
-                                        ? pp::DIAG_STYLE_NARRATED
-                                        : pp::DIAG_STYLE_VCC;
+            if (!strcmp(f, "clang")) {
+                job->diagnostic_style = pp::DIAG_STYLE_CLANG;
+            } else if (!strcmp(f, "narrated")) {
+                job->diagnostic_style = pp::DIAG_STYLE_NARRATED;
+            } else {
+                job->diagnostic_style = pp::DIAG_STYLE_VCC;
+            }
             if (job->diagnostic_style == pp::DIAG_STYLE_VCC && strcmp(f, "vcc"))
                 job->bad_value_option = a;
             continue;
@@ -303,8 +309,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         }
         if (!strncmp(a, "-fspell-checking-limit=", 23)) {
             job->spell_checking_limit = atoi(a + 23);
-            job->spell_checking_limit =
-                job->spell_checking_limit ? job->spell_checking_limit : -1;
+            if (!(job->spell_checking_limit)) {
+                job->spell_checking_limit = -1;
+            }
             continue;
         }
         if (!strcmp(a, "-fno-spell-checking")) {
@@ -313,13 +320,16 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         }
         if (!strncmp(a, "-ferror-limit=", 14)) {
             job->error_limit = atoi(a + 14);
-            job->error_limit = job->error_limit ? job->error_limit : -1;
+            if (!(job->error_limit)) {
+                job->error_limit = -1;
+            }
             continue;
         }
         if (!strncmp(a, "-fmacro-backtrace-limit=", 24)) {
             job->macro_backtrace_limit = atoi(a + 24);
-            job->macro_backtrace_limit =
-                job->macro_backtrace_limit ? job->macro_backtrace_limit : -1;
+            if (!(job->macro_backtrace_limit)) {
+                job->macro_backtrace_limit = -1;
+            }
             continue;
         }
         if (!strncmp(a, "-std=", 5) &&
@@ -530,12 +540,15 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
 
             if (!strncmp(f, "error=", 6))
                 f += 6;
-            job->conversion_warning_flags |=
-                !strcmp(f, "int-conversion") ? 1
-                : !strcmp(f, "incompatible-pointer-types")
-                    ? 2 | 4 /* (the function pointer group is part of it) */
-                : !strcmp(f, "incompatible-function-pointer-types") ? 4
-                                                                    : 0;
+            if (!strcmp(f, "int-conversion")) {
+                job->conversion_warning_flags |= 1;
+            } else if (!strcmp(f, "incompatible-pointer-types")) {
+                job->conversion_warning_flags |= 2 | 4;
+            } else if (!strcmp(f, "incompatible-function-pointer-types")) {
+                job->conversion_warning_flags |= 4;
+            } else {
+                job->conversion_warning_flags |= 0;
+            }
         }
         if (!strcmp(a, "-Wno-implicit-function-declaration") ||
             !strcmp(a, "-Wno-error=implicit-function-declaration")) {
@@ -561,16 +574,28 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             continue;
         }
         if (!strncmp(a, "-Wp,-MMD,", 9) || !strncmp(a, "-Wp,-MD,", 8)) {
-            job->dependency_file_mode = a[6] == 'M' ? 2 : 1;
+            if (a[6] == 'M') {
+                job->dependency_file_mode = 2;
+            } else {
+                job->dependency_file_mode = 1;
+            }
             job->depfile = strchr(a + 4, ',') + 1;
             continue;
         }
         if (!strcmp(a, "-MD") || !strcmp(a, "-MMD")) {
-            job->dependency_file_mode = a[2] == 'M' ? 2 : 1;
+            if (a[2] == 'M') {
+                job->dependency_file_mode = 2;
+            } else {
+                job->dependency_file_mode = 1;
+            }
             continue;
         }
         if (!strcmp(a, "-M") || !strcmp(a, "-MM")) {
-            job->dependency_print_mode = a[2] == 'M' ? 2 : 1;
+            if (a[2] == 'M') {
+                job->dependency_print_mode = 2;
+            } else {
+                job->dependency_print_mode = 1;
+            }
             continue;
         }
         if (!strcmp(a, "-MP")) {
@@ -585,7 +610,12 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             /* targets joined by spaces; -MQ quoted for make: $ -> $$, space -> \ space */
             static __thread char q[4096];
             const char *t = argv[++i];
-            size_t k = job->dependency_target ? strlen(q) : 0;
+            size_t k;
+            if (job->dependency_target) {
+                k = strlen(q);
+            } else {
+                k = 0;
+            }
 
             if (k && k + 1 < sizeof(q))
                 q[k++] = ' ';
@@ -660,9 +690,13 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             if (a[1] == '-')
                 job->target_name = a + 9;
 
-            job->wasm_bits = strstr(a, "wasm64")   ? 64
-                             : strstr(a, "wasm32") ? 32
-                                                   : 0;
+            if (strstr(a, "wasm64")) {
+                job->wasm_bits = 64;
+            } else if (strstr(a, "wasm32")) {
+                job->wasm_bits = 32;
+            } else {
+                job->wasm_bits = 0;
+            }
 #ifndef VCC_WASM
             if (job->wasm_bits) {
                 dprintf(job->errfd, "vcc: error: this build has no WebAssembly "
@@ -727,20 +761,31 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             i++;
             job->asm_mode = !strcmp(argv[i], "assembler-with-cpp");
             if (!strcmp(argv[i], "c++") || !strcmp(argv[i], "c++-header") ||
-                !strcmp(argv[i], "c++-cpp-output"))
-                job->cxx =
-                    job->cxx
-                        ? job->cxx
-                        : -1; /* the standard: -std= or clang++'s default (gnu++17), after the loop */
-            else if (strcmp(argv[i], "none"))
-                job->cxx = job->cxx_given ? job->cxx : 0;
-            job->raw_assembler = !strcmp(argv[i], "assembler") ? 1 : 0;
+                !strcmp(argv[i], "c++-cpp-output")) {
+                if (!(job->cxx)) {
+                    job->cxx = -1;
+                }
+            } /* the standard: -std= or clang++'s default (gnu++17), after the loop */
+            else if (strcmp(argv[i], "none")) {
+                if (!(job->cxx_given)) {
+                    job->cxx = 0;
+                }
+            }
+            if (!strcmp(argv[i], "assembler")) {
+                job->raw_assembler = 1;
+            } else {
+                job->raw_assembler = 0;
+            }
             job->language_given = strcmp(argv[i], "none") != 0;
         }
         /* optimize: __OPTIMIZE__ (predef.c); optimization_level: the code generator's level, 0-3 (optimization.c) */
         else if (!strncmp(a, "-O", 2)) {
             job->optimization_level = driver::optimization_level(a + 2);
-            job->optimize = job->optimization_level ? 2 : 0;
+            if (job->optimization_level) {
+                job->optimize = 2;
+            } else {
+                job->optimize = 0;
+            }
             job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
         } else if (driver::optimization_option(job, a))
             ;
@@ -918,8 +963,11 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
 
                 for (auto entry : cxx_sfx)
                     if (l > strlen(entry) &&
-                        !strcmp(a + l - strlen(entry), entry))
-                        job->cxx = job->cxx > 0 ? job->cxx : -1;
+                        !strcmp(a + l - strlen(entry), entry)) {
+                        if (!(job->cxx > 0)) {
+                            job->cxx = -1;
+                        }
+                    }
             }
         }
     }
@@ -960,14 +1008,20 @@ VPRIV int cmdline_check(driver::Job *job)
     if (!job->main_file && job->verbose) {
         /* `cc -v` alone: the banner, as clang's (to stderr, status 0); configure scripts
 		   tell compilers apart by it (zlib's looks for "gcc" or "clang") */
+        const char *selected;
+        if (job->target_name) {
+            selected = job->target_name;
+        } else if (job->target_x64) {
+            selected = "x86_64-unknown-linux-gnu";
+        } else if (job->darwin) {
+            selected = "arm64-apple-darwin";
+        } else {
+            selected = "aarch64-unknown-linux-gnu";
+        }
         dprintf(job->errfd,
                 "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
                 "model: posix\n",
-                23,
-                job->target_name  ? job->target_name
-                : job->target_x64 ? "x86_64-unknown-linux-gnu"
-                : job->darwin     ? "arm64-apple-darwin"
-                                  : "aarch64-unknown-linux-gnu");
+                23, selected);
         job->status = 0;
         return 1;
     }

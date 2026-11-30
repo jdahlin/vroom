@@ -310,19 +310,31 @@ bool opcode_is_terminator(uint32_t op)
 
 uint32_t type_size(uint32_t ty)
 {
-    return ty == vir::VIR_TYPE_I32 || ty == vir::VIR_TYPE_F32 ? 4
-           : ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_F64 ||
-                   ty == vir::VIR_TYPE_PTR
-               ? 8
-           : ty == vir::VIR_TYPE_I64X4 ? 32
-           : ty == vir::VIR_TYPE_I64X8 ? 64
-           : vir::type_is_vector(ty)   ? 16
-                                       : 0;
+    if (ty == vir::VIR_TYPE_I32 || ty == vir::VIR_TYPE_F32) {
+        return 4;
+    } else if (ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_F64 ||
+               ty == vir::VIR_TYPE_PTR) {
+        return 8;
+    } else if (ty == vir::VIR_TYPE_I64X4) {
+        return 32;
+    } else if (ty == vir::VIR_TYPE_I64X8) {
+        return 64;
+    } else if (vir::type_is_vector(ty)) {
+        return 16;
+    } else {
+        return 0;
+    }
 }
 
 uint32_t operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k)
 {
-    switch (vir::opcode_table[op & 255].operand_kinds[k > 2 ? 2 : k]) {
+    uint32_t selected;
+    if (k > 2) {
+        selected = 2;
+    } else {
+        selected = k;
+    }
+    switch (vir::opcode_table[op & 255].operand_kinds[selected]) {
     case vir::VIR_OPERAND_KIND_T:
         return ty;
     case vir::VIR_OPERAND_KIND_I32:
@@ -342,22 +354,41 @@ uint32_t operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k)
         return vir::type_vector_float(ty);
     case vir::VIR_OPERAND_KIND_ELEM:
         return vir::type_element(ty);
-    case vir::VIR_OPERAND_KIND_VLANES:
-        return ty == vir::VIR_TYPE_I32   ? vir::VIR_TYPE_I32X4
-               : ty == vir::VIR_TYPE_I64 ? vir::VIR_TYPE_I64X2
-               : ty == vir::VIR_TYPE_F32 ? vir::VIR_TYPE_F32X4
-               : ty == vir::VIR_TYPE_F64 ? vir::VIR_TYPE_F64X2
-                                         : vir::VIR_TYPE_VOID;
-    case vir::VIR_OPERAND_KIND_VRED:
-        return ty == vir::VIR_TYPE_I32   ? vir::VIR_TYPE_I32X4
-               : ty == vir::VIR_TYPE_I64 ? vir::VIR_TYPE_I64X2
-                                         : vir::VIR_TYPE_VOID;
-    case vir::VIR_OPERAND_KIND_BITC:
-        return ty == vir::VIR_TYPE_I32   ? vir::VIR_TYPE_F32
-               : ty == vir::VIR_TYPE_F32 ? vir::VIR_TYPE_I32
-               : ty == vir::VIR_TYPE_I64 ? vir::VIR_TYPE_F64
-               : ty == vir::VIR_TYPE_F64 ? vir::VIR_TYPE_I64
-                                         : vir::VIR_TYPE_VOID;
+    case vir::VIR_OPERAND_KIND_VLANES: {
+        if (ty == vir::VIR_TYPE_I32) {
+            return vir::VIR_TYPE_I32X4;
+        } else if (ty == vir::VIR_TYPE_I64) {
+            return vir::VIR_TYPE_I64X2;
+        } else if (ty == vir::VIR_TYPE_F32) {
+            return vir::VIR_TYPE_F32X4;
+        } else if (ty == vir::VIR_TYPE_F64) {
+            return vir::VIR_TYPE_F64X2;
+        } else {
+            return vir::VIR_TYPE_VOID;
+        }
+    }
+    case vir::VIR_OPERAND_KIND_VRED: {
+        if (ty == vir::VIR_TYPE_I32) {
+            return vir::VIR_TYPE_I32X4;
+        } else if (ty == vir::VIR_TYPE_I64) {
+            return vir::VIR_TYPE_I64X2;
+        } else {
+            return vir::VIR_TYPE_VOID;
+        }
+    }
+    case vir::VIR_OPERAND_KIND_BITC: {
+        if (ty == vir::VIR_TYPE_I32) {
+            return vir::VIR_TYPE_F32;
+        } else if (ty == vir::VIR_TYPE_F32) {
+            return vir::VIR_TYPE_I32;
+        } else if (ty == vir::VIR_TYPE_I64) {
+            return vir::VIR_TYPE_F64;
+        } else if (ty == vir::VIR_TYPE_F64) {
+            return vir::VIR_TYPE_I64;
+        } else {
+            return vir::VIR_TYPE_VOID;
+        }
+    }
     default:
         return vir::VIR_TYPE_VOID;
     }

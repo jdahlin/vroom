@@ -9,9 +9,13 @@ namespace cc
 
 static u128 bit_cast_mask(unsigned n)
 {
-    return n >= 128 ? ~static_cast<u128>(0)
-           : n      ? (static_cast<u128>(1) << n) - 1
-                    : 0;
+    if (n >= 128) {
+        return ~static_cast<u128>(0);
+    } else if (n) {
+        return (static_cast<u128>(1) << n) - 1;
+    } else {
+        return 0;
+    }
 }
 
 CC_PRIVATE uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
@@ -136,7 +140,11 @@ static bool bit_cast_initializer_find(cc::Context *c, uint32_t n, uint32_t *out,
         (x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_NOP))
         return cc::bit_cast_initializer_find(c, x->a, out, depth + 1);
     if (x->op == cc::AST_NODE_INITIALIZER || x->op == cc::AST_NODE_ZERO) {
-        *out = x->op == cc::AST_NODE_ZERO ? 0 : n;
+        if (x->op == cc::AST_NODE_ZERO) {
+            *out = 0;
+        } else {
+            *out = n;
+        }
         return true;
     }
     if (x->op == cc::AST_NODE_MEMBER) {
@@ -146,12 +154,13 @@ static bool bit_cast_initializer_find(cc::Context *c, uint32_t n, uint32_t *out,
         if (AST_TYPE_KIND(c, AST_NODE(x->a)->ty) == cc::AST_TYPE_UNION &&
             x->c != (init ? AST_NODE(init)->a : 0))
             return false;
-        return cc::bit_cast_initializer_find(
-            c,
-            init && x->c < AST_NODE(init)->c
-                ? c->lists[AST_NODE(init)->b + x->c]
-                : 0,
-            out, depth + 1);
+        uint32_t selected;
+        if (init && x->c < AST_NODE(init)->c) {
+            selected = c->lists[AST_NODE(init)->b + x->c];
+        } else {
+            selected = 0;
+        }
+        return cc::bit_cast_initializer_find(c, selected, out, depth + 1);
     }
     if (x->op == cc::AST_NODE_INDEX) {
         uint32_t base = cc::bit_cast_index_base(c, x), init;
@@ -179,12 +188,13 @@ static bool bit_cast_initializer_find(cc::Context *c, uint32_t n, uint32_t *out,
             *out = 0;
             return true;
         }
-        return cc::bit_cast_initializer_find(
-            c,
-            static_cast<u128>(ix.i) < a->c
-                ? c->lists[a->b + static_cast<uint32_t>(ix.i)]
-                : 0,
-            out, depth + 1);
+        uint32_t selected_2;
+        if (static_cast<u128>(ix.i) < a->c) {
+            selected_2 = c->lists[a->b + static_cast<uint32_t>(ix.i)];
+        } else {
+            selected_2 = 0;
+        }
+        return cc::bit_cast_initializer_find(c, selected_2, out, depth + 1);
     }
     return false;
 }
@@ -255,11 +265,18 @@ static bool bit_cast_grammar_check(cc::Context *c, uint32_t n, unsigned depth,
         if (!cc::bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc::constant_eval(c, x->a, &test))
             return false;
-        bool yes =
-            test.kind == cc::CC_VALUE_INTEGER ? test.i != 0
-            : test.kind == cc::CC_VALUE_FLOAT
-                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
-                : false;
+        bool yes;
+        if (test.kind == cc::CC_VALUE_INTEGER) {
+            yes = test.i != 0;
+        } else if (test.kind == cc::CC_VALUE_FLOAT) {
+            if (test.ld) {
+                yes = common::softfloat_is_nonzero(test.q);
+            } else {
+                yes = test.f != 0;
+            }
+        } else {
+            yes = false;
+        }
         return (x->op == cc::AST_NODE_LOGICAL_AND ? !yes : yes) ||
                cc::bit_cast_grammar_check(c, x->b, depth + 1, strict);
     }
@@ -271,13 +288,29 @@ static bool bit_cast_grammar_check(cc::Context *c, uint32_t n, unsigned depth,
         if (!cc::bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc::constant_eval(c, x->a, &test))
             return false;
-        bool yes =
-            test.kind == cc::CC_VALUE_INTEGER ? test.i != 0
-            : test.kind == cc::CC_VALUE_FLOAT
-                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
-                : false;
-        return cc::bit_cast_grammar_check(c, yes ? (x->b ? x->b : x->a) : x->c,
-                                          depth + 1, strict);
+        bool yes;
+        if (test.kind == cc::CC_VALUE_INTEGER) {
+            yes = test.i != 0;
+        } else if (test.kind == cc::CC_VALUE_FLOAT) {
+            if (test.ld) {
+                yes = common::softfloat_is_nonzero(test.q);
+            } else {
+                yes = test.f != 0;
+            }
+        } else {
+            yes = false;
+        }
+        uint32_t selected;
+        if (yes) {
+            if (x->b) {
+                selected = x->b;
+            } else {
+                selected = x->a;
+            }
+        } else {
+            selected = x->c;
+        }
+        return cc::bit_cast_grammar_check(c, selected, depth + 1, strict);
     }
     if (x->op == cc::AST_NODE_MEMBER && !cc::bit_cast_active_member(c, x))
         return false;
@@ -331,7 +364,12 @@ static bool bit_cast_memo_add(cc::BitCastState *state, uint32_t n)
     if (!state->capacity || state->used >= state->capacity / 2) {
         if (state->capacity > SIZE_MAX / (2 * sizeof(*state->valid)))
             return false;
-        size_t capacity = state->capacity ? state->capacity * 2 : 32;
+        size_t capacity;
+        if (state->capacity) {
+            capacity = state->capacity * 2;
+        } else {
+            capacity = 32;
+        }
         uint32_t *valid =
             static_cast<uint32_t *>(calloc(capacity, sizeof(*valid)));
         if (!valid)
@@ -404,7 +442,12 @@ static bool bit_cast_encode(cc::Context *c, cc::ast_qualified_type t,
     }
     if (!cc::type_is_float(c, t) || cv.kind != cc::CC_VALUE_FLOAT)
         return false;
-    u128 q = cv.ld ? cv.q : common::softfloat_of_double(cv.f);
+    u128 q;
+    if (cv.ld) {
+        q = cv.q;
+    } else {
+        q = common::softfloat_of_double(cv.f);
+    }
     if (cv.ld && common::softfloat_is_nan(q) && *valid <= 64) {
         *v = common::softfloat_nan_storage(
             q,
@@ -452,9 +495,13 @@ static bool bit_cast_scalar_read(cc::BitCastState *state, cc::Context *c,
     if (n && !cc::constant_eval(c, n, &cv) &&
         !cc::bit_cast_lane_read(state, c, n, 0, &cv, 0))
         return false;
-    if (!n)
-        cv.kind =
-            cc::type_is_float(c, t) ? cc::CC_VALUE_FLOAT : cc::CC_VALUE_INTEGER;
+    if (!n) {
+        if (cc::type_is_float(c, t)) {
+            cv.kind = cc::CC_VALUE_FLOAT;
+        } else {
+            cv.kind = cc::CC_VALUE_INTEGER;
+        }
+    }
     return cc::bit_cast_encode(c, t, cv, v, valid);
 }
 
@@ -466,7 +513,12 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
     if (depth > 512 || port::stack_guard_low() || count > 128 ||
         off > cc::type_size(c, t) * 8 || count > cc::type_size(c, t) * 8 - off)
         return false;
-    const cc::node *x = n ? AST_NODE(n) : nullptr;
+    const cc::node *x;
+    if (n) {
+        x = AST_NODE(n);
+    } else {
+        x = nullptr;
+    }
     if (x && x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_BIT_CAST) {
         if (!cc::bit_cast_type_is_eligible(c, x->ty, 0) ||
             !cc::bit_cast_type_is_eligible(c, AST_NODE(x->a)->ty, 0) ||
@@ -517,10 +569,14 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
         if (!f->bitfield)
             return cc::bit_cast_read(state, c, x->a, AST_NODE(x->a)->ty,
                                      f->off + off, count, v, known, depth + 1);
-        unsigned take = off >= f->width ? 0
-                        : count < f->width - off
-                            ? count
-                            : static_cast<unsigned>(f->width - off);
+        unsigned take;
+        if (off >= f->width) {
+            take = 0;
+        } else if (count < f->width - off) {
+            take = count;
+        } else {
+            take = static_cast<unsigned>(f->width - off);
+        }
         if (take && !cc::bit_cast_read(state, c, x->a, AST_NODE(x->a)->ty,
                                        f->off + off, take, v, known, depth + 1))
             return false;
@@ -551,9 +607,14 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
             !cc::constant_eval(c, x->b, &ix) ||
             ix.kind != cc::CC_VALUE_INTEGER || ix.i < 0)
             return false;
-        uint64_t num = cc::type_is_array(c, bt) ? cc::type_array_length(c, bt)
-                       : AST_TYPE(c, bt)->ext   ? AST_TYPE(c, bt)->ext
-                                                : AST_TYPE(c, bt)->n;
+        uint64_t num;
+        if (cc::type_is_array(c, bt)) {
+            num = cc::type_array_length(c, bt);
+        } else if (AST_TYPE(c, bt)->ext) {
+            num = AST_TYPE(c, bt)->ext;
+        } else {
+            num = AST_TYPE(c, bt)->n;
+        }
         if (static_cast<u128>(ix.i) >= num)
             return false;
         bool packed =
@@ -601,9 +662,14 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
             es = 1;
         if (!es)
             return true;
-        uint64_t num = k == cc::AST_TYPE_ARRAY ? cc::type_array_length(c, t)
-                       : AST_TYPE(c, t)->ext   ? AST_TYPE(c, t)->ext
-                                               : AST_TYPE(c, t)->n;
+        uint64_t num;
+        if (k == cc::AST_TYPE_ARRAY) {
+            num = cc::type_array_length(c, t);
+        } else if (AST_TYPE(c, t)->ext) {
+            num = AST_TYPE(c, t)->ext;
+        } else {
+            num = AST_TYPE(c, t)->n;
+        }
         if (x && x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_SPLAT) {
             for (uint64_t i = off / es;
                  i < (off + count + es - 1) / es && i < num; i++)
@@ -666,8 +732,13 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
             uint32_t child = 0;
             if (x && x->op == cc::AST_NODE_INITIALIZER && i < x->c)
                 child = c->lists[x->b + i];
-            if (x && x->op == cc::AST_NODE_COMPLEX && i < 2)
-                child = i ? x->b : x->a;
+            if (x && x->op == cc::AST_NODE_COMPLEX && i < 2) {
+                if (i) {
+                    child = x->b;
+                } else {
+                    child = x->a;
+                }
+            }
             if (!cc::bit_cast_part_copy(
                     state, c, child, f->ty, f->off,
                     f->bitfield ? f->width : cc::type_size(c, f->ty) * 8, off,
@@ -824,9 +895,14 @@ static bool bit_cast_check(cc::BitCastState *state, cc::Context *c, uint32_t n,
         if (k == cc::AST_TYPE_VECTOR &&
             AST_TYPE_KIND(c, et) == cc::AST_TYPE_BOOL)
             sz = 1;
-        uint64_t num = k == cc::AST_TYPE_ARRAY ? cc::type_array_length(c, t)
-                       : AST_TYPE(c, t)->ext   ? AST_TYPE(c, t)->ext
-                                               : AST_TYPE(c, t)->n;
+        uint64_t num;
+        if (k == cc::AST_TYPE_ARRAY) {
+            num = cc::type_array_length(c, t);
+        } else if (AST_TYPE(c, t)->ext) {
+            num = AST_TYPE(c, t)->ext;
+        } else {
+            num = AST_TYPE(c, t)->n;
+        }
         for (uint64_t i = 0; i < num; i++) {
             if (k == cc::AST_TYPE_VECTOR &&
                 AST_TYPE_KIND(c, et) == cc::AST_TYPE_BOOL) {
@@ -912,9 +988,15 @@ static bool bit_cast_constant_read(cc::BitCastState *state, cc::Context *c,
  * AST nodes: this reader is also used by parallel static-data emitters. */
 static u128 bit_cast_float128_bits(const cc::Value *v, bool sign)
 {
-    return v->kind == cc::CC_VALUE_FLOAT
-               ? v->ld ? v->q : common::softfloat_of_double(v->f)
-               : common::softfloat_of_integer(v->i, sign);
+    if (v->kind == cc::CC_VALUE_FLOAT) {
+        if (v->ld) {
+            return v->q;
+        } else {
+            return common::softfloat_of_double(v->f);
+        }
+    } else {
+        return common::softfloat_of_integer(v->i, sign);
+    }
 }
 
 static bool bit_cast_value_convert(cc::Context *c, cc::Value *v,
@@ -925,17 +1007,23 @@ static bool bit_cast_value_convert(cc::Context *c, cc::Value *v,
         AST_QUALIFIED_TYPE_UNQUALIFIED(to))
         return true;
     if (cc::type_is_integer(c, to)) {
-        i128 i = v->kind == cc::CC_VALUE_INTEGER
-                     ? v->i
-                     : common::softfloat_to_integer_saturating(
-                           cc::bit_cast_float128_bits(v, true),
-                           static_cast<int>(cc::type_integer_bits(c, to)),
-                           cc::type_is_signed(c, to));
-        if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_BOOL)
-            i = v->kind == cc::CC_VALUE_INTEGER
-                    ? v->i != 0
-                    : common::softfloat_is_nonzero(
-                          cc::bit_cast_float128_bits(v, true));
+        i128 i;
+        if (v->kind == cc::CC_VALUE_INTEGER) {
+            i = v->i;
+        } else {
+            i = common::softfloat_to_integer_saturating(
+                cc::bit_cast_float128_bits(v, true),
+                static_cast<int>(cc::type_integer_bits(c, to)),
+                cc::type_is_signed(c, to));
+        }
+        if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_BOOL) {
+            if (v->kind == cc::CC_VALUE_INTEGER) {
+                i = static_cast<i128>(v->i != 0);
+            } else {
+                i = static_cast<i128>(common::softfloat_is_nonzero(
+                    cc::bit_cast_float128_bits(v, true)));
+            }
+        }
         memset(v, 0, sizeof(*v));
         v->kind = cc::CC_VALUE_INTEGER;
         v->i = cc::constant_truncate(c, i, to);
@@ -974,7 +1062,12 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
     bool vector = cc::type_is_vector(c, t);
     if (!vector && cc::constant_eval(c, n, v))
         return true;
-    cc::ast_qualified_type et = vector ? AST_TYPE(c, t)->base : t;
+    cc::ast_qualified_type et;
+    if (vector) {
+        et = AST_TYPE(c, t)->base;
+    } else {
+        et = t;
+    }
     if (x->op == cc::AST_NODE_VARIABLE) {
         const cc::sym *s = &c->syms[x->a];
         if (!s->body || (s->flags & cc::AST_SYMBOL_FLAG_INVALID))
@@ -1018,13 +1111,29 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
         cc::Value test;
         if (!cc::bit_cast_lane_read(state, c, x->a, lane, &test, depth + 1))
             return false;
-        bool yes =
-            test.kind == cc::CC_VALUE_INTEGER ? test.i != 0
-            : test.kind == cc::CC_VALUE_FLOAT
-                ? test.ld ? common::softfloat_is_nonzero(test.q) : test.f != 0
-                : false;
-        return cc::bit_cast_lane_read(
-            state, c, yes ? (x->b ? x->b : x->a) : x->c, lane, v, depth + 1);
+        bool yes;
+        if (test.kind == cc::CC_VALUE_INTEGER) {
+            yes = test.i != 0;
+        } else if (test.kind == cc::CC_VALUE_FLOAT) {
+            if (test.ld) {
+                yes = common::softfloat_is_nonzero(test.q);
+            } else {
+                yes = test.f != 0;
+            }
+        } else {
+            yes = false;
+        }
+        uint32_t selected;
+        if (yes) {
+            if (x->b) {
+                selected = x->b;
+            } else {
+                selected = x->a;
+            }
+        } else {
+            selected = x->c;
+        }
+        return cc::bit_cast_lane_read(state, c, selected, lane, v, depth + 1);
     }
     if (x->op == cc::AST_NODE_UNARY) {
         if (!cc::bit_cast_lane_read(state, c, x->a, lane, v, depth + 1))
@@ -1060,9 +1169,12 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
                        op == lex::LEX_TOKEN_GREATER_EQUAL ||
                        op == lex::LEX_TOKEN_EQUAL_EQUAL ||
                        op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
-        cc::ast_qualified_type at = cc::type_is_vector(c, AST_NODE(x->a)->ty)
-                                        ? AST_TYPE(c, AST_NODE(x->a)->ty)->base
-                                        : AST_NODE(x->a)->ty;
+        cc::ast_qualified_type at;
+        if (cc::type_is_vector(c, AST_NODE(x->a)->ty)) {
+            at = AST_TYPE(c, AST_NODE(x->a)->ty)->base;
+        } else {
+            at = AST_NODE(x->a)->ty;
+        }
         memset(v, 0, sizeof(*v));
         if (a.kind == cc::CC_VALUE_FLOAT || b.kind == cc::CC_VALUE_FLOAT) {
             u128 l = cc::bit_cast_float128_bits(&a, cc::type_is_signed(c, at)),
@@ -1071,15 +1183,30 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
             int cmp = common::softfloat_compare(l, r),
                 p = cc::float_precision_bits(c, at);
             if (compare) {
-                bool yes =
-                    op == lex::LEX_TOKEN_LESS            ? cmp == -1
-                    : op == lex::LEX_TOKEN_LESS_EQUAL    ? cmp == -1 || cmp == 0
-                    : op == lex::LEX_TOKEN_GREATER       ? cmp == 1
-                    : op == lex::LEX_TOKEN_GREATER_EQUAL ? cmp == 1 || cmp == 0
-                    : op == lex::LEX_TOKEN_EQUAL_EQUAL   ? cmp == 0
-                                                         : cmp != 0;
+                bool yes;
+                if (op == lex::LEX_TOKEN_LESS) {
+                    yes = cmp == -1;
+                } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+                    yes = cmp == -1 || cmp == 0;
+                } else if (op == lex::LEX_TOKEN_GREATER) {
+                    yes = cmp == 1;
+                } else if (op == lex::LEX_TOKEN_GREATER_EQUAL) {
+                    yes = cmp == 1 || cmp == 0;
+                } else if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+                    yes = cmp == 0;
+                } else {
+                    yes = cmp != 0;
+                }
                 v->kind = cc::CC_VALUE_INTEGER;
-                v->i = yes ? (vector ? -1 : 1) : 0;
+                if (yes) {
+                    if (vector) {
+                        v->i = -1;
+                    } else {
+                        v->i = 1;
+                    }
+                } else {
+                    v->i = 0;
+                }
                 return true;
             }
             if (op == lex::LEX_TOKEN_PLUS)
@@ -1124,10 +1251,13 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
         case lex::LEX_TOKEN_GREATER_GREATER:
             if (b.i < 0 || r >= cc::type_integer_bits(c, at))
                 return false;
-            result = op == lex::LEX_TOKEN_LESS_LESS
-                         ? l << static_cast<unsigned>(r)
-                     : sg ? static_cast<u128>(a.i >> static_cast<unsigned>(r))
-                          : l >> static_cast<unsigned>(r);
+            if (op == lex::LEX_TOKEN_LESS_LESS) {
+                result = l << static_cast<unsigned>(r);
+            } else if (sg) {
+                result = static_cast<u128>(a.i >> static_cast<unsigned>(r));
+            } else {
+                result = l >> static_cast<unsigned>(r);
+            }
             break;
         case lex::LEX_TOKEN_SLASH:
         case lex::LEX_TOKEN_PERCENT:
@@ -1136,11 +1266,14 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
                  a.i == (static_cast<i128>(static_cast<u128>(1) << 127)) &&
                  b.i == -1))
                 return false;
-            result =
-                sg ? static_cast<u128>(op == lex::LEX_TOKEN_SLASH ? a.i / b.i
-                                                                  : a.i % b.i)
-                : op == lex::LEX_TOKEN_SLASH ? l / r
-                                             : l % r;
+            if (sg) {
+                result = static_cast<u128>(
+                    op == lex::LEX_TOKEN_SLASH ? a.i / b.i : a.i % b.i);
+            } else if (op == lex::LEX_TOKEN_SLASH) {
+                result = l / r;
+            } else {
+                result = l % r;
+            }
             break;
         case lex::LEX_TOKEN_EQUAL_EQUAL:
             result = static_cast<u128>(-(l == r));

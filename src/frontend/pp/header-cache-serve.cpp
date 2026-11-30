@@ -120,9 +120,11 @@ int lazy_body_skip(pp::Context *p, const pp::ptok *lb, pp::Lazy *z)
         return 0;
     *z = VCC_LITERAL(pp::Lazy, e, k, e->brace_pairs[2 * lo + 1], c->location,
                      c->counter_base, c->next_counter_run, k, 0, 0);
-    z->rloc = e->own_tokens[z->close].loc
-                  ? c->location + e->own_tokens[z->close].loc - 1
-                  : 0;
+    if (e->own_tokens[z->close].loc) {
+        z->rloc = c->location + e->own_tokens[z->close].loc - 1;
+    } else {
+        z->rloc = 0;
+    }
     z->rflags = e->own_tokens[z->close].flags;
     c->index = z->close + 1;
     while (c->next_counter_run < e->counter_run_count &&
@@ -164,8 +166,12 @@ static void header_cache_entry_apply(pp::Context *p,
 {
     unsigned c0 = p->counter_value;
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLevel *L =
-        r->level_count ? &r->levels[r->level_count - 1] : nullptr;
+    pp::HeaderCacheLevel *L;
+    if (r->level_count) {
+        L = &r->levels[r->level_count - 1];
+    } else {
+        L = nullptr;
+    }
 
     p->header_cache_last_entry = e;
 
@@ -291,9 +297,14 @@ static void header_cache_miss_explain(const pp::Context *p,
     if (!n && (pp::macro_table_get(p, x->id) != 0) != (x->value != 0)) {
         const common::vident *d = &common::intern_ents[x->id];
 
+        const char *selected;
+        if (x->value) {
+            selected = "def/undef";
+        } else {
+            selected = "undef/def";
+        }
         n = snprintf(b, sizeof(b), "hc-miss %s: guard %.*s %s\n", k->spath,
-                     static_cast<int>(d->len), d->s,
-                     x->value ? "def/undef" : "undef/def");
+                     static_cast<int>(d->len), d->s, selected);
     }
     for (uint32_t i = 0; i < e->once_mark_count && !n; i++)
         if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
@@ -316,10 +327,21 @@ static void header_cache_miss_explain(const pp::Context *p,
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
             const common::vident *d = &common::intern_ents[x->id];
 
+            const char *selected_2;
+            if (c) {
+                selected_2 = "def";
+            } else {
+                selected_2 = "undef";
+            }
+            const char *selected_3;
+            if (v == PP_HEADER_CACHE_DEFINED) {
+                selected_3 = "def";
+            } else {
+                selected_3 = "val";
+            }
             n = snprintf(b, sizeof(b), "hc-miss %s: %.*s %s/%s\n", k->spath,
-                         static_cast<int>(d->len), d->s,
-                         v == PP_HEADER_CACHE_DEFINED ? "def" : "val",
-                         c ? "def" : "undef");
+                         static_cast<int>(d->len), d->s, selected_3,
+                         selected_2);
         }
     }
     if (!n)
@@ -356,9 +378,12 @@ VPRIV void header_cache_text_serve(pp::Context *p,
     uint32_t pos = 0, ci = 0;
 
     for (uint32_t si = 0; si <= e->segment_count; si++) {
-        uint32_t to = si < e->segment_count
-                          ? e->segments[si].at
-                          : static_cast<uint32_t>(e->own_length);
+        uint32_t to;
+        if (si < e->segment_count) {
+            to = e->segments[si].at;
+        } else {
+            to = static_cast<uint32_t>(e->own_length);
+        }
 
         while (ci < e->counter_run_count && e->counter_runs[ci].off < to) {
             const pp::HeaderCacheCounterRun *c = &e->counter_runs[ci++];

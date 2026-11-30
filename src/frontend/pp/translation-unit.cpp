@@ -176,12 +176,17 @@ pp::Context *pp_open(const pp::Opts *o)
         pthread_once(&once, pp::builtin_macros_init);
         for (size_t i = 0; i < sizeof(pp::builtin_macro_names) /
                                    sizeof(pp::builtin_macro_names[0]);
-             i++)
-            if (pp::builtin_macro_names[i].b !=
-                (o->cxx ? pp::PP_BUILTIN_HAS_C_ATTRIBUTE
-                        : pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE))
+             i++) {
+            int selected;
+            if (o->cxx) {
+                selected = pp::PP_BUILTIN_HAS_C_ATTRIBUTE;
+            } else {
+                selected = pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE;
+            }
+            if (pp::builtin_macro_names[i].b != selected)
                 pp::macro_table_set(p, pp::builtin_macros[i]->name,
                                     pp::builtin_macros[i]);
+        }
     }
 
     if (o->main_src) {
@@ -210,20 +215,38 @@ pp::Context *pp_open(const pp::Opts *o)
         bool big;
 
         /* the lexer takes files below 2 GB (32-bit offsets): say so rather than "cannot read" */
-        snprintf(fp, sizeof(fp), "%s%s%s",
-                 o->main[0] != '/' && o->cwd ? o->cwd : "",
-                 o->main[0] != '/' && o->cwd ? "/" : "", o->main);
+        const char *selected_2;
+        if (o->main[0] != '/' && o->cwd) {
+            selected_2 = o->cwd;
+        } else {
+            selected_2 = "";
+        }
+        const char *selected_3;
+        if (o->main[0] != '/' && o->cwd) {
+            selected_3 = "/";
+        } else {
+            selected_3 = "";
+        }
+        snprintf(fp, sizeof(fp), "%s%s%s", selected_2, selected_3, o->main);
         big = !stat(fp, &st) && st.st_size >= (1ll << 31);
         int l = snprintf(m, sizeof(m),
                          big ? "vcc: error: %s: file too large (2 GB or more)\n"
                              : "vcc: error: %s: cannot read\n",
                          o->main);
 
-        (void)!write(
-            o->errfd ? o->errfd : 2, m,
-            static_cast<size_t>(l < static_cast<int>(sizeof(m))
-                                    ? l
-                                    : static_cast<int>(sizeof(m)) - 1));
+        int __fd;
+        if (o->errfd) {
+            __fd = o->errfd;
+        } else {
+            __fd = 2;
+        }
+        size_t selected_4;
+        if (l < static_cast<int>(sizeof(m))) {
+            selected_4 = static_cast<size_t>(l);
+        } else {
+            selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
+        }
+        (void)!write(__fd, m, static_cast<size_t>(selected_4));
         pp::pp_close(p);
         return nullptr;
     }

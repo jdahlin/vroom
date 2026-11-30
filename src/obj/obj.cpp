@@ -288,24 +288,48 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r)
     case 'O':
         *r = p || q;
         break;
-    case 'E':
-        *r = p == q ? -1 : 0;
-        break;
-    case 'N':
-        *r = p != q ? -1 : 0;
-        break;
-    case '<':
-        *r = p < q ? -1 : 0;
-        break;
-    case '>':
-        *r = p > q ? -1 : 0;
-        break;
-    case 'l':
-        *r = p <= q ? -1 : 0;
-        break;
-    case 'g':
-        *r = p >= q ? -1 : 0;
-        break;
+    case 'E': {
+        if (p == q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
+    case 'N': {
+        if (p != q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
+    case '<': {
+        if (p < q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
+    case '>': {
+        if (p > q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
+    case 'l': {
+        if (p <= q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
+    case 'g': {
+        if (p >= q) {
+            *r = -1;
+        } else {
+            *r = 0;
+        }
+    } break;
     default:
         return 0;
     }
@@ -477,12 +501,18 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
         obj::elf_error(o, "cannot emit data into NOBITS section '%s'",
                        obj::elf_sec(o, f->sec)->name);
         static uint8_t sink[1 << 16];
-        return n <= sizeof sink
-                   ? sink
-                   : static_cast<uint8_t *>(obj::rpush(&o->arena, n, 8));
+        if (n <= sizeof sink) {
+            return sink;
+        } else {
+            return static_cast<uint8_t *>(obj::rpush(&o->arena, n, 8));
+        }
     }
-    size_t cap = f->tail ? static_cast<size_t>(f->tail->cap) * 2
-                         : 4096 - sizeof(obj::ElfChunk);
+    size_t cap;
+    if (f->tail) {
+        cap = static_cast<size_t>(f->tail->cap) * 2;
+    } else {
+        cap = 4096 - sizeof(obj::ElfChunk);
+    }
     if (cap > (1u << 20))
         cap = 1u << 20;
     if (cap < n)
@@ -504,7 +534,12 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
 void elf_bytes(obj::ElfObj *o, uint32_t frag, const void *p, size_t n)
 {
     while (n) {
-        size_t k = n > (1u << 20) ? (1u << 20) : n;
+        size_t k;
+        if (n > (1u << 20)) {
+            k = (1u << 20);
+        } else {
+            k = n;
+        }
         memcpy(obj::elf_grow(o, frag, k), p, k);
         p = static_cast<const uint8_t *>(p) + k;
         n -= k;
@@ -527,7 +562,12 @@ void elf_fill(obj::ElfObj *o, uint32_t frag, uint64_t n, uint8_t v)
         common::job_fail(
             "object too large (an output section or table is full)");
     while (n) {
-        size_t k = n > (1u << 20) ? (1u << 20) : n;
+        size_t k;
+        if (n > (1u << 20)) {
+            k = (1u << 20);
+        } else {
+            k = n;
+        }
         memset(obj::elf_grow(o, frag, k), v, k);
         n -= k;
     }
@@ -591,7 +631,12 @@ void elf_x86_nops(uint8_t *p, uint64_t n)
         {0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
     };
     while (n) {
-        uint64_t k = n > 10 ? 10 : n;
+        uint64_t k;
+        if (n > 10) {
+            k = 10;
+        } else {
+            k = n;
+        }
 
         memcpy(p, nop[k], k);
         p += k, n -= k;

@@ -97,8 +97,13 @@ VPRIV void inputs_load(ld::Context *ctx)
         VVEC_PUSH(ctx->inputs.objects, o, ld::region_alloc);
     }
     ld::parallel_for(ctx->inputs.objects.n, ld::object_parse, ctx);
-    if (!ctx->options.max_page_size)
-        ctx->options.max_page_size = ctx->inputs.x86 ? 4096 : 65536;
+    if (!ctx->options.max_page_size) {
+        if (ctx->inputs.x86) {
+            ctx->options.max_page_size = 4096;
+        } else {
+            ctx->options.max_page_size = 65536;
+        }
+    }
 }
 
 VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
@@ -109,8 +114,12 @@ VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
         total += ctx->inputs.objects.v[i]->section_header_count;
     }
     if (total > ctx->inputs.sections.cap) {
-        uint32_t nc =
-            ctx->inputs.sections.cap ? ctx->inputs.sections.cap : 1024;
+        uint32_t nc;
+        if (ctx->inputs.sections.cap) {
+            nc = ctx->inputs.sections.cap;
+        } else {
+            nc = 1024;
+        }
         while (nc < total + 1024)
             nc *= 2;
         ld::InputSection *nv = static_cast<ld::InputSection *>(ld::region_alloc(

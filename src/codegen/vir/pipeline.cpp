@@ -49,17 +49,20 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
     vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
 
-    vir::function_begin(
-        f,
-        CODEGEN_IS_X64(c)      ? vir::VIR_TARGET_X86_64_LINUX
-        : CODEGEN_IS_DARWIN(c) ? vir::VIR_TARGET_A64_DARWIN
-                               : vir::VIR_TARGET_A64_LINUX,
-        CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
-                               e->walk_state->function_symbol),
-        (T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
-         cc::AST_TYPE_FLAG_VARIADIC)
-            ? vir::VIR_FUNCTION_FLAG_VARIADIC
-            : 0);
+    uint32_t selected;
+    if ((T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
+         cc::AST_TYPE_FLAG_VARIADIC)) {
+        selected = vir::VIR_FUNCTION_FLAG_VARIADIC;
+    } else {
+        selected = 0;
+    }
+    vir::function_begin(f,
+                        CODEGEN_IS_X64(c)      ? vir::VIR_TARGET_X86_64_LINUX
+                        : CODEGEN_IS_DARWIN(c) ? vir::VIR_TARGET_A64_DARWIN
+                                               : vir::VIR_TARGET_A64_LINUX,
+                        CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+                                               e->walk_state->function_symbol),
+                        selected);
     if (V->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
         f->flags |= vir::VIR_FUNCTION_FLAG_EH;
         f->personality = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,

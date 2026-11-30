@@ -26,10 +26,16 @@ VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
     a64_branch_condition_emit(e, cond, fallback);
     if (!cx)
         extend(e, r, r, 4, false);
-    unsigned shift = p.element_bytes == 8   ? 3
-                     : p.element_bytes == 4 ? 2
-                     : p.element_bytes == 2 ? 1
-                                            : 0;
+    unsigned shift;
+    if (p.element_bytes == 8) {
+        shift = 3;
+    } else if (p.element_bytes == 4) {
+        shift = 2;
+    } else if (p.element_bytes == 2) {
+        shift = 1;
+    } else {
+        shift = 0;
+    }
     if (shift)
         a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r,
                                  static_cast<int>(64 - shift),

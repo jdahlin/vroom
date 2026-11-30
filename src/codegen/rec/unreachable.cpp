@@ -16,7 +16,12 @@ record_unreachable_remove(void *records, uint32_t count, size_t stride,
     for (uint32_t k = 0; k < count; k++) {
         const unsigned char *i = base + static_cast<size_t>(k) * stride;
         unsigned op = i[op_offset];
-        unsigned kind = op < nflow ? flow[op] : RECORD_FLOW_ENTRY;
+        unsigned kind;
+        if (op < nflow) {
+            kind = flow[op];
+        } else {
+            kind = RECORD_FLOW_ENTRY;
+        }
 
         if (remap)
             remap(ctx, k, n);

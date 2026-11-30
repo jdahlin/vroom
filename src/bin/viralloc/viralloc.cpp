@@ -398,7 +398,11 @@ int main(int argc, char **argv)
                     o.statistics.linear ? " (linear)" : "");
         }
     }
-    rc = nbad ? 1 : 0;
+    if (nbad) {
+        rc = 1;
+    } else {
+        rc = 0;
+    }
 done:
     if (!quiet || rc)
         fwrite(out.p, 1, out.n, stdout);

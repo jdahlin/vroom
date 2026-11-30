@@ -71,7 +71,12 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
             if (port::job_region_debug_mode & 1)
                 memset(pp, 0xa5, pg);
         } else if ((port::job_region_debug_mode & 1) && k * pg + pg > used) {
-            size_t from = k * pg < used ? used - k * pg : 0;
+            size_t from;
+            if (k * pg < used) {
+                from = used - k * pg;
+            } else {
+                from = 0;
+            }
 
             for (size_t j = from; j < pg; j++)
                 if (pp[j]) {

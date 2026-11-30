@@ -59,10 +59,15 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
             if (!s->common || s->state != ld::LD_SYMBOL_STATE_OBJECT ||
                 s->input_section != LD_NONE)
                 continue;
+            uint32_t align;
+            if (s->value) {
+                align = static_cast<uint32_t>(s->value);
+            } else {
+                align = 1;
+            }
             uint32_t is = ld::input_section_create(
                 ctx, "COMMON", ld::LD_SECTION_KIND_NORMAL, ld::SHT_NOBITS,
-                ld::SHF_ALLOC | ld::SHF_WRITE,
-                s->value ? static_cast<uint32_t>(s->value) : 1);
+                ld::SHF_ALLOC | ld::SHF_WRITE, align);
 
             ctx->inputs.sections.v[is].size = s->size;
             ctx->inputs.sections.v[is].object = s->object;

@@ -58,7 +58,11 @@ using fu = cc::FieldUses;
 static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
 {
     while (n >= *cap) {
-        *cap = *cap ? *cap * 2 : 256;
+        if (*cap) {
+            *cap = *cap * 2;
+        } else {
+            *cap = 256;
+        }
         p = realloc(p, *cap * sz);
         if (!p) {
             fputs("vcc: out of memory\n", stderr);
@@ -91,7 +95,11 @@ static int fu_cmp_u32(const void *a, const void *b)
     uint32_t x = *static_cast<const uint32_t *>(a),
              y = *static_cast<const uint32_t *>(b);
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
@@ -148,7 +156,11 @@ CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
         x = &u->sel[u->nsel++];
         x->owner = strndup(spec, static_cast<size_t>(dot - spec));
         x->field = strdup(dot + 1);
-        x->neu = neu ? strdup(neu) : nullptr;
+        if (neu) {
+            x->neu = strdup(neu);
+        } else {
+            x->neu = nullptr;
+        }
         x->star = !strcmp(x->field, "*");
         if (x->star)
             u->any_star = true;
@@ -288,7 +300,13 @@ static void fu_owner(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
     } else {
         char w[600];
 
-        fu_where(c, u->defloc[ti] ? u->defloc[ti] : r->loc, w, sizeof w, true);
+        uint32_t selected;
+        if (u->defloc[ti]) {
+            selected = u->defloc[ti];
+        } else {
+            selected = r->loc;
+        }
+        fu_where(c, selected, w, sizeof w, true);
         snprintf(b, n, "(anonymous at %s)", w);
     }
 }
@@ -354,8 +372,13 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     u->cont_fld = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
     for (uint32_t i = 0; i <= n; i++)
         u->cont_tag[i] = FU_NONE;
-    snprintf(main_name, sizeof main_name, "%s",
-             c->o->dbg_name ? c->o->dbg_name : "?");
+    const char *selected;
+    if (c->o->dbg_name) {
+        selected = c->o->dbg_name;
+    } else {
+        selected = "?";
+    }
+    snprintf(main_name, sizeof main_name, "%s", selected);
     if (c->errors || pp::error_count(c->p)) {
         fu_printf(u, "tu\t%s\terrors\n", main_name);
         goto out;
@@ -389,8 +412,13 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
         bool sel = false;
 
         fu_owner(c, x->tag, owner, sizeof owner, 0);
-        fu_where(c, u->defloc[x->tag] ? u->defloc[x->tag] : c->tags[x->tag].loc,
-                 def, sizeof def, false);
+        uint32_t selected_2;
+        if (u->defloc[x->tag]) {
+            selected_2 = u->defloc[x->tag];
+        } else {
+            selected_2 = c->tags[x->tag].loc;
+        }
+        fu_where(c, selected_2, def, sizeof def, false);
         for (const auto &entry : u->sel_range())
             if (!strcmp(entry.owner, owner) &&
                 (entry.star || entry.fid == name))
@@ -400,7 +428,13 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             char fld[256];
 
             snprintf(fld, sizeof fld, "%.*s", CC_IDENTIFIER(name));
-            fu_line(c, sel ? "use" : "other", x, owner, def, fld);
+            const char *kind;
+            if (sel) {
+                kind = "use";
+            } else {
+                kind = "other";
+            }
+            fu_line(c, kind, x, owner, def, fld);
         }
     }
     for (uint32_t ti = 1; ti < n; ti++) {
@@ -419,8 +453,13 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
         if (sel) {
             char def[600], *nm = static_cast<char *>(calloc(1, 1 << 16));
 
-            fu_where(c, u->defloc[ti] ? u->defloc[ti] : c->tags[ti].loc, def,
-                     sizeof def, false);
+            uint32_t selected_3;
+            if (u->defloc[ti]) {
+                selected_3 = u->defloc[ti];
+            } else {
+                selected_3 = c->tags[ti].loc;
+            }
+            fu_where(c, selected_3, def, sizeof def, false);
             fu_names(c, ti, nm, 1 << 16, 0);
             fu_printf(u, "members\t%s\t%s\t%s\n", owner, def, nm);
             free(nm);
@@ -445,7 +484,12 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     }
 out:
     {
-        int fd = c->o->outfd ? c->o->outfd : 1;
+        int fd;
+        if (c->o->outfd) {
+            fd = c->o->outfd;
+        } else {
+            fd = 1;
+        }
         size_t done = 0;
 
         while (done < u->nout) {

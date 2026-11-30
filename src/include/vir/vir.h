@@ -67,28 +67,38 @@ static inline uint32_t type_element(uint32_t ty)
         return vir::VIR_TYPE_I32; /* (no 16-bit scalar) */
     if (ty == vir::VIR_TYPE_I64X4 || ty == vir::VIR_TYPE_I64X8)
         return vir::VIR_TYPE_I64;
-    return ty == vir::VIR_TYPE_F32X4   ? vir::VIR_TYPE_F32
-           : ty == vir::VIR_TYPE_I32X4 ? vir::VIR_TYPE_I32
-           : ty == vir::VIR_TYPE_F64X2 ? vir::VIR_TYPE_F64
-           : ty == vir::VIR_TYPE_I64X2 ? vir::VIR_TYPE_I64
-                                       : ty;
+    if (ty == vir::VIR_TYPE_F32X4) {
+        return vir::VIR_TYPE_F32;
+    } else if (ty == vir::VIR_TYPE_I32X4) {
+        return vir::VIR_TYPE_I32;
+    } else if (ty == vir::VIR_TYPE_F64X2) {
+        return vir::VIR_TYPE_F64;
+    } else if (ty == vir::VIR_TYPE_I64X2) {
+        return vir::VIR_TYPE_I64;
+    } else {
+        return ty;
+    }
 }
 /* the integer vector with a vector's lane width (its mask), the float one; VIR_TYPE_VOID for a scalar */
 static inline uint32_t type_vector_integer(uint32_t ty)
 {
-    return ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4
-               ? vir::VIR_TYPE_I32X4
-           : ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2
-               ? vir::VIR_TYPE_I64X2
-               : vir::VIR_TYPE_VOID;
+    if (ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4) {
+        return vir::VIR_TYPE_I32X4;
+    } else if (ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2) {
+        return vir::VIR_TYPE_I64X2;
+    } else {
+        return vir::VIR_TYPE_VOID;
+    }
 }
 static inline uint32_t type_vector_float(uint32_t ty)
 {
-    return ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4
-               ? vir::VIR_TYPE_F32X4
-           : ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2
-               ? vir::VIR_TYPE_F64X2
-               : vir::VIR_TYPE_VOID;
+    if (ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4) {
+        return vir::VIR_TYPE_F32X4;
+    } else if (ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2) {
+        return vir::VIR_TYPE_F64X2;
+    } else {
+        return vir::VIR_TYPE_VOID;
+    }
 }
 
 /* ---- 7.3, 8.1: opcodes ---- */
@@ -342,7 +352,11 @@ struct Function {
    bounds are two words each, low first) ---- */
 static inline uint32_t switch_stride(uint32_t selector_type)
 {
-    return selector_type == vir::VIR_TYPE_I64 ? 5 : 3;
+    if (selector_type == vir::VIR_TYPE_I64) {
+        return 5;
+    } else {
+        return 3;
+    }
 }
 
 struct SwitchCase {
@@ -363,9 +377,23 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
-    r.lo = wide ? static_cast<uint64_t>(w[1]) << 32 | w[0] : w[0];
-    r.hi = wide ? static_cast<uint64_t>(w[3]) << 32 | w[2] : w[1];
-    r.block = w[wide ? 4 : 2];
+    if (wide) {
+        r.lo = static_cast<uint64_t>(w[1]) << 32 | w[0];
+    } else {
+        r.lo = w[0];
+    }
+    if (wide) {
+        r.hi = static_cast<uint64_t>(w[3]) << 32 | w[2];
+    } else {
+        r.hi = w[1];
+    }
+    int selected;
+    if (wide) {
+        selected = 4;
+    } else {
+        selected = 2;
+    }
+    r.block = w[selected];
     return r;
 }
 
@@ -385,7 +413,11 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
             vir::SwitchCase c = vir::switch_case_get(f, in, k);
 
             /* (hi - lo + 1 wraps to 0 for a range of all 2^64 values) */
-            count += c.hi - c.lo >= 64 ? 64 : c.hi - c.lo + 1;
+            if (c.hi - c.lo >= 64) {
+                count += 64;
+            } else {
+                count += c.hi - c.lo + 1;
+            }
         }
     }
     if (low)

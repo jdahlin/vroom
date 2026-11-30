@@ -102,8 +102,13 @@ static int condition_value(cc::Context *c, uint32_t n)
 
     if (!n)
         return 1; /* for (;;) */
-    if (cc::eval(c, n, &v))
-        return v.kind == cc::CC_VALUE_INTEGER ? v.i != 0 : -1;
+    if (cc::eval(c, n, &v)) {
+        if (v.kind == cc::CC_VALUE_INTEGER) {
+            return static_cast<int>(v.i != 0);
+        } else {
+            return -1;
+        }
+    }
     /* clang's CFG (tryEvaluateBool): one decided side of || / &&, and a const variable
 	   with a constant initializer ("static const bool f = false;") */
     x = AST_NODE(n);
@@ -117,14 +122,25 @@ static int condition_value(cc::Context *c, uint32_t n)
 
         if (a == d || b == d)
             return d;
-        return a == !d && b == !d ? !d : -1;
+        if (a == !d && b == !d) {
+            return static_cast<int>(!d);
+        } else {
+            return -1;
+        }
     }
     case cc::AST_NODE_UNARY: {
-        int a = x->aux == lex::LEX_TOKEN_EXCLAMATION
-                    ? cc::condition_value(c, x->a)
-                    : -1;
+        int a;
+        if (x->aux == lex::LEX_TOKEN_EXCLAMATION) {
+            a = cc::condition_value(c, x->a);
+        } else {
+            a = -1;
+        }
 
-        return a < 0 ? -1 : !a;
+        if (a < 0) {
+            return -1;
+        } else {
+            return static_cast<int>(!a);
+        }
     }
     case cc::AST_NODE_VARIABLE: {
         const cc::sym *y = &c->syms[x->a];
@@ -320,8 +336,11 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
         if (cc::expression_is_noreturn(c, x->a, reach, f))
             reach = false;
         t = cc::return_path_reach(c, x->b, reach && k != 0, f);
-        e = x->c ? cc::return_path_reach(c, x->c, reach && k != 1, f)
-                 : reach && k != 1;
+        if (x->c) {
+            e = cc::return_path_reach(c, x->c, reach && k != 1, f);
+        } else {
+            e = reach && k != 1;
+        }
         return t || e;
     }
     case cc::AST_NODE_WHILE: {
@@ -334,7 +353,12 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
         return ((reach || end || cont) && k != 1) || brk;
     }
     case cc::AST_NODE_FOR: {
-        const cc::node *init = x->a ? AST_NODE(x->a) : nullptr;
+        const cc::node *init;
+        if (x->a) {
+            init = AST_NODE(x->a);
+        } else {
+            init = nullptr;
+        }
         uint32_t body = c->lists[x->c + 1], step = c->lists[x->c];
         int k = cc::condition_value(c, x->b);
         bool brk, cont, end, again;
@@ -465,7 +489,11 @@ static bool return_path_sequence(cc::Context *c, const cc::node *x, uint32_t i,
         j--;
     if (end != small)
         free(end);
-    r = j == 0 ? reach : false;
+    if (j == 0) {
+        r = reach;
+    } else {
+        r = false;
+    }
     for (uint32_t k = j; k <= i; k++) {
         if (!cc::return_path_walk(c, c->lists[x->b + k], r, k == i && brk, P))
             return false;
@@ -538,8 +566,11 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         if (!reach)
             return false;
         t = cc::return_path_end_of(c, x->b, k != 0, P->f, &tb);
-        e = x->c ? cc::return_path_end_of(c, x->c, k != 1, P->f, &eb)
-                 : (eb = false, k != 1);
+        if (x->c) {
+            e = cc::return_path_end_of(c, x->c, k != 1, P->f, &eb);
+        } else {
+            e = (eb = false, k != 1);
+        }
         if (!brk && t && e)
             return true; /* both arms go on: this if decides nothing */
         if (k != 0 && (brk ? tb : t)) {
@@ -633,14 +664,24 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
 
 static int return_path_step_compare(const void *a, const void *b)
 {
-    uint32_t x = (static_cast<const cc::ReturnPathStep *>(a))->tb
-                     ? (static_cast<const cc::ReturnPathStep *>(a))->tb
-                     : (static_cast<const cc::ReturnPathStep *>(a))->b;
-    uint32_t y = (static_cast<const cc::ReturnPathStep *>(b))->tb
-                     ? (static_cast<const cc::ReturnPathStep *>(b))->tb
-                     : (static_cast<const cc::ReturnPathStep *>(b))->b;
+    uint32_t x;
+    if ((static_cast<const cc::ReturnPathStep *>(a))->tb) {
+        x = (static_cast<const cc::ReturnPathStep *>(a))->tb;
+    } else {
+        x = (static_cast<const cc::ReturnPathStep *>(a))->b;
+    }
+    uint32_t y;
+    if ((static_cast<const cc::ReturnPathStep *>(b))->tb) {
+        y = (static_cast<const cc::ReturnPathStep *>(b))->tb;
+    } else {
+        y = (static_cast<const cc::ReturnPathStep *>(b))->b;
+    }
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 /* the steps as labels "(1) 'x > 0' is false", ..., the last at the closing brace */
@@ -704,7 +745,13 @@ return_type_check(cc::Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
     f.lab0 = lab0, f.nlab = c->nlabel - lab0;
     f.lab = static_cast<uint8_t *>(f.nlab <= sizeof small ? small
                                                           : calloc(f.nlab, 1));
-    memset(f.lab, 0, f.nlab <= sizeof small ? f.nlab : 0);
+    size_t selected;
+    if (f.nlab <= sizeof small) {
+        selected = f.nlab;
+    } else {
+        selected = 0;
+    }
+    memset(f.lab, 0, selected);
     if (k == 1) {
         do { /* again while a goto reaches a new label (each pass reaches more) */
             f.more = f.ret = f.brk = f.cont = f.sw = false;

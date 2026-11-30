@@ -8,7 +8,11 @@ namespace cc
 
 static uint64_t layout_align_to(uint64_t v, uint64_t a)
 {
-    return a ? (v + a - 1) / a * a : v;
+    if (a) {
+        return (v + a - 1) / a * a;
+    } else {
+        return v;
+    }
 }
 
 struct RecordLayout {
@@ -52,21 +56,34 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
             l->last_unit = 0;
         }
     }
-    off = l->is_union ? 0 : l->data_size - l->unfilled;
+    if (l->is_union) {
+        off = 0;
+    } else {
+        off = l->data_size - l->unfilled;
+    }
     /* AArch64: useBitFieldTypeAlignment and useZeroLengthBitfieldAlignment */
     ufalign = falign;
     if (packed && fsize != 0)
         falign = 1; /* bits: a packed bit-field starts anywhere */
     if (explicit_align) {
-        falign = falign > explicit_align ? falign : explicit_align;
-        ufalign = ufalign > explicit_align ? ufalign : explicit_align;
+        if (!(falign > explicit_align)) {
+            falign = explicit_align;
+        }
+        if (!(ufalign > explicit_align)) {
+            ufalign = explicit_align;
+        }
     }
     if (mfa && fsize) {
-        ufalign = ufalign < mfa ? ufalign : mfa;
+        if (!(ufalign < mfa)) {
+            ufalign = mfa;
+        }
         if (packed)
             falign = ufalign;
-        else
-            falign = falign < mfa ? falign : mfa;
+        else {
+            if (!(falign < mfa)) {
+                falign = mfa;
+            }
+        }
     }
     if (l->ms_struct && l->is_union)
         falign = ufalign = 1;
@@ -95,8 +112,16 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
     f->off = off;
     f->align = static_cast<uint32_t>((falign + 7) / 8);
     if (l->is_union) {
-        uint64_t rs =
-            l->ms_struct ? (fsize ? unit : 8) : cc::layout_align_to(fsize, 8);
+        uint64_t rs;
+        if (l->ms_struct) {
+            if (fsize) {
+                rs = unit;
+            } else {
+                rs = 8;
+            }
+        } else {
+            rs = cc::layout_align_to(fsize, 8);
+        }
 
         if (rs > l->data_size)
             l->data_size = rs;
@@ -131,7 +156,11 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         cc::layout_bitfield_place(c, l, f, fattr_align, fpacked);
         return;
     }
-    off = l->is_union ? 0 : l->data_size;
+    if (l->is_union) {
+        off = 0;
+    } else {
+        off = l->data_size;
+    }
     l->unfilled = 0;
     l->last_unit = 0;
     falign = static_cast<uint64_t>(cc::type_alignment(c, f->ty)) * 8;
@@ -154,23 +183,37 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
                 falign = sz;
         }
     }
-    fsize = cc::type_is_array(c, f->ty) &&
-                    (AST_TYPE(c, f->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)
-                ? 0
-                : cc::type_size(c, f->ty) * 8;
+    if (cc::type_is_array(c, f->ty) &&
+        (AST_TYPE(c, f->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)) {
+        fsize = 0;
+    } else {
+        fsize = cc::type_size(c, f->ty) * 8;
+    }
     packed = l->packed || fpacked;
     ualign = falign;
     if (fattr_align) {
         uint64_t m = static_cast<uint64_t>(fattr_align) * 8;
 
-        palign = palign > m ? palign : m;
-        ualign = ualign > m ? ualign : m;
+        if (!(palign > m)) {
+            palign = m;
+        }
+        if (!(ualign > m)) {
+            ualign = m;
+        }
     }
     if (l->max_field_align) {
-        palign = palign < l->max_field_align ? palign : l->max_field_align;
-        ualign = ualign < l->max_field_align ? ualign : l->max_field_align;
+        if (!(palign < l->max_field_align)) {
+            palign = l->max_field_align;
+        }
+        if (!(ualign < l->max_field_align)) {
+            ualign = l->max_field_align;
+        }
     }
-    falign = packed ? palign : ualign;
+    if (packed) {
+        falign = palign;
+    } else {
+        falign = ualign;
+    }
     off = cc::layout_align_to(off, falign);
     f->off = off;
     f->align = static_cast<uint32_t>((falign + 7) / 8);

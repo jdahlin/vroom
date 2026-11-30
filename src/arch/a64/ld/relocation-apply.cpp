@@ -41,10 +41,12 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
-    ld::elf_rela *dyn =
-        ctx->relocations.rela_dyn_buffer
-            ? ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation
-            : nullptr;
+    ld::elf_rela *dyn;
+    if (ctx->relocations.rela_dyn_buffer) {
+        dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
+    } else {
+        dyn = nullptr;
+    }
     uint32_t nd = 0;
     bool alloc_ = is->flags & ld::SHF_ALLOC;
     ld::RelocationTarget t, t2;
@@ -130,11 +132,18 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         }
         case ld::R_AARCH64_CALL26:
         case ld::R_AARCH64_JUMP26: {
-            uint32_t th = is->thunked
-                              ? ld::a64_ld_thunk_relocation_find(ctx, si, r)
-                              : LD_NONE;
-            uint64_t dst =
-                th != LD_NONE ? ld::a64_ld_thunk_address(ctx, th) : t.address;
+            uint32_t th;
+            if (is->thunked) {
+                th = ld::a64_ld_thunk_relocation_find(ctx, si, r);
+            } else {
+                th = LD_NONE;
+            }
+            uint64_t dst;
+            if (th != LD_NONE) {
+                dst = ld::a64_ld_thunk_address(ctx, th);
+            } else {
+                dst = t.address;
+            }
             if (t.is_undefined && th == LD_NONE)
                 dst = P + 4; /* undefined weak: next instruction */
             v = static_cast<int64_t>(dst - P);
@@ -245,15 +254,18 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             }
             __attribute__((fallthrough));
         case ld::R_AARCH64_LD64_GOT_LO12_NC: {
-            uint64_t slot = ld::input_section_address(
-                ctx, ctx->output.got_section,
-                8 * static_cast<uint64_t>(
-                        symi < o->first_global_index
-                            ? o->local_got_index[symi]
-                            : ctx->symbols
-                                  .globals[o->global_slots
-                                               [symi - o->first_global_index]]
-                                  .got_index));
+            uint64_t selected;
+            if (symi < o->first_global_index) {
+                selected = o->local_got_index[symi];
+            } else {
+                selected =
+                    ctx->symbols
+                        .globals[o->global_slots[symi - o->first_global_index]]
+                        .got_index;
+            }
+            uint64_t slot =
+                ld::input_section_address(ctx, ctx->output.got_section,
+                                          8 * static_cast<uint64_t>(selected));
             if (type == ld::R_AARCH64_LD64_GOT_LO12_NC) {
                 a64_ld_instruction_immediate_store(
                     loc, 0xfffu << 10,
@@ -352,10 +364,16 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         case ld::R_AARCH64_LDST32_ABS_LO12_NC:
         case ld::R_AARCH64_LDST64_ABS_LO12_NC:
         case ld::R_AARCH64_LDST128_ABS_LO12_NC: {
-            int sh = type == ld::R_AARCH64_LDST16_ABS_LO12_NC   ? 1
-                     : type == ld::R_AARCH64_LDST32_ABS_LO12_NC ? 2
-                     : type == ld::R_AARCH64_LDST64_ABS_LO12_NC ? 3
-                                                                : 4;
+            int sh;
+            if (type == ld::R_AARCH64_LDST16_ABS_LO12_NC) {
+                sh = 1;
+            } else if (type == ld::R_AARCH64_LDST32_ABS_LO12_NC) {
+                sh = 2;
+            } else if (type == ld::R_AARCH64_LDST64_ABS_LO12_NC) {
+                sh = 3;
+            } else {
+                sh = 4;
+            }
             if (t.address & ((1u << sh) - 1))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "improper alignment",

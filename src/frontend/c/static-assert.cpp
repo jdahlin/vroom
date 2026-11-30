@@ -26,11 +26,15 @@ static_assert_layout_note(cc::Context *c, cc::ast_qualified_type t)
     d->id = "vcc_record_layout";
     for (uint32_t i = 0; i < g->nfield; i++) {
         const cc::field *f = &g->f[i];
-        uint64_t sz = f->bitfield ? 0
-                                  : (cc::type_is_array(c, f->ty) &&
-                                             !cc::type_complete(c, f->ty)
-                                         ? 0
-                                         : cc::type_size(c, f->ty));
+        uint64_t sz;
+        if (f->bitfield) {
+            sz = 0;
+        } else if (cc::type_is_array(c, f->ty) &&
+                   !cc::type_complete(c, f->ty)) {
+            sz = 0;
+        } else {
+            sz = cc::type_size(c, f->ty);
+        }
 
         bits |= f->bitfield;
         flex |= !f->bitfield && cc::type_is_array(c, f->ty) &&
@@ -155,8 +159,11 @@ static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
             e = AST_NODE(e)->a;
         if (AST_NODE(e)->op != cc::AST_NODE_LOGICAL_AND)
             return e;
-        e = cc::constant_integer(c, AST_NODE(e)->a, &a) && !a ? AST_NODE(e)->a
-                                                              : AST_NODE(e)->b;
+        if (cc::constant_integer(c, AST_NODE(e)->a, &a) && !a) {
+            e = AST_NODE(e)->a;
+        } else {
+            e = AST_NODE(e)->b;
+        }
     }
 }
 
@@ -176,8 +183,14 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
         t = "", len = 0;
     if (cc::static_assert_is_integer_literal(
             c, e)) { /* clang: a literal is no requirement */
+        const char *selected;
+        if (msg[0]) {
+            selected = ": ";
+        } else {
+            selected = "";
+        }
         cc::report(c, "error", r.b, &r, 1, nullptr, 0,
-                   "static assertion failed%s%s", msg[0] ? ": " : "", msg);
+                   "static assertion failed%s%s", selected, msg);
         return;
     }
     {
@@ -185,10 +198,16 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 
         pp::diag_report_site_pc = __builtin_return_address(0);
         cc::report_error_limit(c), c->errors++, c->ndiag++;
+        const char *selected_2;
+        if (msg[0]) {
+            selected_2 = ": ";
+        } else {
+            selected_2 = "";
+        }
         d = pp::diag_record_begin(
             c->p, pp::DIAG_LEVEL_ERROR, r.b,
             "static assertion failed due to requirement '%.*s'%s%s",
-            static_cast<int>(len), t, msg[0] ? ": " : "", msg);
+            static_cast<int>(len), t, selected_2, msg);
         pp::diag_record_label_add(c->p, d, r.b, r.e, nullptr);
         /* a size that is the target's: say what it is on the other one */
         if (memmem(t, len, "long double", 11))

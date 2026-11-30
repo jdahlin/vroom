@@ -43,7 +43,12 @@ VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
 static bool a64_vir_float_memory_access(a64_vir_context *L, bool load, bool d,
                                         int v, int base, int64_t off)
 {
-    int sz = d ? 8 : 4;
+    int sz;
+    if (d) {
+        sz = 8;
+    } else {
+        sz = 4;
+    }
 
     if (base > 30 && base != SP)
         return false;
@@ -74,12 +79,24 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
     codegen_context *e = L->context;
     int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
         fl = in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64;
-    int ext = fl || w == 3 || !(in->flags & vir::VIR_INSN_FLAG_MS) ? 0
-              : in->type == vir::VIR_TYPE_I32 || L->low32[i] ? (w == 2 ? 0 : 2)
-                                                             : 1;
-    int rd = fl || res == vir::VIR_REGISTER_NONE
-                 ? R_X16
-                 : a64_vir_general_register(res);
+    int ext;
+    if (fl || w == 3 || !(in->flags & vir::VIR_INSN_FLAG_MS)) {
+        ext = 0;
+    } else if (in->type == vir::VIR_TYPE_I32 || L->low32[i]) {
+        if (w == 2) {
+            ext = 0;
+        } else {
+            ext = 2;
+        }
+    } else {
+        ext = 1;
+    }
+    int rd;
+    if (fl || res == vir::VIR_REGISTER_NONE) {
+        rd = R_X16;
+    } else {
+        rd = a64_vir_general_register(res);
+    }
     codegen_lvalue l;
 
     if (L->index_value && L->index_value == L->operand_values[0] && fl &&
@@ -139,11 +156,13 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
         e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
         return;
     } else {
-        a64_record_emit_memory(e, A64_OP_LD, w, ext, rd,
-                               l.kind == CODEGEN_LVALUE_FRAME
-                                   ? A64_REGISTER_FRAME
-                                   : l.register_number,
-                               l.offset);
+        int base;
+        if (l.kind == CODEGEN_LVALUE_FRAME) {
+            base = A64_REGISTER_FRAME;
+        } else {
+            base = static_cast<int>(l.register_number);
+        }
+        a64_record_emit_memory(e, A64_OP_LD, w, ext, rd, base, l.offset);
         if ((in->flags & vir::VIR_INSN_FLAG_VOL) &&
             l.kind != CODEGEN_LVALUE_FRAME && e->is_reachable &&
             e->records[e->record_count - 1].opcode == A64_OP_LD)
@@ -215,13 +234,23 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir::Insn *in)
         rs = ZR;
     else if (L->operand_registers[1] != vir::VIR_REGISTER_NONE &&
              a64_vir_register_is_float(L->operand_registers[1])) {
-        rs = base_t ? R_X17 : R_X16;
+        if (base_t) {
+            rs = R_X17;
+        } else {
+            rs = R_X16;
+        }
         a64_record_emit_word(
             e,
             a64_word_fmov_from_vector(
                 w == 3, rs, a64_vir_vector_register(L->operand_registers[1])));
     } else {
-        rs = a64_vir_operand_general_register(L, 1, base_t ? R_X17 : R_X16);
+        int selected;
+        if (base_t) {
+            selected = R_X17;
+        } else {
+            selected = R_X16;
+        }
+        rs = a64_vir_operand_general_register(L, 1, selected);
     }
     if (xa) {
         a64_record *x = a64_record_emit(e, A64_OP_STX);
@@ -235,11 +264,13 @@ VPRIV void a64_vir_store_lower(a64_vir_context *L, const vir::Insn *in)
         a64_lvalue_store(e, rs, &l, 0, 1 << w);
     } else {
         e->volatile_untag_depth += (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
-        a64_record_emit_memory(e, A64_OP_ST, w, 0, rs,
-                               l.kind == CODEGEN_LVALUE_FRAME
-                                   ? A64_REGISTER_FRAME
-                                   : l.register_number,
-                               l.offset);
+        int base;
+        if (l.kind == CODEGEN_LVALUE_FRAME) {
+            base = A64_REGISTER_FRAME;
+        } else {
+            base = static_cast<int>(l.register_number);
+        }
+        a64_record_emit_memory(e, A64_OP_ST, w, 0, rs, base, l.offset);
         e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
     }
 }
@@ -287,7 +318,16 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir::Insn *in)
         if (d == R_X17 || s == R_X16)
             a64_vir_fail(L, VIRBUILD_FAILURE(memcpy_address_without_register));
         for (uint64_t o = 0; o < n;) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             if (in->op == vir::VIR_OP_MEMCPY) {
                 a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, R_X16,

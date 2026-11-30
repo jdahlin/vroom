@@ -55,9 +55,12 @@ VPRIV void *region_alloc(size_t n)
         ld::region_thread_generation = ld::region_generation;
     }
     if (static_cast<size_t>(ld::region_end - ld::region_current) < n) {
-        size_t bs = n + sizeof(ld::RegionBlock) + 16 > LD_REGION_BLOCK_SIZE
-                        ? n + sizeof(ld::RegionBlock) + 16
-                        : LD_REGION_BLOCK_SIZE;
+        size_t bs;
+        if (n + sizeof(ld::RegionBlock) + 16 > LD_REGION_BLOCK_SIZE) {
+            bs = n + sizeof(ld::RegionBlock) + 16;
+        } else {
+            bs = LD_REGION_BLOCK_SIZE;
+        }
         ld::RegionBlock *b =
             static_cast<ld::RegionBlock *>(ld::region_large_alloc(bs));
         b->size = bs;

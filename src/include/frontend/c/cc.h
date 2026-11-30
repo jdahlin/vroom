@@ -441,11 +441,17 @@ enum {
 };
 static inline int tls_model_parse(const char *m)
 {
-    return !strcmp(m, "global-dynamic")  ? cc::CC_TLS_GLOBAL_DYNAMIC
-           : !strcmp(m, "local-dynamic") ? cc::CC_TLS_LOCAL_DYNAMIC
-           : !strcmp(m, "initial-exec")  ? cc::CC_TLS_INITIAL_EXEC
-           : !strcmp(m, "local-exec")    ? cc::CC_TLS_LOCAL_EXEC
-                                         : 0;
+    if (!strcmp(m, "global-dynamic")) {
+        return cc::CC_TLS_GLOBAL_DYNAMIC;
+    } else if (!strcmp(m, "local-dynamic")) {
+        return cc::CC_TLS_LOCAL_DYNAMIC;
+    } else if (!strcmp(m, "initial-exec")) {
+        return cc::CC_TLS_INITIAL_EXEC;
+    } else if (!strcmp(m, "local-exec")) {
+        return cc::CC_TLS_LOCAL_EXEC;
+    } else {
+        return 0;
+    }
 }
 
 enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */

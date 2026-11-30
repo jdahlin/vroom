@@ -96,9 +96,13 @@ static int format_check_class(cc::Context *c, cc::ast_qualified_type t)
     case cc::AST_TYPE_ENUM: {
         int b = AST_TYPE_KIND(c, AST_TYPE(c, t)->base);
 
-        return b == cc::AST_TYPE_UNSIGNED_INT ? cc::CC_FORMAT_TYPE_ENUM_UNSIGNED
-               : b == cc::AST_TYPE_INT        ? cc::CC_FORMAT_TYPE_ENUM_INT
-                                              : -1;
+        if (b == cc::AST_TYPE_UNSIGNED_INT) {
+            return cc::CC_FORMAT_TYPE_ENUM_UNSIGNED;
+        } else if (b == cc::AST_TYPE_INT) {
+            return cc::CC_FORMAT_TYPE_ENUM_INT;
+        } else {
+            return -1;
+        }
     }
     case cc::AST_TYPE_POINTER: {
         cc::ast_qualified_type p = AST_TYPE(c, t)->base;
@@ -112,12 +116,15 @@ static int format_check_class(cc::Context *c, cc::ast_qualified_type t)
             pk == cc::AST_TYPE_FUNCTION || pk == cc::AST_TYPE_FLOAT ||
             pk == cc::AST_TYPE_DOUBLE)
             return cc::CC_FORMAT_TYPE_POINTER_OBJECT;
-        if (q == cc::AST_QUALIFIER_CONST)
-            return pk == cc::AST_TYPE_CHAR
-                       ? cc::CC_FORMAT_TYPE_POINTER_CONST_CHAR
-                   : pk == cc::AST_TYPE_VOID
-                       ? cc::CC_FORMAT_TYPE_POINTER_CONST_VOID
-                       : -1;
+        if (q == cc::AST_QUALIFIER_CONST) {
+            if (pk == cc::AST_TYPE_CHAR) {
+                return cc::CC_FORMAT_TYPE_POINTER_CONST_CHAR;
+            } else if (pk == cc::AST_TYPE_VOID) {
+                return cc::CC_FORMAT_TYPE_POINTER_CONST_VOID;
+            } else {
+                return -1;
+            }
+        }
         if (q)
             return -1;
         switch (pk) {
@@ -220,8 +227,13 @@ static uint32_t format_check_location_end(cc::FormatCheckState *x, uint32_t i,
             }
             k++;
         }
-        if (p >= end)
-            return k == i ? 0 : 0;
+        if (p >= end) {
+            if (k == i) {
+                return 0;
+            } else {
+                return 0;
+            }
+        }
         p++;
     }
     return 0;
@@ -265,9 +277,20 @@ static bool format_check_report(cc::FormatCheckState *x, const char *flag,
         /* clang: the warning at the argument (or the format argument), the specifier in a note */
         pp::diag_span vr[2] = {x->via, nr >= 2 ? r[1] : x->via};
 
-        on = cc::report_warning(x->c, flag, true, nullptr,
-                                nr >= 2 ? loc : x->via.b, vr, nr >= 2 ? 2 : 1,
-                                nullptr, 0, "%s", buf);
+        int selected;
+        if (nr >= 2) {
+            selected = 2;
+        } else {
+            selected = 1;
+        }
+        uint32_t selected_2;
+        if (nr >= 2) {
+            selected_2 = loc;
+        } else {
+            selected_2 = x->via.b;
+        }
+        on = cc::report_warning(x->c, flag, true, nullptr, selected_2, vr,
+                                selected, nullptr, 0, "%s", buf);
         pp::diag_next_id = nullptr;
         if (on)
             cc::report(x->c, "note",
@@ -338,9 +361,39 @@ static void format_check_fix_text(cc::FormatCheckState *x,
     n = static_cast<size_t>(snprintf(out, cap, "%%"));
     if (f->pos >= 0)
         n += static_cast<size_t>(snprintf(out + n, cap - n, "%d$", f->pos + 1));
-    n += static_cast<size_t>(snprintf(
-        out + n, cap - n, "%s%s%s%s%s", minus ? "-" : "", plus ? "+" : "",
-        space ? " " : "", hash ? "#" : "", zero ? "0" : ""));
+    const char *selected;
+    if (minus) {
+        selected = "-";
+    } else {
+        selected = "";
+    }
+    const char *selected_2;
+    if (plus) {
+        selected_2 = "+";
+    } else {
+        selected_2 = "";
+    }
+    const char *selected_3;
+    if (space) {
+        selected_3 = " ";
+    } else {
+        selected_3 = "";
+    }
+    const char *selected_4;
+    if (hash) {
+        selected_4 = "#";
+    } else {
+        selected_4 = "";
+    }
+    const char *selected_5;
+    if (zero) {
+        selected_5 = "0";
+    } else {
+        selected_5 = "";
+    }
+    n += static_cast<size_t>(snprintf(out + n, cap - n, "%s%s%s%s%s", selected,
+                                      selected_2, selected_3, selected_4,
+                                      selected_5));
     if (f->wstar >= 0 && f->wpos >= 0)
         n += static_cast<size_t>(
             snprintf(out + n, cap - n, "*%d$", f->wpos + 1));
@@ -387,10 +440,13 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
     switch (x->op) {
     case cc::AST_NODE_VARIABLE:
         return c->syms[x->a].tdef;
-    case cc::AST_NODE_MEMBER:
-        return x->flags & cc::AST_NODE_FLAG_BITFIELD
-                   ? 0
-                   : cc::node_member_field(c, x)->tdef;
+    case cc::AST_NODE_MEMBER: {
+        if (x->flags & cc::AST_NODE_FLAG_BITFIELD) {
+            return 0;
+        } else {
+            return cc::node_member_field(c, x)->tdef;
+        }
+    }
     case cc::AST_NODE_CAST:
         if (x->b) /* (an explicit cast's typedef) */
             return x->b;
@@ -418,11 +474,19 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
         return cc::typedef_sugar_expression_walk(c, x->b, depth + 1);
     }
     case cc::AST_NODE_CONDITIONAL: {
-        uint32_t l =
-            cc::typedef_sugar_expression_walk(c, x->b ? x->b : x->a, depth + 1);
+        uint32_t selected;
+        if (x->b) {
+            selected = x->b;
+        } else {
+            selected = x->a;
+        }
+        uint32_t l = cc::typedef_sugar_expression_walk(c, selected, depth + 1);
 
-        return l == cc::typedef_sugar_expression_walk(c, x->c, depth + 1) ? l
-                                                                          : 0;
+        if (l == cc::typedef_sugar_expression_walk(c, x->c, depth + 1)) {
+            return l;
+        } else {
+            return 0;
+        }
     }
     default:
         return 0;
@@ -433,11 +497,13 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
 {
     uint32_t td = cc::typedef_sugar_expression_walk(c, n, 0);
 
-    return td && AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, c->syms[td].ty)) ==
-                       AST_QUALIFIED_TYPE_UNQUALIFIED(
-                           cc::canon(c, AST_NODE(n)->ty))
-               ? td
-               : 0;
+    if (td &&
+        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, c->syms[td].ty)) ==
+            AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, AST_NODE(n)->ty))) {
+        return td;
+    } else {
+        return 0;
+    }
 }
 
 /* format(printf, i, j) of fs: its attribute, or what clang gives a library builtin of the printf
@@ -567,11 +633,15 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
          AST_NODE(s)->op == cc::AST_NODE_MEMBER)) {
         /* -Wformat-security: a format that is no literal and no data arguments */
         cc::ast_qualified_type t = AST_NODE(s)->ty;
-        bool cst =
-            cc::type_is_array(c, t)
-                ? (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
-                   cc::AST_QUALIFIER_CONST)
-                : (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_CONST);
+        bool cst;
+        if (cc::type_is_array(c, t)) {
+            cst = static_cast<bool>(
+                (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
+                 cc::AST_QUALIFIER_CONST));
+        } else {
+            cst = static_cast<bool>(
+                (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_CONST));
+        }
         uint32_t v =
             AST_NODE(s)->op == cc::AST_NODE_VARIABLE ? AST_NODE(s)->a : 0;
 
@@ -598,12 +668,15 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         /* a const char array (or const pointer) initialized with a literal (clang's checkFormatStringExpr) */
         const cc::sym *v = &c->syms[AST_NODE(s)->a];
         cc::ast_qualified_type t = v->ty;
-        bool cst = cc::type_is_array(c, t)
-                       ? (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
-                          cc::AST_QUALIFIER_CONST)
-                       : cc::type_is_pointer(c, t) &&
-                             (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
-                              cc::AST_QUALIFIER_CONST);
+        bool cst;
+        if (cc::type_is_array(c, t)) {
+            cst = static_cast<bool>(
+                (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
+                 cc::AST_QUALIFIER_CONST));
+        } else {
+            cst = cc::type_is_pointer(c, t) &&
+                  (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_CONST);
+        }
         uint32_t b = v->body;
 
         while (AST_NODE(b)->op == cc::AST_NODE_CAST)
@@ -765,8 +838,11 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 snprintf(sp, sizeof(sp), "\\x%02x", cv);
             else
                 sp[0] = static_cast<char>(cv), sp[1] = 0;
-            ai = f.pos >= 0 ? static_cast<uint32_t>(f.pos)
-                            : 0; /* (clang: a fresh specifier's index, 0) */
+            if (f.pos >= 0) {
+                ai = static_cast<uint32_t>(f.pos);
+            } else {
+                ai = 0;
+            } /* (clang: a fresh specifier's index, 0) */
             if (l)
                 cc::format_check_report(
                     &x, "format-invalid-specifier", l, &sr, 1, nullptr, 0,
@@ -792,25 +868,42 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         }
         /* the amounts: '*' takes an int argument */
         for (int k = 0; k < 2; k++) {
-            int star = k ? f.pstar : f.wstar;
+            int star;
+            if (k) {
+                star = f.pstar;
+            } else {
+                star = f.wstar;
+            }
             uint32_t ai, l;
             cc::ast_qualified_type t;
             int cl;
 
             if (star < 0)
                 continue;
-            int32_t sp = k ? f.ppos : f.wpos;
+            int32_t sp;
+            if (k) {
+                sp = f.ppos;
+            } else {
+                sp = f.wpos;
+            }
 
             if (positional != (sp >= 0))
                 return;
             if (!first)
                 continue;
-            ai = positional ? static_cast<uint32_t>(sp)
-                            : static_cast<uint32_t>(argi++);
+            if (positional) {
+                ai = static_cast<uint32_t>(sp);
+            } else {
+                ai = static_cast<uint32_t>(argi++);
+            }
+            uint32_t selected;
+            if (sp >= 0) {
+                selected = static_cast<uint32_t>(star) - (k ? 1 : 0);
+            } else {
+                selected = static_cast<uint32_t>(star) + (k ? 0 : 1);
+            }
             l = cc::format_check_location(
-                &x, sp >= 0 ? static_cast<uint32_t>(star) - (k ? 1 : 0)
-                            : static_cast<uint32_t>(star) +
-                                  (k ? 0 : 1)); /* (clang: *n$ at '*' or '.') */
+                &x, selected); /* (clang: *n$ at '*' or '.') */
             if (ai >= ndata) {
                 if (l)
                     cc::format_check_report(
@@ -868,14 +961,26 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             {
                 static const int order[6] = {5, 4, 1, 2, 3, 0};
                 static const char fl[6] = {'-', '+', ' ', '#', '0', '\''};
-                char cc0 = conv == 'C' ? 'c' : conv == 'S' ? 's' : conv;
+                char cc0;
+                if (conv == 'C') {
+                    cc0 = 'c';
+                } else if (conv == 'S') {
+                    cc0 = 's';
+                } else {
+                    cc0 = conv;
+                }
                 bool prec = f.pb != f.pe &&
                             (f.pstar >= 0 ||
                              f.pe > f.pb + 1); /* ('.' alone: not specified) */
 
                 if (f.wb != f.we && cc0 == 'n') {
-                    uint32_t l = cc::format_check_location(
-                        &x, f.wstar >= 0 ? f.wb + 1 : f.wb);
+                    uint32_t selected_2;
+                    if (f.wstar >= 0) {
+                        selected_2 = f.wb + 1;
+                    } else {
+                        selected_2 = f.wb;
+                    }
+                    uint32_t l = cc::format_check_location(&x, selected_2);
 
                     if (l)
                         cc::format_check_report(
@@ -884,9 +989,13 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                             "resulting in undefined behavior");
                 }
                 if (prec && !strchr("diouxXbBaAeEfFgGsDOU", conv)) {
-                    uint32_t l = cc::format_check_location(
-                        &x,
-                        f.pstar >= 0 ? static_cast<uint32_t>(f.pstar) : f.pb);
+                    uint32_t selected_3;
+                    if (f.pstar >= 0) {
+                        selected_3 = static_cast<uint32_t>(f.pstar);
+                    } else {
+                        selected_3 = f.pb;
+                    }
+                    uint32_t l = cc::format_check_location(&x, selected_3);
 
                     if (l)
                         cc::format_check_report(
@@ -896,12 +1005,20 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                             conv);
                 }
                 for (int entry : order) {
-                    uint32_t at = entry == 0   ? f.fminus
-                                  : entry == 1 ? f.fplus
-                                  : entry == 2 ? f.fspace
-                                  : entry == 3 ? f.fhash
-                                  : entry == 4 ? f.fzero
-                                               : f.fquote;
+                    uint32_t at;
+                    if (entry == 0) {
+                        at = f.fminus;
+                    } else if (entry == 1) {
+                        at = f.fplus;
+                    } else if (entry == 2) {
+                        at = f.fspace;
+                    } else if (entry == 3) {
+                        at = f.fhash;
+                    } else if (entry == 4) {
+                        at = f.fzero;
+                    } else {
+                        at = f.fquote;
+                    }
 
                     if (at && !strchr(cc::format_valid_flags[entry], cc0)) {
                         uint32_t l = cc::format_check_location(&x, at - 1);
@@ -954,8 +1071,12 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         if (!first)
             continue;
         {
-            uint32_t ai = positional ? static_cast<uint32_t>(f.pos)
-                                     : static_cast<uint32_t>(argi++);
+            uint32_t ai;
+            if (positional) {
+                ai = static_cast<uint32_t>(f.pos);
+            } else {
+                ai = static_cast<uint32_t>(argi++);
+            }
             uint32_t an, code;
             cc::ast_qualified_type t;
             int cl;
@@ -993,8 +1114,12 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 bool en = AST_TYPE_KIND(c, t) == cc::AST_TYPE_ENUM;
 
                 char lcb[8], tn[256];
-                const char *fl =
-                    code > 1 ? cc_format_table_fix[code - 1] : nullptr;
+                const char *fl;
+                if (code > 1) {
+                    fl = cc_format_table_fix[code - 1];
+                } else {
+                    fl = nullptr;
+                }
                 uint32_t td = atd[first - 1 + ai];
 
                 if (td && fl) {
@@ -1040,11 +1165,22 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                         ft, sizeof(ft));
                     fx = VCC_LITERAL(pp::diag_fixit, sr.b, sr.e, ft, 0);
                 }
+                const char *selected_4;
+                if (en && !td) {
+                    selected_4 = "underlying ";
+                } else {
+                    selected_4 = "";
+                }
+                pp::diag_fixit *selected_5;
+                if (code > 1) {
+                    selected_5 = &fx;
+                } else {
+                    selected_5 = nullptr;
+                }
                 cc::format_check_report(
-                    &x, "format", r[1].b, r, 2, code > 1 ? &fx : nullptr,
-                    code > 1,
+                    &x, "format", r[1].b, r, 2, selected_5, code > 1,
                     "format specifies type %s but the argument has %stype %s",
-                    row->exp, en && !td ? "underlying " : "", tn);
+                    row->exp, selected_4, tn);
             }
         }
     }

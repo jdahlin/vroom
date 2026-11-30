@@ -38,11 +38,13 @@ VPRIV uint32_t em_values_lookup(em_value_table *t, em_value_key key)
         return 0;
     const em_value_entry *e = &t->entries[em_values_hash(key)];
     const em_value_key *k = &e->key;
-    return e->value && k->operation == key.operation && k->type == key.type &&
-                   k->left == key.left && k->right == key.right &&
-                   k->immediate == key.immediate
-               ? e->value
-               : 0;
+    if (e->value && k->operation == key.operation && k->type == key.type &&
+        k->left == key.left && k->right == key.right &&
+        k->immediate == key.immediate) {
+        return e->value;
+    } else {
+        return 0;
+    }
 }
 
 VPRIV bool em_values_insert(em_value_table *t, em_value_key key, uint32_t value)

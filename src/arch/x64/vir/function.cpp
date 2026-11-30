@@ -353,13 +353,28 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         !aid->map_function || (strlen(aid->map_function) == name->len &&
                                !memcmp(aid->map_function, name->s, name->len));
     L.map = selected && aid->map;
-    L.probe = selected ? static_cast<unsigned>(aid->probe) : 0;
+    if (selected) {
+        L.probe = static_cast<unsigned>(aid->probe);
+    } else {
+        L.probe = 0;
+    }
     common::Buffer entries = {nullptr};
+    void (*selected_2)(void *, uint32_t, uint32_t, uint32_t, uint8_t, bool,
+                       const char *);
+    if (L.map) {
+        selected_2 = vx_entry;
+    } else {
+        selected_2 = nullptr;
+    }
     vir::AllocOptions options = {.private_spills = L.has_returns_twice,
-                                 .entry = L.map ? vx_entry : nullptr,
+                                 .entry = selected_2,
                                  .entry_context = &entries};
-    const vir::AllocOptions *dopt =
-        L.map || L.has_returns_twice ? &options : nullptr;
+    const vir::AllocOptions *dopt;
+    if (L.map || L.has_returns_twice) {
+        dopt = &options;
+    } else {
+        dopt = nullptr;
+    }
     bool allocated = vir::alloc(f, &V->loops, &regs, dopt, &V->allocation),
          scratch = false;
     if (allocated && r10)
@@ -402,11 +417,20 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (L.map && allocated) {
         common::Buffer pb = {nullptr};
         vir::alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
-        fprintf(stderr, "%.*s", static_cast<int>(pb.n),
-                pb.p ? static_cast<char *>(pb.p) : "");
+        const char *selected_3;
+        if (pb.p) {
+            selected_3 = static_cast<char *>(pb.p);
+        } else {
+            selected_3 = "";
+        }
+        fprintf(stderr, "%.*s", static_cast<int>(pb.n), selected_3);
         free(pb.p);
     }
-    L.general_temporary = r10 ? R11 : R10;
+    if (r10) {
+        L.general_temporary = R11;
+    } else {
+        L.general_temporary = R10;
+    }
     if (!allocated) {
         *why = VIRBUILD_FAILURE(x64_allocation_failed);
         snprintf(V->failure_detail, sizeof V->failure_detail, "%s",

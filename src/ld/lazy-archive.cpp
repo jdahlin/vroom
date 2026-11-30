@@ -22,9 +22,12 @@ static ld::LazySymbol *lazy_symbol_find(ld::Context *ctx, const char *name)
 
     if (!ctx->inputs.lazy_symbols.v ||
         (ctx->inputs.lazy_symbols.n + 1) * 2 > ctx->inputs.lazy_symbols.mask) {
-        uint32_t m = ctx->inputs.lazy_symbols.v
-                         ? (ctx->inputs.lazy_symbols.mask + 1) * 2
-                         : 4096;
+        uint32_t m;
+        if (ctx->inputs.lazy_symbols.v) {
+            m = (ctx->inputs.lazy_symbols.mask + 1) * 2;
+        } else {
+            m = 4096;
+        }
         ld::LazySymbol *nv =
             static_cast<ld::LazySymbol *>(calloc(m, sizeof(ld::LazySymbol)));
 
@@ -125,11 +128,15 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
             if (!weak)
                 ld::lazy_member_extract(ctx, l->candidate);
         } else if (l->state == ld::LD_LAZY_SYMBOL_NONE ||
-                   l->state == ld::LD_LAZY_SYMBOL_WEAK_REFERENCE)
-            l->state = weak ? (l->state == ld::LD_LAZY_SYMBOL_NONE
-                                   ? ld::LD_LAZY_SYMBOL_WEAK_REFERENCE
-                                   : l->state)
-                            : ld::LD_LAZY_SYMBOL_UNDEFINED;
+                   l->state == ld::LD_LAZY_SYMBOL_WEAK_REFERENCE) {
+            if (weak) {
+                if (l->state == ld::LD_LAZY_SYMBOL_NONE) {
+                    l->state = ld::LD_LAZY_SYMBOL_WEAK_REFERENCE;
+                }
+            } else {
+                l->state = ld::LD_LAZY_SYMBOL_UNDEFINED;
+            }
+        }
     }
 }
 

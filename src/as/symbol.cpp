@@ -215,9 +215,13 @@ VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
 {
     for (uint32_t i = a->register_alias_count; i-- > 0;)
-        if (a->register_aliases[i].sym == y)
-            return a->register_aliases[i].reg[0] ? a->register_aliases[i].reg
-                                                 : nullptr;
+        if (a->register_aliases[i].sym == y) {
+            if (a->register_aliases[i].reg[0]) {
+                return a->register_aliases[i].reg;
+            } else {
+                return nullptr;
+            }
+        }
     return nullptr;
 }
 
@@ -254,7 +258,12 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
     uint32_t yv = as::symbol_intern(a, v.text, v.length);
     obj::elf_reg(a->object, yv);
     if (a->symver_count == a->symver_capacity) {
-        uint32_t nc = a->symver_capacity ? a->symver_capacity * 2 : 16;
+        uint32_t nc;
+        if (a->symver_capacity) {
+            nc = a->symver_capacity * 2;
+        } else {
+            nc = 16;
+        }
         void *t = as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
         if (a->symver_count)
             memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
@@ -279,7 +288,11 @@ VPRIV void symver_finish(as::Context *a)
                 obj::elf_define(o, yo, t->frag, t->value);
                 s->flags |= (t->flags & obj::ESYM_ABS) | obj::ESYM_NOSYMTAB;
                 s->flags &= static_cast<uint8_t>(~obj::ESYM_USED);
-                s->alias = t->alias ? t->alias : yv;
+                if (t->alias) {
+                    s->alias = t->alias;
+                } else {
+                    s->alias = yv;
+                }
                 continue;
             }
             /* only referenced through the alias: weak */
@@ -317,7 +330,11 @@ VPRIV void symver_finish(as::Context *a)
                 memcpy(n + k + 1, at + 3, t->len - k - 3);
             }
             t->name = n;
-            t->len -= def ? 1 : 2;
+            if (def) {
+                t->len -= 1;
+            } else {
+                t->len -= 2;
+            }
             rm = 1;
         }
         if (def) {
@@ -326,7 +343,11 @@ VPRIV void symver_finish(as::Context *a)
             t->bind = s->bind;
             t->type = s->type;
             t->vis = s->vis;
-            t->alias = s->alias ? s->alias : yo;
+            if (s->alias) {
+                t->alias = s->alias;
+            } else {
+                t->alias = yo;
+            }
             t->flags |= obj::ESYM_BINDSET;
         }
         if (!def || rm) {

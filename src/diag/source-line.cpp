@@ -40,7 +40,14 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
         } else if (ch < 0xc0) {
             col += (ch & 0xc0) != 0x80;
         } else {
-            int n = ch >= 0xf0 ? 3 : ch >= 0xe0 ? 2 : 1;
+            int n;
+            if (ch >= 0xf0) {
+                n = 3;
+            } else if (ch >= 0xe0) {
+                n = 2;
+            } else {
+                n = 1;
+            }
             uint32_t c = ch & (0x3f >> n);
             int k;
 
@@ -52,7 +59,11 @@ VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                 c = c << 6 | (static_cast<unsigned char>(
                                   s[i + 1 + static_cast<uint32_t>(k)]) &
                               0x3f);
-            col += k == n ? diag_codepoint_width(c) : 1;
+            if (k == n) {
+                col += diag_codepoint_width(c);
+            } else {
+                col += 1;
+            }
             i += static_cast<uint32_t>(k);
         }
     }

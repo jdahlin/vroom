@@ -13,9 +13,12 @@ VPRIV void a64_ld_thunk_relocation_record(ld::Context *ctx, uint32_t isec,
     if (!ctx->relocations.thunk_redirect_keys ||
         ctx->relocations.thunk_redirect_count * 2 >=
             ctx->relocations.thunk_redirect_mask) {
-        uint32_t nm = ctx->relocations.thunk_redirect_keys
-                          ? ctx->relocations.thunk_redirect_mask * 2 + 1
-                          : 1023;
+        uint32_t nm;
+        if (ctx->relocations.thunk_redirect_keys) {
+            nm = ctx->relocations.thunk_redirect_mask * 2 + 1;
+        } else {
+            nm = 1023;
+        }
         uint64_t *nk = static_cast<uint64_t *>(
             ld::region_alloc(static_cast<uint64_t>(nm + 1) * 8));
         uint32_t *nv = static_cast<uint32_t *>(

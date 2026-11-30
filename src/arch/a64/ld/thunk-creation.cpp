@@ -66,8 +66,11 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
                 const ld::elf_symbol *y = &o->symbols[symi];
                 if (y->st_shndx != ld::SHN_UNDEF && y->st_shndx < 0xff00) {
                     sec = o->first_input_section + y->st_shndx;
-                    val =
-                        (y->st_info & 15) == ld::STT_SECTION ? 0 : y->st_value;
+                    if ((y->st_info & 15) == ld::STT_SECTION) {
+                        val = 0;
+                    } else {
+                        val = y->st_value;
+                    }
                 }
             }
             if (sec == LD_NONE)
@@ -163,11 +166,14 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     uint32_t found = LD_NONE;
                     for (uint32_t x = 0; x < ctx->relocations.thunks.n; x++) {
                         ld::a64_ld_thunk *tx = &ctx->relocations.thunks.v[x];
-                        bool same = dsec != LD_NONE
-                                        ? (tx->input_section == dsec &&
-                                           tx->value == dval)
-                                        : (tx->global_symbol == dg &&
-                                           tx->input_section == LD_NONE);
+                        bool same;
+                        if (dsec != LD_NONE) {
+                            same = (tx->input_section == dsec &&
+                                    tx->value == dval);
+                        } else {
+                            same = (tx->global_symbol == dg &&
+                                    tx->input_section == LD_NONE);
+                        }
                         if (same && tx->addend == rl->r_addend &&
                             ld::a64_ld_branch_is_in_range(
                                 src, ld::a64_ld_thunk_address(ctx, x))) {
@@ -193,18 +199,31 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                             ctx->inputs.sections.v[ts].offset = d->thunk_offset;
                             d->thunk_section = ts;
                         }
-                        ld::a64_ld_thunk tn = {
-                            .global_symbol = dsec == LD_NONE ? dg : LD_NONE,
-                            .input_section = dsec,
-                            .value = dval,
-                            .addend = rl->r_addend,
-                            .thunk_section = d->thunk_section};
-                        if (dg != LD_NONE)
-                            tn.global_symbol = dsec == LD_NONE ? dg : LD_NONE;
-                        const char *dn =
-                            dg != LD_NONE
-                                ? ld::global_name(ctx, dg)
-                                : o->string_table + o->symbols[symi].st_name;
+                        unsigned int selected;
+                        if (dsec == LD_NONE) {
+                            selected = dg;
+                        } else {
+                            selected = LD_NONE;
+                        }
+                        ld::a64_ld_thunk tn = {.global_symbol = selected,
+                                               .input_section = dsec,
+                                               .value = dval,
+                                               .addend = rl->r_addend,
+                                               .thunk_section =
+                                                   d->thunk_section};
+                        if (dg != LD_NONE) {
+                            if (dsec == LD_NONE) {
+                                tn.global_symbol = dg;
+                            } else {
+                                tn.global_symbol = LD_NONE;
+                            }
+                        }
+                        const char *dn;
+                        if (dg != LD_NONE) {
+                            dn = ld::global_name(ctx, dg);
+                        } else {
+                            dn = o->string_table + o->symbols[symi].st_name;
+                        }
                         char *nm = static_cast<char *>(
                             ld::region_alloc(strlen(dn) + 20));
                         sprintf(nm, "__AArch64ADRPThunk_%s", dn);
@@ -243,7 +262,11 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                             ld::a64_ld_thunk_address(ctx, entry));
                         tx->is_long = !ld::value_fits_signed(dd, 28);
                     }
-                    tx->size = tx->is_long ? 12 : 4;
+                    if (tx->is_long) {
+                        tx->size = 12;
+                    } else {
+                        tx->size = 4;
+                    }
                     off += tx->size;
                 }
                 if (off != ts->size)

@@ -334,7 +334,11 @@ static int codegen_chunk_compare(const void *a, const void *b)
     const codegen_chunk *x = static_cast<const codegen_chunk *>(a),
                         *y = static_cast<const codegen_chunk *>(b);
 
-    return x->key < y->key ? -1 : x->key > y->key;
+    if (x->key < y->key) {
+        return -1;
+    } else {
+        return static_cast<int>(x->key > y->key);
+    }
 }
 
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
@@ -562,8 +566,12 @@ static void win64_tail(cc::Context *c, common::tbuf *b, _Atomic uint8_t *refptr,
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         }
-    uint32_t g =
-        stack_guard ? cc::symbol_global_find(c, "__stack_chk_guard") : 0;
+    uint32_t g;
+    if (stack_guard) {
+        g = cc::symbol_global_find(c, "__stack_chk_guard");
+    } else {
+        g = 0;
+    }
 
     if (stack_guard &&
         !(g && refptr &&
@@ -584,7 +592,12 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                    codegen_keep *next)
 {
     codegen_unit E;
-    int nthr = o->nthreads > 0 ? o->nthreads : 1;
+    int nthr;
+    if (o->nthreads > 0) {
+        nthr = o->nthreads;
+    } else {
+        nthr = 1;
+    }
     codegen_context *ctx;
     double t0 = codegen_clock_seconds(), t1, t2;
     common::tbuf hdr;
@@ -660,8 +673,13 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
-    virbuild_pass_switch_read(&E.vir_pass_switch,
-                              o->optimize.vir ? o->vir_aid.passes : nullptr);
+    const char *items_2;
+    if (o->optimize.vir) {
+        items_2 = o->vir_aid.passes;
+    } else {
+        items_2 = nullptr;
+    }
+    virbuild_pass_switch_read(&E.vir_pass_switch, items_2);
     if (o->optimize.vir && o->vir_aid.functions)
         virbuild_function_list_read(&E, o->vir_aid.functions);
     E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
@@ -766,16 +784,31 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
-        const char *dir = o->dbg_dir ? o->dbg_dir : ".";
+        const char *dir;
+        if (o->dbg_dir) {
+            dir = o->dbg_dir;
+        } else {
+            dir = ".";
+        }
         bool v5 = CODEGEN_DWARF_VERSION(c) >= 5;
         size_t dl = strlen(dir);
 
-        common::vtext_string_append(&hdr, v5 ? ".Ldbg_text0:\n\t.file\t0 "
-                                             : ".Ldbg_text0:\n\t.file\t1 ");
+        const char *selected;
+        if (v5) {
+            selected = ".Ldbg_text0:\n\t.file\t0 ";
+        } else {
+            selected = ".Ldbg_text0:\n\t.file\t1 ";
+        }
+        common::vtext_string_append(&hdr, selected);
         codegen_string_quote_append(&hdr, dir);
         common::vtext_char_append(&hdr, ' ');
-        codegen_string_quote_append(&hdr,
-                                    o->dbg_name ? o->dbg_name : "<stdin>");
+        const char *selected_2;
+        if (o->dbg_name) {
+            selected_2 = o->dbg_name;
+        } else {
+            selected_2 = "<stdin>";
+        }
+        codegen_string_quote_append(&hdr, selected_2);
         common::vtext_char_append(&hdr, '\n');
         for (uint32_t i = 0; i < E.debug_file_count; i++) {
             const char *f = E.debug_files[i];
@@ -872,11 +905,15 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 if (!CODEGEN_IS_WIN64(c)) { /* (COFF: no .type) */
                     common::vtext_string_append(&tail, "\t.type\t");
                     codegen_symbol_name_append(c, &tail, s);
-                    common::vtext_string_append(
-                        &tail, a->ifunc ? ",@gnu_indirect_function\n"
-                               : y->kind == cc::AST_SYMBOL_FUNCTION
-                                   ? ",@function\n"
-                                   : ",@object\n");
+                    const char *selected_3;
+                    if (a->ifunc) {
+                        selected_3 = ",@gnu_indirect_function\n";
+                    } else if (y->kind == cc::AST_SYMBOL_FUNCTION) {
+                        selected_3 = ",@function\n";
+                    } else {
+                        selected_3 = ",@object\n";
+                    }
+                    common::vtext_string_append(&tail, selected_3);
                 }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
@@ -988,7 +1025,12 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             for (int i = 0; i < k; i++)
                 port::vaddress_touch(iov[i].iov_base, iov[i].iov_len);
             for (int i = 0; i < k;) {
-                int m = k - i > 1024 ? 1024 : k - i;
+                int m;
+                if (k - i > 1024) {
+                    m = 1024;
+                } else {
+                    m = k - i;
+                }
                 ssize_t w = writev(o->outfd, iov + i, m);
 
                 if (w < 0) {
@@ -1116,8 +1158,14 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
         codegen_keep *prev = &K[round & 1], *next = &K[(round + 1) & 1];
 
         codegen_keep_free(next);
+        codegen_keep *selected;
+        if (round) {
+            selected = prev;
+        } else {
+            selected = nullptr;
+        }
         err = codegen_unit_round_emit(c, o, true, mf, &again, round == 7,
-                                      round ? prev : nullptr, next);
+                                      selected, next);
         if (err || !again)
             break;
     }

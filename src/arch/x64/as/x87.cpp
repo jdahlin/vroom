@@ -62,7 +62,19 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 !strcmp(mn, "fucompi") || !strcmp(mn, "fcompi")) {
                 int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != nullptr;
 
-                return as::x64_x87r(a, pop ? 0xdf : 0xdb, u ? 0xe8 : 0xf0, i);
+                int selected;
+                if (pop) {
+                    selected = 0xdf;
+                } else {
+                    selected = 0xdb;
+                }
+                int base_2;
+                if (u) {
+                    base_2 = 0xe8;
+                } else {
+                    base_2 = 0xf0;
+                }
+                return as::x64_x87r(a, selected, base_2, i);
             }
             if (nops == 2 && o[1].kind == as::XK_REG && o[1].cls == as::XR_ST) {
                 /* faddp %st, %st(i) ... (AT&T keeps the swapped fsub/fdiv names) */

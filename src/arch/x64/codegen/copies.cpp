@@ -15,8 +15,13 @@
 static unsigned x64_copy_fields(const record *i)
 {
     switch (i->opcode) {
-    case X64_OP_MOV:
-        return i->registers[0] < XMM0 && i->registers[1] < XMM0 ? 1u << 1 : 0;
+    case X64_OP_MOV: {
+        if (i->registers[0] < XMM0 && i->registers[1] < XMM0) {
+            return 1u << 1;
+        } else {
+            return 0;
+        }
+    }
     case X64_OP_LDX:
         return (1u << 1) | (1u << 3);
     case X64_OP_TESTM:

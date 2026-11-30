@@ -724,8 +724,12 @@ VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
         return -1;
     if (cnt < 0)
         return as::error_report(a, "Count is negative");
-    uint32_t at = a->frame_count ? a->frames[a->frame_count - 1].statement_line
-                                 : 0; /* (the .rept line, not .endr's) */
+    uint32_t at;
+    if (a->frame_count) {
+        at = a->frames[a->frame_count - 1].statement_line;
+    } else {
+        at = 0;
+    } /* (the .rept line, not .endr's) */
     as::Text body;
     if (as::macro_body_collect(a, 0, &body))
         return -1;
@@ -777,8 +781,12 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
     as::Text body;
     /* the param name lives in a->statement_buffer, which as_macro_body_collect overwrites */
     par.name = as::text_duplicate(a, par.name.text, par.name.length);
-    uint32_t at =
-        a->frame_count ? a->frames[a->frame_count - 1].statement_line : 0;
+    uint32_t at;
+    if (a->frame_count) {
+        at = a->frames[a->frame_count - 1].statement_line;
+    } else {
+        at = 0;
+    }
     if (as::macro_body_collect(a, 0, &body))
         return -1;
     if (chars) {

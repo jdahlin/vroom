@@ -105,12 +105,20 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
             pick = i, best = d;
     }
     for (int l = 0; kws && l < 2; l++) {
-        const uint16_t *v =
-            l ? cc::typo_keywords_statement : cc::typo_keywords_type;
-        size_t nv = l ? sizeof(cc::typo_keywords_statement) /
-                            sizeof(cc::typo_keywords_statement[0])
-                      : sizeof(cc::typo_keywords_type) /
-                            sizeof(cc::typo_keywords_type[0]);
+        const uint16_t *v;
+        if (l) {
+            v = cc::typo_keywords_statement;
+        } else {
+            v = cc::typo_keywords_type;
+        }
+        size_t nv;
+        if (l) {
+            nv = sizeof(cc::typo_keywords_statement) /
+                 sizeof(cc::typo_keywords_statement[0]);
+        } else {
+            nv = sizeof(cc::typo_keywords_type) /
+                 sizeof(cc::typo_keywords_type[0]);
+        }
 
         if (l && !(kws & cc::CC_TYPO_KEYWORDS_STATEMENT))
             break;
@@ -230,7 +238,13 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
 
     if (s || k) {
         int m;
-        const char *t = cc::identifier_name(s ? c->syms[s].name : k, &m);
+        uint32_t selected;
+        if (s) {
+            selected = c->syms[s].name;
+        } else {
+            selected = k;
+        }
+        const char *t = cc::identifier_name(selected, &m);
         char *fs = static_cast<char *>(
             cc::heap_allocate(c, static_cast<size_t>(m) + 1));
         pp::diag_fixit fx;

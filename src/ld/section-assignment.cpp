@@ -108,9 +108,12 @@ VPRIV void input_sections_assign(ld::Context *ctx)
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
         if (is->output_section == LD_OUTPUT_SECTION_DISCARD)
             continue;
-        const char *oname = ctx->dyn.deflayout
-                                ? ld::default_output_section_name(is->name)
-                                : is->name;
+        const char *oname;
+        if (ctx->dyn.deflayout) {
+            oname = ld::default_output_section_name(is->name);
+        } else {
+            oname = is->name;
+        }
         uint32_t found = LD_NONE;
         for (uint32_t k = 0; k < ctx->script.sections.n; k++)
             if (!strcmp(ctx->script.sections.v[k].name, oname))

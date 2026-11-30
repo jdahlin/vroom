@@ -167,10 +167,18 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
         }
         uint32_t y = obj::elf_sym_lookup(a->object, n.text, n.length);
         int def = y && (obj::elf_symp(a->object, y)->flags & obj::ESYM_DEFINED);
-        met = as::text_equals(k, "def") ? def : !def;
+        if (as::text_equals(k, "def")) {
+            met = def;
+        } else {
+            met = static_cast<int>(!def);
+        }
     } else if (as::text_equals(k, "b") || as::text_equals(k, "nb")) {
         as::Text t = as::text_trim(p, e);
-        met = as::text_equals(k, "b") ? t.length == 0 : t.length != 0;
+        if (as::text_equals(k, "b")) {
+            met = static_cast<int>(t.length == 0);
+        } else {
+            met = static_cast<int>(t.length != 0);
+        }
     } else if (as::text_equals(k, "c") || as::text_equals(k, "nc")) {
         as::Text x = as::condition_string_parse(&p, e);
         p = as::whitespace_skip(p, e);
@@ -182,7 +190,11 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
         p++;
         as::Text y = as::condition_string_parse(&p, e);
         int eq = x.length == y.length && !memcmp(x.text, y.text, x.length);
-        met = as::text_equals(k, "c") ? eq : !eq;
+        if (as::text_equals(k, "c")) {
+            met = eq;
+        } else {
+            met = static_cast<int>(!eq);
+        }
     } else if (as::text_equals(k, "eqs") || as::text_equals(k, "nes")) {
         as::Text x = as::condition_string_parse(&p, e);
         p = as::whitespace_skip(p, e);
@@ -190,7 +202,11 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
             p++;
         as::Text y = as::condition_string_parse(&p, e);
         int eq = x.length == y.length && !memcmp(x.text, y.text, x.length);
-        met = as::text_equals(k, "eqs") ? eq : !eq;
+        if (as::text_equals(k, "eqs")) {
+            met = eq;
+        } else {
+            met = static_cast<int>(!eq);
+        }
     } else
         return 0;
     *rc = as::condition_push(a, met);

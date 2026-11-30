@@ -221,7 +221,11 @@ static inline uint32_t coff_section_alignment(uint32_t characteristics)
     if (characteristics & IMAGE_SCN_TYPE_NO_PAD)
         return 1;
     uint32_t shift = (characteristics >> 20) & 0xf;
-    return shift ? 1u << (shift - 1) : 16;
+    if (shift) {
+        return 1u << (shift - 1);
+    } else {
+        return 16;
+    }
 }
 
 #endif

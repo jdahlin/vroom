@@ -12,9 +12,19 @@ static int macro_name_compare(const void *a, const void *b)
     const common::vident
         *x = &common::intern_ents[*static_cast<const uint32_t *>(a)],
         *y = &common::intern_ents[*static_cast<const uint32_t *>(b)];
-    int c = memcmp(x->s, y->s, x->len < y->len ? x->len : y->len);
+    size_t selected;
+    if (x->len < y->len) {
+        selected = x->len;
+    } else {
+        selected = y->len;
+    }
+    int c = memcmp(x->s, y->s, selected);
 
-    return c ? c : (x->len > y->len) - (x->len < y->len);
+    if (c) {
+        return c;
+    } else {
+        return (x->len > y->len) - (x->len < y->len);
+    }
 }
 
 static void macro_dump_append(char **b, size_t *n, size_t *cap, const char *s,

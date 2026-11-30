@@ -23,7 +23,11 @@ static _Thread_local struct {
 /* where callee-saved register k of csave bytes is: base register and offset */
 static inline int a64_frame_save_base(void)
 {
-    return a64_frame_shape.is_stack_pointer_leaf ? SP : R_FP;
+    if (a64_frame_shape.is_stack_pointer_leaf) {
+        return SP;
+    } else {
+        return R_FP;
+    }
 }
 static inline int64_t a64_frame_save_offset(int32_t csave, int k)
 {
@@ -199,9 +203,14 @@ static void a64_fallthrough_drop(codegen_context *e)
     };
     a64_fallthrough_debug d = {e, 0};
 
-    e->record_count = record_fallthrough_drop(
-        e->records, e->record_count, &layout,
-        e->debug_row_count ? a64_fallthrough_remap : nullptr, &d);
+    void (*remap)(void *, uint32_t, uint32_t);
+    if (e->debug_row_count) {
+        remap = a64_fallthrough_remap;
+    } else {
+        remap = nullptr;
+    }
+    e->record_count = record_fallthrough_drop(e->records, e->record_count,
+                                              &layout, remap, &d);
 }
 
 static const struct codegen_jump_table *
@@ -351,7 +360,11 @@ static void a64_test_branch_relax(codegen_context *e)
             VCC_LITERAL(a64_record, .opcode = A64_OP_LABEL, .label = l);
         e->records[--w] =
             VCC_LITERAL(a64_record, .opcode = A64_OP_B, .label = t.label);
-        t.opcode = t.opcode == A64_OP_TBZ ? A64_OP_TBNZ : A64_OP_TBZ;
+        if (t.opcode == A64_OP_TBZ) {
+            t.opcode = A64_OP_TBNZ;
+        } else {
+            t.opcode = A64_OP_TBZ;
+        }
         t.label = l;
         e->label_reference_counts[l] = 1;
         e->records[--w] = t;
@@ -702,9 +715,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         uint32_t f, l, cl;
 
         /* clang: the line of the body's '{', column 0 */
-        if (codegen_debug_location_get(
-                e, c->syms[s].body ? N(c->syms[s].body)->loc : c->syms[s].loc,
-                &f, &l, &cl))
+        uint32_t selected;
+        if (c->syms[s].body) {
+            selected = N(c->syms[s].body)->loc;
+        } else {
+            selected = c->syms[s].loc;
+        }
+        if (codegen_debug_location_get(e, selected, &f, &l, &cl))
             common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }
     /* prologue; with unwind tables the CFA is x29 + 16 once the frame is set up (as clang) */
@@ -725,10 +742,14 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     bool far = e->record_count > (1u << 17);
 
     for (uint32_t k = 0; k <= e->record_count; k++) {
+        uint32_t selected_2;
+        if (kpro != UINT32_MAX) {
+            selected_2 = kpro;
+        } else {
+            selected_2 = 0;
+        }
         if (k ==
-            (kpro != UINT32_MAX
-                 ? kpro
-                 : 0)) { /* the prologue: in front of the body, or at the save point */
+            selected_2) { /* the prologue: in front of the body, or at the save point */
             if (leaf)
                 ;
             else if (a64_frame_shape.is_stack_pointer_leaf) {
@@ -824,8 +845,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
 
             if (n.opcode == A64_OP_BC)
                 n.condition ^= 1;
-            else
-                n.opcode = n.opcode == A64_OP_CBZ ? A64_OP_CBNZ : A64_OP_CBZ;
+            else {
+                if (n.opcode == A64_OP_CBZ) {
+                    n.opcode = A64_OP_CBNZ;
+                } else {
+                    n.opcode = A64_OP_CBZ;
+                }
+            }
             n.label = 0;
             a64_record_print(c, b, &n, s, e->raw.p);
             {
@@ -1133,10 +1159,13 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
                 break;
             }
             for (int k = 0; k < ab.register_count; k++) {
-                int lg = ab.float_member_size &&
-                                 ab.size - static_cast<uint32_t>(8 * k) < 8
-                             ? 2
-                             : 3; /* an Apple float HFA's last part */
+                int lg;
+                if (ab.float_member_size &&
+                    ab.size - static_cast<uint32_t>(8 * k) < 8) {
+                    lg = 2;
+                } else {
+                    lg = 3;
+                } /* an Apple float HFA's last part */
 
                 a64_record_emit_memory(e, A64_OP_LD, lg, 0, R_X16, R_FP,
                                        16 + ab.stack_offset + 8 * k);
@@ -1160,8 +1189,11 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
             break;
         case A64_ABI_ARGUMENT_VECTOR_REGISTER:
             bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = sz == 16 ? a64_frame_slot_allocate(e, 16, 16)
-                                : a64_frame_slot_allocate(e, 8, 8);
+            if (sz == 16) {
+                bd->slot = a64_frame_slot_allocate(e, 16, 16);
+            } else {
+                bd->slot = a64_frame_slot_allocate(e, 8, 8);
+            }
             vr_store(e, static_cast<int>(ab.size), ab.register_number,
                      A64_REGISTER_FRAME, bd->slot);
             break;

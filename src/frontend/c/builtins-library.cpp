@@ -81,10 +81,15 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     if (!copy && !abs)
         return 0;
     bool single = name[len - 1] == 'f', extended = name[len - 1] == 'l';
-    cc::ast_qualified_type t =
-        cc::type_basic(extended ? cc::AST_TYPE_LONG_DOUBLE
-                       : single ? cc::AST_TYPE_FLOAT
-                                : cc::AST_TYPE_DOUBLE);
+    int selected;
+    if (extended) {
+        selected = cc::AST_TYPE_LONG_DOUBLE;
+    } else if (single) {
+        selected = cc::AST_TYPE_FLOAT;
+    } else {
+        selected = cc::AST_TYPE_DOUBLE;
+    }
+    cc::ast_qualified_type t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
          (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
         args->n != (copy ? 2 : 1) ||
@@ -103,13 +108,26 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
         (!copy ||
          (!cc::builtin_has_effects(c, args->v[1], true) &&
           cc::eval(c, args->v[1], &b) && b.kind == cc::CC_VALUE_FLOAT))) {
-        u128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
-        u128 sign = copy ? (b.ld ? b.q : common::softfloat_of_double(b.f)) &
-                               (static_cast<u128>(1) << 127)
-                         : 0;
+        u128 q;
+        if (a.ld) {
+            q = a.q;
+        } else {
+            q = common::softfloat_of_double(a.f);
+        }
+        u128 sign;
+        if (copy) {
+            sign = (b.ld ? b.q : common::softfloat_of_double(b.f)) &
+                   (static_cast<u128>(1) << 127);
+        } else {
+            sign = 0;
+        }
         /* Keep the original constant node: converting through host double
 		   would quiet or canonicalize a signaling NaN payload. */
-        return ((q ^ sign) >> 127) ? cc::neg(c, args->v[0]) : args->v[0];
+        if (((q ^ sign) >> 127)) {
+            return cc::neg(c, args->v[0]);
+        } else {
+            return args->v[0];
+        }
     }
     if (extended)
         return 0;
@@ -123,8 +141,13 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
                          "-mgeneral-regs-only:");
         return cc::node_error_new(c, loc);
     }
-    cc::ast_qualified_type bits = cc::type_basic(
-        single ? cc::AST_TYPE_UNSIGNED_INT : cc::AST_TYPE_UNSIGNED_LONG_LONG);
+    int selected_2;
+    if (single) {
+        selected_2 = cc::AST_TYPE_UNSIGNED_INT;
+    } else {
+        selected_2 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+    }
+    cc::ast_qualified_type bits = cc::type_basic(selected_2);
     i128 sign = static_cast<i128>(1) << (single ? 31 : 63);
     uint32_t tmp[2], raw[2], pre[2];
     for (uint32_t i = 0; i < args->n; i++) {
@@ -184,8 +207,13 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     if (!power && !root)
         return 0;
     bool single = !power && len == 5;
-    cc::ast_qualified_type t =
-        cc::type_basic(single ? cc::AST_TYPE_FLOAT : cc::AST_TYPE_DOUBLE);
+    int selected;
+    if (single) {
+        selected = cc::AST_TYPE_FLOAT;
+    } else {
+        selected = cc::AST_TYPE_DOUBLE;
+    }
+    cc::ast_qualified_type t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
          (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
         args->n != (power ? 2 : 1) ||
@@ -219,11 +247,20 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
         cc::IdList one;
         cc::id_list_init(&one);
         cc::id_list_append(c, &one, args->v[0]);
-        return cc::builtin_node_new(
-            c, e == 0.25 ? cc::CC_BUILTIN_FAST_ROOT4 : cc::CC_BUILTIN_FAST_SQRT,
-            t, loc, &one);
+        int selected_2;
+        if (e == 0.25) {
+            selected_2 = cc::CC_BUILTIN_FAST_ROOT4;
+        } else {
+            selected_2 = cc::CC_BUILTIN_FAST_SQRT;
+        }
+        return cc::builtin_node_new(c, selected_2, t, loc, &one);
     }
-    unsigned n = e < 0 ? static_cast<unsigned>(-e) : static_cast<unsigned>(e);
+    unsigned n;
+    if (e < 0) {
+        n = static_cast<unsigned>(-e);
+    } else {
+        n = static_cast<unsigned>(e);
+    }
     uint32_t pre[8], np = 0, value = args->v[0],
                      result = cc::node_float_new(c, 1.0, t, loc);
     for (;;) {

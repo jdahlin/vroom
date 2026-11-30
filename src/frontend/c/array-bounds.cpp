@@ -56,14 +56,20 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
     for (long long k = 0; k < n && k < 4;
          k++, nc++) { /* [0] [1] [2] [3], or [0] [1] ... [n-1] */
         dots[nc] = n > 4 && k == 2;
-        cell[nc] = n > 4 && k == 3 ? n - 1 : k;
+        if (n > 4 && k == 3) {
+            cell[nc] = n - 1;
+        } else {
+            cell[nc] = k;
+        }
     }
     if (i >= n)
         gap = i > n, oob = nc, cell[nc++] = i;
     for (auto entry : common::vspan(cell, nc)) {
         int l = snprintf(t, sizeof t, "[%lld]", entry) + 2;
 
-        w = l > w ? l : w;
+        if (l > w) {
+            w = l;
+        }
     }
     /* top, names, bottom: two groups (the array, the index's cell), "..." between when apart */
     for (int row = 0; row < 3; row++) {
@@ -73,18 +79,32 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
                  last = k == nc - 1 || k + 1 == oob || k == oob;
 
             if (first && k) {
-                cc::array_bounds_art_append(&a, !gap       ? " "
-                                                : row == 1 ? " ... "
-                                                           : "     ");
-                col += gap ? 5 : 1;
+                const char *selected;
+                if (!gap) {
+                    selected = " ";
+                } else if (row == 1) {
+                    selected = " ... ";
+                } else {
+                    selected = "     ";
+                }
+                cc::array_bounds_art_append(&a, selected);
+                if (gap) {
+                    col += 5;
+                } else {
+                    col += 1;
+                }
             }
             if (k == oob)
                 ob = col + 1 + w / 2;
             else if (ab < 0)
                 ab = col;
             if (row == 1) {
-                int l = dots[k] ? snprintf(t, sizeof t, "...")
-                                : snprintf(t, sizeof t, "[%lld]", cell[k]);
+                int l;
+                if (dots[k]) {
+                    l = snprintf(t, sizeof t, "...");
+                } else {
+                    l = snprintf(t, sizeof t, "[%lld]", cell[k]);
+                }
 
                 if (first)
                     cc::array_bounds_art_append(&a, v);
@@ -96,7 +116,13 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
                 if (first)
                     cc::array_bounds_art_append(&a, cn[row / 2][0]);
                 cc::array_bounds_art_repeat(&a, h, w);
-                cc::array_bounds_art_append(&a, cn[row / 2][last ? 2 : 1]);
+                int selected_2;
+                if (last) {
+                    selected_2 = 2;
+                } else {
+                    selected_2 = 1;
+                }
+                cc::array_bounds_art_append(&a, cn[row / 2][selected_2]);
             }
             col += w + 1 + first;
             if (k != oob)
@@ -113,11 +139,23 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
     if (ae - ab >= ll + 4) {
         int l = (ae - ab - ll - 2) / 2;
 
-        cc::array_bounds_art_append(&a, u ? "\xe2\x95\xb0" : "'");
+        const char *selected_3;
+        if (u) {
+            selected_3 = "\xe2\x95\xb0";
+        } else {
+            selected_3 = "'";
+        }
+        cc::array_bounds_art_append(&a, selected_3);
         cc::array_bounds_art_repeat(&a, h, l);
         cc::array_bounds_art_append(&a, t);
         cc::array_bounds_art_repeat(&a, h, ae - ab - ll - 2 - l);
-        cc::array_bounds_art_append(&a, u ? "\xe2\x95\xaf" : "'");
+        const char *selected_4;
+        if (u) {
+            selected_4 = "\xe2\x95\xaf";
+        } else {
+            selected_4 = "'";
+        }
+        cc::array_bounds_art_append(&a, selected_4);
     } else {
         t[ll - 1] = 0;
         cc::array_bounds_art_append(&a, t + 1);
@@ -196,8 +234,12 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
             size_t len;
             const char *src = pp::source_text(c->p, r[0].b, r[0].e, &len);
             int m = 0;
-            const char *nm =
-                s ? cc::identifier_name(c->syms[s].name, &m) : nullptr;
+            const char *nm;
+            if (s) {
+                nm = cc::identifier_name(c->syms[s].name, &m);
+            } else {
+                nm = nullptr;
+            }
 
             if (!s && src && len <= 32 && !memchr(src, '\n', len))
                 nm = src, m = static_cast<int>(len);
@@ -212,9 +254,14 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
             int m;
             const char *nm = cc::identifier_name(c->syms[s].name, &m);
 
-            pp::diag_record_note_add(
-                c->p, d, c->syms[s].ple ? c->syms[s].plb : c->syms[s].loc,
-                "array '%.*s' declared here", m, nm);
+            uint32_t selected;
+            if (c->syms[s].ple) {
+                selected = c->syms[s].plb;
+            } else {
+                selected = c->syms[s].loc;
+            }
+            pp::diag_record_note_add(c->p, d, selected,
+                                     "array '%.*s' declared here", m, nm);
         } else { /* a member */
             const cc::field *f = &c->tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
             int m;

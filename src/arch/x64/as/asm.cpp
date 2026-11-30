@@ -21,7 +21,11 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
         return -1;
     int size = 2;
     if (n == 3 && (*b == 'r' || *b == 'e')) {
-        size = *b++ == 'r' ? 8 : 4;
+        if (*b++ == 'r') {
+            size = 8;
+        } else {
+            size = 4;
+        }
     } else if (n == 3) {
         if (b[2] != 'l')
             return -1;
@@ -35,15 +39,27 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
     case 'c':
         reg = 1;
         break;
-    case 'd':
-        reg = b[1] == 'i' ? 7 : 2;
-        break;
-    case 'b':
-        reg = b[1] == 'p' ? 5 : 3;
-        break;
-    case 's':
-        reg = b[1] == 'i' ? 6 : 4;
-        break;
+    case 'd': {
+        if (b[1] == 'i') {
+            reg = 7;
+        } else {
+            reg = 2;
+        }
+    } break;
+    case 'b': {
+        if (b[1] == 'p') {
+            reg = 5;
+        } else {
+            reg = 3;
+        }
+    } break;
+    case 's': {
+        if (b[1] == 'i') {
+            reg = 6;
+        } else {
+            reg = 4;
+        }
+    } break;
     default:
         return -1;
     }
@@ -57,7 +73,13 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
         } else if (b[1] != 'x' || size == 1)
             return -1;
     } else {
-        if (b[1] != (reg < 6 ? 'p' : 'i'))
+        int selected;
+        if (reg < 6) {
+            selected = 'p';
+        } else {
+            selected = 'i';
+        }
+        if (b[1] != selected)
             return -1;
         o->needrex = size == 1;
     }
@@ -90,12 +112,22 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
         if (r < 8 || r > 15)
             return -1;
         o->reg = static_cast<uint8_t>(r);
-        o->size = !*t               ? 8
-                  : !strcmp(t, "d") ? 4
-                  : !strcmp(t, "w") ? 2
-                  : !strcmp(t, "b") ? 1
-                                    : 0;
-        return o->size ? 0 : -1;
+        if (!*t) {
+            o->size = 8;
+        } else if (!strcmp(t, "d")) {
+            o->size = 4;
+        } else if (!strcmp(t, "w")) {
+            o->size = 2;
+        } else if (!strcmp(t, "b")) {
+            o->size = 1;
+        } else {
+            o->size = 0;
+        }
+        if (o->size) {
+            return 0;
+        } else {
+            return -1;
+        }
     }
     if (n == 3 && b[0] == 'm' && b[1] == 'm' && b[2] >= '0' && b[2] <= '7') {
         o->cls = as::XR_MM, o->reg = static_cast<uint8_t>(b[2] - '0'),
@@ -358,7 +390,13 @@ mem:
                 *pp = as::whitespace_skip(q, e) + 1;
                 return 0;
             }
-            o->base = static_cast<int8_t>(r.cls == as::XR_RIP ? 16 : r.reg);
+            int8_t selected;
+            if (r.cls == as::XR_RIP) {
+                selected = 16;
+            } else {
+                selected = static_cast<int8_t>(r.reg);
+            }
+            o->base = static_cast<int8_t>(selected);
             o->addr32 = r.cls == as::XR_GPR && r.size == 4;
             if (r.cls != as::XR_RIP &&
                 (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4)))
@@ -397,10 +435,11 @@ mem:
             return as::error_report(a, "unexpected token in memory operand");
         p++;
     } else {
-        o->kind =
-            o->seg
-                ? as::XK_MEM
-                : as::XK_EXPR; /* a bare expression: a branch target or an absolute address */
+        if (o->seg) {
+            o->kind = as::XK_MEM;
+        } else {
+            o->kind = as::XK_EXPR;
+        } /* a bare expression: a branch target or an absolute address */
     }
     *pp = p;
     return 0;
@@ -454,19 +493,37 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
     switch (mod) {
     case as::XM_PLT:
         return R_X86_64_PLT32;
-    case as::XM_GOTPCREL:
-        return gotx == 2 ? (rexw ? R_X86_64_REX_GOTPCRELX : R_X86_64_GOTPCRELX)
-                         : R_X86_64_GOTPCREL;
-    case as::XM_TPOFF:
-        return size == 8 ? R_X86_64_TPOFF64 : R_X86_64_TPOFF32;
+    case as::XM_GOTPCREL: {
+        if (gotx == 2) {
+            if (rexw) {
+                return R_X86_64_REX_GOTPCRELX;
+            } else {
+                return R_X86_64_GOTPCRELX;
+            }
+        } else {
+            return R_X86_64_GOTPCREL;
+        }
+    }
+    case as::XM_TPOFF: {
+        if (size == 8) {
+            return R_X86_64_TPOFF64;
+        } else {
+            return R_X86_64_TPOFF32;
+        }
+    }
     case as::XM_GOTTPOFF:
         return R_X86_64_GOTTPOFF;
     case as::XM_TLSGD:
         return R_X86_64_TLSGD;
     case as::XM_TLSLD:
         return R_X86_64_TLSLD;
-    case as::XM_DTPOFF:
-        return size == 8 ? R_X86_64_DTPOFF64 : R_X86_64_DTPOFF32;
+    case as::XM_DTPOFF: {
+        if (size == 8) {
+            return R_X86_64_DTPOFF64;
+        } else {
+            return R_X86_64_DTPOFF32;
+        }
+    }
     case as::XM_GOTOFF:
         return R_X86_64_GOTOFF64;
     case as::XM_GOT:
@@ -476,21 +533,43 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         XM_SECREL: /* COFF: a 4-byte field (rip-relative: REL32; an 8-byte one: ADDR64, MC) */
         if (pcrel)
             return R_X86_64_PC32;
-        if (size == 4)
-            return mod == as::XM_IMGREL ? R_VCC_COFF_IMGREL32
-                                        : R_VCC_COFF_SECREL32;
-        return size == 8 ? R_X86_64_64 : size == 2 ? R_X86_64_16 : R_X86_64_8;
+        if (size == 4) {
+            if (mod == as::XM_IMGREL) {
+                return R_VCC_COFF_IMGREL32;
+            } else {
+                return R_VCC_COFF_SECREL32;
+            }
+        }
+        if (size == 8) {
+            return R_X86_64_64;
+        } else if (size == 2) {
+            return R_X86_64_16;
+        } else {
+            return R_X86_64_8;
+        }
     }
-    if (pcrel)
-        return size == 8   ? R_X86_64_PC64
-               : size == 2 ? R_X86_64_PC16
-               : size == 1 ? R_X86_64_PC8
-                           : R_X86_64_PC32;
-    return size == 8   ? R_X86_64_64
-           : size == 2 ? R_X86_64_16
-           : size == 1 ? R_X86_64_8
-           : sgn       ? R_X86_64_32S
-                       : R_X86_64_32;
+    if (pcrel) {
+        if (size == 8) {
+            return R_X86_64_PC64;
+        } else if (size == 2) {
+            return R_X86_64_PC16;
+        } else if (size == 1) {
+            return R_X86_64_PC8;
+        } else {
+            return R_X86_64_PC32;
+        }
+    }
+    if (size == 8) {
+        return R_X86_64_64;
+    } else if (size == 2) {
+        return R_X86_64_16;
+    } else if (size == 1) {
+        return R_X86_64_8;
+    } else if (sgn) {
+        return R_X86_64_32S;
+    } else {
+        return R_X86_64_32;
+    }
 }
 
 /* whether the two sources of the 0f-map VEX instruction f may trade places,
@@ -574,7 +653,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     const as::XOp *rm = f->rm;
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
-    int seg = rm && rm->kind != as::XK_REG ? rm->seg : 0;
+    int seg;
+    if (rm && rm->kind != as::XK_REG) {
+        seg = static_cast<int>(rm->seg);
+    } else {
+        seg = 0;
+    }
     uint8_t modrm = 0, sib = 0;
     int dispsz = 0, ripfix = 0;
     int64_t disp = 0;
@@ -614,13 +698,23 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
             int64_t disp8 = disp;
             if (f->tuple) {
                 /* EVEX disp8 is in units of the memory tuple. */
-                disp8 = disp % f->tuple ? 128 : disp / f->tuple;
+                if (disp % f->tuple) {
+                    disp8 = 128;
+                } else {
+                    disp8 = disp / f->tuple;
+                }
             }
-            md = dsym ? 2
-                      : (base < 0                       ? 0
-                         : disp == 0 && (base & 7) != 5 ? 0
-                         : as::fits8(disp8)             ? 1
-                                                        : 2);
+            if (dsym) {
+                md = 2;
+            } else if (base < 0) {
+                md = 0;
+            } else if (disp == 0 && (base & 7) != 5) {
+                md = 0;
+            } else if (as::fits8(disp8)) {
+                md = 1;
+            } else {
+                md = 2;
+            }
             if (md == 1)
                 disp = disp8;
             if (base < 0) {
@@ -634,7 +728,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                                            (index & 7) << 3 | 5);
                 dispsz = 4;
             } else if (index >= 0 || (base & 7) == 4) {
-                int sc = index >= 0 ? rm->scale : 1;
+                int sc;
+                if (index >= 0) {
+                    sc = static_cast<int>(rm->scale);
+                } else {
+                    sc = 1;
+                }
 
                 modrm = static_cast<uint8_t>(md << 6 | (f->reg & 7) << 3 | 4);
                 sib = static_cast<uint8_t>((sc == 8   ? 3
@@ -644,11 +743,23 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                                                << 6 |
                                            (index >= 0 ? index & 7 : 4) << 3 |
                                            (base & 7));
-                dispsz = md == 1 ? 1 : md == 2 ? 4 : 0;
+                if (md == 1) {
+                    dispsz = 1;
+                } else if (md == 2) {
+                    dispsz = 4;
+                } else {
+                    dispsz = 0;
+                }
             } else {
                 modrm = static_cast<uint8_t>(md << 6 | (f->reg & 7) << 3 |
                                              (base & 7));
-                dispsz = md == 1 ? 1 : md == 2 ? 4 : 0;
+                if (md == 1) {
+                    dispsz = 1;
+                } else if (md == 2) {
+                    dispsz = 4;
+                } else {
+                    dispsz = 0;
+                }
             }
         }
     }
@@ -660,7 +771,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     obj::ElfChunk *chunk = frag->tail;
     uint64_t off = frag->size;
     bool direct = chunk && chunk->cap - chunk->used >= sizeof bytes + 4 + 8;
-    uint8_t *p = direct ? obj::elf_chunk_data(chunk) + chunk->used : bytes;
+    uint8_t *p;
+    if (direct) {
+        p = obj::elf_chunk_data(chunk) + chunk->used;
+    } else {
+        p = bytes;
+    }
     uint8_t *out = p;
     if (seg)
         *out++ = static_cast<uint8_t>(seg);
@@ -675,8 +791,26 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     if (f->vex) {
         /* VEX: R X B (inverted) and W from REX, mmmmm from the map, pp from the prefix */
         int R = !(rex & 4), X = !(rex & 2), B = !(rex & 1), W = !!(rex & 8);
-        int mm = f->nop == 3 ? (f->op[1] == 0x38 ? 2 : 3) : 1;
-        int pp = f->opsz16 ? 1 : f->rep == 0xf3 ? 2 : f->rep == 0xf2 ? 3 : 0;
+        int mm;
+        if (f->nop == 3) {
+            if (f->op[1] == 0x38) {
+                mm = 2;
+            } else {
+                mm = 3;
+            }
+        } else {
+            mm = 1;
+        }
+        int pp;
+        if (f->opsz16) {
+            pp = 1;
+        } else if (f->rep == 0xf3) {
+            pp = 2;
+        } else if (f->rep == 0xf2) {
+            pp = 3;
+        } else {
+            pp = 0;
+        }
         int tail = (~f->vvvv & 15) << 3 | (f->vl ? 4 : 0) | pp;
 
         if (f->tuple) {
@@ -736,8 +870,13 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         memcpy(p, bytes, head);
     }
     if (dispsz) {
-        x64_field_store(p + head, dsym ? 0 : static_cast<uint64_t>(disp),
-                        dispsz);
+        uint64_t value;
+        if (dsym) {
+            value = 0;
+        } else {
+            value = static_cast<uint64_t>(disp);
+        }
+        x64_field_store(p + head, value, dispsz);
         if (dsym) {
             int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, f->gotx);
             if (ripfix)
@@ -749,8 +888,13 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     }
     if (f->isz) {
         size_t at = head + static_cast<size_t>(dispsz);
-        x64_field_store(p + at, f->immsym ? 0 : static_cast<uint64_t>(f->imm),
-                        f->isz);
+        uint64_t value_2;
+        if (f->immsym) {
+            value_2 = 0;
+        } else {
+            value_2 = static_cast<uint64_t>(f->imm);
+        }
+        x64_field_store(p + at, value_2, f->isz);
         if (f->immsym) {
             int type = as::x64_rtype(f->immmod, 0, f->isz, f->immsgn, f->w, 0);
             obj::elf_fixup_value(a->object, fr, off + at, p + at,
@@ -792,13 +936,27 @@ VPRIV int x64_cc(const char *s)
 
 VPRIV int sfxsize(char c)
 {
-    return c == 'b' ? 1 : c == 'w' ? 2 : c == 'l' ? 4 : c == 'q' ? 8 : 0;
+    if (c == 'b') {
+        return 1;
+    } else if (c == 'w') {
+        return 2;
+    } else if (c == 'l') {
+        return 4;
+    } else if (c == 'q') {
+        return 8;
+    } else {
+        return 0;
+    }
 }
 
 /* an operand's size from its register, 0 for none */
 VPRIV int opsize(const as::XOp *o)
 {
-    return o->kind == as::XK_REG && o->cls == as::XR_GPR ? o->size : 0;
+    if (o->kind == as::XK_REG && o->cls == as::XR_GPR) {
+        return static_cast<int>(o->size);
+    } else {
+        return 0;
+    }
 }
 
 VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
@@ -823,7 +981,14 @@ VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 /* the size of a two-operand instruction: its suffix, else a register operand's */
 VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
 {
-    int sz = sfx ? sfx : as::opsize(d) ? as::opsize(d) : as::opsize(s);
+    int sz;
+    if (sfx) {
+        sz = sfx;
+    } else if (as::opsize(d)) {
+        sz = as::opsize(d);
+    } else {
+        sz = as::opsize(s);
+    }
 
     if (!sz)
         as::error_report(a, "cannot infer the operand size");
@@ -975,17 +1140,30 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         !strcmp(mn, "data16") || !strcmp(mn, "rex64") || !strcmp(mn, "cs") ||
         !strcmp(mn, "notrack") || !strcmp(mn, "ds") || !strcmp(mn, "ss") ||
         !strcmp(mn, "es") || !strcmp(mn, "fs") || !strcmp(mn, "gs")) {
-        uint8_t b = !strcmp(mn, "lock")                           ? 0xf0
-                    : !strcmp(mn, "data16")                       ? 0x66
-                    : !strcmp(mn, "rex64")                        ? 0x48
-                    : !strcmp(mn, "cs")                           ? 0x2e
-                    : !strcmp(mn, "notrack") || !strcmp(mn, "ds") ? 0x3e
-                    : !strcmp(mn, "ss")                           ? 0x36
-                    : !strcmp(mn, "es")                           ? 0x26
-                    : !strcmp(mn, "fs")                           ? 0x64
-                    : !strcmp(mn, "gs")                           ? 0x65
-                    : mn[3] == 'n'                                ? 0xf2
-                                                                  : 0xf3;
+        uint8_t b;
+        if (!strcmp(mn, "lock")) {
+            b = 0xf0;
+        } else if (!strcmp(mn, "data16")) {
+            b = 0x66;
+        } else if (!strcmp(mn, "rex64")) {
+            b = 0x48;
+        } else if (!strcmp(mn, "cs")) {
+            b = 0x2e;
+        } else if (!strcmp(mn, "notrack") || !strcmp(mn, "ds")) {
+            b = 0x3e;
+        } else if (!strcmp(mn, "ss")) {
+            b = 0x36;
+        } else if (!strcmp(mn, "es")) {
+            b = 0x26;
+        } else if (!strcmp(mn, "fs")) {
+            b = 0x64;
+        } else if (!strcmp(mn, "gs")) {
+            b = 0x65;
+        } else if (mn[3] == 'n') {
+            b = 0xf2;
+        } else {
+            b = 0xf3;
+        }
 
         if (p < e && b == 0xf0) {
             const char *q = p;
@@ -1041,10 +1219,13 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                         rb[n++] = *rn;
                     sub = 1;
                 } else {
-                    memcpy(rb + n, q,
-                           static_cast<size_t>(t - q) < sizeof rb - 16 - n
-                               ? static_cast<size_t>(t - q)
-                               : 0);
+                    size_t selected;
+                    if (static_cast<size_t>(t - q) < sizeof rb - 16 - n) {
+                        selected = static_cast<size_t>(t - q);
+                    } else {
+                        selected = 0;
+                    }
+                    memcpy(rb + n, q, selected);
                     n += static_cast<size_t>(t - q);
                 }
                 q = t;
@@ -1105,17 +1286,27 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                 implicit = 0;
         if (implicit) {
             int z = as::sfxsize(mn[4]);
-            uint8_t base = !strncmp(mn, "movs", 4)   ? 0xa4
-                           : !strncmp(mn, "stos", 4) ? 0xaa
-                           : !strncmp(mn, "lods", 4) ? 0xac
-                           : !strncmp(mn, "cmps", 4) ? 0xa6
-                                                     : 0xae;
+            uint8_t base;
+            if (!strncmp(mn, "movs", 4)) {
+                base = 0xa4;
+            } else if (!strncmp(mn, "stos", 4)) {
+                base = 0xaa;
+            } else if (!strncmp(mn, "lods", 4)) {
+                base = 0xac;
+            } else if (!strncmp(mn, "cmps", 4)) {
+                base = 0xa6;
+            } else {
+                base = 0xae;
+            }
             uint8_t b[2] = {0x48, static_cast<uint8_t>(base + (z != 1))};
 
             if (z == 2)
                 b[0] = 0x66;
-            return z == 8 || z == 2 ? as::x64_raw(a, b, 2)
-                                    : as::x64_raw(a, b + 1, 1);
+            if (z == 8 || z == 2) {
+                return as::x64_raw(a, b, 2);
+            } else {
+                return as::x64_raw(a, b + 1, 1);
+            }
         }
     }
     return as::x64_insn(a, mn, o, nops);

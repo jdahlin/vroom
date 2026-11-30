@@ -199,8 +199,12 @@ static ld::pe_symbol *pe_add_undefined(const char *name, size_t n,
 
 static void pe_report_duplicate(ld::pe_symbol *existing, ld::pe_file *nf)
 {
-    const char *old =
-        existing->file ? pe_file_name(existing->file) : "<internal>";
+    const char *old;
+    if (existing->file) {
+        old = pe_file_name(existing->file);
+    } else {
+        old = "<internal>";
+    }
     if (cfg.allow_multiple)
         pe_warn("duplicate symbol: %s\n>>> defined at %s\n>>> defined at %s",
                 existing->name, old, pe_file_name(nf));
@@ -402,8 +406,11 @@ static ld::pe_chunk *pe_section_read(ld::pe_file *f, uint32_t i, bool comdat)
     c->is_comdat = comdat;
     c->is_dwarf = !strncmp(name, ".debug_", 7);
     c->has_data = !(h->characteristics & IMAGE_SCN_CNT_UNINITIALIZED_DATA);
-    c->data =
-        c->has_data && c->size ? f->data + h->pointer_to_raw_data : nullptr;
+    if (c->has_data && c->size) {
+        c->data = f->data + h->pointer_to_raw_data;
+    } else {
+        c->data = nullptr;
+    }
     /* COMDAT sections are dead until --gc-sections marks them; without it everything is live */
     c->live = !cfg.gc || !comdat;
     uint32_t nrel = h->number_of_relocations;
@@ -413,7 +420,11 @@ static ld::pe_chunk *pe_section_read(ld::pe_file *f, uint32_t i, bool comdat)
         rel += COFF_RELOCATION_SIZE;
         nrel--;
     }
-    c->relocs = nrel ? rel : nullptr;
+    if (nrel) {
+        c->relocs = rel;
+    } else {
+        c->relocs = nullptr;
+    }
     c->nrelocs = nrel;
     pe_file_chunk_add(f, c);
     return c;
@@ -499,15 +510,29 @@ static bool pe_obj_validate(ld::pe_file *f)
                 /* //BASE64 */
                 for (int k = 2; k < 8 && h->name[k]; k++) {
                     char ch = h->name[k];
-                    int v = ch >= 'A' && ch <= 'Z'   ? ch - 'A'
-                            : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26
-                            : ch >= '0' && ch <= '9' ? ch - '0' + 52
-                            : ch == '+'              ? 62
-                            : ch == '/'              ? 63
-                                                     : -1;
+                    int v;
+                    if (ch >= 'A' && ch <= 'Z') {
+                        v = ch - 'A';
+                    } else if (ch >= 'a' && ch <= 'z') {
+                        v = ch - 'a' + 26;
+                    } else if (ch >= '0' && ch <= '9') {
+                        v = ch - '0' + 52;
+                    } else if (ch == '+') {
+                        v = 62;
+                    } else if (ch == '/') {
+                        v = 63;
+                    } else {
+                        v = -1;
+                    }
                     if (v < 0)
                         ok = false;
-                    off = off * 64 + static_cast<uint64_t>(v < 0 ? 0 : v);
+                    uint64_t selected;
+                    if (v < 0) {
+                        selected = 0;
+                    } else {
+                        selected = static_cast<uint64_t>(v);
+                    }
+                    off = off * 64 + static_cast<uint64_t>(selected);
                 }
             } else
                 for (int k = 1; k < 8 && h->name[k]; k++) {
@@ -842,7 +867,12 @@ static bool pe_obj_parse(ld::pe_file *f)
             ld::pe_chunk *pc = f->sparse[secnum];
             if (prevailing && pc && (pc->chars & IMAGE_SCN_MEM_EXECUTE)) {
                 const char *dollar = strchr(pc->name, '$');
-                const char *suffix = dollar ? dollar + 1 : "";
+                const char *suffix;
+                if (dollar) {
+                    suffix = dollar + 1;
+                } else {
+                    suffix = "";
+                }
                 uint32_t k2 = 0;
                 while (
                     k2 < nprevailing &&
@@ -900,11 +930,15 @@ static bool pe_obj_parse(ld::pe_file *f)
                 /* MinGW: .pdata$F, .xdata$F, .eh_frame$F belong to the prevailing .text$F (lld maybeAssociateSEHForMingw) */
                 size_t nlen;
                 const char *nm = pe_obj_symbol_name(f, cs, &nlen);
-                size_t pre = nlen > 7 && (!memcmp(nm, ".pdata$", 7) ||
-                                          !memcmp(nm, ".xdata$", 7))
-                                 ? 7
-                             : nlen > 10 && !memcmp(nm, ".eh_frame$", 10) ? 10
-                                                                          : 0;
+                size_t pre;
+                if (nlen > 7 &&
+                    (!memcmp(nm, ".pdata$", 7) || !memcmp(nm, ".xdata$", 7))) {
+                    pre = 7;
+                } else if (nlen > 10 && !memcmp(nm, ".eh_frame$", 10)) {
+                    pre = 10;
+                } else {
+                    pre = 0;
+                }
                 if (pre)
                     for (uint32_t k2 = 0; k2 < nprevailing; k2++)
                         if (prevailing_names[k2].n == nlen - pre &&
@@ -996,8 +1030,13 @@ static bool pe_import_parse(ld::pe_file *f)
         return false;
     }
     const char *dll = z1 + 1;
-    const char *z2 = static_cast<const char *>(
-        dll < end ? memchr(dll, 0, static_cast<size_t>(end - dll)) : nullptr);
+    const void *selected;
+    if (dll < end) {
+        selected = memchr(dll, 0, static_cast<size_t>(end - dll));
+    } else {
+        selected = nullptr;
+    }
+    const char *z2 = static_cast<const char *>(selected);
     if (!z2) {
         pe_error("%s: broken import library", pe_file_name(f));
         return false;
@@ -1022,17 +1061,29 @@ static bool pe_import_parse(ld::pe_file *f)
             e++;
         if (f->name_type == IMPORT_NAME_UNDECORATE) {
             const char *at = strchr(e, '@');
-            f->external_name =
-                at ? pe_strndup(e, static_cast<size_t>(at - e)) : e;
+            if (at) {
+                f->external_name = pe_strndup(e, static_cast<size_t>(at - e));
+            } else {
+                f->external_name = e;
+            }
         } else
             f->external_name = e;
         break;
     }
     case IMPORT_NAME_EXPORTAS: {
         const char *x = z2 + 1;
-        const char *z3 = static_cast<const char *>(
-            x < end ? memchr(x, 0, static_cast<size_t>(end - x)) : nullptr);
-        f->external_name = z3 ? pe_strndup(x, static_cast<size_t>(z3 - x)) : "";
+        const void *selected_2;
+        if (x < end) {
+            selected_2 = memchr(x, 0, static_cast<size_t>(end - x));
+        } else {
+            selected_2 = nullptr;
+        }
+        const char *z3 = static_cast<const char *>(selected_2);
+        if (z3) {
+            f->external_name = pe_strndup(x, static_cast<size_t>(z3 - x));
+        } else {
+            f->external_name = "";
+        }
         break;
     }
     default:
@@ -1188,15 +1239,24 @@ static ld::pe_archive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(idx) +
                             static_cast<size_t>(n) * 2,
                    *nend = reinterpret_cast<const char *>(second) + second_size;
+        size_t __nmemb;
+        if (n) {
+            __nmemb = n;
+        } else {
+            __nmemb = 1;
+        }
         a->symbols = static_cast<__typeof__(a->symbols)>(
-            calloc(n ? n : 1, sizeof *a->symbols));
+            calloc(__nmemb, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();
         for (uint32_t i = 0; i < n; i++) {
-            const char *z = static_cast<const char *>(
-                names < nend
-                    ? memchr(names, 0, static_cast<size_t>(nend - names))
-                    : nullptr);
+            const void *selected;
+            if (names < nend) {
+                selected = memchr(names, 0, static_cast<size_t>(nend - names));
+            } else {
+                selected = nullptr;
+            }
+            const char *z = static_cast<const char *>(selected);
             uint16_t ix = pe_rd16(idx + static_cast<size_t>(i) * 2);
             if (!z || ix == 0 || ix > m)
                 goto bad;
@@ -1216,15 +1276,25 @@ static ld::pe_archive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(first) + 4 +
                             static_cast<size_t>(n) * 4,
                    *nend = reinterpret_cast<const char *>(first) + first_size;
+        size_t __nmemb_2;
+        if (n) {
+            __nmemb_2 = n;
+        } else {
+            __nmemb_2 = 1;
+        }
         a->symbols = static_cast<__typeof__(a->symbols)>(
-            calloc(n ? n : 1, sizeof *a->symbols));
+            calloc(__nmemb_2, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();
         for (uint32_t i = 0; i < n; i++) {
-            const char *z = static_cast<const char *>(
-                names < nend
-                    ? memchr(names, 0, static_cast<size_t>(nend - names))
-                    : nullptr);
+            const void *selected_2;
+            if (names < nend) {
+                selected_2 =
+                    memchr(names, 0, static_cast<size_t>(nend - names));
+            } else {
+                selected_2 = nullptr;
+            }
+            const char *z = static_cast<const char *>(selected_2);
             if (!z)
                 goto bad;
             a->symbols[i].name = names;
@@ -1245,7 +1315,12 @@ static bool pe_archive_seen_insert(ld::pe_archive *a, uint32_t off)
 {
     uint32_t key = off + 1;
     if (a->seen_count * 2 >= a->seen_capacity) {
-        uint32_t ncap = a->seen_capacity ? a->seen_capacity * 2 : 64;
+        uint32_t ncap;
+        if (a->seen_capacity) {
+            ncap = a->seen_capacity * 2;
+        } else {
+            ncap = 64;
+        }
         uint32_t *ns = static_cast<uint32_t *>(calloc(ncap, sizeof *ns));
         if (!ns)
             pe_oom();

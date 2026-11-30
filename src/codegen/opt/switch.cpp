@@ -19,7 +19,11 @@ VPRIV int em_switch_strategy(uint32_t n, i128 lo, i128 hi, bool ranges,
     if (tables && n >= 4 && !ranges && hi >= lo &&
         span < static_cast<u128>(4) * n + 8 && span < 65536)
         return EM_SWITCH_TABLE;
-    return n >= 8 ? EM_SWITCH_TREE : EM_SWITCH_LINEAR;
+    if (n >= 8) {
+        return EM_SWITCH_TREE;
+    } else {
+        return EM_SWITCH_LINEAR;
+    }
 }
 
 static i128 em_switch_normalize(i128 v, unsigned bits, bool sg)
@@ -95,7 +99,12 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
             r.lo = lo;
             hi = top;
         }
-        i128 base = lo < r.lo ? lo : r.lo;
+        i128 base;
+        if (lo < r.lo) {
+            base = lo;
+        } else {
+            base = r.lo;
+        }
         if (top > hi)
             hi = top;
         if (static_cast<u128>(hi) - static_cast<u128>(base) >= 64)
@@ -123,10 +132,19 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         r.lo = 0;
     }
     r.span = static_cast<uint8_t>(hi - r.lo);
-    if (r.mask ==
-        (r.span == 63 ? UINT64_MAX : (UINT64_C(1) << (r.span + 1)) - 1))
+    unsigned long selected;
+    if (r.span == 63) {
+        selected = UINT64_MAX;
+    } else {
+        selected = (UINT64_C(1) << (r.span + 1)) - 1;
+    }
+    if (r.mask == selected)
         return false;
-    r.bits = r.span < 32 ? 32 : 64;
+    if (r.span < 32) {
+        r.bits = 32;
+    } else {
+        r.bits = 64;
+    }
     *out = r;
     return true;
 }

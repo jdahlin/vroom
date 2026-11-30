@@ -162,7 +162,13 @@ CC_PRIVATE void attribute_table_init(void)
         memcpy(b[1] + 2, cc::attribute_names[i], l);
         b[1][l + 2] = b[1][l + 3] = '_';
         for (int k = 0; k < 2; k++) {
-            uint32_t id = common::intern_copy(b[k], k ? l + 4 : l);
+            size_t selected;
+            if (k) {
+                selected = l + 4;
+            } else {
+                selected = l;
+            }
+            uint32_t id = common::intern_copy(b[k], selected);
 
             if (!cc::attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc::attribute_directory[id >> CC_DIRECTORY_BITS] =
@@ -180,7 +186,11 @@ static int attribute_lookup(uint32_t id)
 {
     uint32_t *pg = cc::attribute_directory[id >> CC_DIRECTORY_BITS];
 
-    return pg ? static_cast<int>(pg[id & (CC_DIRECTORY_PAGE - 1)]) : 0;
+    if (pg) {
+        return static_cast<int>(pg[id & (CC_DIRECTORY_PAGE - 1)]);
+    } else {
+        return 0;
+    }
 }
 
 CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
@@ -254,18 +264,38 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
         return cc::AST_TYPE_FLOAT;
     if (!strcmp(b, "DF"))
         return cc::AST_TYPE_DOUBLE;
-    if (!strcmp(b, "QI"))
-        return sgn ? cc::AST_TYPE_SIGNED_CHAR : cc::AST_TYPE_UNSIGNED_CHAR;
-    if (!strcmp(b, "HI"))
-        return sgn ? cc::AST_TYPE_SHORT : cc::AST_TYPE_UNSIGNED_SHORT;
-    if (!strcmp(b, "SI"))
-        return sgn ? cc::AST_TYPE_INT : cc::AST_TYPE_UNSIGNED_INT;
+    if (!strcmp(b, "QI")) {
+        if (sgn) {
+            return cc::AST_TYPE_SIGNED_CHAR;
+        } else {
+            return cc::AST_TYPE_UNSIGNED_CHAR;
+        }
+    }
+    if (!strcmp(b, "HI")) {
+        if (sgn) {
+            return cc::AST_TYPE_SHORT;
+        } else {
+            return cc::AST_TYPE_UNSIGNED_SHORT;
+        }
+    }
+    if (!strcmp(b, "SI")) {
+        if (sgn) {
+            return cc::AST_TYPE_INT;
+        } else {
+            return cc::AST_TYPE_UNSIGNED_INT;
+        }
+    }
     if (!strcmp(b, "DI"))
         return CC_I64(c, !sgn);
     if (!strcmp(b, "word") || !strcmp(b, "pointer"))
         return CC_INTPTR(c, !sgn); /* the pointer's width */
-    if (!strcmp(b, "TI"))
-        return sgn ? cc::AST_TYPE_INT128 : cc::AST_TYPE_UINT128;
+    if (!strcmp(b, "TI")) {
+        if (sgn) {
+            return cc::AST_TYPE_INT128;
+        } else {
+            return cc::AST_TYPE_UINT128;
+        }
+    }
     return 0;
 }
 
@@ -440,9 +470,18 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
-        int close =
-            std ? lex::LEX_TOKEN_RIGHT_SQUARE : lex::LEX_TOKEN_RIGHT_PAREN;
-        const char *cs = std ? "']'" : "')'";
+        int close;
+        if (std) {
+            close = lex::LEX_TOKEN_RIGHT_SQUARE;
+        } else {
+            close = lex::LEX_TOKEN_RIGHT_PAREN;
+        }
+        const char *cs;
+        if (std) {
+            cs = "']'";
+        } else {
+            cs = "')'";
+        }
 
         if (!std && !cc::token_is_keyword(c, cc::KW___attribute__) &&
             !cc::token_is_keyword(c, cc::KW___attribute))
@@ -503,7 +542,13 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                            (ns->len == 7 && !memcmp(ns->s, "__gnu__", 7)) || cl;
 
                 sloc = t->loc, sid = t->id;
-                scope = cl ? 2 : gnu ? 1 : 3;
+                if (cl) {
+                    scope = 2;
+                } else if (gnu) {
+                    scope = 1;
+                } else {
+                    scope = 3;
+                }
 
                 cc::next(c);
                 cc::next(c);
@@ -721,8 +766,13 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
             case cc::CC_ATTRIBUTE_PURE:
             case cc::
                 CC_ATTRIBUTE_CONST: /* (-Wunused-value: a discarded call) */
-                a->pure = an == cc::CC_ATTRIBUTE_PURE ? 1 : 2;
-                break;
+            {
+                if (an == cc::CC_ATTRIBUTE_PURE) {
+                    a->pure = 1;
+                } else {
+                    a->pure = 2;
+                }
+            } break;
             case cc::CC_ATTRIBUTE_VECTOR_SIZE: {
                 i128 v;
 
@@ -782,7 +832,11 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
                 cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
-                a->fmtarg = v >= 1 && v <= 255 ? static_cast<uint8_t>(v) : 0;
+                if (v >= 1 && v <= 255) {
+                    a->fmtarg = static_cast<uint8_t>(v);
+                } else {
+                    a->fmtarg = 0;
+                }
                 continue;
             }
             case cc::
@@ -809,10 +863,12 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                         cc::constant_expression_parse(c, &fa, nullptr);
                 }
                 cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
-                a->fmt = arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255
-                             ? arch << 16 | static_cast<uint32_t>(fi) << 8 |
-                                   static_cast<uint32_t>(fa)
-                             : 0;
+                if (arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255) {
+                    a->fmt = arch << 16 | static_cast<uint32_t>(fi) << 8 |
+                             static_cast<uint32_t>(fa);
+                } else {
+                    a->fmt = 0;
+                }
                 continue;
             }
             case cc::CC_ATTRIBUTE_NODISCARD:
@@ -1004,8 +1060,12 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 if (an == cc::CC_ATTRIBUTE_NONE &&
                     !cc::attribute_is_known(c, scope, nm->s, nm->len)) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
-                    const char *sp =
-                        scope > 0 ? cc::attribute_scopes[scope] : "";
+                    const char *sp;
+                    if (scope > 0) {
+                        sp = cc::attribute_scopes[scope];
+                    } else {
+                        sp = "";
+                    }
                     pp::diag_span r = {sloc, pp::token_end_find(c->p, end)};
                     const char *fix =
                         cc::attribute_name_correction(c, scope, nm->s, nm->len);

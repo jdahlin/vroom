@@ -75,22 +75,34 @@ VPRIV void input_section_write(void *arg, size_t j)
         break;
     }
     case ld::LD_SECTION_KIND_GOT: {
-        ld::elf_rela *dyn = ctx->relocations.rela_dyn_buffer
-                                ? ctx->relocations.rela_dyn_buffer +
-                                      is->first_dynamic_relocation
-                                : nullptr;
+        ld::elf_rela *dyn;
+        if (ctx->relocations.rela_dyn_buffer) {
+            dyn =
+                ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
+        } else {
+            dyn = nullptr;
+        }
         uint32_t nd = 0;
         for (uint32_t k = 0; k < ctx->output.got_symbols.n; k++) {
             uint32_t g = ctx->output.got_symbols.v[k];
             bool undef = ctx->symbols.globals[g].state ==
                              ld::LD_SYMBOL_STATE_UNDEFINED ||
                          ctx->symbols.globals[g].demoted;
-            uint64_t v = undef ? 0 : ld::global_symbol_address(ctx, g);
+            uint64_t v;
+            if (undef) {
+                v = 0;
+            } else {
+                v = ld::global_symbol_address(ctx, g);
+            }
             ld::u64_store(dst + 8 * k, v);
             if (ctx->relocations.pic && !undef &&
                 !ld::global_symbol_is_absolute(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
-                dyn[nd].r_info = ctx->inputs.x86 ? 8 : ld::R_AARCH64_RELATIVE;
+                if (ctx->inputs.x86) {
+                    dyn[nd].r_info = 8;
+                } else {
+                    dyn[nd].r_info = ld::R_AARCH64_RELATIVE;
+                }
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             } else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
@@ -110,17 +122,24 @@ VPRIV void input_section_write(void *arg, size_t j)
             const ld::elf_symbol *y =
                 &o->symbols[ctx->output.got_locals.v[k].symbol_index];
             bool abs = y->st_shndx == ld::SHN_ABS;
-            uint64_t v = abs ? y->st_value
-                             : ld::input_section_address(
-                                   ctx, o->first_input_section + y->st_shndx,
-                                   y->st_value);
+            uint64_t v;
+            if (abs) {
+                v = y->st_value;
+            } else {
+                v = ld::input_section_address(
+                    ctx, o->first_input_section + y->st_shndx, y->st_value);
+            }
             uint64_t at =
                 8 * (static_cast<uint64_t>(ctx->output.got_symbols.n) + k);
 
             ld::u64_store(dst + at, v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
-                dyn[nd].r_info = ctx->inputs.x86 ? 8 : ld::R_AARCH64_RELATIVE;
+                if (ctx->inputs.x86) {
+                    dyn[nd].r_info = 8;
+                } else {
+                    dyn[nd].r_info = ld::R_AARCH64_RELATIVE;
+                }
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             }

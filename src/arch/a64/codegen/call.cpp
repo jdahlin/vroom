@@ -93,8 +93,13 @@ static void arg_word(codegen_context *e, const a64_call_argument *a, int k,
     if (a->value.kind == CODEGEN_VALUE_REGISTER ||
         a->value.kind ==
             CODEGEN_VALUE_REGISTER_PAIR) { /* kept in its temporary (do_call) */
-        a64_record_emit_move(
-            e, 1, rd, k ? a->value.register_high : a->value.register_number);
+        int selected;
+        if (k) {
+            selected = static_cast<int>(a->value.register_high);
+        } else {
+            selected = static_cast<int>(a->value.register_number);
+        }
+        a64_record_emit_move(e, 1, rd, selected);
     } else if (a->value.kind == CODEGEN_VALUE_CONSTANT) {
         a64_record_emit_move_immediate(
             e, 1, rd,
@@ -224,9 +229,13 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                                         codegen_type_alignment(c, rty) > 16
                                             ? 16
                                             : codegen_type_alignment(c, rty));
-    if (!e->is_reachable)
-        return codegen_type_is_void(c, rty) ? codegen_value_none()
-                                            : codegen_value_constant(0);
+    if (!e->is_reachable) {
+        if (codegen_type_is_void(c, rty)) {
+            return codegen_value_none();
+        } else {
+            return codegen_value_constant(0);
+        }
+    }
     if (unlikely(CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL &&
                  !fnv &&
                  codegen_symbol_attributes(c, CODEGEN_REFERENCE_INDEX(ref))
@@ -268,8 +277,11 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
                                             .name]
                         .s);
         }
-        return codegen_type_is_void(c, rty) ? codegen_value_none()
-                                            : codegen_value_constant(0);
+        if (codegen_type_is_void(c, rty)) {
+            return codegen_value_none();
+        } else {
+            return codegen_value_constant(0);
+        }
     }
     e->temporaries_in_use &= ~keep; /* dead after their moves: not spilled */
     a64_abi_temporaries_spill(e, &sp);
@@ -280,9 +292,12 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
         switch (a->argument.kind) {
         case A64_ABI_ARGUMENT_BOOL_LANES:
             for (unsigned k = 0; k < T(c, a->type)->n; k++) {
-                int rd = k < a->argument.register_count
-                             ? static_cast<int>(a->argument.register_number + k)
-                             : R_X16;
+                int rd;
+                if (k < a->argument.register_count) {
+                    rd = static_cast<int>(a->argument.register_number + k);
+                } else {
+                    rd = R_X16;
+                }
                 a64_record_emit_memory(e, A64_OP_LD, 0, 0, rd,
                                        A64_REGISTER_FRAME, a->slot + k / 8);
                 a64_record_emit_bitfield(e, A64_OP_UBFM, 1, rd, rd, k % 8,
@@ -321,11 +336,13 @@ VPRIV codegen_value do_call(codegen_context *e, uint32_t ref,
             }
             for (int k = 0; k < a->argument.register_count; k++) {
                 /* an Apple HFA of floats on the stack: a 4-byte last part */
-                int lg =
-                    a->argument.float_member_size &&
-                            a->argument.size - static_cast<uint32_t>(8 * k) < 8
-                        ? 2
-                        : 3;
+                int lg;
+                if (a->argument.float_member_size &&
+                    a->argument.size - static_cast<uint32_t>(8 * k) < 8) {
+                    lg = 2;
+                } else {
+                    lg = 3;
+                }
 
                 arg_word(e, a, k, R_X16);
                 a64_record_emit_memory(e, A64_OP_ST, lg, 0, R_X16, SP,
@@ -794,7 +811,13 @@ static codegen_value fold_strcmp(codegen_context *e, const cc::node *x)
             cc::CC_LIBRARY_KIND_STRCMP)
         return codegen_value_none();
     r = strcmp(c->strs[N(a)->a].s, c->strs[N(b)->a].s);
-    return codegen_value_constant(r < 0 ? -1 : r > 0);
+    i128 selected;
+    if (r < 0) {
+        selected = -1;
+    } else {
+        selected = static_cast<i128>(r > 0);
+    }
+    return codegen_value_constant(selected);
 }
 
 /*
@@ -830,7 +853,15 @@ static void copy_pairs(codegen_context *e, int d, int sr, uint64_t n)
         int t = R_X16;
 
         for (uint64_t k; o < n; o += k) {
-            k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, t, sr,
                                    static_cast<int64_t>(o));
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, d,
@@ -877,7 +908,16 @@ static bool mem_inline(codegen_context *e, int kind, a64_call_argument *args,
 
         a64_record_emit_move_immediate(e, 1, t, static_cast<int64_t>(pat));
         while (o < n) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, d,
                                    static_cast<int64_t>(o));

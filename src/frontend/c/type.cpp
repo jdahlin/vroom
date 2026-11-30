@@ -201,30 +201,52 @@ CC_PRIVATE cc::ast_qualified_type type_bitint(cc::Context *c, unsigned bits,
                                               bool unsign)
 {
     if (bits > 128) {
-        cc::ctype t = {
-            .kind = static_cast<uint8_t>(unsign ? cc::AST_TYPE_UNSIGNED_BITINT
-                                                : cc::AST_TYPE_BITINT),
-            .align = 8,
-            .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
-            .n = bits};
+        uint8_t selected;
+        if (unsign) {
+            selected = cc::AST_TYPE_UNSIGNED_BITINT;
+        } else {
+            selected = cc::AST_TYPE_BITINT;
+        }
+        cc::ctype t = {.kind = static_cast<uint8_t>(selected),
+                       .align = 8,
+                       .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
+                       .n = bits};
         return AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
     }
-    unsigned size = bits <= 8    ? 1
-                    : bits <= 16 ? 2
-                    : bits <= 32 ? 4
-                    : bits <= 64 ? 8
-                                 : 16;
-    int kind = size == 1   ? cc::AST_TYPE_SIGNED_CHAR
-               : size == 2 ? cc::AST_TYPE_SHORT
-               : size == 4 ? cc::AST_TYPE_INT
-               : size == 8 ? cc::AST_TYPE_LONG_LONG
-                           : cc::AST_TYPE_INT128;
-    cc::ctype t = {
-        .kind = static_cast<uint8_t>(kind + unsign),
-        .align =
-            size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target)) ? 8 : size,
-        .size = size,
-        .n = bits};
+    unsigned size;
+    if (bits <= 8) {
+        size = 1;
+    } else if (bits <= 16) {
+        size = 2;
+    } else if (bits <= 32) {
+        size = 4;
+    } else if (bits <= 64) {
+        size = 8;
+    } else {
+        size = 16;
+    }
+    int kind;
+    if (size == 1) {
+        kind = cc::AST_TYPE_SIGNED_CHAR;
+    } else if (size == 2) {
+        kind = cc::AST_TYPE_SHORT;
+    } else if (size == 4) {
+        kind = cc::AST_TYPE_INT;
+    } else if (size == 8) {
+        kind = cc::AST_TYPE_LONG_LONG;
+    } else {
+        kind = cc::AST_TYPE_INT128;
+    }
+    unsigned int selected_2;
+    if (size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target))) {
+        selected_2 = 8;
+    } else {
+        selected_2 = size;
+    }
+    cc::ctype t = {.kind = static_cast<uint8_t>(kind + unsign),
+                   .align = selected_2,
+                   .size = size,
+                   .n = bits};
 
     return AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
 }
@@ -435,10 +457,13 @@ CC_PRIVATE cc::ast_qualified_type ty_fnabi(cc::Context *c,
         !(x->flags & cc::AST_TYPE_FLAG_BLOCK)) {
         cc::ast_qualified_type b = cc::ty_fnabi(c, x->base, conv);
 
-        return b ? AST_QUALIFIED_TYPE(
-                       AST_QUALIFIED_TYPE_INDEX(cc::type_pointer(c, b)),
-                       AST_QUALIFIED_TYPE_QUALIFIERS(t))
-                 : 0;
+        if (b) {
+            return AST_QUALIFIED_TYPE(
+                AST_QUALIFIED_TYPE_INDEX(cc::type_pointer(c, b)),
+                AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        } else {
+            return 0;
+        }
     }
     return 0;
 }
@@ -454,7 +479,11 @@ type_vector(cc::Context *c, cc::ast_qualified_type elem, uint32_t size)
                    .size = size,
                    .base = AST_QUALIFIED_TYPE_UNQUALIFIED(elem)};
 
-    t.n = e->size ? static_cast<uint32_t>(size / e->size) : 0;
+    if (e->size) {
+        t.n = static_cast<uint32_t>(size / e->size);
+    } else {
+        t.n = 0;
+    }
     return AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
 }
 
@@ -666,9 +695,23 @@ type_arithmetic_conversion(cc::Context *c, cc::ast_qualified_type a,
     int ka, kb;
 
     if (cc::type_is_float(c, a) || cc::type_is_float(c, b)) {
-        ka = cc::type_is_float(c, a) ? AST_TYPE_KIND(c, a) : 0;
-        kb = cc::type_is_float(c, b) ? AST_TYPE_KIND(c, b) : 0;
-        return cc::type_basic(ka > kb ? ka : kb);
+        if (cc::type_is_float(c, a)) {
+            ka = static_cast<int>(AST_TYPE_KIND(c, a));
+        } else {
+            ka = 0;
+        }
+        if (cc::type_is_float(c, b)) {
+            kb = static_cast<int>(AST_TYPE_KIND(c, b));
+        } else {
+            kb = 0;
+        }
+        int selected;
+        if (ka > kb) {
+            selected = ka;
+        } else {
+            selected = kb;
+        }
+        return cc::type_basic(selected);
     }
     a = cc::type_promote(c, a);
     b = cc::type_promote(c, b);
@@ -685,8 +728,13 @@ type_arithmetic_conversion(cc::Context *c, cc::ast_qualified_type a,
                  (AST_TYPE(c, b)->n ? 0 : rb);
         }
 
-        if (sa == sb)
-            return ra >= rb ? a : b;
+        if (sa == sb) {
+            if (ra >= rb) {
+                return a;
+            } else {
+                return b;
+            }
+        }
         if (!sa && ra >= rb)
             return a;
         if (!sb && rb >= ra)
@@ -696,7 +744,13 @@ type_arithmetic_conversion(cc::Context *c, cc::ast_qualified_type a,
             return a;
         if (sb && cc::type_integer_bits(c, b) > cc::type_integer_bits(c, a))
             return b;
-        return cc::type_unsigned(c, sa ? a : b);
+        cc::ast_qualified_type selected_2;
+        if (sa) {
+            selected_2 = a;
+        } else {
+            selected_2 = b;
+        }
+        return cc::type_unsigned(c, selected_2);
     }
 }
 

@@ -282,10 +282,16 @@ VPRIV void em_switch_values_emit(codegen_context *e)
 {
     for (em_switch_values_data *t = e->switch_values; t; t = t->next) {
         uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, t->node);
-        unsigned p2 = t->bytes == 8   ? 3
-                      : t->bytes == 4 ? 2
-                      : t->bytes == 2 ? 1
-                                      : 0;
+        unsigned p2;
+        if (t->bytes == 8) {
+            p2 = 3;
+        } else if (t->bytes == 4) {
+            p2 = 2;
+        } else if (t->bytes == 2) {
+            p2 = 1;
+        } else {
+            p2 = 0;
+        }
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (WASM(e->compile_context)) {

@@ -153,7 +153,13 @@ static codegen_value gen_cond_spill(codegen_context *e, uint32_t n)
     const cc::node *x = N(n);
     cc::ast_qualified_type t = x->ty;
     bool wide = codegen_type_is_wide(c, t);
-    int64_t sl = a64_frame_slot_allocate(e, wide ? 16 : 8, 8);
+    uint64_t size;
+    if (wide) {
+        size = 16;
+    } else {
+        size = 8;
+    }
+    int64_t sl = a64_frame_slot_allocate(e, size, 8);
     uint32_t lelse = a64_label_new(e), lend = a64_label_new(e);
     codegen_value v = gen(e, x->a);
 
@@ -236,21 +242,28 @@ static codegen_value gen_cond_expr(codegen_context *e, uint32_t n)
         v = gen(e, x->c);
         move_to(e, r, r2, &v, t);
         deflabel(e, lend);
-        return wide ? VCC_LITERAL(codegen_value,
-                                  .kind = CODEGEN_VALUE_REGISTER_PAIR,
-                                  .register_number = (uint8_t)r,
-                                  .register_high = (uint8_t)r2)
-                    : codegen_value_register(r);
+        if (wide) {
+            return VCC_LITERAL(
+                codegen_value, .kind = CODEGEN_VALUE_REGISTER_PAIR,
+                .register_number = (uint8_t)r, .register_high = (uint8_t)r2);
+        } else {
+            return codegen_value_register(r);
+        }
     }
     {
         int k = 0;
         codegen_value ca = gen(e, x->a);
 
         if (ca.kind == CODEGEN_VALUE_CONSTANT ||
-            ca.kind == CODEGEN_VALUE_ADDRESS)
-            return gen(e, (ca.kind == CODEGEN_VALUE_ADDRESS || ca.integer)
-                              ? x->b
-                              : x->c);
+            ca.kind == CODEGEN_VALUE_ADDRESS) {
+            uint32_t selected;
+            if ((ca.kind == CODEGEN_VALUE_ADDRESS || ca.integer)) {
+                selected = x->b;
+            } else {
+                selected = x->c;
+            }
+            return gen(e, selected);
+        }
         k = test_zero(e, &ca, N(x->a)->ty, lelse, false);
         (void)k;
     }
@@ -274,11 +287,13 @@ static codegen_value gen_cond_expr(codegen_context *e, uint32_t n)
     deflabel(e, lend);
     if (vd)
         return codegen_value_none();
-    return wide
-               ? VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER_PAIR,
-                             .register_number = (uint8_t)r,
-                             .register_high = (uint8_t)r2)
-               : codegen_value_register(r);
+    if (wide) {
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER_PAIR,
+                           .register_number = (uint8_t)r,
+                           .register_high = (uint8_t)r2);
+    } else {
+        return codegen_value_register(r);
+    }
 }
 
 static codegen_value gen_logical(codegen_context *e, uint32_t n)
@@ -313,12 +328,24 @@ static codegen_value gen_logical(codegen_context *e, uint32_t n)
         val_free(e, &b);
         deflabel(e, lshort);
         tfree(e, r);
-        return codegen_value_constant(isand ? 0 : 1);
+        i128 selected;
+        if (isand) {
+            selected = 0;
+        } else {
+            selected = 1;
+        }
+        return codegen_value_constant(selected);
     }
     move_to(e, r, -1, &b, codegen_type_primitive(cc::AST_TYPE_INT));
     a64_jump_emit(e, lend);
     deflabel(e, lshort);
-    a64_record_emit_move_immediate(e, 0, r, isand ? 0 : 1);
+    int64_t selected_2;
+    if (isand) {
+        selected_2 = 0;
+    } else {
+        selected_2 = 1;
+    }
+    a64_record_emit_move_immediate(e, 0, r, selected_2);
     deflabel(e, lend);
     return codegen_value_register(r);
 }
@@ -366,23 +393,45 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
     }
     if (op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
         op == lex::LEX_TOKEN_CARET) {
-        arr = q ? "16b" : "8b";
+        if (q) {
+            arr = "16b";
+        } else {
+            arr = "8b";
+        }
     } else {
+        int selected;
+        if (es == 1) {
+            selected = 'b';
+        } else if (es == 2) {
+            selected = 'h';
+        } else if (es == 4) {
+            selected = 's';
+        } else {
+            selected = 'd';
+        }
         snprintf(ab, sizeof ab, "%u%c", static_cast<unsigned>(size / es),
-                 es == 1   ? 'b'
-                 : es == 2 ? 'h'
-                 : es == 4 ? 's'
-                           : 'd');
+                 selected);
         arr = ab;
     }
     sl = a64_frame_slot_allocate(e, size, 16);
     rd = treg(e);
     a64_record_emit_immediate(e, A64_OP_ADDI, 1, rd, A64_REGISTER_FRAME, sl);
     st = rb_->n;
-    common::vtext_string_append(rb_, q ? "\tldr\tq16, [" : "\tldr\td16, [");
+    const char *selected_2;
+    if (q) {
+        selected_2 = "\tldr\tq16, [";
+    } else {
+        selected_2 = "\tldr\td16, [";
+    }
+    common::vtext_string_append(rb_, selected_2);
     a64_register_name_append(rb_, ra, 1);
-    common::vtext_string_append(rb_,
-                                q ? "]\n\tldr\tq17, [" : "]\n\tldr\td17, [");
+    const char *selected_3;
+    if (q) {
+        selected_3 = "]\n\tldr\tq17, [";
+    } else {
+        selected_3 = "]\n\tldr\td17, [";
+    }
+    common::vtext_string_append(rb_, selected_3);
     a64_register_name_append(rb_, rb, 1);
     common::vtext_string_append(rb_, "]\n\t");
     common::vtext_string_append(rb_, mn);
@@ -392,7 +441,13 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
     common::vtext_string_append(rb_, arr);
     common::vtext_string_append(rb_, ", v17.");
     common::vtext_string_append(rb_, arr);
-    common::vtext_string_append(rb_, q ? "\n\tstr\tq16, [" : "\n\tstr\td16, [");
+    const char *selected_4;
+    if (q) {
+        selected_4 = "\n\tstr\tq16, [";
+    } else {
+        selected_4 = "\n\tstr\td16, [";
+    }
+    common::vtext_string_append(rb_, selected_4);
     a64_register_name_append(rb_, rd, 1);
     common::vtext_char_append(rb_, ']');
     i = a64_record_emit(e, A64_OP_RAW);
@@ -459,10 +514,14 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
                       y = unary ? codegen_value_constant(0)
                                 : vlane(e, bt, rb, i),
                       r;
-        cc::ast_qualified_type yt = unary ? et
-                                    : codegen_type_is_vector(c, bt)
-                                        ? T(c, bt)->base
-                                        : bt;
+        cc::ast_qualified_type yt;
+        if (unary) {
+            yt = et;
+        } else if (codegen_type_is_vector(c, bt)) {
+            yt = T(c, bt)->base;
+        } else {
+            yt = bt;
+        }
 
         if (unary) {
             if (op == lex::LEX_TOKEN_MINUS)
@@ -482,12 +541,14 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
             if (codegen_type_is_float(c, et)) {
                 r = f_compare(e, op, et, x, y);
             } else {
-                int cond =
-                    codegen_type_is_wide(c, et)
-                        ? emit_cmp2(e, op, codegen_type_is_signed(c, et), &x,
-                                    &y)
-                        : emit_cmp(e, op, X(c, et),
-                                   codegen_type_is_signed(c, et), &x, &y);
+                int cond;
+                if (codegen_type_is_wide(c, et)) {
+                    cond =
+                        emit_cmp2(e, op, codegen_type_is_signed(c, et), &x, &y);
+                } else {
+                    cond = emit_cmp(e, op, X(c, et),
+                                    codegen_type_is_signed(c, et), &x, &y);
+                }
                 int t;
 
                 val_free(e, &y);
@@ -558,8 +619,12 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
     const cc::node *x = N(n);
     int op = x->aux;
     cc::ast_qualified_type lt = N(x->a)->ty, rt = N(x->b)->ty, ty = x->ty;
-    int known =
-        lex::token_is_comparison(op) ? codegen_condition_fold(e, n) : -1;
+    int known;
+    if (lex::token_is_comparison(op)) {
+        known = codegen_condition_fold(e, n);
+    } else {
+        known = -1;
+    }
     codegen_value a, b;
     uint32_t operand;
     int bound = em_cmpbounds(e, n, &operand);
@@ -643,20 +708,31 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         (codegen_type_is_bitint_big(c, rt) || codegen_type_is_wide(c, rt)))
         b = cast(e, b, rt, codegen_type_primitive(cc::AST_TYPE_INT),
                  cc::AST_CAST_INTEGER);
-    if (codegen_type_is_bitint_big(c, lt))
-        return lex::token_is_comparison(op) ? a64_bigcmp(e, op, lt, a, b)
-                                            : a64_bigbin(e, op, ty, a, b);
-    if (codegen_type_is_float(c, lt) || codegen_type_is_float(c, ty))
-        return lex::token_is_comparison(op) ? f_compare(e, op, lt, a, b)
-                                            : f_arith(e, op, ty, a, b);
+    if (codegen_type_is_bitint_big(c, lt)) {
+        if (lex::token_is_comparison(op)) {
+            return a64_bigcmp(e, op, lt, a, b);
+        } else {
+            return a64_bigbin(e, op, ty, a, b);
+        }
+    }
+    if (codegen_type_is_float(c, lt) || codegen_type_is_float(c, ty)) {
+        if (lex::token_is_comparison(op)) {
+            return f_compare(e, op, lt, a, b);
+        } else {
+            return f_arith(e, op, ty, a, b);
+        }
+    }
     /* pointer arithmetic */
     if (codegen_type_is_pointer(c, ty) &&
         (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
-        codegen_type_is_pointer(c, lt))
-        return codegen_type_is_pointer_to_vla(c, lt)
-                   ? ptr_add_vla(e, a, b, lt, op == lex::LEX_TOKEN_MINUS)
-                   : ptr_add(e, a, b, static_cast<int64_t>(elem_size(c, lt)),
-                             op == lex::LEX_TOKEN_MINUS);
+        codegen_type_is_pointer(c, lt)) {
+        if (codegen_type_is_pointer_to_vla(c, lt)) {
+            return ptr_add_vla(e, a, b, lt, op == lex::LEX_TOKEN_MINUS);
+        } else {
+            return ptr_add(e, a, b, static_cast<int64_t>(elem_size(c, lt)),
+                           op == lex::LEX_TOKEN_MINUS);
+        }
+    }
     if (op == lex::LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
         codegen_type_is_pointer(c, rt) &&
         codegen_type_is_pointer_to_vla(c, lt)) {
@@ -779,7 +855,11 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
     if (a.kind == CODEGEN_VALUE_ADDRESS && b.kind == CODEGEN_VALUE_CONSTANT &&
         (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
         codegen_type_size(c, ty) == 8) {
-        a.integer += op == lex::LEX_TOKEN_PLUS ? b.integer : -b.integer;
+        if (op == lex::LEX_TOKEN_PLUS) {
+            a.integer += b.integer;
+        } else {
+            a.integer += -b.integer;
+        }
         return a;
     }
     if (codegen_type_is_wide(c, ty))
@@ -900,8 +980,14 @@ static codegen_value bitint_value(codegen_context *e, codegen_value v,
         } else if (bits < 64) {
             int r = toreg(e, &v);
 
-            a64_record_emit_bitfield(e, sgn ? A64_OP_SBFM : A64_OP_UBFM, 1, r,
-                                     r, 0, static_cast<int>(bits - 1));
+            int selected;
+            if (sgn) {
+                selected = A64_OP_SBFM;
+            } else {
+                selected = A64_OP_UBFM;
+            }
+            a64_record_emit_bitfield(e, selected, 1, r, r, 0,
+                                     static_cast<int>(bits - 1));
         }
     }
     return v;
@@ -947,13 +1033,15 @@ static codegen_value assign_op(codegen_context *e, const cc::node *x,
         if (old.kind == CODEGEN_VALUE_CONSTANT &&
             v.kind == CODEGEN_VALUE_CONSTANT) {
             bool ok;
+            cc::ast_qualified_type selected;
+            if ((op == lex::LEX_TOKEN_LESS_LESS ||
+                 op == lex::LEX_TOKEN_GREATER_GREATER)) {
+                selected = pt;
+            } else {
+                selected = pt;
+            }
             codegen_value f =
-                fold_int_bin(e, op,
-                             (op == lex::LEX_TOKEN_LESS_LESS ||
-                              op == lex::LEX_TOKEN_GREATER_GREATER)
-                                 ? pt
-                                 : pt,
-                             pt, old.integer, v.integer, &ok);
+                fold_int_bin(e, op, selected, pt, old.integer, v.integer, &ok);
 
             if (ok)
                 old = f;
@@ -1050,8 +1138,11 @@ static codegen_value atomic_rmw(codegen_context *e, uint32_t n, bool inc,
     } else {
         nv = incdec_op(e, t, inc, post, &old);
     }
-    nb = nv.kind == CODEGEN_VALUE_CONSTANT && nv.integer == 0 ? ZR
-                                                              : toreg(e, &nv);
+    if (nv.kind == CODEGEN_VALUE_CONSTANT && nv.integer == 0) {
+        nb = ZR;
+    } else {
+        nb = toreg(e, &nv);
+    }
     cmp = treg(e);
     a64_record_emit_move(e, 1, cmp, ob);
     at_cas(e, static_cast<unsigned>(sz), cmp, nb, ra); /* casal */
@@ -1174,9 +1265,14 @@ static codegen_value gen_assign(codegen_context *e, uint32_t n)
         lfree(e, &l);
         if (l.is_bitfield && v.kind == CODEGEN_VALUE_REGISTER) {
             /* the value of a bit-field assignment is the truncated value */
-            a64_record_emit_bitfield(e, l.is_signed ? A64_OP_SBFM : A64_OP_UBFM,
-                                     1, v.register_number, v.register_number, 0,
-                                     l.width - 1);
+            int selected;
+            if (l.is_signed) {
+                selected = A64_OP_SBFM;
+            } else {
+                selected = A64_OP_UBFM;
+            }
+            a64_record_emit_bitfield(e, selected, 1, v.register_number,
+                                     v.register_number, 0, l.width - 1);
         }
         return v;
     }
@@ -1193,8 +1289,13 @@ static codegen_value gen_assign(codegen_context *e, uint32_t n)
         /* the value of a bit-field compound assignment is the truncated value */
         int r = toreg(e, &old);
 
-        a64_record_emit_bitfield(e, l.is_signed ? A64_OP_SBFM : A64_OP_UBFM, 1,
-                                 r, r, 0, l.width - 1);
+        int selected_2;
+        if (l.is_signed) {
+            selected_2 = A64_OP_SBFM;
+        } else {
+            selected_2 = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected_2, 1, r, r, 0, l.width - 1);
         old = codegen_value_register(r);
     }
     return old;
@@ -1206,9 +1307,12 @@ static codegen_value incdec_op(codegen_context *e, cc::ast_qualified_type t,
 {
     cc::Context *c = e->compile_context;
     codegen_value nv;
-    int64_t d = codegen_type_is_pointer(c, t)
-                    ? static_cast<int64_t>(elem_size(c, t))
-                    : 1;
+    int64_t d;
+    if (codegen_type_is_pointer(c, t)) {
+        d = static_cast<int64_t>(elem_size(c, t));
+    } else {
+        d = 1;
+    }
 
     if (codegen_type_is_bitint_big(c, t)) {
         if (post) {
@@ -1245,13 +1349,22 @@ static codegen_value incdec_op(codegen_context *e, cc::ast_qualified_type t,
             nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
-            nv = f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
-                         nv, one);
+            int selected;
+            if (inc) {
+                selected = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected = lex::LEX_TOKEN_MINUS;
+            }
+            nv = f_arith(e, selected, t, nv, one);
             *old = cp;
         } else {
-            nv = *old =
-                f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
-                        cp, one);
+            int selected_2;
+            if (inc) {
+                selected_2 = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected_2 = lex::LEX_TOKEN_MINUS;
+            }
+            nv = *old = f_arith(e, selected_2, t, cp, one);
         }
     } else if (codegen_type_is_float(c, t)) {
         toreg(e, old);
@@ -1276,12 +1389,22 @@ static codegen_value incdec_op(codegen_context *e, cc::ast_qualified_type t,
             nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
-            nv = arith2(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
-                        nv, one);
+            int selected_3;
+            if (inc) {
+                selected_3 = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected_3 = lex::LEX_TOKEN_MINUS;
+            }
+            nv = arith2(e, selected_3, t, nv, one);
             *old = cp;
         } else {
-            nv = arith2(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
-                        cp, one);
+            int selected_4;
+            if (inc) {
+                selected_4 = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected_4 = lex::LEX_TOKEN_MINUS;
+            }
+            nv = arith2(e, selected_4, t, cp, one);
             *old = nv;
         }
     } else if (codegen_type_is_pointer(c, t) &&
@@ -1346,8 +1469,13 @@ static codegen_value gen_incdec(codegen_context *e, uint32_t n)
         /* the value of ++/-- on a bit-field is the truncated value */
         int r = toreg(e, &nv);
 
-        a64_record_emit_bitfield(e, l.is_signed ? A64_OP_SBFM : A64_OP_UBFM, 1,
-                                 r, r, 0, l.width - 1);
+        int selected;
+        if (l.is_signed) {
+            selected = A64_OP_SBFM;
+        } else {
+            selected = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected, 1, r, r, 0, l.width - 1);
         nv = codegen_value_register(r);
     }
     return nv;
@@ -1391,10 +1519,13 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
     switch (x->op) {
     case cc::AST_NODE_BITINT_NUMBER:
         return a64_bigconst(e, x->ty, &c->lists[x->a], 0);
-    case cc::AST_NODE_NUMBER:
-        return codegen_type_is_bitint_big(c, x->ty)
-                   ? a64_bigconst(e, x->ty, nullptr, c->ipool[x->a])
-                   : codegen_value_constant(c->ipool[x->a]);
+    case cc::AST_NODE_NUMBER: {
+        if (codegen_type_is_bitint_big(c, x->ty)) {
+            return a64_bigconst(e, x->ty, nullptr, c->ipool[x->a]);
+        } else {
+            return codegen_value_constant(c->ipool[x->a]);
+        }
+    }
     case cc::AST_NODE_FLOAT_NUMBER:
         if (codegen_type_is_long_double(c, x->ty)) {
             u128 q;
@@ -1414,9 +1545,12 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
     case cc::AST_NODE_MEMBER:
     case cc::AST_NODE_INDEX:
     case cc::AST_NODE_DEREFERENCE: {
-        int k = x->op == cc::AST_NODE_INDEX
-                    ? codegen_array_element_slot(e, n, false)
-                    : -1;
+        int k;
+        if (x->op == cc::AST_NODE_INDEX) {
+            k = codegen_array_element_slot(e, n, false);
+        } else {
+            k = -1;
+        }
 
         if (k >= 0 && (e->known_values_valid >> k & 1))
             return codegen_value_constant(e->known_values[k]);
@@ -1500,14 +1634,25 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
                         byte.offset += i;
                         if (bit < src.width || src.is_signed) {
                             codegen_lvalue part = src;
-                            unsigned start =
-                                bit < src.width ? bit : src.width - 1;
+                            unsigned start;
+                            if (bit < src.width) {
+                                start = bit;
+                            } else {
+                                start =
+                                    static_cast<unsigned int>(src.width - 1);
+                            }
                             part.offset += (src.bit_offset + start) / 8;
                             part.bit_offset = (src.bit_offset + start) % 8;
-                            part.width = static_cast<uint16_t>(
-                                bit >= src.width      ? 1
-                                : src.width - bit < 8 ? src.width - bit
-                                                      : 8);
+                            uint16_t selected;
+                            if (bit >= src.width) {
+                                selected = 1;
+                            } else if (src.width - bit < 8) {
+                                selected =
+                                    static_cast<uint16_t>(src.width - bit);
+                            } else {
+                                selected = 8;
+                            }
+                            part.width = static_cast<uint16_t>(selected);
                             part.is_signed =
                                 src.is_signed && bit + 8 >= src.width;
                             v = load(e, &part,
@@ -1666,10 +1811,13 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
     case cc::AST_NODE_VA_ARG:
         return va_arg_(e, x);
     case cc::AST_NODE_ZERO:
-        if (!codegen_type_is_aggregate(c, x->ty))
-            return codegen_type_is_bitint_big(c, x->ty)
-                       ? a64_bigconst(e, x->ty, nullptr, 0)
-                       : codegen_value_constant(0);
+        if (!codegen_type_is_aggregate(c, x->ty)) {
+            if (codegen_type_is_bitint_big(c, x->ty)) {
+                return a64_bigconst(e, x->ty, nullptr, 0);
+            } else {
+                return codegen_value_constant(0);
+            }
+        }
         __attribute__((fallthrough));
     case cc::AST_NODE_INITIALIZER: {
         /* a braced initializer (or an aggregate's zero) used as a value: built
@@ -1710,9 +1858,12 @@ static codegen_value gen_inner(codegen_context *e, uint32_t n)
             vla_fix(e, x->b, false);
             return vla_bytes(e, x->b);
         }
-        const cc::sym *y = x->a && N(x->a)->op == cc::AST_NODE_VARIABLE
-                               ? &c->syms[N(x->a)->a]
-                               : nullptr;
+        const cc::sym *y;
+        if (x->a && N(x->a)->op == cc::AST_NODE_VARIABLE) {
+            y = &c->syms[N(x->a)->a];
+        } else {
+            y = nullptr;
+        }
 
         if (y && y->kind == cc::AST_SYMBOL_VARIABLE &&
             codegen_symbol_binding_get(e, N(x->a)->a)->kind ==

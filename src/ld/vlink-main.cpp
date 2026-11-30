@@ -12,7 +12,11 @@ int wasm_ld_main(int argc, char **argv);
 int main(int argc, char **argv)
 {
     const char *b = strrchr(argv[0], '/');
-    b = b ? b + 1 : argv[0];
+    if (b) {
+        b = b + 1;
+    } else {
+        b = argv[0];
+    }
     /* WebAssembly (wasmld.c): as wasm-ld, or for -mwasm64 */
     int is_wasm = strstr(b, "wasm-ld") != nullptr;
     for (int i = 1; i < argc; i++)

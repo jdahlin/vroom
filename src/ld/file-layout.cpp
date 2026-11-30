@@ -40,10 +40,14 @@ VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
 }
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
 {
+    uint64_t selected;
+    if (type == ld::PT_LOAD) {
+        selected = ctx->options.max_page_size;
+    } else {
+        selected = 0;
+    }
     ld::elf_program_header p = {
-        .p_type = type,
-        .p_flags = flags,
-        .p_align = type == ld::PT_LOAD ? ctx->options.max_page_size : 0};
+        .p_type = type, .p_flags = flags, .p_align = selected};
     VVEC_PUSH(ctx->layout.program_headers, p, ld::region_alloc);
     VVEC_PUSH(ctx->layout.program_header_sections,
               (VCC_LITERAL(ld::SegmentSections, .first_output_section = -1,
@@ -138,7 +142,12 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
         p->p_offset = foff;
         p->p_vaddr = p->p_paddr = fva;
         if (p->p_type == ld::PT_TLS) {
-            uint64_t a = p->p_align ? p->p_align : 1;
+            uint64_t a;
+            if (p->p_align) {
+                a = p->p_align;
+            } else {
+                a = 1;
+            }
             ctx->layout.tls_thread_pointer =
                 p->p_vaddr - ld::value_align_up(16, a);
             if (ctx->inputs

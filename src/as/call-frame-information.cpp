@@ -122,7 +122,11 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
             v = v * 10 + static_cast<uint32_t>(s[2] - '0');
         if ((c == 'x' || c == 'w') ? v > 30 : v > 31)
             return as::error_report(a, "invalid register name");
-        *r = (c == 'x' || c == 'w') ? v : 64 + v;
+        if ((c == 'x' || c == 'w')) {
+            *r = v;
+        } else {
+            *r = 64 + v;
+        }
         return 0;
     }
     return as::error_report(a, "invalid register name");
@@ -131,8 +135,12 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
 static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
 {
     if (a->cfi_instruction_count == a->cfi_instruction_capacity) {
-        uint32_t nc =
-            a->cfi_instruction_capacity ? a->cfi_instruction_capacity * 2 : 256;
+        uint32_t nc;
+        if (a->cfi_instruction_capacity) {
+            nc = a->cfi_instruction_capacity * 2;
+        } else {
+            nc = 256;
+        }
         as::CfiInstruction *t = static_cast<as::CfiInstruction *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->cfi_instruction_count)
@@ -180,9 +188,12 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             return as::error_report(
                 a, "starting new .cfi frame before finishing the previous one");
         if (a->frame_description_count == a->frame_description_capacity) {
-            uint32_t nc = a->frame_description_capacity
-                              ? a->frame_description_capacity * 2
-                              : 64;
+            uint32_t nc;
+            if (a->frame_description_capacity) {
+                nc = a->frame_description_capacity * 2;
+            } else {
+                nc = 64;
+            }
             as::FrameDescription *t = static_cast<as::FrameDescription *>(
                 as::region_alloc(&a->definitions, sizeof *t * nc));
             if (a->frame_description_count)
@@ -202,7 +213,11 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         }
         f->start = as::label_temporary_define(a);
         f->first_instruction = a->cfi_instruction_count;
-        f->return_register = a->object->machine == obj::EM_X86_64 ? 16 : 30;
+        if (a->object->machine == obj::EM_X86_64) {
+            f->return_register = 16;
+        } else {
+            f->return_register = 30;
+        }
         a->in_frame_description = 1;
         return 0;
     }
@@ -351,16 +366,23 @@ VPRIV void cfi_frame_emit(as::Context *a)
         return;
     int x86 = o->machine == obj::EM_X86_64, coff = o->format == obj::OBJ_COFF;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
-    int daf = x86 && !coff ? -8 : -4;
-    uint32_t sec =
-        coff
-            ? obj::coff_section(o, ".eh_frame", 9,
+    int daf;
+    if (x86 && !coff) {
+        daf = -8;
+    } else {
+        daf = -4;
+    }
+    uint32_t sec;
+    if (coff) {
+        sec = obj::coff_section(o, ".eh_frame", 9,
                                 obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ, 0,
-                                0)
-            : obj::elf_section(
-                  o, ".eh_frame", 9,
-                  x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::SHT_PROGBITS,
-                  obj::SHF_ALLOC, 0, 0);
+                                0);
+    } else {
+        sec = obj::elf_section(
+            o, ".eh_frame", 9,
+            x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::SHT_PROGBITS,
+            obj::SHF_ALLOC, 0, 0);
+    }
     uint32_t fr = sec;
     if (obj::elf_sec(o, sec)->align < 3)
         obj::elf_sec(o, sec)->align = 3;
@@ -460,8 +482,11 @@ VPRIV void cfi_frame_emit(as::Context *a)
             cies[ncie].off = static_cast<uint32_t>(b.n);
             cies[ncie].has_personality = f->has_personality;
             cies[ncie].has_lsda = f->has_lsda;
-            cies[ncie].personality =
-                f->has_personality ? f->personality.add : 0;
+            if (f->has_personality) {
+                cies[ncie].personality = f->personality.add;
+            } else {
+                cies[ncie].personality = 0;
+            }
             ncie++;
             size_t st = b.n;
             b.n += 4;
@@ -493,7 +518,11 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             if (f->has_lsda)
                 b.p[b.n++] = f->lsda_encoding; /* L */
-            b.p[b.n++] = coff ? 0 : 0x1b;      /* R: absptr / pcrel sdata4 */
+            if (coff) {
+                b.p[b.n++] = 0;
+            } else {
+                b.p[b.n++] = 0x1b;
+            } /* R: absptr / pcrel sdata4 */
             if (!f->is_simple &&
                 x86) { /* cfa = rsp + 8, the return address at cfa - 8 */
                 b.p[b.n++] = 0x0c;
@@ -517,19 +546,37 @@ VPRIV void cfi_frame_emit(as::Context *a)
         memcpy(b.p + b.n, &cptr, 4);
         b.n += 4;
         size_t pcb = b.n;
-        memset(b.p + b.n, 0, coff ? 16 : 8);
-        b.n += coff ? 16 : 8; /* pc_begin, pc_range: fixups */
-        as::leb128_unsigned_append(&b, f->has_lsda ? 4 : 0);
+        size_t selected;
+        if (coff) {
+            selected = 16;
+        } else {
+            selected = 8;
+        }
+        memset(b.p + b.n, 0, selected);
+        if (coff) {
+            b.n += 16;
+        } else {
+            b.n += 8;
+        } /* pc_begin, pc_range: fixups */
+        uint64_t selected_2;
+        if (f->has_lsda) {
+            selected_2 = 4;
+        } else {
+            selected_2 = 0;
+        }
+        as::leb128_unsigned_append(&b, selected_2);
         if (f->has_lsda) { /* the augmentation data: the LSDA's address */
             ptrs[nptrs].off = b.n;
             ptrs[nptrs++].v = f->lsda;
             memset(b.p + b.n, 0, 4);
             b.n += 4;
         }
-        int64_t cfa =
-            x86 && !f->is_simple
-                ? 8
-                : 0; /* the CIE's rsp + 8 (MC tracks the CFA offset from it) */
+        int64_t cfa;
+        if (x86 && !f->is_simple) {
+            cfa = 8;
+        } else {
+            cfa = 0;
+        } /* the CIE's rsp + 8 (MC tracks the CFA offset from it) */
         uint32_t base = f->start;
         for (uint32_t k = f->first_instruction;
              k < f->first_instruction + f->instruction_count; k++) {
@@ -574,12 +621,15 @@ VPRIV void cfi_frame_emit(as::Context *a)
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
             case as::AS_CFI_DEF_CFA_OFFSET:
-            case as::AS_CFI_ADJUST:
-                cfa =
-                    c->operation == as::AS_CFI_ADJUST
-                        ? static_cast<int64_t>(static_cast<uint64_t>(cfa) +
-                                               static_cast<uint64_t>(c->offset))
-                        : c->offset;
+            case as::AS_CFI_ADJUST: {
+                if (c->operation == as::AS_CFI_ADJUST) {
+                    cfa =
+                        static_cast<int64_t>(static_cast<uint64_t>(cfa) +
+                                             static_cast<uint64_t>(c->offset));
+                } else {
+                    cfa = c->offset;
+                }
+            }
                 b.p[b.n++] = 0x0e;
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;

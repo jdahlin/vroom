@@ -66,7 +66,9 @@ VPRIV int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
         if (!strcmp(mn, "jmp") || !strcmp(mn, "jmpq")) {
             if (o[0].star || o[0].kind == as::XK_REG ||
                 o[0].kind == as::XK_MEM) {
-                o[0].kind = o[0].kind == as::XK_EXPR ? as::XK_MEM : o[0].kind;
+                if (o[0].kind == as::XK_EXPR) {
+                    o[0].kind = as::XK_MEM;
+                }
                 return as::x64_emit_form(a,
                                          F(.op = OPB("\xff"), .nop = 1,
                                            .reg = 4, .rm = &o[0], .gotx = 2));
@@ -78,7 +80,9 @@ VPRIV int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
     }
     if ((!strcmp(mn, "call") || !strcmp(mn, "callq")) && nops == 1) {
         if (o[0].star || o[0].kind == as::XK_REG || o[0].kind == as::XK_MEM) {
-            o[0].kind = o[0].kind == as::XK_EXPR ? as::XK_MEM : o[0].kind;
+            if (o[0].kind == as::XK_EXPR) {
+                o[0].kind = as::XK_MEM;
+            }
             return as::x64_emit_form(a, F(.op = OPB("\xff"), .nop = 1, .reg = 2,
                                           .rm = &o[0], .gotx = 2));
         }
@@ -121,7 +125,12 @@ VPRIV int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
             cc = as::x64_cc(t);
         }
         if (cc >= 0) {
-            int s = s2 ? s2 : as::opsize(&o[1]);
+            int s;
+            if (s2) {
+                s = s2;
+            } else {
+                s = as::opsize(&o[1]);
+            }
             return x64_condition_encode(a, cc, s, o, as::X64O_CMOV);
         }
     }
@@ -148,7 +157,13 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
             if (d->kind == as::XK_EXPR)
                 d->kind = as::XK_MEM;
             if (o[0].kind == as::XK_REG && o[0].reg == 1 && o[0].size == 1) {
-                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(r ? 0xad : 0xa5)};
+                uint8_t selected;
+                if (r) {
+                    selected = 0xad;
+                } else {
+                    selected = 0xa5;
+                }
+                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected)};
 
                 return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
                                               .op = ops, .nop = 2,
@@ -156,7 +171,13 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             {
                 int64_t c = 0;
-                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(r ? 0xac : 0xa4)};
+                uint8_t selected_2;
+                if (r) {
+                    selected_2 = 0xac;
+                } else {
+                    selected_2 = 0xa4;
+                }
+                uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
                 as::XForm f = F(.w = z == 8, .opsz16 = z == 2, .op = ops,
                                 .nop = 2, .reg = o[1].reg, .rm = d, .isz = 1);
 
@@ -170,9 +191,14 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
 
             for (int k = 0; k < 4; k++)
                 if (!strcmp(st2, btn[k]) && nops == 2) {
-                    int z = s2                  ? s2
-                            : as::opsize(&o[1]) ? as::opsize(&o[1])
-                                                : as::opsize(&o[0]);
+                    int z;
+                    if (s2) {
+                        z = s2;
+                    } else if (as::opsize(&o[1])) {
+                        z = as::opsize(&o[1]);
+                    } else {
+                        z = as::opsize(&o[0]);
+                    }
 
                     if (o[1].kind == as::XK_EXPR)
                         o[1].kind = as::XK_MEM;
@@ -427,10 +453,14 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                     for (auto &xop : common::vspan(o, nops))
                         if (xop.kind == as::XK_EXPR)
                             xop.kind = as::XK_MEM;
+                    as::XOp *selected;
+                    if (nops > 1) {
+                        selected = &o[1];
+                    } else {
+                        selected = &o[0];
+                    }
                     return as::x64_alu(
-                        a, k,
-                        as::x64_size(a, sz, &o[0], nops > 1 ? &o[1] : &o[0]), o,
-                        nops);
+                        a, k, as::x64_size(a, sz, &o[0], selected), o, nops);
                 }
             for (k = 0; k < 8; k++)
                 if (m[0] == sh[k][0] && !strcmp(m, sh[k])) {
@@ -487,7 +517,12 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_emit(a, &f);
             }
             if (!strcmp(m, "lea") && nops == 2) {
-                int z = sz ? sz : as::opsize(&o[1]);
+                int z;
+                if (sz) {
+                    z = sz;
+                } else {
+                    z = as::opsize(&o[1]);
+                }
 
                 return x64_lea(a, z, o);
             }
@@ -577,11 +612,18 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                  !strcmp(m, "tzcnt")) &&
                 nops == 2) {
                 int z = as::x64_size(a, sz, &o[0], &o[1]);
-                uint8_t op = m[0] == 'p'   ? 0xb8
-                             : m[0] == 'l' ? 0xbd
-                             : m[0] == 't' ? 0xbc
-                             : m[2] == 'f' ? 0xbc
-                                           : 0xbd;
+                uint8_t op;
+                if (m[0] == 'p') {
+                    op = 0xb8;
+                } else if (m[0] == 'l') {
+                    op = 0xbd;
+                } else if (m[0] == 't') {
+                    op = 0xbc;
+                } else if (m[2] == 'f') {
+                    op = 0xbc;
+                } else {
+                    op = 0xbd;
+                }
                 uint8_t ops[2] = {0x0f, op};
 
                 if (o[0].kind == as::XK_EXPR)
@@ -610,7 +652,12 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (z != 1 && x->kind == as::XK_REG &&
                     (r->reg == 0 || x->reg == 0)) {
                     /* the accumulator form 90+r */
-                    int other = r->reg == 0 ? x->reg : r->reg;
+                    int other;
+                    if (r->reg == 0) {
+                        other = static_cast<int>(x->reg);
+                    } else {
+                        other = static_cast<int>(r->reg);
+                    }
 
                     return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
                                                   .op = OPB("\x90"), .nop = 1,
@@ -671,8 +718,20 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
         return false;
     bool extend = op == as::X64O_MOVSX || op == as::X64O_MOVZX;
     bool load = extend || o[0].kind == as::XK_MEM;
-    const as::XOp *rm = &o[load ? 0 : 1];
-    const as::XOp *reg = &o[load ? 1 : 0];
+    int selected;
+    if (load) {
+        selected = 0;
+    } else {
+        selected = 1;
+    }
+    const as::XOp *rm = &o[selected];
+    int selected_2;
+    if (load) {
+        selected_2 = 1;
+    } else {
+        selected_2 = 0;
+    }
+    const as::XOp *reg = &o[selected_2];
     bool memory = rm->kind == as::XK_MEM;
     if (memory && (static_cast<unsigned>(rm->base) >= 16 || rm->v.add ||
                    rm->v.sub || rm->mod || rm->addr32 || rm->seg))
@@ -690,14 +749,28 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
         opcode = 0x8d;
     else if (extend) {
         escape = size != 4;
-        opcode =
-            escape ? (op == as::X64O_MOVSX ? 0xbe : 0xb6) + (size == 2) : 0x63;
+        if (escape) {
+            opcode = static_cast<uint8_t>((op == as::X64O_MOVSX ? 0xbe : 0xb6) +
+                                          (size == 2));
+        } else {
+            opcode = 0x63;
+        }
     } else {
         return false;
     }
 
-    int width = extend ? reg->size : size;
-    unsigned base = memory ? static_cast<unsigned>(rm->base) : rm->reg;
+    int width;
+    if (extend) {
+        width = static_cast<int>(reg->size);
+    } else {
+        width = size;
+    }
+    unsigned base;
+    if (memory) {
+        base = static_cast<unsigned>(rm->base);
+    } else {
+        base = rm->reg;
+    }
     unsigned rex = static_cast<unsigned>(0x40 | ((width == 8) << 3) |
                                          ((reg->reg & 8) >> 1)) |
                    (base >> 3);
@@ -709,10 +782,18 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
             rex |= 2;
         sib = rm->index >= 0 || (base & 7) == 4;
         int64_t displacement = rm->v.c;
-        mod = !displacement && (base & 7) != 5 ? 0
-              : as::fits8(displacement)        ? 1
-                                               : 2;
-        disp_size = mod == 2 ? 4 : mod;
+        if (!displacement && (base & 7) != 5) {
+            mod = 0;
+        } else if (as::fits8(displacement)) {
+            mod = 1;
+        } else {
+            mod = 2;
+        }
+        if (mod == 2) {
+            disp_size = 4;
+        } else {
+            disp_size = mod;
+        }
     }
     bool emit_rex = rex != 0x40 || byte_rex;
     size_t length = (width == 2) + emit_rex + escape + 2 + sib + disp_size;
@@ -730,9 +811,14 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
                                 (static_cast<unsigned>((reg->reg & 7) << 3)) |
                                 (sib ? 4 : base & 7));
     if (sib) {
-        unsigned shift = rm->scale == 8   ? 3
-                         : rm->scale == 4 ? 2
-                                          : rm->scale == 2;
+        unsigned shift;
+        if (rm->scale == 8) {
+            shift = 3;
+        } else if (rm->scale == 4) {
+            shift = 2;
+        } else {
+            shift = rm->scale == 2;
+        }
         *p++ = static_cast<uint8_t>(
             (shift << 6) |
             (static_cast<unsigned>((rm->index < 0 ? 4 : rm->index & 7) << 3)) |

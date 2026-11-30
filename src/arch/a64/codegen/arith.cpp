@@ -8,14 +8,24 @@
 VPRIV void extend(codegen_context *e, int rd, int rs, int from, bool sgn)
 {
     switch (from) {
-    case 1:
-        a64_record_emit_bitfield(e, sgn ? A64_OP_SBFM : A64_OP_UBFM, 1, rd, rs,
-                                 0, 7);
-        break;
-    case 2:
-        a64_record_emit_bitfield(e, sgn ? A64_OP_SBFM : A64_OP_UBFM, 1, rd, rs,
-                                 0, 15);
-        break;
+    case 1: {
+        int selected;
+        if (sgn) {
+            selected = A64_OP_SBFM;
+        } else {
+            selected = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected, 1, rd, rs, 0, 7);
+    } break;
+    case 2: {
+        int selected_2;
+        if (sgn) {
+            selected_2 = A64_OP_SBFM;
+        } else {
+            selected_2 = A64_OP_UBFM;
+        }
+        a64_record_emit_bitfield(e, selected_2, 1, rd, rs, 0, 15);
+    } break;
     case 4:
         if (sgn)
             a64_record_emit_bitfield(e, A64_OP_SBFM, 1, rd, rs, 0, 31);
@@ -61,9 +71,13 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
             *ok = false;
             return codegen_value_none();
         }
-        if (sg)
-            v = op == lex::LEX_TOKEN_SLASH ? l / r : l % r;
-        else
+        if (sg) {
+            if (op == lex::LEX_TOKEN_SLASH) {
+                v = l / r;
+            } else {
+                v = l % r;
+            }
+        } else
             v = static_cast<i128>(op == lex::LEX_TOKEN_SLASH ? ul / ur
                                                              : ul % ur);
         break;
@@ -79,9 +93,11 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
             *ok = false;
             return codegen_value_none();
         }
-        v = codegen_type_is_signed(c, rt)
-                ? codegen_integer_truncate(c, l, rt) >> r
-                : static_cast<i128>(ul >> r);
+        if (codegen_type_is_signed(c, rt)) {
+            v = codegen_integer_truncate(c, l, rt) >> r;
+        } else {
+            v = static_cast<i128>(ul >> r);
+        }
         break;
     case lex::LEX_TOKEN_AMPERSAND:
         v = l & r;
@@ -92,26 +108,38 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
     case lex::LEX_TOKEN_CARET:
         v = l ^ r;
         break;
-    case lex::LEX_TOKEN_LESS:
-        v = sg ? codegen_integer_truncate(c, l, ot) <
-                     codegen_integer_truncate(c, r, ot)
-               : ul < ur;
-        break;
-    case lex::LEX_TOKEN_LESS_EQUAL:
-        v = sg ? codegen_integer_truncate(c, l, ot) <=
-                     codegen_integer_truncate(c, r, ot)
-               : ul <= ur;
-        break;
-    case lex::LEX_TOKEN_GREATER:
-        v = sg ? codegen_integer_truncate(c, l, ot) >
-                     codegen_integer_truncate(c, r, ot)
-               : ul > ur;
-        break;
-    case lex::LEX_TOKEN_GREATER_EQUAL:
-        v = sg ? codegen_integer_truncate(c, l, ot) >=
-                     codegen_integer_truncate(c, r, ot)
-               : ul >= ur;
-        break;
+    case lex::LEX_TOKEN_LESS: {
+        if (sg) {
+            v = static_cast<i128>(codegen_integer_truncate(c, l, ot) <
+                                  codegen_integer_truncate(c, r, ot));
+        } else {
+            v = static_cast<i128>(ul < ur);
+        }
+    } break;
+    case lex::LEX_TOKEN_LESS_EQUAL: {
+        if (sg) {
+            v = static_cast<i128>(codegen_integer_truncate(c, l, ot) <=
+                                  codegen_integer_truncate(c, r, ot));
+        } else {
+            v = static_cast<i128>(ul <= ur);
+        }
+    } break;
+    case lex::LEX_TOKEN_GREATER: {
+        if (sg) {
+            v = static_cast<i128>(codegen_integer_truncate(c, l, ot) >
+                                  codegen_integer_truncate(c, r, ot));
+        } else {
+            v = static_cast<i128>(ul > ur);
+        }
+    } break;
+    case lex::LEX_TOKEN_GREATER_EQUAL: {
+        if (sg) {
+            v = static_cast<i128>(codegen_integer_truncate(c, l, ot) >=
+                                  codegen_integer_truncate(c, r, ot));
+        } else {
+            v = static_cast<i128>(ul >= ur);
+        }
+    } break;
     case lex::LEX_TOKEN_EQUAL_EQUAL:
         v = ul == ur;
         break;
@@ -132,14 +160,34 @@ static int cmp_cond(int op, bool sg)
         return A64_CONDITION_EQ;
     case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         return A64_CONDITION_NE;
-    case lex::LEX_TOKEN_LESS:
-        return sg ? A64_CONDITION_LT : A64_CONDITION_LO;
-    case lex::LEX_TOKEN_LESS_EQUAL:
-        return sg ? A64_CONDITION_LE : A64_CONDITION_LS;
-    case lex::LEX_TOKEN_GREATER:
-        return sg ? A64_CONDITION_GT : A64_CONDITION_HI;
-    default:
-        return sg ? A64_CONDITION_GE : A64_CONDITION_HS;
+    case lex::LEX_TOKEN_LESS: {
+        if (sg) {
+            return A64_CONDITION_LT;
+        } else {
+            return A64_CONDITION_LO;
+        }
+    }
+    case lex::LEX_TOKEN_LESS_EQUAL: {
+        if (sg) {
+            return A64_CONDITION_LE;
+        } else {
+            return A64_CONDITION_LS;
+        }
+    }
+    case lex::LEX_TOKEN_GREATER: {
+        if (sg) {
+            return A64_CONDITION_GT;
+        } else {
+            return A64_CONDITION_HI;
+        }
+    }
+    default: {
+        if (sg) {
+            return A64_CONDITION_GE;
+        } else {
+            return A64_CONDITION_HS;
+        }
+    }
     }
 }
 
@@ -181,16 +229,22 @@ VPRIV int emit_cmp2(codegen_context *e, int op, bool sg, codegen_value *a,
                                         a->register_number, a->register_high);
         a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR,
                                         a->register_number, ZR);
-        return op == lex::LEX_TOKEN_EQUAL_EQUAL ? A64_CONDITION_EQ
-                                                : A64_CONDITION_NE;
+        if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+            return A64_CONDITION_EQ;
+        } else {
+            return A64_CONDITION_NE;
+        }
     }
     if (op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL) {
         codegen_value t = *a;
 
         *a = *b;
         *b = t;
-        op = op == lex::LEX_TOKEN_GREATER ? lex::LEX_TOKEN_LESS
-                                          : lex::LEX_TOKEN_GREATER_EQUAL;
+        if (op == lex::LEX_TOKEN_GREATER) {
+            op = lex::LEX_TOKEN_LESS;
+        } else {
+            op = lex::LEX_TOKEN_GREATER_EQUAL;
+        }
     }
     a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, a->register_number,
                                     b->register_number);
@@ -239,7 +293,13 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v,
         int d = fpk(e, t),
             cond = f_cmp(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, d, v, nullptr);
 
-        a64_branch_condition_emit(e, nz ? cond : A64_CONDITION_EQ, l);
+        int cond_2;
+        if (nz) {
+            cond_2 = cond;
+        } else {
+            cond_2 = A64_CONDITION_EQ;
+        }
+        a64_branch_condition_emit(e, cond_2, l);
         val_free(e, v);
         return -1;
     }
@@ -256,7 +316,13 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v,
 
         if (cond >= 0) {
             e->record_count--;
-            a64_branch_condition_emit(e, nz ? cond : cond ^ 1, l);
+            int cond_3;
+            if (nz) {
+                cond_3 = cond;
+            } else {
+                cond_3 = cond ^ 1;
+            }
+            a64_branch_condition_emit(e, cond_3, l);
             val_free(e, v);
             return -1;
         }
@@ -266,10 +332,20 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v,
     } else if (sz == 4) {
         a64_branch_compare_zero_emit(e, nz, 0, r, l);
     } else {
-        a64_record_emit_immediate(e, A64_OP_ANDSI, 0, ZR, r,
-                                  sz == 2 ? 0xffff : 0xff);
-        a64_branch_condition_emit(e, nz ? A64_CONDITION_NE : A64_CONDITION_EQ,
-                                  l);
+        int64_t selected;
+        if (sz == 2) {
+            selected = 0xffff;
+        } else {
+            selected = 0xff;
+        }
+        a64_record_emit_immediate(e, A64_OP_ANDSI, 0, ZR, r, selected);
+        int cond_4;
+        if (nz) {
+            cond_4 = A64_CONDITION_NE;
+        } else {
+            cond_4 = A64_CONDITION_EQ;
+        }
+        a64_branch_condition_emit(e, cond_4, l);
     }
     val_free(e, v);
     return -1;
@@ -406,7 +482,12 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
 
 VPRIV void shift_imm(codegen_context *e, int op, int x, int rd, int rn, int k)
 {
-    int w = x ? 64 : 32;
+    int w;
+    if (x) {
+        w = 64;
+    } else {
+        w = 32;
+    }
 
     k &= w - 1;
     if (op == lex::LEX_TOKEN_LESS_LESS)
@@ -486,16 +567,33 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
     ra = toreg(e, &a);
     if (b.kind == CODEGEN_VALUE_CONSTANT) {
         int64_t k = static_cast<int64_t>(b.integer);
-        uint64_t m = x ? static_cast<uint64_t>(k) : static_cast<uint32_t>(k);
+        uint64_t m;
+        if (x) {
+            m = static_cast<uint64_t>(k);
+        } else {
+            m = static_cast<uint32_t>(k);
+        }
 
         switch (op) {
-        case lex::LEX_TOKEN_PLUS:
-            a64_record_emit_immediate(e, A64_OP_ADDI, x, ra, ra,
-                                      x ? k : static_cast<int32_t>(k));
+        case lex::LEX_TOKEN_PLUS: {
+            int64_t selected;
+            if (x) {
+                selected = k;
+            } else {
+                selected = static_cast<int32_t>(k);
+            }
+            a64_record_emit_immediate(e, A64_OP_ADDI, x, ra, ra, selected);
+        }
             return a;
-        case lex::LEX_TOKEN_MINUS:
-            a64_record_emit_immediate(e, A64_OP_SUBI, x, ra, ra,
-                                      x ? k : static_cast<int32_t>(k));
+        case lex::LEX_TOKEN_MINUS: {
+            int64_t selected_2;
+            if (x) {
+                selected_2 = k;
+            } else {
+                selected_2 = static_cast<int32_t>(k);
+            }
+            a64_record_emit_immediate(e, A64_OP_SUBI, x, ra, ra, selected_2);
+        }
             return a;
         case lex::LEX_TOKEN_STAR:
             if (a64_mulconst(e, ty, ra, b.integer))
@@ -510,12 +608,16 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
         case lex::LEX_TOKEN_PIPE:
         case lex::LEX_TOKEN_CARET:
             if (a64_logical_immediate_is_encodable(m, x)) {
-                a64_record_emit_immediate(
-                    e,
-                    op == lex::LEX_TOKEN_AMPERSAND ? A64_OP_ANDI
-                    : op == lex::LEX_TOKEN_PIPE    ? A64_OP_ORRI
-                                                   : A64_OP_EORI,
-                    x, ra, ra, static_cast<int64_t>(m));
+                int selected_3;
+                if (op == lex::LEX_TOKEN_AMPERSAND) {
+                    selected_3 = A64_OP_ANDI;
+                } else if (op == lex::LEX_TOKEN_PIPE) {
+                    selected_3 = A64_OP_ORRI;
+                } else {
+                    selected_3 = A64_OP_EORI;
+                }
+                a64_record_emit_immediate(e, selected_3, x, ra, ra,
+                                          static_cast<int64_t>(m));
                 return a;
             }
             if (op == lex::LEX_TOKEN_AMPERSAND && m == 0) {
@@ -530,9 +632,15 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
             shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
                       static_cast<int>(k));
             return a;
-        case lex::LEX_TOKEN_GREATER_GREATER:
-            shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x, ra, ra,
-                      static_cast<int>(k));
+        case lex::LEX_TOKEN_GREATER_GREATER: {
+            int selected_4;
+            if (sg) {
+                selected_4 = A64_OP_ASRV;
+            } else {
+                selected_4 = A64_OP_LSRV;
+            }
+            shift_imm(e, selected_4, x, ra, ra, static_cast<int>(k));
+        }
             return a;
         }
     }
@@ -547,13 +655,24 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
     case lex::LEX_TOKEN_STAR:
         a64_record_emit_four_registers(e, A64_OP_MADD, x, ra, ra, rb, ZR);
         break;
-    case lex::LEX_TOKEN_SLASH:
-        a64_record_emit_three_registers(e, sg ? A64_OP_SDIV : A64_OP_UDIV, x,
-                                        ra, ra, rb);
-        break;
-    case lex::LEX_TOKEN_PERCENT:
-        a64_record_emit_three_registers(e, sg ? A64_OP_SDIV : A64_OP_UDIV, x,
-                                        R_X16, ra, rb);
+    case lex::LEX_TOKEN_SLASH: {
+        int selected_5;
+        if (sg) {
+            selected_5 = A64_OP_SDIV;
+        } else {
+            selected_5 = A64_OP_UDIV;
+        }
+        a64_record_emit_three_registers(e, selected_5, x, ra, ra, rb);
+    } break;
+    case lex::LEX_TOKEN_PERCENT: {
+        int selected_6;
+        if (sg) {
+            selected_6 = A64_OP_SDIV;
+        } else {
+            selected_6 = A64_OP_UDIV;
+        }
+        a64_record_emit_three_registers(e, selected_6, x, R_X16, ra, rb);
+    }
         a64_record_emit_four_registers(e, A64_OP_MSUB, x, ra, R_X16, rb, ra);
         break;
     case lex::LEX_TOKEN_AMPERSAND:
@@ -568,10 +687,15 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
     case lex::LEX_TOKEN_LESS_LESS:
         a64_record_emit_three_registers(e, A64_OP_LSLV, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_GREATER_GREATER:
-        a64_record_emit_three_registers(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x,
-                                        ra, ra, rb);
-        break;
+    case lex::LEX_TOKEN_GREATER_GREATER: {
+        int selected_7;
+        if (sg) {
+            selected_7 = A64_OP_ASRV;
+        } else {
+            selected_7 = A64_OP_LSRV;
+        }
+        a64_record_emit_three_registers(e, selected_7, x, ra, ra, rb);
+    } break;
     default:
         codegen_fatal_report(e, 0, "unsupported operator %d", op);
     }
@@ -613,8 +737,14 @@ VPRIV codegen_value arith2(codegen_context *e, int op,
                 }
             } else {
                 if (k >= 64) {
-                    shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, 1,
-                              a.register_number, a.register_high, k - 64);
+                    int selected;
+                    if (sg) {
+                        selected = A64_OP_ASRV;
+                    } else {
+                        selected = A64_OP_LSRV;
+                    }
+                    shift_imm(e, selected, 1, a.register_number,
+                              a.register_high, k - 64);
                     if (sg)
                         shift_imm(e, A64_OP_ASRV, 1, a.register_high,
                                   a.register_high, 63);
@@ -629,8 +759,14 @@ VPRIV codegen_value arith2(codegen_context *e, int op,
                     a64_record_emit_three_registers(e, A64_OP_ORR, 1,
                                                     a.register_number,
                                                     a.register_number, R_X16);
-                    shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, 1,
-                              a.register_high, a.register_high, k);
+                    int selected_2;
+                    if (sg) {
+                        selected_2 = A64_OP_ASRV;
+                    } else {
+                        selected_2 = A64_OP_LSRV;
+                    }
+                    shift_imm(e, selected_2, 1, a.register_high,
+                              a.register_high, k);
                 }
             }
             return a;
@@ -668,17 +804,28 @@ VPRIV codegen_value arith2(codegen_context *e, int op,
                 a64_record_emit_three_registers(e, A64_OP_LSLV, 1, t1, t1, t2);
                 a64_record_emit_three_registers(e, A64_OP_ORR, 1, t1, t1,
                                                 t3); /* low, n < 64 */
+                int selected_3;
+                if (sg) {
+                    selected_3 = A64_OP_ASRV;
+                } else {
+                    selected_3 = A64_OP_LSRV;
+                }
                 a64_record_emit_three_registers(
-                    e, sg ? A64_OP_ASRV : A64_OP_LSRV, 1, t2, a.register_high,
-                    n); /* high >> n */
+                    e, selected_3, 1, t2, a.register_high, n); /* high >> n */
                 if (sg)
                     shift_imm(e, A64_OP_ASRV, 1, t3, a.register_high, 63);
                 a64_record_emit_immediate(e, A64_OP_ANDSI, 1, ZR, n, 64);
                 a64_record_emit_three_registers_shifted(
                     e, A64_OP_CSEL, 1, a.register_number, t2, t1,
                     A64_CONDITION_NE, 0);
+                int selected_4;
+                if (sg) {
+                    selected_4 = t3;
+                } else {
+                    selected_4 = ZR;
+                }
                 a64_record_emit_three_registers_shifted(
-                    e, A64_OP_CSEL, 1, a.register_high, sg ? t3 : ZR, t2,
+                    e, A64_OP_CSEL, 1, a.register_high, selected_4, t2,
                     A64_CONDITION_NE, 0);
             }
             tfree(e, t1), tfree(e, t2), tfree(e, t3);
@@ -689,9 +836,18 @@ VPRIV codegen_value arith2(codegen_context *e, int op,
     if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         codegen_value args[2] = {a, b};
         cc::ast_qualified_type tys[2] = {ty, ty};
-        int fn = op == lex::LEX_TOKEN_SLASH
-                     ? (sg ? CODEGEN_LIBRARY_DIVTI3 : CODEGEN_LIBRARY_UDIVTI3)
-                     : (sg ? CODEGEN_LIBRARY_MODTI3 : CODEGEN_LIBRARY_UMODTI3);
+        int fn;
+        if (op == lex::LEX_TOKEN_SLASH) {
+            if (sg) {
+                fn = CODEGEN_LIBRARY_DIVTI3;
+            } else {
+                fn = CODEGEN_LIBRARY_UDIVTI3;
+            }
+        } else if (sg) {
+            fn = CODEGEN_LIBRARY_MODTI3;
+        } else {
+            fn = CODEGEN_LIBRARY_UMODTI3;
+        }
 
         return call_named(e, CODEGEN_FIXED_REFERENCE(fn), args, tys, 2, ty,
                           false);
@@ -776,13 +932,17 @@ VPRIV codegen_value a64_bigconst(codegen_context *e, cc::ast_qualified_type t,
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int r = treg(e);
     for (unsigned i = 0; i < count; i++) {
-        uint64_t bits =
-            words ? static_cast<uint64_t>(words[2 * i]) |
-                        static_cast<uint64_t>(words[2 * i + 1]) << 32
-            : i < 2
-                ? static_cast<uint64_t>(static_cast<u128>(small) >> (64 * i))
-            : small < 0 ? UINT64_MAX
-                        : 0;
+        uint64_t bits;
+        if (words) {
+            bits = static_cast<uint64_t>(words[2 * i]) |
+                   static_cast<uint64_t>(words[2 * i + 1]) << 32;
+        } else if (i < 2) {
+            bits = static_cast<uint64_t>(static_cast<u128>(small) >> (64 * i));
+        } else if (small < 0) {
+            bits = UINT64_MAX;
+        } else {
+            bits = 0;
+        }
         a64_record_emit_move_immediate(e, 1, r, static_cast<int64_t>(bits));
         if (i + 1 == count)
             a64_bignorm(e, t, r);
@@ -844,10 +1004,14 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
         return a64_bigconst(e, to, nullptr,
                             codegen_integer_truncate(c, v.integer, from));
     unsigned count = static_cast<unsigned>(codegen_type_size(c, to) / 8);
-    unsigned source =
-        src ? static_cast<unsigned>(codegen_type_size(c, from) / 8)
-        : codegen_type_is_wide(c, from) ? 2
-                                        : 1;
+    unsigned source;
+    if (src) {
+        source = static_cast<unsigned>(codegen_type_size(c, from) / 8);
+    } else if (codegen_type_is_wide(c, from)) {
+        source = 2;
+    } else {
+        source = 1;
+    }
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int value = treg(e), fill = treg(e);
     if (src) {
@@ -859,8 +1023,13 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
             toreg2(e, &v, codegen_type_is_signed(c, from));
         else
             toreg(e, &v);
-        a64_record_emit_move(e, 1, fill,
-                             source == 2 ? v.register_high : v.register_number);
+        int selected;
+        if (source == 2) {
+            selected = static_cast<int>(v.register_high);
+        } else {
+            selected = static_cast<int>(v.register_number);
+        }
+        a64_record_emit_move(e, 1, fill, selected);
         if (codegen_type_size(c, from) < 8)
             extend(e, fill, fill, static_cast<int>(codegen_type_size(c, from)),
                    codegen_type_is_signed(c, from));
@@ -876,8 +1045,13 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, value, v.register_number,
                                    8 * i);
         else {
-            a64_record_emit_move(e, 1, value,
-                                 i ? v.register_high : v.register_number);
+            int selected_2;
+            if (i) {
+                selected_2 = static_cast<int>(v.register_high);
+            } else {
+                selected_2 = static_cast<int>(v.register_number);
+            }
+            a64_record_emit_move(e, 1, value, selected_2);
             if (!i && codegen_type_size(c, from) < 8)
                 extend(e, value, value,
                        static_cast<int>(codegen_type_size(c, from)),
@@ -985,18 +1159,39 @@ static codegen_value a64_bigshift(codegen_context *e, int op,
     for (unsigned i = 0; i < n; i++) {
         uint32_t done = a64_label_new(e);
         a64_record_emit_move_immediate(e, 1, index, i);
-        a64_record_emit_three_registers(e, right ? A64_OP_ADD : A64_OP_SUB, 1,
-                                        index, index, whole);
+        int selected;
+        if (right) {
+            selected = A64_OP_ADD;
+        } else {
+            selected = A64_OP_SUB;
+        }
+        a64_record_emit_three_registers(e, selected, 1, index, index, whole);
         a64_bigword(e, value, pa, n, index, sign);
-        a64_record_emit_three_registers(e, right ? A64_OP_LSRV : A64_OP_LSLV, 1,
-                                        value, value, bits);
+        int selected_2;
+        if (right) {
+            selected_2 = A64_OP_LSRV;
+        } else {
+            selected_2 = A64_OP_LSLV;
+        }
+        a64_record_emit_three_registers(e, selected_2, 1, value, value, bits);
         a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, bits, ZR);
         a64_branch_condition_emit(e, A64_CONDITION_EQ, done);
-        a64_record_emit_immediate(e, right ? A64_OP_ADDI : A64_OP_SUBI, 1,
-                                  index, index, 1);
+        int selected_3;
+        if (right) {
+            selected_3 = A64_OP_ADDI;
+        } else {
+            selected_3 = A64_OP_SUBI;
+        }
+        a64_record_emit_immediate(e, selected_3, 1, index, index, 1);
         a64_bigword(e, adjacent, pa, n, index, sign);
-        a64_record_emit_three_registers(e, right ? A64_OP_LSLV : A64_OP_LSRV, 1,
-                                        adjacent, adjacent, complement);
+        int selected_4;
+        if (right) {
+            selected_4 = A64_OP_LSLV;
+        } else {
+            selected_4 = A64_OP_LSRV;
+        }
+        a64_record_emit_three_registers(e, selected_4, 1, adjacent, adjacent,
+                                        complement);
         a64_record_emit_three_registers(e, A64_OP_ORR, 1, value, value,
                                         adjacent);
         deflabel(e, done);
@@ -1026,8 +1221,13 @@ static void a64_bigneg_if(codegen_context *e, int ptr, unsigned n, int sign)
     int r = treg(e);
     for (unsigned i = 0; i < n; i++) {
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, ptr, 8 * i);
-        a64_record_emit_three_registers(e, i ? A64_OP_SBCS : A64_OP_SUBS, 1, r,
-                                        ZR, r);
+        int selected;
+        if (i) {
+            selected = A64_OP_SBCS;
+        } else {
+            selected = A64_OP_SUBS;
+        }
+        a64_record_emit_three_registers(e, selected, 1, r, ZR, r);
         a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, ptr, 8 * i);
     }
     tfree(e, r);
@@ -1065,8 +1265,13 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
     deflabel(e, loop);
     for (unsigned i = 0; i < n; i++) {
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, q, 8 * i);
-        a64_record_emit_three_registers(e, i ? A64_OP_ADCS : A64_OP_ADDS, 1, r,
-                                        r, r);
+        int selected;
+        if (i) {
+            selected = A64_OP_ADCS;
+        } else {
+            selected = A64_OP_ADDS;
+        }
+        a64_record_emit_three_registers(e, selected, 1, r, r, r);
         a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, q, 8 * i);
     }
     for (unsigned i = 0; i <= n; i++) {
@@ -1082,8 +1287,13 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
                 a64_record_emit_memory(e, A64_OP_LD, 3, 0, divisor, d, 8 * i);
             else
                 a64_record_emit_move_immediate(e, 1, divisor, 0);
-            a64_record_emit_three_registers(e, i ? A64_OP_SBCS : A64_OP_SUBS, 1,
-                                            r, r, divisor);
+            int selected_2;
+            if (i) {
+                selected_2 = A64_OP_SBCS;
+            } else {
+                selected_2 = A64_OP_SUBS;
+            }
+            a64_record_emit_three_registers(e, selected_2, 1, r, r, divisor);
             if (pass)
                 a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, rem, 8 * i);
         }
@@ -1097,7 +1307,12 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
     deflabel(e, less);
     a64_record_emit_immediate(e, A64_OP_SUBSI, 1, count, count, 1);
     a64_branch_condition_emit(e, A64_CONDITION_NE, loop);
-    int result = op == lex::LEX_TOKEN_SLASH ? q : rem;
+    int result;
+    if (op == lex::LEX_TOKEN_SLASH) {
+        result = q;
+    } else {
+        result = rem;
+    }
     if (codegen_type_is_signed(e->compile_context, t)) {
         if (op == lex::LEX_TOKEN_SLASH)
             a64_record_emit_three_registers(e, A64_OP_EOR, 1, sa, sa, sb);
@@ -1106,7 +1321,13 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
     a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, result, 8 * (n - 1));
     a64_bignorm(e, t, r);
     a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, result, 8 * (n - 1));
-    tfree(e, op == lex::LEX_TOKEN_SLASH ? rem : q);
+    int selected_3;
+    if (op == lex::LEX_TOKEN_SLASH) {
+        selected_3 = rem;
+    } else {
+        selected_3 = q;
+    }
+    tfree(e, selected_3);
     tfree(e, d);
     tfree(e, r);
     tfree(e, divisor);
@@ -1166,13 +1387,28 @@ VPRIV codegen_value a64_bigbin(codegen_context *e, int op,
         for (unsigned i = 0; i < count; i++) {
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, left, pa, 8 * i);
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, right, pb, 8 * i);
-            int insn =
-                op == lex::LEX_TOKEN_PLUS    ? (i ? A64_OP_ADCS : A64_OP_ADDS)
-                : op == lex::LEX_TOKEN_MINUS ? (i ? A64_OP_SBCS : A64_OP_SUBS)
-                : op == lex::LEX_TOKEN_AMPERSAND ? A64_OP_AND
-                : op == lex::LEX_TOKEN_PIPE      ? A64_OP_ORR
-                : op == lex::LEX_TOKEN_CARET     ? A64_OP_EOR
-                                                 : 0;
+            int insn;
+            if (op == lex::LEX_TOKEN_PLUS) {
+                if (i) {
+                    insn = A64_OP_ADCS;
+                } else {
+                    insn = A64_OP_ADDS;
+                }
+            } else if (op == lex::LEX_TOKEN_MINUS) {
+                if (i) {
+                    insn = A64_OP_SBCS;
+                } else {
+                    insn = A64_OP_SUBS;
+                }
+            } else if (op == lex::LEX_TOKEN_AMPERSAND) {
+                insn = A64_OP_AND;
+            } else if (op == lex::LEX_TOKEN_PIPE) {
+                insn = A64_OP_ORR;
+            } else if (op == lex::LEX_TOKEN_CARET) {
+                insn = A64_OP_EOR;
+            } else {
+                insn = 0;
+            }
             if (!insn)
                 codegen_fatal_report(e, 0,
                                      "arbitrary-width ARM integer operator is "

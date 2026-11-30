@@ -368,8 +368,12 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                 it->count = n;
             }
         } else if (op == vir::VIR_OP_BR) {
-            uint32_t n =
-                in->a < f->block_count ? f->blocks[in->a].parameter_count : 0;
+            uint32_t n;
+            if (in->a < f->block_count) {
+                n = f->blocks[in->a].parameter_count;
+            } else {
+                n = 0;
+            }
 
             if (static_cast<uint64_t>(in->c) + n <= ne) {
                 it->base = in->c;
@@ -390,9 +394,14 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     } else if (op == vir::VIR_OP_SWITCH && in->c < ne) {
         uint32_t n = f->extra[in->c],
                  ty = in->a < f->insn_count ? f->insns[in->a].type : 0;
-        uint32_t st = ty == vir::VIR_TYPE_I32   ? 3
-                      : ty == vir::VIR_TYPE_I64 ? 5
-                                                : 0;
+        uint32_t st;
+        if (ty == vir::VIR_TYPE_I32) {
+            st = 3;
+        } else if (ty == vir::VIR_TYPE_I64) {
+            st = 5;
+        } else {
+            st = 0;
+        }
 
         if (st &&
             static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st <=
@@ -432,7 +441,13 @@ uint32_t *operand_iterator_next(vir::OperandIterator *it)
 
         if (it->field_mask >> k & 1) {
             it->pos = k;
-            return k == 0 ? &it->insn->a : k == 1 ? &it->insn->b : &it->insn->c;
+            if (k == 0) {
+                return &it->insn->a;
+            } else if (k == 1) {
+                return &it->insn->b;
+            } else {
+                return &it->insn->c;
+            }
         }
     }
     if (it->index < it->count) {
@@ -738,7 +753,11 @@ static uint32_t location_at(const vir::Location *l, uint32_t n, uint32_t i)
         else
             hi = m;
     }
-    return lo ? l[lo - 1].source_location : 0xffffffffu;
+    if (lo) {
+        return l[lo - 1].source_location;
+    } else {
+        return 0xffffffffu;
+    }
 }
 
 bool canon(vir::Function *f)
@@ -872,11 +891,19 @@ bool canon(vir::Function *f)
                 while ((p = vir::operand_iterator_next(&iv))) {
                     uint32_t v = *p;
 
-                    *p =
-                        v < f->insn_count && tmp[v] != 0xffffffffu ? tmp[v] : 0;
+                    if (v < f->insn_count && tmp[v] != 0xffffffffu) {
+                        *p = tmp[v];
+                    } else {
+                        *p = 0;
+                    }
                 }
-                while ((p = vir::operand_iterator_next(&ib)))
-                    *p = *p < n && nb[*p] != VIR_BLOCK_NONE ? nb[*p] : 0;
+                while ((p = vir::operand_iterator_next(&ib))) {
+                    if (*p < n && nb[*p] != VIR_BLOCK_NONE) {
+                        *p = nb[*p];
+                    } else {
+                        *p = 0;
+                    }
+                }
                 if (z.op == vir::VIR_OP_BPARAM &&
                     o->parameter_count == k - first)
                     o->parameter_count++;
@@ -927,12 +954,22 @@ void unit_init(vir::Unit *u)
 
 VPRIV void *unit_alloc(vir::Unit *u, size_t n)
 {
-    void *p = malloc(n ? n : 1);
+    size_t __size;
+    if (n) {
+        __size = n;
+    } else {
+        __size = 1;
+    }
+    void *p = malloc(__size);
 
     if (!p)
         abort();
     if (u->heap_size == u->heap_capacity) {
-        u->heap_capacity = u->heap_capacity ? u->heap_capacity * 2 : 64;
+        if (u->heap_capacity) {
+            u->heap_capacity = u->heap_capacity * 2;
+        } else {
+            u->heap_capacity = 64;
+        }
         u->heap = static_cast<void **>(
             realloc(u->heap, u->heap_capacity * sizeof(void *)));
         if (!u->heap)
@@ -1007,8 +1044,11 @@ uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
                     static_cast<size_t>(n) * 4))
             return i;
     while (u->signature_word_count + n > u->signature_word_capacity) {
-        u->signature_word_capacity =
-            u->signature_word_capacity ? u->signature_word_capacity * 2 : 64;
+        if (u->signature_word_capacity) {
+            u->signature_word_capacity = u->signature_word_capacity * 2;
+        } else {
+            u->signature_word_capacity = 64;
+        }
         u->signature_words = static_cast<uint32_t *>(
             realloc(u->signature_words,
                     static_cast<size_t>(u->signature_word_capacity) * 4));
@@ -1026,7 +1066,13 @@ uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
 
 static void *array_duplicate(const void *p, size_t n)
 {
-    void *q = malloc(n ? n : 1);
+    size_t __size;
+    if (n) {
+        __size = n;
+    } else {
+        __size = 1;
+    }
+    void *q = malloc(__size);
 
     if (!q)
         abort();

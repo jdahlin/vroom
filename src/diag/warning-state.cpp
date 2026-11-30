@@ -54,8 +54,13 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
         return;
     }
     for (int i = 0; i < 4; i++)
-        if (strlen(acts[i]) == n && !memcmp(q, acts[i], n))
-            act = i < 2 ? i + 1 : pp::DIAG_PRAGMA_ERROR;
+        if (strlen(acts[i]) == n && !memcmp(q, acts[i], n)) {
+            if (i < 2) {
+                act = i + 1;
+            } else {
+                act = pp::DIAG_PRAGMA_ERROR;
+            }
+        }
     if (!act)
         return;
     q += n;
@@ -124,10 +129,15 @@ static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
 
         for (int g = 0; !hit && groups && groups[g]; g++)
             hit = !strcmp(n, groups[g]);
-        if (hit)
-            return p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_IGNORED ? 0
-                   : p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_ERROR ? 2
-                                                                         : 1;
+        if (hit) {
+            if (p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_IGNORED) {
+                return 0;
+            } else if (p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_ERROR) {
+                return 2;
+            } else {
+                return 1;
+            }
+        }
     }
     return st;
 }
@@ -207,7 +217,11 @@ static int diag_warning_state_compute(const pp::Context *p, const char *flag,
         }
     if (!on)
         return 0;
-    return err || (allerr && !noerr) ? 2 : 1;
+    if (err || (allerr && !noerr)) {
+        return 2;
+    } else {
+        return 1;
+    }
 }
 
 int diag_warning_state(const pp::Context *p, const char *flag, bool on,
@@ -240,7 +254,11 @@ int diag_warning_level(pp::Context *p, const char *flag, bool on,
         st = diag_pragma_level(p, st, flag, groups, loc);
     if (!st || (loc != UINT32_MAX && pp::location_is_in_system_header(p, loc)))
         return -1;
-    return st == 2 ? pp::DIAG_LEVEL_ERROR : pp::DIAG_LEVEL_WARNING;
+    if (st == 2) {
+        return pp::DIAG_LEVEL_ERROR;
+    } else {
+        return pp::DIAG_LEVEL_WARNING;
+    }
 }
 
 /* A recoverable error: its default severity survives -w/-Wno-error, but
@@ -256,7 +274,11 @@ int diag_error_level(pp::Context *p, const char *flag,
     if (!st || (st != 2 && (w || (loc != UINT32_MAX &&
                                   pp::location_is_in_system_header(p, loc)))))
         return -1;
-    return st == 2 ? pp::DIAG_LEVEL_ERROR : pp::DIAG_LEVEL_WARNING;
+    if (st == 2) {
+        return pp::DIAG_LEVEL_ERROR;
+    } else {
+        return pp::DIAG_LEVEL_WARNING;
+    }
 }
 
 /* any #pragma clang diagnostic changed a flag's state: per-location answers can differ */
@@ -283,8 +305,13 @@ int diag_warning_error_named(const pp::Context *p, const char *flag,
         hit = !strcmp(n, flag);
         for (int g = 0; !hit && groups && groups[g]; g++)
             hit = !strcmp(n, groups[g]);
-        if (hit)
-            r = a[2] == 'e' ? 1 : -1;
+        if (hit) {
+            if (a[2] == 'e') {
+                r = 1;
+            } else {
+                r = -1;
+            }
+        }
     }
     return r;
 }

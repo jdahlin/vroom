@@ -1243,7 +1243,11 @@ static inline int codegen_temporary_index(int r)
         -1, -1, 7,  8,  9,  10, 11, 12, 13, 14, 15, 16, -1, -1, -1, -1, -1,
     };
 
-    return static_cast<unsigned>(r) < 34 ? tidx_of[r] : -1;
+    if (static_cast<unsigned>(r) < 34) {
+        return tidx_of[r];
+    } else {
+        return -1;
+    }
 }
 VPRIV __attribute__((format(printf, 3, 4))) void
 codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
@@ -1981,15 +1985,21 @@ static inline codegen_value codegen_value_none(void)
 static inline int64_t codegen_compound_literal_keep(const codegen_context *e,
                                                     int64_t mark)
 {
-    return mark > e->compound_literal_top ? mark : e->compound_literal_top;
+    if (mark > e->compound_literal_top) {
+        return mark;
+    } else {
+        return e->compound_literal_top;
+    }
 }
 
 static inline int X(cc::Context *c, cc::ast_qualified_type t)
 {
-    return codegen_type_size(c, t) == 8 || codegen_type_is_pointer(c, t) ||
-                   codegen_type_is_function(c, t)
-               ? 1
-               : 0;
+    if (codegen_type_size(c, t) == 8 || codegen_type_is_pointer(c, t) ||
+        codegen_type_is_function(c, t)) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 static inline void codegen_log_append(codegen_context *e, uint32_t tag,
                                       uint32_t v)

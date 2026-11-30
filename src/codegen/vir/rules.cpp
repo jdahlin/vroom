@@ -27,10 +27,12 @@ VPRIV bool virbuild_value_integer_constant(const virbuild_context *V,
 
     if (in->op != vir::VIR_OP_ICONST)
         return false;
-    *k = in->type == vir::VIR_TYPE_I32
-             ? static_cast<int64_t>(static_cast<int32_t>(in->b))
-             : static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                                    static_cast<uint64_t>(in->c) << 32);
+    if (in->type == vir::VIR_TYPE_I32) {
+        *k = static_cast<int64_t>(static_cast<int32_t>(in->b));
+    } else {
+        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
+                                  static_cast<uint64_t>(in->c) << 32);
+    }
     return true;
 }
 
@@ -94,10 +96,13 @@ static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
     case vir::VIR_OP_LOAD:
         if (vir::type_is_vector(in->type))
             return sz;
-        return (in->flags & vir::VIR_INSN_FLAG_MS) ? sz
-               : 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz
-                   ? 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
-                   : sz;
+        if ((in->flags & vir::VIR_INSN_FLAG_MS)) {
+            return sz;
+        } else if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz) {
+            return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        } else {
+            return sz;
+        }
     case vir::VIR_OP_EXT:
         return (in->flags & vir::VIR_INSN_FLAG_MS)
                    ? sz
@@ -107,11 +112,25 @@ static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
         return 1;
     case vir::VIR_OP_SELECT:
     case vir::VIR_OP_BPARAM:
-    case vir::VIR_OP_TRUNC:
-        return virbuild_value_is_boolean(V, v, 4) ? 1 : sz;
+    case vir::VIR_OP_TRUNC: {
+        if (virbuild_value_is_boolean(V, v, 4)) {
+            return 1;
+        } else {
+            return sz;
+        }
+    }
     case vir::VIR_OP_AND:
-        if (virbuild_value_integer_constant(V, in->b, &k) && k >= 0)
-            return k <= 0xff ? 1 : k <= 0xffff ? 2 : k <= 0xffffffffll ? 4 : sz;
+        if (virbuild_value_integer_constant(V, in->b, &k) && k >= 0) {
+            if (k <= 0xff) {
+                return 1;
+            } else if (k <= 0xffff) {
+                return 2;
+            } else if (k <= 0xffffffffll) {
+                return 4;
+            } else {
+                return sz;
+            }
+        }
         return sz;
     default:
         return sz;
@@ -126,14 +145,19 @@ static uint32_t virbuild_value_sign_extended_bytes(const virbuild_context *V,
     uint32_t sz = vir::type_size(in->type), z;
 
     if ((in->op == vir::VIR_OP_LOAD || in->op == vir::VIR_OP_EXT) &&
-        (in->flags & vir::VIR_INSN_FLAG_MS))
-        return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz
-                   ? 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
-                   : sz;
+        (in->flags & vir::VIR_INSN_FLAG_MS)) {
+        if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz) {
+            return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        } else {
+            return sz;
+        }
+    }
     z = virbuild_value_zero_extended_bytes(V, v);
-    return z < sz
-               ? 2 * z
-               : sz; /* (zero-extended from z bytes: a signed 2z-byte value) */
+    if (z < sz) {
+        return 2 * z;
+    } else {
+        return sz;
+    } /* (zero-extended from z bytes: a signed 2z-byte value) */
 }
 
 VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
@@ -292,8 +316,13 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             *r = in.a;
             return false;
         }
-        if (V->insns[in.a].insn.op ==
-            (in.op == vir::VIR_OP_I2P ? vir::VIR_OP_P2I : vir::VIR_OP_I2P))
+        int selected;
+        if (in.op == vir::VIR_OP_I2P) {
+            selected = vir::VIR_OP_P2I;
+        } else {
+            selected = vir::VIR_OP_I2P;
+        }
+        if (V->insns[in.a].insn.op == selected)
             *r = V->insns[in.a].insn.a;
         return false;
     case vir::
@@ -361,8 +390,20 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
 		 * its mask of the counts in range) */
         if (x64_x86_operator_is(in.c, "pand")) {
             for (int side = 0; side < 2; side++) {
-                uint32_t mask = virbuild_value_resolve(V, side ? in.a : in.b);
-                uint32_t kept = virbuild_value_resolve(V, side ? in.b : in.a);
+                uint32_t selected_2;
+                if (side) {
+                    selected_2 = in.a;
+                } else {
+                    selected_2 = in.b;
+                }
+                uint32_t mask = virbuild_value_resolve(V, selected_2);
+                uint32_t selected_3;
+                if (side) {
+                    selected_3 = in.b;
+                } else {
+                    selected_3 = in.a;
+                }
+                uint32_t kept = virbuild_value_resolve(V, selected_3);
                 const vir::Insn *ones = &V->insns[mask].insn;
 
                 if (ones->op == vir::VIR_OP_VSPLAT &&
@@ -519,28 +560,43 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
         VIR_OP_U2F: /* a constant converted: the constant (to nearest, as the instruction) */
         if (virbuild_value_integer_constant(V, in.a, &k)) {
             bool w = V->insns[in.a].insn.type != vir::VIR_TYPE_I32;
-            double d =
-                in.op == vir::VIR_OP_S2F
-                    ? (w ? static_cast<double>(k)
-                         : static_cast<double>(static_cast<int32_t>(k)))
-                    : (w ? static_cast<double>(static_cast<uint64_t>(k))
-                         : static_cast<double>(static_cast<uint32_t>(k)));
-            float f = in.op == vir::VIR_OP_S2F
-                          ? (w ? static_cast<float>(k)
-                               : static_cast<float>(static_cast<int32_t>(k)))
-                          : (w ? static_cast<float>(static_cast<uint64_t>(k))
-                               : static_cast<float>(static_cast<uint32_t>(k)));
+            double d;
+            if (in.op == vir::VIR_OP_S2F) {
+                if (w) {
+                    d = static_cast<double>(k);
+                } else {
+                    d = static_cast<double>(static_cast<int32_t>(k));
+                }
+            } else if (w) {
+                d = static_cast<double>(static_cast<uint64_t>(k));
+            } else {
+                d = static_cast<double>(static_cast<uint32_t>(k));
+            }
+            float f;
+            if (in.op == vir::VIR_OP_S2F) {
+                if (w) {
+                    f = static_cast<float>(k);
+                } else {
+                    f = static_cast<float>(static_cast<int32_t>(k));
+                }
+            } else if (w) {
+                f = static_cast<float>(static_cast<uint64_t>(k));
+            } else {
+                f = static_cast<float>(static_cast<uint32_t>(k));
+            }
             uint64_t bits;
             uint32_t fb;
 
             memcpy(&bits, &d, 8), memcpy(&fb, &f, 4);
-            *r = in.type == vir::VIR_TYPE_F32
-                     ? virbuild_constant_make(e, vir::VIR_OP_FCONST,
-                                              vir::VIR_TYPE_F32, 0, fb, 0)
-                     : virbuild_constant_make(
-                           e, vir::VIR_OP_FCONST, vir::VIR_TYPE_F64, 0,
-                           static_cast<uint32_t>(bits),
-                           static_cast<uint32_t>(bits >> 32));
+            if (in.type == vir::VIR_TYPE_F32) {
+                *r = virbuild_constant_make(e, vir::VIR_OP_FCONST,
+                                            vir::VIR_TYPE_F32, 0, fb, 0);
+            } else {
+                *r = virbuild_constant_make(e, vir::VIR_OP_FCONST,
+                                            vir::VIR_TYPE_F64, 0,
+                                            static_cast<uint32_t>(bits),
+                                            static_cast<uint32_t>(bits >> 32));
+            }
         }
         return false;
     case vir::VIR_OP_FEXT:

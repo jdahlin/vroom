@@ -61,13 +61,19 @@ VPRIV void input_sections_fill(void *arg, size_t i)
             !strncmp(is->name, ".debug", 6))
             continue;
         is->kind = ld::LD_SECTION_KIND_NORMAL;
-        is->data = h->sh_type == ld::SHT_NOBITS ? nullptr
-                                                : o->file_bytes + h->sh_offset;
+        if (h->sh_type == ld::SHT_NOBITS) {
+            is->data = nullptr;
+        } else {
+            is->data = o->file_bytes + h->sh_offset;
+        }
         is->size = h->sh_size;
         is->flags = h->sh_flags & ~static_cast<uint64_t>(ld::SHF_GROUP);
         is->type = h->sh_type;
-        is->alignment =
-            h->sh_addralign ? static_cast<uint32_t>(h->sh_addralign) : 1;
+        if (h->sh_addralign) {
+            is->alignment = static_cast<uint32_t>(h->sh_addralign);
+        } else {
+            is->alignment = 1;
+        }
         is->entry_size = static_cast<uint32_t>(h->sh_entsize);
         if (!ctx->options.relocatable && (h->sh_flags & ld::SHF_MERGE) &&
             h->sh_size && h->sh_entsize) {
@@ -91,9 +97,13 @@ VPRIV void input_sections_fill(void *arg, size_t i)
  * emits none; otherwise the inputs stay as they are (TODO: the merged note) */
 VPRIV void gnu_property_drop(ld::Context *ctx)
 {
-    const uint32_t want = ctx->inputs.x86
-                              ? 0xc0000002u
-                              : 0xc0000000u; /* X86 / AARCH64 FEATURE_1_AND */
+    uint32_t selected;
+    if (ctx->inputs.x86) {
+        selected = 0xc0000002u;
+    } else {
+        selected = 0xc0000000u;
+    }
+    const uint32_t want = selected; /* X86 / AARCH64 FEATURE_1_AND */
     uint32_t property_mask = ~0u;
 
     if (ctx->options.relocatable)

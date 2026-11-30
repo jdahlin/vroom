@@ -28,7 +28,11 @@ static bool pe_flag(const char *a, const char *name)
 {
     if (a[0] != '-')
         return false;
-    a += a[1] == '-' ? 2 : 1;
+    if (a[1] == '-') {
+        a += 2;
+    } else {
+        a += 1;
+    }
     return !strcmp(a, name);
 }
 
@@ -38,7 +42,11 @@ static const char *pe_value(int argc, char **argv, int *i, const char *name)
     const char *a = argv[*i];
     if (a[0] != '-')
         return nullptr;
-    a += a[1] == '-' ? 2 : 1;
+    if (a[1] == '-') {
+        a += 2;
+    } else {
+        a += 1;
+    }
     size_t n = strlen(name);
     if (strncmp(a, name, n))
         return nullptr;
@@ -86,7 +94,13 @@ static void pe_parse_reserve_commit(const char *opt, const char *s,
                                     uint64_t *reserve, uint64_t *commit)
 {
     const char *comma = strchr(s, ',');
-    char *a = pe_strndup(s, comma ? static_cast<size_t>(comma - s) : strlen(s));
+    size_t selected;
+    if (comma) {
+        selected = static_cast<size_t>(comma - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *a = pe_strndup(s, selected);
     if (!pe_parse_u64(a, reserve))
         pe_error("%s: invalid number: %s", opt, a);
     if (comma && !pe_parse_u64(comma + 1, commit))
@@ -98,7 +112,13 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
                              uint16_t *minor)
 {
     const char *dot = strchr(s, '.');
-    char *a = pe_strndup(s, dot ? static_cast<size_t>(dot - s) : strlen(s));
+    size_t selected;
+    if (dot) {
+        selected = static_cast<size_t>(dot - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *a = pe_strndup(s, selected);
     uint64_t v;
     if (!pe_parse_u64(a, &v) || v > 0xffff)
         pe_error("%s: invalid number: %s", opt, a);
@@ -187,8 +207,13 @@ static void pe_export_parse(const char *spec, bool from_directive)
     ld::pe_export e = {nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
-    char *name = pe_strndup(spec, comma ? static_cast<size_t>(comma - spec)
-                                        : strlen(spec));
+    size_t selected;
+    if (comma) {
+        selected = static_cast<size_t>(comma - spec);
+    } else {
+        selected = strlen(spec);
+    }
+    char *name = pe_strndup(spec, selected);
     char *eq = strchr(name, '=');
     if (eq) {
         *eq = 0;
@@ -198,9 +223,13 @@ static void pe_export_parse(const char *spec, bool from_directive)
         e.name = e.symbol_name = name;
     while (comma) {
         const char *next = strchr(comma + 1, ',');
-        char *tok =
-            pe_strndup(comma + 1, next ? static_cast<size_t>(next - comma - 1)
-                                       : strlen(comma + 1));
+        size_t selected_2;
+        if (next) {
+            selected_2 = static_cast<size_t>(next - comma - 1);
+        } else {
+            selected_2 = strlen(comma + 1);
+        }
+        char *tok = pe_strndup(comma + 1, selected_2);
         for (char *c = tok; *c; c++)
             *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
         if (!strcmp(tok, "data"))
@@ -276,7 +305,11 @@ static void pe_def_file_read(const char *path)
             if (c == '"')
                 p++;
         }
-        line = nl ? nl + 1 : nullptr;
+        if (nl) {
+            line = nl + 1;
+        } else {
+            line = nullptr;
+        }
         if (!nt)
             continue;
         if (!strcasecmp(tok[0], "EXPORTS")) {
@@ -384,7 +417,13 @@ static const char *const pe_ignored_values[] = {
 static bool pe_subsystem_parse(const char *s)
 {
     const char *colon = strchr(s, ':');
-    char *n = pe_strndup(s, colon ? static_cast<size_t>(colon - s) : strlen(s));
+    size_t selected;
+    if (colon) {
+        selected = static_cast<size_t>(colon - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *n = pe_strndup(s, selected);
     static const struct {
         const char *name;
         uint16_t v;
@@ -733,8 +772,13 @@ static bool pe_options_parse(int argc, char **argv)
             bool done = false;
             for (const char *const *u = unsupported_values; *u && !done; u++)
                 if ((v = pe_value(argc, argv, &i, *u))) {
-                    pe_error("-%s%s is not supported by vlink",
-                             a[1] == '-' ? "-" : "", *u);
+                    const char *selected;
+                    if (a[1] == '-') {
+                        selected = "-";
+                    } else {
+                        selected = "";
+                    }
+                    pe_error("-%s%s is not supported by vlink", selected, *u);
                     done = true;
                 }
             if (done)
@@ -815,7 +859,11 @@ static bool pe_options_parse(int argc, char **argv)
         }
         pe_error("unknown argument: %s", a);
     }
-    cfg.build_id = build_id < 0 ? cfg.debug == 2 : build_id;
+    if (build_id < 0) {
+        cfg.build_id = cfg.debug == 2;
+    } else {
+        cfg.build_id = static_cast<bool>(build_id);
+    }
 
     if (have_m && strcmp(m, "i386pep")) {
         /* other machines are known to lld; their inputs then conflict with x64 objects */
@@ -832,10 +880,20 @@ static bool pe_options_parse(int argc, char **argv)
         else
             pe_error("unknown parameter: -m%s", m);
     }
-    if (!cfg.output)
-        cfg.output = cfg.dll ? "a.dll" : "a.exe";
-    if (!cfg.image_base_set)
-        cfg.image_base = cfg.dll ? 0x180000000ull : 0x140000000ull;
+    if (!cfg.output) {
+        if (cfg.dll) {
+            cfg.output = "a.dll";
+        } else {
+            cfg.output = "a.exe";
+        }
+    }
+    if (!cfg.image_base_set) {
+        if (cfg.dll) {
+            cfg.image_base = 0x180000000ull;
+        } else {
+            cfg.image_base = 0x140000000ull;
+        }
+    }
     if (cfg.dll)
         cfg.ts_aware = false;
     if (!cfg.relocatable)

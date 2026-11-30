@@ -40,8 +40,13 @@ static size_t return_stack_address_compound_literal_text(const char *t,
         if (ch == '"' || ch == '\'') {
             size_t s0 = i++;
 
-            while (i < len && t[i] != ch)
-                i += t[i] == '\\' ? 2 : 1;
+            while (i < len && t[i] != ch) {
+                if (t[i] == '\\') {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
             i++;
             if (i > len)
                 i = len;

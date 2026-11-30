@@ -54,7 +54,11 @@ VPRIV uint32_t record_slot_value_note(record_slot_value *a, bool load,
     } else {
         if (!escaped)
             overwritten = a->last;
-        a->last = escaped ? RECORD_SLOT_NO_STORE : pos;
+        if (escaped) {
+            a->last = RECORD_SLOT_NO_STORE;
+        } else {
+            a->last = pos;
+        }
     }
     a->value = value;
     a->version = version;

@@ -123,14 +123,17 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
         return true;
     }
     if (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_INT128 ||
-        k == cc::AST_TYPE_UINT128)
-        return k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128
-                   ? (cls[off / 8] = x64_abi_class_merge(cls[off / 8],
-                                                         X64_ABI_CLASS_INTEGER),
-                      cls[off / 8 + 1] = x64_abi_class_merge(
-                          cls[off / 8 + 1], X64_ABI_CLASS_INTEGER),
-                      true)
-                   : false;
+        k == cc::AST_TYPE_UINT128) {
+        if (k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) {
+            return (cls[off / 8] = x64_abi_class_merge(cls[off / 8],
+                                                       X64_ABI_CLASS_INTEGER),
+                    cls[off / 8 + 1] = x64_abi_class_merge(
+                        cls[off / 8 + 1], X64_ABI_CLASS_INTEGER),
+                    true);
+        } else {
+            return false;
+        }
+    }
     if (codegen_type_size(c, t) == 0)
         return true;
     cls[off / 8] = x64_abi_class_merge(
@@ -380,9 +383,12 @@ VPRIV void x64_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_x87 =
             false; /* sysv_abi on Windows: long double results through the hidden pointer too (clang) */
     a->is_unnamed = unnamed;
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     x86_features features = cc::x86_features_get(e->compile_context, fn);
     uint64_t width = x64_abi_vector_register_bytes(features);
     bool bool_vector =
@@ -429,8 +435,11 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
     a->size = size;
     a->is_vector = codegen_type_is_vector(c, t);
     a->is_wide_record = x64_abi_type_is_wide_record(c, t);
-    a->align =
-        codegen_type_alignment(c, t) > 8 ? codegen_type_alignment(c, t) : 8;
+    if (codegen_type_alignment(c, t) > 8) {
+        a->align = codegen_type_alignment(c, t);
+    } else {
+        a->align = 8;
+    }
     if (codegen_type_is_in_memory(c, t)) {
         /* [abi:calls]: a C++ class non-trivial for calls */
         a->is_in_memory = true;
@@ -445,7 +454,11 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
     }
     if (!codegen_type_is_record(c, t) && !codegen_type_is_array(c, t) &&
         !codegen_type_is_vector(c, t)) {
-        a->eightbyte_count = size > 8 ? 2 : 1;
+        if (size > 8) {
+            a->eightbyte_count = 2;
+        } else {
+            a->eightbyte_count = 1;
+        }
         a->classes[0] = a->classes[1] = codegen_type_is_float(c, t)
                                             ? WALK_ARGUMENT_SSE
                                             : WALK_ARGUMENT_INTEGER;
@@ -465,7 +478,13 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
 		   arguments. Results use a hidden pointer; larger arguments are
 		   packed by-value memory rather than ordinary SIMD vectors. */
         a->is_in_memory = true;
-        a->bool_lane_count = static_cast<uint8_t>(blanes <= 128 ? blanes : 0);
+        uint8_t selected;
+        if (blanes <= 128) {
+            selected = static_cast<uint8_t>(blanes);
+        } else {
+            selected = 0;
+        }
+        a->bool_lane_count = static_cast<uint8_t>(selected);
         return;
     }
     if (codegen_type_is_vector(c, t) && (size == 32 || size == 64) &&
@@ -503,12 +522,20 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
         a->is_sse_up = true; /* one xmm register */
         return;
     }
-    a->eightbyte_count = cls[1] != X64_ABI_CLASS_NONE   ? 2
-                         : cls[0] != X64_ABI_CLASS_NONE ? 1
-                                                        : 0;
-    for (int i = 0; i < a->eightbyte_count; i++)
-        a->classes[i] = cls[i] == X64_ABI_CLASS_SSE ? WALK_ARGUMENT_SSE
-                                                    : WALK_ARGUMENT_INTEGER;
+    if (cls[1] != X64_ABI_CLASS_NONE) {
+        a->eightbyte_count = 2;
+    } else if (cls[0] != X64_ABI_CLASS_NONE) {
+        a->eightbyte_count = 1;
+    } else {
+        a->eightbyte_count = 0;
+    }
+    for (int i = 0; i < a->eightbyte_count; i++) {
+        if (cls[i] == X64_ABI_CLASS_SSE) {
+            a->classes[i] = WALK_ARGUMENT_SSE;
+        } else {
+            a->classes[i] = WALK_ARGUMENT_INTEGER;
+        }
+    }
 }
 
 static int x64_abi_registers_need(const walk_argument *a, int cl)
@@ -708,11 +735,23 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
     int64_t total = 0, pad;
     uint32_t stackalign = 16;
     int64_t savedsp = 0;
+    size_t selected;
+    if (n) {
+        selected = static_cast<size_t>(n);
+    } else {
+        selected = 1;
+    }
     int64_t *place = static_cast<int64_t *>(
-        calloc(static_cast<size_t>(n ? n : 1),
+        calloc(static_cast<size_t>(selected),
                sizeof *place)); /* stack offset, or -1: registers */
+    size_t selected_2;
+    if (n) {
+        selected_2 = static_cast<size_t>(n);
+    } else {
+        selected_2 = 1;
+    }
     int *bregs = static_cast<int *>(
-        calloc(static_cast<size_t>(n ? n : 1), sizeof *bregs));
+        calloc(static_cast<size_t>(selected_2), sizeof *bregs));
     record *i;
 
     for (int k = 0; k < n; k++) {
@@ -771,7 +810,11 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
         x64_record_emit_memory(e, X64_OP_ST, 8, RSP, &slot, false);
     }
     total = (total + 15) & ~static_cast<int64_t>(15);
-    pad = (X->outstanding_pushes * 8 + total) % 16 ? 8 : 0;
+    if ((X->outstanding_pushes * 8 + total) % 16) {
+        pad = 8;
+    } else {
+        pad = 0;
+    }
     if (total + pad) {
         x64_record_emit(e, X64_OP_ADJSP)->immediate = -(total + pad);
         X->outstanding_pushes += static_cast<int>((total + pad) / 8);
@@ -841,7 +884,13 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
     gp = 0, fp = 0;
     if (r && r->is_in_memory && !r->is_x87 && !r->is_sse_up) {
         int into = r->destination != 0;
-        codegen_lvalue s = x64_fr(into ? r->destination : r->slot);
+        int64_t selected_3;
+        if (into) {
+            selected_3 = r->destination;
+        } else {
+            selected_3 = r->slot;
+        }
+        codegen_lvalue s = x64_fr(selected_3);
 
         x64_record_emit_memory(e, into ? X64_OP_LD : X64_OP_LEA, 8,
                                x64_argument_register(gp++), &s, false);
@@ -1025,16 +1074,26 @@ VPRIV void x64_params(codegen_context *e, walk_argument *a, int n,
 
     const attrs *fa = codegen_symbol_attributes(e->compile_context,
                                                 e->walk_state->function_symbol);
-    X->interrupt = fa && fa->interrupt ? n : 0;
+    if (fa && fa->interrupt) {
+        X->interrupt = n;
+    } else {
+        X->interrupt = 0;
+    }
     X->result_pointer_slot = 0;
     if (X->interrupt) {
         /* The printer saves every GPR and establishes an aligned R12 frame
 		   before these records execute; RBP retains the hardware frame. */
         if (e->walk_state->frame_alignment < 32)
             e->walk_state->frame_alignment = 32;
+        int selected;
+        if (n == 2) {
+            selected = 16;
+        } else {
+            selected = 8;
+        }
         codegen_lvalue frame = {.kind = CODEGEN_LVALUE_REGISTER,
                                 .register_number = RBP,
-                                .offset = n == 2 ? 16 : 8};
+                                .offset = selected};
         codegen_lvalue dst = x64_fr(a[0].slot);
         x64_record_emit_memory(e, X64_OP_LEA, 8, R11, &frame, false);
         x64_record_emit_memory(e, X64_OP_ST, 8, R11, &dst, false);
@@ -1223,9 +1282,15 @@ VPRIV void x64_retrec(codegen_context *e, int raddr, const walk_argument *r,
         /* the words by class: rax, rdx / xmm0, xmm1; a word for rax read last when raddr is rax */
         int ng = 0, nf = 0, dst[2];
 
-        for (int w = 0; w < r->eightbyte_count; w++)
-            dst[w] = r->classes[w] == WALK_ARGUMENT_SSE ? XMM0 + nf++
-                                                        : (ng++ ? RDX : RAX);
+        for (int w = 0; w < r->eightbyte_count; w++) {
+            if (r->classes[w] == WALK_ARGUMENT_SSE) {
+                dst[w] = XMM0 + nf++;
+            } else if (ng++) {
+                dst[w] = RDX;
+            } else {
+                dst[w] = RAX;
+            }
+        }
         for (int pass = 0; pass < 2; pass++)
             for (int w = 0; w < r->eightbyte_count; w++)
                 if ((dst[w] == raddr) == (pass == 1)) {
@@ -1339,7 +1404,12 @@ VPRIV int x64_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
         x64_record_emit_memory(e, X64_OP_LEA, 8, ra, &tmp, false);
         x64_record_emit_memory(e, X64_OP_LD, 8, rs, &rsa, false);
         for (int w = 0; w < a.eightbyte_count; w++) {
-            int ro = a.classes[w] == WALK_ARGUMENT_SSE ? rf : rg;
+            int ro;
+            if (a.classes[w] == WALK_ARGUMENT_SSE) {
+                ro = rf;
+            } else {
+                ro = rg;
+            }
             codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
                                   .register_number = R11},
                            dst = {.kind = CODEGEN_LVALUE_REGISTER,
@@ -1357,9 +1427,15 @@ VPRIV int x64_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
                 x64_record_emit_memory(e, X64_OP_LD, 8, R11, &src, false);
                 x64_record_emit_memory(e, X64_OP_ST, 8, R11, &dst, false);
             }
-            x64_record_emit_three_registers(e, X64_OP_ADDI, 4, ro, ro,
-                                            X64_REGISTER_NONE)
-                ->immediate = a.classes[w] == WALK_ARGUMENT_SSE ? 16 : 8;
+            if (a.classes[w] == WALK_ARGUMENT_SSE) {
+                x64_record_emit_three_registers(e, X64_OP_ADDI, 4, ro, ro,
+                                                X64_REGISTER_NONE)
+                    ->immediate = 16;
+            } else {
+                x64_record_emit_three_registers(e, X64_OP_ADDI, 4, ro, ro,
+                                                X64_REGISTER_NONE)
+                    ->immediate = 8;
+            }
         }
         x64_record_emit_memory(e, X64_OP_ST, 4, rg, &gpo, false);
         x64_record_emit_memory(e, X64_OP_ST, 4, rf, &fpo, false);

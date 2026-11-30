@@ -119,7 +119,11 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
         memset(t, 0, sizeof(*t));
         t->kind = lex::LEX_TOKEN_EOF;
         t->s = "";
-        t->loc = c->lze ? c->lzt[c->lze - 1].loc : 0;
+        if (c->lze) {
+            t->loc = c->lzt[c->lze - 1].loc;
+        } else {
+            t->loc = 0;
+        }
         return;
     }
     z = &c->lzt[c->lzc++];
@@ -229,10 +233,12 @@ token_expect_left_paren_fail(cc::Context *c, const char *kw)
    ("struct s a b", "int fint x)": the mutation corpus, D6) */
 CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
 {
-    return (c->tk[0].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-                   c->tk[0].kind != lex::LEX_TOKEN_LEFT_BRACE
-               ? pp::DIAG_APPLICABILITY_MACHINE
-               : pp::DIAG_APPLICABILITY_MAYBE;
+    if ((c->tk[0].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+        c->tk[0].kind != lex::LEX_TOKEN_LEFT_BRACE) {
+        return pp::DIAG_APPLICABILITY_MACHINE;
+    } else {
+        return pp::DIAG_APPLICABILITY_MAYBE;
+    }
 }
 
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
@@ -252,10 +258,15 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
             c->tk[0].loc, c->tk[0].loc + 1, "",
             pp::DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
 
+        const char *selected;
+        if (c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+            selected = ")";
+        } else {
+            selected = "]";
+        }
         cc::report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
                    !(c->tk[0].flags & pp::PP_TOKEN_FLAG_FROM_MACRO),
-                   "extraneous '%s' before ';'",
-                   c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")" : "]");
+                   "extraneous '%s' before ';'", selected);
         cc::next(c), cc::next(c);
         return false;
     }

@@ -29,12 +29,16 @@ CC_PRIVATE void diag(cc::Context *c, uint32_t loc, const char *what,
                      const char *fmt, va_list ap)
 {
     c->ndiag++;
-    pp::diag_record_emit(
-        c->p, pp::diag_record_begin_va(c->p,
-                                       what[0] == 'e'   ? pp::DIAG_LEVEL_ERROR
-                                       : what[0] == 'w' ? pp::DIAG_LEVEL_WARNING
-                                                        : pp::DIAG_LEVEL_NOTE,
-                                       loc, fmt, ap));
+    int level;
+    if (what[0] == 'e') {
+        level = pp::DIAG_LEVEL_ERROR;
+    } else if (what[0] == 'w') {
+        level = pp::DIAG_LEVEL_WARNING;
+    } else {
+        level = pp::DIAG_LEVEL_NOTE;
+    }
+    pp::diag_record_emit(c->p,
+                         pp::diag_record_begin_va(c->p, level, loc, fmt, ap));
 }
 
 /* -Winvalid-pp-token for the unknown tokens read ahead (they always end in an error: here, not per token) */
@@ -112,9 +116,11 @@ CC_PRIVATE const char *punctuator_spelling(int k)
     _Static_assert(sizeof(s) / sizeof(s[0]) ==
                        lex::LEX_TOKEN_KIND_COUNT - lex::LEX_TOKEN_LEFT_SQUARE,
                    "punctuators");
-    return k >= lex::LEX_TOKEN_LEFT_SQUARE && k < lex::LEX_TOKEN_KIND_COUNT
-               ? s[k - lex::LEX_TOKEN_LEFT_SQUARE]
-               : "";
+    if (k >= lex::LEX_TOKEN_LEFT_SQUARE && k < lex::LEX_TOKEN_KIND_COUNT) {
+        return s[k - lex::LEX_TOKEN_LEFT_SQUARE];
+    } else {
+        return "";
+    }
 }
 
 static pp::diag_record *rec(cc::Context *c, int level, uint32_t loc,
@@ -139,9 +145,14 @@ report(cc::Context *c, const char *what, uint32_t loc, const pp::diag_span *r,
        int nr, const pp::diag_fixit *fx, int nfx, const char *fmt, ...)
 {
     pp::diag_report_site_pc = __builtin_return_address(0);
-    int lv = what[0] == 'e'   ? pp::DIAG_LEVEL_ERROR
-             : what[0] == 'w' ? pp::DIAG_LEVEL_WARNING
-                              : pp::DIAG_LEVEL_NOTE;
+    int lv;
+    if (what[0] == 'e') {
+        lv = pp::DIAG_LEVEL_ERROR;
+    } else if (what[0] == 'w') {
+        lv = pp::DIAG_LEVEL_WARNING;
+    } else {
+        lv = pp::DIAG_LEVEL_NOTE;
+    }
     va_list ap;
 
     if (lv == pp::DIAG_LEVEL_ERROR)
@@ -192,7 +203,11 @@ CC_PRIVATE void report_runtime(cc::Context *c, pp::diag_record *d)
         return;
     }
     if (c->nrtq == c->rtqcap) {
-        c->rtqcap = c->rtqcap ? c->rtqcap * 2 : 8;
+        if (c->rtqcap) {
+            c->rtqcap = c->rtqcap * 2;
+        } else {
+            c->rtqcap = 8;
+        }
         c->rtq = static_cast<pp::diag_record **>(
             realloc(c->rtq, c->rtqcap * sizeof(pp::diag_record *)));
     }
@@ -325,7 +340,11 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
 
             if (a[1] != 'W' || !strncmp(a, "-Wno-", 5))
                 continue;
-            a += strncmp(a, "-Werror=", 8) ? 2 : 8;
+            if (strncmp(a, "-Werror=", 8)) {
+                a += 2;
+            } else {
+                a += 8;
+            }
             if (!strcmp(a, "everything"))
                 c->ext_off = 0;
             for (i = 0; cc::extension_flags[i] && c->ext_off; i++)

@@ -234,7 +234,11 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
         le--;
     line = pp::location_line(p, d->loc);
     nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line + 16));
-    width = nd > 4 ? nd : 4;
+    if (nd > 4) {
+        width = nd;
+    } else {
+        width = 4;
+    }
     l0 = l1 = line;
     for (uint32_t i = 0; i < d->nspan; i++) {
         uint32_t rb = d->span[i].b, re = d->span[i].e, a, z;
@@ -243,8 +247,13 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
             d->span[i].label) /* (a label: not a clang range) */
             continue;
         a = pp::location_line(p, rb);
-        z = pp::location_line(
-            p, re > rb && s[re - e->location_base - 1] == '\n' ? re - 1 : re);
+        uint32_t selected;
+        if (re > rb && s[re - e->location_base - 1] == '\n') {
+            selected = re - 1;
+        } else {
+            selected = re;
+        }
+        z = pp::location_line(p, selected);
         /* clang's maybeAddRange (MaxLines 16) */
         {
             uint32_t mn = a < l0 ? a : l0, mx = z > l1 ? z : l1;
@@ -264,7 +273,12 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
 
             while (en < size && s[en] != '\n')
                 en++;
-            uint32_t ee = en > st && s[en - 1] == '\r' ? en - 1 : en;
+            uint32_t ee;
+            if (en > st && s[en - 1] == '\r') {
+                ee = en - 1;
+            } else {
+                ee = en;
+            }
 
             diag_snippet_line_render(p, b, e, d, st, ee, k, width, k == line,
                                      off, &cl);
@@ -362,7 +376,12 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
     if (p->options->diag_show_id) {
         const char *docs =
             getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */
-        const char *id = d->id ? d->id : "vcc_unknown";
+        const char *id;
+        if (d->id) {
+            id = d->id;
+        } else {
+            id = "vcc_unknown";
+        }
 
         if (p->diagnostic_color && docs && *docs)
             common::buffer_format_append(

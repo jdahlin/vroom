@@ -42,22 +42,53 @@ static bool library_signature_type(cc::Context *c, const char **p,
     case 'b':
         t = cc::type_basic(cc::AST_TYPE_BOOL);
         break;
-    case 'c':
-        t = cc::type_basic(uns   ? cc::AST_TYPE_UNSIGNED_CHAR
-                           : sgn ? cc::AST_TYPE_SIGNED_CHAR
-                                 : cc::AST_TYPE_CHAR);
-        break;
-    case 's':
-        t = cc::type_basic(uns ? cc::AST_TYPE_UNSIGNED_SHORT
-                               : cc::AST_TYPE_SHORT);
-        break;
-    case 'i':
-        t = cc::type_basic(
-            lng == 0   ? (uns ? cc::AST_TYPE_UNSIGNED_INT : cc::AST_TYPE_INT)
-            : lng == 1 ? (uns ? cc::AST_TYPE_UNSIGNED_LONG : cc::AST_TYPE_LONG)
-            : lng == 2 ? (uns ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                              : cc::AST_TYPE_LONG_LONG)
-                       : (uns ? cc::AST_TYPE_UINT128 : cc::AST_TYPE_INT128));
+    case 'c': {
+        int selected;
+        if (uns) {
+            selected = cc::AST_TYPE_UNSIGNED_CHAR;
+        } else if (sgn) {
+            selected = cc::AST_TYPE_SIGNED_CHAR;
+        } else {
+            selected = cc::AST_TYPE_CHAR;
+        }
+        t = cc::type_basic(selected);
+    } break;
+    case 's': {
+        int selected_2;
+        if (uns) {
+            selected_2 = cc::AST_TYPE_UNSIGNED_SHORT;
+        } else {
+            selected_2 = cc::AST_TYPE_SHORT;
+        }
+        t = cc::type_basic(selected_2);
+    } break;
+    case 'i': {
+        int selected_3;
+        if (lng == 0) {
+            if (uns) {
+                selected_3 = cc::AST_TYPE_UNSIGNED_INT;
+            } else {
+                selected_3 = cc::AST_TYPE_INT;
+            }
+        } else if (lng == 1) {
+            if (uns) {
+                selected_3 = cc::AST_TYPE_UNSIGNED_LONG;
+            } else {
+                selected_3 = cc::AST_TYPE_LONG;
+            }
+        } else if (lng == 2) {
+            if (uns) {
+                selected_3 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+            } else {
+                selected_3 = cc::AST_TYPE_LONG_LONG;
+            }
+        } else if (uns) {
+            selected_3 = cc::AST_TYPE_UINT128;
+        } else {
+            selected_3 = cc::AST_TYPE_INT128;
+        }
+        t = cc::type_basic(selected_3);
+    }
         lng = 0;
         break;
     case 'f':
@@ -66,8 +97,13 @@ static bool library_signature_type(cc::Context *c, const char **p,
     case 'd':
         if (lng > 1)
             return false; /* __float128 */
-        t = cc::type_basic(lng ? cc::AST_TYPE_LONG_DOUBLE
-                               : cc::AST_TYPE_DOUBLE);
+        int selected_4;
+        if (lng) {
+            selected_4 = cc::AST_TYPE_LONG_DOUBLE;
+        } else {
+            selected_4 = cc::AST_TYPE_DOUBLE;
+        }
+        t = cc::type_basic(selected_4);
         lng = 0;
         break;
     case 'z':
@@ -228,7 +264,11 @@ CC_PRIVATE const char *library_builtin_signature(const char *n)
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_builtin_find(n, strlen(n));
 
-    return b ? b->sig : nullptr;
+    if (b) {
+        return b->sig;
+    } else {
+        return nullptr;
+    }
 }
 
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
@@ -409,7 +449,11 @@ library_function_find(cc::Context *c, uint32_t id)
         return nullptr; /* disabled builtins have no implicit library declaration */
     CC_LIBRARY_BSEARCH(cc::library_functions, cc::identifier_string(id),
                        (size_t)cc::identifier_length(id), f);
-    return f && f->gnu && c->o->strict_std ? nullptr : f;
+    if (f && f->gnu && c->o->strict_std) {
+        return nullptr;
+    } else {
+        return f;
+    }
 }
 
 /* the standard header that declares id, or NULL */
@@ -422,7 +466,11 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
         return f->hdr;
     CC_LIBRARY_BSEARCH(cc::library_names, cc::identifier_string(id),
                        (size_t)cc::identifier_length(id), n);
-    return n ? n->hdr : nullptr;
+    if (n) {
+        return n->hdr;
+    } else {
+        return nullptr;
+    }
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
@@ -458,10 +506,12 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         !strcmp(f->name, "alloca"))
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
-    lv = c->o->std == 89 || c->o->implicit_fn
-             ? pp::diag_warning_level(c->p, "implicit-function-declaration",
-                                      true, none, loc)
-             : pp::DIAG_LEVEL_ERROR;
+    if (c->o->std == 89 || c->o->implicit_fn) {
+        lv = pp::diag_warning_level(c->p, "implicit-function-declaration", true,
+                                    none, loc);
+    } else {
+        lv = pp::DIAG_LEVEL_ERROR;
+    }
     if (lv >= 0) {
         const char *t = cc::tyname(c, fty);
         pp::diag_record *d;

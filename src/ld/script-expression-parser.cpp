@@ -29,25 +29,71 @@ static int script_operator_precedence(const char *op)
     switch (c) {
     case '*':
     case '/':
-    case '%':
-        return c1 ? -1 : 11;
+    case '%': {
+        if (c1) {
+            return -1;
+        } else {
+            return 11;
+        }
+    }
     case '+':
-    case '-':
-        return c1 ? -1 : 10;
+    case '-': {
+        if (c1) {
+            return -1;
+        } else {
+            return 10;
+        }
+    }
     case '<':
-    case '>':
-        return c1 == c ? 9 : !c1 || c1 == '=' ? 8 : -1;
+    case '>': {
+        if (c1 == c) {
+            return 9;
+        } else if (!c1 || c1 == '=') {
+            return 8;
+        } else {
+            return -1;
+        }
+    }
     case '=':
-    case '!':
-        return c1 == '=' ? 7 : -1;
-    case '&':
-        return !c1 ? 6 : c1 == '&' ? 3 : -1;
-    case '^':
-        return c1 ? -1 : 5;
-    case '|':
-        return !c1 ? 4 : c1 == '|' ? 2 : -1;
-    case '?':
-        return c1 ? -1 : 1;
+    case '!': {
+        if (c1 == '=') {
+            return 7;
+        } else {
+            return -1;
+        }
+    }
+    case '&': {
+        if (!c1) {
+            return 6;
+        } else if (c1 == '&') {
+            return 3;
+        } else {
+            return -1;
+        }
+    }
+    case '^': {
+        if (c1) {
+            return -1;
+        } else {
+            return 5;
+        }
+    }
+    case '|': {
+        if (!c1) {
+            return 4;
+        } else if (c1 == '|') {
+            return 2;
+        } else {
+            return -1;
+        }
+    }
+    case '?': {
+        if (c1) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     default:
         return -1;
     }
@@ -65,26 +111,52 @@ VPRIV int script_operator_peek(ld::Context *ctx, char out[4])
     int n;
     switch (c) {
     case '<':
-    case '>':
-        n = c1 == c ? (c2 == '=' ? 3 : 2) : c1 == '=' ? 2 : 1;
-        break;
-    case '=':
-        n = c1 == '=' ? 2 : 1;
-        break;
-    case '!':
-        n = c1 == '=' ? 2 : 0;
-        break;
+    case '>': {
+        if (c1 == c) {
+            if (c2 == '=') {
+                n = 3;
+            } else {
+                n = 2;
+            }
+        } else if (c1 == '=') {
+            n = 2;
+        } else {
+            n = 1;
+        }
+    } break;
+    case '=': {
+        if (c1 == '=') {
+            n = 2;
+        } else {
+            n = 1;
+        }
+    } break;
+    case '!': {
+        if (c1 == '=') {
+            n = 2;
+        } else {
+            n = 0;
+        }
+    } break;
     case '&':
-    case '|':
-        n = c1 == c || c1 == '=' ? 2 : 1;
-        break;
+    case '|': {
+        if (c1 == c || c1 == '=') {
+            n = 2;
+        } else {
+            n = 1;
+        }
+    } break;
     case '+':
     case '-':
     case '*':
     case '/':
-    case '^':
-        n = c1 == '=' ? 2 : 1;
-        break;
+    case '^': {
+        if (c1 == '=') {
+            n = 2;
+        } else {
+            n = 1;
+        }
+    } break;
     case '%':
     case '?':
     case ':':
@@ -303,8 +375,13 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         return e;
     }
     if (!strcmp(tok, "MAX") || !strcmp(tok, "MIN")) {
-        e = ld::script_expression_create(tok[1] == 'A' ? ld::LD_EXPRESSION_MAX
-                                                       : ld::LD_EXPRESSION_MIN);
+        uint8_t selected;
+        if (tok[1] == 'A') {
+            selected = ld::LD_EXPRESSION_MAX;
+        } else {
+            selected = ld::LD_EXPRESSION_MIN;
+        }
+        e = ld::script_expression_create(selected);
         ld::script_character_expect(ctx, '(');
         e->first_operand = ld::script_expression_parse(ctx);
         ld::script_character_expect(ctx, ',');
@@ -322,8 +399,11 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         char *n = ld::script_pattern_name_parse(ctx);
         ld::script_character_expect(ctx, ')');
         e = ld::script_expression_create(ld::LD_EXPRESSION_NUMBER);
-        e->number =
-            !strcmp(n, "MAXPAGESIZE") ? ctx->options.max_page_size : 4096;
+        if (!strcmp(n, "MAXPAGESIZE")) {
+            e->number = ctx->options.max_page_size;
+        } else {
+            e->number = 4096;
+        }
         return e;
     }
     uint32_t g = ld::global_name_intern(ctx, tok);

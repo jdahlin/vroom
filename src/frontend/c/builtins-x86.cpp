@@ -192,7 +192,12 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
                                               uint32_t loc)
 {
     bool explicit_length = strstr(b->name, "pcmpestr") != nullptr;
-    unsigned count = explicit_length ? 5 : 3;
+    unsigned count;
+    if (explicit_length) {
+        count = 5;
+    } else {
+        count = 3;
+    }
     i128 imm;
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "'%s' requires an x86-64 target", b->name);
@@ -207,13 +212,22 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
         return cc::node_error_new(c, loc);
     }
     const char *name = strstr(b->name, "str") + 3;
-    unsigned kind = name[0] == 'm'   ? 1
-                    : name[1] == 'a' ? 2
-                    : name[1] == 'c' ? 3
-                    : name[1] == 'o' ? 4
-                    : name[1] == 's' ? 5
-                    : name[1] == 'z' ? 6
-                                     : 0;
+    unsigned kind;
+    if (name[0] == 'm') {
+        kind = 1;
+    } else if (name[1] == 'a') {
+        kind = 2;
+    } else if (name[1] == 'c') {
+        kind = 3;
+    } else if (name[1] == 'o') {
+        kind = 4;
+    } else if (name[1] == 's') {
+        kind = 5;
+    } else if (name[1] == 'z') {
+        kind = 6;
+    } else {
+        kind = 0;
+    }
     cc::id_list_append(c, args,
                        cc::node_integer_new(c, kind | (explicit_length ? 8 : 0),
                                             cc::type_basic(cc::AST_TYPE_INT),
@@ -259,10 +273,14 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
     if (args->n != 2)
         return cc::node_error_new(c, loc);
     bool shift = name[0] == 'p', cmp = name[0] == 'c';
-    cc::ast_qualified_type et =
-        shift ? cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT)
-        : cmp ? cc::type_basic(cc::AST_TYPE_INT)
-              : cc::type_basic(cc::AST_TYPE_FLOAT);
+    cc::ast_qualified_type et;
+    if (shift) {
+        et = cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
+    } else if (cmp) {
+        et = cc::type_basic(cc::AST_TYPE_INT);
+    } else {
+        et = cc::type_basic(cc::AST_TYPE_FLOAT);
+    }
     cc::ast_qualified_type vt = cc::type_vector(c, et, 16);
     uint32_t saved[2], pre[2];
     for (unsigned i = 0; i < 2; i++) {
@@ -322,10 +340,13 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
                 : !strcmp(name, "maxps") ? lex::LEX_TOKEN_GREATER
                                          : lex::LEX_TOKEN_LESS,
                 cc::type_basic(cc::AST_TYPE_INT), a, rhs, loc);
-            value = cmp ? cc::conditional_build(
-                              c, cond, cc::node_integer_new(c, 0, et, loc),
-                              cc::node_integer_new(c, -1, et, loc), loc)
-                        : cc::conditional_build(c, cond, a, rhs, loc);
+            if (cmp) {
+                value = cc::conditional_build(
+                    c, cond, cc::node_integer_new(c, 0, et, loc),
+                    cc::node_integer_new(c, -1, et, loc), loc);
+            } else {
+                value = cc::conditional_build(c, cond, a, rhs, loc);
+            }
         }
         uint32_t dst = cc::builtin_vector_lane(c, out, et, i, loc);
         result = cc::lowering_sequence(

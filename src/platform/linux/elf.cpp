@@ -227,9 +227,17 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         if (se->gidx)
             se->gidx = idx++;
         se->idx = idx++;
-        se->rela_idx = se->nfix_reloc ? idx++ : 0;
+        if (se->nfix_reloc) {
+            se->rela_idx = idx++;
+        } else {
+            se->rela_idx = 0;
+        }
     }
-    w->as_idx = o->has_addrsig ? idx++ : 0;
+    if (o->has_addrsig) {
+        w->as_idx = idx++;
+    } else {
+        w->as_idx = 0;
+    }
     w->symtab_idx = idx++;
     w->nshdr = idx;
     if (w->as_idx) { /* ULEB128 symbol indices of the listed symbols in the symbol table */
@@ -329,8 +337,13 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         off += 4;
         for (uint32_t k = s; k < ns; k++) {
             obj::ElfSec *m = obj::elf_sec(o, k);
-            if (m->group == se->group)
-                off += m->rela_idx ? 8 : 4;
+            if (m->group == se->group) {
+                if (m->rela_idx) {
+                    off += 8;
+                } else {
+                    off += 4;
+                }
+            }
         }
     }
     off = al(off, 8);

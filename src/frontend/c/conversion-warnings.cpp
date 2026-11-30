@@ -86,13 +86,21 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
     pp::diag_span r = cc::node_range(c, n);
     const char *f = cc::type_array_name(c, cc::conversion_source_type(c, n)),
                *t = cc::tyname(c, to);
-    uint32_t loc = c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT ||
-                           c->cv_what == cc::CC_CONVERSION_CONTEXT_RETURN
-                       ? r.b
-                       : c->cv_loc;
-    int bit = !strcmp(flag, "-Wint-conversion")               ? 1
-              : !strcmp(flag, "-Wincompatible-pointer-types") ? 2
-                                                              : 4;
+    uint32_t loc;
+    if (c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT ||
+        c->cv_what == cc::CC_CONVERSION_CONTEXT_RETURN) {
+        loc = r.b;
+    } else {
+        loc = c->cv_loc;
+    }
+    int bit;
+    if (!strcmp(flag, "-Wint-conversion")) {
+        bit = 1;
+    } else if (!strcmp(flag, "-Wincompatible-pointer-types")) {
+        bit = 2;
+    } else {
+        bit = 4;
+    }
     char msg[1024];
     cc::ast_qualified_type ft = AST_NODE(n)->ty;
     int op = AST_NODE(n)->op;
@@ -124,10 +132,20 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
                                   : "&",
                              pp::DIAG_APPLICABILITY_MAYBE},
                             {r.e, r.e, ")", pp::DIAG_APPLICABILITY_MAYBE}};
-    const char *h = dr   ? "; dereference with *"
-                    : ad ? "; take the address with &"
-                         : "";
-    int nfx = wrap ? 2 : dr || ad;
+    const char *h;
+    if (dr) {
+        h = "; dereference with *";
+    } else if (ad) {
+        h = "; take the address with &";
+    } else {
+        h = "";
+    }
+    int nfx;
+    if (wrap) {
+        nfx = 2;
+    } else {
+        nfx = static_cast<int>(dr || ad);
+    }
     char fl[64];
 
     if (bit == 1 &&
@@ -175,8 +193,13 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
         /* -Wno-error=...: clang's warning (the message without its flag, which diag_warning_report adds) */
         char *b = strrchr(msg, '[');
 
-        if (pp::diag_warning_error_named(c->p, flag + 2,
-                                         bit == 4 ? ipt : nullptr) == 1)
+        const char *const *groups;
+        if (bit == 4) {
+            groups = ipt;
+        } else {
+            groups = nullptr;
+        }
+        if (pp::diag_warning_error_named(c->p, flag + 2, groups) == 1)
             goto err; /* -Werror= again: clang's own error (no "-Werror,") */
         if (b && b > msg)
             b[-1] = 0;
@@ -262,10 +285,13 @@ static void conv_warn(cc::Context *c, uint32_t n, cc::ast_qualified_type to,
     pp::diag_span r = cc::node_range(c, n);
     const char *f = cc::type_array_name(c, cc::conversion_source_type(c, n)),
                *t = cc::tyname(c, to);
-    uint32_t loc = c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT ||
-                           c->cv_what == cc::CC_CONVERSION_CONTEXT_RETURN
-                       ? r.b
-                       : c->cv_loc;
+    uint32_t loc;
+    if (c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT ||
+        c->cv_what == cc::CC_CONVERSION_CONTEXT_RETURN) {
+        loc = r.b;
+    } else {
+        loc = c->cv_loc;
+    }
     bool on;
 
     switch (c->cv_what) {
@@ -299,9 +325,14 @@ static void conversion_qualifiers_discarded_report(cc::Context *c, uint32_t n,
 {
     static const char *const g[] = {"incompatible-pointer-types", nullptr};
 
+    const char *what;
+    if (nested) {
+        what = "discards qualifiers in nested pointer types";
+    } else {
+        what = "discards qualifiers";
+    }
     conv_warn(c, n, to, "incompatible-pointer-types-discards-qualifiers", g,
-              nested ? "discards qualifiers in nested pointer types"
-                     : "discards qualifiers");
+              what);
 }
 
 /* clang's implicit-conversion errors (int-conversion, incompatible pointer types) */
@@ -417,8 +448,19 @@ static void conversion_float_format(char *o, double v, int prec)
                 o[k++] = '0';
             for (int i = 1; i < nd; i++)
                 o[k++] = dg[i];
-            k += sprintf(o + k, "E%c%d", msd >= 0 ? '+' : '-',
-                         msd < 0 ? -msd : msd);
+            int selected;
+            if (msd < 0) {
+                selected = -msd;
+            } else {
+                selected = msd;
+            }
+            int selected_2;
+            if (msd >= 0) {
+                selected_2 = '+';
+            } else {
+                selected_2 = '-';
+            }
+            k += sprintf(o + k, "E%c%d", selected_2, selected);
         } else if (exp >= 0) {
             for (auto entry : common::vspan(dg, nd))
                 o[k++] = entry;
@@ -468,7 +510,13 @@ static void conversion_literal_check(cc::Context *c, uint32_t n,
     if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_BOOL) {
         if (v == 0 || v == 1)
             return;
-        snprintf(ts, sizeof ts, "%s", v != 0 ? "true" : "false");
+        const char *selected;
+        if (v != 0) {
+            selected = "true";
+        } else {
+            selected = "false";
+        }
+        snprintf(ts, sizeof ts, "%s", selected);
     } else {
         int w = static_cast<int>(cc::type_integer_bits(c, to));
         bool sg = cc::type_is_signed(c, to);
@@ -564,7 +612,12 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
             cc0.kind == cc::CC_VALUE_INTEGER)
             k0 = cc0.i == 0, k1 = k0 + 1;
         for (int k = k0; k < k1; k++) {
-            uint32_t e = k ? AST_NODE(n)->c : AST_NODE(n)->b;
+            uint32_t e;
+            if (k) {
+                e = AST_NODE(n)->c;
+            } else {
+                e = AST_NODE(n)->b;
+            }
 
             while (AST_NODE(e)->op == cc::AST_NODE_CAST && !c->span[e].e &&
                    AST_NODE(e)->a)
@@ -645,9 +698,12 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
     if (t == v)
         return;
     {
-        uint32_t cl = c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT
-                          ? c->cv_callee
-                          : c->cv_loc;
+        uint32_t cl;
+        if (c->cv_what == cc::CC_CONVERSION_CONTEXT_ARGUMENT) {
+            cl = c->cv_callee;
+        } else {
+            cl = c->cv_loc;
+        }
         pp::diag_span r[2] = {{cl, pp::token_end_find(c->p, cl)},
                               cc::node_range_bare(c, n)};
         uint32_t at = r[1].b;
@@ -731,17 +787,23 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
         return;
     {
         pp::diag_span r[1] = {cc::node_range(c, v)};
-        uint32_t at = op ? op : r[0].b;
+        uint32_t at;
+        if (op) {
+            at = op;
+        } else {
+            at = r[0].b;
+        }
         bool one = sg && w == 1 && x == 1;
 
-        pp::diag_info d = {"warning",
-                           at,
-                           op ? r : nullptr,
-                           op ? 1 : 0,
-                           nullptr,
-                           0,
-                           op ? "=" : nullptr,
-                           static_cast<uint32_t>(op ? 1 : 0)};
+        uint32_t selected;
+        if (op) {
+            selected = 1;
+        } else {
+            selected = 0;
+        }
+        pp::diag_info d = {
+            "warning", at, op ? r : nullptr,   op ? 1 : 0,
+            nullptr,   0,  op ? "=" : nullptr, static_cast<uint32_t>(selected)};
 
         pp::diag_warning_report(
             c->p,
@@ -781,8 +843,12 @@ CC_PRIVATE void format_i128(char *b, size_t n, i128 v)
 {
     char t[48];
     int k = 0;
-    u128 u = v < 0 ? static_cast<u128>(0) - static_cast<u128>(v)
-                   : static_cast<u128>(v);
+    u128 u;
+    if (v < 0) {
+        u = static_cast<u128>(0) - static_cast<u128>(v);
+    } else {
+        u = static_cast<u128>(v);
+    }
 
     do
         t[k++] = static_cast<char>('0' + static_cast<int>(u % 10)), u /= 10;
@@ -791,7 +857,13 @@ CC_PRIVATE void format_i128(char *b, size_t n, i128 v)
         t[k++] = '-';
     for (int i = 0; i < k && static_cast<size_t>(i) + 1 < n; i++)
         b[i] = t[k - 1 - i];
-    b[static_cast<size_t>(k) < n ? static_cast<size_t>(k) : n - 1] = 0;
+    size_t selected;
+    if (static_cast<size_t>(k) < n) {
+        selected = static_cast<size_t>(k);
+    } else {
+        selected = n - 1;
+    }
+    b[selected] = 0;
 }
 
 /* plain 'char' in a range help: its sign is the target's, so the warning may be one target's only */
@@ -800,11 +872,13 @@ CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
 {
     if (AST_TYPE_KIND(c, t) != cc::AST_TYPE_CHAR)
         return "";
-    return c->o->target == pp::PP_DARWIN
-               ? " (plain 'char' is signed on Apple and "
-                 "x86, unsigned on Arm and RISC-V Linux)"
-               : " (plain 'char' is unsigned on Arm and "
-                 "RISC-V Linux, signed on Apple and x86)";
+    if (c->o->target == pp::PP_DARWIN) {
+        return " (plain 'char' is signed on Apple and "
+               "x86, unsigned on Arm and RISC-V Linux)";
+    } else {
+        return " (plain 'char' is unsigned on Arm and "
+               "RISC-V Linux, signed on Apple and x86)";
+    }
 }
 
 } // namespace cc

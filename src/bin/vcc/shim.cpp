@@ -144,7 +144,13 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
             posix_spawn_file_actions_init(&fa);
             posix_spawn_file_actions_adddup2(&fa, nul, 0);
             posix_spawn_file_actions_adddup2(&fa, nul, 1);
-            posix_spawn_file_actions_adddup2(&fa, log >= 0 ? log : nul, 2);
+            int __fd;
+            if (log >= 0) {
+                __fd = log;
+            } else {
+                __fd = nul;
+            }
+            posix_spawn_file_actions_adddup2(&fa, __fd, 2);
             posix_spawnattr_init(&at);
             posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID);
             if (posix_spawn(&pid, v, &fa, &at, av, environ))
@@ -166,7 +172,12 @@ int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         const char *base = strrchr(argv[0], '/');
-        const char *tool = base ? base + 1 : argv[0];
+        const char *tool;
+        if (base) {
+            tool = base + 1;
+        } else {
+            tool = argv[0];
+        }
         printf("Usage: %s [OPTIONS]\n  --help  Show available options.\n",
                tool);
 #ifdef VSH

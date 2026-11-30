@@ -34,9 +34,14 @@ static uint32_t virbuild_population_count(codegen_context *e, uint32_t ty,
     x = virbuild_insn_append(e, vir::VIR_OP_ADD, ty, 0, x, t, 0);
     x = virbuild_insn_append(e, vir::VIR_OP_AND, ty, 0, x, m4, 0);
     x = virbuild_insn_append(e, vir::VIR_OP_MUL, ty, 0, x, ones, 0);
-    return virbuild_insn_append(
-        e, vir::VIR_OP_LSHR, ty, 0, x,
-        virbuild_constant_integer(e, ty, ty == vir::VIR_TYPE_I32 ? 24 : 56), 0);
+    int64_t selected;
+    if (ty == vir::VIR_TYPE_I32) {
+        selected = 24;
+    } else {
+        selected = 56;
+    }
+    return virbuild_insn_append(e, vir::VIR_OP_LSHR, ty, 0, x,
+                                virbuild_constant_integer(e, ty, selected), 0);
 }
 
 static uint32_t virbuild_population_parity(codegen_context *e, uint32_t ty,

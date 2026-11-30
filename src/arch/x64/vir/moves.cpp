@@ -14,9 +14,13 @@ VPRIV int x64_vir_register_number(uint8_t r)
 
 VPRIV int x64_vir_type_size(uint32_t t)
 {
-    return vir::type_is_vector(t)                             ? 16
-           : t == vir::VIR_TYPE_I32 || t == vir::VIR_TYPE_F32 ? 4
-                                                              : 8;
+    if (vir::type_is_vector(t)) {
+        return 16;
+    } else if (t == vir::VIR_TYPE_I32 || t == vir::VIR_TYPE_F32) {
+        return 4;
+    } else {
+        return 8;
+    }
 }
 
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i)
@@ -88,7 +92,12 @@ VPRIV void x64_vir_simd_emit(x64_vir_context *L, const char *op, int d, int a,
 {
     char s[160];
     /* A three-address noncommutative operation may overwrite its second source. */
-    int out = d == b && d != a ? (XMM0 + 14) : d;
+    int out;
+    if (d == b && d != a) {
+        out = (XMM0 + 14);
+    } else {
+        out = d;
+    }
     if (out != a)
         x64_record_emit_three_registers(L->context, X64_OP_MOV, 16, out, a,
                                         X64_REGISTER_NONE);
@@ -206,8 +215,13 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
     } else if (i->op == vir::VIR_OP_ICONST) {
         uint64_t bits = static_cast<uint64_t>(x64_vir_constant_bits(i));
         /* A 32-bit destination zero-extends, and MOV preserves flags across edits. */
-        x64_record_emit_three_registers(L->context, X64_OP_MOVI,
-                                        bits <= UINT32_MAX ? 4 : 8, d,
+        int selected;
+        if (bits <= UINT32_MAX) {
+            selected = 4;
+        } else {
+            selected = 8;
+        }
+        x64_record_emit_three_registers(L->context, X64_OP_MOVI, selected, d,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->immediate = static_cast<int64_t>(bits);
     } else if (i->op == vir::VIR_OP_SYMADDR &&
@@ -314,10 +328,16 @@ static void x64_vir_exchange(x64_vir_context *L, uint8_t tmp, uint8_t d,
 
 VPRIV void vx_edit(x64_vir_context *L, const vir::Edit *x)
 {
-    unsigned bit = x->kind == vir::VIR_EDIT_RELOAD          ? 0
-                   : x->kind == vir::VIR_EDIT_REMATERIALIZE ? 1
-                   : x->kind == vir::VIR_EDIT_MOVE          ? 2
-                                                            : 3;
+    unsigned bit;
+    if (x->kind == vir::VIR_EDIT_RELOAD) {
+        bit = 0;
+    } else if (x->kind == vir::VIR_EDIT_REMATERIALIZE) {
+        bit = 1;
+    } else if (x->kind == vir::VIR_EDIT_MOVE) {
+        bit = 2;
+    } else {
+        bit = 3;
+    }
     vx_mark(L, true, bit, L->map_block, x->pos, x->value, x->dst, x->src,
             VIR_BLOCK_NONE);
     switch (x->kind) {
@@ -363,16 +383,28 @@ VPRIV void vx_edge_moves(x64_vir_context *L, uint32_t g)
             vir::register_class(L->function->insns[m->value].type)
                 ? VIR_REGISTER_MAKE(1, 14)
                 : L->general_temporary);
-        unsigned bit = m->kind == vir::VIR_EDIT_REMATERIALIZE ? 4
-                       : m->kind == vir::VIR_EDIT_EXCHANGE    ? 10
-                       : ds                                   ? 5
-                       : ss                                   ? 6
-                                                              : 7;
+        unsigned bit;
+        if (m->kind == vir::VIR_EDIT_REMATERIALIZE) {
+            bit = 4;
+        } else if (m->kind == vir::VIR_EDIT_EXCHANGE) {
+            bit = 10;
+        } else if (ds) {
+            bit = 5;
+        } else if (ss) {
+            bit = 6;
+        } else {
+            bit = 7;
+        }
         vx_mark(L, true, bit, ed->from, ed->first + j, m->value, m->dst, m->src,
                 ed->to);
         if (m->kind == vir::VIR_EDIT_REMATERIALIZE) {
-            x64_vir_constant_materialize(L, ds ? tmp : static_cast<uint8_t>(d),
-                                         m->value);
+            uint8_t selected;
+            if (ds) {
+                selected = tmp;
+            } else {
+                selected = static_cast<uint8_t>(d);
+            }
+            x64_vir_constant_materialize(L, selected, m->value);
             if (ds)
                 x64_vir_slot_access(L, false, tmp, d);
         } else if (m->kind == vir::VIR_EDIT_EXCHANGE) {

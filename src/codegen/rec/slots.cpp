@@ -21,11 +21,25 @@ static int record_slot_compare(const void *a, const void *b)
     const record_slot_range *x = static_cast<const record_slot_range *>(a),
                             *y = static_cast<const record_slot_range *>(b);
 
-    if (x->id != y->id)
-        return x->id < y->id ? -1 : 1;
-    if (x->offset != y->offset)
-        return x->offset < y->offset ? -1 : 1;
-    return x->size < y->size ? -1 : x->size > y->size;
+    if (x->id != y->id) {
+        if (x->id < y->id) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->offset != y->offset) {
+        if (x->offset < y->offset) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->size < y->size) {
+        return -1;
+    } else {
+        return static_cast<int>(x->size > y->size);
+    }
 }
 
 /* Exact cell sets are usually one or two aggregate fields. Avoid libc's
@@ -212,8 +226,11 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
         for (uint32_t k = 0; k < s->write_count; k++) {
             int64_t end = s->writes[k].offset + s->writes[k].size;
 
-            s->write_ends[k] =
-                k && s->write_ends[k - 1] > end ? s->write_ends[k - 1] : end;
+            if (k && s->write_ends[k - 1] > end) {
+                s->write_ends[k] = s->write_ends[k - 1];
+            } else {
+                s->write_ends[k] = end;
+            }
         }
     }
     s->count = na + nm;
@@ -223,12 +240,13 @@ VPRIV bool record_slot_finish(record_slot_cells *s)
     for (uint32_t id = 1; id < na; id++) {
         const record_slot_allocation *a = &s->allocations[id];
 
-        s->flags[id] = a->state == 1
-                           ? static_cast<uint8_t>(
-                                 (s->write_count &&
-                                  record_slot_hits(s, a->offset, a->size)) |
-                                 a->escaped << 1)
-                           : RECORD_SLOT_BAD;
+        if (a->state == 1) {
+            s->flags[id] = static_cast<uint8_t>(
+                (s->write_count && record_slot_hits(s, a->offset, a->size)) |
+                a->escaped << 1);
+        } else {
+            s->flags[id] = RECORD_SLOT_BAD;
+        }
     }
     for (uint32_t q = 0; q < nm; q++)
         s->flags[na + q] = static_cast<uint8_t>(
@@ -245,8 +263,13 @@ VPRIV uint32_t record_slot_find(const record_slot_cells *s, uint32_t id,
     if (!id || id >= s->allocation_count)
         return 0;
     const record_slot_allocation *a = &s->allocations[id];
-    if (a->state == 1)
-        return a->offset == off && a->size == size ? id : 0;
+    if (a->state == 1) {
+        if (a->offset == off && a->size == size) {
+            return id;
+        } else {
+            return 0;
+        }
+    }
     record_slot_range key = {id, off, size, false, false};
     uint32_t lo = a->multi_begin, hi = lo + a->multi_count;
 
@@ -258,8 +281,10 @@ VPRIV uint32_t record_slot_find(const record_slot_cells *s, uint32_t id,
         else
             hi = mid;
     }
-    return lo < a->multi_begin + a->multi_count &&
-                   !record_slot_compare(&s->cells[lo], &key)
-               ? s->allocation_count + lo
-               : 0;
+    if (lo < a->multi_begin + a->multi_count &&
+        !record_slot_compare(&s->cells[lo], &key)) {
+        return s->allocation_count + lo;
+    } else {
+        return 0;
+    }
 }

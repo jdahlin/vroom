@@ -25,7 +25,11 @@ VPRIV void output_reserve(pp::Context *p, size_t n)
         pp::output_spare = nullptr, pp::output_spare_capacity = 0;
         return;
     }
-    nc = p->output_capacity ? p->output_capacity * 2 : 1u << 24;
+    if (p->output_capacity) {
+        nc = p->output_capacity * 2;
+    } else {
+        nc = 1u << 24;
+    }
     while (nc < p->output_length + n)
         nc *= 2;
     np = static_cast<char *>(pp::address_space_reserve(nc));
@@ -43,10 +47,18 @@ static __attribute__((noinline, cold)) size_t identifier_ucn_to_utf8(char *s,
     size_t o = 0;
 
     for (size_t i = 0; i < n;) {
-        unsigned d = s[i] == '\\' && i + 1 < n ? (s[i + 1] == 'u'   ? 4
-                                                  : s[i + 1] == 'U' ? 8
-                                                                    : 0)
-                                               : 0;
+        unsigned d;
+        if (s[i] == '\\' && i + 1 < n) {
+            if (s[i + 1] == 'u') {
+                d = 4;
+            } else if (s[i + 1] == 'U') {
+                d = 8;
+            } else {
+                d = 0;
+            }
+        } else {
+            d = 0;
+        }
         uint32_t c = 0;
 
         if (!d || i + 2 + d > n) {
@@ -56,8 +68,13 @@ static __attribute__((noinline, cold)) size_t identifier_ucn_to_utf8(char *s,
         for (unsigned k = 0; k < d; k++) {
             char h = s[i + 2 + k];
 
-            c = c << 4 |
-                static_cast<uint32_t>(h <= '9' ? h - '0' : (h | 32) - 'a' + 10);
+            uint32_t selected;
+            if (h <= '9') {
+                selected = static_cast<uint32_t>(h - '0');
+            } else {
+                selected = static_cast<uint32_t>((h | 32) - 'a' + 10);
+            }
+            c = c << 4 | static_cast<uint32_t>(selected);
         }
         i += 2 + d;
         if (c < 0x80) {
@@ -292,9 +309,11 @@ VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
             pp::output_line_move(p, l, false);
         p->output_line = 1;
     } else {
-        p->output_line =
-            from && from->type == pp::PP_CONTEXT_FILE && from->index ? l + 1
-                                                                     : 1;
+        if (from && from->type == pp::PP_CONTEXT_FILE && from->index) {
+            p->output_line = l + 1;
+        } else {
+            p->output_line = 1;
+        }
     }
     if (p->output_column || p->directive_on_line) { /* startNewLineIfNeeded */
         pp::output_newline(p);
@@ -314,7 +333,11 @@ VPRIV const char *comment_line_end(const char *s)
         if (s[0] == '/' && s[1] == '*') {
             for (s += 2; *s && !(s[0] == '*' && s[1] == '/'); s++)
                 ;
-            s += *s ? 2 : 0;
+            if (*s) {
+                s += 2;
+            } else {
+                s += 0;
+            }
         } else if (s[0] == '\\' && s[1] == '\n') {
             s += 2;
         } else if (s[0] == '\\' && s[1] == '\r' && s[2] == '\n') {
@@ -405,8 +428,13 @@ VPRIV void comments_flush(pp::Context *p, pp::pp_context *c, const char *upto)
         } else if (*s == '"' || *s == '\'') {
             char q = *s++;
 
-            while (s < upto && *s != q && *s != '\n')
-                s += *s == '\\' ? 2 : 1;
+            while (s < upto && *s != q && *s != '\n') {
+                if (*s == '\\') {
+                    s += 2;
+                } else {
+                    s += 1;
+                }
+            }
             s++;
         } else {
             s++;
@@ -641,13 +669,25 @@ pragma_message_render(const char *s, size_t n, char *out, size_t cap)
                             if (s + 1 >= e ||
                                 !isxdigit(static_cast<unsigned char>(s[1])))
                                 return 0;
-                            v = v * 16 +
-                                static_cast<unsigned>(
-                                    isdigit(static_cast<unsigned char>(s[1]))
-                                        ? s[1] - '0'
-                                        : (s[1] | 32) - 'a' + 10);
+                            unsigned int selected;
+                            if (isdigit(static_cast<unsigned char>(s[1]))) {
+                                selected =
+                                    static_cast<unsigned int>(s[1] - '0');
+                            } else {
+                                selected = static_cast<unsigned int>(
+                                    (s[1] | 32) - 'a' + 10);
+                            }
+                            v = v * 16 + static_cast<unsigned>(selected);
                         }
-                        nu = v < 0x80 ? 1 : v < 0x800 ? 2 : v < 0x10000 ? 3 : 4;
+                        if (v < 0x80) {
+                            nu = 1;
+                        } else if (v < 0x800) {
+                            nu = 2;
+                        } else if (v < 0x10000) {
+                            nu = 3;
+                        } else {
+                            nu = 4;
+                        }
                         if (v > 0x10ffff ||
                             o + static_cast<size_t>(4 * nu) + 4 > cap)
                             return 0;
@@ -762,11 +802,13 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         pp::output_line_move(p, line, true);
         pp::output_reserve(p, 4 * t->len + 32);
         p->output[p->output_length++] = '#';
-        size_t mn = t->len > 8 && memchr(t->s, '"', t->len)
-                        ? pp::pragma_message_render(
-                              t->s, t->len, p->output + p->output_length,
-                              4 * t->len + 30)
-                        : 0;
+        size_t mn;
+        if (t->len > 8 && memchr(t->s, '"', t->len)) {
+            mn = pp::pragma_message_render(
+                t->s, t->len, p->output + p->output_length, 4 * t->len + 30);
+        } else {
+            mn = 0;
+        }
 
         if (mn) {
             p->output_length += mn;
@@ -793,11 +835,15 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
     p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
     if (sol || p->directive_on_line) {
         /* HandleWhitespaceBeforeTok: indented to its column if it starts a new line */
-        uint32_t loc =
-            p->line_start_name_active ? p->line_start_location
-            : p->contexts[p->context_depth - 1].type != pp::PP_CONTEXT_FILE
-                ? p->expansion_location
-                : t->loc;
+        uint32_t loc;
+        if (p->line_start_name_active) {
+            loc = p->line_start_location;
+        } else if (p->contexts[p->context_depth - 1].type !=
+                   pp::PP_CONTEXT_FILE) {
+            loc = p->expansion_location;
+        } else {
+            loc = t->loc;
+        }
         uint32_t line = pp::location_line(p, loc);
         unsigned c = pp::token_column(p, loc);
         /* clang's leading space: not the line break before a token in column 1 */
@@ -855,8 +901,11 @@ spaced:
     p->previous_kind = t->kind;
     p->previous_is_wide_prefix = t->kind == lex::LEX_TOKEN_IDENTIFIER &&
                                  l == 1 && p->output[p->output_length] == 'L';
-    p->previous_end =
-        t->flags & lex::LEX_TOKEN_FLAG_SPLICED ? nullptr : t->s + t->len;
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) {
+        p->previous_end = nullptr;
+    } else {
+        p->previous_end = t->s + t->len;
+    }
     p->output_length += l;
     p->output_column++;
 }
@@ -866,7 +915,11 @@ int text_render(pp::Context *p, const char **out, size_t *len)
     pp::ptok t;
 
     pp::header_cache_mode_set(p, 1);
-    p->output_text_mode = p->options->comments ? 2 : 1; /* 2: -C */
+    if (p->options->comments) {
+        p->output_text_mode = 2;
+    } else {
+        p->output_text_mode = 1;
+    } /* 2: -C */
     p->output_line = 1;
     if (unlikely(p->options->markers)) {
         p->markers_on = 1;
@@ -891,7 +944,11 @@ int text_render(pp::Context *p, const char **out, size_t *len)
     }
     pp::output_append_character(
         p, '\n'); /* clang ends with a newline, also after an empty line */
-    *out = p->output ? p->output : "";
+    if (p->output) {
+        *out = p->output;
+    } else {
+        *out = "";
+    }
     *len = p->output_length;
     return p->error_count;
 }

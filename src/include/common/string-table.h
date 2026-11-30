@@ -36,13 +36,28 @@ static inline int string_ref_tail_compare(const void *pa, const void *pb)
                             *b = static_cast<const common::StringRef *>(pb);
 
     for (uint32_t i = 0;; i++) {
-        int ca = i < a->n ? static_cast<unsigned char>(a->s[a->n - 1 - i]) : -1;
-        int cb = i < b->n ? static_cast<unsigned char>(b->s[b->n - 1 - i]) : -1;
+        int ca;
+        if (i < a->n) {
+            ca = static_cast<int>(
+                static_cast<unsigned char>(a->s[a->n - 1 - i]));
+        } else {
+            ca = -1;
+        }
+        int cb;
+        if (i < b->n) {
+            cb = static_cast<int>(
+                static_cast<unsigned char>(b->s[b->n - 1 - i]));
+        } else {
+            cb = -1;
+        }
 
-        if (ca != cb)
-            return ca > cb
-                       ? -1
-                       : 1; /* descending; a suffix after the longer string */
+        if (ca != cb) {
+            if (ca > cb) {
+                return -1;
+            } else {
+                return 1;
+            }
+        } /* descending; a suffix after the longer string */
         if (ca < 0)
             return 0;
     }

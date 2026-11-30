@@ -202,7 +202,12 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
     while (nf < 4) {
         const char *q = static_cast<const char *>(
             memchr(p, ',', static_cast<size_t>(e - p)));
-        const char *z = q ? q : e;
+        const char *z;
+        if (q) {
+            z = q;
+        } else {
+            z = e;
+        }
         while (p < z && *p == ' ')
             p++;
         const char *t = z;
@@ -252,7 +257,11 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
             return -1;
         }
         flags |= attrs[k].v;
-        a = z < ae ? z + 1 : z;
+        if (z < ae) {
+            a = z + 1;
+        } else {
+            a = z;
+        }
     }
     if (se->flags & obj::SHF_EXECINSTR)
         flags |= obj::S_ATTR_PURE_INSTRUCTIONS | obj::S_ATTR_SOME_INSTRUCTIONS;
@@ -311,7 +320,11 @@ static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
         return obj::M_TEXT;
     if (se->type == obj::SHT_NOBITS)
         return obj::M_BSS;
-    return (se->flags & obj::SHF_WRITE) ? obj::M_DATA : obj::M_CONST;
+    if ((se->flags & obj::SHF_WRITE)) {
+        return obj::M_DATA;
+    } else {
+        return obj::M_CONST;
+    }
 }
 
 static inline int defined(const obj::ElfSym *y)
@@ -412,11 +425,22 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
             return;
         }
         /* a - b + c: SUBTRACTOR(b) then UNSIGNED(a), c in place */
-        int len = t == R_AARCH64_ABS64 ? 3 : 2;
+        int len;
+        if (t == R_AARCH64_ABS64) {
+            len = 3;
+        } else {
+            len = 2;
+        }
         m->needsym[bid] = m->needsym[aid] = 1;
         addrel(o, m, ms, raddr, bid, 0, len, 1, obj::ARM64_RELOC_SUBTRACTOR);
         addrel(o, m, ms, raddr, aid, 0, len, 1, obj::ARM64_RELOC_UNSIGNED);
-        obj::put(x->p, static_cast<uint64_t>(c), len == 3 ? 8 : 4);
+        int selected;
+        if (len == 3) {
+            selected = 8;
+        } else {
+            selected = 4;
+        }
+        obj::put(x->p, static_cast<uint64_t>(c), selected);
         return;
     }
     if (!a) {
@@ -442,7 +466,12 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         return;
     }
     int same = defined(a) && sym_msec(o, m, a) == ms;
-    int64_t S = defined(a) ? static_cast<int64_t>(sym_addr(o, m, a)) : 0;
+    int64_t S;
+    if (defined(a)) {
+        S = static_cast<int64_t>(sym_addr(o, m, a));
+    } else {
+        S = 0;
+    }
     switch (t) {
     case R_AARCH64_JUMP26:
     case R_AARCH64_CALL26:
@@ -500,9 +529,21 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     case R_AARCH64_ABS32:
         /* addend in place */
         m->needsym[aid] = 1;
-        addrel(o, m, ms, raddr, aid, 0, t == R_AARCH64_ABS64 ? 3 : 2, 1,
+        int selected_2;
+        if (t == R_AARCH64_ABS64) {
+            selected_2 = 3;
+        } else {
+            selected_2 = 2;
+        }
+        addrel(o, m, ms, raddr, aid, 0, selected_2, 1,
                obj::ARM64_RELOC_UNSIGNED);
-        obj::put(x->p, static_cast<uint64_t>(c), t == R_AARCH64_ABS64 ? 8 : 4);
+        int selected_3;
+        if (t == R_AARCH64_ABS64) {
+            selected_3 = 8;
+        } else {
+            selected_3 = 4;
+        }
+        obj::put(x->p, static_cast<uint64_t>(c), selected_3);
         return;
     }
     obj::elf_error(o, "Mach-O: unsupported relocation type %u", t);
@@ -516,9 +557,18 @@ static int name_cmp(const void *pa, const void *pb)
                                          *static_cast<const uint32_t *>(pa)),
                       *b = obj::elf_symp(sort_o,
                                          *static_cast<const uint32_t *>(pb));
-    uint32_t n = a->len < b->len ? a->len : b->len;
+    uint32_t n;
+    if (a->len < b->len) {
+        n = a->len;
+    } else {
+        n = b->len;
+    }
     int r = memcmp(a->name, b->name, n);
-    return r ? r : static_cast<int>(a->len) - static_cast<int>(b->len);
+    if (r) {
+        return r;
+    } else {
+        return static_cast<int>(a->len) - static_cast<int>(b->len);
+    }
 }
 
 static uint64_t al(uint64_t v, uint64_t a)
@@ -666,7 +716,15 @@ size_t macho_finish(obj::ElfObj *o)
                 !y->reg)
                 continue;
             loc = def && y->bind == obj::STB_LOCAL;
-            if (pass == 0 ? !loc : pass == 1 ? (loc || !def) : def)
+            bool selected;
+            if (pass == 0) {
+                selected = !loc;
+            } else if (pass == 1) {
+                selected = (loc || !def);
+            } else {
+                selected = static_cast<bool>(def);
+            }
+            if (selected)
                 continue;
             m->nl[n++] = i;
         }
@@ -808,7 +866,13 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         p64(sh + 40, m->msize[k]);
         p32(sh + 48, m->moff[k]);
         p32(sh + 52, m->malign[k]);
-        p32(sh + 56, m->nrel[k] ? m->reloff[k] : 0);
+        uint64_t selected;
+        if (m->nrel[k]) {
+            selected = m->reloff[k];
+        } else {
+            selected = 0;
+        }
+        p32(sh + 56, selected);
         p32(sh + 60, m->nrel[k]);
         p32(sh + 64, m->flags[k]);
         sh += 80;
@@ -865,18 +929,32 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     for (uint32_t k = 0; k < m->nnl; k++, y += 16) {
         obj::ElfSym *s = obj::elf_symp(o, m->nl[k]);
         int def = defined(s);
-        uint8_t type = def ? obj::N_SECT : 0;
+        uint8_t type;
+        if (def) {
+            type = obj::N_SECT;
+        } else {
+            type = 0;
+        }
         uint16_t desc = 0;
         if (k >= m->nlocal)
             type |= obj::N_EXT;
         if (def && k >= m->nlocal &&
             (s->vis == obj::STV_HIDDEN || s->vis == obj::STV_INTERNAL))
             type |= obj::N_PEXT;
-        if (s->bind == obj::STB_WEAK)
-            desc |= def ? obj::N_WEAK_DEF : obj::N_WEAK_REF;
+        if (s->bind == obj::STB_WEAK) {
+            if (def) {
+                desc |= obj::N_WEAK_DEF;
+            } else {
+                desc |= obj::N_WEAK_REF;
+            }
+        }
         p32(y, m->strx[m->nl[k]]);
         y[4] = type;
-        y[5] = def ? static_cast<uint8_t>(m->midx[sym_msec(o, m, s)]) : 0;
+        if (def) {
+            y[5] = static_cast<uint8_t>(m->midx[sym_msec(o, m, s)]);
+        } else {
+            y[5] = 0;
+        }
         /* .comm: undefined external, n_value the size, n_desc's high byte log2 of the alignment */
         if (!def && s->common == 1 && s->value)
             desc |= static_cast<uint16_t>(__builtin_ctzll(s->value) << 8);

@@ -109,10 +109,15 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
         *operand = x->a;
     } else if (em_bound_constant(c, x->a, &v)) {
         *operand = x->b;
-        op = op == lex::LEX_TOKEN_LESS         ? lex::LEX_TOKEN_GREATER
-             : op == lex::LEX_TOKEN_LESS_EQUAL ? lex::LEX_TOKEN_GREATER_EQUAL
-             : op == lex::LEX_TOKEN_GREATER    ? lex::LEX_TOKEN_LESS
-                                               : lex::LEX_TOKEN_LESS_EQUAL;
+        if (op == lex::LEX_TOKEN_LESS) {
+            op = lex::LEX_TOKEN_GREATER;
+        } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+            op = lex::LEX_TOKEN_GREATER_EQUAL;
+        } else if (op == lex::LEX_TOKEN_GREATER) {
+            op = lex::LEX_TOKEN_LESS;
+        } else {
+            op = lex::LEX_TOKEN_LESS_EQUAL;
+        }
     } else {
         return -1;
     }

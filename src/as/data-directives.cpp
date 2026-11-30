@@ -50,16 +50,29 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
         return 0;
     }
     memset(p, 0, static_cast<size_t>(size));
-    uint32_t t = size == 8   ? R_AARCH64_ABS64
-                 : size == 4 ? R_AARCH64_ABS32
-                 : size == 2 ? R_AARCH64_ABS16
-                             : R_VCC_ABS8;
-    if (o->machine == obj::EM_X86_64)
-        t = as::data_relocation_type ? as::data_relocation_type
-            : size == 8              ? R_X86_64_64
-            : size == 4              ? R_X86_64_32
-            : size == 2              ? R_X86_64_16
-                                     : R_X86_64_8;
+    uint32_t t;
+    if (size == 8) {
+        t = R_AARCH64_ABS64;
+    } else if (size == 4) {
+        t = R_AARCH64_ABS32;
+    } else if (size == 2) {
+        t = R_AARCH64_ABS16;
+    } else {
+        t = R_VCC_ABS8;
+    }
+    if (o->machine == obj::EM_X86_64) {
+        if (as::data_relocation_type) {
+            t = as::data_relocation_type;
+        } else if (size == 8) {
+            t = R_X86_64_64;
+        } else if (size == 4) {
+            t = R_X86_64_32;
+        } else if (size == 2) {
+            t = R_X86_64_16;
+        } else {
+            t = R_X86_64_8;
+        }
+    }
     obj::elf_fixup(o, a->fragment_current, off, p, t, *v);
     return 0;
 }
@@ -186,12 +199,16 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
             type = entry.t;
     if (type == static_cast<uint32_t>(-1))
         return as::error_report(a, "unknown relocation name");
-    size = type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL ? 0
-           : type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64 ||
-                   type == R_AARCH64_TLS_DTPREL64
-               ? 8
-           : type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32 ? 4
-                                                                 : 2;
+    if (type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL) {
+        size = 0;
+    } else if (type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64 ||
+               type == R_AARCH64_TLS_DTPREL64) {
+        size = 8;
+    } else if (type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32) {
+        size = 4;
+    } else {
+        size = 2;
+    }
     p = as::whitespace_skip(nm.text + nm.length, e);
     as::Value v = {0, 0, 0};
     if (p < e && *p == ',') {
@@ -205,7 +222,12 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
         off = static_cast<uint64_t>(ov.c);
     else {
         /* .reloc sym+c: an offset in sym's section (MC: the section of the offset) */
-        obj::ElfSym *t = ov.add && !ov.sub ? obj::elf_symp(o, ov.add) : nullptr;
+        obj::ElfSym *t;
+        if (ov.add && !ov.sub) {
+            t = obj::elf_symp(o, ov.add);
+        } else {
+            t = nullptr;
+        }
         if (!t || !(t->flags & obj::ESYM_DEFINED) || (t->flags & obj::ESYM_ABS))
             return as::error_report(a,
                                     ".reloc offset is not absolute or a label");
@@ -271,26 +293,50 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
                    as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
             as::Text w = {m, static_cast<uint32_t>(p - m)};
-            as::data_relocation_type =
-                as::text_equals(w, "DTPOFF")
-                    ? (size == 8 ? R_X86_64_DTPOFF64 : R_X86_64_DTPOFF32)
-                : as::text_equals(w, "TPOFF")
-                    ? (size == 8 ? R_X86_64_TPOFF64 : R_X86_64_TPOFF32)
-                : as::text_equals(w, "GOTOFF")   ? R_X86_64_GOTOFF64
-                : as::text_equals(w, "GOTPCREL") ? R_X86_64_GOTPCREL
-                : as::text_equals(w, "PLT")      ? R_X86_64_PLT32
-                                                 : 0;
+            if (as::text_equals(w, "DTPOFF")) {
+                if (size == 8) {
+                    as::data_relocation_type = R_X86_64_DTPOFF64;
+                } else {
+                    as::data_relocation_type = R_X86_64_DTPOFF32;
+                }
+            } else if (as::text_equals(w, "TPOFF")) {
+                if (size == 8) {
+                    as::data_relocation_type = R_X86_64_TPOFF64;
+                } else {
+                    as::data_relocation_type = R_X86_64_TPOFF32;
+                }
+            } else if (as::text_equals(w, "GOTOFF")) {
+                as::data_relocation_type = R_X86_64_GOTOFF64;
+            } else if (as::text_equals(w, "GOTPCREL")) {
+                as::data_relocation_type = R_X86_64_GOTPCREL;
+            } else if (as::text_equals(w, "PLT")) {
+                as::data_relocation_type = R_X86_64_PLT32;
+            } else {
+                as::data_relocation_type = 0;
+            }
             if (a->object->format == obj::OBJ_COFF) {
                 /* (MC: only @IMGREL and @SECREL32 change a 4-byte field's relocation; the rest is ignored) */
-                int k = as::text_equals(w, "IMGREL")     ? 1
-                        : as::text_equals(w, "SECREL32") ? 2
-                                                         : 0;
-                as::data_relocation_type = size == 8   ? R_X86_64_64
-                                           : size == 2 ? R_X86_64_16
-                                           : size == 1 ? R_X86_64_8
-                                           : k == 1    ? R_VCC_COFF_IMGREL32
-                                           : k == 2    ? R_VCC_COFF_SECREL32
-                                                       : R_X86_64_32;
+                int k;
+                if (as::text_equals(w, "IMGREL")) {
+                    k = 1;
+                } else if (as::text_equals(w, "SECREL32")) {
+                    k = 2;
+                } else {
+                    k = 0;
+                }
+                if (size == 8) {
+                    as::data_relocation_type = R_X86_64_64;
+                } else if (size == 2) {
+                    as::data_relocation_type = R_X86_64_16;
+                } else if (size == 1) {
+                    as::data_relocation_type = R_X86_64_8;
+                } else if (k == 1) {
+                    as::data_relocation_type = R_VCC_COFF_IMGREL32;
+                } else if (k == 2) {
+                    as::data_relocation_type = R_VCC_COFF_SECREL32;
+                } else {
+                    as::data_relocation_type = R_X86_64_32;
+                }
                 if (!k && !as::at_is_specifier(m, e))
                     as::data_relocation_type = 0;
             }
@@ -453,13 +499,19 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
         }
         uint64_t bits;
         if (__builtin_isnan(d)) /* llvm-mc: every mantissa bit set */
-            bits = size == 4
-                       ? 0x7fffffffu | static_cast<uint64_t>(neg) << 31
-                       : 0x7fffffffffffffffu | static_cast<uint64_t>(neg) << 63;
-        else if (size == 4) { /* rounded once, from the text */
-            float f = __builtin_isinf(d) || __builtin_isnan(d)
-                          ? static_cast<float>(d)
-                          : strtof(s, nullptr);
+        {
+            if (size == 4) {
+                bits = 0x7fffffffu | static_cast<uint64_t>(neg) << 31;
+            } else {
+                bits = 0x7fffffffffffffffu | static_cast<uint64_t>(neg) << 63;
+            }
+        } else if (size == 4) { /* rounded once, from the text */
+            float f;
+            if (__builtin_isinf(d) || __builtin_isnan(d)) {
+                f = static_cast<float>(d);
+            } else {
+                f = strtof(s, nullptr);
+            }
             uint32_t b32;
             if (neg)
                 f = -f;
@@ -500,13 +552,22 @@ VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
         int pad = 0;
         for (int j = 0; j < 4; j++) {
             char c = buf[i + static_cast<size_t>(j)];
-            int v = c >= 'A' && c <= 'Z'               ? c - 'A'
-                    : c >= 'a' && c <= 'z'             ? c - 'a' + 26
-                    : c >= '0' && c <= '9'             ? c - '0' + 52
-                    : c == '+'                         ? 62
-                    : c == '/'                         ? 63
-                    : c == '=' && i + 4 == n && j >= 2 ? (pad++, 0)
-                                                       : -1;
+            int v;
+            if (c >= 'A' && c <= 'Z') {
+                v = c - 'A';
+            } else if (c >= 'a' && c <= 'z') {
+                v = c - 'a' + 26;
+            } else if (c >= '0' && c <= '9') {
+                v = c - '0' + 52;
+            } else if (c == '+') {
+                v = 62;
+            } else if (c == '/') {
+                v = 63;
+            } else if (c == '=' && i + 4 == n && j >= 2) {
+                v = (pad++, 0);
+            } else {
+                v = -1;
+            }
             if (v < 0 || (pad && c != '='))
                 return as::error_report(a,
                                         "failed to base64 decode string data");
@@ -677,7 +738,13 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
         return 0;
     }
     s->common = 1;
-    s->value = static_cast<uint64_t>(al ? al : 1);
+    uint64_t selected;
+    if (al) {
+        selected = static_cast<uint64_t>(al);
+    } else {
+        selected = 1;
+    }
+    s->value = static_cast<uint64_t>(selected);
     if (coff && al > 1)
         obj::coff_align_common(
             a->object, y,
@@ -702,8 +769,13 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
             x.sub) { /* a label difference not known yet: a variable item */
             if (x.add && !x.sub)
                 return as::error_report(a, "expected absolute expression");
-            as::VariableItem *vi = as::variable_item_add(
-                a, sgn ? as::AS_VARIABLE_ITEM_SLEB : as::AS_VARIABLE_ITEM_ULEB);
+            int kind;
+            if (sgn) {
+                kind = as::AS_VARIABLE_ITEM_SLEB;
+            } else {
+                kind = as::AS_VARIABLE_ITEM_ULEB;
+            }
+            as::VariableItem *vi = as::variable_item_add(a, kind);
             vi->value = x;
         } else {
             v = x.c;

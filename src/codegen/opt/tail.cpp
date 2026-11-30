@@ -181,7 +181,12 @@ static void em_tail_statement(codegen_context *e, uint32_t n,
         return;
     }
     case cc::AST_NODE_EXPRESSION: {
-        uint32_t call = last && is_void ? em_tail_call_under(c, x->a) : 0;
+        uint32_t call;
+        if (last && is_void) {
+            call = em_tail_call_under(c, x->a);
+        } else {
+            call = 0;
+        }
 
         if (!call)
             return;

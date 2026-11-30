@@ -123,34 +123,50 @@ static inline int64_t a64_vir_constant_bits(const vir::Insn *k)
 /* an integer constant's value as the operation's width sees it */
 static inline int64_t a64_vir_constant_integer(const vir::Insn *k)
 {
-    return k->type == vir::VIR_TYPE_I32
-               ? static_cast<int64_t>(static_cast<int32_t>(k->b))
-               : a64_vir_constant_bits(k);
+    if (k->type == vir::VIR_TYPE_I32) {
+        return static_cast<int64_t>(static_cast<int32_t>(k->b));
+    } else {
+        return a64_vir_constant_bits(k);
+    }
 }
 
 /* ... as the bits of a logical immediate (i32: the low 32) */
 static inline uint64_t a64_vir_constant_logical_immediate(const vir::Insn *k)
 {
-    return k->type == vir::VIR_TYPE_I32
-               ? static_cast<uint64_t>(k->b)
-               : static_cast<uint64_t>(a64_vir_constant_bits(k));
+    if (k->type == vir::VIR_TYPE_I32) {
+        return static_cast<uint64_t>(k->b);
+    } else {
+        return static_cast<uint64_t>(a64_vir_constant_bits(k));
+    }
 }
 
 static inline int a64_vir_constant_log2(
     const vir::Insn *k) /* log2 of a positive power of two, else -1 */
 {
-    uint64_t v = k->type == vir::VIR_TYPE_I32
-                     ? static_cast<uint64_t>(k->b)
-                     : static_cast<uint64_t>(a64_vir_constant_bits(k));
+    uint64_t v;
+    if (k->type == vir::VIR_TYPE_I32) {
+        v = static_cast<uint64_t>(k->b);
+    } else {
+        v = static_cast<uint64_t>(a64_vir_constant_bits(k));
+    }
 
-    return v && !(v & (v - 1)) ? __builtin_ctzll(v) : -1;
+    if (v && !(v & (v - 1))) {
+        return __builtin_ctzll(v);
+    } else {
+        return -1;
+    }
 }
 
 /* a multiplier opt.c's fmulk turns into neg, add or sub with a shift (then a shift): -1,
  * (2^n + 1) << s, 2^n - 1; the constant is materialized next to the madd, where it sees it */
 static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 {
-    int w = k->type == vir::VIR_TYPE_I32 ? 32 : 64;
+    int w;
+    if (k->type == vir::VIR_TYPE_I32) {
+        w = 32;
+    } else {
+        w = 64;
+    }
     uint64_t m = w == 64 ? ~0ull : 0xffffffffull,
              c = (k->type == vir::VIR_TYPE_I32
                       ? static_cast<uint64_t>(k->b)
@@ -199,10 +215,15 @@ static inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
 static inline bool a64_vir_access_is_vector(const vir::Function *f,
                                             const vir::Insn *m)
 {
-    return vir::type_is_vector(m->op == vir::VIR_OP_LOAD ? m->type
-                               : m->op == vir::VIR_OP_STORE
-                                   ? f->insns[m->b].type
-                                   : vir::VIR_TYPE_VOID);
+    uint32_t selected;
+    if (m->op == vir::VIR_OP_LOAD) {
+        selected = m->type;
+    } else if (m->op == vir::VIR_OP_STORE) {
+        selected = f->insns[m->b].type;
+    } else {
+        selected = vir::VIR_TYPE_VOID;
+    }
+    return vir::type_is_vector(selected);
 }
 
 static inline int a64_vir_general_register(uint8_t r)
@@ -225,7 +246,11 @@ static inline bool a64_vir_register_is_float(uint8_t r)
 
 static inline int a64_vir_slot_size_log2(const a64_vir_context *L, uint32_t s)
 {
-    return L->allocation->slot_sizes[s] == 4 ? 2 : 3;
+    if (L->allocation->slot_sizes[s] == 4) {
+        return 2;
+    } else {
+        return 3;
+    }
 }
 
 /* a branch's condition: flags (r < 0) or register r against zero (cc EQ or NE) */

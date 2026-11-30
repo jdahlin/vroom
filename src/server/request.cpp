@@ -63,7 +63,12 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
     pollfd pf = {conn, POLLIN, 0};
     /* the shim sends right after connecting: a silent client frees the worker
 	   (macOS: SO_RCVTIMEO does not bound recvmsg with MSG_WAITALL) */
-    ssize_t got = poll(&pf, 1, 2000) == 1 ? recvmsg(conn, &m, MSG_WAITALL) : -1;
+    ssize_t got;
+    if (poll(&pf, 1, 2000) == 1) {
+        got = recvmsg(conn, &m, MSG_WAITALL);
+    } else {
+        got = -1;
+    }
 
     /* exactly three fds (stdin, stdout, stderr); any other count closes all we got */
     if (got < 0)
@@ -132,8 +137,11 @@ VPRIV bool request_split(char *raw, char **strs, vccd::Request *r)
     strs[1 + h->argc] = nullptr;
     r->envp = strs + 2 + h->argc;
     r->envp[h->envc] = nullptr;
-    r->tool =
-        strrchr(r->argv[0], '/') ? strrchr(r->argv[0], '/') + 1 : r->argv[0];
+    if (strrchr(r->argv[0], '/')) {
+        r->tool = strrchr(r->argv[0], '/') + 1;
+    } else {
+        r->tool = r->argv[0];
+    }
     return true;
 }
 
@@ -174,12 +182,22 @@ VPRIV void request_log(const struct vccd::Request *r, const char *kind,
         double t1 = vccd::clock_milliseconds();
 
         /* @: start time (monotonic ms), for concurrency timelines; last: the input */
+        const char *selected;
+        if (kind[0] == 'b') {
+            selected = "";
+        } else if (r->argc > 1) {
+            selected = r->argv[1];
+        } else {
+            selected = "";
+        }
+        const char *selected_2;
+        if (kind[0] == 'b' || r->argc < 2) {
+            selected_2 = "";
+        } else {
+            selected_2 = r->argv[r->argc - 1];
+        }
         fprintf(stderr, "vccd %-10s %7.2f ms rc=%d @%.2f %s %.200s\n", kind,
-                t1 - t0, status, t0,
-                kind[0] == 'b' ? ""
-                : r->argc > 1  ? r->argv[1]
-                               : "",
-                kind[0] == 'b' || r->argc < 2 ? "" : r->argv[r->argc - 1]);
+                t1 - t0, status, t0, selected, selected_2);
         if (status &&
             !strcmp(
                 kind,

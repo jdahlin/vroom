@@ -7,9 +7,12 @@ VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
-    int k = e->unit->options->opt && !e->unit->cleanups_disabled
-                ? em_const_truth(e, n, a64_constant_p)
-                : -1;
+    int k;
+    if (e->unit->options->opt && !e->unit->cleanups_disabled) {
+        k = em_const_truth(e, n, a64_constant_p);
+    } else {
+        k = -1;
+    }
     if (k < 0)
         k = codegen_condition_fold(e, n);
 
@@ -68,7 +71,13 @@ VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
                 int cond = e->records[e->record_count - 1].condition ^ 1;
 
                 e->record_count--;
-                a64_branch_condition_emit(e, jump_if ? cond : cond ^ 1, l);
+                int cond_2;
+                if (jump_if) {
+                    cond_2 = cond;
+                } else {
+                    cond_2 = cond ^ 1;
+                }
+                a64_branch_condition_emit(e, cond_2, l);
                 val_free(e, &v);
                 return;
             }

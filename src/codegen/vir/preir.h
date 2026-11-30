@@ -252,9 +252,11 @@ inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
 static inline bool virbuild_operand_kind_is_value(uint8_t k)
 {
-    return k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC
-               ? true
-               : k == vir::VIR_OPERAND_KIND_CONSTV;
+    if (k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC) {
+        return true;
+    } else {
+        return k == vir::VIR_OPERAND_KIND_CONSTV;
+    }
 }
 
 static inline uint32_t virbuild_value_type(codegen_context *e, uint32_t v)

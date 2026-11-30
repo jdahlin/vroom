@@ -7,8 +7,12 @@
 VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
                                          uint64_t value)
 {
-    int64_t k = size == 4 ? static_cast<int64_t>(static_cast<int32_t>(value))
-                          : static_cast<int64_t>(value);
+    int64_t k;
+    if (size == 4) {
+        k = static_cast<int64_t>(static_cast<int32_t>(value));
+    } else {
+        k = static_cast<int64_t>(value);
+    }
     if (k == static_cast<int32_t>(k))
         x64_record_emit_three_registers(L->context, X64_OP_CMPI, size,
                                         X64_REGISTER_NONE, reg,
@@ -43,10 +47,13 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
                                             static_cast<int>(size), R10,
                                             selector, X64_REGISTER_NONE);
         if (lo) {
-            x64_record_emit_move_immediate(
-                e, R11,
-                size == 4 ? static_cast<int64_t>(static_cast<int32_t>(lo))
-                          : static_cast<int64_t>(lo));
+            int64_t selected;
+            if (size == 4) {
+                selected = static_cast<int64_t>(static_cast<int32_t>(lo));
+            } else {
+                selected = static_cast<int64_t>(lo);
+            }
+            x64_record_emit_move_immediate(e, R11, selected);
             x64_record_emit_three_registers(
                 e, X64_OP_SUB, static_cast<int>(size), R10, R10, R11);
         }
@@ -83,18 +90,31 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
             uint64_t a = c.lo, h = c.hi;
             int reg = selector;
             if (a != h) {
-                x64_record_emit_move_immediate(
-                    e, R11,
-                    size == 4 ? static_cast<int64_t>(static_cast<int32_t>(a))
-                              : static_cast<int64_t>(a));
+                int64_t selected_2;
+                if (size == 4) {
+                    selected_2 = static_cast<int64_t>(static_cast<int32_t>(a));
+                } else {
+                    selected_2 = static_cast<int64_t>(a);
+                }
+                x64_record_emit_move_immediate(e, R11, selected_2);
                 x64_record_emit_three_registers(
                     e, X64_OP_SUB, static_cast<int>(size), R10, selector, R11);
                 reg = R10;
             }
+            uint64_t value;
+            if (a == h) {
+                value = a;
+            } else {
+                value = h - a;
+            }
             x64_vir_constant_compare_emit(L, reg, static_cast<int>(size),
-                                          a == h ? a : h - a);
+                                          value);
             record *r = x64_record_emit(e, X64_OP_JCC);
-            r->condition = a == h ? X64_CONDITION_E : X64_CONDITION_BE;
+            if (a == h) {
+                r->condition = X64_CONDITION_E;
+            } else {
+                r->condition = X64_CONDITION_BE;
+            }
             r->label = labels[k + 1];
         }
         x64_jump(e, labels[0]);

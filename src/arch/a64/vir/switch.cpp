@@ -62,7 +62,11 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
             struct codegen_jump_table, tab, off, (uint32_t)span + 1);
         a64_record *i = a64_record_emit(e, A64_OP_JT);
         i->rd = static_cast<uint8_t>(ix);
-        i->condition = ix != R_X17 && !x ? 2 : 0;
+        if (ix != R_X17 && !x) {
+            i->condition = 2;
+        } else {
+            i->condition = 0;
+        }
         i->label = tab;
         e->is_reachable = false;
         return;
@@ -73,10 +77,13 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         uint32_t t = a64_vir_successor_label(L, b, 1 + k, c.block);
 
         if (a == h) {
-            a64_record_emit_immediate(
-                e, A64_OP_SUBSI, x, ZR, r,
-                x ? static_cast<int64_t>(a)
-                  : static_cast<int64_t>(static_cast<int32_t>(a)));
+            int64_t selected;
+            if (x) {
+                selected = static_cast<int64_t>(a);
+            } else {
+                selected = static_cast<int64_t>(static_cast<int32_t>(a));
+            }
+            a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, r, selected);
             a64_branch_condition_emit(e, A64_CONDITION_EQ, t);
         } else {
             if (r == R_X17)

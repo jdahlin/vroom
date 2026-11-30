@@ -19,7 +19,12 @@ _Thread_local port::JobRegion *buffer_region; /* this job's (driver_job_run) */
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
 {
     if (b->length + n + 256 > b->capacity) {
-        size_t nc = b->capacity ? b->capacity * 2 : DRIVER_BUFFER_REGION_SIZE;
+        size_t nc;
+        if (b->capacity) {
+            nc = b->capacity * 2;
+        } else {
+            nc = DRIVER_BUFFER_REGION_SIZE;
+        }
         char *np;
 
         while (nc < b->length + n + 256)

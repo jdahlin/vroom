@@ -141,12 +141,12 @@ static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
     uint32_t d = m->dst, s = m->src;
     char t[40];
 
-    d = d & VIR_LOCATION_SLOT
-            ? VIR_ALLOC_CHECK_SLOT_LOCATION(d & ~VIR_LOCATION_SLOT)
-            : d;
-    s = s & VIR_LOCATION_SLOT
-            ? VIR_ALLOC_CHECK_SLOT_LOCATION(s & ~VIR_LOCATION_SLOT)
-            : s;
+    if (d & VIR_LOCATION_SLOT) {
+        d = VIR_ALLOC_CHECK_SLOT_LOCATION(d & ~VIR_LOCATION_SLOT);
+    }
+    if (s & VIR_LOCATION_SLOT) {
+        s = VIR_ALLOC_CHECK_SLOT_LOCATION(s & ~VIR_LOCATION_SLOT);
+    }
     if (d >= c->location_count ||
         (m->kind != vir::VIR_EDIT_REMATERIALIZE && s >= c->location_count) ||
         (d < 256 && !vir::alloc_check_register_is_valid(c, d, true))) {
@@ -205,9 +205,13 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
 
         vir::alloc_check_register_width(c, b, 0, r, q);
         if (r != vir::VIR_REGISTER_NONE && o->slot[q] != VIR_BLOCK_NONE &&
-            o->spill_defined[q])
-            st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[q])] =
-                st[r] == q ? q : 0; /* the store at the top */
+            o->spill_defined[q]) {
+            if (st[r] == q) {
+                st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[q])] = q;
+            } else {
+                st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[q])] = 0;
+            }
+        } /* the store at the top */
     }
     for (uint32_t i = k->first + k->parameter_count;
          i < k->first + k->insn_count; i++) {
@@ -235,8 +239,13 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     /* on a path where v is not defined (15.5: liveness over loop ranges
 					 * keeps it live there) the register holds something else: the slot
 					 * then holds nothing, which only a read can get wrong */
-                    st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])] =
-                        st[d->src] == d->value ? d->value : 0;
+                    if (st[d->src] == d->value) {
+                        st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])] =
+                            d->value;
+                    } else {
+                        st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])] =
+                            0;
+                    }
                 }
                 continue;
             }
@@ -374,7 +383,12 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                         c, b, i, "result in register byte %u", r);
                 } else {
                     if ((fx.flags & vir::VIR_CONSTRAINT_FLAG_TIED) && n >= 1) {
-                        uint32_t first = swapped && n >= 2 ? 1 : 0;
+                        uint32_t first;
+                        if (swapped && n >= 2) {
+                            first = 1;
+                        } else {
+                            first = 0;
+                        }
 
                         if (r != rr[first])
                             for (uint32_t j = 0; j < n; j++)
@@ -395,8 +409,11 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     vir::alloc_check_failure_add(
                         c, b, i,
                         "a value with a slot is defined without a register");
-                st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[i])] =
-                    r == vir::VIR_REGISTER_NONE ? 0 : i;
+                if (r == vir::VIR_REGISTER_NONE) {
+                    st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[i])] = 0;
+                } else {
+                    st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[i])] = i;
+                }
             }
         }
         if (swapped &&
@@ -423,8 +440,12 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                         l = vir::alloc_check_parameter_location(
                             c, q,
                             o->operand_registers[o->block_offsets[to] + j]);
-                    uint32_t a =
-                        in.op == vir::VIR_OP_BR ? f->extra[in.c + j] : 0;
+                    uint32_t a;
+                    if (in.op == vir::VIR_OP_BR) {
+                        a = f->extra[in.c + j];
+                    } else {
+                        a = 0;
+                    }
 
                     if (l == VIR_BLOCK_NONE)
                         continue; /* unused parameter: nowhere */

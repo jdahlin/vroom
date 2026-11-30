@@ -77,8 +77,13 @@ static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
         size_t n = strlen(m->prefix[k]);
 
         if (n == 1) { /* v + facility + _ */
-            const char *u = static_cast<const char *>(
-                len > 2 ? memchr(name + 1, '_', len - 1) : nullptr);
+            const void *selected;
+            if (len > 2) {
+                selected = memchr(name + 1, '_', len - 1);
+            } else {
+                selected = nullptr;
+            }
+            const char *u = static_cast<const char *>(selected);
 
             if (name[0] == 'v' && u && u > name + 1)
                 return true;
@@ -108,7 +113,11 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
                         (fn ? cc::AST_SYMBOL_FLAG_DEFINED
                             : (cc::AST_SYMBOL_FLAG_DEFINED |
                                cc::AST_SYMBOL_FLAG_TENTATIVE))) != 0;
-        at = y->defloc ? y->defloc : y->loc;
+        if (y->defloc) {
+            at = y->defloc;
+        } else {
+            at = y->loc;
+        }
         if (!defined || !pp::location_is_in_main_file(c->p, at))
             continue;
         pp::location_describe(c->p, at, &file, &flen, &line, &col);

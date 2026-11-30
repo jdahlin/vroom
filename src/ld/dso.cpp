@@ -32,8 +32,12 @@ static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
 
     if (!ctx->dso.symbols.v ||
         (ctx->dso.symbols.n + 1) * 2 > ctx->dso.symbols.mask) {
-        uint32_t m =
-            ctx->dso.symbols.v ? (ctx->dso.symbols.mask + 1) * 2 : 4096;
+        uint32_t m;
+        if (ctx->dso.symbols.v) {
+            m = (ctx->dso.symbols.mask + 1) * 2;
+        } else {
+            m = 4096;
+        }
         ld::DsoSym *nv = static_cast<ld::DsoSym *>(
             ld::region_alloc(static_cast<size_t>(m) * sizeof(ld::DsoSym)));
         memset(nv, 0, static_cast<size_t>(m) * sizeof(ld::DsoSym));
@@ -99,7 +103,11 @@ VPRIV const char *dso_vername(const ld::Dso *d, uint32_t k)
         return nullptr;
     uint16_t v = d->versym[k] & 0x7fff;
 
-    return v >= 2 && v < d->nver ? d->vername[v] : nullptr;
+    if (v >= 2 && v < d->nver) {
+        return d->vername[v];
+    } else {
+        return nullptr;
+    }
 }
 
 /* read an ET_DYN input; false (with an error) when it is not a usable one */
@@ -241,7 +249,11 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
     if (!d->soname) {
         const char *sl = strrchr(path, '/');
 
-        d->soname = sl ? sl + 1 : path;
+        if (sl) {
+            d->soname = sl + 1;
+        } else {
+            d->soname = path;
+        }
     }
     uint32_t di = ctx->dso.dsos.n;
 
@@ -285,7 +297,11 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
 
             while (c + 1 < e && !(c[0] == '*' && c[1] == '/'))
                 c++;
-            p = c + 2 <= e ? c + 2 : e;
+            if (c + 2 <= e) {
+                p = c + 2;
+            } else {
+                p = e;
+            }
             continue;
         }
         if (*p == '(') {
@@ -345,8 +361,19 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             char *c = static_cast<char *>(
                 ld::region_alloc(strlen(path) + strlen(word) + 2));
 
-            sprintf(c, "%.*s/%s", sl ? static_cast<int>(sl - path) : 1,
-                    sl ? path : ".", word);
+            int selected;
+            if (sl) {
+                selected = static_cast<int>(sl - path);
+            } else {
+                selected = 1;
+            }
+            const char *selected_2;
+            if (sl) {
+                selected_2 = path;
+            } else {
+                selected_2 = ".";
+            }
+            sprintf(c, "%.*s/%s", selected, selected_2, word);
             file = c;
             for (uint32_t k = 0;
                  faccessat(ctx->options.directory_fd, file, R_OK, 0) &&

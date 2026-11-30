@@ -116,9 +116,11 @@ static char *configs_scan(const char *text)
         q = p;
         while (isalnum(static_cast<unsigned char>(*q)) || *q == '_')
             q++;
-        r = utils::string_ends_with(p, static_cast<size_t>(q - p), "_MODULE")
-                ? q - 7
-                : q;
+        if (utils::string_ends_with(p, static_cast<size_t>(q - p), "_MODULE")) {
+            r = q - 7;
+        } else {
+            r = q;
+        }
         if (r > p &&
             !utils::table_contains(p, static_cast<unsigned int>(r - p), seen)) {
             common::buffer_append(&b, p, static_cast<size_t>(r - p));

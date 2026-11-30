@@ -118,7 +118,13 @@ static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
         if (!pp::diag_location_presumed(p, chain[i]->included_from, &name, &nl,
                                         &line, &col))
             continue;
-        common::buffer_string_append(b, first ? "{\"file\":" : ",{\"file\":");
+        const char *selected;
+        if (first) {
+            selected = "{\"file\":";
+        } else {
+            selected = ",{\"file\":";
+        }
+        common::buffer_string_append(b, selected);
         pp::diag_json_string_append(b, name, nl);
         common::buffer_format_append(b, ",\"line\":%u}", line);
         first = 0;
@@ -135,8 +141,13 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
     common::buffer_format_append(
         b, ",\"level\":\"%s\",\"flag\":", diag_json_level_names[d->level]);
     pp::diag_json_cstring_append(b, d->flag);
-    common::buffer_format_append(
-        b, ",\"werror\":%s,\"message\":", d->werror ? "true" : "false");
+    const char *selected;
+    if (d->werror) {
+        selected = "true";
+    } else {
+        selected = "false";
+    }
+    common::buffer_format_append(b, ",\"werror\":%s,\"message\":", selected);
     pp::diag_json_cstring_append(b, d->msg);
     common::buffer_string_append(b, ",\"location\":");
     diag_json_location_append(p, b, d->loc);
@@ -150,7 +161,13 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
     }
     common::buffer_string_append(b, ",\"spans\":[");
     for (uint32_t i = 0; i < d->nspan; i++) {
-        common::buffer_string_append(b, i ? ",{\"start\":" : "{\"start\":");
+        const char *selected_2;
+        if (i) {
+            selected_2 = ",{\"start\":";
+        } else {
+            selected_2 = "{\"start\":";
+        }
+        common::buffer_string_append(b, selected_2);
         diag_json_location_append(p, b, d->span[i].b);
         common::buffer_string_append(b, ",\"end\":");
         diag_json_location_append(p, b, d->span[i].e);
@@ -160,7 +177,13 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
     }
     common::buffer_string_append(b, "],\"fixits\":[");
     for (uint32_t i = 0; i < d->nfix; i++) {
-        common::buffer_string_append(b, i ? ",{\"start\":" : "{\"start\":");
+        const char *selected_3;
+        if (i) {
+            selected_3 = ",{\"start\":";
+        } else {
+            selected_3 = "{\"start\":";
+        }
+        common::buffer_string_append(b, selected_3);
         diag_json_location_append(p, b, d->fix[i].b);
         common::buffer_string_append(b, ",\"end\":");
         diag_json_location_append(p, b, d->fix[i].e);
@@ -194,7 +217,13 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         pp::diag_record_render_plain(p, &r, VUNCONST(pp::diag_record *, d));
         p->diagnostic_color = color;
         p->diagnostic_last_file = fe;
-        pp::diag_json_string_append(b, r.p ? r.p : "", r.n);
+        const char *selected_4;
+        if (r.p) {
+            selected_4 = r.p;
+        } else {
+            selected_4 = "";
+        }
+        pp::diag_json_string_append(b, selected_4, r.n);
         free(r.p);
     }
     common::buffer_string_append(b, "}");
@@ -203,7 +232,12 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
 /* write the pending JSON record */
 VPRIV void diag_json_record_flush(pp::Context *p)
 {
-    int fd = p->options->errfd ? p->options->errfd : 2;
+    int fd;
+    if (p->options->errfd) {
+        fd = p->options->errfd;
+    } else {
+        fd = 2;
+    }
     common::Buffer b = {nullptr};
 
     if (!p->diagnostic_pending_structured)
@@ -232,7 +266,11 @@ diag_sink_records_send(pp::Context *p)
             r.path = e->lex_file->path;
         if (!p->options->dsink->nojson) {
             diag_json_record_append(p, &b, d, 2);
-            r.json = b.p ? b.p : "";
+            if (b.p) {
+                r.json = b.p;
+            } else {
+                r.json = "";
+            }
             r.jlen = b.n;
         }
         p->options->dsink->record(p->options->dsink, &r);

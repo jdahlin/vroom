@@ -79,10 +79,13 @@ static void *diagnostics_realloc(void *p, size_t n)
 
 static char *diagnostics_strdup(const char *s)
 {
-    return s ? strcpy(static_cast<char *>(
+    if (s) {
+        return strcpy(static_cast<char *>(
                           vccd::diagnostics_realloc(nullptr, strlen(s) + 1)),
-                      s)
-             : nullptr;
+                      s);
+    } else {
+        return nullptr;
+    }
 }
 
 static uint32_t diagnostics_string_hash(const char *s)
@@ -135,9 +138,12 @@ static bool diagnostics_key_is_seen(pp::diag_sink *s, uint64_t key)
     VLOCK(vccd::diagnostics_lock);
     if (2 * (vccd::diagnostics_dedup_count + 1) >
         vccd::diagnostics_dedup_capacity) {
-        size_t nc = vccd::diagnostics_dedup_capacity
-                        ? 2 * vccd::diagnostics_dedup_capacity
-                        : 1024;
+        size_t nc;
+        if (vccd::diagnostics_dedup_capacity) {
+            nc = 2 * vccd::diagnostics_dedup_capacity;
+        } else {
+            nc = 1024;
+        }
         uint64_t *n = static_cast<uint64_t *>(calloc(nc, sizeof(*n)));
 
         if (!n)
@@ -220,7 +226,11 @@ static void diagnostics_record_add(pp::diag_sink *s,
             s->nojson = 1; /* (pp sends no more JSON for this TU) */
     }
     if (j->record_count == j->record_capacity) {
-        j->record_capacity = j->record_capacity ? 2 * j->record_capacity : 8;
+        if (j->record_capacity) {
+            j->record_capacity = 2 * j->record_capacity;
+        } else {
+            j->record_capacity = 8;
+        }
         j->records =
             static_cast<vccd::DiagnosticsRecord *>(vccd::diagnostics_realloc(
                 j->records, j->record_capacity * sizeof(*j->records)));
@@ -289,12 +299,19 @@ void diagnostics_job_end(vccd::DiagnosticsJob *j, int ok)
     {
         VLOCK(vccd::diagnostics_lock);
         for (vccd::DiagnosticsUnit **pp = &vccd::diagnostics_unit_buckets[b];
-             *pp; pp = &(*pp)->next)
-            if (!strcmp((*pp)->unit_path, nt ? nt->unit_path : j->unit_path)) {
+             *pp; pp = &(*pp)->next) {
+            char *__s2;
+            if (nt) {
+                __s2 = nt->unit_path;
+            } else {
+                __s2 = j->unit_path;
+            }
+            if (!strcmp((*pp)->unit_path, __s2)) {
                 old = *pp;
                 *pp = old->next;
                 break;
             }
+        }
         if (old)
             vccd::diagnostics_json_bytes -= old->json_length;
         if (nt)
@@ -338,7 +355,11 @@ static void diagnostics_key_count_add(vccd::DiagnosticsKeyCount **v,
             return;
         }
     if (*n == *c) {
-        *c = *c ? 2 * *c : 16;
+        if (*c) {
+            *c = 2 * *c;
+        } else {
+            *c = 16;
+        }
         *v = static_cast<vccd::DiagnosticsKeyCount *>(
             vccd::diagnostics_realloc(*v, *c * sizeof(**v)));
     }
@@ -353,7 +374,11 @@ static int diagnostics_key_compare(const void *a, const void *b)
         *y = static_cast<const vccd::DiagnosticsKeyCount *>(b);
     unsigned tx = x->counts[0] + x->counts[1], ty = y->counts[0] + y->counts[1];
 
-    return tx != ty ? (tx < ty) - (tx > ty) : strcmp(x->key, y->key);
+    if (tx != ty) {
+        return (tx < ty) - (tx > ty);
+    } else {
+        return strcmp(x->key, y->key);
+    }
 }
 
 static int diagnostics_unit_compare(const void *a, const void *b)
@@ -384,16 +409,29 @@ static void diagnostics_table_print(int fd, const char *title,
     qsort(v, n, sizeof(*v), vccd::diagnostics_key_compare);
     dprintf(fd, "%s:\n", title);
     for (const auto &count : common::vspan(v, n)) {
+        const char *selected;
+        if (count.counts[0] == 1) {
+            selected = " ";
+        } else {
+            selected = "s";
+        }
+        const char *selected_2;
+        if (count.counts[1] == 1) {
+            selected_2 = " ";
+        } else {
+            selected_2 = "s";
+        }
         int l = snprintf(line, sizeof line, "  %6u warning%s %6u error%s  %s\n",
-                         count.counts[0], count.counts[0] == 1 ? " " : "s",
-                         count.counts[1], count.counts[1] == 1 ? " " : "s",
+                         count.counts[0], selected, count.counts[1], selected_2,
                          count.key);
 
-        vccd::diagnostics_write(
-            fd, line,
-            static_cast<size_t>(l < static_cast<int>(sizeof line)
-                                    ? l
-                                    : static_cast<int>(sizeof line) - 1));
+        size_t selected_3;
+        if (l < static_cast<int>(sizeof line)) {
+            selected_3 = static_cast<size_t>(l);
+        } else {
+            selected_3 = static_cast<size_t>(static_cast<int>(sizeof line) - 1);
+        }
+        vccd::diagnostics_write(fd, line, static_cast<size_t>(selected_3));
     }
 }
 
@@ -433,18 +471,56 @@ int diagnostics_query(const char *what, int fd, int errfd)
 
                 if (r->level < pp::DIAG_LEVEL_WARNING)
                     continue;
-                err ? e++ : w++;
-                vccd::diagnostics_key_count_add(
-                    &fl, &nfl, &cfl, r->flag ? r->flag : "(no flag)", err);
-                vccd::diagnostics_key_count_add(
-                    &fi, &nfi, &cfi, r->path ? r->path : "(no file)", err);
+                if (err) {
+                    e++;
+                } else {
+                    w++;
+                }
+                const char *selected;
+                if (r->flag) {
+                    selected = r->flag;
+                } else {
+                    selected = "(no flag)";
+                }
+                vccd::diagnostics_key_count_add(&fl, &nfl, &cfl, selected, err);
+                const char *selected_2;
+                if (r->path) {
+                    selected_2 = r->path;
+                } else {
+                    selected_2 = "(no file)";
+                }
+                vccd::diagnostics_key_count_add(&fi, &nfi, &cfi, selected_2,
+                                                err);
             }
+        const char *selected_3;
+        if (w == 1) {
+            selected_3 = "";
+        } else {
+            selected_3 = "s";
+        }
+        const char *selected_4;
+        if (e == 1) {
+            selected_4 = "";
+        } else {
+            selected_4 = "s";
+        }
+        const char *selected_5;
+        if (n == 1) {
+            selected_5 = "";
+        } else {
+            selected_5 = "s";
+        }
+        const char *selected_6;
+        if (vccd::diagnostics_duplicate_count == 1) {
+            selected_6 = "";
+        } else {
+            selected_6 = "s";
+        }
         dprintf(fd,
                 "vccd: %u warning%s and %u error%s in %zu TU%s; %lu header "
                 "warning%s left out in this build\n",
-                w, w == 1 ? "" : "s", e, e == 1 ? "" : "s", n,
-                n == 1 ? "" : "s", vccd::diagnostics_duplicate_count,
-                vccd::diagnostics_duplicate_count == 1 ? "" : "s");
+                w, selected_3, e, selected_4, n, selected_5,
+                vccd::diagnostics_duplicate_count, selected_6);
         for (auto &count : common::vspan(fl, nfl))
             if (strcmp(count.key, "(no flag)")) {
                 char *f = static_cast<char *>(

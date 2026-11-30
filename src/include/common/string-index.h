@@ -84,7 +84,12 @@ static inline void string_index_add(common::StringIndex *t, const void *entries,
     const char *s;
 
     if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
-        uint32_t nn = t->nslot ? t->nslot * 2 : 16;
+        uint32_t nn;
+        if (t->nslot) {
+            nn = t->nslot * 2;
+        } else {
+            nn = 16;
+        }
         uint32_t *ns;
 
         if (!nn)

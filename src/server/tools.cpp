@@ -37,7 +37,12 @@ VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
 {
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), status = 1;
-    FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr;
+    FILE *err;
+    if (efd >= 0) {
+        err = fdopen(efd, "w");
+    } else {
+        err = nullptr;
+    }
 
     if (dfd < 0 || !err) {
         vccd::request_message_write(r, "%s: error: %s\n",
@@ -77,12 +82,13 @@ VPRIV int linker_run(const struct vccd::Request *r)
     if (version && !input) {
         static const char pre[] = "vld (vroom) ";
 
-        return vccd::fd_write_full(r->fds[1], pre, sizeof pre - 1) &&
-                       vccd::fd_write_full(
-                           r->fds[1], vccd::capabilities_ld_version_text,
-                           strlen(vccd::capabilities_ld_version_text))
-                   ? 0
-                   : 1;
+        if (vccd::fd_write_full(r->fds[1], pre, sizeof pre - 1) &&
+            vccd::fd_write_full(r->fds[1], vccd::capabilities_ld_version_text,
+                                strlen(vccd::capabilities_ld_version_text))) {
+            return 0;
+        } else {
+            return 1;
+        }
     }
     if (!(av = vccd::argv_with_extra(r, "--vroom-stubs"))) {
         vccd::request_message_write(r, "%s: error: %s\n", "out of memory");
@@ -112,12 +118,18 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
             close(ofd);
     } else {
         port::task_mutex_lock(&lock);
-        status = nm ? ld::nm_main(r->argc, r->argv, dfd, out, err)
-                    : ld::objcopy_main(r->argc, r->argv, dfd, err);
+        if (nm) {
+            status = ld::nm_main(r->argc, r->argv, dfd, out, err);
+        } else {
+            status = ld::objcopy_main(r->argc, r->argv, dfd, err);
+        }
         pthread_mutex_unlock(&lock);
     }
-    if (out && fclose(out))
-        status = status ? status : 1;
+    if (out && fclose(out)) {
+        if (!(status)) {
+            status = 1;
+        }
+    }
     if (err)
         fclose(err);
     if (dfd >= 0)

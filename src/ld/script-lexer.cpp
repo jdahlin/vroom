@@ -40,7 +40,11 @@ VPRIV void script_whitespace_skip(ld::Context *ctx)
         if (ctx->script.cursor + 1 < ctx->script.end &&
             ctx->script.cursor[0] == '/' && ctx->script.cursor[1] == '*') {
             const char *e = strstr(ctx->script.cursor + 2, "*/");
-            ctx->script.cursor = e ? e + 2 : ctx->script.end;
+            if (e) {
+                ctx->script.cursor = e + 2;
+            } else {
+                ctx->script.cursor = ctx->script.end;
+            }
             continue;
         }
         break;

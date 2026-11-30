@@ -25,8 +25,11 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
     if (!virbuild_value_integer_constant(V, virbuild_value_resolve(V, in->b),
                                          &k))
         return false;
-    return !k ? cc == 0 || cc == 1 || cc == 2 || cc == 5 || cc == 7 || cc == 8
-              : k == -1 && (cc == 3 || cc == 4);
+    if (!k) {
+        return cc == 0 || cc == 1 || cc == 2 || cc == 5 || cc == 7 || cc == 8;
+    } else {
+        return k == -1 && (cc == 3 || cc == 4);
+    }
 }
 
 /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
@@ -128,9 +131,12 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                         continue;
                     if (mode == cc::CC_CCMP_SELECT) {
                         bool ex = virbuild_arm_is_hoistable(V, X, S, 0, &dn);
-                        uint32_t jx =
-                            ex ? V->insns[V->blocks[X].terminator].insn.a
-                               : VIRBUILD_BLOCK_NONE;
+                        uint32_t jx;
+                        if (ex) {
+                            jx = V->insns[V->blocks[X].terminator].insn.a;
+                        } else {
+                            jx = VIRBUILD_BLOCK_NONE;
+                        }
                         const virbuild_preir_block *ko = &V->blocks[O];
 
                         bool eo = ko->terminator &&
@@ -165,8 +171,13 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                         !virbuild_promote_store_is_dead(V, q) &&
                         !(V->insns[q].insn.op == vir::VIR_OP_MEMSET &&
                           (V->insns[q].insn.flags &
-                           VIRBUILD_MEMSET_LIFETIME_FLAG)))
-                        nlive += q == c2 ? 0 : 1;
+                           VIRBUILD_MEMSET_LIFETIME_FLAG))) {
+                        if (q == c2) {
+                            nlive += 0;
+                        } else {
+                            nlive += 1;
+                        }
+                    }
                 if (nlive || V->insns[c2].insn.op != vir::VIR_OP_ICMP ||
                     V->insns[c2].block != S || cnt[c2] != 1 ||
                     virbuild_condition_is_zero_test(V, c2) ||
@@ -226,9 +237,14 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                     V->insns[c2].insn.flags = static_cast<uint16_t>(
                         (V->insns[c2].insn.flags & ~15u) |
                         inv[V->insns[c2].insn.flags & 15]);
-                n = virbuild_block_insn_append(
-                    e, b, onfalse ? vir::VIR_OP_OR : vir::VIR_OP_AND,
-                    vir::VIR_TYPE_I32, 0, c1, c2, 0);
+                uint32_t selected;
+                if (onfalse) {
+                    selected = vir::VIR_OP_OR;
+                } else {
+                    selected = vir::VIR_OP_AND;
+                }
+                n = virbuild_block_insn_append(e, b, selected,
+                                               vir::VIR_TYPE_I32, 0, c1, c2, 0);
                 if (n >= ncnt)
                     virbuild_fail(e, VIRBUILD_FAILURE(joined_conditions));
                 V->insns[n].location = V->insns[t].location;

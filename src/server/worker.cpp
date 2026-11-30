@@ -59,7 +59,12 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
 
         bool mismatch = h->build_id && vccd::self_build_id &&
                         h->build_id != vccd::self_build_id;
-        int g0 = mismatch ? vccd::generation_mismatch_enter() : 0;
+        int g0;
+        if (mismatch) {
+            g0 = vccd::generation_mismatch_enter();
+        } else {
+            g0 = 0;
+        }
 
         if (mismatch && !g0) {
             status = (int32_t)VCCD_STATUS_MISMATCH, kind = "mismatch";
@@ -71,8 +76,11 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
 
             port::
                 task_blocking_begin(); /* (waits while another build drains) */
-            g = mismatch ? g0
-                         : vccd::generation_enter(q ? 0 : h->process_group);
+            if (mismatch) {
+                g = g0;
+            } else {
+                g = vccd::generation_enter(q ? 0 : h->process_group);
+            }
             port::task_blocking_end();
             if (g) {
                 status = (int32_t)VCCD_STATUS_RETRY, kind = "retry";

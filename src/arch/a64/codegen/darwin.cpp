@@ -35,7 +35,12 @@ static bool a64_darwin_label_is_defined(const char *t, size_t tn, const char *s,
     for (const char *p = t, *e = t + tn; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le = nl ? nl : e;
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
 
         if (static_cast<size_t>(le - p) == n + 1 && !memcmp(p, s, n) &&
             p[n] == ':')
@@ -70,7 +75,12 @@ static bool a64_darwin_data_has_relocations(const char *p, const char *end)
     while (p < end) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(end - p)));
-        const char *le = nl ? nl : end;
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = end;
+        }
 
         if (a64_darwin_text_starts_with(p, le, "\t.section") ||
             a64_darwin_text_starts_with(p, le, "\t.data") ||
@@ -122,7 +132,13 @@ static void a64_darwin_section_translate(common::tbuf *o, const char *p,
             memchr(p + 1, '"', static_cast<size_t>(e - p - 1)));
 
         common::vtext_string_append(o, "\t.section\t");
-        common::vtext_append(o, p + 1, q ? static_cast<size_t>(q - p - 1) : 0);
+        size_t selected;
+        if (q) {
+            selected = static_cast<size_t>(q - p - 1);
+        } else {
+            selected = 0;
+        }
+        common::vtext_append(o, p + 1, selected);
         common::vtext_char_append(o, '\n');
     } else {
         common::vtext_string_append(o, "\t.section\t");
@@ -146,7 +162,12 @@ VPRIV void a64_darwin_text_translate(common::tbuf *o, const char *t, size_t tn)
     for (const char *p = t, *e = t + tn; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le = nl ? nl : e;
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
 
         if (a64_darwin_text_starts_with(p, le, "\t.type\t") ||
             a64_darwin_text_starts_with(p, le, "\t.size\t") ||

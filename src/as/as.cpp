@@ -64,8 +64,11 @@ VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
     f->condition_count = static_cast<uint32_t>(a->condition_count);
     f->region_mark = mark;
     f->line = f->statement_line = 1;
-    f->caller_line =
-        a->frame_count > 1 ? a->frames[a->frame_count - 2].statement_line : 0;
+    if (a->frame_count > 1) {
+        f->caller_line = a->frames[a->frame_count - 2].statement_line;
+    } else {
+        f->caller_line = 0;
+    }
     return 0;
 }
 
@@ -178,9 +181,12 @@ static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
         }
         if (!as::statement_stop_table[static_cast<uint8_t>(
                 c)]) { /* plain run: copy it whole */
-            const char *q = a->object->machine == obj::EM_X86_64
-                                ? as::statement_stop_find_x64(p + 1, e)
-                                : as::statement_stop_find(p + 1, e);
+            const char *q;
+            if (a->object->machine == obj::EM_X86_64) {
+                q = as::statement_stop_find_x64(p + 1, e);
+            } else {
+                q = as::statement_stop_find(p + 1, e);
+            }
             size_t k = static_cast<size_t>(q - p);
             if (k > cap - n)
                 k = cap - n;
@@ -291,7 +297,12 @@ static int label_define(as::Context *a, const char *s, size_t n)
         for (auto entry : common::vspan(s, n))
             num = num * 10 + static_cast<uint32_t>(entry - '0');
         as::NumericLabel *nl = as::numeric_label_find(a, num);
-        uint32_t y = nl->forward ? nl->forward : as::symbol_temporary(a);
+        uint32_t y;
+        if (nl->forward) {
+            y = nl->forward;
+        } else {
+            y = as::symbol_temporary(a);
+        }
         nl->forward = 0;
         nl->current = y;
         obj::elf_define(a->object, y, a->fragment_current,
@@ -350,9 +361,12 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
                 q = ar - 1, r = ar + strlen(ar);
             if (r == (ar ? r : t) && r - q - 1 < 8) {
                 if (a->register_alias_count == a->register_alias_capacity) {
-                    uint32_t nc = a->register_alias_capacity
-                                      ? a->register_alias_capacity * 2
-                                      : 32;
+                    uint32_t nc;
+                    if (a->register_alias_capacity) {
+                        nc = a->register_alias_capacity * 2;
+                    } else {
+                        nc = 32;
+                    }
                     void *nb = as::region_alloc(
                         &a->definitions, sizeof *a->register_aliases * nc);
                     if (a->register_alias_count)
@@ -389,8 +403,12 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
         !(s->flags & obj::ESYM_NOSYMTAB))
         return as::error_report(a, "redefinition of '%.*s'",
                                 static_cast<int>(n.length), n.text);
-    as::Variable *vr =
-        a->variable_count ? as::variable_slot_find(a, y, 0) : nullptr;
+    as::Variable *vr;
+    if (a->variable_count) {
+        vr = as::variable_slot_find(a, y, 0);
+    } else {
+        vr = nullptr;
+    }
     if (vr)
         vr->value.add = static_cast<uint32_t>(-1); /* dead */
     if (!v.add && !v.sub) {
@@ -404,7 +422,11 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
             s->flags &= ~(obj::ESYM_DEFINED | obj::ESYM_ABS);
             obj::elf_define(a->object, y, t->frag,
                             t->value + static_cast<uint64_t>(v.c));
-            s->alias = t->alias ? t->alias : v.add;
+            if (t->alias) {
+                s->alias = t->alias;
+            } else {
+                s->alias = v.add;
+            }
             return 0;
         }
     }
@@ -459,9 +481,12 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
             if (a->addrsig_symbol_count == a->addrsig_symbol_capacity) {
-                uint32_t nc = a->addrsig_symbol_capacity
-                                  ? a->addrsig_symbol_capacity * 2
-                                  : 64;
+                uint32_t nc;
+                if (a->addrsig_symbol_capacity) {
+                    nc = a->addrsig_symbol_capacity * 2;
+                } else {
+                    nc = 64;
+                }
                 uint32_t *t = static_cast<uint32_t *>(
                     as::region_alloc(&a->definitions, sizeof *t * nc));
                 if (a->addrsig_symbol_count)
@@ -821,7 +846,12 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
             uint32_t ya = as::symbol_intern(a, al.text, al.length),
                      yt = as::symbol_intern(a, tg.text, tg.length);
             if (a->symver_count == a->symver_capacity) {
-                uint32_t nc = a->symver_capacity ? a->symver_capacity * 2 : 16;
+                uint32_t nc;
+                if (a->symver_capacity) {
+                    nc = a->symver_capacity * 2;
+                } else {
+                    nc = 16;
+                }
                 void *t =
                     as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
                 if (a->symver_count)
@@ -835,11 +865,15 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
             a->symver_count++;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("word"))
-            return as::directive_data(a, p, e,
-                                      a->object->machine == obj::EM_X86_64
-                                          ? 2
-                                          : 4); /* (x86: 2 bytes, as GNU as) */
+        if (AS_DIRECTIVE_IS("word")) {
+            int size_2;
+            if (a->object->machine == obj::EM_X86_64) {
+                size_2 = 2;
+            } else {
+                size_2 = 4;
+            }
+            return as::directive_data(a, p, e, size_2);
+        } /* (x86: 2 bytes, as GNU as) */
         if (AS_DIRECTIVE_IS("weak"))
             return as::directive_symbol_attribute(a, p, e, 'w');
         if (AS_DIRECTIVE_IS("warning")) {
@@ -968,7 +1002,12 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
          !as::char_is_identifier(static_cast<unsigned char>(q[4])))) {
         as::Text reg = as::text_trim(q + 4, e);
         if (a->alias_count == a->alias_capacity) {
-            uint32_t nc = a->alias_capacity ? a->alias_capacity * 2 : 64;
+            uint32_t nc;
+            if (a->alias_capacity) {
+                nc = a->alias_capacity * 2;
+            } else {
+                nc = 64;
+            }
             as::RegisterAlias *t = static_cast<as::RegisterAlias *>(
                 as::region_alloc(&a->definitions, sizeof *t * nc));
             if (a->alias_count)
@@ -986,8 +1025,12 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         a->alias_count++;
         return 0;
     }
-    as::Macro *m =
-        a->macro_count ? as::macro_find(a, w.text, w.length) : nullptr;
+    as::Macro *m;
+    if (a->macro_count) {
+        m = as::macro_find(a, w.text, w.length);
+    } else {
+        m = nullptr;
+    }
     if (m)
         return as::macro_invoke(a, m, w.text + w.length, e);
     if (w.text[0] == '.')
@@ -1100,10 +1143,18 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->dwarf_row_is_pending = a->dwarf_table_is_due = 0;
     a->variable_rank = nullptr;
     a->is_coff = o->format == obj::OBJ_COFF;
-    a->dwarf_version = a->dwarf_version_option      ? a->dwarf_version_option
-                       : o->format == obj::OBJ_COFF ? 4
-                                                    : 5;
-    a->gen_dwarf = a->debug_directory ? 2 : 0;
+    if (a->dwarf_version_option) {
+        a->dwarf_version = a->dwarf_version_option;
+    } else if (o->format == obj::OBJ_COFF) {
+        a->dwarf_version = 4;
+    } else {
+        a->dwarf_version = 5;
+    }
+    if (a->debug_directory) {
+        a->gen_dwarf = 2;
+    } else {
+        a->gen_dwarf = 0;
+    }
     a->gen_file = 0;
     a->cpp_file = nullptr;
     a->cpp_line_delta = 0;
@@ -1164,9 +1215,15 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
         a->statement_bytes += n + 1;
         if (as::statement_assemble(a, s, s + n)) {
             size_t k = strlen(a->messages);
-            k += static_cast<size_t>(snprintf(
-                a->messages + k, sizeof a->messages - k, "\n  in: %.*s",
-                static_cast<int>(n > 200 ? 200 : n), s));
+            int selected;
+            if (n > 200) {
+                selected = 200;
+            } else {
+                selected = static_cast<int>(n);
+            }
+            k += static_cast<size_t>(
+                snprintf(a->messages + k, sizeof a->messages - k,
+                         "\n  in: %.*s", static_cast<int>(selected), s));
             /* the instantiations it is in, innermost first (llvm-mc's notes) */
             for (int i = a->frame_count - 1;
                  i > 0 && a->frames[i].kind != as::AS_FRAME_FILE &&
@@ -1197,7 +1254,11 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
     a->frame_count = 0;
     if (a->error_count)
         a->failed = 1;
-    return a->failed ? -1 : 0;
+    if (a->failed) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 int as_end(as::Context *a)
@@ -1236,7 +1297,11 @@ int as_end(as::Context *a)
                 obj::ElfSym *t = obj::elf_symp(o, v.add);
                 obj::elf_define(o, vr->symbol, t->frag,
                                 t->value + static_cast<uint64_t>(v.c));
-                s->alias = t->alias ? t->alias : v.add;
+                if (t->alias) {
+                    s->alias = t->alias;
+                } else {
+                    s->alias = v.add;
+                }
             } else if (!v.add && !v.sub)
                 obj::elf_define_abs(o, vr->symbol, static_cast<uint64_t>(v.c));
             else if (o->format == obj::OBJ_COFF && v.add && !v.sub && !v.c)
@@ -1262,7 +1327,11 @@ int as_end(as::Context *a)
             a->addrsig_symbols; /* in a->defs: lives until the next run, after the object is written */
         o->naddrsig = a->addrsig_symbol_count;
     }
-    return a->failed ? -1 : 0;
+    if (a->failed) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 const char *message_get(const as::Context *a)

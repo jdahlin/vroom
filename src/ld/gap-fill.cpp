@@ -27,9 +27,13 @@ VPRIV void gap_fills_write(ld::Context *ctx)
             !os->fill && ctx->inputs.x86 && (os->flags & ld::SHF_EXECINSTR);
         if (!os->live || (!os->fill && !trap) || os->type == ld::SHT_NOBITS)
             continue;
-        uint32_t v = trap ? 0xccccccccu
-                          : static_cast<uint32_t>(ld::expression_value_resolve(
-                                ctx, ld::expression_eval(ctx, os->fill)));
+        uint32_t v;
+        if (trap) {
+            v = 0xccccccccu;
+        } else {
+            v = static_cast<uint32_t>(ld::expression_value_resolve(
+                ctx, ld::expression_eval(ctx, os->fill)));
+        }
         if (!v)
             continue;
         uint8_t f[4] = {

@@ -10,14 +10,19 @@ namespace ld
 
 VPRIV uint64_t output_section_address(ld::Context *ctx, uint32_t o)
 {
-    return o == LD_OUTPUT_SECTION_AETHER ? 0
-                                         : ctx->script.sections.v[o].address;
+    if (o == LD_OUTPUT_SECTION_AETHER) {
+        return 0;
+    } else {
+        return ctx->script.sections.v[o].address;
+    }
 }
 VPRIV uint32_t output_section_header_index(ld::Context *ctx, uint32_t o)
 {
-    return o == LD_OUTPUT_SECTION_AETHER
-               ? 1
-               : ctx->script.sections.v[o].section_header_index;
+    if (o == LD_OUTPUT_SECTION_AETHER) {
+        return 1;
+    } else {
+        return ctx->script.sections.v[o].section_header_index;
+    }
 }
 
 /* ---------------- merge pieces ---------------- */
@@ -152,19 +157,25 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     if (s->thunk != LD_NONE && 0)
         return 0;
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT)
-        return s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE
-                   ? s->expression_value.value
-               : s->expression_value.kind == ld::LD_VALUE_KIND_OUTPUT_SECTION
-                   ? ld::output_section_address(ctx,
-                                                s->expression_value.index) +
-                         s->expression_value.value
-                   : ld::input_section_address(ctx, s->expression_value.index,
-                                               s->expression_value.value);
-    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted)
-        return s->input_section == LD_NONE
-                   ? s->value
-                   : ld::input_section_address(ctx, s->input_section, s->value);
+    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
+        if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {
+            return s->expression_value.value;
+        } else if (s->expression_value.kind ==
+                   ld::LD_VALUE_KIND_OUTPUT_SECTION) {
+            return ld::output_section_address(ctx, s->expression_value.index) +
+                   s->expression_value.value;
+        } else {
+            return ld::input_section_address(ctx, s->expression_value.index,
+                                             s->expression_value.value);
+        }
+    }
+    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
+        if (s->input_section == LD_NONE) {
+            return s->value;
+        } else {
+            return ld::input_section_address(ctx, s->input_section, s->value);
+        }
+    }
     return 0;
 }
 VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g)

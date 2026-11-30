@@ -129,9 +129,11 @@ static uint32_t virbuild_promote_zero_constant(codegen_context *e, uint32_t ty)
 {
     if (vir::type_is_vector(ty))
         return virbuild_promote_zero_vector(e, ty);
-    return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64
-               ? virbuild_constant_make(e, vir::VIR_OP_FCONST, ty, 0, 0, 0)
-               : virbuild_constant_integer(e, ty, 0);
+    if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64) {
+        return virbuild_constant_make(e, vir::VIR_OP_FCONST, ty, 0, 0, 0);
+    } else {
+        return virbuild_constant_integer(e, ty, 0);
+    }
 }
 
 /* memset q, of a constant length with 0: the bytes (len) it zeroes */
@@ -273,8 +275,11 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         }
         rel = virbuild_promote_relative_offset(&V->insns[a]);
         size = virbuild_access_bytes(V, &q->insn);
-        ty = q->insn.op == vir::VIR_OP_STORE ? V->insns[q->insn.b].insn.type
-                                             : vir::VIR_TYPE_VOID;
+        if (q->insn.op == vir::VIR_OP_STORE) {
+            ty = V->insns[q->insn.b].insn.type;
+        } else {
+            ty = vir::VIR_TYPE_VOID;
+        }
         /* Simplification can remove a truncation before a narrow store.
 		 * Its field still holds only the stored low bits, even when another
 		 * store uses an i32 carrier. Normalize before comparing field types. */
@@ -493,10 +498,12 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                 V->forward[q] = v;
             } else {
                 x->insn.op = static_cast<uint8_t>(op);
-                x->insn.flags =
-                    op == vir::VIR_OP_EXT
-                        ? (x->insn.flags & (3 | vir::VIR_INSN_FLAG_MS))
-                        : 0;
+                if (op == vir::VIR_OP_EXT) {
+                    x->insn.flags = static_cast<uint16_t>(
+                        (x->insn.flags & (3 | vir::VIR_INSN_FLAG_MS)));
+                } else {
+                    x->insn.flags = 0;
+                }
                 x->insn.a = v;
                 x->insn.b = x->insn.c = 0;
                 x->slot_plus_one = 0;

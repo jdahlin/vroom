@@ -111,9 +111,12 @@ static __attribute__((noinline)) uint32_t unary_operator_parse(cc::Context *c)
     switch (t->kind) {
     case lex::LEX_TOKEN_PLUS_PLUS:
     case lex::LEX_TOKEN_MINUS_MINUS: {
-        int op = t->kind == lex::LEX_TOKEN_PLUS_PLUS
-                     ? cc::AST_NODE_PRE_INCREMENT
-                     : cc::AST_NODE_PRE_DECREMENT;
+        int op;
+        if (t->kind == lex::LEX_TOKEN_PLUS_PLUS) {
+            op = cc::AST_NODE_PRE_INCREMENT;
+        } else {
+            op = cc::AST_NODE_PRE_DECREMENT;
+        }
 
         cc::next(c);
         /* Parenthesized type-names may begin an lvalue compound literal. */
@@ -124,12 +127,16 @@ static __attribute__((noinline)) uint32_t unary_operator_parse(cc::Context *c)
         if (cc::type_is_complex(c, AST_NODE(n)->ty))
             return cc::complex_increment(c, n, op, loc);
         if ((AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
-            cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty))
-            return cc::atomic_wide_assignment_build(
-                c, n, 0,
-                op == cc::AST_NODE_PRE_INCREMENT ? lex::LEX_TOKEN_PLUS
-                                                 : lex::LEX_TOKEN_MINUS,
-                false, loc);
+            cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
+            int selected;
+            if (op == cc::AST_NODE_PRE_INCREMENT) {
+                selected = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected = lex::LEX_TOKEN_MINUS;
+            }
+            return cc::atomic_wide_assignment_build(c, n, 0, selected, false,
+                                                    loc);
+        }
         cc::node_require_scalar(c, n, "increment");
         if (cc::type_is_pointer(c, AST_NODE(n)->ty) &&
             AST_TYPE_KIND(c, AST_TYPE(c, AST_NODE(n)->ty)->base) ==
@@ -547,10 +554,12 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c,
             AST_NODE(fix)->b = bt;
             AST_NODE(fix)->aux =
                 1; /* capture the bound before reading the cached size */
-            effects = effects
-                          ? cc::node_new_operands(c, cc::AST_NODE_COMMA,
-                                                  c->t_size, loc, effects, fix)
-                          : fix;
+            if (effects) {
+                effects = cc::node_new_operands(c, cc::AST_NODE_COMMA,
+                                                c->t_size, loc, effects, fix);
+            } else {
+                effects = fix;
+            }
         }
     }
     if (!effects)
@@ -595,7 +604,11 @@ cast_parenthesized_parse(cc::Context *c, uint32_t loc)
             init = cc::initializer_parse(c, &ty, st);
             s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, ty, loc);
             c->syms[s].body = init;
-            c->syms[s].sc = st ? cc::AST_STORAGE_STATIC : cc::AST_STORAGE_AUTO;
+            if (st) {
+                c->syms[s].sc = cc::AST_STORAGE_STATIC;
+            } else {
+                c->syms[s].sc = cc::AST_STORAGE_AUTO;
+            }
             if (st)
                 c->syms[s].flags |=
                     cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_DEFINED;
@@ -861,8 +874,11 @@ static __attribute__((noinline)) uint32_t conditional_rest_parse(cc::Context *c,
         if (!cc::type_is_bool_vector(c, AST_NODE(cnd)->ty))
             cnd = cc::condition_scalar(c, cc::conversion_decay(c, cnd),
                                        "conditional");
-        k = cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER ? cv.i != 0
-                                                                     : -1;
+        if (cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER) {
+            k = static_cast<int>(cv.i != 0);
+        } else {
+            k = -1;
+        }
         c->dead += k == 0;
         c->cnd++;
         if (!cc::token_is(c, lex::LEX_TOKEN_COLON))
@@ -957,7 +973,13 @@ static __attribute__((noinline)) uint32_t assignment_rest_parse(cc::Context *c,
         !(c->prevflags &
           pp::PP_TOKEN_FLAG_FROM_MACRO)) /* (the right side's last token) */
         cc::expression_self_assign_warn(c, l, r, loc);
-    r = cc::assignment_build(c, op < 0 ? 0 : op, l, r, loc);
+    int selected;
+    if (op < 0) {
+        selected = 0;
+    } else {
+        selected = op;
+    }
+    r = cc::assignment_build(c, selected, l, r, loc);
     if (mac)
         AST_NODE(r)->flags |= cc::AST_NODE_FLAG_FROM_MACRO;
     return r;

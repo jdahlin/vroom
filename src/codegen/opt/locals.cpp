@@ -61,7 +61,11 @@ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
         if (k == cand.size() &&
             E->local_use_weights[cand[k - 1]] >= E->local_use_weights[s])
             continue;
-        j = k < cand.size() ? k++ : k - 1;
+        if (k < cand.size()) {
+            j = k++;
+        } else {
+            j = k - 1;
+        }
         while (j &&
                E->local_use_weights[cand[j - 1]] < E->local_use_weights[s]) {
             cand[j] = cand[j - 1];

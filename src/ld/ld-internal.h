@@ -1055,7 +1055,11 @@ static inline void u64_store(void *p, uint64_t v)
 }
 static inline uint64_t value_align_up(uint64_t v, uint64_t a)
 {
-    return a <= 1 ? v : (v + a - 1) & ~(a - 1);
+    if (a <= 1) {
+        return v;
+    } else {
+        return (v + a - 1) & ~(a - 1);
+    }
 }
 /* smallest x >= v with x % a == skew % a (llvm::alignTo with skew) */
 static inline uint64_t value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
@@ -1078,7 +1082,11 @@ static inline uint32_t visibility_load(_Atomic uint8_t *p)
 {
     uint32_t r =
         static_cast<uint8_t>(~atomic_load_explicit(p, memory_order_relaxed));
-    return r > 3 ? 3 : r;
+    if (r > 3) {
+        return 3;
+    } else {
+        return r;
+    }
 }
 
 static inline const char *global_name(ld::Context *ctx, uint32_t g)
@@ -1133,9 +1141,12 @@ static inline void relocation_target_final_find(ld::Context *ctx,
 static inline uint64_t merge_piece_length(ld::Context *ctx,
                                           const ld::MergeInput *m, uint32_t p)
 {
-    uint64_t end = p + 1 < m->piece_count
-                       ? m->input_offsets[p + 1]
-                       : ctx->inputs.sections.v[m->input_section].size;
+    uint64_t end;
+    if (p + 1 < m->piece_count) {
+        end = m->input_offsets[p + 1];
+    } else {
+        end = ctx->inputs.sections.v[m->input_section].size;
+    }
     return end - m->input_offsets[p];
 }
 

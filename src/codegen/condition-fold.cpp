@@ -180,22 +180,60 @@ static int codegen_expression_range_compare(cc::Context *c, uint32_t n,
         !codegen_expression_range(c, x->b, s, slo, shi, &blo, &bhi))
         return -1;
     switch (x->aux) {
-    case lex::LEX_TOKEN_LESS:
-        return ahi < blo ? 1 : alo >= bhi ? 0 : -1;
-    case lex::LEX_TOKEN_LESS_EQUAL:
-        return ahi <= blo ? 1 : alo > bhi ? 0 : -1;
-    case lex::LEX_TOKEN_GREATER:
-        return alo > bhi ? 1 : ahi <= blo ? 0 : -1;
-    case lex::LEX_TOKEN_GREATER_EQUAL:
-        return alo >= bhi ? 1 : ahi < blo ? 0 : -1;
-    case lex::LEX_TOKEN_EQUAL_EQUAL:
-        return alo == ahi && blo == bhi && alo == blo ? 1
-               : ahi < blo || bhi < alo               ? 0
-                                                      : -1;
-    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
-        return alo == ahi && blo == bhi && alo == blo ? 0
-               : ahi < blo || bhi < alo               ? 1
-                                                      : -1;
+    case lex::LEX_TOKEN_LESS: {
+        if (ahi < blo) {
+            return 1;
+        } else if (alo >= bhi) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+    case lex::LEX_TOKEN_LESS_EQUAL: {
+        if (ahi <= blo) {
+            return 1;
+        } else if (alo > bhi) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+    case lex::LEX_TOKEN_GREATER: {
+        if (alo > bhi) {
+            return 1;
+        } else if (ahi <= blo) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+    case lex::LEX_TOKEN_GREATER_EQUAL: {
+        if (alo >= bhi) {
+            return 1;
+        } else if (ahi < blo) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+    case lex::LEX_TOKEN_EQUAL_EQUAL: {
+        if (alo == ahi && blo == bhi && alo == blo) {
+            return 1;
+        } else if (ahi < blo || bhi < alo) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL: {
+        if (alo == ahi && blo == bhi && alo == blo) {
+            return 0;
+        } else if (ahi < blo || bhi < alo) {
+            return 1;
+        } else {
+            return -1;
+        }
+    }
     }
     return -1;
 }
@@ -219,14 +257,21 @@ static bool codegen_comparison_variable_range(cc::Context *c, uint32_t n,
         return false;
     op = x->aux,
     k = codegen_integer_truncate(c, c->ipool[N(x->b)->a], N(x->a)->ty);
-    if (!t)
-        op = op == lex::LEX_TOKEN_LESS            ? lex::LEX_TOKEN_GREATER_EQUAL
-             : op == lex::LEX_TOKEN_LESS_EQUAL    ? lex::LEX_TOKEN_GREATER
-             : op == lex::LEX_TOKEN_GREATER       ? lex::LEX_TOKEN_LESS_EQUAL
-             : op == lex::LEX_TOKEN_GREATER_EQUAL ? lex::LEX_TOKEN_LESS
-             : op == lex::LEX_TOKEN_EQUAL_EQUAL
-                 ? lex::LEX_TOKEN_EXCLAMATION_EQUAL
-                 : lex::LEX_TOKEN_EQUAL_EQUAL;
+    if (!t) {
+        if (op == lex::LEX_TOKEN_LESS) {
+            op = lex::LEX_TOKEN_GREATER_EQUAL;
+        } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+            op = lex::LEX_TOKEN_GREATER;
+        } else if (op == lex::LEX_TOKEN_GREATER) {
+            op = lex::LEX_TOKEN_LESS_EQUAL;
+        } else if (op == lex::LEX_TOKEN_GREATER_EQUAL) {
+            op = lex::LEX_TOKEN_LESS;
+        } else if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+            op = lex::LEX_TOKEN_EXCLAMATION_EQUAL;
+        } else {
+            op = lex::LEX_TOKEN_EQUAL_EQUAL;
+        }
+    }
     *s = N(x->a)->a;
     switch (op) {
     case lex::LEX_TOKEN_LESS:
@@ -296,7 +341,11 @@ VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
     if (x->op == cc::AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION) {
         int k = codegen_condition_fold(e, x->a);
 
-        return k < 0 ? -1 : !k;
+        if (k < 0) {
+            return -1;
+        } else {
+            return static_cast<int>(!k);
+        }
     }
     if (x->op == cc::AST_NODE_LOGICAL_AND || x->op == cc::AST_NODE_LOGICAL_OR) {
         m1 = codegen_comparison_outcomes(c, x->a, &l1, &r1);
@@ -310,8 +359,18 @@ VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
         else if (!codegen_expression_is_same_pure(c, l1, l2) ||
                  !codegen_expression_is_same_pure(c, r1, r2))
             return -1;
-        m = x->op == cc::AST_NODE_LOGICAL_AND ? m1 & m2 : m1 | m2;
-        return m == 0 ? 0 : m == 7 ? 1 : -1;
+        if (x->op == cc::AST_NODE_LOGICAL_AND) {
+            m = m1 & m2;
+        } else {
+            m = m1 | m2;
+        }
+        if (m == 0) {
+            return 0;
+        } else if (m == 7) {
+            return 1;
+        } else {
+            return -1;
+        }
     }
     /* fabs(x) < 0.0 (through locals): false, NaN included */
     if (x->op == cc::AST_NODE_BINARY &&

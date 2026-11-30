@@ -100,10 +100,17 @@ static void dt_section(DBuf *b, const char *p, const char *e)
             se--;
         db_s(b, "\t.section\t\"");
         db_put(b, p, static_cast<size_t>(se - p));
-        db_s(b, code   ? "\",\"ax\",@progbits\n"
-                : zero ? "\",\"aw\",@nobits\n"
-                : text ? "\",\"a\",@progbits\n"
-                       : "\",\"aw\",@progbits\n");
+        const char *selected;
+        if (code) {
+            selected = "\",\"ax\",@progbits\n";
+        } else if (zero) {
+            selected = "\",\"aw\",@nobits\n";
+        } else if (text) {
+            selected = "\",\"a\",@progbits\n";
+        } else {
+            selected = "\",\"aw\",@progbits\n";
+        }
+        db_s(b, selected);
     }
 }
 
@@ -179,7 +186,11 @@ static int dt_fields(const char *a, const char *c, const char **f,
         while (r > a && (r[-1] == ' ' || r[-1] == '\t'))
             r--;
         f[n] = a, fe[n] = r, n++;
-        a = q < c ? q + 1 : c;
+        if (q < c) {
+            a = q + 1;
+        } else {
+            a = c;
+        }
     }
     return n;
 }
@@ -207,7 +218,13 @@ static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
         dt_operands(b, y, ye);
         db_s(b, ":");
     }
-    snprintf(t, sizeof t, "\n\t.zero\t%ld\n\t.popsection", size ? size : 1);
+    long selected;
+    if (size) {
+        selected = size;
+    } else {
+        selected = 1;
+    }
+    snprintf(t, sizeof t, "\n\t.zero\t%ld\n\t.popsection", selected);
     db_s(b, t);
 }
 
@@ -340,7 +357,12 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
     for (const char *p = t, *e = t + n; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le = nl ? nl : e;
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
         const char *c = p;
         bool quote = false;
 

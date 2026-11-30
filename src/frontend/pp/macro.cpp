@@ -69,10 +69,19 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
         if (!e) {
             if (!c) {
                 /* a copy in shared memory: body tokens rebased on a copy of their text */
-                uint32_t lo = m->body_count ? m->body[0].off : 0;
-                uint32_t hi = m->body_count ? m->body[m->body_count - 1].off +
-                                                  m->body[m->body_count - 1].len
-                                            : 0;
+                uint32_t lo;
+                if (m->body_count) {
+                    lo = m->body[0].off;
+                } else {
+                    lo = 0;
+                }
+                uint32_t hi;
+                if (m->body_count) {
+                    hi = m->body[m->body_count - 1].off +
+                         m->body[m->body_count - 1].len;
+                } else {
+                    hi = 0;
+                }
                 char *t =
                     static_cast<char *>(pp::shared_allocate(hi - lo + 64));
                 lex::Token *v = static_cast<lex::Token *>(
@@ -144,10 +153,13 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     uint32_t eoff;
     bool site = c->lex_file != &p->builtin_file &&
                 c->file_index != 0; /* a header: one macro per directive */
-    _Atomic(const pp::Macro *) *slot =
-        site ? &VUNCONST(pp::Skeleton *, c->skeleton)
-                    ->macros[c->next_directive - 1]
-             : nullptr;
+    _Atomic(const pp::Macro *) *slot;
+    if (site) {
+        slot = &VUNCONST(pp::Skeleton *, c->skeleton)
+                    ->macros[c->next_directive - 1];
+    } else {
+        slot = nullptr;
+    }
 
     if (b >= e || vt[b].kind != lex::LEX_TOKEN_IDENTIFIER) {
         PP_ERROR(p, c->location + vt[b - 1].off,
@@ -159,7 +171,11 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                  "'defined' cannot be used as a macro name");
         return;
     }
-    m = slot ? atomic_load_explicit(slot, memory_order_acquire) : nullptr;
+    if (slot) {
+        m = atomic_load_explicit(slot, memory_order_acquire);
+    } else {
+        m = nullptr;
+    }
     if (!m ||
         unlikely(
             m->flags &
@@ -173,10 +189,14 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
             site ? pp::shared_allocate(sizeof(*n))
                  : common::arena_alloc(&p->permanent_region, sizeof(*n)));
 
-        err = pp::define_parse(vt, b, e, n,
-                               site ? pp::memory_shared_allocate
-                                    : pp::memory_permanent_allocate,
-                               &p->permanent_region, &eoff);
+        void *(*selected)(void *, size_t);
+        if (site) {
+            selected = pp::memory_shared_allocate;
+        } else {
+            selected = pp::memory_permanent_allocate;
+        }
+        err = pp::define_parse(vt, b, e, n, selected, &p->permanent_region,
+                               &eoff);
         if (err) {
             /* pp_define_parse's two messages, each a format of its own (its id) */
             if (err[0] == '\'')

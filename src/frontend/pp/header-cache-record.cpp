@@ -33,9 +33,23 @@ VPRIV __attribute__((noinline)) void
 header_cache_read_record(pp::Context *p, uint32_t id, uintptr_t e, int def)
 {
     e &= ~static_cast<uintptr_t>(1);
-    pp::header_cache_touch_read(p, id,
-                                def ? (e ? PP_HEADER_CACHE_DEFINED : 0) : e,
-                                def == 2 ? pp::PP_HEADER_CACHE_TOUCH_GUARD : 0);
+    uintptr_t selected;
+    if (def) {
+        if (e) {
+            selected = PP_HEADER_CACHE_DEFINED;
+        } else {
+            selected = 0;
+        }
+    } else {
+        selected = e;
+    }
+    uint32_t selected_2;
+    if (def == 2) {
+        selected_2 = pp::PP_HEADER_CACHE_TOUCH_GUARD;
+    } else {
+        selected_2 = 0;
+    }
+    pp::header_cache_touch_read(p, id, selected, selected_2);
 }
 
 VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
@@ -243,7 +257,11 @@ static int uint32_compare(const void *a, const void *b)
     uint32_t x = *static_cast<const uint32_t *>(a),
              y = *static_cast<const uint32_t *>(b);
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 /* e becomes a child entry of the innermost level (replayed or recorded in it) */

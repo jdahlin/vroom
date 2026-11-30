@@ -127,9 +127,12 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
                                          cc::ast_qualified_type t,
                                          cc::IdList *args, uint32_t loc)
 {
-    cc::ast_qualified_type result = id == cc::CC_BUILTIN_ATOMIC_CMPXCHG
-                                        ? cc::type_basic(cc::AST_TYPE_BOOL)
-                                        : cc::type_basic(cc::AST_TYPE_VOID);
+    cc::ast_qualified_type result;
+    if (id == cc::CC_BUILTIN_ATOMIC_CMPXCHG) {
+        result = cc::type_basic(cc::AST_TYPE_BOOL);
+    } else {
+        result = cc::type_basic(cc::AST_TYPE_VOID);
+    }
     if (!cc::atomic_wide_type_is_wide(c, t))
         return cc::builtin_node_new(c, id, result, loc, args);
     cc::IdList call;
@@ -141,11 +144,16 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
             continue; /* generic ABI is strong; weak has already been evaluated */
         cc::id_list_append(c, &call, args->v[i]);
     }
-    const char *name = id == cc::CC_BUILTIN_ATOMIC_LOAD    ? "__atomic_load"
-                       : id == cc::CC_BUILTIN_ATOMIC_STORE ? "__atomic_store"
-                       : id == cc::CC_BUILTIN_ATOMIC_EXCHANGE
-                           ? "__atomic_exchange"
-                           : "__atomic_compare_exchange";
+    const char *name;
+    if (id == cc::CC_BUILTIN_ATOMIC_LOAD) {
+        name = "__atomic_load";
+    } else if (id == cc::CC_BUILTIN_ATOMIC_STORE) {
+        name = "__atomic_store";
+    } else if (id == cc::CC_BUILTIN_ATOMIC_EXCHANGE) {
+        name = "__atomic_exchange";
+    } else {
+        name = "__atomic_compare_exchange";
+    }
     return cc::atomic_wide_call_new(c, name, result, &call, loc);
 }
 
@@ -269,8 +277,14 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
             c, cc::AST_NODE_DO, loc, retry,
             cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, update, 0, 0),
             0));
+    uint32_t selected;
+    if (post) {
+        selected = expected;
+    } else {
+        selected = desired;
+    }
     return cc::atomic_wide_statement_expression_finish(
-        c, &body, plain, cc::node_rvalue(c, post ? expected : desired), loc);
+        c, &body, plain, cc::node_rvalue(c, selected), loc);
 }
 
 /* Wider generic and _n load/store/exchange/CAS builtins. */
@@ -393,19 +407,25 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
     uint32_t tmp = 0, result = 0, expected = 0, expected_lvalue = 0;
     int normalized = id;
     if (id <= cc::CC_BUILTIN_ATOMIC_CMPXCHG_N) {
-        normalized =
-            id == cc::CC_BUILTIN_ATOMIC_LOAD_N    ? cc::CC_BUILTIN_ATOMIC_LOAD
-            : id == cc::CC_BUILTIN_ATOMIC_STORE_N ? cc::CC_BUILTIN_ATOMIC_STORE
-            : id == cc::CC_BUILTIN_ATOMIC_EXCHANGE_N
-                ? cc::CC_BUILTIN_ATOMIC_EXCHANGE
-                : cc::CC_BUILTIN_ATOMIC_CMPXCHG;
+        if (id == cc::CC_BUILTIN_ATOMIC_LOAD_N) {
+            normalized = cc::CC_BUILTIN_ATOMIC_LOAD;
+        } else if (id == cc::CC_BUILTIN_ATOMIC_STORE_N) {
+            normalized = cc::CC_BUILTIN_ATOMIC_STORE;
+        } else if (id == cc::CC_BUILTIN_ATOMIC_EXCHANGE_N) {
+            normalized = cc::CC_BUILTIN_ATOMIC_EXCHANGE;
+        } else {
+            normalized = cc::CC_BUILTIN_ATOMIC_CMPXCHG;
+        }
         if (id != cc::CC_BUILTIN_ATOMIC_LOAD_N) {
             tmp = cc::atomic_wide_buffer_new(c, &body, t, loc);
+            int selected;
+            if (id == cc::CC_BUILTIN_ATOMIC_CMPXCHG_N) {
+                selected = 2;
+            } else {
+                selected = 1;
+            }
             cc::atomic_wide_statement_append(
-                c, &body,
-                cc::assignment_build(
-                    c, 0, tmp, a[id == cc::CC_BUILTIN_ATOMIC_CMPXCHG_N ? 2 : 1],
-                    loc),
+                c, &body, cc::assignment_build(c, 0, tmp, a[selected], loc),
                 loc);
         }
         if (id == cc::CC_BUILTIN_ATOMIC_LOAD_N ||

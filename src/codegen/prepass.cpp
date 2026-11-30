@@ -141,7 +141,13 @@ static void codegen_prepass_local_note(codegen_prepass_state *P, uint32_t s)
     uint32_t w = 1u << (3 * (P->loopd < 4 ? P->loopd : 4)),
              u = P->E->local_use_weights[s] + w;
 
-    P->E->local_use_weights[s] = static_cast<uint16_t>(u > 65535 ? 65535 : u);
+    uint16_t selected;
+    if (u > 65535) {
+        selected = 65535;
+    } else {
+        selected = static_cast<uint16_t>(u);
+    }
+    P->E->local_use_weights[s] = static_cast<uint16_t>(selected);
     P->E->local_owner[s] = P->fn;
     if (s < P->llo)
         P->llo = s;
@@ -253,22 +259,35 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
         rhs = N(rhs)->a;
     if (cc::eval(c, rhs, &cv) &&
         (cv.kind == cc::CC_VALUE_FLOAT || cv.kind == cc::CC_VALUE_INTEGER)) {
-        double v =
-            cv.kind == cc::CC_VALUE_FLOAT ? cv.f : static_cast<double>(cv.i);
+        double v;
+        if (cv.kind == cc::CC_VALUE_FLOAT) {
+            v = cv.f;
+        } else {
+            v = static_cast<double>(cv.i);
+        }
 
         if (cv.kind == cc::CC_VALUE_FLOAT &&
             cv.ld) /* f may be 0 or inf where q is not */
-            k = cv.q == 0
-                    ? CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO
-                : !(cv.q >> 127) &&
-                        (cv.q << 1) <= (static_cast<u128>(0x7fff) << 113)
-                    ? CODEGEN_FLOAT_FACT_NONNEGATIVE
-                    : 0;
-        else
-            k = v == 0 && !__builtin_signbit(v)
-                    ? CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO
-                : v >= 0 ? CODEGEN_FLOAT_FACT_NONNEGATIVE
-                         : 0;
+        {
+            if (cv.q == 0) {
+                k = static_cast<uint8_t>(CODEGEN_FLOAT_FACT_NONNEGATIVE |
+                                         CODEGEN_FLOAT_FACT_ZERO);
+            } else if (!(cv.q >> 127) &&
+                       (cv.q << 1) <= (static_cast<u128>(0x7fff) << 113)) {
+                k = CODEGEN_FLOAT_FACT_NONNEGATIVE;
+            } else {
+                k = 0;
+            }
+        } else {
+            if (v == 0 && !__builtin_signbit(v)) {
+                k = static_cast<uint8_t>(CODEGEN_FLOAT_FACT_NONNEGATIVE |
+                                         CODEGEN_FLOAT_FACT_ZERO);
+            } else if (v >= 0) {
+                k = CODEGEN_FLOAT_FACT_NONNEGATIVE;
+            } else {
+                k = 0;
+            }
+        }
     } else if (N(rhs)->op == cc::AST_NODE_COMMA &&
                (N(rhs)->aux & cc::AST_NODE_COMMA_FP_NONNEGATIVE)) {
         k = CODEGEN_FLOAT_FACT_NONNEGATIVE;
@@ -293,14 +312,17 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
             ft->n == 1 && KIND(c, c->params[ft->aux]) == want)
             k = CODEGEN_FLOAT_FACT_NONNEGATIVE;
     }
-    *f = static_cast<uint8_t>(
-        *f & CODEGEN_FLOAT_FACT_SEEN
-            ? (*f &
-               ~(CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
-                  (*f & k &
-                   (CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
-                  (k & CODEGEN_FLOAT_FACT_BAD)
-            : *f | CODEGEN_FLOAT_FACT_SEEN | k);
+    uint8_t selected;
+    if (*f & CODEGEN_FLOAT_FACT_SEEN) {
+        selected = static_cast<uint8_t>(
+            (*f & ~(CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
+            (*f & k &
+             (CODEGEN_FLOAT_FACT_NONNEGATIVE | CODEGEN_FLOAT_FACT_ZERO)) |
+            (k & CODEGEN_FLOAT_FACT_BAD));
+    } else {
+        selected = static_cast<uint8_t>(*f | CODEGEN_FLOAT_FACT_SEEN | k);
+    }
+    *f = static_cast<uint8_t>(selected);
 }
 
 static void codegen_prepass_assignment_note(codegen_prepass_state *P,
@@ -564,20 +586,30 @@ static void codegen_inline_search(codegen_unit *E, cc::Context *c, uint32_t r)
                         c->syms[t].sc == cc::AST_STORAGE_STATIC &&
                         !codegen_symbol_attributes(c, t)->used &&
                         E->function_node_counts[s] <= WALK_INLINE_ONCE_MAX;
-                    take = once ? E->function_node_counts[t] <=
-                                      WALK_INLINE_ONCE_MAX
-                                : E->inline_sizes[t] <= lim ||
-                                      (E->inline_sizes[t] <=
-                                           lim * WALK_INLINE_CONSTANT_FACTOR &&
-                                       codegen_inline_has_constant_argument(
-                                           E, c, t, edge.call));
+                    if (once) {
+                        take =
+                            E->function_node_counts[t] <= WALK_INLINE_ONCE_MAX;
+                    } else {
+                        take = E->inline_sizes[t] <= lim ||
+                               (E->inline_sizes[t] <=
+                                    lim * WALK_INLINE_CONSTANT_FACTOR &&
+                                codegen_inline_has_constant_argument(
+                                    E, c, t, edge.call));
+                    }
                 }
-                if (take)
-                    z = z >= 65535u - E->inline_sizes[t]
-                            ? 65535u
-                            : z + E->inline_sizes[t];
+                if (take) {
+                    if (z >= 65535u - E->inline_sizes[t]) {
+                        z = 65535u;
+                    } else {
+                        z = z + E->inline_sizes[t];
+                    }
+                }
             }
-            E->inline_sizes[s] = z > 65535 ? 65535 : static_cast<uint16_t>(z);
+            if (z > 65535) {
+                E->inline_sizes[s] = 65535;
+            } else {
+                E->inline_sizes[s] = static_cast<uint16_t>(z);
+            }
         }
         for (uint32_t k = sp; k < top; k++)
             atomic_store_explicit(&E->inline_sized[G->stack[k]], 1,
@@ -633,7 +665,12 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc::Context *c,
                                    .record_calls =
                                        E->inline_sizes &&
                                        codegen_inline_search_walks(c, s)};
-        double t = E->stats ? codegen_clock_seconds() : 0;
+        double t;
+        if (E->stats) {
+            t = codegen_clock_seconds();
+        } else {
+            t = 0;
+        }
         const cc::node *b = &c->nodes[c->syms[s].body];
 
         for (uint32_t i = 0; i < b->aux; i++) { /* params, used or not */
@@ -649,8 +686,11 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc::Context *c,
                     E->local_needs_memory[l] = 1;
         E->function_local_span[2 * s] = P.llo,
                                    E->function_local_span[2 * s + 1] = P.lhi;
-        E->function_node_counts[s] =
-            P.nodes > 65535 ? 65535 : static_cast<uint16_t>(P.nodes);
+        if (P.nodes > 65535) {
+            E->function_node_counts[s] = 65535;
+        } else {
+            E->function_node_counts[s] = static_cast<uint16_t>(P.nodes);
+        }
         if (P.call_count) { /* (a search reads them once walked[s] is 2) */
             uint32_t k;
 
@@ -688,10 +728,16 @@ static bool codegen_initializer_has_label_address(cc::Context *c, uint32_t n)
     case cc::AST_NODE_INITIALIZER:
         for (uint32_t i = 0; i < x->c;
              i++) /* the layout codegen_expression_has_side_effects() reads */
-            if (codegen_initializer_has_label_address(
-                    c, x->aux == 1 ? c->lists[x->b + 3 * i + 2]
-                                   : c->lists[x->b + i]))
+        {
+            uint32_t selected;
+            if (x->aux == 1) {
+                selected = c->lists[x->b + 3 * i + 2];
+            } else {
+                selected = c->lists[x->b + i];
+            }
+            if (codegen_initializer_has_label_address(c, selected))
                 return true;
+        }
         return false;
     case cc::AST_NODE_CAST:
     case cc::AST_NODE_ADDRESS:
@@ -914,13 +960,16 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
             P->E->once[P->fn] |= 2;
         if (callee && P->record_calls) {
             if (P->call_count == codegen_prepass_call_capacity) {
+                uint32_t selected;
+                if (codegen_prepass_call_capacity) {
+                    selected = 2 * codegen_prepass_call_capacity;
+                } else {
+                    selected = 1024;
+                }
                 codegen_call_edge *g = static_cast<codegen_call_edge *>(
                     realloc(codegen_prepass_calls,
-                            static_cast<size_t>(
-                                codegen_prepass_call_capacity =
-                                    codegen_prepass_call_capacity
-                                        ? 2 * codegen_prepass_call_capacity
-                                        : 1024) *
+                            static_cast<size_t>(codegen_prepass_call_capacity =
+                                                    selected) *
                                 sizeof *g));
 
                 if (!g)
@@ -1150,7 +1199,11 @@ VPRIV int codegen_u32_compare(const void *a, const void *b)
     uint32_t x = *static_cast<const uint32_t *>(a),
              y = *static_cast<const uint32_t *>(b);
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 /* Inlining preserves a never-written pointer parameter's incoming object

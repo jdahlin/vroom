@@ -5,9 +5,19 @@ static bool em_flow_live_grow(em_flow_live *live, uint32_t blocks)
 {
     if (blocks <= live->capacity)
         return true;
-    uint32_t capacity = live->capacity ? live->capacity : 16;
-    while (capacity < blocks)
-        capacity = capacity > UINT32_MAX / 2 ? blocks : capacity * 2;
+    uint32_t capacity;
+    if (live->capacity) {
+        capacity = live->capacity;
+    } else {
+        capacity = 16;
+    }
+    while (capacity < blocks) {
+        if (capacity > UINT32_MAX / 2) {
+            capacity = blocks;
+        } else {
+            capacity = capacity * 2;
+        }
+    }
     if (static_cast<uint64_t>(capacity) > SIZE_MAX / sizeof(uint64_t))
         return false;
     /* Keep each old pointer valid if any later allocation fails. Capacity is
@@ -56,7 +66,11 @@ VPRIV bool em_flow_liveness(const em_flow_graph *g, const em_flow_transfer *t,
             return false;
         live->work++;
         uint32_t b = live->queue[head];
-        head = head + 1 == n ? 0 : head + 1;
+        if (head + 1 == n) {
+            head = 0;
+        } else {
+            head = head + 1;
+        }
         pending--;
         live->queued[b] = 0;
         uint64_t out = t[b].exit;
@@ -78,7 +92,11 @@ VPRIV bool em_flow_liveness(const em_flow_graph *g, const em_flow_transfer *t,
             uint32_t p = g->pred[i];
             if (!live->queued[p]) {
                 live->queue[tail] = p;
-                tail = tail + 1 == n ? 0 : tail + 1;
+                if (tail + 1 == n) {
+                    tail = 0;
+                } else {
+                    tail = tail + 1;
+                }
                 pending++;
                 live->queued[p] = 1;
             }

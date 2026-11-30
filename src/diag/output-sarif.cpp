@@ -85,11 +85,17 @@ static bool diag_sarif_physical_location_append(pp::Context *p,
     common::buffer_string_append(b,
                                  "\"physicalLocation\":{\"artifactLocation\":");
     diag_sarif_artifact_append(b, name, nl);
+    uint32_t selected;
+    if (c2 > col || l2 > line) {
+        selected = c2;
+    } else {
+        selected = col + 1;
+    }
     common::buffer_format_append(
         b,
         ",\"region\":{\"startLine\":%u,\"startColumn\":%u,"
         "\"endLine\":%u,\"endColumn\":%u}}",
-        line, col, l2, c2 > col || l2 > line ? c2 : col + 1);
+        line, col, l2, selected);
     return true;
 }
 
@@ -104,12 +110,24 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
     while (rule < nrules && strcmp(rules[rule], d->id ? d->id : "vcc_unknown"))
         rule++;
     common::buffer_string_append(b, "{\"ruleId\":");
-    pp::diag_json_cstring_append(b, d->id ? d->id : "vcc_unknown");
+    const char *selected;
+    if (d->id) {
+        selected = d->id;
+    } else {
+        selected = "vcc_unknown";
+    }
+    pp::diag_json_cstring_append(b, selected);
+    const char *selected_2;
+    if (d->level >= pp::DIAG_LEVEL_ERROR) {
+        selected_2 = "error";
+    } else if (d->level == pp::DIAG_LEVEL_WARNING) {
+        selected_2 = "warning";
+    } else {
+        selected_2 = "note";
+    }
     common::buffer_format_append(
         b, ",\"ruleIndex\":%u,\"level\":\"%s\",\"message\":{\"text\":", rule,
-        d->level >= pp::DIAG_LEVEL_ERROR     ? "error"
-        : d->level == pp::DIAG_LEVEL_WARNING ? "warning"
-                                             : "note");
+        selected_2);
     pp::diag_json_cstring_append(b, d->msg);
     common::buffer_string_append(b, "}");
     /* the primary location: the span that holds loc, else the token at loc */
@@ -234,8 +252,13 @@ noloc:
     }
     common::buffer_string_append(b, ",\"vcc/flag\":");
     pp::diag_json_cstring_append(b, d->flag);
-    common::buffer_format_append(b, ",\"vcc/werror\":%s}}",
-                                 d->werror ? "true" : "false");
+    const char *selected_3;
+    if (d->werror) {
+        selected_3 = "true";
+    } else {
+        selected_3 = "false";
+    }
+    common::buffer_format_append(b, ",\"vcc/werror\":%s}}", selected_3);
 }
 
 VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
@@ -244,7 +267,12 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
     uint32_t nr = 0;
 
     for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
-        const char *id = d->id ? d->id : "vcc_unknown";
+        const char *id;
+        if (d->id) {
+            id = d->id;
+        } else {
+            id = "vcc_unknown";
+        }
         uint32_t i = 0;
 
         while (i < nr && strcmp(rules[i], id))
@@ -257,7 +285,13 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
            "sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{"
            "\"tool\":{\"driver\":{\"name\":\"vcc\",\"rules\":[");
     for (uint32_t i = 0; i < nr; i++) {
-        common::buffer_string_append(b, i ? ",{\"id\":" : "{\"id\":");
+        const char *selected;
+        if (i) {
+            selected = ",{\"id\":";
+        } else {
+            selected = "{\"id\":";
+        }
+        common::buffer_string_append(b, selected);
         pp::diag_json_cstring_append(b, rules[i]);
         common::buffer_string_append(b, "}");
     }
@@ -266,7 +300,12 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
            "\"originalUriBaseIds\":{\"%SRCROOT%\":{\"uri\":");
     {
         common::Buffer u = {nullptr};
-        const char *cwd = p->options->cwd ? p->options->cwd : ".";
+        const char *cwd;
+        if (p->options->cwd) {
+            cwd = p->options->cwd;
+        } else {
+            cwd = ".";
+        }
 
         common::buffer_string_append(&u, "file://");
         diag_sarif_uri_path_append(&u, cwd, strlen(cwd));
@@ -275,9 +314,15 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
         pp::diag_json_string_append(b, u.p, u.n);
         free(u.p);
     }
+    const char *selected_2;
+    if (p->error_count) {
+        selected_2 = "false";
+    } else {
+        selected_2 = "true";
+    }
     common::buffer_format_append(
         b, "}},\"invocations\":[{\"executionSuccessful\":%s,\"arguments\":[",
-        p->error_count ? "false" : "true");
+        selected_2);
     for (int i = 0; i < p->options->argc; i++) {
         if (i)
             common::buffer_string_append(b, ",");

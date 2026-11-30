@@ -66,7 +66,11 @@ static cc::InitializerList *initializer_list_new(cc::Context *c,
         l->array = true;
         l->unknown =
             (AST_TYPE(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) != 0;
-        l->n = l->unknown ? 0 : cc::type_array_length(c, ty);
+        if (l->unknown) {
+            l->n = 0;
+        } else {
+            l->n = cc::type_array_length(c, ty);
+        }
     } else {
         const cc::tag *r = &c->tags[AST_TYPE(c, ty)->aux];
 
@@ -127,7 +131,12 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
                                      cc::InitializerList *sub)
 {
     if (l->nrun == l->caprun) {
-        uint32_t ncap = l->caprun ? l->caprun * 2 : 8;
+        uint32_t ncap;
+        if (l->caprun) {
+            ncap = l->caprun * 2;
+        } else {
+            ncap = 8;
+        }
         cc::InitializerRun *nr = static_cast<cc::InitializerRun *>(
             cc::heap_allocate(c, ncap * sizeof(cc::InitializerRun)));
 
@@ -211,10 +220,15 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
             i128 x = 0;
 
             memcpy(&x, str->s + static_cast<size_t>(k) * str->esz, str->esz);
-            if (cc::type_is_signed(c, et))
-                x = str->esz == 1   ? static_cast<int8_t>(x)
-                    : str->esz == 2 ? static_cast<int16_t>(x)
-                                    : static_cast<int32_t>(x);
+            if (cc::type_is_signed(c, et)) {
+                if (str->esz == 1) {
+                    x = static_cast<int8_t>(x);
+                } else if (str->esz == 2) {
+                    x = static_cast<int16_t>(x);
+                } else {
+                    x = static_cast<int32_t>(x);
+                }
+            }
             cc::initializer_list_run_set(
                 c, s, k, k, cc::node_integer_new(c, x, et, loc), nullptr);
         }
@@ -437,11 +451,18 @@ static void initializer_string_fit_check(cc::Context *c,
 static void initializer_excess_warn(cc::Context *c, cc::ast_qualified_type ty,
                                     bool *done, pp::diag_span r)
 {
-    const char *k = cc::type_is_array(c, ty)                     ? "array"
-                    : cc::type_is_vector(c, ty)                  ? "vector"
-                    : AST_TYPE_KIND(c, ty) == cc::AST_TYPE_UNION ? "union"
-                    : cc::type_is_record(c, ty)                  ? "struct"
-                                                                 : "scalar";
+    const char *k;
+    if (cc::type_is_array(c, ty)) {
+        k = "array";
+    } else if (cc::type_is_vector(c, ty)) {
+        k = "vector";
+    } else if (AST_TYPE_KIND(c, ty) == cc::AST_TYPE_UNION) {
+        k = "union";
+    } else if (cc::type_is_record(c, ty)) {
+        k = "struct";
+    } else {
+        k = "scalar";
+    }
 
     if (*done)
         return;
@@ -663,7 +684,13 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
                     "array designator index (%lld) exceeds array bounds (%llu)",
                     static_cast<long long>(b < a ? a : b),
                     static_cast<unsigned long long>(l->n));
-            return static_cast<uint64_t>(b < 0 ? 0 : b) + 1;
+            uint64_t selected_2;
+            if (b < 0) {
+                selected_2 = 0;
+            } else {
+                selected_2 = static_cast<uint64_t>(b);
+            }
+            return static_cast<uint64_t>(selected_2) + 1;
         }
         lo = static_cast<uint64_t>(a), hi = static_cast<uint64_t>(b);
     }
@@ -795,10 +822,18 @@ static uint64_t initializer_list_designation(cc::Context *c,
 static void initializer_list_excess(cc::Context *c, cc::InitializerList *l,
                                     uint32_t loc)
 {
-    const char *k = l->array
-                        ? (cc::type_is_vector(c, l->ty) ? "vector" : "array")
-                    : l->isunion ? "union"
-                                 : "struct";
+    const char *k;
+    if (l->array) {
+        if (cc::type_is_vector(c, l->ty)) {
+            k = "vector";
+        } else {
+            k = "array";
+        }
+    } else if (l->isunion) {
+        k = "union";
+    } else {
+        k = "struct";
+    }
 
     if (l->excess)
         return;
@@ -888,8 +923,12 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
     if (l->array) {
         for (auto &run : l->runs_range()) {
             cc::InitializerRun *r = &run;
-            uint32_t x =
-                r->sub ? cc::initializer_list_finish(c, r->sub, loc) : r->node;
+            uint32_t x;
+            if (r->sub) {
+                x = cc::initializer_list_finish(c, r->sub, loc);
+            } else {
+                x = r->node;
+            }
 
             cc::id_list_append(c, &v, r->lo);
             cc::id_list_append(c, &v, r->hi);
@@ -1085,10 +1124,12 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c,
         if (cc::type_is_array(c, t)) {
             if (AST_NODE(v)->op == cc::AST_NODE_COMPOUND_LITERAL &&
                 cc::type_is_array(c, AST_NODE(v)->ty)) {
-                uint32_t at =
-                    c->cv_what == cc::CC_CONVERSION_CONTEXT_INITIALIZER
-                        ? c->cv_loc
-                        : loc;
+                uint32_t at;
+                if (c->cv_what == cc::CC_CONVERSION_CONTEXT_INITIALIZER) {
+                    at = c->cv_loc;
+                } else {
+                    at = loc;
+                }
                 if (!cc::type_is_compatible(c, t, AST_NODE(v)->ty)) {
                     cc::report_error(
                         c, at,
@@ -1119,11 +1160,14 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c,
                 return v;
             }
             if (!cc::initializer_string_initializes(c, t, v)) {
+                uint32_t selected;
+                if (c->cv_what == cc::CC_CONVERSION_CONTEXT_INITIALIZER) {
+                    selected = c->cv_loc;
+                } else {
+                    selected = loc;
+                }
                 cc::report_error(
-                    c,
-                    c->cv_what == cc::CC_CONVERSION_CONTEXT_INITIALIZER
-                        ? c->cv_loc
-                        : loc,
+                    c, selected,
                     "array initializer must be an initializer list");
                 return v;
             }

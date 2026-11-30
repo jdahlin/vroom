@@ -105,7 +105,11 @@ VPRIV void context_directive_line_push(pp::Context *p, const pp::pp_context *fc,
 
     c->type = pp::PP_CONTEXT_LEXED;
     c->lexed_tokens = fc->lexed_tokens + b;
-    c->count = e > b ? e - b : 0;
+    if (e > b) {
+        c->count = e - b;
+    } else {
+        c->count = 0;
+    }
     c->source = fc->source;
     c->location = fc->location;
     c->location_per_token = 1;
@@ -156,9 +160,13 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             } else if (c->type == pp::PP_CONTEXT_LEXED) {
                 const lex::Token *v = &c->lexed_tokens[c->index++];
 
-                pp::token_fill_from_lexer(
-                    t, v, c->source,
-                    c->location_per_token ? c->location + v->off : c->location);
+                uint32_t selected;
+                if (c->location_per_token) {
+                    selected = c->location + v->off;
+                } else {
+                    selected = c->location;
+                }
+                pp::token_fill_from_lexer(t, v, c->source, selected);
             } else if (c->type == pp::PP_CONTEXT_SERVED) {
                 if (pp::header_cache_serve_child(p, c))
                     continue;
@@ -272,12 +280,17 @@ static bool next_is_left_paren(const pp::Context *p)
     for (int d = p->context_depth - 1; d >= 0; d--) {
         const pp::pp_context *c = &p->contexts[d];
 
-        if (c->index < c->count)
-            return (c->type == pp::PP_CONTEXT_TOKENS ? c->tokens[c->index].kind
-                    : c->type == pp::PP_CONTEXT_SERVED
-                        ? c->stored_tokens[c->index].kind
-                        : c->lexed_tokens[c->index].kind) ==
-                   lex::LEX_TOKEN_LEFT_PAREN;
+        if (c->index < c->count) {
+            int selected;
+            if (c->type == pp::PP_CONTEXT_TOKENS) {
+                selected = static_cast<int>(c->tokens[c->index].kind);
+            } else if (c->type == pp::PP_CONTEXT_SERVED) {
+                selected = static_cast<int>(c->stored_tokens[c->index].kind);
+            } else {
+                selected = static_cast<int>(c->lexed_tokens[c->index].kind);
+            }
+            return selected == lex::LEX_TOKEN_LEFT_PAREN;
+        }
         if (c->type == pp::PP_CONTEXT_FILE || c->barrier)
             return false;
     }

@@ -65,7 +65,12 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
         return false;
     uint32_t left = virbuild_value_resolve(V, merge.a),
              right = virbuild_value_resolve(V, merge.b);
-    uint32_t load = left == acc ? right : left;
+    uint32_t load;
+    if (left == acc) {
+        load = right;
+    } else {
+        load = left;
+    }
     if ((left != acc && right != acc) ||
         V->insns[load].insn.op != vir::VIR_OP_LOAD ||
         (V->insns[load].insn.flags &
@@ -105,10 +110,13 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
                 virbuild_constant_integer(e, vir::VIR_TYPE_I64, off), 0);
         uint32_t pair = virbuild_block_insn_append(
             e, pre, vir::VIR_OP_LOAD, vir::VIR_TYPE_I64X2, 3, p, 0, 0);
-        packed = packed ? virbuild_block_insn_append(e, pre, vir::VIR_OP_OR,
-                                                     vir::VIR_TYPE_I64X2, 0,
-                                                     packed, pair, 0)
-                        : pair;
+        if (packed) {
+            packed = virbuild_block_insn_append(e, pre, vir::VIR_OP_OR,
+                                                vir::VIR_TYPE_I64X2, 0, packed,
+                                                pair, 0);
+        } else {
+            packed = pair;
+        }
     }
     uint32_t lo = virbuild_block_insn_append(
         e, pre, vir::VIR_OP_VEXTRACT, vir::VIR_TYPE_I64, 0, packed, 0, 0);

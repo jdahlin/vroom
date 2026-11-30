@@ -70,9 +70,13 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 vir::
                     VIR_REGISTER_NONE) /* (the callee's address may be in x16: through x17) */
             L->frame_is_at_risk = true;
-        a64_vir_callee_saved_float_save(
-            L, true,
-            L->operand_registers[0] != vir::VIR_REGISTER_NONE ? R_X17 : R_X16);
+        int selected;
+        if (L->operand_registers[0] != vir::VIR_REGISTER_NONE) {
+            selected = R_X17;
+        } else {
+            selected = R_X16;
+        }
+        a64_vir_callee_saved_float_save(L, true, selected);
         t = a64_record_emit(e, A64_OP_TAIL);
         t->shift = L->is_before_save_point;
 

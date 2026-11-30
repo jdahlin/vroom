@@ -95,10 +95,12 @@ int token_spelling_find(const pp::Context *p, const pp::ptok *t,
         return pp::PP_SPELLING_NONE;
     *file = f;
     *offset = static_cast<uint32_t>(t->s - f->src);
-    return pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
-                   t->loc - e->location_base == *offset
-               ? pp::PP_SPELLING_FILE
-               : pp::PP_SPELLING_MACRO;
+    if (pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
+        t->loc - e->location_base == *offset) {
+        return pp::PP_SPELLING_FILE;
+    } else {
+        return pp::PP_SPELLING_MACRO;
+    }
 }
 
 /* where an #include for a diagnostic at loc goes: the start of the line after the last
@@ -171,9 +173,14 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
         pp::diag_info d = {"warning", loc + i, nullptr, 0,
                            nullptr,   0,       nullptr, 0};
 
+        const char *selected;
+        if (s[i] == '"') {
+            selected = "'\"'";
+        } else {
+            selected = "'";
+        }
         pp::diag_warning_report(p, "invalid-pp-token", true, nullptr, &d,
-                                "missing terminating %s character",
-                                s[i] == '"' ? "'\"'" : "'");
+                                "missing terminating %s character", selected);
     }
 }
 

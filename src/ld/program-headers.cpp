@@ -210,7 +210,11 @@ VPRIV void program_headers_finish(ld::Context *ctx)
                 keep = l->address + l->size - f->address != 0;
             }
         }
-        map[i] = keep ? static_cast<int>(w) : -1;
+        if (keep) {
+            map[i] = static_cast<int>(w);
+        } else {
+            map[i] = -1;
+        }
         if (keep) {
             ctx->layout.program_headers.v[w] = *p;
             ctx->layout.program_header_sections.v[w] = *s;

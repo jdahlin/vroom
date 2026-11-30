@@ -111,8 +111,11 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
         f = lex::file_c89_convert(f);
     if (f && o->no_digraphs)
         f = lex::file_without_digraphs(f);
-    return f && pp::digit_separators(o) ? lex::file_digit_separators_remove(f)
-                                        : f;
+    if (f && pp::digit_separators(o)) {
+        return lex::file_digit_separators_remove(f);
+    } else {
+        return f;
+    }
 }
 
 static const lex::File *
@@ -138,11 +141,19 @@ include_find_inner(pp::Context *p, const pp::pp_context *from, const char *name,
         next =
             false; /* #include_next outside the search path: a normal search */
     if (!angled && !next) {
-        const char *fp = from && from->lex_file != &p->builtin_file
-                             ? from->spelled_path
-                             : "./";
+        const char *fp;
+        if (from && from->lex_file != &p->builtin_file) {
+            fp = from->spelled_path;
+        } else {
+            fp = "./";
+        }
         const char *sl = strrchr(fp, '/');
-        size_t dl = sl ? static_cast<size_t>(sl - fp) + 1 : 0;
+        size_t dl;
+        if (sl) {
+            dl = static_cast<size_t>(sl - fp) + 1;
+        } else {
+            dl = 0;
+        }
 
         if (!sl && fp[0])
             fp = "./",
@@ -158,7 +169,13 @@ include_find_inner(pp::Context *p, const pp::pp_context *from, const char *name,
             }
         }
     }
-    start = next ? from->search_directory + 1 : angled ? p->options->nquote : 0;
+    if (next) {
+        start = from->search_directory + 1;
+    } else if (angled) {
+        start = p->options->nquote;
+    } else {
+        start = 0;
+    }
     for (int32_t k = start; k < p->options->ndirs; k++) {
         const char *d = p->options->dirs[k];
         size_t dl = strlen(d), l;
@@ -251,9 +268,14 @@ static inline int32_t include_lookup_mode(const pp::Context *p,
                                           const char **fp, size_t *dl)
 {
     bool lex_character_next = next && from->search_directory >= 0;
-    int32_t start = lex_character_next ? from->search_directory + 1
-                    : angled           ? p->options->nquote
-                                       : 0;
+    int32_t start;
+    if (lex_character_next) {
+        start = from->search_directory + 1;
+    } else if (angled) {
+        start = p->options->nquote;
+    } else {
+        start = 0;
+    }
 
     *fp = "", *dl = 0;
     if (!angled && !lex_character_next) {
@@ -336,14 +358,23 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
 
         if (l->from) {
             memset(&fc, 0, sizeof(fc));
-            fc.lex_file = l->from_builtin ? &p->builtin_file : nullptr;
+            if (l->from_builtin) {
+                fc.lex_file = &p->builtin_file;
+            } else {
+                fc.lex_file = nullptr;
+            }
             fc.spelled_path = l->from,
             fc.spelled_directory_length = l->from_directory_length,
             fc.search_directory = l->from_search_directory;
         }
-        f = pp::include_find_at(p, l->from ? &fc : nullptr, l->name,
-                                l->name_length, l->angled, l->next, &sd, &path,
-                                nullptr, &used);
+        pp::pp_context *from_2;
+        if (l->from) {
+            from_2 = &fc;
+        } else {
+            from_2 = nullptr;
+        }
+        f = pp::include_find_at(p, from_2, l->name, l->name_length, l->angled,
+                                l->next, &sd, &path, nullptr, &used);
         if (f != l->f)
             return false;
         if (f && (sd != l->search_directory ||
@@ -415,7 +446,12 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
                        (3u << PP_INCLUDE_ANSWER_TABLE_BITS) / 4))
         goto done;
     {
-        size_t pl = f ? strlen(*path) : 0;
+        size_t pl;
+        if (f) {
+            pl = strlen(*path);
+        } else {
+            pl = 0;
+        }
         pp::IncludeAnswer *m = static_cast<pp::IncludeAnswer *>(
             pp::shared_allocate(sizeof(*m) + kp + pl + 1));
 
@@ -471,7 +507,12 @@ static void file_entry_add(pp::Context *p, pp::pp_context *c,
 
     e->spelled_path = name;
     if (from && !strncmp(name, from, strlen(from))) {
-        const char *to = p->options->prefix_to ? p->options->prefix_to : "";
+        const char *to;
+        if (p->options->prefix_to) {
+            to = p->options->prefix_to;
+        } else {
+            to = "";
+        }
         size_t fl = strlen(from), tl = strlen(to);
         char *d = static_cast<char *>(
             common::arena_alloc(&p->permanent_region, tl + nl - fl + 1));
@@ -526,8 +567,19 @@ static void include_show(pp::Context *p, const char *path)
         d += p->contexts[i].type == pp::PP_CONTEXT_FILE &&
              p->contexts[i].lex_file != &p->builtin_file;
     }
-    dprintf(p->options->errfd ? p->options->errfd : 2, "%.*s %s\n",
-            static_cast<int>(d > 1 ? d - 1 : 1),
+    int __fd;
+    if (p->options->errfd) {
+        __fd = p->options->errfd;
+    } else {
+        __fd = 2;
+    }
+    int selected;
+    if (d > 1) {
+        selected = static_cast<int>(d - 1);
+    } else {
+        selected = 1;
+    }
+    dprintf(__fd, "%.*s %s\n", static_cast<int>(selected),
             "................................................................",
             path);
 }
@@ -548,7 +600,11 @@ VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir)
         d = 1;
     else if (sdir != -1)
         return 0;
-    return d > s ? d : s;
+    if (d > s) {
+        return d;
+    } else {
+        return s;
+    }
 }
 
 VPRIV void dependency_add(pp::Context *p, const char *path, uint8_t sys)
@@ -593,7 +649,12 @@ static void include_prefetch(pp::Context *p, const pp::pp_context *c)
     const pp::Skeleton *fi = c->skeleton;
     const lex::Token *vt = c->lexed_tokens;
     const char *cwd = p->options->cwd;
-    size_t cl = cwd ? strlen(cwd) : 0;
+    size_t cl;
+    if (cwd) {
+        cl = strlen(cwd);
+    } else {
+        cl = 0;
+    }
     char buf[4096 + 16];
 
     if (cl + 1 >= 2048)
@@ -644,7 +705,12 @@ static void include_prefetch(pp::Context *p, const pp::pp_context *c)
         mode = pp::include_lookup_mode(
             p, c, angled, d->kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, &fp, &dl);
         if (!angled && !(mode & 1)) {
-            size_t o = cwd && fp[0] != '/' ? cl : 0;
+            size_t o;
+            if (cwd && fp[0] != '/') {
+                o = cl;
+            } else {
+                o = 0;
+            }
 
             if (o + dl + nl < 4096) {
                 memcpy(buf + o, fp, dl);
@@ -757,8 +823,11 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     {
         const char *sl = strrchr(path, '/');
 
-        c->spelled_directory_length =
-            sl ? static_cast<uint32_t>(sl - path) + 1 : 0;
+        if (sl) {
+            c->spelled_directory_length = static_cast<uint32_t>(sl - path) + 1;
+        } else {
+            c->spelled_directory_length = 0;
+        }
     }
     p->file_context_count++;
     if (unlikely(p->options->show_includes) && from && f != &p->builtin_file &&
@@ -771,10 +840,12 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         fi->guard_macro && !pp::macro_guard_is_defined(p, fi->guard_macro);
     if (unlikely(p->markers_on) && f != &p->builtin_file)
         pp::line_marker_file_enter(p, &p->files[c->file_index]);
-    p->files[c->file_index].included_from =
-        from && from->lex_file != &p->builtin_file && from->index
-            ? from->location + from->lexed_tokens[from->index - 1].off
-            : 0;
+    if (from && from->lex_file != &p->builtin_file && from->index) {
+        p->files[c->file_index].included_from =
+            from->location + from->lexed_tokens[from->index - 1].off;
+    } else {
+        p->files[c->file_index].included_from = 0;
+    }
     if (unlikely(fi->unbalanced)) {
         /* clang's message at the directive; the file is not processed */
         const lex::Token *t = &f->tok[fi->unbalanced_token];
@@ -815,14 +886,16 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     pp::ptok t;
     const pp::IncludeAnswer *ie;
     /* "x" or <x> as written: the name is the site's, so is the answer while the options and directory are */
-    _Atomic(const pp::IncludeAnswer *) *site =
-        b < e &&
-                (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
-                 c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS) &&
-                p->options_signature != PP_HEADER_CACHE_NONE
-            ? &VUNCONST(pp::Skeleton *, c->skeleton)
-                   ->include_answers[c->next_directive - 1]
-            : nullptr;
+    _Atomic(const pp::IncludeAnswer *) *site;
+    if (b < e &&
+        (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
+         c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS) &&
+        p->options_signature != PP_HEADER_CACHE_NONE) {
+        site = &VUNCONST(pp::Skeleton *, c->skeleton)
+                    ->include_answers[c->next_directive - 1];
+    } else {
+        site = nullptr;
+    }
 
     if (b < e &&
         (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||

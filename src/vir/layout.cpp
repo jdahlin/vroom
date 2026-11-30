@@ -69,7 +69,9 @@ void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
             path[n++] = t;
             t = f->insns[f->blocks[t].first].a;
         }
-        c[t] = c[t] == busy || c[t] == todo ? r : c[t];
+        if (c[t] == busy || c[t] == todo) {
+            c[t] = r;
+        }
         while (n)
             c[path[--n]] = r;
     }
@@ -126,9 +128,12 @@ static void layout_order_range(vir::LayoutState *L, uint32_t lo, uint32_t hi,
                            L->chase[L->order[last - 1]] != L->order[last - 1]);
              last--)
             ;
-        t = last > at ? &f->insns[f->blocks[L->order[last - 1]].first +
-                                  f->blocks[L->order[last - 1]].insn_count - 1]
-                      : nullptr;
+        if (last > at) {
+            t = &f->insns[f->blocks[L->order[last - 1]].first +
+                          f->blocks[L->order[last - 1]].insn_count - 1];
+        } else {
+            t = nullptr;
+        }
         if (t && t->op == vir::VIR_OP_BR && L->chase[t->a] == b) {
             L->order[(*n)++] = b;
         } else {

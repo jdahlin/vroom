@@ -86,11 +86,22 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
     if (!push && !pop) {
         if (ni > 1)
             return;
-        cc::pragma_pack_set(c, v < 0 ? 0 : static_cast<uint32_t>(v));
+        uint32_t selected;
+        if (v < 0) {
+            selected = 0;
+        } else {
+            selected = static_cast<uint32_t>(v);
+        }
+        cc::pragma_pack_set(c, selected);
         return;
     }
     if (push) {
-        uint32_t cur = c->npack ? c->pack[c->npack - 1] : 0;
+        uint32_t cur;
+        if (c->npack) {
+            cur = c->pack[c->npack - 1];
+        } else {
+            cur = 0;
+        }
         if (!c->npack)
             c->pack[0] = 0, c->npack = 1;
         if (c->npack == 64)

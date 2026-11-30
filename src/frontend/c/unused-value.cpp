@@ -278,10 +278,14 @@ CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
         ms = cc::identifier_string(c->syms[AST_NODE(w.e)->a].name),
         ml = static_cast<uint32_t>(
             cc::identifier_length(c->syms[AST_NODE(w.e)->a].name));
-    cc::report_runtime_defer(
-        c, "unused-value", g, w.loc, w.r, w.nr, ms, ml, "%s",
-        comma ? "left operand of comma operator has no effect"
-              : "expression result unused");
+    const char *selected;
+    if (comma) {
+        selected = "left operand of comma operator has no effect";
+    } else {
+        selected = "expression result unused";
+    }
+    cc::report_runtime_defer(c, "unused-value", g, w.loc, w.r, w.nr, ms, ml,
+                             "%s", selected);
 }
 
 } // namespace cc

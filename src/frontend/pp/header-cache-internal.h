@@ -120,7 +120,11 @@ static inline void header_cache_token_load(pp::ptok *t,
             t->s = sbase + (static_cast<size_t>(h->spelling - 1) << 4);
         }
     }
-    t->loc = h->loc ? base + h->loc - 1 : 0;
+    if (h->loc) {
+        t->loc = base + h->loc - 1;
+    } else {
+        t->loc = 0;
+    }
 }
 
 struct HeaderCacheSegment {

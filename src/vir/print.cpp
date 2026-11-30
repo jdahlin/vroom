@@ -27,7 +27,11 @@ static const char *const target_names[vir::VIR_TARGET_COUNT] = {
 
 const char *target_name(uint32_t t)
 {
-    return t < vir::VIR_TARGET_COUNT ? vir::target_names[t] : "none";
+    if (t < vir::VIR_TARGET_COUNT) {
+        return vir::target_names[t];
+    } else {
+        return "none";
+    }
 }
 
 static void print_append(vir::PrintState *p, const char *s)
@@ -45,10 +49,13 @@ print_append_format(vir::PrintState *p, const char *fmt, ...)
     va_start(ap, fmt);
     n = vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
-    common::buffer_append(p->buffer, t,
-                          n < static_cast<int>(sizeof(t))
-                              ? static_cast<size_t>(n)
-                              : sizeof(t) - 1);
+    unsigned long selected;
+    if (n < static_cast<int>(sizeof(t))) {
+        selected = static_cast<size_t>(n);
+    } else {
+        selected = sizeof(t) - 1;
+    }
+    common::buffer_append(p->buffer, t, selected);
 }
 
 /* ---------------- numbers and strings ---------------- */
@@ -62,7 +69,13 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
     int bias = (1 << (ebits - 1)) - 1;
 
     if (e == 0 && mant == 0) {
-        sprintf(o, "%s0x0p+0", sign ? "-" : "");
+        const char *selected;
+        if (sign) {
+            selected = "-";
+        } else {
+            selected = "";
+        }
+        sprintf(o, "%s0x0p+0", selected);
     } else if (e == 0 || e == (1 << ebits) - 1) {
         sprintf(o, "bits:0x%llx", static_cast<unsigned long long>(bits));
     } else {
@@ -75,10 +88,22 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
         digs[nd] = 0;
         while (nd && digs[nd - 1] == '0')
             digs[--nd] = 0;
+        const char *selected_2;
+        if (sign) {
+            selected_2 = "-";
+        } else {
+            selected_2 = "";
+        }
+        const char *selected_3;
+        if (nd) {
+            selected_3 = ".";
+        } else {
+            selected_3 = "";
+        }
         sprintf(o,
                 "%s0x1%s%s"
                 "p%+d",
-                sign ? "-" : "", nd ? "." : "", digs, e - bias);
+                selected_2, selected_3, digs, e - bias);
     }
 }
 
@@ -140,11 +165,23 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0) && i < 4; i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
-            common::buffer_format_append(b, "%s%s", i ? ":" : "",
-                                         c == vir::VIR_CLASS_INT   ? "int"
-                                         : c == vir::VIR_CLASS_F32 ? "f32"
-                                         : c == vir::VIR_CLASS_F64 ? "f64"
-                                                                   : "?");
+            const char *selected;
+            if (i) {
+                selected = ":";
+            } else {
+                selected = "";
+            }
+            const char *selected_2;
+            if (c == vir::VIR_CLASS_INT) {
+                selected_2 = "int";
+            } else if (c == vir::VIR_CLASS_F32) {
+                selected_2 = "f32";
+            } else if (c == vir::VIR_CLASS_F64) {
+                selected_2 = "f64";
+            } else {
+                selected_2 = "?";
+            }
+            common::buffer_format_append(b, "%s%s", selected, selected_2);
         }
         break;
     }
@@ -272,7 +309,12 @@ static bool print_value_is_constant(const vir::PrintState *p, uint32_t v)
 static bool print_type_is_needed(const vir::PrintState *p, const vir::Insn *in,
                                  uint32_t k)
 {
-    uint32_t other = k == 0 ? in->b : in->a;
+    uint32_t other;
+    if (k == 0) {
+        other = in->b;
+    } else {
+        other = in->a;
+    }
 
     if (vir::operand_type_fixed(in->op, in->type, k) != vir::VIR_TYPE_VOID)
         return false;
@@ -285,7 +327,14 @@ static bool print_type_is_needed(const vir::PrintState *p, const vir::Insn *in,
 static void print_operand_append(vir::PrintState *p, const vir::Insn *in,
                                  uint32_t k)
 {
-    uint32_t v = k == 0 ? in->a : k == 1 ? in->b : in->c;
+    uint32_t v;
+    if (k == 0) {
+        v = in->a;
+    } else if (k == 1) {
+        v = in->b;
+    } else {
+        v = in->c;
+    }
 
     vir::print_value_append(p, v,
                             vir::print_value_is_constant(p, v) &&
@@ -400,9 +449,12 @@ static void print_list_values_append(vir::PrintState *p, uint32_t base,
     const vir::Function *f = p->function;
 
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t v = static_cast<uint64_t>(base) + i < f->extra_count
-                         ? f->extra[base + i]
-                         : 0;
+        uint32_t v;
+        if (static_cast<uint64_t>(base) + i < f->extra_count) {
+            v = f->extra[base + i];
+        } else {
+            v = 0;
+        }
 
         if (i)
             vir::print_append(p, ", ");
@@ -437,10 +489,17 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_append(p, ", ");
         vir::print_operand_append(p, in, 1);
         return;
-    case vir::VIR_FORM_EXT:
+    case vir::VIR_FORM_EXT: {
+        int selected;
+        if (in->flags & vir::VIR_INSN_FLAG_MS) {
+            selected = 's';
+        } else {
+            selected = 'u';
+        }
         vir::print_append_format(p, "ext.%u%c ",
                                  1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
-                                 in->flags & vir::VIR_INSN_FLAG_MS ? 's' : 'u');
+                                 selected);
+    }
         vir::print_operand_append(p, in, 0);
         return;
     case vir::VIR_FORM_LOAD:
@@ -505,7 +564,13 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
                  n = in->c < ne ? f->extra[in->c] : 0;
         bool invoke = oi->form == vir::VIR_FORM_INVOKE;
 
-        vir::print_append(p, invoke ? "invoke " : "call ");
+        const char *selected_2;
+        if (invoke) {
+            selected_2 = "invoke ";
+        } else {
+            selected_2 = "call ";
+        }
+        vir::print_append(p, selected_2);
         vir::print_operand_append(p, in, 0);
         if (si != VIR_BLOCK_NONE)
             vir::print_append_format(p, " %%s%u (", si);
@@ -573,17 +638,33 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             uint32_t d = f->extra[b + 2 + no + 2 * i],
                      v = f->extra[b + 3 + no + 2 * i];
 
-            vir::print_append_format(p, "%s%u ", i ? ", " : "", d);
+            const char *selected_3;
+            if (i) {
+                selected_3 = ", ";
+            } else {
+                selected_3 = "";
+            }
+            vir::print_append_format(p, "%s%u ", selected_3, d);
             vir::print_value_append(p, v, vir::print_value_is_constant(p, v));
         }
         vir::print_append(p, ")");
         if (oi->form == vir::VIR_FORM_ASMGOTO) {
-            uint32_t n = in->c < ne ? f->extra[in->c] : 0;
+            uint32_t n;
+            if (in->c < ne) {
+                n = f->extra[in->c];
+            } else {
+                n = 0;
+            }
 
             if (static_cast<uint64_t>(in->c) + 2 + n > ne)
                 n = 0, nop = 1;
-            vir::print_append_format(p, " -> b%u [",
-                                     nop ? 0 : f->extra[in->c + 1]);
+            uint32_t selected_4;
+            if (nop) {
+                selected_4 = 0;
+            } else {
+                selected_4 = f->extra[in->c + 1];
+            }
+            vir::print_append_format(p, " -> b%u [", selected_4);
             for (uint32_t i = 0; i < n; i++)
                 vir::print_append_format(p, "%sb%u", i ? ", " : "",
                                          f->extra[in->c + 2 + i]);
@@ -592,8 +673,12 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     }
     case vir::VIR_FORM_BR: {
-        uint32_t n =
-            in->a < f->block_count ? f->blocks[in->a].parameter_count : 0;
+        uint32_t n;
+        if (in->a < f->block_count) {
+            n = f->blocks[in->a].parameter_count;
+        } else {
+            n = 0;
+        }
 
         vir::print_append_format(p, "br b%u", in->a);
         if (n && static_cast<uint64_t>(in->c) + n <= ne) {
@@ -631,12 +716,18 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             uint64_t lo, hi;
             bool wide = ty == vir::VIR_TYPE_I64;
 
-            lo = wide ? static_cast<uint64_t>(w[0]) |
-                            static_cast<uint64_t>(w[1]) << 32
-                      : w[0];
-            hi = wide ? static_cast<uint64_t>(w[2]) |
-                            static_cast<uint64_t>(w[3]) << 32
-                      : w[1];
+            if (wide) {
+                lo = static_cast<uint64_t>(w[0]) | static_cast<uint64_t>(w[1])
+                                                       << 32;
+            } else {
+                lo = w[0];
+            }
+            if (wide) {
+                hi = static_cast<uint64_t>(w[2]) | static_cast<uint64_t>(w[3])
+                                                       << 32;
+            } else {
+                hi = w[1];
+            }
             if (i)
                 vir::print_append(p, ", ");
             if (wide)
@@ -657,7 +748,12 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     }
     case vir::VIR_FORM_IBR: {
-        uint32_t n = in->c < ne ? f->extra[in->c] : 0;
+        uint32_t n;
+        if (in->c < ne) {
+            n = f->extra[in->c];
+        } else {
+            n = 0;
+        }
 
         if (static_cast<uint64_t>(in->c) + 1 + n > ne)
             n = 0;
@@ -671,7 +767,12 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     }
     case vir::VIR_FORM_RET: {
-        uint32_t n = in->c < ne ? f->extra[in->c] : 0;
+        uint32_t n;
+        if (in->c < ne) {
+            n = f->extra[in->c];
+        } else {
+            n = 0;
+        }
 
         if (static_cast<uint64_t>(in->c) + 1 + n > ne)
             n = 0;
@@ -766,10 +867,13 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
                 np >= k->parameter_count)
                 break;
             vir::print_append(p, np++ ? ", " : "(");
-            vir::print_append_format(p, "v%u:%s", p->names[i],
-                                     f->insns[i].type < vir::VIR_TYPE_COUNT
-                                         ? vir::type_names[f->insns[i].type]
-                                         : "?");
+            const char *selected;
+            if (f->insns[i].type < vir::VIR_TYPE_COUNT) {
+                selected = vir::type_names[f->insns[i].type];
+            } else {
+                selected = "?";
+            }
+            vir::print_append_format(p, "v%u:%s", p->names[i], selected);
         }
         if (np)
             vir::print_append(p, ")");
@@ -825,7 +929,13 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
     for (uint32_t i = 0; i < s->item_count; i++) {
         const vir::Item *it = &u->item[s->item_first + i];
 
-        vir::print_append(p, i ? ", " : " ");
+        const char *selected;
+        if (i) {
+            selected = ", ";
+        } else {
+            selected = " ";
+        }
+        vir::print_append(p, selected);
         if (it->type == 0xff) {
             vir::print_append_format(
                 p, "zero %llu", static_cast<unsigned long long>(it->value));
@@ -842,9 +952,19 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
                    it->type == vir::VIR_TYPE_F64) {
             char t[48];
 
-            vir::print_hexfloat_format(t, it->value,
-                                       it->type == vir::VIR_TYPE_F32 ? 8 : 11,
-                                       it->type == vir::VIR_TYPE_F32 ? 23 : 52);
+            int ebits;
+            if (it->type == vir::VIR_TYPE_F32) {
+                ebits = 8;
+            } else {
+                ebits = 11;
+            }
+            int mbits;
+            if (it->type == vir::VIR_TYPE_F32) {
+                mbits = 23;
+            } else {
+                mbits = 52;
+            }
+            vir::print_hexfloat_format(t, it->value, ebits, mbits);
             vir::print_append_format(p, "%s %s", vir::type_names[it->type], t);
         } else if (it->symbol) {
             vir::print_append(p, "ptr ");
@@ -872,10 +992,14 @@ void print_unit(common::Buffer *b, const vir::Unit *u)
         if (s->kind != vir::VIR_UNIT_ITEM_DATA &&
             s->kind != vir::VIR_UNIT_ITEM_TDATA)
             continue;
-        vir::print_append_format(&p, "%s @%s align %u = {",
-                                 s->kind == vir::VIR_UNIT_ITEM_TDATA ? "tdata"
-                                                                     : "data",
-                                 s->name, s->align);
+        const char *selected;
+        if (s->kind == vir::VIR_UNIT_ITEM_TDATA) {
+            selected = "tdata";
+        } else {
+            selected = "data";
+        }
+        vir::print_append_format(&p, "%s @%s align %u = {", selected, s->name,
+                                 s->align);
         vir::print_items_append(&p, u, s);
         vir::print_append(&p, " }\n");
     }
@@ -891,17 +1015,35 @@ void print_unit(common::Buffer *b, const vir::Unit *u)
         vir::print_string_append(&p, a->asm_template);
         vir::print_append(&p, " outs(");
         for (uint32_t k = 0; k < a->output_count; k++) {
-            vir::print_append(&p, k ? ", " : "");
+            const char *selected_2;
+            if (k) {
+                selected_2 = ", ";
+            } else {
+                selected_2 = "";
+            }
+            vir::print_append(&p, selected_2);
             vir::print_string_append(&p, a->outputs[k]);
         }
         vir::print_append(&p, ") ins(");
         for (uint32_t k = 0; k < a->input_count; k++) {
-            vir::print_append(&p, k ? ", " : "");
+            const char *selected_3;
+            if (k) {
+                selected_3 = ", ";
+            } else {
+                selected_3 = "";
+            }
+            vir::print_append(&p, selected_3);
             vir::print_string_append(&p, a->inputs[k]);
         }
         vir::print_append(&p, ") clobber(");
         for (uint32_t k = 0; k < a->clobber_count; k++) {
-            vir::print_append(&p, k ? ", " : "");
+            const char *selected_4;
+            if (k) {
+                selected_4 = ", ";
+            } else {
+                selected_4 = "";
+            }
+            vir::print_append(&p, selected_4);
             vir::print_string_append(&p, a->clobbers[k]);
         }
         vir::print_append(&p, ")");

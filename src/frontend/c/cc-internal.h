@@ -1102,9 +1102,11 @@ static inline u128 float_pool_float128(const cc::Context *c, uint32_t a)
 
 static inline int token_keyword(const pp::ptok *t)
 {
-    return t->kind == lex::LEX_TOKEN_IDENTIFIER && t->id < cc::KW_END
-               ? static_cast<int>(cc::keyword_map[t->id])
-               : 0;
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && t->id < cc::KW_END) {
+        return static_cast<int>(cc::keyword_map[t->id]);
+    } else {
+        return 0;
+    }
 }
 
 /* inline at every token consumer: a call to pp_token_next and a test; the rest out of line */
@@ -1221,7 +1223,11 @@ static inline uint32_t scope_get(uint32_t **dir, uint32_t id)
 {
     uint32_t *pg = dir[id >> CC_DIRECTORY_BITS];
 
-    return pg ? pg[id & (CC_DIRECTORY_PAGE - 1)] : 0;
+    if (pg) {
+        return pg[id & (CC_DIRECTORY_PAGE - 1)];
+    } else {
+        return 0;
+    }
 }
 
 CC_PRIVATE bool ms_valist_typedef(cc::Context *c, uint32_t id);
@@ -1231,9 +1237,12 @@ static inline bool symbol_is_typedef_identifier(cc::Context *c, uint32_t id)
 {
     uint32_t s = cc::symbol_lookup(c, id);
 
-    return s ? c->syms[s].kind == cc::AST_SYMBOL_TYPEDEF
-             : unlikely(common::intern_ents[id].len == 20) &&
-                   cc::ms_valist_typedef(c, id);
+    if (s) {
+        return c->syms[s].kind == cc::AST_SYMBOL_TYPEDEF;
+    } else {
+        return unlikely(common::intern_ents[id].len == 20) &&
+               cc::ms_valist_typedef(c, id);
+    }
 }
 
 /* the source range of node n began at token loc b and ends at the previous token */
@@ -1292,9 +1301,11 @@ static inline cc::ast_qualified_type type_unatomic(cc::Context *c,
 {
     const cc::ctype *x = AST_TYPE(c, t);
 
-    return x->flags & cc::AST_TYPE_FLAG_ATOMIC
-               ? AST_QUALIFIED_TYPE(x->n, AST_QUALIFIED_TYPE_QUALIFIERS(t))
-               : t;
+    if (x->flags & cc::AST_TYPE_FLAG_ATOMIC) {
+        return AST_QUALIFIED_TYPE(x->n, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+    } else {
+        return t;
+    }
 }
 
 static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,

@@ -87,8 +87,11 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
         if (V->forward[p] != p || (same = virbuild_parameter_trivial_value(
                                        V, p)) == VIRBUILD_BLOCK_NONE)
             continue;
-        V->forward[p] =
-            same ? same : virbuild_undefined_value(e, V->insns[p].insn.type);
+        if (same) {
+            V->forward[p] = same;
+        } else {
+            V->forward[p] = virbuild_undefined_value(e, V->insns[p].insn.type);
+        }
         any = true;
         /* its readers may be trivial now, and they read same from now on: the live ones
 		 * other than same move to same's list (removed readers would make it grow along
@@ -158,7 +161,12 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
         uint32_t b = V->block_order[i];
 
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
-            uint32_t x = q ? q : V->blocks[b].terminator;
+            uint32_t x;
+            if (q) {
+                x = q;
+            } else {
+                x = V->blocks[b].terminator;
+            }
             const vir::Insn *in;
             const vir::OpcodeInfo *oi;
 

@@ -346,7 +346,11 @@ static uint32_t a64_vir_block_next(a64_vir_context *L,
 
     while (++p < nb && a64_vir_block_is_skipped(L, L->order[p]))
         ;
-    return p < nb ? L->order[p] : nb;
+    if (p < nb) {
+        return L->order[p];
+    } else {
+        return nb;
+    }
 }
 
 /* the block the code being emitted falls through to (none: UINT32_MAX) */

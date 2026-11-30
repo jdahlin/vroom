@@ -496,11 +496,14 @@ static void pe_undefined_locations(ld::pe_file *f, uint32_t symindex,
                     continue;
                 best = s;
             }
-            const char *loc =
-                best ? pe_format("\n>>> referenced by %s:(%.*s)",
-                                 pe_file_name(f),
-                                 static_cast<int>(best->name_len), best->name)
-                     : pe_format("\n>>> referenced by %s", pe_file_name(f));
+            const char *loc;
+            if (best) {
+                loc =
+                    pe_format("\n>>> referenced by %s:(%.*s)", pe_file_name(f),
+                              static_cast<int>(best->name_len), best->name);
+            } else {
+                loc = pe_format("\n>>> referenced by %s", pe_file_name(f));
+            }
             size_t ln = strlen(loc);
             char *nb = static_cast<char *>(pe_alloc(*len + ln + 1));
             memcpy(nb, *out, *len);
@@ -676,8 +679,12 @@ static void pe_mark_live(void)
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             uint32_t ix = pe_rd32(
                 c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE + 4);
-            ld::pe_symbol *b =
-                ix < c->file->nsyms ? c->file->syms[ix] : nullptr;
+            ld::pe_symbol *b;
+            if (ix < c->file->nsyms) {
+                b = c->file->syms[ix];
+            } else {
+                b = nullptr;
+            }
             if (!b)
                 continue;
             if (b->kind == ld::PE_SYM_REGULAR)
@@ -725,15 +732,22 @@ static bool pe_resolve_run(void)
     } else {
         if (cfg.subsystem == IMAGE_SUBSYSTEM_UNKNOWN)
             cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI;
-        const char *e = cfg.subsystem == IMAGE_SUBSYSTEM_WINDOWS_GUI
-                            ? "WinMainCRTStartup"
-                            : "mainCRTStartup";
+        const char *e;
+        if (cfg.subsystem == IMAGE_SUBSYSTEM_WINDOWS_GUI) {
+            e = "WinMainCRTStartup";
+        } else {
+            e = "mainCRTStartup";
+        }
         pe_entry_sym = pe_driver_undefined(e);
         pe_log("Entry name inferred: %s", e);
     }
-    if (cfg.subsystem == IMAGE_SUBSYSTEM_UNKNOWN)
-        cfg.subsystem =
-            cfg.dll ? IMAGE_SUBSYSTEM_WINDOWS_GUI : IMAGE_SUBSYSTEM_WINDOWS_CUI;
+    if (cfg.subsystem == IMAGE_SUBSYSTEM_UNKNOWN) {
+        if (cfg.dll) {
+            cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_GUI;
+        } else {
+            cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI;
+        }
+    }
     for (uint32_t i = 0; i < cfg.nincludes; i++)
         pe_driver_undefined(cfg.includes[i]);
 
@@ -765,8 +779,13 @@ static bool pe_resolve_run(void)
             ld::pe_export *e = &cfg.exports[i];
             if (e->forward_to)
                 continue;
-            e->sym =
-                pe_driver_undefined(e->symbol_name ? e->symbol_name : e->name);
+            const char *name_2;
+            if (e->symbol_name) {
+                name_2 = e->symbol_name;
+            } else {
+                name_2 = e->name;
+            }
+            e->sym = pe_driver_undefined(name_2);
         }
         for (uint32_t i = 0; i < cfg.nalternate_names; i++) {
             ld::pe_symbol *s = pe_sym_find(cfg.alternate_names[i].from);

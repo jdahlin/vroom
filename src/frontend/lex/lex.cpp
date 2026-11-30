@@ -104,9 +104,11 @@ static const char *const token_kind_names[lex::LEX_TOKEN_KIND_COUNT] = {
 
 const char *token_name(int kind)
 {
-    return kind >= 0 && kind < lex::LEX_TOKEN_KIND_COUNT
-               ? lex::token_kind_names[kind]
-               : "?";
+    if (kind >= 0 && kind < lex::LEX_TOKEN_KIND_COUNT) {
+        return lex::token_kind_names[kind];
+    } else {
+        return "?";
+    }
 }
 
 /* ---- pass 1: SIMD classification into bitmasks ---------------------- */
@@ -610,10 +612,13 @@ static void tables_init(void)
     for (int c = 0; c < 256; c++)
         lex::fast_class_table[c] = lex::LEX_FAST_SLOW;
     for (int c = 0; c < 256; c++)
-        if (lex::identifier_byte_table[c])
-            lex::fast_class_table[c] = c >= '0' && c <= '9'
-                                           ? lex::LEX_FAST_NUMBER
-                                           : lex::LEX_FAST_IDENTIFIER;
+        if (lex::identifier_byte_table[c]) {
+            if (c >= '0' && c <= '9') {
+                lex::fast_class_table[c] = lex::LEX_FAST_NUMBER;
+            } else {
+                lex::fast_class_table[c] = lex::LEX_FAST_IDENTIFIER;
+            }
+        }
     for (int i = 0; pch[i]; i++) {
         uint8_t c = static_cast<uint8_t>(pch[i]);
 
@@ -669,10 +674,15 @@ static void tables_init(void)
 	 */
     for (int c = 0; c < 256; c++)
         for (int d = 0; d < 256; d++) {
-            if (lex::identifier_byte_table[c])
-                lex::punctuator_kind_table[c | d << 8] =
-                    c >= '0' && c <= '9' ? lex::LEX_TOKEN_NUMBER
-                                         : lex::LEX_TOKEN_IDENTIFIER;
+            if (lex::identifier_byte_table[c]) {
+                if (c >= '0' && c <= '9') {
+                    lex::punctuator_kind_table[c | d << 8] =
+                        lex::LEX_TOKEN_NUMBER;
+                } else {
+                    lex::punctuator_kind_table[c | d << 8] =
+                        lex::LEX_TOKEN_IDENTIFIER;
+                }
+            }
             if (c == '.' && d >= '0' && d <= '9')
                 lex::punctuator_kind_table[c | d << 8] = lex::LEX_TOKEN_NUMBER;
         }
@@ -744,7 +754,11 @@ static inline int hex_digit_value(uint8_t c)
     if (c >= '0' && c <= '9')
         return c - '0';
     c |= 0x20;
-    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    } else {
+        return -1;
+    }
 }
 
 /*
@@ -758,7 +772,13 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
     size_t n;
 
     if (u[0] == '\\') {
-        n = u[1] == 'u' ? 4 : u[1] == 'U' ? 8 : 0;
+        if (u[1] == 'u') {
+            n = 4;
+        } else if (u[1] == 'U') {
+            n = 8;
+        } else {
+            n = 0;
+        }
         if (!n)
             return 0;
         for (size_t i = 0; i < n; i++) {
@@ -773,13 +793,23 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
         n = lex::utf8_length(u);
         if (n == 1)
             return 0;
-        c = n == 2 ? u[0] & 0x1f : n == 3 ? u[0] & 0x0f : u[0] & 0x07;
+        if (n == 2) {
+            c = static_cast<uint32_t>(u[0] & 0x1f);
+        } else if (n == 3) {
+            c = static_cast<uint32_t>(u[0] & 0x0f);
+        } else {
+            c = static_cast<uint32_t>(u[0] & 0x07);
+        }
         for (size_t i = 1; i < n; i++)
             c = c << 6 | (u[i] & 0x3f);
     } else {
         return 0;
     }
-    return lex::character_is_c11_identifier(c, first) ? n : 0;
+    if (lex::character_is_c11_identifier(c, first)) {
+        return n;
+    } else {
+        return 0;
+    }
 }
 
 static inline bool character_is_exponent(char c)
@@ -919,7 +949,11 @@ static size_t raw_string_end(const char *s, size_t n, size_t p, size_t *bad)
     if (s[d + dl] != '(') {
         for (i = d; i < n && s[i] != '"'; i++)
             ;
-        *bad = i < n ? i + 1 : n;
+        if (i < n) {
+            *bad = i + 1;
+        } else {
+            *bad = n;
+        }
         return 0;
     }
     for (i = d + dl + 1; i < n; i++)
@@ -1053,7 +1087,12 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
     lex::Token tt = {.off = static_cast<uint32_t>(st),
                      .len = static_cast<uint32_t>(p - st),
                      .flags = lex::LEX_TOKEN_FLAG_SPLICED};
-    size_t l = p - st < sizeof(tmp) ? lex::token_spell(s, &tt, tmp) : 0;
+    size_t l;
+    if (p - st < sizeof(tmp)) {
+        l = lex::token_spell(s, &tt, tmp);
+    } else {
+        l = 0;
+    }
 
     return common::intern_copy(tmp, l);
 }
@@ -1093,7 +1132,11 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
                 m[j][n >> 6] &= ~(~0ull << (n & 63));
         m[LEX_MASK_HANDLER][n >> 6] |= ~0ull << (n & 63);
     }
-    return to == nblk ? static_cast<size_t>(-1) >> 1 : to;
+    if (to == nblk) {
+        return static_cast<size_t>(-1) >> 1;
+    } else {
+        return to;
+    }
 }
 
 /* a token with a splice before its first character starts at the splice */
@@ -1249,10 +1292,15 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                 memory_order_relaxed)) {
             pthread_once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
-            for (int c = 1; c < 256; c++)
-                disp[c] = c >= 0x80                       ? &&l_high
-                          : lex::identifier_byte_table[c] ? &&l_ident
-                                                          : &&l_other;
+            for (int c = 1; c < 256; c++) {
+                if (c >= 0x80) {
+                    disp[c] = &&l_high;
+                } else if (lex::identifier_byte_table[c]) {
+                    disp[c] = &&l_ident;
+                } else {
+                    disp[c] = &&l_other;
+                }
+            }
             for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
                 for (const char *c = map[i].chars; *c; c++)
                     disp[static_cast<uint8_t>(*c)] = map[i].label;
@@ -1286,8 +1334,13 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
         return 0;
     }
     for (size_t i = nblk; i < nb; i++)
-        for (int j = 0; j < LEX_MASK_COUNT; j++)
-            m[j][i] = j == LEX_MASK_HANDLER ? ~0ull : 0;
+        for (int j = 0; j < LEX_MASK_COUNT; j++) {
+            if (j == LEX_MASK_HANDLER) {
+                m[j][i] = ~0ull;
+            } else {
+                m[j][i] = 0;
+            }
+        }
 
     /*
 	 * Structural pass over 64-byte windows: every token start in the
@@ -1336,8 +1389,13 @@ fast:
         /* whitespace runs that contain a newline, filled to their end */
         const uint64_t NLF = (W & ~(W + NL)) | NL;
         const uint64_t SP = W << 1, SOL = NLF << 1;
-        const unsigned lim =
-            X ? static_cast<unsigned>(__builtin_ctzll(X)) : 64; /* <= valid */
+        unsigned int selected;
+        if (X) {
+            selected = static_cast<unsigned>(__builtin_ctzll(X));
+        } else {
+            selected = 64;
+        }
+        const unsigned lim = selected; /* <= valid */
         const uint8_t *kt = lex::punctuator_kind_table;
 
 #if defined(__aarch64__)
@@ -1364,8 +1422,13 @@ fast:
 		 */
         for (;;) {
 #if defined(__x86_64__)
-            const unsigned e =
-                re ? static_cast<unsigned>(__builtin_ctzll(re)) : 64;
+            unsigned int selected_2;
+            if (re) {
+                selected_2 = static_cast<unsigned>(__builtin_ctzll(re));
+            } else {
+                selected_2 = 64;
+            }
+            const unsigned e = selected_2;
 #else
             const unsigned e = (unsigned)__builtin_clzg(re, 64);
 #endif
@@ -1442,8 +1505,13 @@ fast:
         }
         /* whitespace, then an X or the next window */
         {
-            const unsigned o = ~W ? static_cast<unsigned>(__builtin_ctzll(~W))
-                                  : 64; /* <= valid */
+            unsigned int selected_3;
+            if (~W) {
+                selected_3 = static_cast<unsigned>(__builtin_ctzll(~W));
+            } else {
+                selected_3 = 64;
+            }
+            const unsigned o = selected_3; /* <= valid */
 
             if (o) {
                 fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
@@ -1495,12 +1563,22 @@ l_bslash:
         EMIT_IDENT();
     }
     /* a well-formed UCN that may not start an identifier */
-    q = s[p + 1] == 'u' ? 4 : s[p + 1] == 'U' ? 8 : 0;
+    if (s[p + 1] == 'u') {
+        q = 4;
+    } else if (s[p + 1] == 'U') {
+        q = 8;
+    } else {
+        q = 0;
+    }
     for (a = 0;
          a < q && lex::hex_digit_value(static_cast<uint8_t>(s[p + 2 + a])) >= 0;
          a++)
         ;
-    p += q && a == q ? q + 2 : 1;
+    if (q && a == q) {
+        p += q + 2;
+    } else {
+        p += 1;
+    }
     EMIT(lex::LEX_TOKEN_UNKNOWN);
 l_dquote:
     q = lex::quoted_end(s, n, p, '"', &fl, &bad);
@@ -1714,7 +1792,13 @@ l_slash:
             if ((s[q] == '\n' || s[q] == '\r') && s[q] != s[b])
                 q++;
         }
-        p = gap = b < n ? b : n;
+        size_t selected_4;
+        if (b < n) {
+            selected_4 = b;
+        } else {
+            selected_4 = n;
+        }
+        p = gap = selected_4;
         fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         NEXT();
     }
@@ -1777,7 +1861,12 @@ static void *region_allocate(size_t n)
 
     n = (n + 63) & ~static_cast<size_t>(63);
     if (static_cast<size_t>(lex::region_end - lex::region_cursor) < n) {
-        size_t sz = n > (64u << 20) ? n : (64u << 20);
+        size_t sz;
+        if (n > (64u << 20)) {
+            sz = n;
+        } else {
+            sz = (64u << 20);
+        }
 
         p = static_cast<char *>(port::vaddress_reserve(sz));
         if (!p)
@@ -1880,7 +1969,11 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
     if (need > lex::scratch_bytes) {
         if (lex::scratch)
             munmap(lex::scratch, lex::scratch_bytes);
-        lex::scratch_bytes = need < (1u << 20) ? (1u << 20) : need * 2;
+        if (need < (1u << 20)) {
+            lex::scratch_bytes = (1u << 20);
+        } else {
+            lex::scratch_bytes = need * 2;
+        }
         lex::scratch = mmap(nullptr, lex::scratch_bytes, PROT_READ | PROT_WRITE,
                             MAP_PRIVATE | MAP_ANON, -1, 0);
         if (lex::scratch == MAP_FAILED)
@@ -2148,22 +2241,40 @@ static bool character_is_alphanumeric(char ch)
 static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
 {
     if (s[i] == '/' && i + 1 < n && s[i + 1] == '/') {
-        while (i < n && s[i] != '\n')
-            i += s[i] == '\\' && i + 1 < n ? 2 : 1;
+        while (i < n && s[i] != '\n') {
+            if (s[i] == '\\' && i + 1 < n) {
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
         return i;
     }
     if (s[i] == '/' && i + 1 < n && s[i + 1] == '*') {
         const char *e =
             static_cast<const char *>(memmem(s + i + 2, n - i - 2, "*/", 2));
 
-        return e ? static_cast<size_t>(e - s) + 2 : n;
+        if (e) {
+            return static_cast<size_t>(e - s) + 2;
+        } else {
+            return n;
+        }
     }
     if (s[i] == '"' || s[i] == '\'') {
         char q = s[i++];
 
-        while (i < n && s[i] != q && s[i] != '\n')
-            i += s[i] == '\\' && i + 1 < n ? 2 : 1;
-        return i < n ? i + 1 : n;
+        while (i < n && s[i] != q && s[i] != '\n') {
+            if (s[i] == '\\' && i + 1 < n) {
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
+        if (i < n) {
+            return i + 1;
+        } else {
+            return n;
+        }
     }
     return i + 1;
 }
@@ -2278,9 +2389,11 @@ const lex::File *file_c89_convert(const lex::File *f)
             cnt++;
             continue;
         }
-        j = ch == '/' || ch == '"' || ch == '\''
-                ? lex::literal_or_comment_skip(s, n, i)
-                : i + 1;
+        if (ch == '/' || ch == '"' || ch == '\'') {
+            j = lex::literal_or_comment_skip(s, n, i);
+        } else {
+            j = i + 1;
+        }
         memcpy(b + o, s + i, j - i);
         o += j - i;
         i = j;
@@ -2321,7 +2434,11 @@ const lex::File *file_get(const char *path, size_t len)
         bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
 
         lex::cache_entry_publish(e, ok);
-        return ok ? &e->f : nullptr;
+        if (ok) {
+            return &e->f;
+        } else {
+            return nullptr;
+        }
     }
     for (int spin = 0;; spin++) {
         int st = atomic_load_explicit(&e->state, memory_order_acquire);
@@ -2331,8 +2448,13 @@ const lex::File *file_get(const char *path, size_t len)
 
             if (likely(atomic_load_explicit(&e->epoch, memory_order_relaxed) ==
                        cur) &&
-                likely(!atomic_load_explicit(&e->racy, memory_order_relaxed)))
-                return st == lex::LEX_CACHE_OK ? &e->f : nullptr;
+                likely(!atomic_load_explicit(&e->racy, memory_order_relaxed))) {
+                if (st == lex::LEX_CACHE_OK) {
+                    return &e->f;
+                } else {
+                    return nullptr;
+                }
+            }
             if (entry_fresh(
                     e, st)) { /* (no lock: threads that race each stat once) */
                 if (atomic_load_explicit(&e->racy, memory_order_relaxed) &&
@@ -2340,7 +2462,11 @@ const lex::File *file_get(const char *path, size_t len)
                     atomic_store_explicit(
                         &e->racy, 0, memory_order_relaxed); /* old enough now */
                 atomic_store_explicit(&e->epoch, cur, memory_order_relaxed);
-                return st == lex::LEX_CACHE_OK ? &e->f : nullptr;
+                if (st == lex::LEX_CACHE_OK) {
+                    return &e->f;
+                } else {
+                    return nullptr;
+                }
             }
             atomic_store_explicit(&e->dead, 1, memory_order_relaxed);
             return lex::file_get(path, len); /* a fresh entry, read now */
@@ -2352,7 +2478,11 @@ const lex::File *file_get(const char *path, size_t len)
             bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
 
             lex::cache_entry_publish(e, ok);
-            return ok ? &e->f : nullptr;
+            if (ok) {
+                return &e->f;
+            } else {
+                return nullptr;
+            }
         }
         if (st == lex::LEX_CACHE_READ &&
             lex::cache_entry_claim(e, lex::LEX_CACHE_READ,
@@ -2431,7 +2561,12 @@ static void *prefetch_thread_run(void *arg)
 static void prefetch_threads_start(void)
 {
     const char *e = getenv("VLEX_IO_THREADS");
-    int n = e ? atoi(e) : lex::LEX_PREFETCH_THREADS;
+    int n;
+    if (e) {
+        n = atoi(e);
+    } else {
+        n = lex::LEX_PREFETCH_THREADS;
+    }
 
     pthread_attr_t at;
 
@@ -2464,9 +2599,12 @@ void file_prefetch(const char *path, size_t len)
     pthread_mutex_lock(&lex::prefetch_queue_mutex);
     if (lex::prefetch_queue_tail - lex::prefetch_queue_head ==
         lex::prefetch_queue_capacity) { /* grow, keeping FIFO order */
-        size_t cap = lex::prefetch_queue_capacity
-                         ? 2 * lex::prefetch_queue_capacity
-                         : 4096;
+        size_t cap;
+        if (lex::prefetch_queue_capacity) {
+            cap = 2 * lex::prefetch_queue_capacity;
+        } else {
+            cap = 4096;
+        }
         lex::CacheEntry **q =
             static_cast<lex::CacheEntry **>(malloc(cap * sizeof(*q)));
 

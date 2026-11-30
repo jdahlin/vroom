@@ -42,8 +42,14 @@ VPRIV void diag_report_site_text(common::Buffer *b, const void *pc)
     } else {
         const char *base = strrchr(di.dli_fname, '/');
 
+        const char *selected;
+        if (base) {
+            selected = base + 1;
+        } else {
+            selected = di.dli_fname;
+        }
         common::buffer_format_append(
-            b, "%s+%#lx", base ? base + 1 : di.dli_fname,
+            b, "%s+%#lx", selected,
             static_cast<unsigned long>(
                 static_cast<const char *>(pc) -
                 static_cast<const char *>(di.dli_fbase)));

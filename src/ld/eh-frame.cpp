@@ -66,7 +66,11 @@ VPRIV ld::EhFrameRecord *eh_frame_records_split(ld::Context *ctx, uint32_t si,
             r++;
         e.end_relocation = r;
         if (n == cap) {
-            cap = cap ? 2 * cap : 16;
+            if (cap) {
+                cap = 2 * cap;
+            } else {
+                cap = 16;
+            }
             v = static_cast<ld::EhFrameRecord *>(realloc(v, cap * sizeof *v));
         }
         v[n++] = e;
@@ -91,12 +95,17 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
         const ld::GlobalSymbol *g =
             &ctx->symbols.globals[o->global_slots[y - o->first_global_index]];
 
-        return g->state == ld::LD_SYMBOL_STATE_OBJECT ? g->input_section
-                                                      : LD_NONE;
+        if (g->state == ld::LD_SYMBOL_STATE_OBJECT) {
+            return g->input_section;
+        } else {
+            return LD_NONE;
+        }
     }
-    return o->symbols[y].st_shndx && o->symbols[y].st_shndx < 0xff00
-               ? o->first_input_section + o->symbols[y].st_shndx
-               : LD_NONE;
+    if (o->symbols[y].st_shndx && o->symbols[y].st_shndx < 0xff00) {
+        return o->first_input_section + o->symbols[y].st_shndx;
+    } else {
+        return LD_NONE;
+    }
 }
 
 static bool eh_frame_piece_is_live(ld::Context *ctx, uint32_t s)
@@ -249,7 +258,11 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                     c++;
                 if (c == ncie) {
                     if (ncie == capc) {
-                        capc = capc ? 2 * capc : 8;
+                        if (capc) {
+                            capc = 2 * capc;
+                        } else {
+                            capc = 8;
+                        }
                         cies = static_cast<Cie *>(
                             realloc(cies, capc * sizeof *cies));
                     }

@@ -27,5 +27,9 @@ VPRIV uint32_t em_double_unary(codegen_context *e, uint32_t n)
         !codegen_type_is_integer(c, x->ty) || codegen_type_is_bitint(c, x->ty))
         return 0;
     size = codegen_type_size(c, x->ty);
-    return size == 4 || size == 8 ? inner->a : 0;
+    if (size == 4 || size == 8) {
+        return inner->a;
+    } else {
+        return 0;
+    }
 }

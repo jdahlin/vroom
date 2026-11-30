@@ -40,7 +40,11 @@ CC_PRIVATE void declaration_specifiers_unknown_type_report(
     }
     cc::next(c);
     memset(ds, 0, sizeof(*ds));
-    ds->ty = s ? c->syms[s].ty : cc::type_basic(cc::AST_TYPE_INT);
+    if (s) {
+        ds->ty = c->syms[s].ty;
+    } else {
+        ds->ty = cc::type_basic(cc::AST_TYPE_INT);
+    }
     ds->loc = loc;
     ds->has_type = true;
     ds->invalid = !s;
@@ -94,7 +98,12 @@ CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
 static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                                   uint32_t loc, bool define, bool bare_decl)
 {
-    uint32_t s = name ? cc::tag_lookup(c, name) : 0;
+    uint32_t s;
+    if (name) {
+        s = cc::tag_lookup(c, name);
+    } else {
+        s = 0;
+    }
 
     if (s) {
         cc::sym *y = &c->syms[s];
@@ -147,28 +156,63 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
 {
     (void)c;
     switch (base) {
-    case cc::KW_char:
-        return cc::type_basic(sgn == 0  ? cc::AST_TYPE_CHAR
-                              : sgn > 0 ? cc::AST_TYPE_SIGNED_CHAR
-                                        : cc::AST_TYPE_UNSIGNED_CHAR);
-    case cc::KW_short:
-        return cc::type_basic(sgn < 0 ? cc::AST_TYPE_UNSIGNED_SHORT
-                                      : cc::AST_TYPE_SHORT);
-    case cc::KW___int128:
-        return cc::type_basic(sgn < 0 ? cc::AST_TYPE_UINT128
-                                      : cc::AST_TYPE_INT128);
+    case cc::KW_char: {
+        int selected;
+        if (sgn == 0) {
+            selected = cc::AST_TYPE_CHAR;
+        } else if (sgn > 0) {
+            selected = cc::AST_TYPE_SIGNED_CHAR;
+        } else {
+            selected = cc::AST_TYPE_UNSIGNED_CHAR;
+        }
+        return cc::type_basic(selected);
+    }
+    case cc::KW_short: {
+        int selected_2;
+        if (sgn < 0) {
+            selected_2 = cc::AST_TYPE_UNSIGNED_SHORT;
+        } else {
+            selected_2 = cc::AST_TYPE_SHORT;
+        }
+        return cc::type_basic(selected_2);
+    }
+    case cc::KW___int128: {
+        int selected_3;
+        if (sgn < 0) {
+            selected_3 = cc::AST_TYPE_UINT128;
+        } else {
+            selected_3 = cc::AST_TYPE_INT128;
+        }
+        return cc::type_basic(selected_3);
+    }
     default:
-        if (nlong == 1)
-            return cc::type_basic(sgn < 0 ? cc::AST_TYPE_UNSIGNED_LONG
-                                          : cc::AST_TYPE_LONG);
+        if (nlong == 1) {
+            int selected_4;
+            if (sgn < 0) {
+                selected_4 = cc::AST_TYPE_UNSIGNED_LONG;
+            } else {
+                selected_4 = cc::AST_TYPE_LONG;
+            }
+            return cc::type_basic(selected_4);
+        }
         if (nlong >= 2) {
             if (nlong > 2)
                 cc::report_error(c, loc, "'long long long' is invalid");
-            return cc::type_basic(sgn < 0 ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                                          : cc::AST_TYPE_LONG_LONG);
+            int selected_5;
+            if (sgn < 0) {
+                selected_5 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+            } else {
+                selected_5 = cc::AST_TYPE_LONG_LONG;
+            }
+            return cc::type_basic(selected_5);
         }
-        return cc::type_basic(sgn < 0 ? cc::AST_TYPE_UNSIGNED_INT
-                                      : cc::AST_TYPE_INT);
+        int selected_6;
+        if (sgn < 0) {
+            selected_6 = cc::AST_TYPE_UNSIGNED_INT;
+        } else {
+            selected_6 = cc::AST_TYPE_INT;
+        }
+        return cc::type_basic(selected_6);
     }
 }
 
@@ -228,7 +272,11 @@ declaration_specifiers_typeof_parse(cc::Context *c, bool unqual)
                                                         loc);
     }
     cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
-    return unqual ? AST_QUALIFIED_TYPE_UNQUALIFIED(t) : t;
+    if (unqual) {
+        return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    } else {
+        return t;
+    }
 }
 
 /* a token that may follow the name in a declarator (clang's
@@ -332,9 +380,14 @@ declaration_specifiers_tag_width_report(cc::Context *c,
                                         cc::DeclarationSpecifiers *ds, int kw)
 {
     int k = AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0));
-    const char *tn = k == cc::AST_TYPE_ENUM    ? "enum"
-                     : k == cc::AST_TYPE_UNION ? "union"
-                                               : "struct";
+    const char *tn;
+    if (k == cc::AST_TYPE_ENUM) {
+        tn = "enum";
+    } else if (k == cc::AST_TYPE_UNION) {
+        tn = "union";
+    } else {
+        tn = "struct";
+    }
 
     if (cc::declaration_specifiers_tag_ends_line(c, ds))
         return;
@@ -436,7 +489,12 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
     case cc::KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
         const pp::ptok *n = cc::token_peek(c, 1);
-        int k = n->kind == lex::LEX_TOKEN_IDENTIFIER ? cc::token_keyword(n) : 0;
+        int k;
+        if (n->kind == lex::LEX_TOKEN_IDENTIFIER) {
+            k = cc::token_keyword(n);
+        } else {
+            k = 0;
+        }
 
         return !(k &&
                  (cc::keyword_class[k] & cc::CC_KEYWORD_CLASS_STARTS_TYPE) &&
@@ -459,20 +517,28 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
 static __attribute__((noinline, cold)) void
 declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 {
-    uint32_t e = c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO
-                     ? cc::tok(c)->loc
-                     : pp::token_end_find(c->p, c->prevloc);
+    uint32_t e;
+    if (c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO) {
+        e = cc::tok(c)->loc;
+    } else {
+        e = pp::token_end_find(c->p, c->prevloc);
+    }
     pp::diag_fixit fx = {
         e, e, ";",
         pp::DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
     pp::ptok *t = c->tk;
 
+    const char *selected;
+    if (kind == cc::AST_TYPE_ENUM) {
+        selected = "enum";
+    } else if (kind == cc::AST_TYPE_UNION) {
+        selected = "union";
+    } else {
+        selected = "struct";
+    }
     cc::report(c, "error", e, nullptr, 0, &fx,
                !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO),
-               "expected ';' after %s",
-               kind == cc::AST_TYPE_ENUM    ? "enum"
-               : kind == cc::AST_TYPE_UNION ? "union"
-                                            : "struct");
+               "expected ';' after %s", selected);
     cc::token_peek(c, 0);
     if (c->ntk >= 4)
         return;
@@ -557,7 +623,11 @@ declaration_specifiers_implicit_int_name(cc::Context *c,
     }
     cc::next(c);
     ds->invalid = !s;
-    return s ? c->syms[s].ty : cc::type_basic(cc::AST_TYPE_INT);
+    if (s) {
+        return c->syms[s].ty;
+    } else {
+        return cc::type_basic(cc::AST_TYPE_INT);
+    }
 }
 
 /* no type specifier: clang reports it at the declarator's name ("static *p", "volatile (v)") */
@@ -646,11 +716,18 @@ again:
         case cc::KW_static:
         case cc::KW_auto:
         case cc::KW_register: {
-            int sc = kw == cc::KW_typedef  ? cc::AST_STORAGE_TYPEDEF
-                     : kw == cc::KW_extern ? cc::AST_STORAGE_EXTERN
-                     : kw == cc::KW_static ? cc::AST_STORAGE_STATIC
-                     : kw == cc::KW_auto   ? cc::AST_STORAGE_AUTO
-                                           : cc::AST_STORAGE_REGISTER;
+            int sc;
+            if (kw == cc::KW_typedef) {
+                sc = cc::AST_STORAGE_TYPEDEF;
+            } else if (kw == cc::KW_extern) {
+                sc = cc::AST_STORAGE_EXTERN;
+            } else if (kw == cc::KW_static) {
+                sc = cc::AST_STORAGE_STATIC;
+            } else if (kw == cc::KW_auto) {
+                sc = cc::AST_STORAGE_AUTO;
+            } else {
+                sc = cc::AST_STORAGE_REGISTER;
+            }
 
             if (!allow_sc)
                 cc::report_error(c, t->loc, "invalid storage class specifier");
@@ -734,9 +811,11 @@ again:
                 cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
                 any = true;
             } else {
-                atomic = aloc
-                             ? aloc
-                             : 1; /* the qualifier: applied to the type below */
+                if (aloc) {
+                    atomic = aloc;
+                } else {
+                    atomic = 1;
+                } /* the qualifier: applied to the type below */
             }
             continue;
         }
@@ -761,10 +840,20 @@ again:
                 if (v < 0 || (v & (v - 1))) { /* 0: no effect (C11) */
                     pp::diag_span r = cc::node_range(c, vn);
 
-                    cc::report(c, "error", aloc, &r, vn ? 1 : 0, nullptr, 0,
+                    int selected;
+                    if (vn) {
+                        selected = 1;
+                    } else {
+                        selected = 0;
+                    }
+                    cc::report(c, "error", aloc, &r, selected, nullptr, 0,
                                "requested alignment is not a power of 2");
                 }
-                a = v < 0 || (v & (v - 1)) ? 0 : static_cast<uint32_t>(v);
+                if (v < 0 || (v & (v - 1))) {
+                    a = 0;
+                } else {
+                    a = static_cast<uint32_t>(v);
+                }
             }
             cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
             if (a > ds->align)
@@ -825,8 +914,12 @@ again:
                 int w = cc::declaration_specifiers_width_sign_report(
                     c, sgn, nlong, kw, ds);
 
-                sgn = w & cc::CC_WIDTH_SIGN_DROP_SIGN ? 0 : sgn;
-                nlong = w & cc::CC_WIDTH_SIGN_DROP_LONG ? 0 : nlong;
+                if (w & cc::CC_WIDTH_SIGN_DROP_SIGN) {
+                    sgn = 0;
+                }
+                if (w & cc::CC_WIDTH_SIGN_DROP_LONG) {
+                    nlong = 0;
+                }
             }
             if (kw == cc::KW_short)
                 ds->baseloc = t->loc;
@@ -895,9 +988,14 @@ again:
         case cc::KW_struct:
         case cc::KW_union:
         case cc::KW_enum: {
-            int kind = kw == cc::KW_struct  ? cc::AST_TYPE_STRUCT
-                       : kw == cc::KW_union ? cc::AST_TYPE_UNION
-                                            : cc::AST_TYPE_ENUM;
+            int kind;
+            if (kw == cc::KW_struct) {
+                kind = cc::AST_TYPE_STRUCT;
+            } else if (kw == cc::KW_union) {
+                kind = cc::AST_TYPE_UNION;
+            } else {
+                kind = cc::AST_TYPE_ENUM;
+            }
             uint32_t loc = t->loc, name = 0, ti;
             attrs pre = {0}, post = {0};
             bool body;
@@ -1052,8 +1150,13 @@ done:
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
         ds->ty = cc::type_basic(cc::AST_TYPE_FLOAT16);
     } else if (base == cc::KW_double) {
-        ds->ty = cc::type_basic(nlong ? cc::AST_TYPE_LONG_DOUBLE
-                                      : cc::AST_TYPE_DOUBLE);
+        int selected_2;
+        if (nlong) {
+            selected_2 = cc::AST_TYPE_LONG_DOUBLE;
+        } else {
+            selected_2 = cc::AST_TYPE_DOUBLE;
+        }
+        ds->ty = cc::type_basic(selected_2);
     } else if (base == cc::KW___float128) {
         if (!CC_X86_64(c))
             cc::report_error(c, ds->loc,

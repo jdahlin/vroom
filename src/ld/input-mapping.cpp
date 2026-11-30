@@ -66,7 +66,13 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
         if (cursor.thin) {
             char *full = static_cast<char *>(
                 ld::region_alloc(strlen(dir) + strlen(name) + 1));
-            strcpy(full, name[0] == '/' ? "" : dir);
+            const char *__src;
+            if (name[0] == '/') {
+                __src = "";
+            } else {
+                __src = dir;
+            }
+            strcpy(full, __src);
             strcat(full, name);
             VVEC_PUSH(ctx->inputs.pending,
                       (VCC_LITERAL(ld::PendingMember, .path = full)),

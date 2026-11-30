@@ -42,11 +42,15 @@ CC_PRIVATE uint32_t bitint_node_new_integer(cc::Context *c, i128 value,
     uint32_t *a = static_cast<uint32_t *>(calloc(n, 4));
     if (!a)
         cc::report_fatal(c, loc, "out of memory");
-    for (size_t i = 0; i < n; i++)
-        a[i] = i < 4
-                   ? static_cast<uint32_t>(static_cast<u128>(value) >> (i * 32))
-               : value < 0 ? UINT32_MAX
-                           : 0;
+    for (size_t i = 0; i < n; i++) {
+        if (i < 4) {
+            a[i] = static_cast<uint32_t>(static_cast<u128>(value) >> (i * 32));
+        } else if (value < 0) {
+            a[i] = UINT32_MAX;
+        } else {
+            a[i] = 0;
+        }
+    }
     common::vbi_norm(a, n, cc::type_integer_bits(c, t),
                      cc::type_is_signed(c, t));
     uint32_t out = cc::bitint_node_new_words(c, a, t, loc);
@@ -62,7 +66,12 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
     if (!a)
         cc::report_fatal(c, loc, "out of memory");
     size_t used = 1;
-    size_t start = base == 16 || base == 2 ? 2 : 0;
+    size_t start;
+    if (base == 16 || base == 2) {
+        start = 2;
+    } else {
+        start = 0;
+    }
     for (size_t i = start; i < len; i++) {
         unsigned d;
         unsigned char ch = static_cast<unsigned char>(s[i]);
@@ -85,11 +94,14 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
     }
     while (used > 1 && !a[used - 1])
         used--;
-    unsigned bits = a[used - 1]
-                        ? static_cast<unsigned>(
-                              (used - 1) * 32 + 32 -
-                              static_cast<size_t>(__builtin_clz(a[used - 1])))
-                        : 1;
+    unsigned bits;
+    if (a[used - 1]) {
+        bits = static_cast<unsigned>(
+            (used - 1) * 32 + 32 -
+            static_cast<size_t>(__builtin_clz(a[used - 1])));
+    } else {
+        bits = 1;
+    }
     bits += !unsign;
     if (bits > 8388608) {
         free(a);
@@ -122,12 +134,16 @@ static void bitint_operand_load(cc::Context *c, uint32_t *out, size_t n,
         common::vbi_copy(out, n, c->lists + v->big, v->nbig, neg);
     } else {
         bool neg = cc::type_is_signed(c, t) && v->i < 0;
-        for (size_t i = 0; i < n; i++)
-            out[i] =
-                i < 4
-                    ? static_cast<uint32_t>(static_cast<u128>(v->i) >> (i * 32))
-                : neg ? UINT32_MAX
-                      : 0;
+        for (size_t i = 0; i < n; i++) {
+            if (i < 4) {
+                out[i] =
+                    static_cast<uint32_t>(static_cast<u128>(v->i) >> (i * 32));
+            } else if (neg) {
+                out[i] = UINT32_MAX;
+            } else {
+                out[i] = 0;
+            }
+        }
     }
 }
 static void bitint_result_store(cc::Context *c, cc::Value *v, uint32_t *a,
@@ -164,11 +180,14 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
     size_t used = n;
     while (used && !words[used - 1])
         used--;
-    unsigned bits =
-        used ? static_cast<unsigned>(
-                   (used - 1) * 32 + 32 -
-                   static_cast<size_t>(__builtin_clz(words[used - 1])))
-             : 0;
+    unsigned bits;
+    if (used) {
+        bits = static_cast<unsigned>(
+            (used - 1) * 32 + 32 -
+            static_cast<size_t>(__builtin_clz(words[used - 1])));
+    } else {
+        bits = 0;
+    }
     u128 m = 0;
     if (bits) {
         int shift = static_cast<int>(bits) - 116;
@@ -199,9 +218,14 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
                                       : k == cc::AST_TYPE_FLOAT16  ? 10
                                       : k == cc::AST_TYPE_BFLOAT16 ? 7
                                                                    : 52;
-    int bias = k == cc::AST_TYPE_FLOAT16                               ? 15
-               : k == cc::AST_TYPE_FLOAT || k == cc::AST_TYPE_BFLOAT16 ? 127
-                                                                       : 1023;
+    int bias;
+    if (k == cc::AST_TYPE_FLOAT16) {
+        bias = 15;
+    } else if (k == cc::AST_TYPE_FLOAT || k == cc::AST_TYPE_BFLOAT16) {
+        bias = 127;
+    } else {
+        bias = 1023;
+    }
     uint64_t raw = static_cast<uint64_t>(common::softfloat_round_to_integral(
         neg, bias + static_cast<int>(bits) - 1 - (112 - p), m, p,
         2 * bias + 1));
@@ -282,10 +306,14 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
     size_t used = n;
     while (used && !a[used - 1])
         used--;
-    unsigned bits = used ? static_cast<unsigned>(
-                               (used - 1) * 32 + 32 -
-                               static_cast<size_t>(__builtin_clz(a[used - 1])))
-                         : 0;
+    unsigned bits;
+    if (used) {
+        bits = static_cast<unsigned>(
+            (used - 1) * 32 + 32 -
+            static_cast<size_t>(__builtin_clz(a[used - 1])));
+    } else {
+        bits = 0;
+    }
     bool exact = true;
     if (cc::type_is_integer(c, to)) {
         unsigned limit = cc::type_integer_bits(c, to);
@@ -305,18 +333,29 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
             exact = bits <= limit;
     } else if (cc::type_is_float(c, to)) {
         int k = AST_TYPE_KIND(c, to);
-        unsigned precision =
-            k == cc::AST_TYPE_FLOAT16    ? 11
-            : k == cc::AST_TYPE_BFLOAT16 ? 8
-            : k == cc::AST_TYPE_FLOAT    ? 24
-            : k == cc::AST_TYPE_DOUBLE
-                ? 53
-                : static_cast<unsigned>(cc::float_precision_bits(c, to)) + 1;
-        unsigned maximum =
-            k == cc::AST_TYPE_FLOAT16                               ? 16
-            : k == cc::AST_TYPE_BFLOAT16 || k == cc::AST_TYPE_FLOAT ? 128
-            : k == cc::AST_TYPE_DOUBLE                              ? 1024
-                                                                    : 16384;
+        unsigned precision;
+        if (k == cc::AST_TYPE_FLOAT16) {
+            precision = 11;
+        } else if (k == cc::AST_TYPE_BFLOAT16) {
+            precision = 8;
+        } else if (k == cc::AST_TYPE_FLOAT) {
+            precision = 24;
+        } else if (k == cc::AST_TYPE_DOUBLE) {
+            precision = 53;
+        } else {
+            precision =
+                static_cast<unsigned>(cc::float_precision_bits(c, to)) + 1;
+        }
+        unsigned maximum;
+        if (k == cc::AST_TYPE_FLOAT16) {
+            maximum = 16;
+        } else if (k == cc::AST_TYPE_BFLOAT16 || k == cc::AST_TYPE_FLOAT) {
+            maximum = 128;
+        } else if (k == cc::AST_TYPE_DOUBLE) {
+            maximum = 1024;
+        } else {
+            maximum = 16384;
+        }
         exact = bits <= maximum;
         for (unsigned i = 0; exact && i + precision < bits; i++)
             if ((a[i / 32] >> (i % 32)) & 1)
@@ -420,9 +459,16 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
         bool sa = cc::type_is_signed(c, AST_NODE(x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
              nb = sa && (c->lists[b.big + b.nbig - 1] >> 31);
-        int cmp = na != nb ? (na ? -1 : 1)
-                           : common::vbi_cmp(c->lists + a.big, c->lists + b.big,
-                                             a.nbig);
+        int cmp;
+        if (na != nb) {
+            if (na) {
+                cmp = -1;
+            } else {
+                cmp = 1;
+            }
+        } else {
+            cmp = common::vbi_cmp(c->lists + a.big, c->lists + b.big, a.nbig);
+        }
         i128 out;
         switch (x->aux) {
         case lex::LEX_TOKEN_EQUAL_EQUAL:
@@ -530,10 +576,15 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
         case lex::LEX_TOKEN_AMPERSAND:
         case lex::LEX_TOKEN_PIPE:
         case lex::LEX_TOKEN_CARET:
-            for (size_t i = 0; i < n; i++)
-                out[i] = x->aux == lex::LEX_TOKEN_AMPERSAND ? l[i] & r[i]
-                         : x->aux == lex::LEX_TOKEN_PIPE    ? l[i] | r[i]
-                                                            : l[i] ^ r[i];
+            for (size_t i = 0; i < n; i++) {
+                if (x->aux == lex::LEX_TOKEN_AMPERSAND) {
+                    out[i] = l[i] & r[i];
+                } else if (x->aux == lex::LEX_TOKEN_PIPE) {
+                    out[i] = l[i] | r[i];
+                } else {
+                    out[i] = l[i] ^ r[i];
+                }
+            }
             break;
         case lex::LEX_TOKEN_LESS_LESS:
         case lex::LEX_TOKEN_GREATER_GREATER: {

@@ -197,13 +197,15 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
         p = virbuild_insn_append(e, vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0, q, 0,
                                  0);
     }
+    int64_t selected;
+    if (big) {
+        selected = 8;
+    } else {
+        selected = static_cast<int64_t>((size + 7) & ~static_cast<uint64_t>(7));
+    }
     q = virbuild_insn_append(
         e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, p,
-        virbuild_constant_integer(
-            e, vir::VIR_TYPE_I64,
-            big ? 8
-                : static_cast<int64_t>((size + 7) & ~static_cast<uint64_t>(7))),
-        0);
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, selected), 0);
     rn = virbuild_treg(e);
     virbuild_register_write(e, rn, q);
     virbuild_store(e, rn, &ap, 8);
@@ -230,11 +232,19 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
         virbuild_copy(e, q, raddr, r->size);
     } else {
         for (int j = 0; j < r->eightbyte_count; j++) {
-            uint32_t ty = r->classes[j] == WALK_ARGUMENT_INTEGER
-                              ? vir::VIR_TYPE_I64
-                          : r->size == 4 ? vir::VIR_TYPE_F32
-                                         : vir::VIR_TYPE_F64;
-            q = ty == vir::VIR_TYPE_I64 ? virbuild_treg(e) : virbuild_ftreg(e);
+            uint32_t ty;
+            if (r->classes[j] == WALK_ARGUMENT_INTEGER) {
+                ty = vir::VIR_TYPE_I64;
+            } else if (r->size == 4) {
+                ty = vir::VIR_TYPE_F32;
+            } else {
+                ty = vir::VIR_TYPE_F64;
+            }
+            if (ty == vir::VIR_TYPE_I64) {
+                q = virbuild_treg(e);
+            } else {
+                q = virbuild_ftreg(e);
+            }
             at = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
                              .register_number = (uint8_t)(raddr),
                              .offset = 8 * j);

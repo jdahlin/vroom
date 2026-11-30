@@ -85,10 +85,20 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
 {
     uint32_t cv[8];
     memcpy(cv, B3IV, sizeof cv);
-    size_t nblk = len ? (len + 63) / 64 : 1;
+    size_t nblk;
+    if (len) {
+        nblk = (len + 63) / 64;
+    } else {
+        nblk = 1;
+    }
     for (size_t b = 0; b < nblk; b++) {
         uint8_t blk[64] = {0};
-        size_t bl = len - b * 64 < 64 ? len - b * 64 : 64;
+        size_t bl;
+        if (len - b * 64 < 64) {
+            bl = len - b * 64;
+        } else {
+            bl = 64;
+        }
         memcpy(blk, in + b * 64, bl);
         uint32_t fl = (b == 0 ? common::CHUNK_START : 0) |
                       (b == nblk - 1 ? common::CHUNK_END : 0);
@@ -281,7 +291,12 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     const uint8_t *in = static_cast<const uint8_t *>(data);
     uint32_t stack[54][8], o[16];
     int sp = 0;
-    size_t nch = len ? (len + 1023) / 1024 : 1;
+    size_t nch;
+    if (len) {
+        nch = (len + 1023) / 1024;
+    } else {
+        nch = 1;
+    }
     for (size_t c = 0; c + 1 < nch; c++) {
         b3chunk(in + c * 1024, 1024, c, 0, o);
         uint64_t total = c + 1;
@@ -304,7 +319,13 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     }
     uint8_t full[32];
     memcpy(full, o, 32);
-    memcpy(out, full, outlen > 32 ? 32 : outlen);
+    size_t selected;
+    if (outlen > 32) {
+        selected = 32;
+    } else {
+        selected = outlen;
+    }
+    memcpy(out, full, selected);
 }
 #endif
 

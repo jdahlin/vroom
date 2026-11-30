@@ -79,8 +79,13 @@ static const char *target_features_parse(int argc, char **argv,
         const char *name = a + (enable ? 2 : 5);
         if (!strcmp(name, "80387"))
             name = "x87";
-        if (!strcmp(name, "sse4"))
-            name = enable ? "sse4.2" : "sse4.1";
+        if (!strcmp(name, "sse4")) {
+            if (enable) {
+                name = "sse4.2";
+            } else {
+                name = "sse4.1";
+            }
+        }
         int bit = x86_feature_find(name);
         if (bit < 0 ||
             !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit))) {
@@ -119,7 +124,11 @@ static const char *target_features_parse(int argc, char **argv,
             }
             if (strncmp(later, "-m", 2))
                 continue;
-            later += strncmp(later, "-mno-", 5) ? 2 : 5;
+            if (strncmp(later, "-mno-", 5)) {
+                later += 2;
+            } else {
+                later += 5;
+            }
             const char *current = a + (enable ? 2 : 5);
             if (!strcmp(later, current)) {
                 superseded = true;
@@ -172,10 +181,15 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             if (bit < 0 ||
                 !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
                 continue;
+            const char *selected;
+            if (job->darwin) {
+                selected = "arm64-apple-darwin";
+            } else {
+                selected = "aarch64-unknown-linux-gnu";
+            }
             dprintf(job->errfd,
                     "vcc: error: unsupported option '%s' for target '%s'\n", a,
-                    job->darwin ? "arm64-apple-darwin"
-                                : "aarch64-unknown-linux-gnu");
+                    selected);
             job->status = 1;
             return 1;
         }

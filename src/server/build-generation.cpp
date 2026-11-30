@@ -84,7 +84,12 @@ static size_t generation_resident_megabytes(void)
 static bool generation_restart_is_due(void)
 {
     const char *e = getenv("VCC_RESTART_MB");
-    size_t lim = e ? strtoul(e, nullptr, 10) : 6144;
+    size_t lim;
+    if (e) {
+        lim = strtoul(e, nullptr, 10);
+    } else {
+        lim = 6144;
+    }
 
     return vccd::listen_fd >= 0 && vccd::self_executable[0] &&
            vccd::generation_resident_megabytes() >= lim;
@@ -218,11 +223,11 @@ VPRIV int generation_enter(uint32_t pgrp)
                 if (t - vccd::generation_groups[j].ms <
                     VCCD_GENERATION_KEEP_MILLISECONDS)
                     vccd::generation_groups[k++] = vccd::generation_groups[j];
-            vccd::generation_group_count =
-                k < VCCD_GENERATION_GROUPS_MAX
-                    ? k
-                    : VCCD_GENERATION_GROUPS_MAX -
-                          1; /* (all live: the last one makes room) */
+            if (k < VCCD_GENERATION_GROUPS_MAX) {
+                vccd::generation_group_count = k;
+            } else {
+                vccd::generation_group_count = VCCD_GENERATION_GROUPS_MAX - 1;
+            } /* (all live: the last one makes room) */
             i = vccd::generation_group_count++;
             vccd::generation_groups[i].pgrp = pgrp;
         }

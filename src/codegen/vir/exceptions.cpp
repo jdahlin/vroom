@@ -93,12 +93,15 @@ static uint32_t virbuild_eh_landingpad(codegen_context *e,
 
     clauses[0] = k->cleanup;
     clauses[1] = k->count;
-    for (uint32_t i = 0; i < k->count; i++)
-        clauses[2 + i] = k->types[i]
-                             ? CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
-                                                      k->types[i]) +
-                                   1
-                             : 0;
+    for (uint32_t i = 0; i < k->count; i++) {
+        if (k->types[i]) {
+            clauses[2 + i] =
+                CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, k->types[i]) +
+                1;
+        } else {
+            clauses[2 + i] = 0;
+        }
+    }
     uint32_t list = virbuild_extra_append(e, clauses, 2 + k->count);
     uint32_t lp = virbuild_insn_append(e, vir::VIR_OP_LANDINGPAD,
                                        vir::VIR_TYPE_MULTI, 0, list, 0, 0);

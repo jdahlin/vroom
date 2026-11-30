@@ -48,7 +48,11 @@ VPRIV void local_symbols_count(void *arg, size_t i)
     if (o->file_bytes && end > 1) {
         if (ld_local_symbols_scratch_capacity < end) {
             free(ld_local_symbols_scratch);
-            ld_local_symbols_scratch_capacity = end < 4096 ? 4096 : end;
+            if (end < 4096) {
+                ld_local_symbols_scratch_capacity = 4096;
+            } else {
+                ld_local_symbols_scratch_capacity = end;
+            }
             ld_local_symbols_scratch = static_cast<uint32_t (*)[2]>(
                 malloc(static_cast<size_t>(ld_local_symbols_scratch_capacity) *
                        sizeof *ld_local_symbols_scratch));

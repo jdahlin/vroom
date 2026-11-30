@@ -179,8 +179,13 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
     if (b->sig[1] == 'i' ||
         b->sig[1] ==
             'u') { /* __sync_fetch_and_{,u}{max,min}: volatile int * / unsigned * */
-        cc::ast_qualified_type it = cc::type_basic(
-            b->sig[1] == 'i' ? cc::AST_TYPE_INT : cc::AST_TYPE_UNSIGNED_INT);
+        int selected;
+        if (b->sig[1] == 'i') {
+            selected = cc::AST_TYPE_INT;
+        } else {
+            selected = cc::AST_TYPE_UNSIGNED_INT;
+        }
+        cc::ast_qualified_type it = cc::type_basic(selected);
 
         args.v[0] = cc::conversion_apply(
             c, args.v[0],
@@ -203,10 +208,13 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
                                                AST_TYPE(c, pt)->base) &
                                            cc::AST_QUALIFIER_VOLATILE))),
                 cc::AST_CAST_NOP));
-        cc::id_list_append(
-            c, &a,
-            cc::node_integer_new(c, id == cc::CC_BUILTIN_ATOMIC_CLEAR ? 0 : 1,
-                                 bt, loc));
+        i128 selected_2;
+        if (id == cc::CC_BUILTIN_ATOMIC_CLEAR) {
+            selected_2 = 0;
+        } else {
+            selected_2 = 1;
+        }
+        cc::id_list_append(c, &a, cc::node_integer_new(c, selected_2, bt, loc));
         cc::id_list_append(c, &a,
                            cc::conversion_apply(
                                c, args.v[1], cc::type_basic(cc::AST_TYPE_INT)));
@@ -277,9 +285,11 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
                              cc::tyname(c, pt));
         args.v[1] = cc::conversion_apply(c, args.v[1], t);
         args.v[2] = cc::conversion_apply(c, args.v[2], t);
-        rt = id == cc::CC_BUILTIN_SYNC_VAL_CAS
-                 ? t
-                 : cc::type_basic(cc::AST_TYPE_BOOL);
+        if (id == cc::CC_BUILTIN_SYNC_VAL_CAS) {
+            rt = t;
+        } else {
+            rt = cc::type_basic(cc::AST_TYPE_BOOL);
+        }
         break;
     case cc::CC_BUILTIN_ATOMIC_FETCH_MAX:
     case cc::CC_BUILTIN_ATOMIC_FETCH_MIN:
@@ -373,12 +383,19 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     bool always = !strcmp(b->name, "__atomic_always_lock_free");
     uint32_t size =
         cc::conversion_apply(c, cc::conversion_decay(c, args.v[0]), c->t_size);
-    uint32_t pointer = want == 2 ? cc::conversion_decay(c, args.v[1])
-                                 : cc::node_integer_new(c, 0, c->t_size, loc);
-    uint64_t alignment =
-        cc::type_is_pointer(c, AST_NODE(pointer)->ty)
-            ? cc::type_alignment(c, AST_TYPE(c, AST_NODE(pointer)->ty)->base)
-            : 1;
+    uint32_t pointer;
+    if (want == 2) {
+        pointer = cc::conversion_decay(c, args.v[1]);
+    } else {
+        pointer = cc::node_integer_new(c, 0, c->t_size, loc);
+    }
+    uint64_t alignment;
+    if (cc::type_is_pointer(c, AST_NODE(pointer)->ty)) {
+        alignment =
+            cc::type_alignment(c, AST_TYPE(c, AST_NODE(pointer)->ty)->base);
+    } else {
+        alignment = 1;
+    }
     cc::Value cv, pv;
     bool constant = cc::constant_eval(c, size, &cv) &&
                     cv.kind == cc::CC_VALUE_INTEGER && cv.ice &&

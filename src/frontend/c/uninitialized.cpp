@@ -133,9 +133,11 @@ static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
 static int uninitialized_condition_constant(cc::UninitializedWalk *w,
                                             uint32_t n)
 {
-    return cc::uninitialized_condition_may_be_constant(w->c, n)
-               ? cc::reach_condition_constant(&w->fl, n)
-               : -1;
+    if (cc::uninitialized_condition_may_be_constant(w->c, n)) {
+        return cc::reach_condition_constant(&w->fl, n);
+    } else {
+        return -1;
+    }
 }
 
 /* && || ?: in a condition: clang names that operator's edge instead */
@@ -477,8 +479,16 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
 
         cc::uninitialized_expression(w, x->a, st, false);
         r = *st, s = *st;
-        r.live &= is_and ? k != 0 : k != 1; /* b evaluated */
-        s.live &= is_and ? k != 1 : k != 0; /* short circuit */
+        if (is_and) {
+            r.live &= k != 0;
+        } else {
+            r.live &= k != 1;
+        } /* b evaluated */
+        if (is_and) {
+            s.live &= k != 1;
+        } else {
+            s.live &= k != 0;
+        } /* short circuit */
         cc::UninitializedState b4 = r;
 
         w->blk++, w->dep++;
@@ -564,12 +574,30 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
     cc::UninitializedState in = *st, head = in, out = {0, 0, false};
     bool rep = w->report;
     cc::UninitializedState *sb = w->brk, *sc = w->cont;
-    uint32_t cond = x->op == cc::AST_NODE_FOR ? x->b : x->a;
-    uint32_t body = x->op == cc::AST_NODE_FOR ? c->lists[x->c + 1] : x->b;
-    uint32_t step = x->op == cc::AST_NODE_FOR ? c->lists[x->c] : 0;
-    int k = cond || x->op != cc::AST_NODE_FOR
-                ? cc::uninitialized_condition_constant(w, cond)
-                : 1;
+    uint32_t cond;
+    if (x->op == cc::AST_NODE_FOR) {
+        cond = x->b;
+    } else {
+        cond = x->a;
+    }
+    uint32_t body;
+    if (x->op == cc::AST_NODE_FOR) {
+        body = c->lists[x->c + 1];
+    } else {
+        body = x->b;
+    }
+    uint32_t step;
+    if (x->op == cc::AST_NODE_FOR) {
+        step = c->lists[x->c];
+    } else {
+        step = 0;
+    }
+    int k;
+    if (cond || x->op != cc::AST_NODE_FOR) {
+        k = cc::uninitialized_condition_constant(w, cond);
+    } else {
+        k = 1;
+    }
 
     uint32_t nord0 = w->nord, nself0 = w->nself;
     uint64_t done0 = w->done;
@@ -731,10 +759,19 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                 !cc::uninitialized_condition_has_logic(c, x->a) &&
                 (tb.live != eb.live) &&
                 (tb.live ? !t.live && e.live : !e.live && t.live)) {
-                const cc::UninitializedState *a = tb.live ? &tb : &eb;
+                const cc::UninitializedState *a;
+                if (tb.live) {
+                    a = &tb;
+                } else {
+                    a = &eb;
+                }
 
-                const cc::UninitializedState *o =
-                    tb.live ? &e : &t; /* the arm that falls through */
+                const cc::UninitializedState *o;
+                if (tb.live) {
+                    o = &e;
+                } else {
+                    o = &t;
+                } /* the arm that falls through */
 
                 /* uninitialized on one of the two edges so far; the fall-through may still change */
                 for (uint64_t m = b4.u & ~b4.i &
@@ -818,10 +855,11 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                     continue;
                 w->spend |= b, w->sif[v] = w->dcif[v], w->sdep[v] = w->dep,
                                w->skind[v] = 0;
-                w->sfalse[v] =
-                    binit
-                        ? !inel
-                        : inel; /* the edge that reaches the use uninitialized */
+                if (binit) {
+                    w->sfalse[v] = !inel;
+                } else {
+                    w->sfalse[v] = inel;
+                } /* the edge that reaches the use uninitialized */
             }
             w->dcm =
                 sm; /* (an outer do's candidates: a nested one's are its own) */
@@ -867,11 +905,17 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->swbrk = &brk, w->nswlab = 0, w->swarm = 0, w->swmask = 0,
         w->swcand = 0;
         w->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CC_VALUE_INTEGER;
-        w->sw_val = w->sw_const ? cv.i : 0;
+        if (w->sw_const) {
+            w->sw_val = cv.i;
+        } else {
+            w->sw_val = 0;
+        }
         w->sw_hit =
             w->sw_const && cc::reach_case_matches(&w->fl, x->b, w->sw_val);
         def = cc::reach_has_default(&w->fl, x->b);
-        def = w->sw_const ? (w->sw_hit || def) : def;
+        if (w->sw_const) {
+            def = (w->sw_hit || def);
+        }
         st->live = false;
         w->dep++;
         cc::uninitialized_statement(w, x->b, st);
@@ -903,7 +947,11 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             /* a fallthrough into it continues the arm (case A: case CC_COMPLEX_BINARY: ...: A's edge is named) */
             if (!st->live) {
                 w->nswlab = 0, w->swarm++;
-                w->swmask = w->swin ? w->swin->u & ~w->swin->i : 0;
+                if (w->swin) {
+                    w->swmask = w->swin->u & ~w->swin->i;
+                } else {
+                    w->swmask = 0;
+                }
             }
             if (w->nswlab < 8)
                 w->swlab[w->nswlab++] = n;
@@ -975,8 +1023,12 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             cc::uninitialized_expression(w, a->ops[i].expr, st, false);
         for (const auto &operand : common::vspan(a->ops, a->nout)) {
             uint32_t e = operand.expr;
-            const char *cs =
-                operand.constraint ? c->strs[operand.constraint - 1].s : "";
+            const char *cs;
+            if (operand.constraint) {
+                cs = c->strs[operand.constraint - 1].s;
+            } else {
+                cs = "";
+            }
 
             (void)cs; /* (clang: a "+" operand is not a use, -Wuninitialized) */
             if (AST_NODE(e)->op == cc::AST_NODE_VARIABLE) {
@@ -1050,13 +1102,25 @@ static bool uninitialized_sometimes_report(cc::Context *c,
             r[0] = VCC_LITERAL(pp::diag_span, cr.b,
                                cc::node_range_bare(c, x->c).b);
         d = VCC_LITERAL(pp::diag_info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+        const char *selected;
+        if (f) {
+            selected = "true";
+        } else {
+            selected = "false";
+        }
         pp::diag_report_extended(
             c->p, &d, "remove the '%s' if its condition is always %s", op[kd],
-            f ? "true" : "false");
+            selected);
         return true;
     }
     if (kd == 6) {
-        cr = cc::node_range_bare(c, x->op == cc::AST_NODE_WHILE ? x->a : x->b);
+        uint32_t selected_2;
+        if (x->op == cc::AST_NODE_WHILE) {
+            selected_2 = x->a;
+        } else {
+            selected_2 = x->b;
+        }
+        cr = cc::node_range_bare(c, selected_2);
         if (!cc::report_warning(
                 c, "sometimes-uninitialized", true, g, cr.b, &cr, 1, nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever "
@@ -1134,9 +1198,14 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                                ? cc::uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
     d = VCC_LITERAL(pp::diag_info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
-    pp::diag_report_extended(c->p, &d,
-                             "remove the 'if' if its condition is always %s",
-                             f ? "true" : "false");
+    const char *selected_3;
+    if (f) {
+        selected_3 = "true";
+    } else {
+        selected_3 = "false";
+    }
+    pp::diag_report_extended(
+        c->p, &d, "remove the 'if' if its condition is always %s", selected_3);
     return true;
 }
 
@@ -1187,7 +1256,11 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
     w->first = first_label, w->nlab = nl;
     if (!w->lab)
         return;
-    w->seen = nl <= 16 ? seen : reinterpret_cast<uint8_t *>(w->lab + nl);
+    if (nl <= 16) {
+        w->seen = seen;
+    } else {
+        w->seen = reinterpret_cast<uint8_t *>(w->lab + nl);
+    }
     memset(small, 0, sizeof small);
     for (auto entry : common::vspan(c->uv, c->nuv))
         cc::uninitialized_variable_add(w, entry);
@@ -1257,9 +1330,13 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                 AST_TYPE_KIND(
                     c, cc::canon(c, AST_TYPE(c, cc::canon(c, y->ty))->base)) ==
                     cc::AST_TYPE_FUNCTION;
-            uint32_t e = pp::token_end_find(
-                c->p,
-                fp && y->ple && !y->asmname && !y->attrs ? y->ple : y->loc);
+            uint32_t selected;
+            if (fp && y->ple && !y->asmname && !y->attrs) {
+                selected = y->ple;
+            } else {
+                selected = y->loc;
+            }
+            uint32_t e = pp::token_end_find(c->p, selected);
             pp::diag_fixit fx = {e, e, z, 0};
             pp::diag_info d = {"note", e, nullptr, 0, &fx, 1, nullptr, 0};
 

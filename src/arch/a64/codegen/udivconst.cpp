@@ -23,7 +23,12 @@ VPRIV codegen_value a64_udivconst(codegen_context *e, codegen_value a,
 {
     int x = r->bits == 64;
     int n = toreg(e, &a);
-    int q = r->add || r->remainder ? treg(e) : n;
+    int q;
+    if (r->add || r->remainder) {
+        q = treg(e);
+    } else {
+        q = n;
+    }
     int m = treg(e);
 
     /* A lazy narrowing cast may leave high garbage. MADD below is 64-bit. */

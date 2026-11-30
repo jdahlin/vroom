@@ -799,7 +799,11 @@ static inline uintptr_t macro_table_get(const pp::Context *p, uint32_t id)
 {
     const uintptr_t *pg = p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
-    return pg ? pg[id & (PP_MACRO_PAGE_SIZE - 1)] : 0;
+    if (pg) {
+        return pg[id & (PP_MACRO_PAGE_SIZE - 1)];
+    } else {
+        return 0;
+    }
 }
 
 static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)
@@ -1009,9 +1013,13 @@ token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
         if (c->type == pp::PP_CONTEXT_LEXED) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
-            pp::token_fill_from_lexer(
-                t, v, c->source,
-                c->location_per_token ? c->location + v->off : c->location);
+            uint32_t selected;
+            if (c->location_per_token) {
+                selected = c->location + v->off;
+            } else {
+                selected = c->location;
+            }
+            pp::token_fill_from_lexer(t, v, c->source, selected);
             return true;
         }
         if (c->type == pp::PP_CONTEXT_FILE) {

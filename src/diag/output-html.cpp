@@ -32,8 +32,11 @@ static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
                 diag_html_text_escape(b, s + u, j - u);
                 common::buffer_string_append(b, "\">");
             }
-            i = j < n && s[j] == '\033' ? j + 1
-                                        : j; /* (ESC \\ or BEL ends it) */
+            if (j < n && s[j] == '\033') {
+                i = j + 1;
+            } else {
+                i = j;
+            } /* (ESC \\ or BEL ends it) */
             continue;
         }
         if (ch == '\033' && i + 1 < n && s[i + 1] == '[') {
@@ -86,7 +89,12 @@ static void diag_html_text_escape(common::Buffer *b, const char *s, size_t n)
 VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
 {
     unsigned ne = 0, nw = 0;
-    const char *main = p->options->main ? p->options->main : "";
+    const char *main;
+    if (p->options->main) {
+        main = p->options->main;
+    } else {
+        main = "";
+    }
 
     for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next)
         if (!d->dup)
@@ -127,21 +135,44 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
         ".c34{color:var(--note)}.c35{color:var(--mag)}.c36{color:var(--note)}\n"
         "</style></head><body><main>\n<h1>");
     diag_html_text_escape(b, main, strlen(main));
+    const char *selected;
+    if (ne == 1) {
+        selected = "";
+    } else {
+        selected = "s";
+    }
+    const char *selected_2;
+    if (nw == 1) {
+        selected_2 = "";
+    } else {
+        selected_2 = "s";
+    }
     common::buffer_format_append(
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
-        ne == 1 ? "" : "s", nw, nw == 1 ? "" : "s");
+        selected, nw, selected_2);
     for (pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
         common::Buffer r = {nullptr};
 
         if (d->dup)
             continue;
         pp::diag_record_render_color(p, &r, d);
+        const char *selected_3;
+        if (d->level >= pp::DIAG_LEVEL_ERROR) {
+            selected_3 = "error";
+        } else if (d->level == pp::DIAG_LEVEL_WARNING) {
+            selected_3 = "warning";
+        } else {
+            selected_3 = "note";
+        }
         common::buffer_format_append(b, "<section class=\"%s\"><pre>",
-                                     d->level >= pp::DIAG_LEVEL_ERROR ? "error"
-                                     : d->level == pp::DIAG_LEVEL_WARNING
-                                         ? "warning"
-                                         : "note");
-        diag_html_text_escape(b, r.p ? r.p : "", r.n);
+                                     selected_3);
+        const char *selected_4;
+        if (r.p) {
+            selected_4 = r.p;
+        } else {
+            selected_4 = "";
+        }
+        diag_html_text_escape(b, selected_4, r.n);
         common::buffer_string_append(b, "</pre></section>\n");
         free(r.p);
     }

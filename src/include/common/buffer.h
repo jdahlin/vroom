@@ -216,12 +216,23 @@ __attribute__((format(printf, 2, 3))) static inline bool
 buffer_format_append(common::Buffer *b, const char *fmt, ...)
 {
     va_list ap, again;
-    size_t room = b->failed || !b->p ? 0 : b->cap - b->n;
+    size_t room;
+    if (b->failed || !b->p) {
+        room = 0;
+    } else {
+        room = b->cap - b->n;
+    }
     int len;
 
     va_start(ap, fmt);
     va_copy(again, ap);
-    len = vsnprintf(room ? b->p + b->n : nullptr, room, fmt,
+    char *selected;
+    if (room) {
+        selected = b->p + b->n;
+    } else {
+        selected = nullptr;
+    }
+    len = vsnprintf(selected, room, fmt,
                     ap); /* the whole length: nothing is cut */
     va_end(ap);
     if (len < 0 || b->failed) {

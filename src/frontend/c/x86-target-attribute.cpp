@@ -50,9 +50,19 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
             continue;
         }
         bool enable = strncmp(part, "no-", 3) != 0;
-        const char *name = enable ? part : part + 3;
-        if (!strcmp(name, "sse4"))
-            name = enable ? "sse4.2" : "sse4.1";
+        const char *name;
+        if (enable) {
+            name = part;
+        } else {
+            name = part + 3;
+        }
+        if (!strcmp(name, "sse4")) {
+            if (enable) {
+                name = "sse4.2";
+            } else {
+                name = "sse4.1";
+            }
+        }
         int bit = x86_feature_find(name);
         if (bit < 0 ||
             !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {

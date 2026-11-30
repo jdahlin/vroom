@@ -107,9 +107,12 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
 /* .got.plt: dynamic executables, and _GLOBAL_OFFSET_TABLE_ in a static one */
 VPRIV void dyn_add_gotplt(ld::Context *ctx)
 {
-    uint32_t g = ctx->inputs.x86 && !ctx->options.relocatable
-                     ? ld::global_name_find(ctx, "_GLOBAL_OFFSET_TABLE_")
-                     : LD_NONE;
+    uint32_t g;
+    if (ctx->inputs.x86 && !ctx->options.relocatable) {
+        g = ld::global_name_find(ctx, "_GLOBAL_OFFSET_TABLE_");
+    } else {
+        g = LD_NONE;
+    }
 
     if (ctx->dyn.dynexe ||
         (g != LD_NONE && ld::global_symbol_is_referenced(ctx, g) &&
@@ -223,15 +226,18 @@ VPRIV void patch_reserved(ld::Context *ctx)
 
         if (i == 0)
             v = ctx->layout.file_header_address;
-        else if (i == 1)
-            v = ctx->dyn.gotplt_isec != LD_NONE &&
-                        ld::input_section_is_live(ctx, ctx->dyn.gotplt_isec)
-                    ? ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0)
-                : ctx->output.got_section != LD_NONE &&
-                        ld::input_section_is_live(ctx, ctx->output.got_section)
-                    ? ld::input_section_address(ctx, ctx->output.got_section, 0)
-                    : base;
-        else if (i == 2)
+        else if (i == 1) {
+            if (ctx->dyn.gotplt_isec != LD_NONE &&
+                ld::input_section_is_live(ctx, ctx->dyn.gotplt_isec)) {
+                v = ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0);
+            } else if (ctx->output.got_section != LD_NONE &&
+                       ld::input_section_is_live(ctx,
+                                                 ctx->output.got_section)) {
+                v = ld::input_section_address(ctx, ctx->output.got_section, 0);
+            } else {
+                v = base;
+            }
+        } else if (i == 2)
             v = ld::input_section_address(ctx, ctx->output.dynamic_section, 0);
         else if (i <= 8) {
             char sn[32];
@@ -252,9 +258,13 @@ VPRIV void patch_reserved(ld::Context *ctx)
             v = etext;
         else if (i <= 14)
             v = edata;
-        else if (i == 15)
-            v = have_bss ? bss : edata;
-        else
+        else if (i == 15) {
+            if (have_bss) {
+                v = bss;
+            } else {
+                v = edata;
+            }
+        } else
             v = end;
         ctx->symbols.globals[ctx->dyn.reserved_g[i]].expression_value =
             VCC_LITERAL(ld::ExpressionValue,
@@ -274,7 +284,11 @@ VPRIV ld::GlobalSymbol *dyn_imported(ld::Context *ctx, const ld::Object *o,
     ld::GlobalSymbol *s =
         &ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
 
-    return s->dso1 ? s : nullptr;
+    if (s->dso1) {
+        return s;
+    } else {
+        return nullptr;
+    }
 }
 
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
@@ -361,11 +375,17 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                          where);
     } else if (type == R_X86_64_32 || type == R_X86_64_32S) {
         ld::reloc_where(ctx, o, is, rl, where, sizeof where);
+        const char *selected;
+        if (type == R_X86_64_32S) {
+            selected = "S";
+        } else {
+            selected = "";
+        }
         ld::error_report(
             ctx,
             "%s: relocation R_X86_64_32%s cannot be used against a "
             "local address in a PIE; recompile with -fPIC",
-            where, type == R_X86_64_32S ? "S" : "");
+            where, selected);
     }
     return 0;
 }
@@ -401,10 +421,13 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
 /* the address a call or reference to an imported symbol resolves to (its PLT entry), or 0 */
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
-    return s->needplt ? ld::input_section_address(
-                            ctx, ctx->dyn.plt_isec,
-                            16 * (static_cast<uint64_t>(s->pltidx) + 1))
-                      : 0;
+    if (s->needplt) {
+        return ld::input_section_address(
+            ctx, ctx->dyn.plt_isec,
+            16 * (static_cast<uint64_t>(s->pltidx) + 1));
+    } else {
+        return 0;
+    }
 }
 
 /* ---- after the scan: PLT, copies, .dynsym, versions, sizes ---- */
@@ -419,7 +442,15 @@ static int cmp_xdsym(const void *a, const void *b, void *arg)
              hy = ld::symbol_name_gnu_hash(ld::global_name(ctx, y)) %
                   ctx->dyn.xgh_nb;
 
-    return hx != hy ? (hx < hy ? -1 : 1) : (x > y) - (x < y);
+    if (hx != hy) {
+        if (hx < hy) {
+            return -1;
+        } else {
+            return 1;
+        }
+    } else {
+        return (x > y) - (x < y);
+    }
 }
 
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
@@ -430,14 +461,26 @@ static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
         ld::region_alloc(static_cast<size_t>(n) * sizeof *tmp));
     for (uint64_t width = 1; width < n; width *= 2) {
         for (uint64_t lo = 0; lo < n; lo += width * 2) {
-            uint64_t mid = lo + width < n ? lo + width : n;
-            uint64_t hi = lo + width * 2 < n ? lo + width * 2 : n;
+            uint64_t mid;
+            if (lo + width < n) {
+                mid = lo + width;
+            } else {
+                mid = n;
+            }
+            uint64_t hi;
+            if (lo + width * 2 < n) {
+                hi = lo + width * 2;
+            } else {
+                hi = n;
+            }
             uint64_t i = lo, j = mid, k = lo;
-            while (i < mid || j < hi)
-                tmp[k++] =
-                    j == hi || (i < mid && cmp_xdsym(&a[i], &a[j], ctx) <= 0)
-                        ? a[i++]
-                        : a[j++];
+            while (i < mid || j < hi) {
+                if (j == hi || (i < mid && cmp_xdsym(&a[i], &a[j], ctx) <= 0)) {
+                    tmp[k++] = a[i++];
+                } else {
+                    tmp[k++] = a[j++];
+                }
+            }
         }
         memcpy(a, tmp, static_cast<size_t>(n) * sizeof *a);
     }
@@ -502,7 +545,12 @@ VPRIV void dyn_localize(ld::Context *ctx)
                                    "copy relocation of %s, which has no size",
                                    ld::global_name(ctx, g));
             uint64_t v = y->st_value;
-            uint32_t a = v ? 1u << __builtin_ctzll(v) : 16;
+            uint32_t a;
+            if (v) {
+                a = 1u << __builtin_ctzll(v);
+            } else {
+                a = 16;
+            }
 
             if (a > 32)
                 a = 32;
@@ -546,9 +594,11 @@ VPRIV void dyn_localize(ld::Context *ctx)
                     q->needcopy = 2;
                     q->type = z->st_info & 15;
                     q->size = z->st_size;
-                    q->binding = z->st_info >> 4 == ld::STB_WEAK
-                                     ? ld::STB_WEAK
-                                     : ld::STB_GLOBAL;
+                    if (z->st_info >> 4 == ld::STB_WEAK) {
+                        q->binding = ld::STB_WEAK;
+                    } else {
+                        q->binding = ld::STB_GLOBAL;
+                    }
                     q->visibility = ld::STV_DEFAULT;
                     q->object = LD_NONE;
                     q->thunk = LD_NONE;
@@ -572,9 +622,11 @@ VPRIV void dyn_localize(ld::Context *ctx)
                                     .index = ctx->dyn.copy_isec, .value = coff,
                                     .alignment = 1);
                     q->needcopy = 2; /* an alias: no relocation of its own */
-                    q->binding = z->st_info >> 4 == ld::STB_WEAK
-                                     ? ld::STB_WEAK
-                                     : ld::STB_GLOBAL;
+                    if (z->st_info >> 4 == ld::STB_WEAK) {
+                        q->binding = ld::STB_WEAK;
+                    } else {
+                        q->binding = ld::STB_GLOBAL;
+                    }
                     q->visibility = ld::STV_DEFAULT;
                     q->object = LD_NONE;
                 }
@@ -587,8 +639,11 @@ VPRIV void dyn_localize(ld::Context *ctx)
             coff += y->st_size;
         } else
             continue;
-        s->binding =
-            y->st_info >> 4 == ld::STB_WEAK ? ld::STB_WEAK : ld::STB_GLOBAL;
+        if (y->st_info >> 4 == ld::STB_WEAK) {
+            s->binding = ld::STB_WEAK;
+        } else {
+            s->binding = ld::STB_GLOBAL;
+        }
         s->visibility = ld::STV_DEFAULT;
         s->object = LD_NONE;
     }
@@ -648,7 +703,11 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     }
     uint32_t n = ctx->dyn.xdsyms.n, nh = n - nund;
 
-    ctx->dyn.xgh_nb = nh / 4 > 1 ? nh / 4 : 1;
+    if (nh / 4 > 1) {
+        ctx->dyn.xgh_nb = nh / 4;
+    } else {
+        ctx->dyn.xgh_nb = 1;
+    }
     ctx->dyn.xgh_mw = 1;
     while (ctx->dyn.xgh_mw <= static_cast<uint64_t>(nh) * 12 / 64)
         ctx->dyn.xgh_mw <<= 1;
@@ -759,8 +818,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->inputs.sections.v[ctx->output.dynstr_section].size = ctx->dyn.xstr.n;
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
         static_cast<uint64_t>(ctx->dyn.plts.n) * sizeof(ld::elf_rela);
-    ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
-        ctx->dyn.plts.n ? 16 * (static_cast<uint64_t>(ctx->dyn.plts.n) + 1) : 0;
+    if (ctx->dyn.plts.n) {
+        ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
+            16 * (static_cast<uint64_t>(ctx->dyn.plts.n) + 1);
+    } else {
+        ctx->inputs.sections.v[ctx->dyn.plt_isec].size = 0;
+    }
     ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size =
         8 * (3 + static_cast<uint64_t>(ctx->dyn.plts.n));
     ctx->inputs.sections.v[ctx->output.dynamic_section].size =
@@ -914,9 +977,11 @@ VPRIV void dyn_write(ld::Context *ctx)
         ld::elf_symbol *d = &ds[i + 1];
 
         d->st_name = ctx->dyn.xname[i];
-        d->st_other = s->state == ld::LD_SYMBOL_STATE_UNDEFINED
-                          ? ld::STV_DEFAULT
-                          : s->visibility;
+        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED) {
+            d->st_other = ld::STV_DEFAULT;
+        } else {
+            d->st_other = s->visibility;
+        }
         if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED) {
             d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
             continue;
@@ -931,12 +996,19 @@ VPRIV void dyn_write(ld::Context *ctx)
         else if (s->state == ld::LD_SYMBOL_STATE_SCRIPT)
             d->st_shndx = ld::symbol_section_index_of_input_section(
                 ctx, s->expression_value.index);
-        else
-            d->st_shndx = s->input_section == LD_NONE
-                              ? ld::SHN_ABS
-                              : ld::symbol_section_index_of_input_section(
-                                    ctx, s->input_section);
-        d->st_size = s->dso1 ? ld::g_dsosym(ctx, s)->st_size : s->size;
+        else {
+            if (s->input_section == LD_NONE) {
+                d->st_shndx = ld::SHN_ABS;
+            } else {
+                d->st_shndx = ld::symbol_section_index_of_input_section(
+                    ctx, s->input_section);
+            }
+        }
+        if (s->dso1) {
+            d->st_size = ld::g_dsosym(ctx, s)->st_size;
+        } else {
+            d->st_size = s->size;
+        }
     }
     memcpy(ld::isec_out(ctx, ctx->output.dynstr_section), ctx->dyn.xstr.v,
            ctx->dyn.xstr.n);
@@ -962,7 +1034,13 @@ VPRIV void dyn_write(ld::Context *ctx)
             memcpy(e + 2, &cnt, 2);
             ld::u32_store(e + 4, ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname));
             ld::u32_store(e + 8, 16);
-            ld::u32_store(e + 12, last ? 0 : 16 + 16 * c);
+            uint32_t selected;
+            if (last) {
+                selected = 0;
+            } else {
+                selected = 16 + 16 * c;
+            }
+            ld::u32_store(e + 12, selected);
             for (uint32_t j = 0; j < c; j++) {
                 uint8_t *a = e + 16 + 16 * j;
                 uint16_t fl = 0, oth = ctx->dyn.needvers.v[k + j].other;
@@ -971,7 +1049,13 @@ VPRIV void dyn_write(ld::Context *ctx)
                 memcpy(a + 4, &fl, 2);
                 memcpy(a + 6, &oth, 2);
                 ld::u32_store(a + 8, ctx->dyn.needvers.v[k + j].name);
-                ld::u32_store(a + 12, j + 1 == c ? 0 : 16);
+                uint32_t selected_2;
+                if (j + 1 == c) {
+                    selected_2 = 0;
+                } else {
+                    selected_2 = 16;
+                }
+                ld::u32_store(a + 12, selected_2);
             }
             at += 16 + 16 * c;
             k += c;
@@ -1015,7 +1099,11 @@ VPRIV void dyn_write(ld::Context *ctx)
             bloom[(hv / 64) & (ctx->dyn.xgh_mw - 1)] |=
                 static_cast<uint64_t>(1) << (hv % 64) |
                 static_cast<uint64_t>(1) << ((hv >> 26) % 64);
-            *gv++ = last ? hv | 1 : hv & ~1u;
+            if (last) {
+                *gv++ = hv | 1;
+            } else {
+                *gv++ = hv & ~1u;
+            }
             if (b != old) {
                 gb[b] = i + 1;
                 old = b;

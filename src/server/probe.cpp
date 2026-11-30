@@ -70,8 +70,13 @@ VPRIV int probe_kind_classify(const struct vccd::Request *r)
             devnull = true;
             continue;
         }
-        n = vccd::capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : nullptr, &why);
+        char *next;
+        if (i + 1 < r->argc) {
+            next = r->argv[i + 1];
+        } else {
+            next = nullptr;
+        }
+        n = vccd::capabilities_cc_option_arity(a, next, &why);
         if (n == 2) {
             if (!strcmp(a, "-x"))
                 lang = r->argv[i + 1];
@@ -128,8 +133,13 @@ VPRIV int fd_read_all(int fd, char **buf, size_t *len)
         ssize_t k;
 
         if (cap - n < 65536) {
-            char *nb =
-                static_cast<char *>(realloc(b, cap = cap ? cap * 2 : 1 << 16));
+            size_t selected;
+            if (cap) {
+                selected = cap * 2;
+            } else {
+                selected = static_cast<size_t>(1 << 16);
+            }
+            char *nb = static_cast<char *>(realloc(b, cap = selected));
 
             if (!nb)
                 break;
@@ -166,8 +176,13 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
         const char *td = getenv("TMPDIR");
         char path[4096];
 
-        snprintf(path, sizeof(path), "%s/vccd-stdin.XXXXXX",
-                 td && *td ? td : "/tmp");
+        const char *selected;
+        if (td && *td) {
+            selected = td;
+        } else {
+            selected = "/tmp";
+        }
+        snprintf(path, sizeof(path), "%s/vccd-stdin.XXXXXX", selected);
         if ((fd = mkstemp(path)) < 0)
             return 127;
         unlink(path);
@@ -222,8 +237,13 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
 
         if (a[0] != '-' || !a[1])
             continue; /* the input: /dev/null or - */
-        n = vccd::capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : nullptr, &why);
+        char *next;
+        if (i + 1 < r->argc) {
+            next = r->argv[i + 1];
+        } else {
+            next = nullptr;
+        }
+        n = vccd::capabilities_cc_option_arity(a, next, &why);
         if (!n) {
             vccd::request_message_write(
                 r, "%s: error: unsupported option '%s'\n", why);
@@ -252,11 +272,13 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
                                         "probe input too large");
             return 1;
         }
-        ok = kind == vccd::VCCD_PROBE_AS
-                 ? vccd::capabilities_as_source_probe(src,
-                                                      static_cast<size_t>(len))
-                 : vccd::capabilities_c_source_probe(src,
-                                                     static_cast<size_t>(len));
+        if (kind == vccd::VCCD_PROBE_AS) {
+            ok = vccd::capabilities_as_source_probe(src,
+                                                    static_cast<size_t>(len));
+        } else {
+            ok = vccd::capabilities_c_source_probe(src,
+                                                   static_cast<size_t>(len));
+        }
         if (ok < 0) {
             atomic_fetch_add(&vccd::probe_compile_count, 1);
             return vccd::probe_stdin_compile(r, src, static_cast<size_t>(len));

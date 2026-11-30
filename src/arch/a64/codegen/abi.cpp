@@ -75,9 +75,11 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::ast_qualified_type t, int *base,
                 continue;
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
-            if (y->kind == cc::AST_TYPE_UNION)
-                tot = m > tot ? m : tot;
-            else
+            if (y->kind == cc::AST_TYPE_UNION) {
+                if (m > tot) {
+                    tot = m;
+                }
+            } else
                 tot += m;
         }
         *n = tot;
@@ -185,8 +187,20 @@ VPRIV void a64_abi_bool_vector_return(codegen_context *e,
 {
     unsigned n = T(e->compile_context, t)->n;
     bool simd = n == 2 || n == 4 || n == 8 || n == 16;
-    unsigned stride = n == 16 ? 1 : simd ? 8 / n : 0;
-    int64_t sl = simd ? a64_frame_slot_allocate(e, 16, 16) : 0;
+    unsigned stride;
+    if (n == 16) {
+        stride = 1;
+    } else if (simd) {
+        stride = 8 / n;
+    } else {
+        stride = 0;
+    }
+    int64_t sl;
+    if (simd) {
+        sl = a64_frame_slot_allocate(e, 16, 16);
+    } else {
+        sl = 0;
+    }
     int r = treg(e);
     for (unsigned i = 0; i < n; i++) {
         a64_record_emit_memory(e, A64_OP_LD, 0, 0, r, rs, i / 8);
@@ -208,8 +222,20 @@ VPRIV void a64_abi_bool_vector_result_store(codegen_context *e,
 {
     unsigned n = T(e->compile_context, t)->n;
     bool simd = n == 2 || n == 4 || n == 8 || n == 16;
-    unsigned stride = n == 16 ? 1 : simd ? 8 / n : 0;
-    int64_t tmp = simd ? a64_frame_slot_allocate(e, 16, 16) : 0;
+    unsigned stride;
+    if (n == 16) {
+        stride = 1;
+    } else if (simd) {
+        stride = 8 / n;
+    } else {
+        stride = 0;
+    }
+    int64_t tmp;
+    if (simd) {
+        tmp = a64_frame_slot_allocate(e, 16, 16);
+    } else {
+        tmp = 0;
+    }
     int r = treg(e), acc = treg(e);
     if (simd)
         vr_store(e, n == 16 ? 16 : 8, 0, A64_REGISTER_FRAME, tmp);
@@ -224,8 +250,14 @@ VPRIV void a64_abi_bool_vector_result_store(codegen_context *e,
         a64_record_emit_three_registers_shifted(e, A64_OP_ORR, 1, acc, acc, r,
                                                 0, static_cast<int>(i));
     }
-    a64_record_emit_memory(e, A64_OP_ST, n > 8 ? 1 : 0, 0, acc,
-                           A64_REGISTER_FRAME, sl);
+    int selected;
+    if (n > 8) {
+        selected = 1;
+    } else {
+        selected = 0;
+    }
+    a64_record_emit_memory(e, A64_OP_ST, selected, 0, acc, A64_REGISTER_FRAME,
+                           sl);
     tfree(e, acc);
     tfree(e, r);
 }
@@ -250,7 +282,12 @@ VPRIV void a64_abi_variadic_argument_classify(codegen_context *e,
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    uint32_t al = codegen_type_alignment(c, t) > 8 ? 16 : 8;
+    uint32_t al;
+    if (codegen_type_alignment(c, t) > 8) {
+        al = 16;
+    } else {
+        al = 8;
+    }
 
     memset(a, 0, sizeof(*a));
     a->size = static_cast<uint32_t>(size);
@@ -264,7 +301,13 @@ VPRIV void a64_abi_variadic_argument_classify(codegen_context *e,
         static_cast<int>((static_cast<uint32_t>(*nsaa) + al - 1) & ~(al - 1));
     a->kind = A64_ABI_ARGUMENT_STACK;
     a->stack_offset = *nsaa;
-    a->register_count = static_cast<uint8_t>(size > 8 ? 2 : 1);
+    uint8_t selected;
+    if (size > 8) {
+        selected = 2;
+    } else {
+        selected = 1;
+    }
+    a->register_count = static_cast<uint8_t>(selected);
     *nsaa += a->register_count * 8;
 }
 
@@ -304,7 +347,11 @@ VPRIV void a64_abi_argument_classify(codegen_context *e,
             return;
         }
         e->next_vector_register = 8;
-        n = size == 16 ? 2 : 1;
+        if (size == 16) {
+            n = 2;
+        } else {
+            n = 1;
+        }
         goto stack;
     }
     if (codegen_type_is_bool_vector(c, t) &&
@@ -377,7 +424,11 @@ VPRIV void a64_abi_argument_classify(codegen_context *e,
         }
         n = static_cast<int>((size + 7) / 8);
     } else {
-        n = size == 16 ? 2 : 1;
+        if (size == 16) {
+            n = 2;
+        } else {
+            n = 1;
+        }
     }
     if (n == 2 && al == 16 && (*ngrn & 1) && !CODEGEN_IS_DARWIN(c))
         (*ngrn)++; /* AAPCS64: an even pair; Apple does not round */

@@ -340,7 +340,11 @@ static inline int char_is_hex_digit(int c)
 }
 static inline int char_to_lower(int c)
 {
-    return static_cast<unsigned>(c) - 'A' < 26 ? c | 0x20 : c;
+    if (static_cast<unsigned>(c) - 'A' < 26) {
+        return c | 0x20;
+    } else {
+        return c;
+    }
 }
 static inline int char_is_identifier(int c)
 {

@@ -25,12 +25,21 @@ explain_run(int argc, char **argv, const driver::Environment *env)
 {
     const char *id = nullptr;
     bool any = false;
-    int outfd = env->outfd >= 0 ? env->outfd : 1;
+    int outfd;
+    if (env->outfd >= 0) {
+        outfd = env->outfd;
+    } else {
+        outfd = 1;
+    }
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--explain")) {
             any = true;
-            id = i + 1 < argc ? argv[i + 1] : nullptr;
+            if (i + 1 < argc) {
+                id = argv[i + 1];
+            } else {
+                id = nullptr;
+            }
         } else if (!strncmp(argv[i], "--explain=", 10)) {
             any = true;
             id = argv[i] + 10;
@@ -45,12 +54,15 @@ explain_run(int argc, char **argv, const driver::Environment *env)
         size_t l = strlen(driver::explain_pages[i].id);
 
         if (!strncmp(id, driver::explain_pages[i].id, l) &&
-            (!id[l] || id[l] == ']'))
-            return driver::output_write_all(
-                       outfd, driver::explain_pages[i].text,
-                       strlen(driver::explain_pages[i].text))
-                       ? 1
-                       : 0;
+            (!id[l] || id[l] == ']')) {
+            if (driver::output_write_all(
+                    outfd, driver::explain_pages[i].text,
+                    strlen(driver::explain_pages[i].text))) {
+                return 1;
+            } else {
+                return 0;
+            }
+        }
     }
     if (id)
         dprintf(env->errfd >= 0 ? env->errfd : 2,
@@ -60,7 +72,11 @@ explain_run(int argc, char **argv, const driver::Environment *env)
     else
         for (auto driver_explain_page : driver::explain_pages)
             dprintf(outfd, "%s\n", driver_explain_page.id);
-    return id ? 1 : 0;
+    if (id) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 } // namespace driver

@@ -128,7 +128,13 @@ int capabilities_cc_option_arity(const char *a, const char *next, const char **w
 {
 	*why = a;
 	if (vccd::capabilities_list_contains(a, vccd::capabilities_cc_with_argument))
-		return next ? 2 : 0;
+		{
+if (next) {
+return 2;
+} else {
+return 0;
+}
+}
 	if (vccd::capabilities_list_contains(a, vccd::capabilities_cc_exact))
 		return 1;
 	for (const char *const *p = vccd::capabilities_cc_prefix; *p; p++)
@@ -139,7 +145,12 @@ int capabilities_cc_option_arity(const char *a, const char *next, const char **w
 
 		while (*s) {
 			const char *e = strchr(s, ',');
-			size_t n = e ? static_cast<size_t>(e - s) : strlen(s);
+			size_t n;
+if (e) {
+n = static_cast<size_t>(e - s);
+} else {
+n = strlen(s);
+}
 
 			if (!vccd::capabilities_as_option_is_ok(s, n))
 				return 0;

@@ -13,8 +13,11 @@ static void header_cache_environment_read(void)
 {
     const char *m = getenv("VPP_HC_MAX_MB");
 
-    pp::header_cache_memory_limit =
-        m ? static_cast<size_t>(atol(m)) << 20 : static_cast<size_t>(8) << 30;
+    if (m) {
+        pp::header_cache_memory_limit = static_cast<size_t>(atol(m)) << 20;
+    } else {
+        pp::header_cache_memory_limit = static_cast<size_t>(8) << 30;
+    }
     pp::header_cache_disabled = getenv("VPP_NOHC") != nullptr;
     pp::coverage_enabled =
         getenv("VCC_DRCOV") || getenv("VCC_DRREC") || getenv("VCC_DR");
@@ -90,9 +93,13 @@ void token_next(pp::Context *p, pp::ptok *t)
         } else if (c->type == pp::PP_CONTEXT_LEXED) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
-            pp::token_fill_from_lexer(
-                t, v, c->source,
-                c->location_per_token ? c->location + v->off : c->location);
+            uint32_t selected;
+            if (c->location_per_token) {
+                selected = c->location + v->off;
+            } else {
+                selected = c->location;
+            }
+            pp::token_fill_from_lexer(t, v, c->source, selected);
         } else if (c->type == pp::PP_CONTEXT_FILE &&
                    !((c->lexed_tokens[c->index].flags &
                       lex::LEX_TOKEN_FLAG_LINE_START) &&

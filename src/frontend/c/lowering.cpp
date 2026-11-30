@@ -7,11 +7,12 @@ namespace cc
 CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::ast_qualified_type t,
                                   uint32_t loc)
 {
-    return cc::type_is_float(c, t)
-               ? cc::node_float_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                                    loc)
-               : cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                                      loc);
+    if (cc::type_is_float(c, t)) {
+        return cc::node_float_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc);
+    } else {
+        return cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+                                    loc);
+    }
 }
 
 /* evaluating n twice is the same as once (and cheap) */
@@ -66,14 +67,25 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
         if (cc::eval(c, AST_NODE(n)->a, &cv) &&
             (cv.kind == cc::CC_VALUE_INTEGER ||
              cv.kind == cc::CC_VALUE_FLOAT)) {
-            bool yes = cv.kind == cc::CC_VALUE_INTEGER ? cv.i != 0
-                       : cv.ld ? common::softfloat_is_nonzero(cv.q)
-                               : cv.f != 0;
-            return cc::lowering_once(
-                c,
-                yes ? (AST_NODE(n)->b ? AST_NODE(n)->b : AST_NODE(n)->a)
-                    : AST_NODE(n)->c,
-                pre);
+            bool yes;
+            if (cv.kind == cc::CC_VALUE_INTEGER) {
+                yes = cv.i != 0;
+            } else if (cv.ld) {
+                yes = common::softfloat_is_nonzero(cv.q);
+            } else {
+                yes = cv.f != 0;
+            }
+            uint32_t selected_2;
+            if (yes) {
+                if (AST_NODE(n)->b) {
+                    selected_2 = AST_NODE(n)->b;
+                } else {
+                    selected_2 = AST_NODE(n)->a;
+                }
+            } else {
+                selected_2 = AST_NODE(n)->c;
+            }
+            return cc::lowering_once(c, selected_2, pre);
         }
     }
     if (cc::lowering_is_pure(c, n, 0))
@@ -98,9 +110,12 @@ CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
 
 CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
 {
-    return pre ? cc::node_new_operands(c, cc::AST_NODE_COMMA, AST_NODE(n)->ty,
-                                       AST_NODE(n)->loc, pre, n)
-               : n;
+    if (pre) {
+        return cc::node_new_operands(c, cc::AST_NODE_COMMA, AST_NODE(n)->ty,
+                                     AST_NODE(n)->loc, pre, n);
+    } else {
+        return n;
+    }
 }
 
 /* a condition: complex values test both parts */

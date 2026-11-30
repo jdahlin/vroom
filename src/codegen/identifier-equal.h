@@ -29,7 +29,13 @@ static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
     v = &common::intern_ents[id];
     if (v->len != len)
         return false;
-    memcpy(&a, literal, len < 8 ? len : 8);
+    size_t selected;
+    if (len < 8) {
+        selected = len;
+    } else {
+        selected = 8;
+    }
+    memcpy(&a, literal, selected);
     if (len > 8)
         memcpy(&b, literal + 8, len - 8);
     return v->w0 == a && (len <= 8 || v->w1 == b);

@@ -58,8 +58,12 @@ static uint32_t dwarf_directory_find_from(as::Context *a, as::Text d,
             !memcmp(a->dwarf_directories[i].text, d.text, d.length))
             return i;
     if (a->dwarf_directory_count == a->dwarf_directory_capacity) {
-        uint32_t nc =
-            a->dwarf_directory_capacity ? a->dwarf_directory_capacity * 2 : 16;
+        uint32_t nc;
+        if (a->dwarf_directory_capacity) {
+            nc = a->dwarf_directory_capacity * 2;
+        } else {
+            nc = 16;
+        }
         as::Text *t = static_cast<as::Text *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->dwarf_directory_count)
@@ -128,17 +132,23 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
             if (p - s != 32)
                 return as::error_report(a, "invalid MD5 checksum specified");
             for (int i = 0; i < 16; i++) {
-                int h = as::char_is_digit(static_cast<unsigned char>(s[2 * i]))
-                            ? s[2 * i] - '0'
-                            : as::char_to_lower(
-                                  static_cast<unsigned char>(s[2 * i])) -
-                                  'a' + 10;
-                int l =
-                    as::char_is_digit(static_cast<unsigned char>(s[2 * i + 1]))
-                        ? s[2 * i + 1] - '0'
-                        : as::char_to_lower(
-                              static_cast<unsigned char>(s[2 * i + 1])) -
-                              'a' + 10;
+                int h;
+                if (as::char_is_digit(static_cast<unsigned char>(s[2 * i]))) {
+                    h = s[2 * i] - '0';
+                } else {
+                    h = as::char_to_lower(
+                            static_cast<unsigned char>(s[2 * i])) -
+                        'a' + 10;
+                }
+                int l;
+                if (as::char_is_digit(
+                        static_cast<unsigned char>(s[2 * i + 1]))) {
+                    l = s[2 * i + 1] - '0';
+                } else {
+                    l = as::char_to_lower(
+                            static_cast<unsigned char>(s[2 * i + 1])) -
+                        'a' + 10;
+                }
                 md5[i] = static_cast<uint8_t>(h << 4 | l);
             }
             hasmd5 = 1;
@@ -155,7 +165,12 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         !memcmp(name.text, a->dwarf_files[0].name.text, name.length))
         return 0;
     if (n >= a->dwarf_file_capacity) {
-        uint32_t nc = a->dwarf_file_capacity ? a->dwarf_file_capacity : 16;
+        uint32_t nc;
+        if (a->dwarf_file_capacity) {
+            nc = a->dwarf_file_capacity;
+        } else {
+            nc = 16;
+        }
         while (nc <= n)
             nc *= 2;
         as::DwarfFile *t = static_cast<as::DwarfFile *>(
@@ -211,10 +226,13 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         memcpy(f->md5, md5, 16);
     /* (a directory split from the name goes in MC's list of the others: never entry 0) */
     /* (version 4: the compilation directory is no entry of MC's list, a directory equal to it gets one) */
-    f->directory = n == 0 || !dir.length ? 0
-                   : (split && a->object->machine == obj::EM_X86_64) || !v5
-                       ? as::dwarf_directory_find_from(a, dir, 1)
-                       : as::dwarf_directory_find(a, dir);
+    if (n == 0 || !dir.length) {
+        f->directory = 0;
+    } else if ((split && a->object->machine == obj::EM_X86_64) || !v5) {
+        f->directory = as::dwarf_directory_find_from(a, dir, 1);
+    } else {
+        f->directory = as::dwarf_directory_find(a, dir);
+    }
     if (!two && n && f->directory == 0 && dir.length)
         f->directory = as::dwarf_directory_find(a, dir);
     a->dwarf_table_is_due = 1;
@@ -291,7 +309,12 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
 static as::DwarfRow *dwarf_row_new(as::Context *a)
 {
     if (a->dwarf_row_count == a->dwarf_row_capacity) {
-        uint32_t nc = a->dwarf_row_capacity ? a->dwarf_row_capacity * 2 : 256;
+        uint32_t nc;
+        if (a->dwarf_row_capacity) {
+            nc = a->dwarf_row_capacity * 2;
+        } else {
+            nc = 256;
+        }
         as::DwarfRow *t = static_cast<as::DwarfRow *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->dwarf_row_count)
@@ -418,10 +441,13 @@ VPRIV void dwarf_line_finish(as::Context *a)
         obj::COFF_SCN_DISCARDABLE
     };
     int declared = coff && obj::elf_find_section(o, ".debug_line", 11, 0);
-    uint32_t sec =
-        coff ? obj::coff_section(o, ".debug_line", 11, COFF_DEBUG, 0, 0)
-             : obj::elf_section(o, ".debug_line", 11, obj::SHT_PROGBITS, 0, 0,
-                                0);
+    uint32_t sec;
+    if (coff) {
+        sec = obj::coff_section(o, ".debug_line", 11, COFF_DEBUG, 0, 0);
+    } else {
+        sec =
+            obj::elf_section(o, ".debug_line", 11, obj::SHT_PROGBITS, 0, 0, 0);
+    }
     if (coff && !declared)
         obj::coff_section_late(
             o, sec); /* (MC creates it after .pdata and .llvm_addrsig) */
@@ -430,10 +456,12 @@ VPRIV void dwarf_line_finish(as::Context *a)
     if (v5) {
         int str_declared =
             coff && obj::elf_find_section(o, ".debug_line_str", 15, 0);
-        ls = coff
-                 ? obj::coff_section(o, ".debug_line_str", 15, COFF_DEBUG, 0, 0)
-                 : obj::elf_section(o, ".debug_line_str", 15, obj::SHT_PROGBITS,
-                                    obj::SHF_MERGE | obj::SHF_STRINGS, 1, 0);
+        if (coff) {
+            ls = obj::coff_section(o, ".debug_line_str", 15, COFF_DEBUG, 0, 0);
+        } else {
+            ls = obj::elf_section(o, ".debug_line_str", 15, obj::SHT_PROGBITS,
+                                  obj::SHF_MERGE | obj::SHF_STRINGS, 1, 0);
+        }
         if (coff && !str_declared)
             obj::coff_section_late(o, ls);
         obj::elf_data(o, ls);
@@ -625,7 +653,12 @@ program:;
     uint64_t at = obj::elf_frag(o, sec)->size;
     uint8_t *q = obj::elf_grow(o, sec, b.n);
     memcpy(q, b.p, b.n);
-    uint32_t lsym = v5 ? obj::elf_sec(o, obj::elf_frag(o, ls)->sec)->sym : 0;
+    uint32_t lsym;
+    if (v5) {
+        lsym = obj::elf_sec(o, obj::elf_frag(o, ls)->sec)->sym;
+    } else {
+        lsym = 0;
+    }
     for (uint32_t i = 0; i < nsfix;
          i++) /* (COFF: section-relative, MC's emitCOFFSecRel32) */
         obj::elf_fixup(
@@ -639,9 +672,13 @@ program:;
         uint32_t y = obj::elf_sym_anon(o, ".Ltmp", 5);
         obj::elf_symp(o, y)->flags |= obj::ESYM_TEMP;
         obj::elf_define(o, y, l->fragment, l->offset);
-        obj::elf_fixup(o, sec, at + afix[2 * i], q + afix[2 * i],
-                       o->machine == obj::EM_X86_64 ? R_X86_64_64
-                                                    : R_AARCH64_ABS64,
+        uint32_t type;
+        if (o->machine == obj::EM_X86_64) {
+            type = R_X86_64_64;
+        } else {
+            type = R_AARCH64_ABS64;
+        }
+        obj::elf_fixup(o, sec, at + afix[2 * i], q + afix[2 * i], type,
                        VCC_LITERAL(as::Value, y, 0, 0));
     }
 }
@@ -672,7 +709,13 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
         int last = off + 64 >= len + 9;
         for (int i = 0; i < 64; i++) {
             size_t k = off + static_cast<size_t>(i);
-            blk[i] = k < len ? msg[k] : k == len ? 0x80 : 0;
+            if (k < len) {
+                blk[i] = msg[k];
+            } else if (k == len) {
+                blk[i] = 0x80;
+            } else {
+                blk[i] = 0;
+            }
         }
         if (last) /* the last block: the length in bits */
             for (int i = 0; i < 8; i++)
@@ -723,7 +766,12 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
          *q = t;
     q += sprintf(q, "%u ", n);
     for (int k = 0; k < 2; k++) {
-        const char *x = k ? name : dir;
+        const char *x;
+        if (k) {
+            x = name;
+        } else {
+            x = dir;
+        }
         if (!x)
             continue;
         *q++ = '"';
@@ -753,7 +801,12 @@ static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
         if (gen_section == sec)
             return;
     if (a->gen_section_count == a->gen_section_capacity) {
-        uint32_t nc = a->gen_section_capacity ? 2 * a->gen_section_capacity : 8;
+        uint32_t nc;
+        if (a->gen_section_capacity) {
+            nc = 2 * a->gen_section_capacity;
+        } else {
+            nc = 8;
+        }
         uint32_t *t = static_cast<uint32_t *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         uint8_t *c =
@@ -773,10 +826,12 @@ static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
 VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
 {
     a->gen_dwarf = 1;
-    const char *name =
-        a->file_name && *a->file_name && strcmp(a->file_name, "-")
-            ? a->file_name
-            : "<stdin>";
+    const char *name;
+    if (a->file_name && *a->file_name && strcmp(a->file_name, "-")) {
+        name = a->file_name;
+    } else {
+        name = "<stdin>";
+    }
     size_t dl = strlen(a->debug_directory);
     if (dl &&
         !strncmp(
@@ -840,14 +895,22 @@ static uint32_t gen_dwarf_line(as::Context *a)
         k--;
     if (k < 0)
         return a->end_line;
-    return k + 1 < a->frame_count ? a->frames[k + 1].caller_line
-                                  : a->frames[k].statement_line;
+    if (k + 1 < a->frame_count) {
+        return a->frames[k + 1].caller_line;
+    } else {
+        return a->frames[k].statement_line;
+    }
 }
 
 /* an instruction: a row at the outermost statement's line (a cpp marker's file: its own number) */
 VPRIV int gen_dwarf_instruction(as::Context *a)
 {
-    int k = as::gen_dwarf_enabled(a) ? as::gen_dwarf_in_section(a) : 0;
+    int k;
+    if (as::gen_dwarf_enabled(a)) {
+        k = as::gen_dwarf_in_section(a);
+    } else {
+        k = 0;
+    }
     if (!k)
         return 0;
     a->gen_section_code[k - 1] = 1;
@@ -866,7 +929,12 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
                 a->gen_names = t;
                 a->gen_name_capacity = nc;
             }
-            uint32_t f = a->dwarf_file_count > 1 ? a->dwarf_file_count : 1;
+            uint32_t f;
+            if (a->dwarf_file_count > 1) {
+                f = a->dwarf_file_count;
+            } else {
+                f = 1;
+            }
             as::gen_file_register(a, f, nullptr, a->cpp_file, nullptr);
             a->gen_names[i] =
                 VCC_LITERAL(struct as::GenName, {a->cpp_file, n}, f);
@@ -914,7 +982,12 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
         !as::gen_dwarf_in_section(a))
         return;
     if (a->gen_label_count == a->gen_label_capacity) {
-        uint32_t nc = a->gen_label_capacity ? 2 * a->gen_label_capacity : 64;
+        uint32_t nc;
+        if (a->gen_label_capacity) {
+            nc = 2 * a->gen_label_capacity;
+        } else {
+            nc = 64;
+        }
         as::GenLabel *t = static_cast<as::GenLabel *>(
             as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->gen_label_count)
@@ -931,11 +1004,13 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
                     obj::elf_frag(o, a->fragment_current)->size);
     /* (the label's own line: in a macro's body, that body's; in the file, before any cpp marker's renumbering) */
     as::Frame *top = &a->frames[a->frame_count - 1];
-    uint32_t line =
-        top->kind == as::AS_FRAME_FILE
-            ? static_cast<uint32_t>(static_cast<int64_t>(top->statement_line) +
-                                    a->cpp_line_delta)
-            : top->statement_line;
+    uint32_t line;
+    if (top->kind == as::AS_FRAME_FILE) {
+        line = static_cast<uint32_t>(static_cast<int64_t>(top->statement_line) +
+                                     a->cpp_line_delta);
+    } else {
+        line = top->statement_line;
+    }
     a->gen_labels[a->gen_label_count++] = VCC_LITERAL(
         struct as::GenLabel, as::text_duplicate(a, s, n), a->gen_file, line, y);
 }
@@ -1034,14 +1109,21 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     const char *producer = a->dwarf_producer ? a->dwarf_producer : "vcc",
                *cdir = a->debug_directory;
     /* the unit's name as MC rebuilds it: its first other directory, "/", file 1 (else the root) */
-    as::DwarfFile *root = a->dwarf_file_count > 1 && a->dwarf_files[1].is_set
-                              ? &a->dwarf_files[1]
-                              : &a->dwarf_files[0];
+    as::DwarfFile *root;
+    if (a->dwarf_file_count > 1 && a->dwarf_files[1].is_set) {
+        root = &a->dwarf_files[1];
+    } else {
+        root = &a->dwarf_files[0];
+    }
     for (const auto &gen_label :
          common::vspan(a->gen_labels, a->gen_label_count))
         name_len += gen_label.name.length;
-    size_t dl =
-        a->dwarf_directory_count > 1 ? a->dwarf_directories[1].length : 0;
+    size_t dl;
+    if (a->dwarf_directory_count > 1) {
+        dl = a->dwarf_directories[1].length;
+    } else {
+        dl = 0;
+    }
     size_t cap = 256 + 64 * static_cast<size_t>(ns) +
                  32 * static_cast<size_t>(a->gen_label_count) + name_len +
                  strlen(producer) + strlen(cdir) + root->name.length + dl;
@@ -1075,8 +1157,13 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_dwarf_put(o, aranges, &b, fx, nfx);
     /* .debug_ranges (a base address selection, then 0 .. length) or DWARF 5's DW_RLE_start_length */
     if (ranges) { /* (created once .debug_aranges has its data, as in MC) */
-        rng = as::gen_dwarf_section_new(o, v >= 5 ? ".debug_rnglists"
-                                                  : ".debug_ranges");
+        const char *name_2;
+        if (v >= 5) {
+            name_2 = ".debug_rnglists";
+        } else {
+            name_2 = ".debug_ranges";
+        }
+        rng = as::gen_dwarf_section_new(o, name_2);
         b.n = 0;
         nfx = 0;
         if (v >= 5) {
@@ -1114,7 +1201,12 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     /* .debug_abbrev: the unit (line table, pc range or ranges, name, directory, producer, language), labels */
     b.n = 0;
     nfx = 0;
-    uint8_t sec_offset = v >= 4 ? 0x17 : 0x06;
+    uint8_t sec_offset;
+    if (v >= 4) {
+        sec_offset = 0x17;
+    } else {
+        sec_offset = 0x06;
+    }
     static const uint8_t tail[] = {
         0x03, 0x08, 0x1b, 0x08, 0x25, 0x08, 0x13, 0x05, 0,    0, 2, 0x0a,
         0,    0x03, 0x08, 0x3a, 0x06, 0x3b, 0x06, 0x11, 0x01, 0, 0, 0};

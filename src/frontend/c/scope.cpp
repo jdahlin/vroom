@@ -41,10 +41,14 @@ static inline __attribute__((always_inline)) void scope_pop(cc::Context *c,
         cc::sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
-        (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG
-             ? c->tdir
-             : c->odir)[y->name >> CC_DIRECTORY_BITS]
-                       [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
+        uint32_t **selected;
+        if (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG) {
+            selected = c->tdir;
+        } else {
+            selected = c->odir;
+        }
+        selected[y->name >> CC_DIRECTORY_BITS]
+                [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
     }
     c->depth--;
 }
@@ -66,7 +70,12 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
     if (c->in_proto != 1)
         return;
     if (c->nptag == c->cptag) {
-        uint32_t cap = c->cptag ? c->cptag * 2 : 16;
+        uint32_t cap;
+        if (c->cptag) {
+            cap = c->cptag * 2;
+        } else {
+            cap = 16;
+        }
         uint32_t *p = static_cast<uint32_t *>(
             cc::heap_allocate(c, static_cast<size_t>(cap) * sizeof(*p)));
 
@@ -116,8 +125,13 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
         pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
                             false);
 #endif
-    slot = cc::scope_slot(
-        c, y->kind == cc::CC_SYMBOL_NAMESPACE_TAG ? c->tdir : c->odir, y->name);
+    uint32_t **selected;
+    if (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG) {
+        selected = c->tdir;
+    } else {
+        selected = c->odir;
+    }
+    slot = cc::scope_slot(c, selected, y->name);
     y->shadow = *slot;
     y->depth = c->depth;
     *slot = s;
@@ -141,7 +155,11 @@ static __attribute__((noinline)) uint32_t symbol_lookup_slow(cc::Context *c,
 {
     if (c->dr_on)
         cc::replay_symbol_read(c, ns, id, s);
-    return c->lz_wm && s >= c->lz_wm ? cc::lazy_body_visible_symbol(c, s) : s;
+    if (c->lz_wm && s >= c->lz_wm) {
+        return cc::lazy_body_visible_symbol(c, s);
+    } else {
+        return s;
+    }
 }
 
 CC_PRIVATE uint32_t symbol_lookup(cc::Context *c, uint32_t id)

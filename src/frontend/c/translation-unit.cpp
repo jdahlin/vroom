@@ -148,17 +148,27 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         if (k)
             c->tyhash[i] = static_cast<uint32_t>(k);
     }
-    c->t_size = cc::type_basic(
-        o->target == pp::PP_WIN64
-            ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-            : cc::AST_TYPE_UNSIGNED_LONG); /* LLP64: unsigned long long */
-    c->t_ptrdiff = cc::type_basic(
-        o->target == pp::PP_WIN64 ? cc::AST_TYPE_LONG_LONG : cc::AST_TYPE_LONG);
-    c->t_wchar = o->short_wchar || o->target == pp::PP_WIN64
-                     ? cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT)
-                 : o->target != pp::PP_LINUX_AARCH64
-                     ? cc::type_basic(cc::AST_TYPE_INT)
-                     : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+    int selected;
+    if (o->target == pp::PP_WIN64) {
+        selected = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+    } else {
+        selected = cc::AST_TYPE_UNSIGNED_LONG;
+    }
+    c->t_size = cc::type_basic(selected); /* LLP64: unsigned long long */
+    int selected_2;
+    if (o->target == pp::PP_WIN64) {
+        selected_2 = cc::AST_TYPE_LONG_LONG;
+    } else {
+        selected_2 = cc::AST_TYPE_LONG;
+    }
+    c->t_ptrdiff = cc::type_basic(selected_2);
+    if (o->short_wchar || o->target == pp::PP_WIN64) {
+        c->t_wchar = cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
+    } else if (o->target != pp::PP_LINUX_AARCH64) {
+        c->t_wchar = cc::type_basic(cc::AST_TYPE_INT);
+    } else {
+        c->t_wchar = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+    }
     c->t_char16 = cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
     c->t_char32 = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
     c->id_func =
@@ -276,9 +286,21 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z
 				   register or its 256-bit predicate. */
                 bool pred = i >= 13;
+                unsigned int selected_3;
+                if (pred) {
+                    selected_3 = 2u;
+                } else {
+                    selected_3 = 16u;
+                }
+                unsigned int selected_4;
+                if (pred) {
+                    selected_4 = 32u;
+                } else {
+                    selected_4 = 256u;
+                }
                 cc::ctype t = {.kind = cc::AST_TYPE_SVE_BUILTIN,
-                               .align = pred ? 2u : 16u,
-                               .size = pred ? 32u : 256u,
+                               .align = selected_3,
+                               .size = selected_4,
                                .aux = name};
 
                 s = cc::symbol_new(
@@ -393,11 +415,13 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     int errors;
 
     pthread_once(&once, cc::tables_init); /* vccd runs TUs on many threads */
-    cc::keyword_map =
-        o->std == 23 ? cc::keyword_map_c23
-        : o->strict_std
-            ? cc::keyword_map_iso
-            : cc::keyword_map_gnu; /* the TU's keywords (this thread parses it) */
+    if (o->std == 23) {
+        cc::keyword_map = cc::keyword_map_c23;
+    } else if (o->strict_std) {
+        cc::keyword_map = cc::keyword_map_iso;
+    } else {
+        cc::keyword_map = cc::keyword_map_gnu;
+    } /* the TU's keywords (this thread parses it) */
     cc::translation_unit_init(c, p, o);
     if (unlikely(getenv("VCC_TEST_DELAYED_BUG") !=
                  nullptr)) /* test hook: vcc-driver.py */

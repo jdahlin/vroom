@@ -195,7 +195,11 @@ static void *snapshot_pointer_encode(driver::SnapshotCoder *k, const void *p)
 static void *snapshot_pointer_decode(const driver::SnapshotCoder *k,
                                      const void *p)
 {
-    return p ? k->target_heap + (reinterpret_cast<uintptr_t>(p) - 1) : nullptr;
+    if (p) {
+        return k->target_heap + (reinterpret_cast<uintptr_t>(p) - 1);
+    } else {
+        return nullptr;
+    }
 }
 
 static inline uint32_t snapshot_location_encode(driver::SnapshotCoder *k,
@@ -211,9 +215,11 @@ static inline uint32_t snapshot_location_encode(driver::SnapshotCoder *k,
 static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
                                                 uint32_t l)
 {
-    return l >= DRIVER_SNAPSHOT_LOCATION_RELATIVE
-               ? k->location_base + (l - DRIVER_SNAPSHOT_LOCATION_RELATIVE)
-               : l;
+    if (l >= DRIVER_SNAPSHOT_LOCATION_RELATIVE) {
+        return k->location_base + (l - DRIVER_SNAPSHOT_LOCATION_RELATIVE);
+    } else {
+        return l;
+    }
 }
 
 /* the location fields of an image (arrays at img[k], heap at img[DRIVER_SNAPSHOT_ARRAY_HEAP], tags' f already coded) */
@@ -452,9 +458,12 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                    s->arrays[driver::DRIVER_SNAPSHOT_ARRAY_HEAP].bytes);
     for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
         size_t n;
-        char *to = a == driver::DRIVER_SNAPSHOT_ARRAY_HEAP
-                       ? c->heap
-                       : driver::snapshot_array_base(c, a, &n);
+        char *to;
+        if (a == driver::DRIVER_SNAPSHOT_ARRAY_HEAP) {
+            to = c->heap;
+        } else {
+            to = driver::snapshot_array_base(c, a, &n);
+        }
 
         for (size_t i = 0; i * DRIVER_SNAPSHOT_PAGE_SIZE < s->arrays[a].bytes;
              i++) {

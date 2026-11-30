@@ -13,7 +13,11 @@ static uint32_t report_hard_error_count(cc::Context *c)
              pe = static_cast<uint32_t>(pp::error_count(c->p)),
              e = ce > pe ? ce : pe;
 
-    return e > c->nconv ? e - c->nconv : 0;
+    if (e > c->nconv) {
+        return e - c->nconv;
+    } else {
+        return 0;
+    }
 }
 
 /* -Wunused-variable: a block-scope variable never named (clang's
@@ -24,7 +28,12 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         cc::sym *y = &c->syms[c->sstack[i]];
-        const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
+        const attrs *a;
+        if (y->attrs) {
+            a = &c->attr[y->attrs];
+        } else {
+            a = nullptr;
+        }
         pp::diag_span r;
 
         if (y->kind != cc::AST_SYMBOL_VARIABLE || !y->name ||
@@ -105,7 +114,12 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next) {
             const cc::sym *z = &c->syms[s];
-            const attrs *a = z->attrs ? &c->attr[z->attrs] : nullptr;
+            const attrs *a;
+            if (z->attrs) {
+                a = &c->attr[z->attrs];
+            } else {
+                a = nullptr;
+            }
 
             ref |= (z->flags & cc::AST_SYMBOL_FLAG_REFERENCED) != 0;
             used |= (z->flags & (cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED |
@@ -114,7 +128,11 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
             skip |= a && (a->unused || a->used || a->alias || a->constructor ||
                           a->destructor);
         }
-        at = y->defloc ? y->defloc : y->loc;
+        if (y->defloc) {
+            at = y->defloc;
+        } else {
+            at = y->loc;
+        }
         if (used || skip ||
             !pp::location_is_in_main_file(
                 c->p,
@@ -174,7 +192,12 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::sym *y = &c->syms[i];
-        const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
+        const attrs *a;
+        if (y->attrs) {
+            a = &c->attr[y->attrs];
+        } else {
+            a = nullptr;
+        }
 
         if (y->kind != cc::AST_SYMBOL_TYPEDEF || !y->depth || !y->name ||
             (y->flags & cc::AST_SYMBOL_FLAG_REFERENCED) ||

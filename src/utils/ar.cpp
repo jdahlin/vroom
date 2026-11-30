@@ -131,7 +131,12 @@ error_report(utils::Request *q, const char *fmt, ...)
 static bool member_list_push(utils::MemberList *l, utils::Member m)
 {
     if (l->count == l->capacity) {
-        size_t cap = l->capacity ? l->capacity * 2 : 256;
+        size_t cap;
+        if (l->capacity) {
+            cap = l->capacity * 2;
+        } else {
+            cap = 256;
+        }
         utils::Member *p =
             static_cast<utils::Member *>(realloc(l->members, cap * sizeof(*p)));
 
@@ -214,7 +219,13 @@ static char *path_directory(const char *abs)
 {
     const char *s = strrchr(abs, '/');
 
-    return strndup(abs, s == abs ? 1 : static_cast<size_t>(s - abs));
+    size_t selected;
+    if (s == abs) {
+        selected = 1;
+    } else {
+        selected = static_cast<size_t>(s - abs);
+    }
+    return strndup(abs, selected);
 }
 
 /* abs relative to dir (both absolute, normalized) */
@@ -300,10 +311,16 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
                 break;
             }
             nm = strndup(member.name, member.name_length);
-            m.absolute_name = nm ? utils::path_normalize(adir, nm) : nullptr;
-            m.name = m.absolute_name
-                         ? utils::path_relative(q->directory, m.absolute_name)
-                         : nullptr;
+            if (nm) {
+                m.absolute_name = utils::path_normalize(adir, nm);
+            } else {
+                m.absolute_name = nullptr;
+            }
+            if (m.absolute_name) {
+                m.name = utils::path_relative(q->directory, m.absolute_name);
+            } else {
+                m.name = nullptr;
+            }
             m.mode = static_cast<uint32_t>(utils::field_number_parse(
                 reinterpret_cast<const unsigned char *>(member.header) + 40, 8,
                 8));
@@ -426,7 +443,12 @@ static void symbol_add(utils::SymbolTable *t, uint32_t member,
     size_t pl = strlen(prefix);
 
     if (t->count == t->capacity) {
-        size_t cap = t->capacity ? t->capacity * 2 : 1024;
+        size_t cap;
+        if (t->capacity) {
+            cap = t->capacity * 2;
+        } else {
+            cap = 1024;
+        }
         utils::Symbol *p =
             static_cast<utils::Symbol *>(realloc(t->symbols, cap * sizeof(*p)));
 
@@ -567,13 +589,28 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
         }
         if (n >= 16 && !memcmp(p, utils::coff_resource_magic, 16))
             return utils::AR_FILE_OTHER;
-        return p[1] == 0 ? utils::AR_FILE_COFF : utils::AR_FILE_OTHER;
+        if (p[1] == 0) {
+            return utils::AR_FILE_COFF;
+        } else {
+            return utils::AR_FILE_OTHER;
+        }
     case 0x64: /* x86-64, arm64 */
-        return p[1] == 0x86 || p[1] == 0xaa ? utils::AR_FILE_COFF
-                                            : utils::AR_FILE_OTHER;
+    {
+        if (p[1] == 0x86 || p[1] == 0xaa) {
+            return utils::AR_FILE_COFF;
+        } else {
+            return utils::AR_FILE_OTHER;
+        }
+    }
     case 0x41: /* arm64ec */
     case 0x4e: /* arm64x */
-        return p[1] == 0xa6 ? utils::AR_FILE_COFF : utils::AR_FILE_OTHER;
+    {
+        if (p[1] == 0xa6) {
+            return utils::AR_FILE_COFF;
+        } else {
+            return utils::AR_FILE_OTHER;
+        }
+    }
     case 0xf0:
     case 0x83:
     case 0x84:
@@ -585,8 +622,13 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
             return utils::AR_FILE_COFF;
         __attribute__((fallthrough));
     case 0x90:
-    case 0x68:
-        return p[1] == 0x02 ? utils::AR_FILE_COFF : utils::AR_FILE_OTHER;
+    case 0x68: {
+        if (p[1] == 0x02) {
+            return utils::AR_FILE_COFF;
+        } else {
+            return utils::AR_FILE_OTHER;
+        }
+    }
     }
     return utils::AR_FILE_OTHER;
 }
@@ -687,10 +729,17 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
         unsigned storage = s[entry - 2], aux = s[entry - 1];
         uint64_t next = i + entry * (1 + static_cast<uint64_t>(aux));
 
-        i = next < strtab ? next : strtab;
-        int64_t section =
-            big ? static_cast<int32_t>(utils::load_u32_le(s + 12))
-                : static_cast<int16_t>(utils::load_u16_le(s + 12));
+        if (next < strtab) {
+            i = next;
+        } else {
+            i = strtab;
+        }
+        int64_t section;
+        if (big) {
+            section = static_cast<int32_t>(utils::load_u32_le(s + 12));
+        } else {
+            section = static_cast<int16_t>(utils::load_u16_le(s + 12));
+        }
         uint32_t value = utils::load_u32_le(s + 8);
         bool keep = false;
 
@@ -718,9 +767,13 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
                 strnlen(reinterpret_cast<const char *>(p) + strtab + offset,
                         strtab_size - offset));
         } else {
-            utils::symbol_add(t, member, "", s,
-                              s[7] ? 8
-                                   : strlen(reinterpret_cast<const char *>(s)));
+            size_t length;
+            if (s[7]) {
+                length = 8;
+            } else {
+                length = strlen(reinterpret_cast<const char *>(s));
+            }
+            utils::symbol_add(t, member, "", s, length);
         }
     }
     return utils::AR_READ_OK;
@@ -737,10 +790,18 @@ static utils::ReadResult coff_import_symbols_read(const unsigned char *p,
                                                   utils::SymbolTable *t,
                                                   uint32_t member)
 {
-    const unsigned char *name =
-        n > 20 ? p + 20 : reinterpret_cast<const unsigned char *>("");
-    size_t length =
-        n > 20 ? strnlen(reinterpret_cast<const char *>(name), n - 20) : 0;
+    const unsigned char *name;
+    if (n > 20) {
+        name = p + 20;
+    } else {
+        name = reinterpret_cast<const unsigned char *>("");
+    }
+    size_t length;
+    if (n > 20) {
+        length = strnlen(reinterpret_cast<const char *>(name), n - 20);
+    } else {
+        length = 0;
+    }
 
     t->any_object = true;
     utils::coff_machine_note(t, n >= 8 ? utils::load_u16_le(p + 6) : 0);
@@ -834,10 +895,19 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
 static int symbol_compare(const utils::SymbolTable *t, uint32_t a, uint32_t b)
 {
     const utils::Symbol *x = &t->symbols[a], *y = &t->symbols[b];
-    uint32_t n = x->length < y->length ? x->length : y->length;
+    uint32_t n;
+    if (x->length < y->length) {
+        n = x->length;
+    } else {
+        n = y->length;
+    }
     int c = memcmp(t->names.p + x->offset, t->names.p + y->offset, n);
 
-    return c ? c : (x->length > y->length) - (x->length < y->length);
+    if (c) {
+        return c;
+    } else {
+        return (x->length > y->length) - (x->length < y->length);
+    }
 }
 
 /* sort v[0, n) by name (merge sort; tmp has room for n) */
@@ -850,8 +920,13 @@ static void symbols_sort(const utils::SymbolTable *t, uint32_t *v,
         return;
     utils::symbols_sort(t, v, tmp, h);
     utils::symbols_sort(t, v + h, tmp, n - h);
-    while (i < h && j < n)
-        tmp[k++] = utils::symbol_compare(t, v[j], v[i]) < 0 ? v[j++] : v[i++];
+    while (i < h && j < n) {
+        if (utils::symbol_compare(t, v[j], v[i]) < 0) {
+            tmp[k++] = v[j++];
+        } else {
+            tmp[k++] = v[i++];
+        }
+    }
     while (i < h)
         tmp[k++] = v[i++];
     memcpy(v, tmp, k * sizeof(*v));
@@ -954,7 +1029,11 @@ static const char *path_base(const char *p)
 {
     const char *s = strrchr(p, '/');
 
-    return s ? s + 1 : p;
+    if (s) {
+        return s + 1;
+    } else {
+        return p;
+    }
 }
 
 static void buffer_append_u32_le(common::Buffer *b, uint32_t v)
@@ -1022,8 +1101,13 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
         uint64_t start = out->n;
 
         utils::symbol_table_header_append(q, out, "#1/12", symsize);
-        common::buffer_append(out, w == 8 ? "__.SYMDEF_64" : "__.SYMDEF\0\0\0",
-                              12);
+        const char *selected;
+        if (w == 8) {
+            selected = "__.SYMDEF_64";
+        } else {
+            selected = "__.SYMDEF\0\0\0";
+        }
+        common::buffer_append(out, selected, 12);
 #define LEW(v)                                                                 \
     do {                                                                       \
         utils::buffer_append_u32_le(out, (uint32_t)(v));                       \
@@ -1057,8 +1141,13 @@ static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
                                 strerror(errno));
             return false;
         }
-        common::buffer_append(
-            out, d.p, l->members[i].size < d.n ? l->members[i].size : d.n);
+        unsigned long selected_2;
+        if (l->members[i].size < d.n) {
+            selected_2 = l->members[i].size;
+        } else {
+            selected_2 = d.n;
+        }
+        common::buffer_append(out, d.p, selected_2);
         utils::member_unmap(&l->members[i], &d);
         common::buffer_append(out, "\n\n\n\n\n\n\n\n", tail);
     }
@@ -1134,8 +1223,12 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
         return false;
     memset(slot, 0xff, slots * sizeof(*slot));
     for (size_t i = 0; i < l->count; i++) {
-        const char *nm =
-            thin ? l->members[i].name : utils::path_base(l->members[i].name);
+        const char *nm;
+        if (thin) {
+            nm = l->members[i].name;
+        } else {
+            nm = utils::path_base(l->members[i].name);
+        }
 
         if (!thin && strlen(nm) < 16)
             continue; /* regular: "name/" in the header */
@@ -1230,7 +1323,13 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
         utils::symbols_sort(&syms, sorted, sorted + unique, unique);
     }
 
-    common::buffer_append(&out, thin ? "!<thin>\n" : "!<arch>\n", 8);
+    const char *selected;
+    if (thin) {
+        selected = "!<thin>\n";
+    } else {
+        selected = "!<arch>\n";
+    }
+    common::buffer_append(&out, selected, 8);
     if (l->count || symtab) {
         VAUTOFREE uint64_t *mpos =
             static_cast<uint64_t *>(calloc(l->count + 1, sizeof *mpos));
@@ -1241,12 +1340,21 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
 		   threshold, 4 GB (SYM64_THRESHOLD in the server's environment, as llvm-ar's, for tests);
 		   a COFF archive then becomes GNU's (one table, every symbol, GNU's long names) */
         const char *thr_s = getenv("SYM64_THRESHOLD");
-        uint64_t thr = thr_s ? strtoull(thr_s, nullptr, 0)
-                             : static_cast<uint64_t>(1) << 32;
+        uint64_t thr;
+        if (thr_s) {
+            thr = strtoull(thr_s, nullptr, 0);
+        } else {
+            thr = static_cast<uint64_t>(1) << 32;
+        }
         bool sym64 = false;
 
         for (int pass = 0; pass < 2; pass++) {
-            uint64_t w = sym64 ? 8 : 4;
+            uint64_t w;
+            if (sym64) {
+                w = 8;
+            } else {
+                w = 4;
+            }
 
             if (!utils::long_names_build(l, thin, kind == utils::AR_KIND_COFF,
                                          &names, name_offset)) {
@@ -1283,12 +1391,23 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             uint64_t start = out.n;
             bool coff = kind == utils::AR_KIND_COFF;
 
-            utils::symbol_table_header_append(q, &out, sym64 ? "/SYM64/" : "/",
-                                              symsize);
+            const char *name_2;
+            if (sym64) {
+                name_2 = "/SYM64/";
+            } else {
+                name_2 = "/";
+            }
+            utils::symbol_table_header_append(q, &out, name_2, symsize);
             if (sym64)
                 utils::buffer_append_u32_be(&out, 0);
-            utils::buffer_append_u32_be(
-                &out, static_cast<uint32_t>(coff ? unique : total));
+            uint32_t selected_2;
+            if (coff) {
+                selected_2 = static_cast<uint32_t>(unique);
+            } else {
+                selected_2 = static_cast<uint32_t>(total);
+            }
+            utils::buffer_append_u32_be(&out,
+                                        static_cast<uint32_t>(selected_2));
             for (size_t k = 0; k < syms.count; k++) {
                 if (coff && !keep[k])
                     continue;
@@ -1336,8 +1455,12 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             common::buffer_append(&out, names.p, names.n);
         }
         for (i = 0; i < l->count; i++) {
-            const char *bn = thin ? l->members[i].name
-                                  : utils::path_base(l->members[i].name);
+            const char *bn;
+            if (thin) {
+                bn = l->members[i].name;
+            } else {
+                bn = utils::path_base(l->members[i].name);
+            }
             char nm[24];
 
             if (thin || strlen(bn) >= 16) {
@@ -1356,9 +1479,13 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                                         l->members[i].name, strerror(errno));
                     return false;
                 }
-                common::buffer_append(
-                    &out, d.p,
-                    l->members[i].size < d.n ? l->members[i].size : d.n);
+                unsigned long selected_3;
+                if (l->members[i].size < d.n) {
+                    selected_3 = l->members[i].size;
+                } else {
+                    selected_3 = d.n;
+                }
+                common::buffer_append(&out, d.p, selected_3);
                 utils::member_unmap(&l->members[i], &d);
                 if (l->members[i].size & 1)
                     common::buffer_append(&out, "\n", 1);
@@ -1390,8 +1517,16 @@ write:
             if (w < 0 && errno == EINTR)
                 continue;
             ok = w > 0;
-            p += w > 0 ? w : 0;
-            n -= w > 0 ? static_cast<size_t>(w) : 0;
+            if (w > 0) {
+                p += w;
+            } else {
+                p += 0;
+            }
+            if (w > 0) {
+                n -= static_cast<size_t>(w);
+            } else {
+                n -= 0;
+            }
         }
     }
     if (close(fd))
@@ -1582,7 +1717,13 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     common::ResponseMemory *rsp = nullptr;
     VCLEANUP(ar_response_free) common::ResponseMemory **rsp_keep = &rsp;
     {
-        int dfd = open(cwd ? cwd : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        const char *__file;
+        if (cwd) {
+            __file = cwd;
+        } else {
+            __file = ".";
+        }
+        int dfd = open(__file, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
         if (dfd >= 0) {
             common::response_files_expand(&argc, &argv, dfd, &rsp);
@@ -1605,7 +1746,11 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
             else
                 files[nfiles++] = argv[i];
         } else {
-            ops = a[0] == '-' ? a + 1 : a;
+            if (a[0] == '-') {
+                ops = a + 1;
+            } else {
+                ops = a;
+            }
             for (const char *c = ops; *c; c++) {
                 switch (*c) {
                 case 'r':
@@ -1702,12 +1847,23 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     if (op == 't') {
         /* the archive argument's directory, then the stored name */
         const char *s = strrchr(archive, '/');
-        size_t dl = s ? static_cast<size_t>(s - archive) : 0;
+        size_t dl;
+        if (s) {
+            dl = static_cast<size_t>(s - archive);
+        } else {
+            dl = 0;
+        }
         SBUF common::Buffer b = VBUFFER_STICKY_INIT;
 
         for (const auto &member : old.members_range()) {
             if (s) {
-                common::buffer_append(&b, archive, dl ? dl : 1);
+                size_t selected;
+                if (dl) {
+                    selected = dl;
+                } else {
+                    selected = 1;
+                }
+                common::buffer_append(&b, archive, selected);
                 if (dl)
                     common::buffer_append(&b, "/", 1);
             }
@@ -1858,9 +2014,13 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     } else if (regular_old) {
         /* llvm-ar keeps the old archive's format; one with no symbol table could
 		   have been COFF, and is when its first member now is */
-        kind = format.bsd    ? utils::AR_KIND_BSD
-               : format.coff ? utils::AR_KIND_COFF
-                             : utils::AR_KIND_GNU;
+        if (format.bsd) {
+            kind = utils::AR_KIND_BSD;
+        } else if (format.coff) {
+            kind = utils::AR_KIND_COFF;
+        } else {
+            kind = utils::AR_KIND_GNU;
+        }
         if (kind == utils::AR_KIND_GNU && !format.symbol_table && res.count) {
             port::FileMapping fm;
 

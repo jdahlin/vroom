@@ -19,16 +19,24 @@ VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
     /* smallest repeating element */
     while (size > 2) {
         unsigned h = size / 2;
-        uint64_t m = (h == 64 ? ~static_cast<uint64_t>(0)
-                              : ((static_cast<uint64_t>(1) << h) - 1));
+        uint64_t m;
+        if (h == 64) {
+            m = ~static_cast<uint64_t>(0);
+        } else {
+            m = ((static_cast<uint64_t>(1) << h) - 1);
+        }
 
         if (((v >> h) & m) != (v & m))
             break;
         size = h;
     }
     {
-        uint64_t m = size == 64 ? ~static_cast<uint64_t>(0)
-                                : ((static_cast<uint64_t>(1) << size) - 1);
+        uint64_t m;
+        if (size == 64) {
+            m = ~static_cast<uint64_t>(0);
+        } else {
+            m = ((static_cast<uint64_t>(1) << size) - 1);
+        }
         uint64_t e = v & m;
         /* e must be a rotated run of ones */
         uint64_t t = e;

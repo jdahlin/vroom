@@ -128,6 +128,9 @@ VPRIV unsigned em_unused_init(codegen_context *e, const cc::node *decl,
 	 * internal conversions and traps. The final integer conversion is unused. */
     if (!em_unused_int(c, N(decl->b)->ty))
         return EM_UNUSED_KEEP;
-    return em_unused_pure(c, decl->b, &budget) ? EM_UNUSED_OMIT
-                                               : EM_UNUSED_EVAL;
+    if (em_unused_pure(c, decl->b, &budget)) {
+        return EM_UNUSED_OMIT;
+    } else {
+        return EM_UNUSED_EVAL;
+    }
 }

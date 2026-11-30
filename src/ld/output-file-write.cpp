@@ -9,9 +9,14 @@ VPRIV int output_file_write(ld::Context *ctx)
 {
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
     unlinkat(ctx->options.directory_fd, ctx->options.output_path, 0);
+    int selected;
+    if (ctx->options.relocatable) {
+        selected = 0666;
+    } else {
+        selected = 0777;
+    }
     int fd = openat(ctx->options.directory_fd, ctx->options.output_path,
-                    O_WRONLY | O_CREAT | O_TRUNC,
-                    ctx->options.relocatable ? 0666 : 0777);
+                    O_WRONLY | O_CREAT | O_TRUNC, selected);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open output file %s: %s",
                          ctx->options.output_path, strerror(errno));
@@ -19,10 +24,13 @@ VPRIV int output_file_write(ld::Context *ctx)
     }
     uint64_t off = 0;
     while (off < ctx->layout.file_size) {
-        ssize_t w = write(fd, ctx->output.image + off,
-                          ctx->layout.file_size - off > (1 << 30)
-                              ? (1 << 30)
-                              : ctx->layout.file_size - off);
+        uint64_t selected_2;
+        if (ctx->layout.file_size - off > (1 << 30)) {
+            selected_2 = static_cast<uint64_t>((1 << 30));
+        } else {
+            selected_2 = ctx->layout.file_size - off;
+        }
+        ssize_t w = write(fd, ctx->output.image + off, selected_2);
         if (w <= 0) {
             ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
                              strerror(errno));

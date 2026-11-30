@@ -23,7 +23,12 @@ namespace driver
 static __attribute__((noinline)) size_t
 searchpath_environment_count(const char *v)
 {
-    size_t k = v && *v ? 1 : 0;
+    size_t k;
+    if (v && *v) {
+        k = 1;
+    } else {
+        k = 0;
+    }
 
     for (; v && *v; v++)
         k += *v == ':';
@@ -49,7 +54,11 @@ searchpath_environment_split(const char *v, const char **all, int n, int nquote,
 
         if ((t = strchr(s, ':')))
             *t++ = 0;
-        d = *s ? s : ".";
+        if (*s) {
+            d = s;
+        } else {
+            d = ".";
+        }
         for (int j = nquote; j < n; j++)
             dup |= !strcmp(all[j], d);
         if (!dup)

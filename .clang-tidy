@@ -5,6 +5,7 @@
 # what it fixed stays fixed and what it left is counted.
 Checks: >
   -*,
+  custom-no-conditional-operator,
   cppcoreguidelines-macro-usage,
   readability-identifier-naming,
   custom-module-namespace-type,

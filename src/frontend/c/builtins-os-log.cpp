@@ -82,11 +82,21 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
                         "mask type size must be between 1-byte and 8-bytes");
                     return -1;
                 }
-                a = z < p ? z + 1 : z;
+                if (z < p) {
+                    a = z + 1;
+                } else {
+                    a = z;
+                }
             }
             if (p < e)
                 p++;
-            flags = priv ? priv : pub ? 2 : 0;
+            if (priv) {
+                flags = priv;
+            } else if (pub) {
+                flags = 2;
+            } else {
+                flags = 0;
+            }
         }
         if (p >= e)
             break;
@@ -113,9 +123,11 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
             const char *q = p;
             while (q < e && *q >= '0' && *q <= '9')
                 v = v * 10 + static_cast<unsigned>(*q++ - '0');
-            warg = q > p && q < e && *q == '$' && v
-                       ? (p = q + 1, static_cast<int>(v) - 1)
-                       : static_cast<int>(next++);
+            if (q > p && q < e && *q == '$' && v) {
+                warg = (p = q + 1, static_cast<int>(v) - 1);
+            } else {
+                warg = static_cast<int>(next++);
+            }
         } else
             while (p < e && *p >= '0' && *p <= '9')
                 p++;
@@ -127,9 +139,11 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
                 const char *q = p;
                 while (q < e && *q >= '0' && *q <= '9')
                     v = v * 10 + static_cast<unsigned>(*q++ - '0');
-                parg = q > p && q < e && *q == '$' && v
-                           ? (p = q + 1, static_cast<int>(v) - 1)
-                           : static_cast<int>(next++);
+                if (q > p && q < e && *q == '$' && v) {
+                    parg = (p = q + 1, static_cast<int>(v) - 1);
+                } else {
+                    parg = static_cast<int>(next++);
+                }
             } else {
                 parg = -1;
                 while (p < e && *p >= '0' && *p <= '9')
@@ -200,7 +214,12 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
             CC_BUILTIN_OS_LOG_ADD(0x60 | flags, -1, 0, 0);
             continue;
         }
-        int a = pos >= 0 ? pos : static_cast<int>(next++);
+        int a;
+        if (pos >= 0) {
+            a = pos;
+        } else {
+            a = static_cast<int>(next++);
+        }
         if (static_cast<unsigned>(a) < nargs)
             CC_BUILTIN_OS_LOG_ADD((unsigned)kind << 4 | flags, a, 0, 0);
     }
@@ -228,7 +247,12 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
-    unsigned first = id == cc::CC_BUILTIN_OS_LOG_FORMAT ? 1 : 0;
+    unsigned first;
+    if (id == cc::CC_BUILTIN_OS_LOG_FORMAT) {
+        first = 1;
+    } else {
+        first = 0;
+    }
     if (args.n < first + 1) {
         cc::builtin_arity_check(c, loc, first + 1, &args);
         return cc::node_error_new(c, loc);
@@ -301,15 +325,17 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         CC_BUILTIN_OS_LOG_BYTE(off + 1, it[i].size);
         off += 2;
         if (it[i].size) {
-            uint32_t v =
-                it[i].arg >= 0
-                    ? va[it[i].arg]
-                    : cc::node_integer_new(
-                          c, static_cast<i128>(it[i].imm),
-                          it[i].size == 8
-                              ? cc::type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG)
-                              : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT),
-                          loc);
+            uint32_t v;
+            if (it[i].arg >= 0) {
+                v = va[it[i].arg];
+            } else {
+                v = cc::node_integer_new(
+                    c, static_cast<i128>(it[i].imm),
+                    it[i].size == 8
+                        ? cc::type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG)
+                        : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT),
+                    loc);
+            }
             cc::ast_qualified_type t = AST_NODE(v)->ty;
             uint32_t at = cc::binary_build(
                 c, lex::LEX_TOKEN_PLUS, cc::node_rvalue(c, p),

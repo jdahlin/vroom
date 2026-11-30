@@ -31,7 +31,13 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         if (a == 1)
             return 1;
         b = cc::reach_condition_constant(f, AST_NODE(n)->b);
-        return b == 1 ? 1 : a == 0 && b == 0 ? 0 : -1;
+        if (b == 1) {
+            return 1;
+        } else if (a == 0 && b == 0) {
+            return 0;
+        } else {
+            return -1;
+        }
     }
     case cc::AST_NODE_LOGICAL_AND: {
         int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
@@ -39,13 +45,23 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         if (a == 0)
             return 0;
         b = cc::reach_condition_constant(f, AST_NODE(n)->b);
-        return b == 0 ? 0 : a == 1 && b == 1 ? 1 : -1;
+        if (b == 0) {
+            return 0;
+        } else if (a == 1 && b == 1) {
+            return 1;
+        } else {
+            return -1;
+        }
     }
     case cc::AST_NODE_UNARY:
         if (AST_NODE(n)->aux == lex::LEX_TOKEN_EXCLAMATION) {
             int a = cc::reach_condition_constant(f, AST_NODE(n)->a);
 
-            return a < 0 ? -1 : !a;
+            if (a < 0) {
+                return -1;
+            } else {
+                return static_cast<int>(!a);
+            }
         }
         return -1;
     case cc::AST_NODE_CAST:
@@ -300,12 +316,18 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         f->brk = false;
         f->sw_in = in;
         f->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CC_VALUE_INTEGER;
-        f->sw_val = f->sw_const ? cv.i : 0;
+        if (f->sw_const) {
+            f->sw_val = cv.i;
+        } else {
+            f->sw_val = 0;
+        }
         f->sw_hit = f->sw_const && cc::reach_case_matches(f, x->b, f->sw_val);
         def = cc::reach_has_default(f, x->b) ||
               cc::switch_is_enum_covered(c, x); /* (clang: no edge past it) */
         out = cc::reach_statement(f, x->b, false);
-        def = f->sw_const ? (f->sw_hit || def) : def;
+        if (f->sw_const) {
+            def = (f->sw_hit || def);
+        }
         out = out || f->brk || (in && !def);
         f->cont = sc || f->cont;
         f->brk = sb, f->sw_in = si, f->sw_const = sk, f->sw_val = sv,
@@ -394,7 +416,11 @@ CC_PRIVATE int reach_body_falls_off(cc::Context *c, uint32_t body,
         free(f.lab);
     if (!end)
         return 0;
-    return f.live_ret || f.fake ? 1 : 2;
+    if (f.live_ret || f.fake) {
+        return 1;
+    } else {
+        return 2;
+    }
 }
 
 } // namespace cc

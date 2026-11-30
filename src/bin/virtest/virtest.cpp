@@ -459,7 +459,11 @@ static int virtest_selftest(void)
     free(ver.p);
     if (!vir_alloc_check_failure_add)
         printf("selftest: ok\n");
-    return vir_alloc_check_failure_add ? 1 : 0;
+    if (vir_alloc_check_failure_add) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 /* the passes of a run, in order: canon, or a pass of the registry */
@@ -642,11 +646,17 @@ int main(int argc, char **argv)
                 true; /* append the dominator tree of each function as comments */
         } else if (!strncmp(l, "; EQUIV:", 8) ||
                    !strncmp(l, "; EXPECT-UB:", 12)) {
+            int selected;
+            if (e - i > 12) {
+                selected = 8;
+            } else {
+                selected = static_cast<int>(e - i);
+            }
             common::buffer_format_append(
                 &ver,
                 "%s: %.*s needs the interpreter (virrun), "
                 "which is not implemented yet\n",
-                path, static_cast<int>(e - i > 12 ? 8 : e - i), l + 2);
+                path, static_cast<int>(selected), l + 2);
             goto done;
         }
         i = e + 1;
@@ -792,8 +802,20 @@ int main(int argc, char **argv)
         }
 done:
     {
-        const char *text = rc == 0 ? out.p : ver.p ? ver.p : "";
-        size_t tn = rc == 0 ? out.n : ver.n;
+        const char *text;
+        if (rc == 0) {
+            text = out.p;
+        } else if (ver.p) {
+            text = ver.p;
+        } else {
+            text = "";
+        }
+        size_t tn;
+        if (rc == 0) {
+            tn = out.n;
+        } else {
+            tn = ver.n;
+        }
 
         fwrite(text, 1, tn, stdout);
         if (bless) {

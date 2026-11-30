@@ -13,24 +13,34 @@ static void global_symbol_record_store(ld::Context *ctx, ld::elf_symbol *d,
                                        uint64_t stroff, uint32_t g, bool local)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    uint8_t bind = local ? ld::STB_LOCAL : s->binding;
+    uint8_t bind;
+    if (local) {
+        bind = ld::STB_LOCAL;
+    } else {
+        bind = s->binding;
+    }
     uint16_t shndx;
     uint64_t val, size = s->size;
     if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
-        shndx = s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE
-                    ? ld::SHN_ABS
-                : s->expression_value.kind == ld::LD_VALUE_KIND_OUTPUT_SECTION
-                    ? static_cast<uint16_t>(ld::output_section_header_index(
-                          ctx, s->expression_value.index))
-                    : ld::symbol_section_index_of_input_section(
-                          ctx, s->expression_value.index);
+        if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {
+            shndx = ld::SHN_ABS;
+        } else if (s->expression_value.kind ==
+                   ld::LD_VALUE_KIND_OUTPUT_SECTION) {
+            shndx = static_cast<uint16_t>(ld::output_section_header_index(
+                ctx, s->expression_value.index));
+        } else {
+            shndx = ld::symbol_section_index_of_input_section(
+                ctx, s->expression_value.index);
+        }
         val = ld::global_symbol_address(ctx, g);
         size = 0;
     } else if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
-        shndx = s->input_section == LD_NONE
-                    ? ld::SHN_ABS
-                    : ld::symbol_section_index_of_input_section(
-                          ctx, s->input_section);
+        if (s->input_section == LD_NONE) {
+            shndx = ld::SHN_ABS;
+        } else {
+            shndx = ld::symbol_section_index_of_input_section(ctx,
+                                                              s->input_section);
+        }
         val = ld::global_symbol_address(ctx, g);
     } else {
         shndx = ld::SHN_UNDEF;

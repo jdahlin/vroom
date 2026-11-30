@@ -40,15 +40,24 @@ VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
         return &V->extra[in->c + 1 + k];
     case vir::VIR_OP_BR:
         return &in->a;
-    case vir::VIR_OP_BRIF:
-        return k ? &in->c : &in->b;
+    case vir::VIR_OP_BRIF: {
+        if (k) {
+            return &in->c;
+        } else {
+            return &in->b;
+        }
+    }
     case vir::
         VIR_OP_INVOKE: /* the normal block, the unwind block: after the values */
         return &V->extra[in->c + 1 + V->extra[in->c] + k];
     default: {
         uint32_t st = vir::switch_stride(V->insns[in->a].insn.type);
 
-        return k ? &V->extra[in->c + 1 + (k - 1) * st + st - 1] : &in->b;
+        if (k) {
+            return &V->extra[in->c + 1 + (k - 1) * st + st - 1];
+        } else {
+            return &in->b;
+        }
     }
     }
 }

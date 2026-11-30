@@ -1033,9 +1033,18 @@ static int debug_member_compare(const void *a, const void *b)
     const debug_member *x = static_cast<const debug_member *>(a);
     const debug_member *y = static_cast<const debug_member *>(b);
 
-    if (x->type != y->type)
-        return x->type < y->type ? -1 : 1;
-    return x->symbol < y->symbol ? -1 : x->symbol > y->symbol;
+    if (x->type != y->type) {
+        if (x->type < y->type) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->symbol < y->symbol) {
+        return -1;
+    } else {
+        return static_cast<int>(x->symbol > y->symbol);
+    }
 }
 
 /* the first of the static locals of function (they are sorted by function) */
@@ -1070,8 +1079,13 @@ static void debug_static_write(debug_writer *w, uint32_t s)
    nearest one around it whose rows are known */
 static uint32_t debug_scope_of(const codegen_debug_frame *frame, uint32_t scope)
 {
-    while (scope && (!frame->scope_count || !frame->scopes[scope].is_ranged))
-        scope = frame->scope_count ? frame->scopes[scope].parent : 0;
+    while (scope && (!frame->scope_count || !frame->scopes[scope].is_ranged)) {
+        if (frame->scope_count) {
+            scope = frame->scopes[scope].parent;
+        } else {
+            scope = 0;
+        }
+    }
     return scope;
 }
 
@@ -1254,7 +1268,12 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
     int v = CODEGEN_DWARF_VERSION(c);
     const char *half = x ? "short" : "hword", *word = x ? "long" : "word",
                *quad = x ? "quad" : "xword";
-    const char *offset = w ? "secrel32" : word;
+    const char *offset;
+    if (w) {
+        offset = "secrel32";
+    } else {
+        offset = word;
+    }
     /* COFF: a function outside .text (-ffunction-sections' .text$NAME COMDATs, a section
 			   attribute) makes the unit's pc range DW_AT_ranges, one range per function, as clang
 			   (a debugger finds the unit of an address by its ranges); not below DWARF 3.  ELF: so
@@ -1273,18 +1292,50 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
         else
             ranges = c->syms[s].flags & cc::AST_SYMBOL_FLAG_COMDAT;
     }
+    const char *selected;
+    if (w) {
+        selected = "\"dr\"";
+    } else {
+        selected = "\"\",@progbits";
+    }
+    const char *selected_2;
+    if (v >= 4) {
+        selected_2 = "23";
+    } else {
+        selected_2 = "6";
+    }
+    const char *selected_3;
+    if (ranges) {
+        if (v >= 4) {
+            selected_3 = "23";
+        } else {
+            selected_3 = "6";
+        }
+    } else if (v >= 4) {
+        selected_3 = "6";
+    } else {
+        selected_3 = "1";
+    }
+    const char *selected_4;
+    if (ranges) {
+        selected_4 = "85";
+    } else {
+        selected_4 = "18";
+    }
     common::vtext_format_append(tail,
                                 "\t.text\n.Ldbg_text1:\n\t.section\t.debug_"
                                 "abbrev,%s\n.Ldbg_abbrev:\n"
                                 "\t.byte\t1, 17, 1, 37, 8, 19, 5, 3, 8, 16, "
                                 "%s, 27, 8, 17, 1, %s, %s, 0, 0\n",
-                                w ? "\"dr\"" : "\"\",@progbits",
-                                v >= 4 ? "23" : "6", ranges ? "85" : "18",
-                                ranges   ? (v >= 4 ? "23" : "6")
-                                : v >= 4 ? "6"
-                                         : "1");
+                                selected, selected_2, selected_4, selected_3);
+    const char *selected_5;
+    if (w) {
+        selected_5 = "\"dr\"";
+    } else {
+        selected_5 = "\"\",@progbits";
+    }
     common::vtext_format_append(tail, "\t.section\t.debug_info,%s\n",
-                                w ? "\"dr\"" : "\"\",@progbits");
+                                selected_5);
     common::vtext_format_append(
         tail,
         ".Ldbg_cu:\n\t.%s\t.Ldbg_cu_end-.Ldbg_cu_start\n.Ldbg_cu_"
@@ -1304,10 +1355,22 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
     common::vtext_format_append(
         tail, "\t.byte\t1\n\t.asciz\t\"vcc\"\n\t.%s\t%d\n\t.asciz\t", half,
         language);
-    codegen_string_quote_append(tail, o->dbg_name ? o->dbg_name : "<stdin>");
+    const char *selected_6;
+    if (o->dbg_name) {
+        selected_6 = o->dbg_name;
+    } else {
+        selected_6 = "<stdin>";
+    }
+    codegen_string_quote_append(tail, selected_6);
     common::vtext_format_append(
         tail, "\n\t.%s\t.Lline_table_start0\n\t.asciz\t", offset);
-    codegen_string_quote_append(tail, o->dbg_dir ? o->dbg_dir : ".");
+    const char *selected_7;
+    if (o->dbg_dir) {
+        selected_7 = o->dbg_dir;
+    } else {
+        selected_7 = ".";
+    }
+    codegen_string_quote_append(tail, selected_7);
     if (ranges) {
         common::vtext_format_append(tail, "\n\t.%s\t0\n\t.%s\t.Ldbg_ranges\n",
                                     quad, offset);
@@ -1384,8 +1447,14 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
     free(writer.members);
     free(writer.statics);
     common::vtext_string_append(tail, "\t.byte\t0\n.Ldbg_cu_end:\n");
+    const char *selected_8;
+    if (w) {
+        selected_8 = "\"dr\"";
+    } else {
+        selected_8 = "\"\",@progbits";
+    }
     common::vtext_format_append(tail, "\t.section\t.debug_abbrev,%s\n",
-                                w ? "\"dr\"" : "\"\",@progbits");
+                                selected_8);
     debug_abbreviations_write(&writer, tail);
     if (ranges) {
         const char *name = ".debug_ranges", *flags = "\"\",@progbits";
@@ -1407,19 +1476,32 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::tbuf *tail,
             if (!debug_chunk_is_function(c, &chunk))
                 continue;
             /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
-            common::vtext_string_append(tail, v >= 5 ? "\t.byte\t6\n\t.quad\t"
-                                                     : "\t.quad\t");
+            const char *selected_9;
+            if (v >= 5) {
+                selected_9 = "\t.byte\t6\n\t.quad\t";
+            } else {
+                selected_9 = "\t.quad\t";
+            }
+            common::vtext_string_append(tail, selected_9);
             codegen_symbol_name_append(c, tail, function);
             common::vtext_string_append(tail, "\n\t.quad\t");
             debug_function_end_append(c, tail, function);
             common::vtext_char_append(tail, '\n');
         }
-        common::vtext_string_append(tail,
-                                    v >= 5 ? "\t.byte\t0\n.Ldbg_rnglists_end:\n"
-                                           : "\t.quad\t0\n\t.quad\t0\n");
+        const char *selected_10;
+        if (v >= 5) {
+            selected_10 = "\t.byte\t0\n.Ldbg_rnglists_end:\n";
+        } else {
+            selected_10 = "\t.quad\t0\n\t.quad\t0\n";
+        }
+        common::vtext_string_append(tail, selected_10);
     }
-    common::vtext_string_append(
-        tail, w ? "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n"
-                : "\t.section\t.debug_line,\"\",@progbits\n.Lline_table_"
-                  "start0:\n");
+    const char *selected_11;
+    if (w) {
+        selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";
+    } else {
+        selected_11 = "\t.section\t.debug_line,\"\",@progbits\n.Lline_table_"
+                      "start0:\n";
+    }
+    common::vtext_string_append(tail, selected_11);
 }

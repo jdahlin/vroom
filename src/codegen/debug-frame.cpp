@@ -150,12 +150,27 @@ static int debug_place_compare(const void *a, const void *b)
     const debug_place *x = static_cast<const debug_place *>(a);
     const debug_place *y = static_cast<const debug_place *>(b);
 
-    if (x->file != y->file)
-        return x->file < y->file ? -1 : 1;
-    if (x->line != y->line)
-        return x->line < y->line ? -1 : 1;
-    if (x->column != y->column)
-        return x->column < y->column ? -1 : 1;
+    if (x->file != y->file) {
+        if (x->file < y->file) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->line != y->line) {
+        if (x->line < y->line) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->column != y->column) {
+        if (x->column < y->column) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -176,11 +191,25 @@ static int debug_span_compare(const void *a, const void *b)
     const debug_span *x = static_cast<const debug_span *>(a);
     const debug_span *y = static_cast<const debug_span *>(b);
 
-    if (x->parent != y->parent)
-        return x->parent < y->parent ? -1 : 1;
-    if (x->first_row != y->first_row)
-        return x->first_row < y->first_row ? -1 : 1;
-    return x->scope < y->scope ? -1 : x->scope > y->scope;
+    if (x->parent != y->parent) {
+        if (x->parent < y->parent) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->first_row != y->first_row) {
+        if (x->first_row < y->first_row) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->scope < y->scope) {
+        return -1;
+    } else {
+        return static_cast<int>(x->scope > y->scope);
+    }
 }
 
 /* a block whose span meets a sibling's (code moved, or one place on two

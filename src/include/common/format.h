@@ -33,7 +33,12 @@ static inline size_t format_unsigned(char *buf, uint64_t v)
 
 static inline size_t format_hex(char *buf, uint64_t v)
 {
-    size_t n = v ? static_cast<size_t>(67 - __builtin_clzll(v)) >> 2 : 1;
+    size_t n;
+    if (v) {
+        n = static_cast<size_t>(67 - __builtin_clzll(v)) >> 2;
+    } else {
+        n = 1;
+    }
 
     for (size_t i = n; i-- > 0; v >>= 4)
         buf[i] = "0123456789abcdef"[v & 15];
@@ -45,7 +50,11 @@ static inline int vhex_digit_value(int c)
     if (c >= '0' && c <= '9')
         return c - '0';
     c |= 0x20;
-    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    } else {
+        return -1;
+    }
 }
 
 } // namespace common

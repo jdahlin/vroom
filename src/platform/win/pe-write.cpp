@@ -90,8 +90,13 @@ static void pe_strtab_finalize(void)
 /* the chunk a symbol is in: an __imp_ symbol (also a copy made by auto-import) is its file's IAT slot */
 static ld::pe_chunk *pe_sym_chunk(const ld::pe_symbol *s)
 {
-    if (s->kind == ld::PE_SYM_IMPORT_DATA)
-        return s->file ? s->file->location : nullptr;
+    if (s->kind == ld::PE_SYM_IMPORT_DATA) {
+        if (s->file) {
+            return s->file->location;
+        } else {
+            return nullptr;
+        }
+    }
     return s->chunk;
 }
 
@@ -100,15 +105,30 @@ static uint64_t pe_symbol_rva(const ld::pe_symbol *s)
 {
     ld::pe_chunk *c = pe_sym_chunk(s);
     switch (s->kind) {
-    case ld::PE_SYM_REGULAR:
-        return c ? static_cast<uint64_t>(c->rva) + s->value : 0;
+    case ld::PE_SYM_REGULAR: {
+        if (c) {
+            return static_cast<uint64_t>(c->rva) + s->value;
+        } else {
+            return 0;
+        }
+    }
     case ld::PE_SYM_COMMON:
     case ld::PE_SYM_IMPORT_DATA:
     case ld::PE_SYM_IMPORT_THUNK:
-    case ld::PE_SYM_LOCAL_IMPORT:
-        return c ? c->rva : 0;
-    case ld::PE_SYM_SYNTHETIC:
-        return c ? static_cast<uint64_t>(c->rva) + s->value : 0;
+    case ld::PE_SYM_LOCAL_IMPORT: {
+        if (c) {
+            return c->rva;
+        } else {
+            return 0;
+        }
+    }
+    case ld::PE_SYM_SYNTHETIC: {
+        if (c) {
+            return static_cast<uint64_t>(c->rva) + s->value;
+        } else {
+            return 0;
+        }
+    }
     case ld::PE_SYM_ABSOLUTE:
         return s->value - cfg.image_base;
     default:
@@ -254,15 +274,24 @@ static void pe_section_chunk_write(ld::pe_chunk *c, uint8_t *buf)
             continue;
         }
         uint8_t *off = buf + va;
-        ld::pe_symbol *sym = ix < f->nsyms ? f->syms[ix] : nullptr;
+        ld::pe_symbol *sym;
+        if (ix < f->nsyms) {
+            sym = f->syms[ix];
+        } else {
+            sym = nullptr;
+        }
         if (ix >= f->nsyms) {
             pe_error("%s: relocation refers to symbol %u past the end of the "
                      "symbol table",
                      pe_file_name(f), ix);
             continue;
         }
-        ld::pe_output *os =
-            sym && pe_sym_is_defined(sym) ? pe_symbol_output(sym) : nullptr;
+        ld::pe_output *os;
+        if (sym && pe_sym_is_defined(sym)) {
+            os = pe_symbol_output(sym);
+        } else {
+            os = nullptr;
+        }
         if (!sym || !pe_sym_is_defined(sym) ||
             (!os && sym->kind != ld::PE_SYM_ABSOLUTE &&
              sym->kind != ld::PE_SYM_SYNTHETIC)) {
@@ -274,10 +303,16 @@ static void pe_section_chunk_write(ld::pe_chunk *c, uint8_t *buf)
             continue;
         }
         /* bytes the relocation writes must lie in the section */
-        uint32_t width = type == IMAGE_REL_AMD64_ADDR64     ? 8
-                         : type == IMAGE_REL_AMD64_SECTION  ? 2
-                         : type == IMAGE_REL_AMD64_ABSOLUTE ? 0
-                                                            : 4;
+        uint32_t width;
+        if (type == IMAGE_REL_AMD64_ADDR64) {
+            width = 8;
+        } else if (type == IMAGE_REL_AMD64_SECTION) {
+            width = 2;
+        } else if (type == IMAGE_REL_AMD64_ABSOLUTE) {
+            width = 0;
+        } else {
+            width = 4;
+        }
         if (static_cast<uint64_t>(va) + width > c->size) {
             pe_error("%s: relocation at %#x does not fit in section %s",
                      pe_file_name(f), va, c->name);
@@ -306,10 +341,15 @@ static void pe_section_chunk_write(ld::pe_chunk *c, uint8_t *buf)
             pe_add32(off, static_cast<uint32_t>(
                               s - p - 4 - (type - IMAGE_REL_AMD64_REL32)));
             break;
-        case IMAGE_REL_AMD64_SECTION:
-            pe_add16(off, static_cast<uint16_t>(os ? os->index
-                                                   : pe_output_count + 1));
-            break;
+        case IMAGE_REL_AMD64_SECTION: {
+            uint16_t selected;
+            if (os) {
+                selected = static_cast<uint16_t>(os->index);
+            } else {
+                selected = static_cast<uint16_t>(pe_output_count + 1);
+            }
+            pe_add16(off, static_cast<uint16_t>(selected));
+        } break;
         case IMAGE_REL_AMD64_SECREL:
             if (!os) {
                 pe_error(
@@ -587,7 +627,13 @@ static void pe_headers_write(uint8_t *img)
         if (s->strtab_offset) {
             char nm[16];
             snprintf(nm, sizeof nm, "/%u", s->strtab_offset);
-            memcpy(sh, nm, strlen(nm) < 8 ? strlen(nm) : 8);
+            size_t selected;
+            if (strlen(nm) < 8) {
+                selected = strlen(nm);
+            } else {
+                selected = 8;
+            }
+            memcpy(sh, nm, selected);
         } else
             memcpy(sh, s->name, strlen(s->name) < 8 ? strlen(s->name) : 8);
         pe_wr32(sh + 8, s->virtual_size);
@@ -611,7 +657,11 @@ static void pe_headers_write(uint8_t *img)
 static int pe_pdata_cmp(const void *a, const void *b)
 {
     uint32_t x = pe_rd32(a), y = pe_rd32(b);
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
 static uint8_t *pe_chunk_buffer(uint8_t *img, ld::pe_chunk *c)
@@ -657,8 +707,13 @@ static bool pe_write_run(void)
             static_cast<unsigned long long>(pe_file_size));
         return false;
     }
-    uint8_t *img =
-        static_cast<uint8_t *>(calloc(1, pe_file_size ? pe_file_size : 1));
+    uint64_t __size;
+    if (pe_file_size) {
+        __size = pe_file_size;
+    } else {
+        __size = 1;
+    }
+    uint8_t *img = static_cast<uint8_t *>(calloc(1, __size));
     if (!img)
         pe_oom();
     /* sections: code gaps are int3 */
@@ -688,8 +743,12 @@ static bool pe_write_run(void)
     /* the TLS directory's alignment field */
     if (pe_tls_alignment) {
         ld::pe_symbol *tls = pe_sym_find("_tls_used");
-        ld::pe_output *os =
-            tls && pe_sym_is_defined(tls) ? pe_symbol_output(tls) : nullptr;
+        ld::pe_output *os;
+        if (tls && pe_sym_is_defined(tls)) {
+            os = pe_symbol_output(tls);
+        } else {
+            os = nullptr;
+        }
         if (os) {
             uint64_t off = pe_symbol_rva(tls) - os->rva;
             if (off + PE_TLS_DIRECTORY64_SIZE > os->raw_size)
@@ -722,7 +781,12 @@ static bool pe_write_run(void)
     }
     if (pe_cv_record && !pe_cv_record->os->removed) {
         uint8_t *cv = pe_chunk_buffer(img, pe_cv_record);
-        uint64_t h = cfg.build_id ? common::digest_xxh3(img, pe_file_size) : 0;
+        uint64_t h;
+        if (cfg.build_id) {
+            h = common::digest_xxh3(img, pe_file_size);
+        } else {
+            h = 0;
+        }
         if (cfg.build_id) {
             memcpy(cv, "RSDS", 4);
             pe_wr64(cv + 4, h);

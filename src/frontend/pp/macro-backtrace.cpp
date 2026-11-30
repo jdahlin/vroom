@@ -184,9 +184,17 @@ static int macro_definition_compare(const void *a, const void *b)
         *x = static_cast<const struct pp::macro_define_record *>(a),
         *y = static_cast<const struct pp::macro_define_record *>(b);
 
-    return x->name != y->name ? (x->name < y->name ? -1 : 1)
-           : x->loc < y->loc  ? -1
-                              : x->loc > y->loc;
+    if (x->name != y->name) {
+        if (x->name < y->name) {
+            return -1;
+        } else {
+            return 1;
+        }
+    } else if (x->loc < y->loc) {
+        return -1;
+    } else {
+        return static_cast<int>(x->loc > y->loc);
+    }
 }
 
 /* index the #defines of the file entries not indexed yet (when a note needs it) */
@@ -210,9 +218,12 @@ static void macro_definition_index_update(pp::Context *p)
                 continue;
             if (p->macro_definition_site_count ==
                 p->macro_definition_site_capacity) {
-                uint32_t c = p->macro_definition_site_capacity
-                                 ? p->macro_definition_site_capacity * 2
-                                 : 1024;
+                uint32_t c;
+                if (p->macro_definition_site_capacity) {
+                    c = p->macro_definition_site_capacity * 2;
+                } else {
+                    c = 1024;
+                }
                 struct pp::macro_define_record *n =
                     static_cast<struct pp::macro_define_record *>(
                         common::arena_alloc(&p->permanent_region,
@@ -392,7 +403,12 @@ static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
         if (a == na)
             continue;
         for (uint32_t i = 0; i < f->m->body_count; i++) {
-            uint32_t d = i > f->bi ? i - f->bi : f->bi - i;
+            uint32_t d;
+            if (i > f->bi) {
+                d = i - f->bi;
+            } else {
+                d = f->bi - i;
+            }
 
             if (f->m->parameter_indices[i] == a + 1 && d < bd)
                 best = i, bd = d;
@@ -442,7 +458,12 @@ static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
 
     for (uint32_t i = lo; i < hi; i++) {
         const lex::Token *t = &f->ft[i];
-        uint32_t pi = m->parameter_indices ? m->parameter_indices[i] : 0;
+        uint32_t pi;
+        if (m->parameter_indices) {
+            pi = m->parameter_indices[i];
+        } else {
+            pi = 0;
+        }
 
         if (t->kind == lex::LEX_TOKEN_HASH_HASH &&
             m->kind == pp::PP_MACRO_FUNCTION_LIKE) {

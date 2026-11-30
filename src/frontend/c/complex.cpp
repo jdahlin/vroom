@@ -51,8 +51,13 @@ CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
     cc::ast_qualified_type t = AST_NODE(n)->ty;
     uint32_t m;
 
-    if (AST_NODE(n)->op == cc::AST_NODE_COMPLEX)
-        return k ? AST_NODE(n)->b : AST_NODE(n)->a;
+    if (AST_NODE(n)->op == cc::AST_NODE_COMPLEX) {
+        if (k) {
+            return AST_NODE(n)->b;
+        } else {
+            return AST_NODE(n)->a;
+        }
+    }
     m = cc::node_new(c, cc::AST_NODE_MEMBER,
                      cc::type_qualify(c, cc::complex_element_type(c, t),
                                       AST_QUALIFIED_TYPE_QUALIFIERS(t)),
@@ -74,11 +79,15 @@ static void complex_parts(cc::Context *c, uint32_t n, uint32_t *re,
 
         *re = cc::lowering_once(c, AST_NODE(n)->a, &p1);
         *im = cc::lowering_once(c, AST_NODE(n)->b, &p2);
-        *pre = p1 && p2 ? cc::node_new_operands(c, cc::AST_NODE_COMMA,
-                                                AST_NODE(*im)->ty,
-                                                AST_NODE(n)->loc, p1, p2)
-               : p1     ? p1
-                        : p2;
+        if (p1 && p2) {
+            *pre =
+                cc::node_new_operands(c, cc::AST_NODE_COMMA, AST_NODE(*im)->ty,
+                                      AST_NODE(n)->loc, p1, p2);
+        } else if (p1) {
+            *pre = p1;
+        } else {
+            *pre = p2;
+        }
         return;
     }
     n = cc::lowering_once(c, n, pre);
@@ -275,7 +284,11 @@ static uint32_t complex_divide_constant(cc::Context *c,
 
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CC_VALUE_FLOAT)
             return 0;
-        q[i] = v.ld ? v.q : common::softfloat_of_double(v.f);
+        if (v.ld) {
+            q[i] = v.q;
+        } else {
+            q[i] = common::softfloat_of_double(v.f);
+        }
     }
     u128 max = q[2] & ~Q_SIGN, other = q[3] & ~Q_SIGN;
     if (common::softfloat_is_nan(max) ||
@@ -568,8 +581,12 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
         }
         break;
     default: { /* == != */
-        int lop = op == lex::LEX_TOKEN_EQUAL_EQUAL ? cc::AST_NODE_LOGICAL_AND
-                                                   : cc::AST_NODE_LOGICAL_OR;
+        int lop;
+        if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
+            lop = cc::AST_NODE_LOGICAL_AND;
+        } else {
+            lop = cc::AST_NODE_LOGICAL_OR;
+        }
         uint32_t z = cc::lowering_zero(c, et, loc);
 
         x = cc::node_binary_new(c, op, cc::type_basic(cc::AST_TYPE_INT), a, cr,
@@ -698,10 +715,16 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
             c, cc::AST_NODE_DO, loc, retry,
             cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, update, 0, 0),
             0));
+    int selected;
+    if (post) {
+        selected = 0;
+    } else {
+        selected = 1;
+    }
     cc::id_list_append(c, &body,
                        cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc,
-                                         cc::node_rvalue(c, vars[post ? 0 : 1]),
-                                         0, 0));
+                                         cc::node_rvalue(c, vars[selected]), 0,
+                                         0));
     uint32_t block = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
                                        cc::id_list_freeze(c, &body), body.n);
     uint32_t out = cc::node_new(c, cc::AST_NODE_STATEMENT_EXPRESSION, t, loc);
@@ -731,10 +754,16 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
             inc ? "++" : "--");
     }
     if (AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) {
-        if (cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty))
-            return cc::atomic_wide_assignment_build(
-                c, n, 0, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, post,
-                loc);
+        if (cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
+            int selected;
+            if (inc) {
+                selected = lex::LEX_TOKEN_PLUS;
+            } else {
+                selected = lex::LEX_TOKEN_MINUS;
+            }
+            return cc::atomic_wide_assignment_build(c, n, 0, selected, post,
+                                                    loc);
+        }
         if (cc::type_size(c, t) <= 8)
             return cc::complex_atomic_increment(c, n, op, loc);
         cc::report_error(
@@ -774,11 +803,13 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
         cc::node_new_operands(c, cc::AST_NODE_ASSIGN, et, loc, desired, value);
     value = cc::node_rvalue(c, desired);
     put = cc::assignment_build(c, 0, cc::complex_part(c, n, 0), value, loc);
-    uint32_t result =
-        post ? cc::node_rvalue(c, tmp)
-             : cc::complex_node_new(
-                   c, t, value, cc::node_rvalue(c, cc::complex_part(c, tmp, 1)),
-                   loc);
+    uint32_t result;
+    if (post) {
+        result = cc::node_rvalue(c, tmp);
+    } else {
+        result = cc::complex_node_new(
+            c, t, value, cc::node_rvalue(c, cc::complex_part(c, tmp, 1)), loc);
+    }
     uint32_t out = cc::lowering_sequence(
         c, pre,
         cc::lowering_sequence(

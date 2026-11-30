@@ -591,7 +591,11 @@ static inline int func_abi(const cc::Context *c, cc::ast_qualified_type t)
         return cc::CC_FNABI_DEFAULT;
     if (f->kind == cc::AST_TYPE_FUNCTION && f->ext)
         return f->ext;
-    return c->o->target == pp::PP_WIN64 ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV;
+    if (c->o->target == pp::PP_WIN64) {
+        return cc::CC_FNABI_MS;
+    } else {
+        return cc::CC_FNABI_SYSV;
+    }
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the

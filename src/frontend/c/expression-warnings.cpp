@@ -50,13 +50,16 @@ CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
     {
         cc::ast_qualified_type pt = cc::node_promoted_type(c, l);
         uint64_t w = cc::type_size(c, pt) * 8;
-        pp::diag_record *d =
-            cv.i < 0 ? cc::report_warning_begin(c, "shift-count-negative", true,
-                                                nullptr, loc,
-                                                "shift count is negative")
-                     : cc::report_warning_begin(c, "shift-count-overflow", true,
-                                                nullptr, loc,
-                                                "shift count >= width of type");
+        pp::diag_record *d;
+        if (cv.i < 0) {
+            d = cc::report_warning_begin(c, "shift-count-negative", true,
+                                         nullptr, loc,
+                                         "shift count is negative");
+        } else {
+            d = cc::report_warning_begin(c, "shift-count-overflow", true,
+                                         nullptr, loc,
+                                         "shift count >= width of type");
+        }
 
         if (!d)
             return;
@@ -191,9 +194,15 @@ expression_self_compare_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
     (void)l, (void)r;
     if (c->dead && c->fn)
         return;
+    const char *selected;
+    if (t) {
+        selected = "true";
+    } else {
+        selected = "false";
+    }
     d = cc::report_warning_begin(c, "tautological-compare", true, nullptr, loc,
                                  "self-comparison always evaluates to %s",
-                                 t ? "true" : "false");
+                                 selected);
     if (!d)
         return;
     pp::diag_record_help_set(
@@ -238,7 +247,13 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
         }
     }
 #undef CC_EXPRESSION_OPERAND_NAME_APPEND
-    b[*k < sz ? *k : sz - 1] = 0;
+    size_t selected;
+    if (*k < sz) {
+        selected = *k;
+    } else {
+        selected = sz - 1;
+    }
+    b[selected] = 0;
 }
 
 /* clang's -Wtautological-pointer-compare: an array, a function or &object against null */
@@ -289,10 +304,22 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
                       cc::AST_NODE_DEREFERENCE
                   ? 2
                   : 1;
+    const char *selected;
+    if (eq) {
+        selected = "equal";
+    } else {
+        selected = "not equal";
+    }
+    const char *selected_2;
+    if (eq) {
+        selected_2 = "false";
+    } else {
+        selected_2 = "true";
+    }
     d = cc::report_warning_begin(
         c, "tautological-pointer-compare", true, nullptr, at,
         "comparison of %s'%s' %s to a null pointer is always %s", what, nm,
-        eq ? "equal" : "not equal", eq ? "false" : "true");
+        selected, selected_2);
     if (d) {
         pp::diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
         pp::diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
@@ -362,11 +389,17 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
         return;
     above = v.i > hi;
     if (!nk) /* constant on the left: K op X is X op' K */
-        op = op == lex::LEX_TOKEN_LESS            ? lex::LEX_TOKEN_GREATER
-             : op == lex::LEX_TOKEN_GREATER       ? lex::LEX_TOKEN_LESS
-             : op == lex::LEX_TOKEN_LESS_EQUAL    ? lex::LEX_TOKEN_GREATER_EQUAL
-             : op == lex::LEX_TOKEN_GREATER_EQUAL ? lex::LEX_TOKEN_LESS_EQUAL
-                                                  : op;
+    {
+        if (op == lex::LEX_TOKEN_LESS) {
+            op = lex::LEX_TOKEN_GREATER;
+        } else if (op == lex::LEX_TOKEN_GREATER) {
+            op = lex::LEX_TOKEN_LESS;
+        } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+            op = lex::LEX_TOKEN_GREATER_EQUAL;
+        } else if (op == lex::LEX_TOKEN_GREATER_EQUAL) {
+            op = lex::LEX_TOKEN_LESS_EQUAL;
+        }
+    }
     switch (op) {
     case lex::LEX_TOKEN_EQUAL_EQUAL:
         res = false;
@@ -470,11 +503,19 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
     AST_NODE(n)->flags |= cc::AST_NODE_FLAG_OVERFLOW_REPORTED;
     {
         char d[48], o[64];
-        int64_t w = bits == 64 ? static_cast<int64_t>(static_cast<uint64_t>(v))
-                               : static_cast<int64_t>(static_cast<int32_t>(
-                                     static_cast<uint32_t>(v)));
-        uint64_t m =
-            w < 0 ? -static_cast<uint64_t>(w) : static_cast<uint64_t>(w);
+        int64_t w;
+        if (bits == 64) {
+            w = static_cast<int64_t>(static_cast<uint64_t>(v));
+        } else {
+            w = static_cast<int64_t>(
+                static_cast<int32_t>(static_cast<uint32_t>(v)));
+        }
+        uint64_t m;
+        if (w < 0) {
+            m = -static_cast<uint64_t>(w);
+        } else {
+            m = static_cast<uint64_t>(w);
+        }
         int nd = 0, k = 0;
         pp::diag_span r = cc::node_range(c, n);
 

@@ -89,10 +89,12 @@ static bool conditional_is_true(pp::Context *p, const pp::pp_context *c,
             return false;
         }
         def = pp::macro_is_defined(p, c->lexed_tokens[b].id);
-        return (d->kind == pp::PP_DIRECTIVE_IFDEF ||
-                d->kind == pp::PP_DIRECTIVE_ELIFDEF)
-                   ? def
-                   : !def;
+        if ((d->kind == pp::PP_DIRECTIVE_IFDEF ||
+             d->kind == pp::PP_DIRECTIVE_ELIFDEF)) {
+            return def;
+        } else {
+            return !def;
+        }
     }
     default:
         return pp::if_evaluate(p, c, b, d->end_token);
@@ -191,8 +193,13 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     m->body_count = e - i;
     if (m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
         m->parameter_list = vt + b + 1;
-        m->parameter_list_count =
-            static_cast<uint16_t>(i - b - 1 < 0xffff ? i - b - 1 : 0);
+        uint16_t selected;
+        if (i - b - 1 < 0xffff) {
+            selected = static_cast<uint16_t>(i - b - 1);
+        } else {
+            selected = 0;
+        }
+        m->parameter_list_count = static_cast<uint16_t>(selected);
     }
     m->parameter_count = static_cast<uint16_t>(np);
     if (va)
@@ -306,8 +313,13 @@ pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
     if (q >= e || *q != '"')
         goto bad;
     b = ++q;
-    while (q < e && *q != '"')
-        q += *q == '\\' ? 2 : 1;
+    while (q < e && *q != '"') {
+        if (*q == '\\') {
+            q += 2;
+        } else {
+            q += 1;
+        }
+    }
     if (q >= e)
         goto bad;
     m = q++;
@@ -317,7 +329,11 @@ pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
         if (q >= e || *q != ')')
             goto bad;
     }
-    pp::diag_next_id = err ? "err_pragma_message" : "warn_pragma_message";
+    if (err) {
+        pp::diag_next_id = "err_pragma_message";
+    } else {
+        pp::diag_next_id = "warn_pragma_message";
+    }
     if (err)
         pp::diag_report_extended(p, &d, "%.*s", static_cast<int>(m - b), b);
     else if (!pp::diag_warning_report(p, "#pragma-messages", true, nullptr, &d,
@@ -326,8 +342,14 @@ pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
     return;
 bad:
     d.what = "error";
+    const char *selected;
+    if (err) {
+        selected = "error";
+    } else {
+        selected = "warning";
+    }
     pp::diag_report_extended(p, &d, "pragma %s requires parenthesized string",
-                             err ? "error" : "warning");
+                             selected);
 }
 
 /*
@@ -674,20 +696,36 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
         else
             f = l + 1;
         {
-            int lv = d->kind == pp::PP_DIRECTIVE_ERROR
-                         ? pp::DIAG_LEVEL_ERROR
-                         : pp::diag_warning_level(p, "#warnings", true, nullptr,
-                                                  UINT32_MAX);
+            int lv;
+            if (d->kind == pp::PP_DIRECTIVE_ERROR) {
+                lv = pp::DIAG_LEVEL_ERROR;
+            } else {
+                lv = pp::diag_warning_level(p, "#warnings", true, nullptr,
+                                            UINT32_MAX);
+            }
             pp::diag_record *r;
 
             if (lv < 0)
                 return 0;
-            r = pp::diag_record_begin(
-                p, lv, nloc, "%.*s",
-                e - b > 1 ? static_cast<int>(l->off + l->len - f->off) : 0,
-                e - b > 1 ? c->source + f->off : "");
-            r->id = d->kind == pp::PP_DIRECTIVE_ERROR ? "err_pp_hash_error"
-                                                      : "pp_hash_warning";
+            int selected;
+            if (e - b > 1) {
+                selected = static_cast<int>(l->off + l->len - f->off);
+            } else {
+                selected = 0;
+            }
+            const char *selected_2;
+            if (e - b > 1) {
+                selected_2 = c->source + f->off;
+            } else {
+                selected_2 = "";
+            }
+            r = pp::diag_record_begin(p, lv, nloc, "%.*s", selected,
+                                      selected_2);
+            if (d->kind == pp::PP_DIRECTIVE_ERROR) {
+                r->id = "err_pp_hash_error";
+            } else {
+                r->id = "pp_hash_warning";
+            }
             if (d->kind == pp::PP_DIRECTIVE_WARNING)
                 pp::diag_record_flag_set(r, "#warnings"),
                     r->werror = lv == pp::DIAG_LEVEL_ERROR;
@@ -699,10 +737,16 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
         if (p->options->asm_mode)
             goto pass;
         __attribute__((fallthrough));
-    case pp::PP_DIRECTIVE_LINE:
-        pp::line_directive_run(p, c,
-                               d->kind == pp::PP_DIRECTIVE_LINE ? b + 1 : b, e,
+    case pp::PP_DIRECTIVE_LINE: {
+        uint32_t selected_3;
+        if (d->kind == pp::PP_DIRECTIVE_LINE) {
+            selected_3 = b + 1;
+        } else {
+            selected_3 = b;
+        }
+        pp::line_directive_run(p, c, selected_3, e,
                                d->kind == pp::PP_DIRECTIVE_LINE, loc);
+    }
         return 0;
     default:
         if (p->options->asm_mode)

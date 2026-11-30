@@ -91,7 +91,12 @@ static void *pe_alloc(size_t n)
 {
     n = (n + 15) & ~static_cast<size_t>(15);
     if (!pe_arena || pe_arena->used + n > pe_arena->cap) {
-        size_t cap = n > (1u << 20) ? n : (1u << 20);
+        size_t cap;
+        if (n > (1u << 20)) {
+            cap = n;
+        } else {
+            cap = (1u << 20);
+        }
         pe_arena_block *b =
             static_cast<pe_arena_block *>(malloc(sizeof *b + 16 + cap));
         if (!b)
@@ -197,7 +202,11 @@ static void pe_log(const char *fmt, ...)
 static const char *pe_basename(const char *p)
 {
     const char *s = strrchr(p, '/');
-    return s ? s + 1 : p;
+    if (s) {
+        return s + 1;
+    } else {
+        return p;
+    }
 }
 
 /* lld's toString(InputFile): "archive.a(member.o)" or the path */
@@ -212,7 +221,11 @@ static const char *pe_file_name(const ld::pe_file *f)
 
 static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
 {
-    return a ? (v + a - 1) / a * a : v;
+    if (a) {
+        return (v + a - 1) / a * a;
+    } else {
+        return v;
+    }
 }
 
 } // namespace ld
@@ -278,9 +291,18 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
 {
     pe_err_stream = err ? err : stderr;
     pe_dirfd = dirfd;
-    pe_prog = argc > 0 ? pe_basename(argv[0]) : "vlink";
-    if (!pe_options_parse(argc, argv))
-        return pe_error_count ? 1 : 0; /* (--version, --help) */
+    if (argc > 0) {
+        pe_prog = pe_basename(argv[0]);
+    } else {
+        pe_prog = "vlink";
+    }
+    if (!pe_options_parse(argc, argv)) {
+        if (pe_error_count) {
+            return 1;
+        } else {
+            return 0;
+        }
+    } /* (--version, --help) */
     if (pe_error_count)
         return 1;
     pe_symbols_init();

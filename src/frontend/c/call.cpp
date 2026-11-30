@@ -10,7 +10,12 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
                                uint32_t n)
 {
     const cc::sym *y = &c->syms[fs];
-    uint32_t all = y->attrs ? c->attr[y->attrs].nonnull : 0;
+    uint32_t all;
+    if (y->attrs) {
+        all = c->attr[y->attrs].nonnull;
+    } else {
+        all = 0;
+    }
     uint32_t call_end =
         c->prevloc; /* ')': where clang points for a plain nonnull */
     const cc::ctype *f = AST_TYPE(c, ft);
@@ -18,7 +23,12 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
     if (!all && !y->psyms)
         return;
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t p = y->psyms && i < f->n ? c->lists[y->psyms - 1 + i] : 0;
+        uint32_t p;
+        if (y->psyms && i < f->n) {
+            p = c->lists[y->psyms - 1 + i];
+        } else {
+            p = 0;
+        }
         bool pn = p && (c->syms[p].flags & cc::AST_SYMBOL_FLAG_NONNULL),
              idx = i < 31 && (all >> (i + 1) & 1);
         bool any = (all & 1) && i < f->n &&
@@ -37,9 +47,14 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
             if (cc::report_runtime_is_quiet(
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
                 continue;
+            uint32_t selected;
+            if (pn || idx) {
+                selected = r.b;
+            } else {
+                selected = call_end;
+            }
             cc::report_runtime_defer(
-                c, "nonnull", nullptr, pn || idx ? r.b : call_end, &r, 1,
-                nullptr, 0,
+                c, "nonnull", nullptr, selected, &r, 1, nullptr, 0,
                 "null passed to a callee that requires a non-null argument");
         }
     }
@@ -112,16 +127,23 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
                         args.v
                             [i])) /* clang: no count check on an invalid argument list */
                     return cc::node_error_new(c, loc);
-            const char *v =
-                f->flags & cc::AST_TYPE_FLAG_VARIADIC ? "at least " : "";
+            const char *v;
+            if (f->flags & cc::AST_TYPE_FLAG_VARIADIC) {
+                v = "at least ";
+            } else {
+                v = "";
+            }
             uint32_t fs = AST_NODE(callee)->op == cc::AST_NODE_VARIABLE &&
                                   c->syms[AST_NODE(callee)->a].kind ==
                                       cc::AST_SYMBOL_FUNCTION
                               ? AST_NODE(callee)->a
                               : 0;
-            uint32_t p1 = fs && c->syms[fs].psyms && f->n == 1
-                              ? c->lists[c->syms[fs].psyms - 1]
-                              : 0;
+            uint32_t p1;
+            if (fs && c->syms[fs].psyms && f->n == 1) {
+                p1 = c->lists[c->syms[fs].psyms - 1];
+            } else {
+                p1 = 0;
+            }
             pp::diag_span cr = cc::node_range(c, callee);
 
             if (p1 && !c->syms[p1].name)
@@ -160,9 +182,12 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
                 const cc::sym *y = &c->syms[fs];
                 pp::diag_span pr = {y->plb, y->ple};
                 size_t len = 0;
-                const char *t = y->ple > y->plb ? pp::source_text(c->p, y->plb,
-                                                                  y->ple, &len)
-                                                : nullptr;
+                const char *t;
+                if (y->ple > y->plb) {
+                    t = pp::source_text(c->p, y->plb, y->ple, &len);
+                } else {
+                    t = nullptr;
+                }
 
                 if (t) {
                     while (len && (t[len - 1] == ' ' || t[len - 1] == '\t' ||
@@ -184,10 +209,12 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
                 ? AST_NODE(callee)->a
                 : 0;
 
-        fmt = fs && cc::format_check_attribute(c, fs) && args.n <= 64 &&
-                      !c->unevaluated
-                  ? fs
-                  : 0;
+        if (fs && cc::format_check_attribute(c, fs) && args.n <= 64 &&
+            !c->unevaluated) {
+            fmt = fs;
+        } else {
+            fmt = 0;
+        }
     }
     for (uint32_t i = 0; i < args.n; i++) {
         uint32_t a = args.v[i];
@@ -196,9 +223,11 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
         if (fmt) {
             int k = AST_TYPE_KIND(c, AST_NODE(a)->ty);
 
-            atd[i] = k == cc::AST_TYPE_ARRAY
-                         ? 0
-                         : cc::typedef_sugar_expression(c, a);
+            if (k == cc::AST_TYPE_ARRAY) {
+                atd[i] = 0;
+            } else {
+                atd[i] = cc::typedef_sugar_expression(c, a);
+            }
             aty[i] =
                 cc::node_bitfield(c, a) ? 0
                 : k == cc::AST_TYPE_ARRAY

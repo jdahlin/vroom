@@ -55,12 +55,18 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i];
     int x = in->type == vir::VIR_TYPE_I64 || in->type == vir::VIR_TYPE_PTR;
-    int rd = res == vir::VIR_REGISTER_NONE || a64_vir_register_is_float(res)
-                 ? R_X16
-                 : a64_vir_general_register(res);
-    int vd = res == vir::VIR_REGISTER_NONE || !a64_vir_register_is_float(res)
-                 ? 31
-                 : a64_vir_vector_register(res);
+    int rd;
+    if (res == vir::VIR_REGISTER_NONE || a64_vir_register_is_float(res)) {
+        rd = R_X16;
+    } else {
+        rd = a64_vir_general_register(res);
+    }
+    int vd;
+    if (res == vir::VIR_REGISTER_NONE || !a64_vir_register_is_float(res)) {
+        vd = 31;
+    } else {
+        vd = a64_vir_vector_register(res);
+    }
     int d = in->type == vir::VIR_TYPE_F64;
 
     if (i > L->folded_low && i < L->folded_high)
@@ -169,9 +175,13 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         if (a == R_X16 || c == R_X16)
             a64_vir_fail(L, VIRBUILD_FAILURE(constant_remainder));
-        a64_record_emit_three_registers(
-            e, in->op == vir::VIR_OP_SREM ? A64_OP_SDIV : A64_OP_UDIV, x, R_X16,
-            a, c);
+        int selected;
+        if (in->op == vir::VIR_OP_SREM) {
+            selected = A64_OP_SDIV;
+        } else {
+            selected = A64_OP_UDIV;
+        }
+        a64_record_emit_three_registers(e, selected, x, R_X16, a, c);
         a64_record_emit_four_registers(e, A64_OP_MSUB, x, rd, R_X16, c, a);
         return;
     }
@@ -319,15 +329,34 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 cb = c == 2   ? A64_CONDITION_NE
                      : c == 5 ? A64_CONDITION_EQ
                               : -1;
-            else if (k == -1)
-                cb = c == 3 ? A64_CONDITION_NE : c == 4 ? A64_CONDITION_EQ : -1;
+            else if (k == -1) {
+                if (c == 3) {
+                    cb = A64_CONDITION_NE;
+                } else if (c == 4) {
+                    cb = A64_CONDITION_EQ;
+                } else {
+                    cb = -1;
+                }
+            }
             if (cz >= 0 || cb >= 0) {
-                L->flag_condition = cz >= 0 ? cz : cb;
+                if (cz >= 0) {
+                    L->flag_condition = cz;
+                } else {
+                    L->flag_condition = cb;
+                }
                 L->flag_value = i;
                 L->zero_test_register =
                     a64_vir_general_register(L->operand_registers[0]);
                 L->zero_test_is_64_bit = a64_vir_value_is_64_bit(f, in->a);
-                L->test_bit = cb >= 0 ? (L->zero_test_is_64_bit ? 63 : 31) : -1;
+                if (cb >= 0) {
+                    if (L->zero_test_is_64_bit) {
+                        L->test_bit = 63;
+                    } else {
+                        L->test_bit = 31;
+                    }
+                } else {
+                    L->test_bit = -1;
+                }
                 return;
             }
         }
@@ -416,9 +445,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::VIR_OP_FNEG:
     case vir::VIR_OP_FABS:
     case vir::VIR_OP_FSQRT: {
-        uint32_t op = in->op == vir::VIR_OP_FNEG   ? 0x1e214000u
-                      : in->op == vir::VIR_OP_FABS ? 0x1e20c000u
-                                                   : 0x1e21c000u;
+        uint32_t op;
+        if (in->op == vir::VIR_OP_FNEG) {
+            op = 0x1e214000u;
+        } else if (in->op == vir::VIR_OP_FABS) {
+            op = 0x1e20c000u;
+        } else {
+            op = 0x1e21c000u;
+        }
 
         a64_record_emit_word(
             e, op | static_cast<unsigned>(d) << 22 |
@@ -517,9 +551,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_vir_argument none;
         int32_t stk;
         codegen_lvalue l = a64_vir_address_get(L, in->flags, R_X16);
-        int t = l.kind == CODEGEN_LVALUE_REGISTER && l.register_number == R_X16
-                    ? R_X17
-                    : R_X16;
+        int t;
+        if (l.kind == CODEGEN_LVALUE_REGISTER && l.register_number == R_X16) {
+            t = R_X17;
+        } else {
+            t = R_X16;
+        }
 
         if (!CODEGEN_IS_DARWIN(e->compile_context))
             a64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
@@ -532,11 +569,13 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         a64_record_emit_immediate(e, A64_OP_ADDI, 1, t, R_FP,
                                   16 + ((stk + 7) & ~7));
-        a64_record_emit_memory(e, A64_OP_ST, 3, 0, t,
-                               l.kind == CODEGEN_LVALUE_FRAME
-                                   ? A64_REGISTER_FRAME
-                                   : l.register_number,
-                               l.offset);
+        int base;
+        if (l.kind == CODEGEN_LVALUE_FRAME) {
+            base = A64_REGISTER_FRAME;
+        } else {
+            base = static_cast<int>(l.register_number);
+        }
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, base, l.offset);
         return;
     }
     case vir::VIR_OP_BR: {
@@ -675,7 +714,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         e->has_calls = true;
         codegen_reference_note(e, ref);
         /* (a call site without a pad: C++'s personality routine terminates at an address in none) */
-        uint32_t site = e->eh_function ? a64_eh_site_begin(e, 0) : 0;
+        uint32_t site;
+        if (e->eh_function) {
+            site = a64_eh_site_begin(e, 0);
+        } else {
+            site = 0;
+        }
 
         a64_record_emit(e, A64_OP_BL)->reference = ref;
         if (site)
@@ -685,10 +729,15 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     }
     default: {
+        const char *selected_2;
+        if (vir::opcode_table[in->op].name) {
+            selected_2 = vir::opcode_table[in->op].name;
+        } else {
+            selected_2 = "?";
+        }
         snprintf(L->context->vir_builder->failure_detail,
                  sizeof L->context->vir_builder->failure_detail, "%s",
-                 vir::opcode_table[in->op].name ? vir::opcode_table[in->op].name
-                                                : "?");
+                 selected_2);
         a64_vir_fail(L, VIRBUILD_FAILURE(unsupported_instruction));
     }
     }

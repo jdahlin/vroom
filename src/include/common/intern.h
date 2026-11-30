@@ -98,7 +98,13 @@ intern_words16(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
 static inline __attribute__((always_inline)) void
 intern_words(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
 {
-    common::intern_words16(s, len < 16 ? len : 16, w0, w1);
+    size_t selected;
+    if (len < 16) {
+        selected = len;
+    } else {
+        selected = 16;
+    }
+    common::intern_words16(s, selected, w0, w1);
 }
 
 /* s must be readable to s[16]; no data-dependent branch for len <= 16 */

@@ -100,7 +100,11 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
                 n++;
             }
         w[0] = virbuild_to_vir_block(V, t);
-        w[2] = n ? o : 0;
+        if (n) {
+            w[2] = o;
+        } else {
+            w[2] = 0;
+        }
         break;
     }
     case vir::VIR_OP_BRIF:

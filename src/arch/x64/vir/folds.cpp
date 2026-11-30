@@ -9,9 +9,12 @@ VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
     const vir::Insn *i = &f->insns[v];
     if (i->op != vir::VIR_OP_ICONST)
         return false;
-    int64_t k = i->type == vir::VIR_TYPE_I32
-                    ? static_cast<int64_t>(static_cast<int32_t>(i->b))
-                    : x64_vir_constant_bits(i);
+    int64_t k;
+    if (i->type == vir::VIR_TYPE_I32) {
+        k = static_cast<int64_t>(static_cast<int32_t>(i->b));
+    } else {
+        k = x64_vir_constant_bits(i);
+    }
     if (k != static_cast<int32_t>(k))
         return false;
     *value = k;
@@ -330,7 +333,11 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
         !x64_vir_fold_edits_check(L, b, load, X64_REGISTER_NONE))
         return 0;
     unsigned width = x64_vir_word_read_match(L, b, load, end);
-    return width && L->uses[ptr] == width ? width : 0;
+    if (width && L->uses[ptr] == width) {
+        return width;
+    } else {
+        return 0;
+    }
 }
 
 VPRIV bool x64_vir_address_memory_fold(x64_vir_context *L, uint32_t b,
@@ -454,12 +461,24 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
     if (copy)
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {
-        unsigned width = n - off >= 16  ? 16
-                         : n - off >= 8 ? 8
-                         : n - off >= 4 ? 4
-                         : n - off >= 2 ? 2
-                                        : 1;
-        int scratch = width == 16 ? XMM0 + 14 : L->general_temporary;
+        unsigned width;
+        if (n - off >= 16) {
+            width = 16;
+        } else if (n - off >= 8) {
+            width = 8;
+        } else if (n - off >= 4) {
+            width = 4;
+        } else if (n - off >= 2) {
+            width = 2;
+        } else {
+            width = 1;
+        }
+        int scratch;
+        if (width == 16) {
+            scratch = XMM0 + 14;
+        } else {
+            scratch = L->general_temporary;
+        }
 
         if (copy)
             x64_record_emit_memory(e, X64_OP_LD, static_cast<int>(width),

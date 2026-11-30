@@ -17,8 +17,12 @@ VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
     uint64_t size = codegen_type_size(c, ty);
     if (size != 4 && size != 8)
         return false;
-    uint64_t factor =
-        size == 4 ? static_cast<uint32_t>(*rhs) : static_cast<uint64_t>(*rhs);
+    uint64_t factor;
+    if (size == 4) {
+        factor = static_cast<uint32_t>(*rhs);
+    } else {
+        factor = static_cast<uint64_t>(*rhs);
+    }
     if (factor < 2 || (factor & (factor - 1)))
         return false;
     *op = lex::LEX_TOKEN_LESS_LESS;

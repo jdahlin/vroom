@@ -97,9 +97,14 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         const char *a = r->argv[i];
         if (!strncmp(a, "--target=", 9) || !strcmp(a, "-target")) {
             /* a target job vcc does not take (vccd_request_is_compile, vccd_request_is_preprocess): no fallback */
+            const char *selected;
+            if (a[1] == '-') {
+                selected = a + 9;
+            } else {
+                selected = "?";
+            }
             vccd::request_message_write(
-                r, "%s: error: unsupported job for target '%s'\n",
-                a[1] == '-' ? a + 9 : "?");
+                r, "%s: error: unsupported job for target '%s'\n", selected);
             return 1;
         }
 #ifdef HOST_INTERPRETER

@@ -18,7 +18,11 @@ static void pragma_weak_push(cc::Context *c, uint32_t key, uint32_t alias,
                              uint32_t loc, uint32_t s)
 {
     if (c->npweak == c->cpweak) {
-        c->cpweak = c->cpweak ? 2 * c->cpweak : 8;
+        if (c->cpweak) {
+            c->cpweak = 2 * c->cpweak;
+        } else {
+            c->cpweak = 8;
+        }
         c->pweak = static_cast<cc::pweak *>(
             realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
     }
@@ -134,7 +138,13 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 #undef CC_PRAGMA_WEAK_LOCATION
     driver::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
-    k = cc::symbol_file_scope_find(c, target ? target : name);
+    uint32_t name_2;
+    if (target) {
+        name_2 = target;
+    } else {
+        name_2 = name;
+    }
+    k = cc::symbol_file_scope_find(c, name_2);
     if (k && cc::pragma_weak_is_function_or_variable(&c->syms[k])) {
         cc::sym *y = &c->syms[k];
 
@@ -146,7 +156,19 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
             y->flags |= cc::AST_SYMBOL_FLAG_WEAK;
         return;
     }
-    cc::pragma_weak_push(c, target ? target : name, target ? name : 0, nl, 0);
+    uint32_t alias;
+    if (target) {
+        alias = name;
+    } else {
+        alias = 0;
+    }
+    uint32_t selected;
+    if (target) {
+        selected = target;
+    } else {
+        selected = name;
+    }
+    cc::pragma_weak_push(c, selected, alias, nl, 0);
 }
 
 /* s was just declared: the pragmas waiting for it */

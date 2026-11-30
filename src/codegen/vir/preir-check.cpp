@@ -72,10 +72,15 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
     uint32_t r;
 
     if (o == 0 || o >= V->insn_count) {
+        const char *selected;
+        if (o) {
+            selected = "past the last value";
+        } else {
+            selected = "which is none";
+        }
         virbuild_preir_check_fail(k, "v%u (%s) has the operand v%u, %s", q,
                                   vir::opcode_table[V->insns[q].insn.op].name,
-                                  o,
-                                  o ? "past the last value" : "which is none");
+                                  o, selected);
         return;
     }
     r = virbuild_preir_check_value_find(V, o);
@@ -125,9 +130,15 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
         for (uint32_t q = list ? B->first_parameter : B->first_insn;
              q && !k->bad; q = V->insns[q].next) {
             if (q >= V->insn_count) {
+                const char *selected;
+                if (list) {
+                    selected = "parameter";
+                } else {
+                    selected = "instruction";
+                }
                 virbuild_preir_check_fail(
                     k, "b%u: its %s list holds v%u, past the last value", b,
-                    list ? "parameter" : "instruction", q);
+                    selected, q);
                 return;
             }
             if (seen[q]++ || ++steps > V->insn_count) {

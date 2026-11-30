@@ -137,7 +137,12 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         for (int i = 0; i < size; i++)
             bits |= static_cast<uint64_t>(static_cast<unsigned char>(str->s[i]))
                     << (8 * i);
-        uint32_t type = size == 8 ? vir::VIR_TYPE_I64 : vir::VIR_TYPE_I32;
+        uint32_t type;
+        if (size == 8) {
+            type = vir::VIR_TYPE_I64;
+        } else {
+            type = vir::VIR_TYPE_I32;
+        }
         uint32_t value =
             virbuild_constant_integer(e, type, static_cast<int64_t>(bits));
         V->insns[id].insn =
@@ -350,7 +355,12 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
                     virbuild_use_count_increment(
                         V, &S, virbuild_value_resolve(V, *o)));
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
-            uint32_t x = q ? q : V->blocks[b].terminator;
+            uint32_t x;
+            if (q) {
+                x = q;
+            } else {
+                x = V->blocks[b].terminator;
+            }
 
             if (!x)
                 break;
@@ -408,11 +418,13 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
                 continue;
             }
             bst[top++] = b, bst[top++] = S.table_log_count + 1;
-            S.memory_generation =
-                V->blocks[b].predecessor_count == 1
-                    ? S.end_generations
-                          [V->predecessors[V->blocks[b].predecessor_first]]
-                    : ++S.block_generations;
+            if (V->blocks[b].predecessor_count == 1) {
+                S.memory_generation =
+                    S.end_generations
+                        [V->predecessors[V->blocks[b].predecessor_first]];
+            } else {
+                S.memory_generation = ++S.block_generations;
+            }
             S.block = ++S.block_generations;
             virbuild_block_values_number(e, &S, b);
             /* a terminator that writes (an invoke: a call that may unwind)

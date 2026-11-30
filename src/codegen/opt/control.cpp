@@ -45,7 +45,11 @@ VPRIV bool em_const_strcmp(cc::Context *c, uint32_t n, i128 *value)
         c->strs[N(a)->a].esz != 1 || c->strs[N(b)->a].esz != 1)
         return false;
     int r = strcmp(c->strs[N(a)->a].s, c->strs[N(b)->a].s);
-    *value = r < 0 ? -1 : r > 0;
+    if (r < 0) {
+        *value = -1;
+    } else {
+        *value = static_cast<i128>(r > 0);
+    }
     return true;
 }
 
@@ -86,9 +90,11 @@ static bool em_control_int(codegen_context *e, uint32_t n,
             return false;
         if (!em_control_int(e, x->a, constant_p, left, &a))
             return false;
-        *out = x->aux == cc::AST_CAST_BOOL
-                   ? a != 0
-                   : codegen_integer_truncate(c, a, x->ty);
+        if (x->aux == cc::AST_CAST_BOOL) {
+            *out = static_cast<i128>(a != 0);
+        } else {
+            *out = codegen_integer_truncate(c, a, x->ty);
+        }
         return true;
     case cc::AST_NODE_UNARY:
         if (x->aux != lex::LEX_TOKEN_EXCLAMATION ||
@@ -120,6 +126,9 @@ VPRIV int em_const_truth(codegen_context *e, uint32_t n,
     unsigned left = 64;
     i128 value;
 
-    return n && em_control_int(e, n, constant_p, &left, &value) ? value != 0
-                                                                : -1;
+    if (n && em_control_int(e, n, constant_p, &left, &value)) {
+        return static_cast<int>(value != 0);
+    } else {
+        return -1;
+    }
 }

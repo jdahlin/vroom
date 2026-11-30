@@ -123,8 +123,12 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
         }
         v0 = port::performance_subtract(port::performance_now(), v0);
         if (r) { /* the first pass also hashes the objects */
-            vbest.ins = v0.ins < vbest.ins ? v0.ins : vbest.ins;
-            vbest.cyc = v0.cyc < vbest.cyc ? v0.cyc : vbest.cyc;
+            if (v0.ins < vbest.ins) {
+                vbest.ins = v0.ins;
+            }
+            if (v0.cyc < vbest.cyc) {
+                vbest.cyc = v0.cyc;
+            }
         }
         double t = vasm_clock_seconds() - t0;
         if (t < best)
@@ -158,7 +162,11 @@ int main(int argc, char **argv)
             return vasm_run_benchmark(repetitions, argc - 3, argv + 3);
     }
     if (mode == OPT_TRACE || mode == OPT_TRACE_ALL) {
-        as::trace_level = mode == OPT_TRACE ? 1 : 2;
+        if (mode == OPT_TRACE) {
+            as::trace_level = 1;
+        } else {
+            as::trace_level = 2;
+        }
         argv++;
         argc--;
     }
@@ -183,9 +191,13 @@ int main(int argc, char **argv)
         else if (option == OPT_DWARF && value[0] >= '2' && value[0] <= '5' &&
                  !value[1])
             as::dwarf_version_set(a, value[0] - '0');
-        else if (option == OPT_TARGET && !strncmp(value, "wasm", 4))
-            wasm = strncmp(value + 4, "32", 2) ? 64 : 32;
-        else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
+        else if (option == OPT_TARGET && !strncmp(value, "wasm", 4)) {
+            if (strncmp(value + 4, "32", 2)) {
+                wasm = 64;
+            } else {
+                wasm = 32;
+            }
+        } else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
             obj::elf_set_machine(o, obj::EM_X86_64);
             if (strstr(argv[i], "mingw") ||
                 strstr(argv[i],
@@ -243,8 +255,13 @@ int main(int argc, char **argv)
         }
         size_t on = obj::macho_finish(o);
         if (!on || o->has_err) {
-            fprintf(stderr, "%s: %s\n", in,
-                    o->err[0] ? o->err : "cannot lay out the object");
+            const char *selected;
+            if (o->err[0]) {
+                selected = o->err;
+            } else {
+                selected = "cannot lay out the object";
+            }
+            fprintf(stderr, "%s: %s\n", in, selected);
             return 1;
         }
         uint8_t *ob = static_cast<uint8_t *>(malloc(on));

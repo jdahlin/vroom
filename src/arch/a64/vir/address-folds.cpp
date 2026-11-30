@@ -86,8 +86,11 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
         const vir::Insn *q = &f->insns[j], *e = &f->insns[q->a];
         int64_t K = a64_vir_constant_integer(&f->insns[q->b]);
 
-        kk = q->op == vir::VIR_OP_SHL ? static_cast<int>(K)
-                                      : a64_vir_constant_log2(&f->insns[q->b]);
+        if (q->op == vir::VIR_OP_SHL) {
+            kk = static_cast<int>(K);
+        } else {
+            kk = a64_vir_constant_log2(&f->insns[q->b]);
+        }
         if (q->op == vir::VIR_OP_SHL && (K < 0 || K > 63))
             kk = -1;
         if (mem ? kk == static_cast<int>(w) && w : kk > 0) {
@@ -131,9 +134,20 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
         x->first = j, x->xv = f->insns[j].a,
         x->opt = f->insns[j].flags & vir::VIR_INSN_FLAG_MS ? 6 : 2;
     }
-    x->sh = mem ? sh : static_cast<uint8_t>(sh ? kk : 0);
-    if (!mem)
-        x->kind = x->opt != 3 ? A64_VIR_CHAIN_EXT : sh ? A64_VIR_CHAIN_LSL : 0;
+    if (mem) {
+        x->sh = sh;
+    } else {
+        x->sh = static_cast<uint8_t>(sh ? kk : 0);
+    }
+    if (!mem) {
+        if (x->opt != 3) {
+            x->kind = A64_VIR_CHAIN_EXT;
+        } else if (sh) {
+            x->kind = A64_VIR_CHAIN_LSL;
+        } else {
+            x->kind = 0;
+        }
+    }
     return x->kind != 0;
 }
 
@@ -156,10 +170,14 @@ static void a64_vir_chain_consumer_act(a64_vir_context *L, uint32_t c,
         L->index_shift = x->sh;
         return;
     case A64_VIR_CHAIN_EXT: {
+        int selected;
+        if (op == vir::VIR_OP_SUB) {
+            selected = A64_OP_SUB;
+        } else {
+            selected = A64_OP_ADD;
+        }
         a64_record *n = a64_record_emit(
-            e, op == vir::VIR_OP_SUB
-                   ? A64_OP_SUB
-                   : A64_OP_ADD); /* (extended register: cond 8 + option) */
+            e, selected); /* (extended register: cond 8 + option) */
 
         n->size = 1, n->rd = static_cast<uint8_t>(rd),
         n->rn = static_cast<uint8_t>(a),
@@ -167,17 +185,34 @@ static void a64_vir_chain_consumer_act(a64_vir_context *L, uint32_t c,
         n->condition = static_cast<uint8_t>(8 + x->opt), n->shift = x->sh;
         return;
     }
-    case A64_VIR_CHAIN_LSL:
-        a64_record_emit_three_registers_shifted(
-            e, op == vir::VIR_OP_SUB ? A64_OP_SUB : A64_OP_ADD, 1, rd, a,
-            L->index_register, 0, x->sh);
+    case A64_VIR_CHAIN_LSL: {
+        int selected_2;
+        if (op == vir::VIR_OP_SUB) {
+            selected_2 = A64_OP_SUB;
+        } else {
+            selected_2 = A64_OP_ADD;
+        }
+        a64_record_emit_three_registers_shifted(e, selected_2, 1, rd, a,
+                                                L->index_register, 0, x->sh);
+    }
         return;
     default: /* A64_VIR_CHAIN_MADDL */
-        t = L->index_register == R_X17 || a == R_X17 ? R_X16 : R_X17;
+    {
+        if (L->index_register == R_X17 || a == R_X17) {
+            t = R_X16;
+        } else {
+            t = R_X17;
+        }
+    }
         a64_record_emit_move_immediate(e, 1, t, x->k);
-        a64_record_emit_four_registers(
-            e, x->opt == 6 ? A64_OP_SMADDL : A64_OP_UMADDL, 1, rd,
-            L->index_register, t, a);
+        int selected_3;
+        if (x->opt == 6) {
+            selected_3 = A64_OP_SMADDL;
+        } else {
+            selected_3 = A64_OP_UMADDL;
+        }
+        a64_record_emit_four_registers(e, selected_3, 1, rd, L->index_register,
+                                       t, a);
         return;
     }
 }
@@ -208,7 +243,13 @@ VPRIV bool a64_vir_chain_fold(a64_vir_context *L, uint32_t b, uint32_t i,
             continue;
         if (!a64_vir_chain_info_get(L, b, c, &x) || x.first != i)
             return false;
-        r = L->operand_registers[i == c ? 1 : 0];
+        int selected;
+        if (i == c) {
+            selected = 1;
+        } else {
+            selected = 0;
+        }
+        r = L->operand_registers[selected];
         if (r == vir::VIR_REGISTER_NONE || a64_vir_register_is_float(r) ||
             a64_vir_general_register(r) == R_X16 ||
             a64_vir_general_register(r) == R_X17)

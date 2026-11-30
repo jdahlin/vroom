@@ -42,15 +42,28 @@ VPRIV void headers_write(ld::Context *ctx)
     ld::elf_file_header *eh =
         reinterpret_cast<ld::elf_file_header *>(ctx->output.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
-    eh->e_type = ctx->options.relocatable                  ? 1
-                 : ctx->options.shared || ctx->options.pie ? 3
-                                                           : 2;
-    eh->e_machine = ctx->inputs.x86 ? 62 : 183;
+    if (ctx->options.relocatable) {
+        eh->e_type = 1;
+    } else if (ctx->options.shared || ctx->options.pie) {
+        eh->e_type = 3;
+    } else {
+        eh->e_type = 2;
+    }
+    if (ctx->inputs.x86) {
+        eh->e_machine = 62;
+    } else {
+        eh->e_machine = 183;
+    }
     eh->e_version = 1;
     /* lld: -e, else ENTRY(), else _start (silently absent) */
-    const char *en = ctx->options.entry  ? ctx->options.entry
-                     : ctx->script.entry ? ctx->script.entry
-                                         : "_start";
+    const char *en;
+    if (ctx->options.entry) {
+        en = ctx->options.entry;
+    } else if (ctx->script.entry) {
+        en = ctx->script.entry;
+    } else {
+        en = "_start";
+    }
     uint32_t eg = ld::global_name_find(ctx, en);
     if (!ctx->options.relocatable &&
         (ctx->options.entry || ctx->script.entry) &&
@@ -58,17 +71,26 @@ VPRIV void headers_write(ld::Context *ctx)
          ctx->symbols.globals[eg].state == ld::LD_SYMBOL_STATE_UNDEFINED))
         ld::warning_report(
             ctx, "cannot find entry symbol %s; not setting start address", en);
-    if (!ctx->options.relocatable)
-        eh->e_entry = eg != LD_NONE && ctx->symbols.globals[eg].state !=
-                                           ld::LD_SYMBOL_STATE_UNDEFINED
-                          ? ld::global_symbol_address(ctx, eg)
-                          : 0;
-    eh->e_phoff =
-        ctx->layout.program_headers.n ? sizeof(ld::elf_file_header) : 0;
+    if (!ctx->options.relocatable) {
+        if (eg != LD_NONE &&
+            ctx->symbols.globals[eg].state != ld::LD_SYMBOL_STATE_UNDEFINED) {
+            eh->e_entry = ld::global_symbol_address(ctx, eg);
+        } else {
+            eh->e_entry = 0;
+        }
+    }
+    if (ctx->layout.program_headers.n) {
+        eh->e_phoff = sizeof(ld::elf_file_header);
+    } else {
+        eh->e_phoff = 0;
+    }
     eh->e_shoff = ctx->layout.section_header_offset;
     eh->e_ehsize = sizeof(ld::elf_file_header);
-    eh->e_phentsize =
-        ctx->layout.program_headers.n ? sizeof(ld::elf_program_header) : 0;
+    if (ctx->layout.program_headers.n) {
+        eh->e_phentsize = static_cast<uint16_t>(sizeof(ld::elf_program_header));
+    } else {
+        eh->e_phentsize = 0;
+    }
     eh->e_phnum = static_cast<uint16_t>(ctx->layout.program_headers.n);
     eh->e_shentsize = sizeof(ld::elf_section_header);
     eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.n + 1);

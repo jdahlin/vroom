@@ -107,8 +107,13 @@ uint32_t function_compact(vir::Function *f)
             if (y.op == vir::VIR_OP_NOP)
                 continue;
             vir::operand_iterator_init(&it, f, &y, false);
-            while ((p = vir::operand_iterator_next(&it)))
-                *p = *p < nins && tmp[*p] != VIR_COMPACT_NONE ? tmp[*p] : 0;
+            while ((p = vir::operand_iterator_next(&it))) {
+                if (*p < nins && tmp[*p] != VIR_COMPACT_NONE) {
+                    *p = tmp[*p];
+                } else {
+                    *p = 0;
+                }
+            }
             f->insns[tmp[i]] = y;
             o++;
         }

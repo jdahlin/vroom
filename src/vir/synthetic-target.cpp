@@ -43,10 +43,13 @@ static uint32_t synth_arguments_assign(const vir::SyntheticTarget *t,
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), nw = 0, ri = 0, fi = 0;
 
     if (VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET) {
-        if (nw < max)
-            reg[nw] = ri < t->allocatable_integer_count
-                          ? VIR_REGISTER_MAKE(0, ri)
-                          : vir::VIR_REGISTER_NONE;
+        if (nw < max) {
+            if (ri < t->allocatable_integer_count) {
+                reg[nw] = VIR_REGISTER_MAKE(0, ri);
+            } else {
+                reg[nw] = vir::VIR_REGISTER_NONE;
+            }
+        }
         ri += ri < t->allocatable_integer_count;
         nw++;
     }
@@ -95,9 +98,18 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
         return vir::VIR_REGISTER_NONE;
     for (uint32_t i = 0; i < p; i++)
         VIR_GROUP_CLASS(w0, i) == vir::VIR_CLASS_INT ? ni++ : nf++;
-    if (VIR_GROUP_CLASS(w0, p) == vir::VIR_CLASS_INT)
-        return ni < 2 ? VIR_REGISTER_MAKE(0, ni) : vir::VIR_REGISTER_NONE;
-    return nf < 2 ? VIR_REGISTER_MAKE(1, nf) : vir::VIR_REGISTER_NONE;
+    if (VIR_GROUP_CLASS(w0, p) == vir::VIR_CLASS_INT) {
+        if (ni < 2) {
+            return VIR_REGISTER_MAKE(0, ni);
+        } else {
+            return vir::VIR_REGISTER_NONE;
+        }
+    }
+    if (nf < 2) {
+        return VIR_REGISTER_MAKE(1, nf);
+    } else {
+        return vir::VIR_REGISTER_NONE;
+    }
 }
 
 static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
@@ -113,8 +125,11 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
         uint32_t gi[256], n;
 
         if (in->a == VIR_GROUP_RESULT) {
-            x->result = t->allocatable_integer_count ? VIR_REGISTER_MAKE(0, 0)
-                                                     : vir::VIR_REGISTER_NONE;
+            if (t->allocatable_integer_count) {
+                x->result = VIR_REGISTER_MAKE(0, 0);
+            } else {
+                x->result = vir::VIR_REGISTER_NONE;
+            }
             return;
         }
         n = vir::synth_arguments_assign(
@@ -271,12 +286,28 @@ bool synth_init(vir::SyntheticTarget *t, uint32_t ni, uint32_t nf, uint32_t ci,
     for (auto op : ops)
         vir::synth_operand_fixes[op] = 1;
     t->is_x86 = x86;
-    t->registers.alloc[0] = ni == 64 ? ~0ull : (1ull << ni) - 1;
-    t->registers.alloc[1] = nf == 64 ? ~0ull : (1ull << nf) - 1;
+    if (ni == 64) {
+        t->registers.alloc[0] = ~0ull;
+    } else {
+        t->registers.alloc[0] = (1ull << ni) - 1;
+    }
+    if (nf == 64) {
+        t->registers.alloc[1] = ~0ull;
+    } else {
+        t->registers.alloc[1] = (1ull << nf) - 1;
+    }
     t->registers.callee[0] = t->registers.alloc[0] & ~((1ull << (ni - ci)) - 1);
     t->registers.callee[1] = t->registers.alloc[1] & ~((1ull << (nf - cf)) - 1);
-    t->allocatable_integer_count = ni - ci - 1 < 6 ? ni - ci - 1 : 6;
-    t->allocatable_float_count = nf - cf < 8 ? nf - cf : 8;
+    if (ni - ci - 1 < 6) {
+        t->allocatable_integer_count = ni - ci - 1;
+    } else {
+        t->allocatable_integer_count = 6;
+    }
+    if (nf - cf < 8) {
+        t->allocatable_float_count = nf - cf;
+    } else {
+        t->allocatable_float_count = 8;
+    }
     t->registers.fixed = vir::synth_fixed_registers_get;
     t->registers.context = t;
     t->registers.operand_fixes = vir::synth_operand_fixes;

@@ -78,8 +78,13 @@ static int statement_case_compare(const void *ap, const void *bp)
     const cc::SwitchCaseOrder *a = static_cast<const cc::SwitchCaseOrder *>(ap),
                               *b = static_cast<const cc::SwitchCaseOrder *>(bp);
 
-    if (a->v.lo != b->v.lo)
-        return a->v.lo < b->v.lo ? -1 : 1;
+    if (a->v.lo != b->v.lo) {
+        if (a->v.lo < b->v.lo) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     return (a->index > b->index) - (a->index < b->index);
 }
 
@@ -106,8 +111,18 @@ static void statement_switch_duplicates_check(cc::Context *c)
         cc::SwitchCaseOrder *cur = &a[i];
 
         if (cur->v.lo <= high->v.hi) {
-            cc::SwitchCaseOrder *later = cur->index > high->index ? cur : high;
-            cc::SwitchCaseOrder *prior = later == cur ? high : cur;
+            cc::SwitchCaseOrder *later;
+            if (cur->index > high->index) {
+                later = cur;
+            } else {
+                later = high;
+            }
+            cc::SwitchCaseOrder *prior;
+            if (later == cur) {
+                prior = high;
+            } else {
+                prior = cur;
+            }
 
             if (later->index >= 64) {
                 char b[48];
@@ -155,10 +170,16 @@ static void statement_switch_enum_warn(cc::Context *c,
     if (!nmiss)
         return;
     for (uint32_t i = 0; i < nmiss && i < 3; i++) {
-        const char *sep = i == 0                   ? ""
-                          : nmiss == 2             ? " and "
-                          : (i == 2 && nmiss == 3) ? ", and "
-                                                   : ", ";
+        const char *sep;
+        if (i == 0) {
+            sep = "";
+        } else if (nmiss == 2) {
+            sep = " and ";
+        } else if ((i == 2 && nmiss == 3)) {
+            sep = ", and ";
+        } else {
+            sep = ", ";
+        }
 
         k +=
             static_cast<size_t>(snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
@@ -171,10 +192,15 @@ static void statement_switch_enum_warn(cc::Context *c,
     {
         pp::diag_span r = cc::node_range(c, cnd);
 
-        cc::report_warning(c, "switch", true, cc::warning_group_all, r.b,
-                           nullptr, 0, nullptr, 0,
-                           "enumeration value%s %s not handled in switch",
-                           nmiss > 1 ? "s" : "", b);
+        const char *selected;
+        if (nmiss > 1) {
+            selected = "s";
+        } else {
+            selected = "";
+        }
+        cc::report_warning(
+            c, "switch", true, cc::warning_group_all, r.b, nullptr, 0, nullptr,
+            0, "enumeration value%s %s not handled in switch", selected, b);
     }
 }
 
@@ -536,7 +562,12 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
     cc::next(c);
     if (last) {
         *last = cc::type_basic(cc::AST_TYPE_VOID);
-        uint32_t ls = items.n ? items.v[items.n - 1] : 0;
+        uint32_t ls;
+        if (items.n) {
+            ls = items.v[items.n - 1];
+        } else {
+            ls = 0;
+        }
 
         while (
             ls &&
@@ -703,7 +734,12 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                  c->ncase - c->case_base < 64 && i < c->ncase; i++)
                 if (lo <= c->cases[i].hi && c->cases[i].lo <= hi) {
                     char b[48];
-                    i128 d = lo > c->cases[i].lo ? lo : c->cases[i].lo;
+                    i128 d;
+                    if (lo > c->cases[i].lo) {
+                        d = lo;
+                    } else {
+                        d = c->cases[i].lo;
+                    }
 
                     snprintf(b, sizeof(b), "%lld", static_cast<long long>(d));
                     cc::report(c, "error", vloc, nullptr, 0, nullptr, 0,
@@ -716,7 +752,11 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                     break;
                 }
             if (c->ncase == c->capcase) {
-                c->capcase = c->capcase ? c->capcase * 2 : 64;
+                if (c->capcase) {
+                    c->capcase = c->capcase * 2;
+                } else {
+                    c->capcase = 64;
+                }
                 c->cases = static_cast<cc::SwitchCase *>(
                     realloc(c->cases, c->capcase * sizeof(*c->cases)));
             }
@@ -833,9 +873,12 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         {
             /* clang: runtime-behaviour warnings only in reachable code */
             cc::Value cv;
-            int k = cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER
-                        ? cv.i != 0
-                        : -1;
+            int k;
+            if (cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER) {
+                k = static_cast<int>(cv.i != 0);
+            } else {
+                k = -1;
+            }
             uint32_t rp = c->prevloc, tb = cc::tok(c)->loc, eb, n;
 
             c->cnd++;
@@ -1054,8 +1097,12 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     case cc::KW_return: {
         static const char *const return_group[] = {"return-type", nullptr};
         uint32_t e = 0;
-        cc::ast_qualified_type rt = c->fn ? AST_TYPE(c, c->syms[c->fn].ty)->base
-                                          : cc::type_basic(cc::AST_TYPE_INT);
+        cc::ast_qualified_type rt;
+        if (c->fn) {
+            rt = AST_TYPE(c, c->syms[c->fn].ty)->base;
+        } else {
+            rt = cc::type_basic(cc::AST_TYPE_INT);
+        }
 
         uint32_t musttail = c->musttail_loc;
 
@@ -1072,14 +1119,15 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 cc::musttail_return_check(c, operand, loc, musttail);
             e = cc::conversion_decay(c, operand);
             if (!cc::type_is_void(c, rt) &&
-                !cc::type_is_void(c, AST_NODE(e)->ty))
-                e = cc::type_is_record(c, rt) && !cc::type_is_complex(c, rt)
-                        ? e
-                        : cc::conversion_apply_as(
-                              c, e, rt, cc::CC_CONVERSION_CONTEXT_RETURN, loc);
-            else if (!cc::type_is_void(c, rt) &&
-                     cc::type_is_void(c, AST_NODE(e)->ty) &&
-                     !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {
+                !cc::type_is_void(c, AST_NODE(e)->ty)) {
+                if (!(cc::type_is_record(c, rt) &&
+                      !cc::type_is_complex(c, rt))) {
+                    e = cc::conversion_apply_as(
+                        c, e, rt, cc::CC_CONVERSION_CONTEXT_RETURN, loc);
+                }
+            } else if (!cc::type_is_void(c, rt) &&
+                       cc::type_is_void(c, AST_NODE(e)->ty) &&
+                       !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {
                 pp::diag_span r = cc::node_range(c, e);
                 char f[256];
 

@@ -486,7 +486,11 @@ static void macro_argument_stringify(pp::Context *p, const pp::ptok *t,
     out->s = b;
     out->len = static_cast<uint32_t>(w - b);
     out->kind = lex::LEX_TOKEN_STRING;
-    out->loc = n ? t[0].loc : 0;
+    if (n) {
+        out->loc = t[0].loc;
+    } else {
+        out->loc = 0;
+    }
     for (uint32_t k = nr; k-- > 0;) {
         const pp::HeaderCacheCounterProvenance c =
             p->recording.counter_provenance[runs[k]];
@@ -608,10 +612,18 @@ const uint8_t identifier_character_table[256] = {
 static __attribute__((noinline, cold)) size_t ucn_length(const char *s,
                                                          size_t n, size_t i)
 {
-    size_t d = i + 1 < n && s[i] == '\\' ? (s[i + 1] == 'u'   ? 4
-                                            : s[i + 1] == 'U' ? 8
-                                                              : 0)
-                                         : 0;
+    size_t d;
+    if (i + 1 < n && s[i] == '\\') {
+        if (s[i + 1] == 'u') {
+            d = 4;
+        } else if (s[i + 1] == 'U') {
+            d = 8;
+        } else {
+            d = 0;
+        }
+    } else {
+        d = 0;
+    }
 
     if (!d || i + 2 + d > n)
         return 0;
@@ -650,18 +662,34 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
             if (s[pl] == '"' || s[pl] == '\'') {
                 bool ch = s[pl] == '\'';
 
-                if (pl == 1 && s[0] == 'L')
-                    return ch ? lex::LEX_TOKEN_WIDE_CHARACTER
-                              : lex::LEX_TOKEN_WIDE_STRING;
-                if (pl == 1 && s[0] == 'u')
-                    return ch ? lex::LEX_TOKEN_UTF16_CHARACTER
-                              : lex::LEX_TOKEN_UTF16_STRING;
-                if (pl == 1 && s[0] == 'U')
-                    return ch ? lex::LEX_TOKEN_UTF32_CHARACTER
-                              : lex::LEX_TOKEN_UTF32_STRING;
-                if (pl == 2 && s[0] == 'u' && s[1] == '8')
-                    return ch ? lex::LEX_TOKEN_UTF8_CHARACTER
-                              : lex::LEX_TOKEN_UTF8_STRING;
+                if (pl == 1 && s[0] == 'L') {
+                    if (ch) {
+                        return lex::LEX_TOKEN_WIDE_CHARACTER;
+                    } else {
+                        return lex::LEX_TOKEN_WIDE_STRING;
+                    }
+                }
+                if (pl == 1 && s[0] == 'u') {
+                    if (ch) {
+                        return lex::LEX_TOKEN_UTF16_CHARACTER;
+                    } else {
+                        return lex::LEX_TOKEN_UTF16_STRING;
+                    }
+                }
+                if (pl == 1 && s[0] == 'U') {
+                    if (ch) {
+                        return lex::LEX_TOKEN_UTF32_CHARACTER;
+                    } else {
+                        return lex::LEX_TOKEN_UTF32_STRING;
+                    }
+                }
+                if (pl == 2 && s[0] == 'u' && s[1] == '8') {
+                    if (ch) {
+                        return lex::LEX_TOKEN_UTF8_CHARACTER;
+                    } else {
+                        return lex::LEX_TOKEN_UTF8_STRING;
+                    }
+                }
             }
         }
         return -1;
@@ -734,7 +762,11 @@ static pp::ptok paste_tokens(pp::Context *p, const pp::ptok *l,
         l->flags &
         (lex::LEX_TOKEN_FLAG_LINE_START | lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
          pp::PP_TOKEN_FLAG_FROM_MACRO); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
-    t.id = k == lex::LEX_TOKEN_IDENTIFIER ? common::intern_copy(b, t.len) : 0;
+    if (k == lex::LEX_TOKEN_IDENTIFIER) {
+        t.id = common::intern_copy(b, t.len);
+    } else {
+        t.id = 0;
+    }
     if (unlikely(r->ctr) && p->recording.on)
         t.ctr = pp::header_cache_counter_provenance_chain(
             p, l->ctr, 0,
@@ -805,7 +837,12 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
 
     for (uint32_t i = from; i < to; i++) {
         const lex::Token *cur = &body[i];
-        uint32_t k = pidx ? pidx[i] : 0;
+        uint32_t k;
+        if (pidx) {
+            k = pidx[i];
+        } else {
+            k = 0;
+        }
         bool before_nonempty, before, after;
 
         if (i && (cur->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
@@ -1025,7 +1062,12 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         common::arena_alloc(&p->temporary_region, n * sizeof(pp::ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex::Token *cur = &body[i];
-        uint32_t k = pidx ? pidx[i] : 0;
+        uint32_t k;
+        if (pidx) {
+            k = pidx[i];
+        } else {
+            k = 0;
+        }
 
         if (i && (cur->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
             ngs = true;

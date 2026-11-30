@@ -50,9 +50,12 @@ static cc::ast_qualified_type type_unqualified_array(cc::Context *c,
                                ue = cc::type_unqualified_array(c, e);
         int fl = x->flags & cc::AST_TYPE_FLAG_INCOMPLETE;
 
-        return ue == e ? t
-                       : cc::type_array(
-                             c, ue, fl ? 0 : cc::type_array_length(c, t), fl);
+        if (ue == e) {
+            return t;
+        } else {
+            return cc::type_array(c, ue, fl ? 0 : cc::type_array_length(c, t),
+                                  fl);
+        }
     }
 }
 
@@ -171,9 +174,12 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                     cc::conversion_apply(c, cc::node_rvalue(c, ix), c->t_size),
                     sz, loc);
 
-                dyn = dyn ? cc::node_binary_new(c, lex::LEX_TOKEN_PLUS,
-                                                c->t_size, dyn, term, loc)
-                          : term;
+                if (dyn) {
+                    dyn = cc::node_binary_new(c, lex::LEX_TOKEN_PLUS, c->t_size,
+                                              dyn, term, loc);
+                } else {
+                    dyn = term;
+                }
             }
         } else {
             break;
@@ -310,7 +316,11 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             cc::report_error(
                 c, AST_NODE(cond)->loc,
                 "'__builtin_choose_expr' requires a constant expression");
-        return v ? x : y;
+        if (v) {
+            return x;
+        } else {
+            return y;
+        }
     }
     case cc::CC_BUILTIN_TYPES_COMPATIBLE: {
         cc::ast_qualified_type a, t;
@@ -449,7 +459,11 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         uint32_t m;
 
         cc::builtin_arguments_parse(c, &args);
-        m = args.n ? args.v[0] : 0;
+        if (args.n) {
+            m = args.v[0];
+        } else {
+            m = 0;
+        }
         if (m && AST_NODE(m)->op == cc::AST_NODE_MEMBER &&
             cc::node_member_field(c, AST_NODE(m))->counted_by) {
             uint32_t cnt = cc::member(
@@ -509,9 +523,12 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             }
             if (args.n != 2)
                 return cc::node_error_new(c, loc);
-            int op = b->id == cc::CC_BUILTIN_ARM_FP16_ADD
-                         ? lex::LEX_TOKEN_PLUS
-                         : lex::LEX_TOKEN_MINUS;
+            int op;
+            if (b->id == cc::CC_BUILTIN_ARM_FP16_ADD) {
+                op = lex::LEX_TOKEN_PLUS;
+            } else {
+                op = lex::LEX_TOKEN_MINUS;
+            }
             return cc::node_binary_new(c, op, rt, args.v[0], args.v[1], loc);
         }
         if (b->id == cc::CC_BUILTIN_X86_PCMPSTR)

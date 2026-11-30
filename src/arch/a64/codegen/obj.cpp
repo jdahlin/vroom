@@ -20,7 +20,12 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
 {
     int nz = 0, nf = 0, chunks = x ? 4 : 2, n = 0;
     bool neg, first = true;
-    uint64_t mask = x ? ~0ull : 0xffffffffull;
+    uint64_t mask;
+    if (x) {
+        mask = ~0ull;
+    } else {
+        mask = 0xffffffffull;
+    }
 
     v &= mask;
     for (int i = 0; i < chunks; i++) {
@@ -58,14 +63,23 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
     for (int i = 0; i < chunks; i++) {
         uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
-        if (h == (neg ? 0xffff : 0))
+        int selected;
+        if (neg) {
+            selected = 0xffff;
+        } else {
+            selected = 0;
+        }
+        if (h == selected)
             continue;
         if (first) {
-            w[n++] = neg ? a64_movn(x, static_cast<unsigned>(rd),
-                                    static_cast<uint16_t>(~h),
-                                    static_cast<unsigned>(i))
-                         : a64_movz(x, static_cast<unsigned>(rd), h,
-                                    static_cast<unsigned>(i));
+            if (neg) {
+                w[n++] = a64_movn(x, static_cast<unsigned>(rd),
+                                  static_cast<uint16_t>(~h),
+                                  static_cast<unsigned>(i));
+            } else {
+                w[n++] = a64_movz(x, static_cast<unsigned>(rd), h,
+                                  static_cast<unsigned>(i));
+            }
             first = false;
         } else {
             w[n++] = a64_movk(x, static_cast<unsigned>(rd), h,
@@ -77,7 +91,11 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
 
 static inline unsigned a64_encode_register_field(int r)
 {
-    return r == SP ? 31u : static_cast<unsigned>(r) & 31;
+    if (r == SP) {
+        return 31u;
+    } else {
+        return static_cast<unsigned>(r) & 31;
+    }
 } /* SP and ZR are both 31 */
 
 /* add/sub (register), the extended form when sp is involved (as.c addsub_reg) */
@@ -124,11 +142,18 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_ADD:
     case A64_OP_SUB:
     case A64_OP_ADDS:
-    case A64_OP_SUBS:
+    case A64_OP_SUBS: {
+        unsigned int kind;
+        if (i->shift || i->condition >= 8) {
+            kind = i->condition;
+        } else {
+            kind = 0;
+        }
         w[0] = a64_encode_add_subtract_register(
             sf, i->opcode == A64_OP_SUB || i->opcode == A64_OP_SUBS,
             i->opcode == A64_OP_ADDS || i->opcode == A64_OP_SUBS, i->rd, i->rn,
-            i->rm, i->shift || i->condition >= 8 ? i->condition : 0, i->shift);
+            i->rm, kind, i->shift);
+    }
         return 1;
     case A64_OP_AND:
     case A64_OP_ORR:
@@ -218,8 +243,12 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
                                       [A64_OP_ORRI] = 1,
                                       [A64_OP_EORI] = 2,
                                       [A64_OP_ANDSI] = 3};
-        uint64_t v = sf ? static_cast<uint64_t>(i->immediate)
-                        : static_cast<uint32_t>(i->immediate);
+        uint64_t v;
+        if (sf) {
+            v = static_cast<uint64_t>(i->immediate);
+        } else {
+            v = static_cast<uint32_t>(i->immediate);
+        }
 
         w[0] =
             a64_logic_imm(sf, opc[i->opcode], a64_encode_register_field(i->rd),
@@ -345,14 +374,17 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
             off = 0;
             scaled = true;
         }
-        w[n++] = scaled ? a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
-                                        a64_encode_register_field(i->rd),
-                                        a64_encode_register_field(base),
-                                        static_cast<unsigned>(off >> sz))
-                        : a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
-                                        a64_encode_register_field(i->rd),
-                                        a64_encode_register_field(base),
-                                        static_cast<int>(off));
+        if (scaled) {
+            w[n++] = a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
+                                   a64_encode_register_field(i->rd),
+                                   a64_encode_register_field(base),
+                                   static_cast<unsigned>(off >> sz));
+        } else {
+            w[n++] = a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
+                                   a64_encode_register_field(i->rd),
+                                   a64_encode_register_field(base),
+                                   static_cast<int>(off));
+        }
         return n;
     }
     case A64_OP_SMADDL:
@@ -403,9 +435,12 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         static const uint32_t lo12[] = {
             R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC,
             R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST64_ABS_LO12_NC};
-        unsigned opc = i->opcode == A64_OP_STLO
-                           ? 0
-                           : a64_load_opcodes[i->size][i->condition];
+        unsigned opc;
+        if (i->opcode == A64_OP_STLO) {
+            opc = 0;
+        } else {
+            opc = a64_load_opcodes[i->size][i->condition];
+        }
 
         w[0] = a64_ldst_uoff(i->size, 0, opc, a64_encode_register_field(i->rd),
                              a64_encode_register_field(i->rn), 0);
@@ -448,7 +483,12 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_CBNZ:
     case A64_OP_TBZ:
     case A64_OP_TBNZ: {
-        int64_t d = loff ? (static_cast<int64_t>(loff[i->label]) - at) * 4 : 0;
+        int64_t d;
+        if (loff) {
+            d = (static_cast<int64_t>(loff[i->label]) - at) * 4;
+        } else {
+            d = 0;
+        }
 
         switch (i->opcode) {
         case A64_OP_B:
@@ -559,8 +599,11 @@ VPRIV uint32_t a64_record_word_count(const a64_record *i)
     uint32_t w[16];
     codegen_commit_fixup f;
 
-    return i->opcode == A64_OP_RAW ? 1u << 20
-                                   : a64_encode_record(i, w, &f, nullptr, 0);
+    if (i->opcode == A64_OP_RAW) {
+        return 1u << 20;
+    } else {
+        return a64_encode_record(i, w, &f, nullptr, 0);
+    }
 }
 
 /* the fixups after an instruction's first: off is where the instruction starts */
@@ -610,9 +653,12 @@ static void a64_commit_words_add(codegen_commit_context *R, uint32_t frag,
     for (unsigned k = 0; k < n; k++)
         memcpy(p + 4 * k, &w[k], 4);
     if (f->type) {
-        uint32_t y = f->label_flag
-                         ? a64_commit_label(R, fid, f->reference)
-                         : codegen_commit_symbol_find(R, f->reference);
+        uint32_t y;
+        if (f->label_flag) {
+            y = a64_commit_label(R, fid, f->reference);
+        } else {
+            y = codegen_commit_symbol_find(R, f->reference);
+        }
 
         obj::elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
                        f->type, as::symbol_value(R->assembler, y, f->offset));
@@ -622,10 +668,13 @@ static void a64_commit_words_add(codegen_commit_context *R, uint32_t frag,
 
 static inline int a64_hex_digit_value(char ch)
 {
-    return ch >= '0' && ch <= '9' ? ch - '0'
-           : ch >= 'a' && ch <= 'f'
-               ? ch - 'a' + 10
-               : -1; /* vtext_hex_digits_append: lower case */
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+    } else if (ch >= 'a' && ch <= 'f') {
+        return ch - 'a' + 10;
+    } else {
+        return -1;
+    } /* vtext_hex_digits_append: lower case */
 }
 
 /* per label of a function with inline asm (valid if ser == rctx.ser) */
@@ -872,11 +921,15 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 : i->opcode == A64_OP_ADR ? d < A64_BRANCH_IMMEDIATE19_MIN ||
                                                 d > A64_BRANCH_IMMEDIATE19_MAX
                 : i->opcode == A64_OP_B   ? d < -(1 << 25) || d >= 1 << 25
-                                          : false)
-                return codegen_commit_fail(
-                    R, i->opcode == A64_OP_ADR
-                           ? "function too large: adr to a label beyond 1 MB"
-                           : "function too large: branch out of range");
+                                          : false) {
+                const char *selected;
+                if (i->opcode == A64_OP_ADR) {
+                    selected = "function too large: adr to a label beyond 1 MB";
+                } else {
+                    selected = "function too large: branch out of range";
+                }
+                return codegen_commit_fail(R, selected);
+            }
             a64_encode_record(i, wb + a, &f, loff, a);
         }
         memcpy(p, wb, static_cast<size_t>(at) * 4);

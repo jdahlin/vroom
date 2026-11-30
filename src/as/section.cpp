@@ -31,7 +31,11 @@ VPRIV uint32_t fragment_latest(
         return frag;
     /* Splits append to the active continuation. Resume at the previous
 	 * endpoint when a section or saved fragment is entered again. */
-    frag = first->last_cont ? first->last_cont : first->cont;
+    if (first->last_cont) {
+        frag = first->last_cont;
+    } else {
+        frag = first->cont;
+    }
     while (obj::elf_frag(a->object, frag)->cont)
         frag = obj::elf_frag(a->object, frag)->cont;
     first->last_cont = frag;
@@ -52,14 +56,16 @@ VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
 {
     as::Text n = {name, static_cast<uint32_t>(strlen(name))};
     if (a->object->format == obj::OBJ_COFF) {
-        uint32_t c = as::text_equals(n, ".text")
-                         ? obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE |
-                               obj::COFF_SCN_READ
-                     : as::text_equals(n, ".bss")
-                         ? obj::COFF_SCN_UNINIT_DATA | obj::COFF_SCN_READ |
-                               obj::COFF_SCN_WRITE
-                         : obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
-                               obj::COFF_SCN_WRITE;
+        uint32_t c;
+        if (as::text_equals(n, ".text")) {
+            c = obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE | obj::COFF_SCN_READ;
+        } else if (as::text_equals(n, ".bss")) {
+            c = obj::COFF_SCN_UNINIT_DATA | obj::COFF_SCN_READ |
+                obj::COFF_SCN_WRITE;
+        } else {
+            c = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
+                obj::COFF_SCN_WRITE;
+        }
         return obj::coff_section(a->object, n.text, n.length, c, 0, 0);
     }
     uint32_t type = obj::SHT_PROGBITS;
@@ -281,11 +287,14 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
     }
     if ((flags & obj::SHF_GROUP) && !group)
         return as::error_report(a, "expected group name");
-    uint32_t s =
-        linksec ? obj::elf_section_lo(a->object, name.text, name.length, type,
-                                      flags, entsize, group, linksec, linksym)
-                : obj::elf_section(a->object, name.text, name.length, type,
-                                   flags, entsize, group);
+    uint32_t s;
+    if (linksec) {
+        s = obj::elf_section_lo(a->object, name.text, name.length, type, flags,
+                                entsize, group, linksec, linksym);
+    } else {
+        s = obj::elf_section(a->object, name.text, name.length, type, flags,
+                             entsize, group);
+    }
     if (group) {
         obj::elf_reg(a->object, group);
         obj::elf_sec(a->object, s)->comdat = static_cast<uint8_t>(comdat);

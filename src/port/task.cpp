@@ -215,7 +215,11 @@ int task_jobs_from_environment(int fallback)
     if (!s || !*s)
         return fallback;
     n = strtol(s, &end, 10);
-    return *end || n <= 0 || n > 4096 ? fallback : static_cast<int>(n);
+    if (*end || n <= 0 || n > 4096) {
+        return fallback;
+    } else {
+        return static_cast<int>(n);
+    }
 }
 
 void task_stack_size_set(size_t bytes)
@@ -233,12 +237,18 @@ static size_t main_stack_size(void)
     size_t s = static_cast<size_t>(8) << 20;
 
     if (!getrlimit(RLIMIT_STACK, &rl) && rl.rlim_cur != RLIM_INFINITY &&
-        rl.rlim_cur > 0)
-        s = rl.rlim_cur > (static_cast<rlim_t>(1) << 30)
-                ? static_cast<size_t>(1) << 30
-                : static_cast<size_t>(rl.rlim_cur);
-    return s < (static_cast<size_t>(1) << 20) ? static_cast<size_t>(1) << 20
-                                              : s;
+        rl.rlim_cur > 0) {
+        if (rl.rlim_cur > (static_cast<rlim_t>(1) << 30)) {
+            s = static_cast<size_t>(1) << 30;
+        } else {
+            s = static_cast<size_t>(rl.rlim_cur);
+        }
+    }
+    if (s < (static_cast<size_t>(1) << 20)) {
+        return static_cast<size_t>(1) << 20;
+    } else {
+        return s;
+    }
 }
 
 /* ---------------- threads ---------------- */
@@ -422,8 +432,11 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
         /* the cost of the items left, by the cost of those run */
         left = static_cast<uint64_t>(n - i) * (el / i + 1);
         w = left / VTASK_HELPER_NS;
-        helpers = w > static_cast<uint64_t>(width - 1) ? width - 1
-                                                       : static_cast<int>(w);
+        if (w > static_cast<uint64_t>(width - 1)) {
+            helpers = width - 1;
+        } else {
+            helpers = static_cast<int>(w);
+        }
     } else {
         helpers = width - 1;
     }
@@ -480,7 +493,12 @@ void task_spawn(port::TaskFn *fn, void *arg)
 {
     pthread_mutex_lock(&mu);
     if (jobq_tail - jobq_head == jobq_cap) {
-        size_t cap = jobq_cap ? 2 * jobq_cap : 256;
+        size_t cap;
+        if (jobq_cap) {
+            cap = 2 * jobq_cap;
+        } else {
+            cap = 256;
+        }
         port::TaskJob *q =
             static_cast<port::TaskJob *>(malloc(cap * sizeof(*q)));
 
@@ -539,7 +557,11 @@ void task_blocking_end(void)
 
 int task_worker_index(void)
 {
-    return self ? self->index : -1;
+    if (self) {
+        return self->index;
+    } else {
+        return -1;
+    }
 }
 
 port::TaskStats task_stats_get(void)

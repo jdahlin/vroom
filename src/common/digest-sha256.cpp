@@ -62,7 +62,12 @@ void digest_sha256(const void *data, size_t len, uint8_t out[32])
     uint8_t t[128] = {0};
     memcpy(t, p, n);
     t[n] = 0x80;
-    size_t tl = n < 56 ? 64 : 128;
+    size_t tl;
+    if (n < 56) {
+        tl = 64;
+    } else {
+        tl = 128;
+    }
     uint64_t bits = static_cast<uint64_t>(len) * 8;
     for (int i = 0; i < 8; i++)
         t[tl - 1 - static_cast<size_t>(i)] =

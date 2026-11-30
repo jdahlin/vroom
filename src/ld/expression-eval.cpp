@@ -72,7 +72,14 @@ static ld::ExpressionValue expression_value_bitwise(ld::Context *ctx,
     ld::expression_values_move_absolute_right(ctx, &a, &b);
     uint64_t x = ld::expression_value_resolve(ctx, a),
              y = ld::expression_value_resolve(ctx, b);
-    uint64_t r = op == '&' ? x & y : op == '|' ? x | y : x ^ y;
+    uint64_t r;
+    if (op == '&') {
+        r = x & y;
+    } else if (op == '|') {
+        r = x | y;
+    } else {
+        r = x ^ y;
+    }
     return ld::expression_value_in_section_make(
         a, a.force_absolute, r - ld::expression_value_section_address(ctx, a));
 }
@@ -195,11 +202,14 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
     case ld::LD_EXPRESSION_LOGICAL_NOT:
         return ld::expression_value_absolute_make(!ld::expression_value_resolve(
             ctx, ld::expression_eval(ctx, e->first_operand)));
-    case ld::LD_EXPRESSION_TERNARY:
-        return ld::expression_value_resolve(
-                   ctx, ld::expression_eval(ctx, e->first_operand))
-                   ? ld::expression_eval(ctx, e->second_operand)
-                   : ld::expression_eval(ctx, e->third_operand);
+    case ld::LD_EXPRESSION_TERNARY: {
+        if (ld::expression_value_resolve(
+                ctx, ld::expression_eval(ctx, e->first_operand))) {
+            return ld::expression_eval(ctx, e->second_operand);
+        } else {
+            return ld::expression_eval(ctx, e->third_operand);
+        }
+    }
     case ld::LD_EXPRESSION_ASSERT:
         if (!ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand)))
@@ -218,9 +228,19 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
                      ctx, ld::expression_eval(ctx, e->first_operand)),
                  b = ld::expression_value_resolve(
                      ctx, ld::expression_eval(ctx, e->second_operand));
-        return ld::expression_value_absolute_make(
-            e->operation == ld::LD_EXPRESSION_MAX ? (a > b ? a : b)
-                                                  : (a < b ? a : b));
+        uint64_t selected;
+        if (e->operation == ld::LD_EXPRESSION_MAX) {
+            if (a > b) {
+                selected = a;
+            } else {
+                selected = b;
+            }
+        } else if (a < b) {
+            selected = a;
+        } else {
+            selected = b;
+        }
+        return ld::expression_value_absolute_make(selected);
     }
     case ld::LD_EXPRESSION_LOG2CEIL:
         return ld::expression_value_absolute_make(

@@ -159,8 +159,13 @@ VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
     virbuild_context *V = e->vir_builder;
     uint32_t *d = virbuild_variable_slot(e, b, var, false), v;
 
-    if (d)
-        return V->sealing ? virbuild_value_resolve(V, *d) : *d;
+    if (d) {
+        if (V->sealing) {
+            return virbuild_value_resolve(V, *d);
+        } else {
+            return *d;
+        }
+    }
     if (!V->sealing) { /* during the walk every block is open: a placeholder */
         v = virbuild_parameter_new(e, b, var,
                                    virbuild_parameter_type(e, var, ty));

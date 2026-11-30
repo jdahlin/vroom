@@ -72,10 +72,18 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
     o->section_headers = reinterpret_cast<const ld::elf_section_header *>(
         o->file_bytes + eh->e_shoff);
     /* more than 0xff00 sections: the count in sh[0].sh_size, the index in sh_link */
-    uint64_t nsh = eh->e_shnum ? eh->e_shnum : o->section_headers[0].sh_size;
-    uint32_t shstrndx = eh->e_shstrndx == ld::SHN_XINDEX
-                            ? o->section_headers[0].sh_link
-                            : eh->e_shstrndx;
+    uint64_t nsh;
+    if (eh->e_shnum) {
+        nsh = eh->e_shnum;
+    } else {
+        nsh = o->section_headers[0].sh_size;
+    }
+    uint32_t shstrndx;
+    if (eh->e_shstrndx == ld::SHN_XINDEX) {
+        shstrndx = o->section_headers[0].sh_link;
+    } else {
+        shstrndx = eh->e_shstrndx;
+    }
 
     if (nsh == 0 || nsh > (n - eh->e_shoff) / sizeof(ld::elf_section_header))
         LD_OBJECT_INVALID(
@@ -232,10 +240,21 @@ VPRIV void object_parse(void *arg, size_t i)
     if (!atomic_compare_exchange_strong(&ctx->inputs.machine, &m0,
                                         eh->e_machine) &&
         m0 != eh->e_machine) {
+        const char *selected;
+        if (eh->e_machine == 62) {
+            selected = "x86-64";
+        } else {
+            selected = "AArch64";
+        }
+        const char *selected_2;
+        if (m0 == 62) {
+            selected_2 = "x86-64";
+        } else {
+            selected_2 = "AArch64";
+        }
         ld::error_report(
             ctx, "%s is incompatible with the other inputs (%s, not %s)",
-            o->path, eh->e_machine == 62 ? "x86-64" : "AArch64",
-            m0 == 62 ? "x86-64" : "AArch64");
+            o->path, selected, selected_2);
         o->file_bytes = nullptr;
         return;
     }

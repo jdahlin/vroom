@@ -24,10 +24,16 @@ static void zero_lval(codegen_context *e, const codegen_lvalue *d,
     }
     b = a64_lvalue_base_register(e, d, &off, 8);
     for (uint64_t o = 0; o < size;) {
-        uint64_t k = size - o >= 8   ? 8
-                     : size - o >= 4 ? 4
-                     : size - o >= 2 ? 2
-                                     : 1;
+        uint64_t k;
+        if (size - o >= 8) {
+            k = 8;
+        } else if (size - o >= 4) {
+            k = 4;
+        } else if (size - o >= 2) {
+            k = 2;
+        } else {
+            k = 1;
+        }
 
         a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, b,
                                off + static_cast<int64_t>(o));
@@ -59,9 +65,9 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
     const cc::node *x = N(init);
 
     /* Initialization precedes publication and copies the plain payload. */
-    ty = (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)
-             ? AST_QUALIFIED_TYPE(T(c, ty)->n, 0)
-             : ty;
+    if ((T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+        ty = AST_QUALIFIED_TYPE(T(c, ty)->n, 0);
+    }
 
     if (!init || x->op == cc::AST_NODE_ZERO)
         return;
@@ -136,7 +142,16 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
         if (n > cap)
             n = cap;
         for (uint64_t o = 0; o < n;) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
             uint64_t w = 0;
 
             memcpy(&w, s->s + o, k);
@@ -171,9 +186,9 @@ VPRIV void gen_init_local(codegen_context *e, const codegen_lvalue *dst,
         return;
     if (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) {
         zero_lval(e, dst, codegen_type_size(c, ty));
-        ty = (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)
-                 ? AST_QUALIFIED_TYPE(T(c, ty)->n, 0)
-                 : ty;
+        if ((T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+            ty = AST_QUALIFIED_TYPE(T(c, ty)->n, 0);
+        }
     }
     if (x->op == cc::AST_NODE_INITIALIZER || x->op == cc::AST_NODE_ZERO ||
         (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, ty))) {
@@ -395,7 +410,12 @@ static void a64_switch_tree(codegen_context *e, const em_switch_case *cases,
     }
     uint32_t mid = n / 2;
     const em_switch_case *p = &cases[mid];
-    uint32_t left = mid ? a64_label_new(e) : dflt;
+    uint32_t left;
+    if (mid) {
+        left = a64_label_new(e);
+    } else {
+        left = dflt;
+    }
     codegen_value a = codegen_value_register(r),
                   b = codegen_value_constant(p->lo);
     int cond = emit_cmp(e, lex::LEX_TOKEN_LESS, cx, sg, &a, &b);
@@ -458,8 +478,11 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
                         sizeof *e->jump_table_labels));
     }
     if (e->jump_table_count == e->jump_table_capacity) {
-        e->jump_table_capacity =
-            e->jump_table_capacity ? e->jump_table_capacity * 2 : 4;
+        if (e->jump_table_capacity) {
+            e->jump_table_capacity = e->jump_table_capacity * 2;
+        } else {
+            e->jump_table_capacity = 4;
+        }
         e->jump_tables = static_cast<codegen_jump_table *>(realloc(
             e->jump_tables, static_cast<size_t>(e->jump_table_capacity) *
                                 sizeof *e->jump_tables));
@@ -470,7 +493,12 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
     for (i128 v = lo; v <= lo + span; v++) {
         while (k < n && cases[k].hi < v)
             k++;
-        uint32_t l = k < n && cases[k].lo <= v ? cases[k].target : dflt;
+        uint32_t l;
+        if (k < n && cases[k].lo <= v) {
+            l = cases[k].target;
+        } else {
+            l = dflt;
+        }
         e->jump_table_labels[e->jump_table_label_count++] = l;
         if (!(e->label_reference_counts[l] & CODEGEN_LABEL_EXTERNAL)) {
             a64_label_edge_add(e, l);
@@ -514,11 +542,20 @@ static bool a64_switch_dispatch(codegen_context *e, uint32_t base, int r,
             ranges |= c->ipool[N(cn)->a] != c->ipool[N(cn)->b];
         }
     }
-    bool valid = em_switch_prepare(cases, count, cx ? 64 : 32, sg);
-    int strat =
-        valid ? em_switch_strategy(count, cases[0].lo, cases[count - 1].hi,
-                                   ranges, tables && !c->o->no_jump_tables)
-              : EM_SWITCH_LINEAR;
+    unsigned int bits;
+    if (cx) {
+        bits = 64;
+    } else {
+        bits = 32;
+    }
+    bool valid = em_switch_prepare(cases, count, bits, sg);
+    int strat;
+    if (valid) {
+        strat = em_switch_strategy(count, cases[0].lo, cases[count - 1].hi,
+                                   ranges, tables && !c->o->no_jump_tables);
+    } else {
+        strat = EM_SWITCH_LINEAR;
+    }
     if (strat == EM_SWITCH_TABLE)
         a64_switch_table(e, cases, count, r, cx, dflt);
     else if (strat == EM_SWITCH_TREE)
@@ -1322,12 +1359,16 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
     }
     case cc::AST_NODE_GOTO:
         if (e->is_reachable) {
-            run_cleanups(e, e->function_instance->cleanup_base +
-                                        e->unit->label_cleanup_depth[x->a] <
-                                    e->cleanup_count
-                                ? e->function_instance->cleanup_base +
-                                      e->unit->label_cleanup_depth[x->a]
-                                : e->cleanup_count);
+            int selected;
+            if (e->function_instance->cleanup_base +
+                    e->unit->label_cleanup_depth[x->a] <
+                e->cleanup_count) {
+                selected = e->function_instance->cleanup_base +
+                           e->unit->label_cleanup_depth[x->a];
+            } else {
+                selected = e->cleanup_count;
+            }
+            run_cleanups(e, selected);
             a64_jump_emit(e, user_label(e, x->a));
         }
         return;
@@ -1348,9 +1389,13 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         if (i < 0)
             codegen_fatal_report(e, x->loc, "break/continue outside a loop");
         run_cleanups(e, e->loops[i].cleanup_depth);
-        a64_jump_emit(e, x->op == cc::AST_NODE_BREAK
-                             ? e->loops[i].break_label
-                             : e->loops[i].continue_label);
+        uint32_t selected_2;
+        if (x->op == cc::AST_NODE_BREAK) {
+            selected_2 = e->loops[i].break_label;
+        } else {
+            selected_2 = e->loops[i].continue_label;
+        }
+        a64_jump_emit(e, selected_2);
         return;
     }
     case cc::AST_NODE_RETURN:

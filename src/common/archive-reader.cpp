@@ -166,8 +166,11 @@ void archive_cursor_advance(common::ArchiveCursor *cursor,
     if (member->has_data)
         next +=
             member->stored_size + (cursor->bsd ? 0 : member->stored_size & 1);
-    cursor->offset =
-        next > cursor->size ? cursor->size + 1 : static_cast<size_t>(next);
+    if (next > cursor->size) {
+        cursor->offset = cursor->size + 1;
+    } else {
+        cursor->offset = static_cast<size_t>(next);
+    }
 }
 
 } // namespace common

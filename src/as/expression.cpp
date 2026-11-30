@@ -206,7 +206,13 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         if (as::value_is_deferred_symbol(a, v) ||
             (v->add && v->sub)) { /* ~x = x ^ -1, !x = x == 0 */
             as::Value k = {0, 0, c == '~' ? -1 : 0};
-            as::value_defer_operation(a, c == '~' ? '^' : 'E', v, &k);
+            int selected;
+            if (c == '~') {
+                selected = '^';
+            } else {
+                selected = 'E';
+            }
+            as::value_defer_operation(a, selected, v, &k);
             if (c == '!') {
                 as::Value one = {0, 0, 0};
                 as::Value m = *v;
@@ -217,7 +223,11 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         }
         if (!as::value_is_absolute(a, v))
             return as::error_report(a, "expected absolute expression");
-        v->c = c == '~' ? ~v->c : !v->c;
+        if (c == '~') {
+            v->c = ~v->c;
+        } else {
+            v->c = static_cast<int64_t>(!v->c);
+        }
         return 0;
     }
     if (c == '%' && a->object->machine == obj::EM_X86_64) {
@@ -486,8 +496,12 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
             as::value_fold(a, x);
             return 0;
         }
-        x->add = x->add ? x->add : r.add;
-        x->sub = x->sub ? x->sub : r.sub;
+        if (!(x->add)) {
+            x->add = r.add;
+        }
+        if (!(x->sub)) {
+            x->sub = r.sub;
+        }
         x->c += r.c;
         as::value_fold(a, x);
         return 0;
@@ -544,24 +558,48 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
     case 'O':
         r = p || q;
         break;
-    case 'E':
-        r = p == q ? -1 : 0;
-        break;
-    case 'N':
-        r = p != q ? -1 : 0;
-        break;
-    case '<':
-        r = p < q ? -1 : 0;
-        break;
-    case '>':
-        r = p > q ? -1 : 0;
-        break;
-    case 'l':
-        r = p <= q ? -1 : 0;
-        break;
-    case 'g':
-        r = p >= q ? -1 : 0;
-        break;
+    case 'E': {
+        if (p == q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
+    case 'N': {
+        if (p != q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
+    case '<': {
+        if (p < q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
+    case '>': {
+        if (p > q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
+    case 'l': {
+        if (p <= q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
+    case 'g': {
+        if (p >= q) {
+            r = -1;
+        } else {
+            r = 0;
+        }
+    } break;
     default:
         return as::error_report(a, "bad operator");
     }

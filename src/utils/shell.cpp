@@ -47,7 +47,12 @@ struct TokenList {
 static bool token_push(utils::TokenList *v, int kind, bool assign, char *s)
 {
     if (v->count == v->capacity) {
-        int cap = v->capacity ? 2 * v->capacity : 64;
+        int cap;
+        if (v->capacity) {
+            cap = 2 * v->capacity;
+        } else {
+            cap = 64;
+        }
         utils::Token *t = static_cast<utils::Token *>(
             realloc(v->tokens, static_cast<size_t>(cap) * sizeof(*t)));
 
@@ -85,9 +90,14 @@ static bool tokenize(const char *s, utils::TokenList *v)
         if (!*s)
             break;
         if (*s == ';' || *s == '|' || *s == '>') {
-            int k = *s == ';'   ? utils::SHELL_TOKEN_SEMICOLON
-                    : *s == '|' ? utils::SHELL_TOKEN_PIPE
-                                : utils::SHELL_TOKEN_REDIRECT;
+            int k;
+            if (*s == ';') {
+                k = utils::SHELL_TOKEN_SEMICOLON;
+            } else if (*s == '|') {
+                k = utils::SHELL_TOKEN_PIPE;
+            } else {
+                k = utils::SHELL_TOKEN_REDIRECT;
+            }
 
             /* ;; || >> >| are other operators */
             if (s[1] == ';' || s[1] == '|' || s[1] == '>' || s[1] == '&')
@@ -204,7 +214,12 @@ struct Script {
 static utils::Command *script_command_add(utils::Script *sc)
 {
     if (sc->count == sc->capacity) {
-        int cap = sc->capacity ? 2 * sc->capacity : 16;
+        int cap;
+        if (sc->capacity) {
+            cap = 2 * sc->capacity;
+        } else {
+            cap = 16;
+        }
         utils::Command *c = static_cast<utils::Command *>(
             realloc(sc->commands, static_cast<size_t>(cap) * sizeof(*c)));
 
@@ -268,10 +283,16 @@ static bool printf_format(utils::Token *a, int n, common::Buffer *out)
 
         for (f = fmt; *f; f++) {
             if (*f == '\\') {
-                char c = f[1] == 'n'    ? '\n'
-                         : f[1] == 't'  ? '\t'
-                         : f[1] == '\\' ? '\\'
-                                        : 0;
+                char c;
+                if (f[1] == 'n') {
+                    c = '\n';
+                } else if (f[1] == 't') {
+                    c = '\t';
+                } else if (f[1] == '\\') {
+                    c = '\\';
+                } else {
+                    c = 0;
+                }
 
                 if (!c || !common::buffer_append(out, &c, 1))
                     return false;
@@ -281,7 +302,12 @@ static bool printf_format(utils::Token *a, int n, common::Buffer *out)
                     if (!common::buffer_append(out, "%", 1))
                         return false;
                 } else if (f[1] == 's') {
-                    const char *s = ai < n ? a[ai++].text : "";
+                    const char *s;
+                    if (ai < n) {
+                        s = a[ai++].text;
+                    } else {
+                        s = "";
+                    }
 
                     used = true;
                     if (!common::buffer_append(out, s, strlen(s)))
@@ -606,14 +632,20 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                     st = 2;
                     break;
                 }
-                st = utils::shell_fd_write_all(fd, c->text, c->text_length) ? 0
-                                                                            : 1;
+                if (utils::shell_fd_write_all(fd, c->text, c->text_length)) {
+                    st = 0;
+                } else {
+                    st = 1;
+                }
                 if (close(fd) < 0)
                     st = 1;
             } else {
-                st = utils::shell_fd_write_all(fds[1], c->text, c->text_length)
-                         ? 0
-                         : 1;
+                if (utils::shell_fd_write_all(fds[1], c->text,
+                                              c->text_length)) {
+                    st = 0;
+                } else {
+                    st = 1;
+                }
             }
             break;
         case utils::SHELL_COMMAND_RM:
@@ -641,12 +673,19 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
         case utils::SHELL_COMMAND_TOOL:
             st = ops->run_tool(ops->ctx, c->argv, c->assign, fds);
-            if (c->xargs && st)
-                st = st == 255   ? 124
-                     : st >= 128 ? 125
-                     : st == 127 ? 127
-                     : st == 126 ? 126
-                                 : 123;
+            if (c->xargs && st) {
+                if (st == 255) {
+                    st = 124;
+                } else if (st >= 128) {
+                    st = 125;
+                } else if (st == 127) {
+                    st = 127;
+                } else if (st == 126) {
+                    st = 126;
+                } else {
+                    st = 123;
+                }
+            }
             break;
         }
         if (st && errexit)

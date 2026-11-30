@@ -60,7 +60,12 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                      hh = ld::name_hash(name, len);
 
             if (!tab || (n + 1) * 2 > mask) {
-                uint32_t m = tab ? (mask + 1) * 2 : 1024;
+                uint32_t m;
+                if (tab) {
+                    m = (mask + 1) * 2;
+                } else {
+                    m = 1024;
+                }
                 __typeof__(tab) nt =
                     static_cast<__typeof__(nt)>(calloc(m, sizeof *tab));
 
@@ -183,7 +188,11 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
         s->state = ld::LD_SYMBOL_STATE_UNDEFINED;
         s->object = LD_NONE;
         /* weak only if every reference is weak; type from the first one */
-        s->binding = s->strong_reference ? ld::STB_GLOBAL : ld::STB_WEAK;
+        if (s->strong_reference) {
+            s->binding = ld::STB_GLOBAL;
+        } else {
+            s->binding = ld::STB_WEAK;
+        }
         uint64_t f = ld::key_load(&s->first_occurrence);
         if ((f >> 32) < ctx->inputs.objects.n) {
             ld::Object *o = ctx->inputs.objects.v[f >> 32];
@@ -192,10 +201,12 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
         } else {
             s->binding = ld::STB_GLOBAL;
         }
-        const ld::DsoSym *ds =
-            ctx->dso.dsos.n && !ctx->options.relocatable
-                ? ld::dso_lookup(ctx, ld::global_name(ctx, g))
-                : nullptr;
+        const ld::DsoSym *ds;
+        if (ctx->dso.dsos.n && !ctx->options.relocatable) {
+            ds = ld::dso_lookup(ctx, ld::global_name(ctx, g));
+        } else {
+            ds = nullptr;
+        }
         if (ds) {
             const ld::elf_symbol *y = &ctx->dso.dsos.v[ds->dso]->dsym[ds->idx];
             s->dso1 = ds->dso + 1;
@@ -217,10 +228,11 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
     s->type = y->st_info & 15;
     s->size = y->st_size;
     s->value = y->st_value;
-    s->input_section =
-        y->st_shndx == ld::SHN_ABS || y->st_shndx == ld::SHN_COMMON
-            ? LD_NONE
-            : o->first_input_section + y->st_shndx;
+    if (y->st_shndx == ld::SHN_ABS || y->st_shndx == ld::SHN_COMMON) {
+        s->input_section = LD_NONE;
+    } else {
+        s->input_section = o->first_input_section + y->st_shndx;
+    }
     s->common = y->st_shndx == ld::SHN_COMMON;
     if (s->common)
         s->type = ld::STT_OBJECT;

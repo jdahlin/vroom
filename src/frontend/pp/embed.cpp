@@ -180,10 +180,17 @@ static const lex::File *embed_file_find(pp::Context *p,
         return pp::path_try(p->options, buf, nlen);
     }
     if (!angled) {
-        fp = from && from->lex_file != &p->builtin_file ? from->spelled_path
-                                                        : "./";
+        if (from && from->lex_file != &p->builtin_file) {
+            fp = from->spelled_path;
+        } else {
+            fp = "./";
+        }
         sl = strrchr(fp, '/');
-        dl = sl ? static_cast<size_t>(sl - fp) + 1 : 0;
+        if (sl) {
+            dl = static_cast<size_t>(sl - fp) + 1;
+        } else {
+            dl = 0;
+        }
         if (!sl && fp[0])
             fp = "./", dl = 2;
         if (dl + nlen + 1 < sizeof(buf)) {
@@ -260,7 +267,11 @@ static void embed_range_compute(uint64_t sz, const pp::EmbedParameters *m,
                                 uint64_t *b, uint64_t *n)
 {
 
-    *b = m->offset < sz ? m->offset : sz;
+    if (m->offset < sz) {
+        *b = m->offset;
+    } else {
+        *b = sz;
+    }
     *n = sz - *b;
     if (m->has_limit && m->limit < *n)
         *n = m->limit;
@@ -336,8 +347,12 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
             .level_count) /* the header cache does not record #embed's bytes: the open regions are not cached */
         p->recording.uncacheable_levels = p->recording.level_count;
     {
-        uint64_t nt = on ? m.prefix_count + 2 * on - 1 + m.suffix_count
-                         : m.if_empty_count;
+        uint64_t nt;
+        if (on) {
+            nt = m.prefix_count + 2 * on - 1 + m.suffix_count;
+        } else {
+            nt = m.if_empty_count;
+        }
         pp::ptok *o, *w;
 
         if (!nt) {
@@ -373,11 +388,13 @@ VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
         }
         w[-1].flags |= pp::PP_TOKEN_FLAG_EMBED_END;
         port::file_unmap(&raw_);
-        p->embed_tail =
-            !on ? 1
-            : m.suffix_count
-                ? 2
-                : 0; /* markers left: 2 bytes then suffix, 1 if_empty/suffix */
+        if (!on) {
+            p->embed_tail = 1;
+        } else if (m.suffix_count) {
+            p->embed_tail = 2;
+        } else {
+            p->embed_tail = 0;
+        } /* markers left: 2 bytes then suffix, 1 if_empty/suffix */
         pp::context_tokens_push(p, o, static_cast<uint32_t>(w - o), 0, 0, 0);
     }
 }
@@ -419,7 +436,11 @@ VPRIV int embed_has_query(pp::Context *p, const pp::pp_context *fc,
         return 0;
     pp::embed_range_compute(raw_.n, &m, &ob, &on);
     port::file_unmap(&raw_);
-    return on ? 1 : 2;
+    if (on) {
+        return 1;
+    } else {
+        return 2;
+    }
 }
 
 } // namespace pp

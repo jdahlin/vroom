@@ -128,18 +128,30 @@ VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L,
             rm = a64_vir_operand_general_register(L, 1, R_X17);
     }
     if (imm && (k < -31 || k > 31)) {
-        rm = rn == R_X17 ? R_X16 : R_X17;
+        if (rn == R_X17) {
+            rm = R_X16;
+        } else {
+            rm = R_X17;
+        }
         a64_record_emit_move_immediate(e, 1, rm, k);
         imm = false;
     }
     condition = a64_vir_integer_condition_codes[code];
+    unsigned int selected;
+    if (isor) {
+        selected = static_cast<unsigned int>(L->chain_condition ^ 1);
+    } else {
+        selected = static_cast<unsigned int>(L->chain_condition);
+    }
+    int selected_2;
+    if (isor) {
+        selected_2 = condition;
+    } else {
+        selected_2 = condition ^ 1;
+    }
     w = (imm && k < 0 ? 0x3a400000u : 0x7a400000u) |
-        static_cast<unsigned>(x) << 31 |
-        static_cast<unsigned>(isor ? L->chain_condition ^ 1
-                                   : L->chain_condition)
-            << 12 |
-        static_cast<unsigned>(rn & 31) << 5 |
-        sat[isor ? condition : condition ^ 1];
+        static_cast<unsigned>(x) << 31 | static_cast<unsigned>(selected) << 12 |
+        static_cast<unsigned>(rn & 31) << 5 | sat[selected_2];
     if (imm)
         w |= 0x800u | static_cast<unsigned>(k < 0 ? -k : k) << 16;
     else
@@ -183,7 +195,12 @@ VPRIV void a64_vir_branch_conditional_emit(codegen_context *e,
                                            a64_vir_condition c, bool inv,
                                            uint32_t l)
 {
-    int cc = inv ? c.code ^ 1 : c.code;
+    int cc;
+    if (inv) {
+        cc = c.code ^ 1;
+    } else {
+        cc = c.code;
+    }
 
     if (c.register_number >= 0 && c.bit >= 0)
         a64_branch_test_bit_emit(e, cc == A64_CONDITION_NE, c.register_number,
