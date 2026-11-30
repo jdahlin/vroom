@@ -174,6 +174,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
             (static_cast<uint64_t>(t.cv()) << 32) | t.unqualified().index();
         type = qualified_type::make(
             dependent_type(type_transformations,
+                           type_transformations_by_operand,
                            entity_kind::type_transformation, name, operand),
             cv_none);
         return analysis_result::well_formed;

@@ -201,19 +201,31 @@ analysis_result semantic_analysis::missing_member(token_index t,
 type_index semantic_analysis::dependent_member_type(type_index qualifier,
                                                     uint32_t name)
 {
-    return dependent_type(dependent_members, entity_kind::dependent_member,
-                          name, qualifier.index());
+    return dependent_type(dependent_members, dependent_members_by_operand,
+                          entity_kind::dependent_member, name,
+                          qualifier.index());
 }
 
 /* a dependent type of kind, hash-consed in list on name and value: the
    same for the same parts ([temp.over.link]) */
 type_index semantic_analysis::dependent_type(owned_array<entity_index> &list,
+                                             record_chains &by_operand,
                                              entity_kind kind, uint32_t name,
                                              uint64_t value)
 {
-    for (entity_index e : list)
+    /* (by_operand indexes list by the low 32 bits of value, the operand's
+       type: a scan of all of it was 4% of a V8 TU's analysis, and a chain
+       by name is long for type and value) */
+    auto operand_of = [this](entity_index e) {
+        return static_cast<uint32_t>(entity_table[e].value);
+    };
+    by_operand.update(list, operand_of);
+    for (uint32_t i = by_operand.first(static_cast<uint32_t>(value)); i;
+         i = by_operand.after(i)) {
+        entity_index e = list[i - 1];
         if (entity_table[e].value == value && entity_table[e].name == name)
             return entity_table[e].type.unqualified();
+    }
     entity_index e = entity_table.make(kind, name, 0);
     entity_table[e].value = value;
     entity_table[e].type = qualified_type::make(

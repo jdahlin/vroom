@@ -1786,9 +1786,8 @@ bool semantic_analysis::accessible_here(entity_index member,
              here = entity_table[here].enclosing) {
             /* [class.access]/1: a friend of the class (or, for a
                protected member, of a class derived from it) */
-            for (const friend_record &f : friends)
-                if (friend_names(f, here) && as_member_of(f.granting))
-                    return true;
+            if (friend_naming(here, as_member_of))
+                return true;
             if (entity_table[here].kind != entity_kind::class_type)
                 continue;
             if (as_member_of(here))
@@ -1811,10 +1810,8 @@ bool semantic_analysis::accessible_here(entity_index member,
                     for (entity_index here = f.friend_class;
                          !is_namespace(here);
                          here = entity_table[here].enclosing) {
-                        for (const friend_record &g : friends)
-                            if (friend_names(g, here) &&
-                                as_member_of(g.granting))
-                                return true;
+                        if (friend_naming(here, as_member_of))
+                            return true;
                         if (entity_table[here].kind ==
                                 entity_kind::class_type &&
                             as_member_of(here))

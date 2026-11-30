@@ -266,6 +266,13 @@ struct diagnostic_options {
     /* one command line argument; false if it is not a diagnostic option */
     bool parse(const char *argument);
     diagnostic_severity severity(diagnostic_id id) const;
+
+    /* per diagnostic, what group_settings make of its default severity
+       (0: not computed yet); parse clears it.  severity runs for every
+       diagnostic checked, and walking the group graph for each -W option
+       was half of V8's compile time */
+    mutable uint8_t group_outcome[static_cast<size_t>(diagnostic_id::count)] =
+        {};
 };
 
 /* where diagnostic messages go: [intro.compliance]/2.2 "a conforming

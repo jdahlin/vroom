@@ -109,10 +109,17 @@ constness semantic_analysis::literal_class(entity_index c) const
         if (x.details().constructor_templates &&
             constructor != constness::constant) {
             constructor = constness::unknown;
-            for (const function_template &f : function_templates)
-                if (f.name == x.details().constructor_templates &&
-                    entity_table[f.entity].constexpr_)
+            /* the templates of that name, through the index of them by
+               name (a scan of every template made this most of V8's
+               analysis) */
+            const record_chains &chains = held_templates();
+            for (uint32_t i = chains.first(x.details().constructor_templates);
+                 i; i = chains.after(i)) {
+                const function_template &f =
+                    function_templates[template_ref::from_number(i)];
+                if (entity_table[f.entity].constexpr_)
                     constructor = constness::constant;
+            }
         }
         result = both(result, constructor);
     }

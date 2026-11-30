@@ -3218,6 +3218,8 @@ class semantic_analysis
         uint32_t class_parameters = 0, parameter_count = 0;
     };
     owned_array<renamed_member_definition> renamed_member_definitions;
+    /* ... by member_of */
+    mutable record_chains renamed_by_class;
     entity_index renamed_parameter(entity_index s, uint32_t name,
                                    lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
@@ -3550,6 +3552,43 @@ class semantic_analysis
                                          FunctionDefinition definition,
                                          entity_index f);
     bool friend_names(const friend_record &f, entity_index e) const;
+    /* friends by the entity they name (template_entity, else befriended)
+       and by the identifier of a class they name by name: the friends
+       that can name an entity without a scan of all of them */
+    mutable record_chains friends_by_entity, friends_by_name,
+        friends_by_granting;
+    /* whether a friend declaration that names e (friend_names) has
+       test(granting class) true */
+    template <typename Test> bool friend_naming(entity_index e, Test test) const
+    {
+        friends_by_entity.update(friends, [](const friend_record &f) {
+            if (f.template_entity)
+                return f.template_entity;
+            return f.befriended;
+        });
+        friends_by_name.update(friends,
+                               [](const friend_record &f) { return f.name; });
+        entity_index keys[2] = {e, 0};
+        uint32_t i = entity_table[e].instantiation.number();
+        if (i)
+            keys[1] = instantiations[instantiation_ref::from_number(i)]
+                          .template_entity;
+        for (entity_index k : keys)
+            if (k)
+                for (uint32_t r = friends_by_entity.first(k); r;
+                     r = friends_by_entity.after(r))
+                    if (friend_names(friends[r - 1], e) &&
+                        test(friends[r - 1].granting))
+                        return true;
+        const entity &x = entity_table[e];
+        if (x.kind == entity_kind::class_type)
+            for (uint32_t r = friends_by_name.first(x.name); r;
+                 r = friends_by_name.after(r))
+                if (friend_names(friends[r - 1], e) &&
+                    test(friends[r - 1].granting))
+                    return true;
+        return false;
+    }
     bool grants(entity_index k, entity_index e) const;
     bool in_friend_of(entity_index k) const;
     /* a function of block_declared whose name and parameter-type-list
@@ -3672,13 +3711,15 @@ class semantic_analysis
     analysis_result typename_type(SyntaxRef n, type_index &type, uint32_t &cv);
     analysis_result missing_member(token_index t, entity_index scope);
     /* a dependent type of kind, one per name and value in list */
-    type_index dependent_type(owned_array<entity_index> &list, entity_kind kind,
+    type_index dependent_type(owned_array<entity_index> &list,
+                              record_chains &by_operand, entity_kind kind,
                               uint32_t name, uint64_t value);
     /* the type typename Q::name for a dependent Q, one per Q and name */
     type_index dependent_member_type(type_index qualifier, uint32_t name);
     bool names_dependent_entity(token_index first, token_index end) const;
     bool pack_depends(entity_index pack) const;
     owned_array<entity_index> dependent_members;
+    record_chains dependent_members_by_operand;
     owned_array<entity_index> dependent_written_types;
     record_chains written_types_by_key;
     /* the names of a dependent_written type's tokens that an alias
@@ -4126,6 +4167,7 @@ class semantic_analysis
     analysis_result clang_type_transformation(ClangTypeTransformation n,
                                               qualified_type &type);
     owned_array<entity_index> type_transformations;
+    record_chains type_transformations_by_operand;
     /* the type decltype(E) denotes for E analysed as m, E unparenthesized
        id-expression or class member access when named; false when the
        entity it names is not known */
@@ -4905,6 +4947,8 @@ class semantic_analysis
        initializes: its construction needs no destructor */
     uint32_t new_object_made = 0;
     owned_array<deferred_need> deferred_needs;
+    /* ... by needed */
+    mutable record_chains deferred_needs_by_needed;
     void mark_needed(entity_index function);
     bool pass_deferred_needs();
     bool emitted_functions_needed();
@@ -6743,6 +6787,25 @@ class semantic_analysis
     mutable record_chains templates_by_held, templates_by_identifier,
         instantiations_by_template;
     mutable record_chains templates_by_entity, friends_by_function;
+    /* instantiations by specialization: the records by the one they were
+       made with, and a log of the specializations given to a record later
+       (set_instantiation_specialization), by entity */
+    struct late_specialization {
+        entity_index specialization;
+        uint32_t index;
+    };
+    owned_array<late_specialization> late_specializations;
+    mutable record_chains instantiations_by_specialization,
+        late_specializations_by_entity;
+    void set_instantiation_specialization(uint32_t index, entity_index e)
+    {
+        instantiations.at_index(index).specialization = e;
+        late_specializations.append({e, index});
+    }
+    /* the indexes of the instantiation records whose specialization is f,
+       in order, each once */
+    void instantiations_specializing(entity_index f,
+                                     owned_array<uint32_t> &out) const;
     const record_chains &held_templates() const
     {
         templates_by_held.update(
