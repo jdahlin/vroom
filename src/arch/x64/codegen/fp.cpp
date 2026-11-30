@@ -10,17 +10,17 @@ VPRIV bool x64_ldmem(void)
     return true;
 }
 
-static bool x64_isld(cc *c, ast_qualified_type t)
+static bool x64_isld(cc::Context *c, cc::ast_qualified_type t)
 {
-    return KIND(c, t) == AST_TYPE_LONG_DOUBLE;
+    return KIND(c, t) == cc::AST_TYPE_LONG_DOUBLE;
 }
-static bool x64_isq(cc *c, ast_qualified_type t)
+static bool x64_isq(cc::Context *c, cc::ast_qualified_type t)
 {
-    return KIND(c, t) == AST_TYPE_FLOAT128;
+    return KIND(c, t) == cc::AST_TYPE_FLOAT128;
 }
-static int x64_fsz(cc *c, ast_qualified_type t)
+static int x64_fsz(cc::Context *c, cc::ast_qualified_type t)
 {
-    return KIND(c, t) == AST_TYPE_FLOAT ? 4 : 8;
+    return KIND(c, t) == cc::AST_TYPE_FLOAT ? 4 : 8;
 }
 static codegen_value x64_vr(int r)
 {
@@ -98,13 +98,14 @@ static codegen_value x64_qbin(codegen_context *e, int k, codegen_value a,
 static codegen_value x64_qcmp(codegen_context *e, int op, codegen_value a,
                               codegen_value b);
 static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
-                              ast_qualified_type from, ast_qualified_type to);
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to);
 static codegen_value x64_qzero(codegen_context *e);
 /* Compiler-runtime conversion helpers take/return half bits in xmm0.
    Use the regular ABI call path so every live temporary survives. */
 static codegen_value x64_half_call(codegen_context *e, int name,
-                                   codegen_value v, ast_qualified_type from,
-                                   ast_qualified_type to)
+                                   codegen_value v, cc::ast_qualified_type from,
+                                   cc::ast_qualified_type to)
 {
     walk_argument a;
     codegen_lvalue slot = x64_tmpslot(e, 16);
@@ -136,10 +137,11 @@ VPRIV codegen_value x64_fconst(codegen_context *e, uint64_t bits, int size)
     return x64_vr(r);
 }
 
-VPRIV codegen_value x64_fbin(codegen_context *e, int op, ast_qualified_type t,
-                             codegen_value a, codegen_value b)
+VPRIV codegen_value x64_fbin(codegen_context *e, int op,
+                             cc::ast_qualified_type t, codegen_value a,
+                             codegen_value b)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int k = op == lex::LEX_TOKEN_PLUS    ? 0
             : op == lex::LEX_TOKEN_MINUS ? 1
             : op == lex::LEX_TOKEN_STAR  ? 2
@@ -147,12 +149,14 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op, ast_qualified_type t,
 
     if (x64_isq(c, t))
         return x64_qbin(e, k, a, b);
-    if (KIND(c, t) == AST_TYPE_FLOAT16 || KIND(c, t) == AST_TYPE_BFLOAT16) {
-        a = x64_cvt(e, a, t, codegen_type_primitive(AST_TYPE_FLOAT));
-        b = x64_cvt(e, b, t, codegen_type_primitive(AST_TYPE_FLOAT));
+    if (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(c, t) == cc::AST_TYPE_BFLOAT16) {
+        a = x64_cvt(e, a, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        b = x64_cvt(e, b, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
         return x64_cvt(
-            e, x64_fbin(e, op, codegen_type_primitive(AST_TYPE_FLOAT), a, b),
-            codegen_type_primitive(AST_TYPE_FLOAT), t);
+            e,
+            x64_fbin(e, op, codegen_type_primitive(cc::AST_TYPE_FLOAT), a, b),
+            codegen_type_primitive(cc::AST_TYPE_FLOAT), t);
     }
 
     if (x64_isld(c, t)) {
@@ -176,7 +180,7 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op, ast_qualified_type t,
     return a;
 }
 
-VPRIV codegen_value x64_fsqrt(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value x64_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                               codegen_value a)
 {
     x64_record_emit_three_registers(
@@ -195,10 +199,10 @@ VPRIV codegen_value x64_root4(codegen_context *e, codegen_value a)
     return a;
 }
 
-VPRIV codegen_value x64_fneg(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value x64_fneg(codegen_context *e, cc::ast_qualified_type t,
                              codegen_value a)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (x64_isq(c, t)) {
         /* the sign bit flipped in a copy */
@@ -229,12 +233,13 @@ VPRIV codegen_value x64_fneg(codegen_context *e, ast_qualified_type t,
         x64_tfree(e, ra);
         return x64_vr(rd);
     }
-    x64_record_emit_move_immediate(
-        e, R11,
-        (KIND(c, t) == AST_TYPE_FLOAT16 || KIND(c, t) == AST_TYPE_BFLOAT16)
-            ? 0x8000
-        : x64_fsz(c, t) == 4 ? static_cast<int64_t>(0x80000000)
-                             : INT64_MIN);
+    x64_record_emit_move_immediate(e, R11,
+                                   (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+                                    KIND(c, t) == cc::AST_TYPE_BFLOAT16)
+                                       ? 0x8000
+                                   : x64_fsz(c, t) == 4
+                                       ? static_cast<int64_t>(0x80000000)
+                                       : INT64_MIN);
     x64_record_emit_three_registers(e, X64_OP_MOV, x64_fsz(c, t), XMM15, R11,
                                     X64_REGISTER_NONE);
     x64_record_emit_three_registers(e, X64_OP_FXOR, 8, a.register_number,
@@ -243,10 +248,11 @@ VPRIV codegen_value x64_fneg(codegen_context *e, ast_qualified_type t,
 }
 
 /* a op b as 0 or 1: false when unordered, but for != */
-VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
-                             codegen_value a, codegen_value b)
+VPRIV codegen_value x64_fcmp(codegen_context *e, int op,
+                             cc::ast_qualified_type t, codegen_value a,
+                             codegen_value b)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool swap =
         op == lex::LEX_TOKEN_LESS ||
         op ==
@@ -259,10 +265,12 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
 
     if (x64_isq(c, t))
         return x64_qcmp(e, op, a, b);
-    if (KIND(c, t) == AST_TYPE_FLOAT16 || KIND(c, t) == AST_TYPE_BFLOAT16) {
-        a = x64_cvt(e, a, t, codegen_type_primitive(AST_TYPE_FLOAT));
-        b = x64_cvt(e, b, t, codegen_type_primitive(AST_TYPE_FLOAT));
-        return x64_fcmp(e, op, codegen_type_primitive(AST_TYPE_FLOAT), a, b);
+    if (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(c, t) == cc::AST_TYPE_BFLOAT16) {
+        a = x64_cvt(e, a, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        b = x64_cvt(e, b, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        return x64_fcmp(e, op, codegen_type_primitive(cc::AST_TYPE_FLOAT), a,
+                        b);
     }
     if (op == WALK_FLOAT_COMPARE_UNORDERED)
         cc = X64_CONDITION_P;
@@ -332,11 +340,11 @@ static codegen_value x64_tfcall(codegen_context *e, int fn, const tfarg *a,
         /* Microsoft's convention: the 16-byte types by reference to a copy in the frame,
 		   __float128 and long double results through a hidden pointer, __int128 in xmm0 */
         static const int kinds[] = {
-            [TQ] = AST_TYPE_FLOAT128,  [TX] = AST_TYPE_LONG_DOUBLE,
-            [TD] = AST_TYPE_DOUBLE,    [TF] = AST_TYPE_FLOAT,
-            [TI] = AST_TYPE_LONG_LONG, [TW] = AST_TYPE_INT128};
+            [TQ] = cc::AST_TYPE_FLOAT128,  [TX] = cc::AST_TYPE_LONG_DOUBLE,
+            [TD] = cc::AST_TYPE_DOUBLE,    [TF] = cc::AST_TYPE_FLOAT,
+            [TI] = cc::AST_TYPE_LONG_LONG, [TW] = cc::AST_TYPE_INT128};
         int64_t in[2];
-        ast_qualified_type ty[2];
+        cc::ast_qualified_type ty[2];
 
         for (int k = 0; k < n; k++) {
             codegen_lvalue d = x64_tmpslot(
@@ -530,21 +538,22 @@ static codegen_value x64_qzero(codegen_context *e)
 
 /* conversions with a __float128 side (to: not _Bool) */
 static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
-                              ast_qualified_type from, ast_qualified_type to)
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool fq = x64_isq(c, from);
-    ast_qualified_type o = fq ? to : from; /* the other side */
+    cc::ast_qualified_type o = fq ? to : from; /* the other side */
     int os = walk_type_size(c, o), k = KIND(c, o);
     bool sg = walk_type_is_signed(c, o);
 
     if (fq && x64_isq(c, to))
         return v;
     if (codegen_type_is_float(c, o)) {
-        tfarg a = {k == AST_TYPE_LONG_DOUBLE ? TX
-                   : fq                      ? TQ
-                   : k == AST_TYPE_FLOAT     ? TF
-                                             : TD,
+        tfarg a = {k == cc::AST_TYPE_LONG_DOUBLE ? TX
+                   : fq                          ? TQ
+                   : k == cc::AST_TYPE_FLOAT     ? TF
+                                                 : TD,
                    v.kind == CODEGEN_VALUE_REGISTER ? v.register_number
                                                     : x64_toreg(e, &v)};
 
@@ -552,22 +561,22 @@ static codegen_value x64_qcvt(codegen_context *e, codegen_value v,
             tfarg arg = {TQ, a.r};
             return x64_tfcall(
                 e,
-                k == AST_TYPE_LONG_DOUBLE ? CODEGEN_LIBRARY_TRUNCTFXF2
-                : k == AST_TYPE_FLOAT     ? CODEGEN_LIBRARY_TRUNCTFSF2
-                                          : CODEGEN_LIBRARY_TRUNCTFDF2,
+                k == cc::AST_TYPE_LONG_DOUBLE ? CODEGEN_LIBRARY_TRUNCTFXF2
+                : k == cc::AST_TYPE_FLOAT     ? CODEGEN_LIBRARY_TRUNCTFSF2
+                                              : CODEGEN_LIBRARY_TRUNCTFDF2,
                 &arg, 1,
-                k == AST_TYPE_LONG_DOUBLE ? TX
-                : k == AST_TYPE_FLOAT     ? TF
-                                          : TD);
+                k == cc::AST_TYPE_LONG_DOUBLE ? TX
+                : k == cc::AST_TYPE_FLOAT     ? TF
+                                              : TD);
         }
-        return x64_tfcall(e,
-                          k == AST_TYPE_LONG_DOUBLE
-                              ? CODEGEN_LIBRARY_EXTENDXFTF2
-                          : k == AST_TYPE_FLOAT ? CODEGEN_LIBRARY_EXTENDSFTF2
-                                                : CODEGEN_LIBRARY_EXTENDDFTF2,
-                          &a, 1, TQ);
+        return x64_tfcall(
+            e,
+            k == cc::AST_TYPE_LONG_DOUBLE ? CODEGEN_LIBRARY_EXTENDXFTF2
+            : k == cc::AST_TYPE_FLOAT     ? CODEGEN_LIBRARY_EXTENDSFTF2
+                                          : CODEGEN_LIBRARY_EXTENDDFTF2,
+            &a, 1, TQ);
     }
-    if (k == AST_TYPE_INT128 || k == AST_TYPE_UINT128) {
+    if (k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) {
         tfarg a = {fq ? TQ : TW, x64_toreg(e, &v)};
 
         return x64_tfcall(
@@ -689,15 +698,16 @@ static codegen_value x64_f2i(codegen_context *e, int x, int fs, int ts,
 
 /* v of type from as type to, a float on at least one side (to may be _Bool) */
 VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
-                            ast_qualified_type from, ast_qualified_type to)
+                            cc::ast_qualified_type from,
+                            cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to),
          fl = x64_isld(c, from), tl = x64_isld(c, to);
     int fs = walk_type_size(c, from), ts = walk_type_size(c, to);
 
-    if (KIND(c, from) == AST_TYPE_BFLOAT16) {
-        if (KIND(c, to) == AST_TYPE_BFLOAT16)
+    if (KIND(c, from) == cc::AST_TYPE_BFLOAT16) {
+        if (KIND(c, to) == cc::AST_TYPE_BFLOAT16)
             return v;
         if (CODEGEN_IS_WIN64(c) && v.kind == CODEGEN_VALUE_REGISTER) {
             /* the float with the same top 16 bits, as clang (MinGW's compiler-rt takes
@@ -713,58 +723,60 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
                                             X64_REGISTER_NONE);
             x64_tfree(e, r);
             x64_tfree(e, v.register_number);
-            return x64_cvt(e, x64_vr(q), codegen_type_primitive(AST_TYPE_FLOAT),
-                           to);
+            return x64_cvt(e, x64_vr(q),
+                           codegen_type_primitive(cc::AST_TYPE_FLOAT), to);
         }
         v = x64_half_call(e, CODEGEN_LIBRARY_EXTENDBFSF2, v, from,
-                          codegen_type_primitive(AST_TYPE_FLOAT));
-        return x64_cvt(e, v, codegen_type_primitive(AST_TYPE_FLOAT), to);
+                          codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        return x64_cvt(e, v, codegen_type_primitive(cc::AST_TYPE_FLOAT), to);
     }
-    if (KIND(c, to) == AST_TYPE_BFLOAT16) {
+    if (KIND(c, to) == cc::AST_TYPE_BFLOAT16) {
         if (x64_isq(c, from)) {
             tfarg arg = {TQ, x64_toreg(e, &v)};
             return x64_tfcall(e, CODEGEN_LIBRARY_TRUNCTFBF2, &arg, 1, TF);
         }
-        if (KIND(c, from) == AST_TYPE_FLOAT16)
-            v = x64_cvt(e, v, from, codegen_type_primitive(AST_TYPE_FLOAT)),
-            from = codegen_type_primitive(AST_TYPE_FLOAT);
+        if (KIND(c, from) == cc::AST_TYPE_FLOAT16)
+            v = x64_cvt(e, v, from, codegen_type_primitive(cc::AST_TYPE_FLOAT)),
+            from = codegen_type_primitive(cc::AST_TYPE_FLOAT);
         if (!ff)
-            v = x64_cvt(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
-            from = codegen_type_primitive(AST_TYPE_DOUBLE);
+            v = x64_cvt(e, v, from,
+                        codegen_type_primitive(cc::AST_TYPE_DOUBLE)),
+            from = codegen_type_primitive(cc::AST_TYPE_DOUBLE);
         return x64_half_call(e,
                              x64_isld(c, from) ? CODEGEN_LIBRARY_TRUNCXFBF2
-                             : KIND(c, from) == AST_TYPE_FLOAT
+                             : KIND(c, from) == cc::AST_TYPE_FLOAT
                                  ? CODEGEN_LIBRARY_TRUNCSFBF2
                                  : CODEGEN_LIBRARY_TRUNCDFBF2,
                              v, from, to);
     }
-    if (KIND(c, from) == AST_TYPE_FLOAT16) {
-        if (KIND(c, to) == AST_TYPE_FLOAT16)
+    if (KIND(c, from) == cc::AST_TYPE_FLOAT16) {
+        if (KIND(c, to) == cc::AST_TYPE_FLOAT16)
             return v;
         v = x64_half_call(e, CODEGEN_LIBRARY_EXTENDHFSF2, v, from,
-                          codegen_type_primitive(AST_TYPE_FLOAT));
-        return x64_cvt(e, v, codegen_type_primitive(AST_TYPE_FLOAT), to);
+                          codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        return x64_cvt(e, v, codegen_type_primitive(cc::AST_TYPE_FLOAT), to);
     }
-    if (KIND(c, to) == AST_TYPE_FLOAT16) {
+    if (KIND(c, to) == cc::AST_TYPE_FLOAT16) {
         if (x64_isq(c, from)) {
             tfarg arg = {TQ, x64_toreg(e, &v)};
             return x64_tfcall(e, CODEGEN_LIBRARY_TRUNCTFHF2, &arg, 1, TF);
         }
         if (!ff)
-            v = x64_cvt(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
-            from = codegen_type_primitive(AST_TYPE_DOUBLE);
+            v = x64_cvt(e, v, from,
+                        codegen_type_primitive(cc::AST_TYPE_DOUBLE)),
+            from = codegen_type_primitive(cc::AST_TYPE_DOUBLE);
         return x64_half_call(e,
                              x64_isld(c, from) ? CODEGEN_LIBRARY_TRUNCXFHF2
-                             : KIND(c, from) == AST_TYPE_FLOAT
+                             : KIND(c, from) == cc::AST_TYPE_FLOAT
                                  ? CODEGEN_LIBRARY_TRUNCSFHF2
                                  : CODEGEN_LIBRARY_TRUNCDFHF2,
                              v, from, to);
     }
-    if (x64_isq(c, from) && KIND(c, to) == AST_TYPE_BOOL)
+    if (x64_isq(c, from) && KIND(c, to) == cc::AST_TYPE_BOOL)
         return x64_qcmp(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, v, x64_qzero(e));
     if (x64_isq(c, from) || x64_isq(c, to))
         return x64_qcvt(e, v, from, to);
-    if (KIND(c, to) == AST_TYPE_BOOL) {
+    if (KIND(c, to) == cc::AST_TYPE_BOOL) {
         int rd;
 
         if (fl) {

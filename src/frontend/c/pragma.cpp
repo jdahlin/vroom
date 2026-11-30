@@ -2,12 +2,15 @@
 #include "common/literal.h"
 #include "cc-internal.h"
 
+namespace cc
+{
+
 /* #pragma pack as clang: pack(AST_NODE), pack(), push[, id][, AST_NODE], pop[, id][, AST_NODE],
    show.  pack[npack-1] is the current value (bytes, 0: default), the entries
    below are saved ones, packid[i] the label of pack[i] (0: none).  A
    malformed pragma or a value other than 0/1/2/4/8/16 is ignored whole. */
-static int cc_pragma_pack_word_parse(const char **ps, const char *e,
-                                     const char **w)
+static int pragma_pack_word_parse(const char **ps, const char *e,
+                                  const char **w)
 {
     const char *s = *ps;
     int n = 0;
@@ -22,14 +25,14 @@ static int cc_pragma_pack_word_parse(const char **ps, const char *e,
     return n;
 }
 
-static void cc_pragma_pack_set(cc *c, uint32_t v)
+static void pragma_pack_set(cc::Context *c, uint32_t v)
 {
     if (!c->npack)
         c->pack[0] = 0, c->packid[0] = 0, c->npack = 1;
     c->pack[c->npack - 1] = v;
 }
 
-static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
+static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
 {
     const char *w, *it[3];
     int n, len[3], ni = 0, push = 0, pop = 0;
@@ -41,7 +44,7 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
     if (s == e || *s++ != '(')
         return;
     for (;;) {
-        n = cc_pragma_pack_word_parse(&s, e, &w);
+        n = cc::pragma_pack_word_parse(&s, e, &w);
         while (s < e && (*s == ' ' || *s == '\t'))
             s++;
         if (n) {
@@ -83,7 +86,7 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
     if (!push && !pop) {
         if (ni > 1)
             return;
-        cc_pragma_pack_set(c, v < 0 ? 0 : static_cast<uint32_t>(v));
+        cc::pragma_pack_set(c, v < 0 ? 0 : static_cast<uint32_t>(v));
         return;
     }
     if (push) {
@@ -107,11 +110,11 @@ static void cc_pragma_pack_parse(cc *c, const char *s, const char *e)
         c->packid[c->npack - 1] = 0;
     }
     if (v >= 0)
-        cc_pragma_pack_set(c, static_cast<uint32_t>(v));
+        cc::pragma_pack_set(c, static_cast<uint32_t>(v));
 }
 
 /* #pragma: pack and weak change semantics; the rest is ignored here */
-CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
+CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 
@@ -123,8 +126,8 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
     if (e - s >= 4 && !memcmp(s, "weak", 4) &&
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
         if (unlikely(c->dr_on))
-            cc_replay_pragma_log(c, 1);
-        cc_pragma_weak_parse(c, s + 4, e, t->s, t->loc);
+            cc::replay_pragma_log(c, 1);
+        cc::pragma_weak_parse(c, s + 4, e, t->s, t->loc);
         return;
     }
     if (e - s > 14 && !memcmp(s, "GCC visibility", 14)) {
@@ -152,7 +155,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
                 while (b > a && (b[-1] == ' ' || b[-1] == '\t'))
                     b--;
                 n = static_cast<size_t>(b - a);
-                keep = static_cast<char *>(cc_heap_allocate(c, n + 1));
+                keep = static_cast<char *>(cc::heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
                 c->strs[c->nstr] = VCC_LITERAL(cstr, keep, (uint32_t)(n + 1), 1,
@@ -166,7 +169,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
         if (unlikely(c->dr_on))
-            cc_replay_pragma_log(c, 2);
+            cc::replay_pragma_log(c, 2);
         s += 9;
         while (s < e && (*s == ' ' || *s == '\t'))
             s++;
@@ -176,6 +179,8 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const pp::ptok *t)
     if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))
         return;
     if (unlikely(c->dr_on))
-        cc_replay_pragma_log(c, 2);
-    cc_pragma_pack_parse(c, s + 4, e);
+        cc::replay_pragma_log(c, 2);
+    cc::pragma_pack_parse(c, s + 4, e);
 }
+
+} // namespace cc

@@ -633,11 +633,11 @@ static uint32_t virbuild_copy_high_word(codegen_context *e, uint32_t value)
 
 /* the VIR type of a 16-byte vector type (of lanes VIR has no type for: two
    of 64 bits, which only copies see) and the lane's bytes */
-VPRIV uint32_t virbuild_vector_type(codegen_context *e, ast_qualified_type vt,
-                                    int *lane)
+VPRIV uint32_t virbuild_vector_type(codegen_context *e,
+                                    cc::ast_qualified_type vt, int *lane)
 {
-    cc *c = e->compile_context;
-    ast_qualified_type element = T(c, vt)->base;
+    cc::Context *c = e->compile_context;
+    cc::ast_qualified_type element = T(c, vt)->base;
     int size = static_cast<int>(codegen_type_size(c, element));
 
     *lane = 8;
@@ -656,7 +656,7 @@ VPRIV uint32_t virbuild_vector_type(codegen_context *e, ast_qualified_type vt,
  * register (AVX2, AVX-512BW), else VIR_TYPE_VOID */
 VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (!CODEGEN_IS_X64(c) || (bytes != 32 && bytes != 64))
         return vir::VIR_TYPE_VOID;
@@ -667,8 +667,8 @@ VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes)
         feature = X86_FEATURE_AVX512BW;
         type = vir::VIR_TYPE_I64X8;
     }
-    if (!x86_feature_has(cc_x86_features_get(c, e->walk_state->function_symbol),
-                         feature))
+    if (!x86_feature_has(
+            cc::x86_features_get(c, e->walk_state->function_symbol), feature))
         return vir::VIR_TYPE_VOID;
     return type;
 }
@@ -764,8 +764,8 @@ static uint32_t virbuild_local_hash(uint32_t sym, uint32_t inst)
 VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
-    ast_qualified_type t = c->syms[s].ty;
+    cc::Context *c = e->compile_context;
+    cc::ast_qualified_type t = c->syms[s].ty;
     uint32_t ty, inst = e->walk_state->instance, lj;
 
     /* -O0: every local and parameter stays in its frame slot, as clang's (a debugger finds
@@ -778,9 +778,9 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
              codegen_type_size(c, t) - 1 < 8)
         ty = codegen_type_size(c, t) == 8 ? vir::VIR_TYPE_I64
                                           : vir::VIR_TYPE_I32;
-    else if (KIND(c, t) == AST_TYPE_FLOAT)
+    else if (KIND(c, t) == cc::AST_TYPE_FLOAT)
         ty = vir::VIR_TYPE_F32;
-    else if (KIND(c, t) == AST_TYPE_DOUBLE)
+    else if (KIND(c, t) == cc::AST_TYPE_DOUBLE)
         ty = vir::VIR_TYPE_F64;
     else
         return false;

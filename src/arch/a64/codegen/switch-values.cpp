@@ -3,7 +3,7 @@
 
 VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->dry_run_depth || e->function_instance->is_inlined ||
         e->cleanup_count || CODEGEN_IS_DARWIN(c) ||

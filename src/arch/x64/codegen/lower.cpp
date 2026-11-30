@@ -204,7 +204,7 @@ VPRIV bool x64_target_has_no_simd(codegen_context *e)
     uint32_t fn = e->walk_state->inline_call
                       ? e->walk_state->inline_call->function
                       : e->walk_state->function_symbol;
-    return !x86_feature_has(cc_x86_features_get(e->compile_context, fn),
+    return !x86_feature_has(cc::x86_features_get(e->compile_context, fn),
                             X86_FEATURE_SSE2);
 }
 
@@ -777,8 +777,8 @@ VPRIV void x64_begin(codegen_context *e, uint32_t s)
     x64_lowering_context *X = x64_context_get(e);
 
     X->record_count = 0;
-    X->msfn = cc_func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
-              CC_FNABI_MS;
+    X->msfn = cc::func_abi(e->compile_context,
+                           e->compile_context->syms[s].ty) == cc::CC_FNABI_MS;
     X->winframe = CODEGEN_IS_WIN64(e->compile_context) || X->msfn;
     X->csmask = 0;
     X->wsave = 0;
@@ -816,7 +816,7 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
  */
 static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
     ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
@@ -835,7 +835,7 @@ static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
     if (preserve != AST_PRESERVE_ALL || x64_target_has_no_simd(e))
         return;
     X->vector_save_bytes = 16;
-    if (x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_AVX))
+    if (x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))
         X->vector_save_bytes = 32;
     for (int r = 0; r < 16; r++)
         if (!(result >> (XMM0 + r) & 1))
@@ -1124,24 +1124,24 @@ VPRIV codegen_value x64_bitop(codegen_context *e, int bi, int size,
     if (size == 4)
         x64_ext(e, r, 4, false); /* (the count sees the 32 bits only) */
     switch (bi) {
-    case CC_BUILTIN_CLZ:
-    case CC_BUILTIN_CLZL:
-    case CC_BUILTIN_CLZLL:
+    case cc::CC_BUILTIN_CLZ:
+    case cc::CC_BUILTIN_CLZL:
+    case cc::CC_BUILTIN_CLZLL:
         x64_record_emit_three_registers(e, X64_OP_BSR, size, r, r,
                                         X64_REGISTER_NONE);
         x64_record_emit_three_registers(e, X64_OP_XORI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = bits - 1;
         break;
-    case CC_BUILTIN_CTZ:
-    case CC_BUILTIN_CTZL:
-    case CC_BUILTIN_CTZLL:
+    case cc::CC_BUILTIN_CTZ:
+    case cc::CC_BUILTIN_CTZL:
+    case cc::CC_BUILTIN_CTZLL:
         x64_record_emit_three_registers(e, X64_OP_BSF, size, r, r,
                                         X64_REGISTER_NONE);
         break;
-    case CC_BUILTIN_FFS:
-    case CC_BUILTIN_FFSL:
-    case CC_BUILTIN_FFSLL: {
+    case cc::CC_BUILTIN_FFS:
+    case cc::CC_BUILTIN_FFSL:
+    case cc::CC_BUILTIN_FFSLL: {
         /* x ? ctz(x) + 1 : 0 */
         uint32_t lz = walk_label_new(e);
         record *j;
@@ -1159,28 +1159,28 @@ VPRIV codegen_value x64_bitop(codegen_context *e, int bi, int size,
         x64_label(e, lz);
         break;
     }
-    case CC_BUILTIN_POPCOUNT:
-    case CC_BUILTIN_POPCOUNTL:
-    case CC_BUILTIN_POPCOUNTLL:
+    case cc::CC_BUILTIN_POPCOUNT:
+    case cc::CC_BUILTIN_POPCOUNTL:
+    case cc::CC_BUILTIN_POPCOUNTLL:
         x64_popcount(e, r, size);
         break;
-    case CC_BUILTIN_PARITY:
-    case CC_BUILTIN_PARITYL:
-    case CC_BUILTIN_PARITYLL:
+    case cc::CC_BUILTIN_PARITY:
+    case cc::CC_BUILTIN_PARITYL:
+    case cc::CC_BUILTIN_PARITYLL:
         x64_popcount(e, r, size);
         x64_record_emit_three_registers(e, X64_OP_ANDI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = 1;
         break;
-    case CC_BUILTIN_BSWAP16:
+    case cc::CC_BUILTIN_BSWAP16:
         x64_record_emit_three_registers(e, X64_OP_BSWAP, 4, r, r,
                                         X64_REGISTER_NONE);
         x64_record_emit_three_registers(e, X64_OP_SHRI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = 16;
         break;
-    case CC_BUILTIN_BSWAP32:
-    case CC_BUILTIN_BSWAP64:
+    case cc::CC_BUILTIN_BSWAP32:
+    case cc::CC_BUILTIN_BSWAP64:
         x64_record_emit_three_registers(e, X64_OP_BSWAP, size, r, r,
                                         X64_REGISTER_NONE);
         break;
@@ -1262,16 +1262,16 @@ VPRIV codegen_value x64_fbits(codegen_context *e, codegen_value v, int size)
  * preserve the enclosing expression's live registers across the instruction. */
 VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
-    cc_value cv;
-    if (x->aux == CC_BUILTIN_X86_CRC32) {
+    cc::Value cv;
+    if (x->aux == cc::CC_BUILTIN_X86_CRC32) {
         /* crc32[bwlq] data, crc: the accumulator is tied to the result, as clang */
         uint32_t fn = e->walk_state->inline_call
                           ? e->walk_state->inline_call->function
                           : e->walk_state->function_symbol;
-        if (!x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_CRC32))
+        if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_CRC32))
             codegen_fatal_report(
                 e, x->loc, "builtin requires target feature '%s'", "crc32");
         int size = walk_type_size(c, N(arg[1])->ty);
@@ -1284,21 +1284,21 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)ra);
     }
-    bool blend = x->aux == CC_BUILTIN_X86_BLENDVB;
+    bool blend = x->aux == cc::CC_BUILTIN_X86_BLENDVB;
     uint32_t fn = e->walk_state->inline_call
                       ? e->walk_state->inline_call->function
                       : e->walk_state->function_symbol;
-    if (!x86_feature_has(cc_x86_features_get(c, fn),
+    if (!x86_feature_has(cc::x86_features_get(c, fn),
                          blend ? X86_FEATURE_SSE41 : X86_FEATURE_SSE42))
         codegen_fatal_report(e, x->loc, "builtin requires target feature '%s'",
                              blend ? "sse4.1" : "sse4.2");
     if (!blend)
-        cc_eval(c, arg[x->c - 1], &cv);
+        cc::eval(c, arg[x->c - 1], &cv);
     unsigned mode = blend ? 1 : static_cast<unsigned>(cv.i), kind = mode & 7;
     bool explicit_length = (mode & 8) != 0;
     unsigned count = blend ? 3 : explicit_length ? 4 : 2;
     if (!blend)
-        cc_eval(c, arg[count], &cv);
+        cc::eval(c, arg[count], &cv);
     unsigned control = blend ? 0 : static_cast<unsigned>(cv.i);
     int64_t slot[4], saved[32] = {0};
     uint32_t live = e->x64_context->temporaries_in_use;

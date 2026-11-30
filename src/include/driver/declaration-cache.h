@@ -31,20 +31,23 @@ struct DeclarationCacheState {
     bool is_open, dead, stale; /* stale: a restore is pending */
 };
 
-void declaration_cache_begin(cc *c);
-void declaration_cache_end(cc *c);
-void declaration_cache_boundary_slow(cc *c);
-void declaration_cache_materialize(cc *c);
-void declaration_cache_kill(cc *c);
+void declaration_cache_begin(cc::Context *c);
+void declaration_cache_end(cc::Context *c);
+void declaration_cache_boundary_slow(cc::Context *c);
+void declaration_cache_materialize(cc::Context *c);
+void declaration_cache_kill(cc::Context *c);
 void declaration_cache_statistics_format(char *buf, size_t n);
 /* frontend/c/token.cpp: the next token, pragmas applied */
 } // namespace driver
-void cc_token_fetch_out_of_line(cc *c, pp::ptok *t);
+namespace cc
+{
+void token_fetch_out_of_line(cc::Context *c, pp::ptok *t);
+}
 namespace driver
 {
 
 /* at a file-scope declaration boundary (tk[0] fetched, nothing parsed of it) */
-static inline void declaration_cache_boundary(cc *c)
+static inline void declaration_cache_boundary(cc::Context *c)
 {
     driver::DeclarationCacheState *d = c->dc;
     uint32_t n;
@@ -56,7 +59,7 @@ static inline void declaration_cache_boundary(cc *c)
     driver::declaration_cache_boundary_slow(c);
 }
 
-static inline bool declaration_cache_is_stale(const cc *c)
+static inline bool declaration_cache_is_stale(const cc::Context *c)
 {
     return c->dc && c->dc->stale;
 }

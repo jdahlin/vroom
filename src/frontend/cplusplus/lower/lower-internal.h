@@ -36,55 +36,55 @@ namespace cplusplus::lowering
 class located
 {
   public:
-    located(cc *c, source_location location)
-        : unit(c), previous(ast_builder_location(c, location))
+    located(cc::Context *c, source_location location)
+        : unit(c), previous(cc::ast_builder_location(c, location))
     {
     }
     ~located()
     {
-        ast_builder_location(unit, previous);
+        cc::ast_builder_location(unit, previous);
     }
     located(const located &) = delete;
     located &operator=(const located &) = delete;
 
   private:
-    cc *unit;
+    cc::Context *unit;
     uint32_t previous;
 };
 
 /* C nodes said once */
-inline uint32_t c_variable(cc *c, uint32_t s, ast_qualified_type t)
+inline uint32_t c_variable(cc::Context *c, uint32_t s, cc::ast_qualified_type t)
 {
-    return ast_builder_node(c, AST_NODE_VARIABLE, t, s, 0, 0, 0,
-                            AST_NODE_FLAG_LVALUE);
+    return cc::ast_builder_node(c, cc::AST_NODE_VARIABLE, t, s, 0, 0, 0,
+                                cc::AST_NODE_FLAG_LVALUE);
 }
 
-inline uint32_t c_statement(cc *c, uint32_t e)
+inline uint32_t c_statement(cc::Context *c, uint32_t e)
 {
-    return ast_builder_node(c, AST_NODE_EXPRESSION,
-                            ast_builder_type_basic(AST_TYPE_VOID), e, 0, 0, 0,
-                            0);
+    return cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION,
+                                cc::ast_builder_type_basic(cc::AST_TYPE_VOID),
+                                e, 0, 0, 0, 0);
 }
 
-inline uint32_t c_declare(cc *c, uint32_t s, uint32_t init = 0)
+inline uint32_t c_declare(cc::Context *c, uint32_t s, uint32_t init = 0)
 {
-    return ast_builder_node(c, AST_NODE_DECLARATION,
-                            ast_builder_type_basic(AST_TYPE_VOID), s, init, 0,
-                            0, 0);
+    return cc::ast_builder_node(c, cc::AST_NODE_DECLARATION,
+                                cc::ast_builder_type_basic(cc::AST_TYPE_VOID),
+                                s, init, 0, 0, 0);
 }
 
 /* an unnamed automatic variable of type t */
-inline uint32_t c_local(cc *c, ast_qualified_type t)
+inline uint32_t c_local(cc::Context *c, cc::ast_qualified_type t)
 {
-    return ast_builder_symbol(c, AST_SYMBOL_VARIABLE, "", 0, t,
-                              AST_STORAGE_AUTO, 0, 1);
+    return cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, "", 0, t,
+                                  cc::AST_STORAGE_AUTO, 0, 1);
 }
 
 class c_lowering
 {
   public:
-    c_lowering(const semantic_analysis &analysis, token_stream &tokens, cc *c,
-               int target, const char *main_path, bool rtti,
+    c_lowering(const semantic_analysis &analysis, token_stream &tokens,
+               cc::Context *c, int target, const char *main_path, bool rtti,
                bool inlines_hidden, int default_visibility)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
           main_path(main_path), rtti(rtti), inlines_hidden(inlines_hidden),
@@ -98,18 +98,18 @@ class c_lowering
         first_enumerator.resize(analysis.entity_table.size());
         next_enumerator.resize(analysis.entity_table.size());
         data_records.resize(analysis.entity_table.size());
-        for (ast_qualified_type &r : debug_enums)
+        for (cc::ast_qualified_type &r : debug_enums)
             r = 0;
         for (entity_index &i : first_enumerator)
             i = 0;
         for (entity_index &i : next_enumerator)
             i = 0;
-        for (ast_qualified_type &r : records)
+        for (cc::ast_qualified_type &r : records)
             r = 0;
-        for (ast_qualified_type &r : data_records)
+        for (cc::ast_qualified_type &r : data_records)
             r = 0;
         variable_arrays.resize(analysis.type_table.size());
-        for (ast_qualified_type &r : variable_arrays)
+        for (cc::ast_qualified_type &r : variable_arrays)
             r = 0;
         c_fields.resize(analysis.entity_table.size());
         for (uint32_t &f : c_fields)
@@ -146,7 +146,7 @@ class c_lowering
   private:
     const semantic_analysis &analysis;
     token_stream &tokens;
-    cc *c;
+    cc::Context *c;
     int target_id;
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
@@ -189,7 +189,7 @@ class c_lowering
     size_t thread_entry(entity_index e, token_index at);
     uint32_t thread_wrapper(entity_index e, token_index at);
     uint32_t thread_symbol(entity_index e, const char *prefix,
-                           ast_qualified_type f, token_index at);
+                           cc::ast_qualified_type f, token_index at);
     uint32_t call_void(uint32_t f);
     uint32_t guarded_by_thread(uint32_t guard,
                                const owned_array<uint32_t> &calls);
@@ -206,14 +206,14 @@ class c_lowering
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_release = 0, noop_coro_symbol = 0;
     uint32_t runtime_call(uint32_t &slot, const char *name,
-                          ast_qualified_type result,
-                          const ast_qualified_type *parameters,
+                          cc::ast_qualified_type result,
+                          const cc::ast_qualified_type *parameters,
                           const uint32_t *arguments, uint32_t count);
     /* __cxa_atexit(d, object, &__dso_handle): d a function of type f */
-    uint32_t destructor_registration(uint32_t d, ast_qualified_type f,
+    uint32_t destructor_registration(uint32_t d, cc::ast_qualified_type f,
                                      uint32_t object,
                                      bool thread_local_var = false);
-    ast_qualified_type writable_type(qualified_type t, token_index at);
+    cc::ast_qualified_type writable_type(qualified_type t, token_index at);
     uint32_t initialization(entity_index e, uint32_t init, token_index at);
     void static_initialization(entity_index e, uint32_t init,
                                owned_array<uint32_t> &out, token_index at);
@@ -223,14 +223,14 @@ class c_lowering
     /* the C symbol of each entity, 0 until made */
     owned_array<uint32_t, entity_index> symbols;
     /* the C struct of each class, 0 until made */
-    owned_array<ast_qualified_type, entity_index> records;
-    owned_array<ast_qualified_type, entity_index> data_records;
+    owned_array<cc::ast_qualified_type, entity_index> records;
+    owned_array<cc::ast_qualified_type, entity_index> data_records;
     /* the class whose initializer list is such a base's */
     entity_index data_initialized = 0;
     /* [ext:clang_vla] the C type of each variable length array type (by
        the type's index), made once: its bound is lowered once, where the
        array is first named (its declaration) */
-    owned_array<ast_qualified_type, type_index> variable_arrays;
+    owned_array<cc::ast_qualified_type, type_index> variable_arrays;
     /* a data member or base subobject: its field's number in its class's
        C struct, which has padding fields where C's layout would place a
        member earlier than the ABI does; a class: its C struct's number of
@@ -288,21 +288,21 @@ class c_lowering
        rules yet.  The table of a class's virtual table uses it too */
     uint32_t typeinfo(type_index t, token_index at);
     uint32_t parameter_object_symbol(entity_index e, const owned_buffer &name,
-                                     ast_qualified_type t, token_index at);
+                                     cc::ast_qualified_type t, token_index at);
     uint32_t typeinfo_address(type_index t, token_index at);
     bool typeinfo_internal(type_index t) const;
     bool class_internal(entity_index k) const;
     uint32_t typeinfo_class_vtable(const char *name);
     bool fundamental_typeinfos();
-    uint32_t string_symbol_pointer(uint32_t s, ast_qualified_type array,
-                                   ast_qualified_type element);
+    uint32_t string_symbol_pointer(uint32_t s, cc::ast_qualified_type array,
+                                   cc::ast_qualified_type element);
     owned_array<type_index> typeinfo_types;
     owned_array<uint32_t> typeinfo_symbols;
-    owned_array<ast_qualified_type> typeinfo_arrays;
+    owned_array<cc::ast_qualified_type> typeinfo_arrays;
     /* the library's virtual tables of the type_info classes, by name */
     owned_array<const char *> runtime_vtable_names;
     owned_array<uint32_t> runtime_vtables;
-    ast_qualified_type vtable_type(entity_index k);
+    cc::ast_qualified_type vtable_type(entity_index k);
     /* the address point of class k's virtual table: &vtable[2]
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
@@ -335,12 +335,12 @@ class c_lowering
     };
     void table_shape(const table_spec &t, shape &out) const;
     uint32_t table_length(const table_spec &t) const;
-    void define_array(uint32_t s, ast_qualified_type array,
+    void define_array(uint32_t s, cc::ast_qualified_type array,
                       const owned_array<uint32_t> &runs);
     /* the table's initializer, its symbol s defined with it */
     bool table_definition(const table_spec &t, uint32_t s, token_index at);
     /* &table[index], a void ** */
-    uint32_t element_address(uint32_t s, ast_qualified_type array,
+    uint32_t element_address(uint32_t s, cc::ast_qualified_type array,
                              uint32_t index);
     /* [abi:vtable-ctor-vtt]: the VTT of class k: its virtual tables (the
        first k's own, the others construction virtual tables), its
@@ -392,9 +392,9 @@ class c_lowering
        address p (and again, a second copy of it): it plus
        the vbase offset in its virtual table ([abi:vtable-components]) */
     uint32_t virtual_base_address(uint32_t p, uint32_t again, entity_index k,
-                                  entity_index v, ast_qualified_type t);
+                                  entity_index v, cc::ast_qualified_type t);
     uint32_t table_adjusted(uint32_t p, uint32_t again, int64_t index,
-                            ast_qualified_type t);
+                            cc::ast_qualified_type t);
     /* lowering a constructor's or destructor's body as one variant
        ([abi:mangling-special-ctor-dtor]): 1 complete object, 2 base object
        (which takes the VTT after this and leaves the virtual bases out),
@@ -412,7 +412,7 @@ class c_lowering
     uint32_t vtt_argument(entity_index b, token_index at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
-    ast_qualified_type structor_type(entity_index e, token_index at);
+    cc::ast_qualified_type structor_type(entity_index e, token_index at);
     uint32_t vtable_pointer_stores(const semantic_node &n);
     bool definition_body(entity_index e, uint32_t s, int variant);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
@@ -455,11 +455,12 @@ class c_lowering
        then refused) */
     mutable bool vcall_unknown = false;
     /* &((char *)p)[offset] as a pointer of type t */
-    uint32_t offset_pointer(uint32_t p, int64_t offset, ast_qualified_type t);
+    uint32_t offset_pointer(uint32_t p, int64_t offset,
+                            cc::ast_qualified_type t);
     /* the pointer conversion n's operand plus offset bytes, a null pointer
        kept null */
     uint32_t null_checked_offset(const semantic_node &n, int64_t offset,
-                                 ast_qualified_type t);
+                                 cc::ast_qualified_type t);
     uint32_t virtual_function(entity_index f, uint32_t object, token_index at,
                               uint32_t next = 0);
     bool side_effect_free(uint32_t lowered) const;
@@ -526,7 +527,7 @@ class c_lowering
        partial_array_set stores before each element's initialization */
     struct partial_array {
         uint32_t pair = 0, guard = 0;
-        ast_qualified_type array{};
+        cc::ast_qualified_type array{};
     };
     /* the unwind_counts value of that function */
     static constexpr uint64_t counted_at_run_time = UINT64_MAX;
@@ -567,10 +568,11 @@ class c_lowering
     uint32_t guard_temporary(qualified_type object, entity_index destructor,
                              token_index at);
     uint32_t guard_set(uint32_t guard, uint32_t temporary,
-                       ast_qualified_type t);
+                       cc::ast_qualified_type t);
     uint32_t guard_clear(uint32_t guard);
     uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
-                              ast_qualified_type t, owned_array<uint32_t> &out);
+                              cc::ast_qualified_type t,
+                              owned_array<uint32_t> &out);
     /* the declaration lowered now: the owner of what it makes live */
     entity_index declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the
@@ -597,17 +599,17 @@ class c_lowering
        type element), first to last or last to first: a call of special
        member e on its address (a construct's arguments, each element's
        own evaluation of them, [dcl.fct.default]/9) */
-    uint32_t counted_loop(uint32_t i, ast_qualified_type t, uint32_t count,
+    uint32_t counted_loop(uint32_t i, cc::ast_qualified_type t, uint32_t count,
                           bool reverse, uint32_t body);
-    uint32_t each_element(uint32_t s, ast_qualified_type array,
-                          ast_qualified_type element, uint64_t bound,
+    uint32_t each_element(uint32_t s, cc::ast_qualified_type array,
+                          cc::ast_qualified_type element, uint64_t bound,
                           bool reverse, entity_index e, token_index at,
                           const semantic_node *construct = nullptr,
                           qualified_type built_type = qualified_type());
 
     /* declaring every function's symbol, which uses none */
     bool declaring_symbols = false;
-    owned_array<ast_qualified_type, entity_index> debug_enums;
+    owned_array<cc::ast_qualified_type, entity_index> debug_enums;
     owned_array<entity_index, entity_index> first_enumerator, next_enumerator;
     bool enumerators_gathered = false;
     void gather_enumerators();
@@ -636,23 +638,23 @@ class c_lowering
     }
 
     /* types and symbols */
-    ast_qualified_type type(qualified_type t, token_index at);
-    ast_qualified_type fundamental(fundamental_type f, token_index at);
-    ast_qualified_type class_type(entity_index e, token_index at,
-                                  bool data_only = false);
+    cc::ast_qualified_type type(qualified_type t, token_index at);
+    cc::ast_qualified_type fundamental(fundamental_type f, token_index at);
+    cc::ast_qualified_type class_type(entity_index e, token_index at,
+                                      bool data_only = false);
     /* [abi:pod]: a class without its tail padding, as a base whose tail
        padding the derived class reuses is held in it */
-    ast_qualified_type data_type(entity_index e, token_index at);
-    ast_qualified_type class_tag(entity_index e);
-    ast_qualified_type pointee_type(qualified_type t, token_index at);
-    ast_qualified_type entity_type(entity_index e, token_index at);
+    cc::ast_qualified_type data_type(entity_index e, token_index at);
+    cc::ast_qualified_type class_tag(entity_index e);
+    cc::ast_qualified_type pointee_type(qualified_type t, token_index at);
+    cc::ast_qualified_type entity_type(entity_index e, token_index at);
     bool is_reference(qualified_type t) const;
     /* -g (debug-names.cpp) */
     void debug_scope(entity_index e, common::Buffer *out) const;
-    void debug_virtual_bases(entity_index e, ast_qualified_type made,
+    void debug_virtual_bases(entity_index e, cc::ast_qualified_type made,
                              token_index at);
-    ast_qualified_type debug_enum_type(entity_index e, token_index at);
-    ast_qualified_type debug_type(qualified_type t, token_index at);
+    cc::ast_qualified_type debug_enum_type(entity_index e, token_index at);
+    cc::ast_qualified_type debug_type(qualified_type t, token_index at);
     void debug_class_name(entity_index e, common::Buffer *out);
     void debug_type_name(qualified_type t, common::Buffer *out);
     void debug_value_name(qualified_type t, uint64_t value,
@@ -724,24 +726,25 @@ class c_lowering
     /* the object in symbol s, of type object_type (C type t) */
     /* (through: symbol s is a pointer to the object) */
     uint32_t initialize_into(uint32_t s, qualified_type object_type,
-                             ast_qualified_type t, uint32_t n,
+                             cc::ast_qualified_type t, uint32_t n,
                              bool through = false);
     bool piecewise_initializer(uint32_t n) const;
     /* a zeroed class object, set with memset where it is */
     bool zeroed_in_place(const semantic_node &x, qualified_type object_type);
     uint32_t zero_in_place(const semantic_node &x, qualified_type object_type,
-                           uint32_t object, ast_qualified_type t);
+                           uint32_t object, cc::ast_qualified_type t);
     uint32_t initialize_list_into(uint32_t object, qualified_type object_type,
-                                  ast_qualified_type t, uint32_t n);
-    uint32_t scalar_zero(qualified_type object, ast_qualified_type u,
+                                  cc::ast_qualified_type t, uint32_t n);
+    uint32_t scalar_zero(qualified_type object, cc::ast_qualified_type u,
                          token_index at);
     /* while it lives: the pointer new or delete holds (a variable of type
        t) and the element count array_count reads */
     struct allocation {
         c_lowering &l;
         uint32_t symbol, count;
-        ast_qualified_type type;
-        allocation(c_lowering &l, uint32_t s, ast_qualified_type t, uint32_t k)
+        cc::ast_qualified_type type;
+        allocation(c_lowering &l, uint32_t s, cc::ast_qualified_type t,
+                   uint32_t k)
             : l(l), symbol(l.allocated_symbol), count(l.count_symbol),
               type(l.allocated_type)
         {
@@ -785,7 +788,7 @@ class c_lowering
     /* [expr.new], [expr.delete]: the pointer the enclosing new_object or
        delete_object holds (a variable of type allocated_type) */
     uint32_t allocated_symbol = 0;
-    ast_qualified_type allocated_type = {};
+    cc::ast_qualified_type allocated_type = {};
     /* [abi:array-cookies]: the element count array_count reads */
     uint32_t count_symbol = 0;
     /* the index (a long variable) of the innermost enclosing array_loop,
@@ -795,18 +798,18 @@ class c_lowering
     /* an array's elements, first to last or last to first: for (size_t i
        ...) { element = &first[i]; each } with allocated the element, as
        the node each of new_object or delete_object lowers */
-    uint32_t element_loop(uint32_t first, ast_qualified_type object,
-                          ast_qualified_type size, uint32_t count, bool reverse,
-                          uint32_t each,
+    uint32_t element_loop(uint32_t first, cc::ast_qualified_type object,
+                          cc::ast_qualified_type size, uint32_t count,
+                          bool reverse, uint32_t each,
                           qualified_type built_type = qualified_type());
-    uint32_t held_value(uint32_t value, ast_qualified_type t,
+    uint32_t held_value(uint32_t value, cc::ast_qualified_type t,
                         owned_array<uint32_t> &items);
     uint32_t new_object(const semantic_node &n);
-    uint32_t new_array(const semantic_node &n, ast_qualified_type t);
+    uint32_t new_array(const semantic_node &n, cc::ast_qualified_type t);
     uint32_t delete_array(const semantic_node &n);
     uint32_t array_size(const semantic_node &n);
     uint32_t zero_elements(qualified_type element, uint32_t first,
-                           uint32_t count, ast_qualified_type size,
+                           uint32_t count, cc::ast_qualified_type size,
                            token_index at);
     uint32_t delete_object(const semantic_node &n);
     bool passed_indirectly(qualified_type t) const;
@@ -814,7 +817,7 @@ class c_lowering
     bool nontrivial_object(qualified_type t) const;
     bool result_in_memory(qualified_type t) const;
     /* a parameter's C type: a class passed by address is a pointer */
-    ast_qualified_type parameter_type(qualified_type t, token_index at);
+    cc::ast_qualified_type parameter_type(qualified_type t, token_index at);
     bool indirect_parameter(entity_index e) const;
     /* [class.temporary]: the arguments' temporaries of the full-expression
        lowered now (collecting): their declarations, constructed where
@@ -841,12 +844,12 @@ class c_lowering
     /* ... in this local, where the result is C's return value */
     uint32_t result_local = 0;
     uint32_t function_symbol = 0;
-    uint32_t result_node(ast_qualified_type t);
+    uint32_t result_node(cc::ast_qualified_type t);
     bool empty_object(qualified_type t) const;
     bool built_in_place(qualified_type t) const;
     bool holds_address(entity_index c_) const;
     /* object = value, a call's result written there (AST_NODE_CALL_INTO) */
-    uint32_t store(ast_qualified_type t, qualified_type object_type,
+    uint32_t store(cc::ast_qualified_type t, qualified_type object_type,
                    uint32_t object, uint32_t value);
     uint32_t initializer(uint32_t n);
     entity_index returned_variable(uint32_t return_operand) const;
@@ -854,7 +857,7 @@ class c_lowering
                            bool &mixed) const;
     /* a temporary of type t of the full-expression being collected: its
        symbol, declared in temporaries */
-    uint32_t full_expression_temporary(ast_qualified_type t);
+    uint32_t full_expression_temporary(cc::ast_qualified_type t);
     /* the temporary's destructor call, in destructions */
     /* [class.temporary]/6: the prvalue whose temporary lives as long as
        the reference it initializes (a declared variable's), not to the
@@ -875,7 +878,8 @@ class c_lowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const semantic_node *static_backing = nullptr;
-    uint32_t reference_temporary_symbol(ast_qualified_type t, token_index at);
+    uint32_t reference_temporary_symbol(cc::ast_qualified_type t,
+                                        token_index at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
        initialization is being lowered and the initializer's root node: a
@@ -890,7 +894,7 @@ class c_lowering
        would be automatic, not extended */
     bool static_glvalue = false;
     uint32_t static_temporary(const semantic_node &n,
-                              ast_qualified_type pointer);
+                              cc::ast_qualified_type pointer);
     uint32_t handed_on_argument(const semantic_node &item,
                                 qualified_type parameter, token_index at);
     /* the destruction of the temporary of the prvalue n: at the end of
@@ -903,7 +907,8 @@ class c_lowering
     unsigned conditional_depth = 0;
     owned_array<uint32_t> temporaries, destructions;
     uint32_t conditional(const semantic_node &n);
-    uint32_t conditional_omitted(const semantic_node &n, ast_qualified_type t);
+    uint32_t conditional_omitted(const semantic_node &n,
+                                 cc::ast_qualified_type t);
     uint32_t class_argument(uint32_t argument, qualified_type parameter,
                             token_index at);
     uint32_t indirect_argument(uint32_t argument, qualified_type parameter,
@@ -930,50 +935,53 @@ class c_lowering
                              bool in_block = false);
 
     /* expressions */
-    uint32_t make(int op, ast_qualified_type t, uint32_t a, uint32_t b,
+    uint32_t make(int op, cc::ast_qualified_type t, uint32_t a, uint32_t b,
                   uint32_t c_, uint16_t aux, uint8_t flags)
     {
-        return ast_builder_node(c, op, t, a, b, c_, aux, flags);
+        return cc::ast_builder_node(c, op, t, a, b, c_, aux, flags);
     }
-    uint32_t cast(uint32_t operand, ast_qualified_type to, int kind)
+    uint32_t cast(uint32_t operand, cc::ast_qualified_type to, int kind)
     {
-        return make(AST_NODE_CAST, to, operand, 0, 0,
+        return make(cc::AST_NODE_CAST, to, operand, 0, 0,
                     static_cast<uint16_t>(kind), 0);
     }
     /* C types and nodes said once */
-    ast_qualified_type void_type = ast_builder_type_basic(AST_TYPE_VOID);
-    ast_qualified_type pointer_to(ast_qualified_type t)
+    cc::ast_qualified_type void_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_VOID);
+    cc::ast_qualified_type pointer_to(cc::ast_qualified_type t)
     {
-        return ast_builder_type_pointer(c, t);
+        return cc::ast_builder_type_pointer(c, t);
     }
-    uint32_t dereference(uint32_t p, ast_qualified_type t)
+    uint32_t dereference(uint32_t p, cc::ast_qualified_type t)
     {
-        return make(AST_NODE_DEREFERENCE, t, p, 0, 0, 0, AST_NODE_FLAG_LVALUE);
+        return make(cc::AST_NODE_DEREFERENCE, t, p, 0, 0, 0,
+                    cc::AST_NODE_FLAG_LVALUE);
     }
-    uint32_t assign(ast_qualified_type t, uint32_t a, uint32_t b)
+    uint32_t assign(cc::ast_qualified_type t, uint32_t a, uint32_t b)
     {
-        return make(AST_NODE_ASSIGN, t, a, b, 0, 0, 0);
+        return make(cc::AST_NODE_ASSIGN, t, a, b, 0, 0, 0);
     }
-    uint32_t comma(ast_qualified_type t, uint32_t a, uint32_t b)
+    uint32_t comma(cc::ast_qualified_type t, uint32_t a, uint32_t b)
     {
-        return make(AST_NODE_COMMA, t, a, b, 0, 0, 0);
+        return make(cc::AST_NODE_COMMA, t, a, b, 0, 0, 0);
     }
-    uint32_t statement_expression(ast_qualified_type t, uint32_t block_node)
+    uint32_t statement_expression(cc::ast_qualified_type t, uint32_t block_node)
     {
-        return make(AST_NODE_STATEMENT_EXPRESSION, t, block_node, 0, 0, 0, 0);
+        return make(cc::AST_NODE_STATEMENT_EXPRESSION, t, block_node, 0, 0, 0,
+                    0);
     }
     uint32_t if_statement(uint32_t cond, uint32_t then, uint32_t otherwise)
     {
-        return ast_builder_node(c, AST_NODE_IF, void_type, cond, then,
-                                otherwise, 0, 0);
+        return cc::ast_builder_node(c, cc::AST_NODE_IF, void_type, cond, then,
+                                    otherwise, 0, 0);
     }
     uint32_t block(const owned_array<uint32_t> &items)
     {
         return block(items.data(), static_cast<uint32_t>(items.size()));
     }
-    ast_qualified_type type_of(uint32_t n);
+    cc::ast_qualified_type type_of(uint32_t n);
     /* C23's <stdbit.h> functions and __builtin_bitreverseg at run time */
-    uint32_t stdc_bits(const semantic_node &n, ast_qualified_type t,
+    uint32_t stdc_bits(const semantic_node &n, cc::ast_qualified_type t,
                        uint32_t argument);
     /* x86-64: the instruction in place of a call of a function clang's
        headers only declare; 0 if the call is of another */
@@ -981,12 +989,12 @@ class c_lowering
     uint32_t abs_call(uint32_t function,
                       const owned_array<uint32_t> &arguments);
     uint32_t math_call(uint32_t function, uint32_t call);
-    uint32_t forwarded_call(uint32_t function, ast_qualified_type result,
+    uint32_t forwarded_call(uint32_t function, cc::ast_qualified_type result,
                             const owned_array<uint32_t> &arguments);
     uint32_t x86_header_call(uint32_t function,
                              const owned_array<uint32_t> &arguments);
     uint32_t special_builtin(builtin_lowering lowering, const semantic_node &n,
-                             ast_qualified_type t,
+                             cc::ast_qualified_type t,
                              const owned_array<uint32_t> &arguments);
     uint32_t to_bool(uint32_t int_value);
     uint32_t truth(uint32_t value);
@@ -999,7 +1007,7 @@ class c_lowering
     uint32_t discard_written(uint32_t n);
     uint32_t object(uint32_t n);
     uint32_t member_access(const semantic_node &n, uint32_t object);
-    uint32_t address_of(uint32_t lvalue, ast_qualified_type pointer);
+    uint32_t address_of(uint32_t lvalue, cc::ast_qualified_type pointer);
     /* a read of a variable usable in constant expressions, lowered to its
        value */
     bool folded_read(const semantic_node &x) const;
@@ -1029,13 +1037,13 @@ class c_lowering
     entity_index call_site_function = 0;
     uint32_t conversion(const semantic_node &n);
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
-    ast_qualified_type member_function_pair = 0;
-    ast_qualified_type member_function_pointer_type();
+    cc::ast_qualified_type member_function_pair = 0;
+    cc::ast_qualified_type member_function_pointer_type();
     /* the C type of a member function of type function called on an
        object of type object: the object's address first ([class.this]) */
-    ast_qualified_type member_function_type(qualified_type object,
-                                            qualified_type function,
-                                            token_index at);
+    cc::ast_qualified_type member_function_type(qualified_type object,
+                                                qualified_type function,
+                                                token_index at);
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */
@@ -1059,7 +1067,7 @@ class c_lowering
        else held in a temporary of the full-expression */
     struct reread {
         uint32_t node = 0, symbol = 0;
-        ast_qualified_type type = 0;
+        cc::ast_qualified_type type = 0;
     };
     uint32_t read_first(uint32_t n, reread &r, const char *what);
     uint32_t read_again(const reread &r);
@@ -1080,7 +1088,7 @@ class c_lowering
        full-expression with its elements' destructors */
     uint32_t array_temporary(uint32_t n);
     uint32_t spaceship(const semantic_node &n);
-    uint32_t compound_literal_of(uint32_t value, ast_qualified_type t);
+    uint32_t compound_literal_of(uint32_t value, cc::ast_qualified_type t);
     /* whether an object of type t has a pointer to data member in it,
        whose null value is not all zero bits */
     bool holds_data_member_pointer(qualified_type t) const;

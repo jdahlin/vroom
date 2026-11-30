@@ -94,29 +94,31 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         CODEGEN_REFERENCE_KIND(fn.a) != CODEGEN_REFERENCE_SYMBOL || fn.b ||
         fn.c)
         return;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t symid = CODEGEN_REFERENCE_INDEX(fn.a);
-    const sym *y = &c->syms[symid];
+    const cc::sym *y = &c->syms[symid];
     if (!CODEGEN_IDENTIFIER_IS(y->name, "memcmp") ||
-        y->kind != AST_SYMBOL_FUNCTION || y->body ||
-        y->sc == AST_STORAGE_STATIC || !(y->flags & AST_SYMBOL_FLAG_GLOBAL) ||
+        y->kind != cc::AST_SYMBOL_FUNCTION || y->body ||
+        y->sc == cc::AST_STORAGE_STATIC ||
+        !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
         codegen_symbol_attributes(c, symid)->asmname ||
         e->unit->options->no_builtin)
         return;
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return;
-    const ctype *ft = T(c, y->ty);
-    if (ft->kind != AST_TYPE_FUNCTION || ft->n != 3 ||
-        (ft->flags & (AST_TYPE_FLAG_NO_PROTOTYPE | AST_TYPE_FLAG_VARIADIC)) ||
-        KIND(c, ft->base) != AST_TYPE_INT ||
+    const cc::ctype *ft = T(c, y->ty);
+    if (ft->kind != cc::AST_TYPE_FUNCTION || ft->n != 3 ||
+        (ft->flags &
+         (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
+        KIND(c, ft->base) != cc::AST_TYPE_INT ||
         !codegen_type_is_pointer(c, c->params[ft->aux]) ||
         !codegen_type_is_pointer(c, c->params[ft->aux + 1]) ||
-        KIND(c, T(c, c->params[ft->aux])->base) != AST_TYPE_VOID ||
-        KIND(c, T(c, c->params[ft->aux + 1])->base) != AST_TYPE_VOID ||
-        KIND(c, c->params[ft->aux + 2]) != (CODEGEN_IS_WIN64(c)
-                                                ? AST_TYPE_UNSIGNED_LONG_LONG
-                                                : AST_TYPE_UNSIGNED_LONG) ||
+        KIND(c, T(c, c->params[ft->aux])->base) != cc::AST_TYPE_VOID ||
+        KIND(c, T(c, c->params[ft->aux + 1])->base) != cc::AST_TYPE_VOID ||
+        KIND(c, c->params[ft->aux + 2]) !=
+            (CODEGEN_IS_WIN64(c) ? cc::AST_TYPE_UNSIGNED_LONG_LONG
+                                 : cc::AST_TYPE_UNSIGNED_LONG) ||
         !virbuild_value_integer_constant(V, V->extra[call.c + 3], &size) ||
         (size != 1 && size != 2 && size != 4 && size != 8))
         return;
@@ -163,7 +165,7 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
 static const char *virbuild_library_callee(codegen_context *e,
                                            const vir::Insn *fn)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (fn->op != vir::VIR_OP_SYMADDR || fn->b || fn->c)
         return nullptr;
@@ -172,7 +174,7 @@ static const char *virbuild_library_callee(codegen_context *e,
     if (CODEGEN_REFERENCE_KIND(fn->a) == CODEGEN_REFERENCE_NAME) {
         if (index >= 0x8000000u)
             return nullptr;
-        const char *name = cc_builtin_name_get(index);
+        const char *name = cc::builtin_name_get(index);
 
         if (!strncmp(name, "__builtin_", 10))
             name += 10;
@@ -180,12 +182,12 @@ static const char *virbuild_library_callee(codegen_context *e,
     }
     if (CODEGEN_REFERENCE_KIND(fn->a) != CODEGEN_REFERENCE_SYMBOL)
         return nullptr;
-    const sym *y = &c->syms[index];
+    const cc::sym *y = &c->syms[index];
 
     /* (a definition in this unit is what runs after inlining, as clang) */
-    if ((y->flags & AST_SYMBOL_FLAG_DEFINED) || y->body ||
-        y->kind != AST_SYMBOL_FUNCTION || y->sc == AST_STORAGE_STATIC ||
-        !(y->flags & AST_SYMBOL_FLAG_GLOBAL) ||
+    if ((y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || y->body ||
+        y->kind != cc::AST_SYMBOL_FUNCTION || y->sc == cc::AST_STORAGE_STATIC ||
+        !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
         codegen_symbol_attributes(c, index)->asmname ||
         e->unit->options->no_builtin)
         return nullptr;

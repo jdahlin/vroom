@@ -13,12 +13,13 @@
 
 /* jump to l if n's truth == jump_if; returns the constant truth or -1 */
 /* e >> 0, e << 0: e */
-static uint32_t codegen_expression_shift_zero_strip(cc *c, uint32_t n)
+static uint32_t codegen_expression_shift_zero_strip(cc::Context *c, uint32_t n)
 {
-    while (N(n)->op == AST_NODE_BINARY &&
+    while (N(n)->op == cc::AST_NODE_BINARY &&
            (N(n)->aux == lex::LEX_TOKEN_LESS_LESS ||
             N(n)->aux == lex::LEX_TOKEN_GREATER_GREATER) &&
-           N(N(n)->b)->op == AST_NODE_NUMBER && c->ipool[N(N(n)->b)->a] == 0 &&
+           N(N(n)->b)->op == cc::AST_NODE_NUMBER &&
+           c->ipool[N(N(n)->b)->a] == 0 &&
            AST_QUALIFIED_TYPE_UNQUALIFIED(N(n)->ty) ==
                AST_QUALIFIED_TYPE_UNQUALIFIED(N(N(n)->a)->ty))
         n = N(n)->a;
@@ -26,9 +27,10 @@ static uint32_t codegen_expression_shift_zero_strip(cc *c, uint32_t n)
 }
 
 /* the same value, without side effects (integer or pointer, nothing volatile) */
-static bool codegen_expression_is_same_pure(cc *c, uint32_t a, uint32_t b)
+static bool codegen_expression_is_same_pure(cc::Context *c, uint32_t a,
+                                            uint32_t b)
 {
-    const node *x, *y;
+    const cc::node *x, *y;
 
     a = codegen_expression_shift_zero_strip(c, a),
     b = codegen_expression_shift_zero_strip(c, b);
@@ -38,21 +40,21 @@ static bool codegen_expression_is_same_pure(cc *c, uint32_t a, uint32_t b)
             AST_QUALIFIED_TYPE_UNQUALIFIED(y->ty) ||
         (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) |
          AST_QUALIFIED_TYPE_QUALIFIERS(y->ty)) &
-            AST_QUALIFIER_VOLATILE ||
+            cc::AST_QUALIFIER_VOLATILE ||
         !(codegen_type_is_integer(c, x->ty) ||
           codegen_type_is_pointer(c, x->ty)))
         return false;
     switch (x->op) {
-    case AST_NODE_VARIABLE:
-        return x->a == y->a && c->syms[x->a].kind == AST_SYMBOL_VARIABLE &&
+    case cc::AST_NODE_VARIABLE:
+        return x->a == y->a && c->syms[x->a].kind == cc::AST_SYMBOL_VARIABLE &&
                !(AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[x->a].ty) &
-                 AST_QUALIFIER_VOLATILE);
-    case AST_NODE_NUMBER:
+                 cc::AST_QUALIFIER_VOLATILE);
+    case cc::AST_NODE_NUMBER:
         return c->ipool[x->a] == c->ipool[y->a];
-    case AST_NODE_CAST:
+    case cc::AST_NODE_CAST:
         return x->aux == y->aux &&
                codegen_expression_is_same_pure(c, x->a, y->a);
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_BINARY:
         return x->aux == y->aux && !lex::token_is_comparison(x->aux) &&
                x->aux != lex::LEX_TOKEN_SLASH &&
                x->aux != lex::LEX_TOKEN_PERCENT &&
@@ -63,13 +65,13 @@ static bool codegen_expression_is_same_pure(cc *c, uint32_t a, uint32_t b)
 }
 
 /* a comparison of two integers as the outcomes it holds for (1 <, 2 ==, 4 >) and its operands */
-static int codegen_comparison_outcomes(cc *c, uint32_t n, uint32_t *l,
+static int codegen_comparison_outcomes(cc::Context *c, uint32_t n, uint32_t *l,
                                        uint32_t *r)
 {
-    const node *x = N(n);
+    const cc::node *x = N(n);
     int m;
 
-    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
+    if (x->op != cc::AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
         codegen_type_is_float(c, N(x->a)->ty) ||
         codegen_type_is_wide(c, N(x->a)->ty))
         return 0;
@@ -98,12 +100,13 @@ static int codegen_comparison_outcomes(cc *c, uint32_t n, uint32_t *l,
 }
 
 /* the values of an integer type */
-static bool codegen_type_range(cc *c, ast_qualified_type t, i128 *lo, i128 *hi)
+static bool codegen_type_range(cc::Context *c, cc::ast_qualified_type t,
+                               i128 *lo, i128 *hi)
 {
     uint64_t sz;
 
     if (!codegen_type_is_integer(c, t) || codegen_type_is_wide(c, t) ||
-        KIND(c, t) == AST_TYPE_BOOL)
+        KIND(c, t) == cc::AST_TYPE_BOOL)
         return false;
     sz = codegen_type_size(c, t) * 8;
     if (codegen_type_is_signed(c, t))
@@ -115,37 +118,37 @@ static bool codegen_type_range(cc *c, ast_qualified_type t, i128 *lo, i128 *hi)
 }
 
 /* an interval holding every value of pure integer expression n, with variable s in [slo, shi] */
-static bool codegen_expression_range(cc *c, uint32_t n, uint32_t s, i128 slo,
-                                     i128 shi, i128 *lo, i128 *hi)
+static bool codegen_expression_range(cc::Context *c, uint32_t n, uint32_t s,
+                                     i128 slo, i128 shi, i128 *lo, i128 *hi)
 {
-    const node *x = N(n);
+    const cc::node *x = N(n);
     i128 tlo, thi, alo, ahi, blo, bhi;
 
-    cc_value cv;
+    cc::Value cv;
 
     if (!codegen_type_range(c, x->ty, &tlo, &thi) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & AST_QUALIFIER_VOLATILE))
+        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AST_QUALIFIER_VOLATILE))
         return false;
-    if (x->op != AST_NODE_VARIABLE && cc_eval(c, n, &cv) &&
-        cv.kind == CC_VALUE_INTEGER) {
+    if (x->op != cc::AST_NODE_VARIABLE && cc::eval(c, n, &cv) &&
+        cv.kind == cc::CC_VALUE_INTEGER) {
         *lo = *hi = codegen_integer_truncate(c, cv.i, x->ty);
         return true;
     }
     switch (x->op) {
-    case AST_NODE_NUMBER:
+    case cc::AST_NODE_NUMBER:
         *lo = *hi = codegen_integer_truncate(c, c->ipool[x->a], x->ty);
         return true;
-    case AST_NODE_VARIABLE:
+    case cc::AST_NODE_VARIABLE:
         if (x->a == s)
             *lo = slo, *hi = shi;
         else
             *lo = tlo, *hi = thi;
         return true;
-    case AST_NODE_CAST:
+    case cc::AST_NODE_CAST:
         if (!codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi))
             return false;
         break;
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_BINARY:
         if ((x->aux != lex::LEX_TOKEN_PLUS && x->aux != lex::LEX_TOKEN_MINUS) ||
             !codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi) ||
             !codegen_expression_range(c, x->b, s, slo, shi, &blo, &bhi))
@@ -166,13 +169,13 @@ static bool codegen_expression_range(cc *c, uint32_t n, uint32_t s, i128 slo,
 }
 
 /* comparison n with s in [slo, shi]: 0 or 1 when the intervals decide it, -1 */
-static int codegen_expression_range_compare(cc *c, uint32_t n, uint32_t s,
-                                            i128 slo, i128 shi)
+static int codegen_expression_range_compare(cc::Context *c, uint32_t n,
+                                            uint32_t s, i128 slo, i128 shi)
 {
-    const node *x = N(n);
+    const cc::node *x = N(n);
     i128 alo, ahi, blo, bhi;
 
-    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
+    if (x->op != cc::AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
         !codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi) ||
         !codegen_expression_range(c, x->b, s, slo, shi, &blo, &bhi))
         return -1;
@@ -198,18 +201,21 @@ static int codegen_expression_range_compare(cc *c, uint32_t n, uint32_t s,
 }
 
 /* the range of local s where comparison n (s OP constant) has truth t */
-static bool codegen_comparison_variable_range(cc *c, uint32_t n, bool t,
-                                              uint32_t *s, i128 *lo, i128 *hi)
+static bool codegen_comparison_variable_range(cc::Context *c, uint32_t n,
+                                              bool t, uint32_t *s, i128 *lo,
+                                              i128 *hi)
 {
-    const node *x = N(n);
+    const cc::node *x = N(n);
     int op;
     i128 k;
 
-    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
-        N(x->a)->op != AST_NODE_VARIABLE || N(x->b)->op != AST_NODE_NUMBER ||
+    if (x->op != cc::AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
+        N(x->a)->op != cc::AST_NODE_VARIABLE ||
+        N(x->b)->op != cc::AST_NODE_NUMBER ||
         !codegen_type_range(c, N(x->a)->ty, lo, hi) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->a)->ty) & AST_QUALIFIER_VOLATILE) ||
-        c->syms[N(x->a)->a].kind != AST_SYMBOL_VARIABLE)
+        (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->a)->ty) &
+         cc::AST_QUALIFIER_VOLATILE) ||
+        c->syms[N(x->a)->a].kind != cc::AST_SYMBOL_VARIABLE)
         return false;
     op = x->aux,
     k = codegen_integer_truncate(c, c->ipool[N(x->b)->a], N(x->a)->ty);
@@ -249,13 +255,13 @@ static bool codegen_comparison_variable_range(cc *c, uint32_t n, bool t,
 static bool codegen_float_local_has_fact(codegen_context *e, uint32_t n,
                                          uint8_t f)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    cc_value cv;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    cc::Value cv;
 
-    if (x->op == AST_NODE_VARIABLE &&
+    if (x->op == cc::AST_NODE_VARIABLE &&
         codegen_symbol_is_local_variable(c, x->a) &&
-        !(AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & AST_QUALIFIER_VOLATILE)) {
+        !(AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AST_QUALIFIER_VOLATILE)) {
         uint8_t g = e->unit->float_facts[x->a];
 
         return (g & (CODEGEN_FLOAT_FACT_SEEN | CODEGEN_FLOAT_FACT_BAD)) ==
@@ -263,35 +269,36 @@ static bool codegen_float_local_has_fact(codegen_context *e, uint32_t n,
                (g & f) == f;
     }
     return f == CODEGEN_FLOAT_FACT_ZERO && codegen_type_is_float(c, x->ty) &&
-           cc_eval(c, n, &cv) && cv.kind == CC_VALUE_FLOAT &&
+           cc::eval(c, n, &cv) && cv.kind == cc::CC_VALUE_FLOAT &&
            (cv.ld ? !(cv.q << 1) : cv.f == 0);
 }
 
 VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     uint32_t l1, r1, l2, r2, s;
     int m1, m2, m;
     i128 lo, hi;
 
     /* a || b with b true wherever a is false (a && b: b false wherever a is true) */
-    if ((x->op == AST_NODE_LOGICAL_AND || x->op == AST_NODE_LOGICAL_OR) &&
+    if ((x->op == cc::AST_NODE_LOGICAL_AND ||
+         x->op == cc::AST_NODE_LOGICAL_OR) &&
         codegen_comparison_variable_range(
-            c, x->a, x->op == AST_NODE_LOGICAL_AND, &s, &lo, &hi)) {
+            c, x->a, x->op == cc::AST_NODE_LOGICAL_AND, &s, &lo, &hi)) {
         int k = codegen_expression_range_compare(c, x->b, s, lo, hi);
 
-        if (x->op == AST_NODE_LOGICAL_OR && k == 1)
+        if (x->op == cc::AST_NODE_LOGICAL_OR && k == 1)
             return 1;
-        if (x->op == AST_NODE_LOGICAL_AND && k == 0)
+        if (x->op == cc::AST_NODE_LOGICAL_AND && k == 0)
             return 0;
     }
-    if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION) {
+    if (x->op == cc::AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION) {
         int k = codegen_condition_fold(e, x->a);
 
         return k < 0 ? -1 : !k;
     }
-    if (x->op == AST_NODE_LOGICAL_AND || x->op == AST_NODE_LOGICAL_OR) {
+    if (x->op == cc::AST_NODE_LOGICAL_AND || x->op == cc::AST_NODE_LOGICAL_OR) {
         m1 = codegen_comparison_outcomes(c, x->a, &l1, &r1);
         m2 = codegen_comparison_outcomes(c, x->b, &l2, &r2);
         if (!m1 || !m2)
@@ -303,11 +310,11 @@ VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
         else if (!codegen_expression_is_same_pure(c, l1, l2) ||
                  !codegen_expression_is_same_pure(c, r1, r2))
             return -1;
-        m = x->op == AST_NODE_LOGICAL_AND ? m1 & m2 : m1 | m2;
+        m = x->op == cc::AST_NODE_LOGICAL_AND ? m1 & m2 : m1 | m2;
         return m == 0 ? 0 : m == 7 ? 1 : -1;
     }
     /* fabs(x) < 0.0 (through locals): false, NaN included */
-    if (x->op == AST_NODE_BINARY &&
+    if (x->op == cc::AST_NODE_BINARY &&
         (x->aux == lex::LEX_TOKEN_LESS || x->aux == lex::LEX_TOKEN_GREATER) &&
         codegen_type_is_float(c, N(x->a)->ty) &&
         !codegen_type_is_long_double(c, N(x->a)->ty) &&

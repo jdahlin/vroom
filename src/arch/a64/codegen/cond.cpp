@@ -5,8 +5,8 @@
 
 VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     int k = e->unit->options->opt && !e->unit->cleanups_disabled
                 ? em_const_truth(e, n, a64_constant_p)
                 : -1;
@@ -19,9 +19,9 @@ VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
         return;
     }
     switch (x->op) {
-    case AST_NODE_LOGICAL_AND:
-    case AST_NODE_LOGICAL_OR: {
-        bool isand = x->op == AST_NODE_LOGICAL_AND;
+    case cc::AST_NODE_LOGICAL_AND:
+    case cc::AST_NODE_LOGICAL_OR: {
+        bool isand = x->op == cc::AST_NODE_LOGICAL_AND;
 
         if (isand != jump_if) {
             /* && jumping on false / || jumping on true: both operands jump to l */
@@ -36,19 +36,19 @@ VPRIV void gen_cond(codegen_context *e, uint32_t n, bool jump_if, uint32_t l)
         }
         return;
     }
-    case AST_NODE_UNARY:
+    case cc::AST_NODE_UNARY:
         if (x->aux == lex::LEX_TOKEN_EXCLAMATION) {
             gen_cond(e, x->a, !jump_if, l);
             return;
         }
         break;
-    case AST_NODE_CAST:
-        if (x->aux == AST_CAST_BOOL) {
+    case cc::AST_NODE_CAST:
+        if (x->aux == cc::AST_CAST_BOOL) {
             gen_cond(e, x->a, jump_if, l);
             return;
         }
         break;
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_BINARY:
         if (lex::token_is_comparison(x->aux) &&
             !codegen_type_is_wide(c, N(x->a)->ty) &&
             !codegen_type_is_float(c, N(x->a)->ty)) {

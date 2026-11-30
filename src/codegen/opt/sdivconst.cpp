@@ -55,8 +55,8 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
     return true;
 }
 
-VPRIV bool em_sdivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                        em_sdivconst_recipe *r)
+VPRIV bool em_sdivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
+                        i128 rhs, em_sdivconst_recipe *r)
 {
     if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||

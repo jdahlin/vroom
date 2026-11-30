@@ -31,7 +31,7 @@ struct x64_asm_operand {
         parked_slot; /* a fixed input's value parked in this slot (0: none) */
     int32_t
         address_parked_slot; /* a register output's address parked in this slot until the store (0: none) */
-    ast_qualified_type type;
+    cc::ast_qualified_type type;
     uint32_t name;
 };
 
@@ -167,7 +167,7 @@ static void x64_asm_label_append(codegen_context *e, common::tbuf *b,
 
 /* a memory operand as AT&T text; mark: a local's displacement is the printer's to place (the
    Windows frame: X_ASMFRAME, then the offset below the save area) */
-static void x64_asm_memory_append(cc *c, common::tbuf *b,
+static void x64_asm_memory_append(cc::Context *c, common::tbuf *b,
                                   const codegen_lvalue *l, bool mark)
 {
     if (l->kind == CODEGEN_LVALUE_SYMBOL) {
@@ -192,10 +192,10 @@ static void x64_asm_memory_append(cc *c, common::tbuf *b,
 
 /* a float value as an x87 long double object's address (fld of it) */
 static codegen_value x64_asm_x87_value(codegen_context *e, codegen_value v,
-                                       ast_qualified_type t)
+                                       cc::ast_qualified_type t)
 {
     return walk_value_convert(e, v, t,
-                              codegen_type_primitive(AST_TYPE_LONG_DOUBLE));
+                              codegen_type_primitive(cc::AST_TYPE_LONG_DOUBLE));
 }
 
 static bool x64_asm_immediate_fits(int ch, i128 v)
@@ -231,7 +231,7 @@ static bool x64_asm_immediate_fits(int ch, i128 v)
 /* A GPR constraint transports object bits, independently of the C value's
  * normal register class (SSE scalars and address-held small aggregates). */
 static codegen_value x64_asm_bits_transport(codegen_context *e, codegen_value v,
-                                            ast_qualified_type t, int size)
+                                            cc::ast_qualified_type t, int size)
 {
     if (size != 1 && size != 2 && size != 4 && size != 8)
         codegen_fatal_report(e, e->current_location,
@@ -298,9 +298,9 @@ VPRIV void x64_callee_save_use(codegen_context *e, int r)
 
 VPRIV void x64_asm(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
-    const node *x = N(n);
+    const cc::node *x = N(n);
     const ast_asm_statement *a = &c->asms[x->a];
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
@@ -406,14 +406,14 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
 
         for (const char *p = cs; *p && *p != '[' && r < 0; p++)
             r = x64_asm_constraint_register(*p);
-        if (r < 0 && N(en)->op == AST_NODE_VARIABLE &&
+        if (r < 0 && N(en)->op == cc::AST_NODE_VARIABLE &&
             codegen_symbol_attributes(c, N(en)->a)->asmname &&
-            (c->syms[N(en)->a].sc == AST_STORAGE_REGISTER))
+            (c->syms[N(en)->a].sc == cc::AST_STORAGE_REGISTER))
             r = x64_asm_register_find(
                 c->strs[codegen_symbol_attributes(c, N(en)->a)->asmname - 1]
                     .s); /* register long x asm("rdx") */
-        if (r == RSP && N(en)->op == AST_NODE_VARIABLE &&
-            c->syms[N(en)->a].sc == AST_STORAGE_REGISTER) {
+        if (r == RSP && N(en)->op == cc::AST_NODE_VARIABLE &&
+            c->syms[N(en)->a].sc == cc::AST_STORAGE_REGISTER) {
             op[i].fixed = op[i].is_stack_pointer = 1;
             op[i].register_number = RSP;
             continue;
@@ -479,7 +479,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
     uint64_t pkm = 0;
 
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
-        if (N(a->ops[i].expr)->op == AST_NODE_VARIABLE &&
+        if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&
             strpbrk(c->strs[a->ops[i].constraint - 1].s, "in") &&
             walk_parameter_constant_get(e, N(a->ops[i].expr)->a, &pkv[i]))
             pkm |= 1ull << i;
@@ -616,46 +616,47 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
         if (o->is_float && mem_ok && !o->fixed)
             reg_ok = false;
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNeZ")) {
-            if (N(en)->op == AST_NODE_CAST &&
-                N(en)->aux == AST_CAST_ARRAY_DECAY)
+            if (N(en)->op == cc::AST_NODE_CAST &&
+                N(en)->aux == cc::AST_CAST_ARRAY_DECAY)
                 en =
                     N(en)
                         ->a; /* an array as a memory operand: the array itself */
-            if (N(en)->flags & AST_NODE_FLAG_LVALUE ||
-                N(en)->op == AST_NODE_VARIABLE ||
-                N(en)->op == AST_NODE_DEREFERENCE ||
-                N(en)->op == AST_NODE_MEMBER || N(en)->op == AST_NODE_INDEX) {
+            if (N(en)->flags & cc::AST_NODE_FLAG_LVALUE ||
+                N(en)->op == cc::AST_NODE_VARIABLE ||
+                N(en)->op == cc::AST_NODE_DEREFERENCE ||
+                N(en)->op == cc::AST_NODE_MEMBER ||
+                N(en)->op == cc::AST_NODE_INDEX) {
                 o->kind = X64_ASM_OPERAND_MEMORY;
                 o->lvalue = walk_lvalue_emit(e, en);
                 continue;
             }
         }
         {
-            cc_value cv;
+            cc::Value cv;
             uint32_t an = en;
 
-            while (N(an)->op == AST_NODE_CAST &&
-                   (N(an)->aux == AST_CAST_NOP ||
-                    N(an)->aux == AST_CAST_POINTER_TO_POINTER ||
-                    N(an)->aux == AST_CAST_ARRAY_DECAY ||
-                    N(an)->aux == AST_CAST_FUNCTION_DECAY))
+            while (N(an)->op == cc::AST_NODE_CAST &&
+                   (N(an)->aux == cc::AST_CAST_NOP ||
+                    N(an)->aux == cc::AST_CAST_POINTER_TO_POINTER ||
+                    N(an)->aux == cc::AST_CAST_ARRAY_DECAY ||
+                    N(an)->aux == cc::AST_CAST_FUNCTION_DECAY))
                 an = N(an)->a;
-            bool address = N(an)->op == AST_NODE_ADDRESS;
+            bool address = N(an)->op == cc::AST_NODE_ADDRESS;
             if (address)
                 an = N(an)->a;
             if (i < 64 && (pkm >> i & 1)) {
                 v = pkv
                     [i]; /* an inlined parameter still holding its constant argument */
             } else if (codegen_type_is_integer(e->compile_context, N(en)->ty) &&
-                       cc_eval(e->compile_context, en, &cv) &&
-                       cv.kind == CC_VALUE_INTEGER) {
+                       cc::eval(e->compile_context, en, &cv) &&
+                       cv.kind == cc::CC_VALUE_INTEGER) {
                 /* an integer constant expression as the front end folds it (__builtin_clzll(63), ...) */
                 v = codegen_value_constant(codegen_integer_truncate(
                     e->compile_context, cv.i, N(en)->ty));
             } else if (e->compile_context->o->pic &&
-                       N(an)->op == AST_NODE_VARIABLE &&
-                       (c->syms[N(an)->a].kind == AST_SYMBOL_FUNCTION ||
-                        (c->syms[N(an)->a].kind == AST_SYMBOL_VARIABLE &&
+                       N(an)->op == cc::AST_NODE_VARIABLE &&
+                       (c->syms[N(an)->a].kind == cc::AST_SYMBOL_FUNCTION ||
+                        (c->syms[N(an)->a].kind == cc::AST_SYMBOL_VARIABLE &&
                          (address || codegen_type_is_array(c, N(an)->ty)) &&
                          !codegen_symbol_is_local_variable(c, N(an)->a)))) {
                 /* &sym under -fPIC: an immediate, as clang (the asm names the symbol) */
@@ -1006,7 +1007,7 @@ VPRIV void x64_asm(codegen_context *e, uint32_t n)
                     int sz = walk_type_size(c, op[i].type);
                     codegen_lvalue l = op[i].lvalue;
 
-                    if (KIND(c, op[i].type) == AST_TYPE_LONG_DOUBLE)
+                    if (KIND(c, op[i].type) == cc::AST_TYPE_LONG_DOUBLE)
                         x64_x87(e, X64_X87_STPT, &l, 10);
                     else
                         x64_x87(e, X64_X87_STP, &l, sz);

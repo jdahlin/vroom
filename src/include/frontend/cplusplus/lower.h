@@ -61,7 +61,7 @@ bool analysis_complete(const semantic_analysis &analysis,
    hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
    attribute decides */
 bool lower_translation_unit(const semantic_analysis &analysis,
-                            token_stream &tokens, cc *c, int target,
+                            token_stream &tokens, cc::Context *c, int target,
                             lowering_failure &why,
                             const char *main_path = nullptr, bool rtti = false,
                             bool inlines_hidden = false,

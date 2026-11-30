@@ -124,9 +124,9 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                     int mode = e->unit->options->vir_aid.ccmp;
                     uint32_t dn = 0;
 
-                    if (mode == CC_CCMP_NONE)
+                    if (mode == cc::CC_CCMP_NONE)
                         continue;
-                    if (mode == CC_CCMP_SELECT) {
+                    if (mode == cc::CC_CCMP_SELECT) {
                         bool ex = virbuild_arm_is_hoistable(V, X, S, 0, &dn);
                         uint32_t jx =
                             ex ? V->insns[V->blocks[X].terminator].insn.a

@@ -8,7 +8,8 @@
  */
 #include "../codegen-internal.h"
 
-VPRIV bool em_mulshift(cc *c, ast_qualified_type ty, int *op, i128 *rhs)
+VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
+                       i128 *rhs)
 {
     if (*op != lex::LEX_TOKEN_STAR || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))

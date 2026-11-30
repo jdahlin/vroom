@@ -22,7 +22,7 @@ namespace cplusplus
 
 /* the implementation's choices for the target the driver compiles for */
 static implementation_defined_behavior
-compile_behavior(const cplusplus_compile_options *o, const cc_options *co)
+compile_behavior(const cplusplus_compile_options *o, const cc::Options *co)
 {
     standard_edition edition = standard_edition::cplusplus_17;
     switch (o->edition) {
@@ -234,7 +234,7 @@ static void compile_dependency(void *context, const char *path, bool system)
 /* phases 7 to 9: the parse, the analysis, and unless -fsyntax-only the
    code; the developer outputs of the parse or of the analysis on out */
 static int compile_translation_unit(const cplusplus_compile_options *o,
-                                    pp::Context *p, const cc_options *co,
+                                    pp::Context *p, const cc::Options *co,
                                     const dump_request &request,
                                     source_files &files, token_stream &tokens,
                                     diagnostic_consumer &diagnostics,
@@ -317,19 +317,19 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
         }
     }
     if (!diagnostics.error_count && co->emit) {
-        cc *c = ast_builder_open(p, co);
-        ast_builder_psabi_reporter(c, report_psabi, &diagnostics);
+        cc::Context *c = cc::ast_builder_open(p, co);
+        cc::ast_builder_psabi_reporter(c, report_psabi, &diagnostics);
         if (co->debug)
-            ast_builder_location_describer(c, describe_location, &tokens);
+            cc::ast_builder_location_describer(c, describe_location, &tokens);
         lowering_failure why;
         if (!lower_translation_unit(analysis, tokens, c, co->target, why, path,
                                     co->rtti != 0, co->inlines_hidden != 0,
                                     co->default_visibility)) {
             report_failure(o->errfd, tokens, why);
             status = 1;
-        } else if (ast_builder_emit(c))
+        } else if (cc::ast_builder_emit(c))
             status = 1;
-        ast_builder_close(c);
+        cc::ast_builder_close(c);
     }
     return status;
 }
@@ -434,7 +434,7 @@ static bool compile_write(int fd, const owned_buffer &b)
 }
 
 static int compile(const cplusplus_compile_options *o, pp::Context *p,
-                   const cc_options *co)
+                   const cc::Options *co)
 {
     if (co->target != pp::PP_LINUX_AARCH64 && co->target != pp::PP_DARWIN &&
         co->target != pp::PP_LINUX_X86_64) {
@@ -528,7 +528,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
 } // namespace cplusplus
 
 int cplusplus_compile(const cplusplus_compile_options *o, pp::Context *p,
-                      const cc_options *co)
+                      const cc::Options *co)
 {
     return cplusplus::compile(o, p, co);
 }

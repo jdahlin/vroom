@@ -84,12 +84,12 @@ VPRIV void codegen_debug_function_begin(codegen_context *e)
 VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
                                              uint32_t function)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t outer = e->debug_scope_current;
 
     if (!e->unit->debug_frames || !n)
         return outer;
-    if (c->nodes[n].op == AST_NODE_BLOCK) {
+    if (c->nodes[n].op == cc::AST_NODE_BLOCK) {
         if (n == c->syms[function].body)
             return outer;
         if (e->debug_scope_count + 2 > e->debug_scope_capacity) {

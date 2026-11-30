@@ -132,13 +132,13 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
 }
 
 static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
-                                       ast_qualified_type vt, bool a_vector,
+                                       cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary,
                                        unsigned width = 16)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_simd_plan none = {};
-    ast_qualified_type et = T(c, vt)->base;
+    cc::ast_qualified_type et = T(c, vt)->base;
     unsigned size = static_cast<unsigned>(codegen_type_size(c, et));
     bool shift =
         op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
@@ -168,7 +168,7 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
 }
 
 VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
-                                       ast_qualified_type vt, bool a_vector,
+                                       cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary)
 {
     return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op !=
@@ -280,11 +280,11 @@ static void x64_simd_multiply_dwords(codegen_context *e, int x, int y, int t)
 
 /* ra, rb: a vector operand's address, or the scalar operand's value */
 VPRIV bool x64_vector_operation(codegen_context *e, int op,
-                                ast_qualified_type vt, bool a_vector,
+                                cc::ast_qualified_type vt, bool a_vector,
                                 bool b_vector, int ra, int rb,
                                 const codegen_lvalue *d, bool unary)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_simd_plan p = x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary);
 
     if (!p.op)
@@ -882,8 +882,8 @@ static void x64_stencil_emit(codegen_context *e, const x64_stencil_group *g,
    result first), its address in rdi, then clang's code for the builtin */
 static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
     unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
@@ -894,7 +894,7 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     const char *features = x64_stencil_features_names[s->features];
 
     x64_nofp(e);
-    if (!x64_stencil_features(e, features, cc_x86_features_get(c, fn)))
+    if (!x64_stencil_features(e, features, cc::x86_features_get(c, fn)))
         codegen_fatal_report(
             e, x->loc, "'__builtin_%s' needs target feature %s",
             x64_stencil_name(row), x64_stencil_features_names[s->features]);
@@ -902,7 +902,7 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     uint32_t key = 0;
     unsigned constants = 0;
     uint64_t result_size = 0;
-    if (KIND(c, x->ty) != AST_TYPE_VOID)
+    if (KIND(c, x->ty) != cc::AST_TYPE_VOID)
         result_size =
             (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
     uint64_t size = result_size;
@@ -912,8 +912,8 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
                     ~static_cast<uint64_t>(15);
             continue;
         }
-        cc_value value;
-        if (!cc_eval(c, arg[i], &value) || value.kind != CC_VALUE_INTEGER)
+        cc::Value value;
+        if (!cc::eval(c, arg[i], &value) || value.kind != cc::CC_VALUE_INTEGER)
             codegen_fatal_report(
                 e, x->loc,
                 "argument to '__builtin_%s' must be a constant integer",
@@ -967,9 +967,9 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
 
 VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux == CC_BUILTIN_X86_STENCIL)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux == cc::CC_BUILTIN_X86_STENCIL)
         return x64_x86_stencil(e, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
@@ -980,7 +980,7 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
                       : e->walk_state->function_symbol;
     int feature = x86_feature_find(in->feature);
 
-    if (feature < 0 || !x86_feature_has(cc_x86_features_get(c, fn),
+    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
                                         static_cast<unsigned>(feature)))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                              in->name, in->feature);
@@ -988,10 +988,10 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
     unsigned operands = count;
     long long immediate = 0;
     if (control) {
-        cc_value value;
+        cc::Value value;
         operands--;
-        if (!cc_eval(c, arg[operands], &value) ||
-            value.kind != CC_VALUE_INTEGER)
+        if (!cc::eval(c, arg[operands], &value) ||
+            value.kind != cc::CC_VALUE_INTEGER)
             codegen_fatal_report(e, x->loc,
                                  "argument to '%s' must be a constant integer",
                                  in->name);
@@ -1150,8 +1150,9 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
 }
 
 /* every lane of a vector of type vt shifted by the constant count */
-VPRIV bool x64_x86_shift_code(codegen_context *e, int op, ast_qualified_type vt,
-                              int64_t count, uint32_t *code)
+VPRIV bool x64_x86_shift_code(codegen_context *e, int op,
+                              cc::ast_qualified_type vt, int64_t count,
+                              uint32_t *code)
 {
     x64_simd_plan p = x64_simd_plan_for(
         e, op, vt, true, false, false,
@@ -1283,10 +1284,10 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
 } /* the code of a binary operator on two vectors of type vt that is one
    instruction, its operands swapped when *swapped */
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
-                                  ast_qualified_type vt, uint32_t *code,
+                                  cc::ast_qualified_type vt, uint32_t *code,
                                   bool *swapped)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_simd_plan p = x64_simd_plan_for(
         e, op, vt, true, true, false,
         static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
@@ -1308,9 +1309,9 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_INSTRUCTION)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_INSTRUCTION)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
@@ -1321,7 +1322,7 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                       : e->walk_state->function_symbol;
     int feature = x86_feature_find(in->feature);
 
-    if (feature < 0 || !x86_feature_has(cc_x86_features_get(c, fn),
+    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
                                         static_cast<unsigned>(feature)))
         return false; /* (the direct emitter reports it) */
     *code = row | X64_X86_TABLE;
@@ -1334,9 +1335,9 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
         return true;
     case BINARY_CONTROL:
     case UNARY_CONTROL: {
-        cc_value value;
-        if (!cc_eval(c, arg[count - 1], &value) ||
-            value.kind != CC_VALUE_INTEGER)
+        cc::Value value;
+        if (!cc::eval(c, arg[count - 1], &value) ||
+            value.kind != cc::CC_VALUE_INTEGER)
             return false;
         *code |= X64_X86_IMMEDIATE | static_cast<uint32_t>(value.i & 0xff)
                                          << 16;
@@ -1390,9 +1391,9 @@ static const struct x64_halved_builtin {
 VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
                                bool *count)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_STENCIL || x->c != 3)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c != 3)
         return false;
     unsigned row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
     const char *name = x64_stencil_name(row);
@@ -1408,7 +1409,7 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
         feature = X86_FEATURE_AVX512BW;
     else if (strcmp(name + length - 3, "256"))
         return false;
-    if (!x86_feature_has(cc_x86_features_get(c, fn), feature))
+    if (!x86_feature_has(cc::x86_features_get(c, fn), feature))
         return false; /* (the direct emitter reports it) */
     for (const x64_halved_builtin &h : x64_halved_builtins)
         if (strlen(h.name) == length - 3 &&
@@ -1421,9 +1422,9 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
 
 VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_STENCIL || x->c < 2)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c < 2)
         return 0;
     unsigned row =
         static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
@@ -1431,7 +1432,7 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    if (x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_BMI2)) {
+    if (x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)) {
         /* bit gather and scatter: on general registers */
         static const char *const bits[] = {"ia32_pext_si", "ia32_pext_di",
                                            "ia32_pdep_si", "ia32_pdep_di"};
@@ -1443,23 +1444,23 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
     /* (the width is the built function's; an intrinsic's own target names
        only what its instruction needs) */
     bool zmm =
-        x86_feature_has(cc_x86_features_get(c, e->walk_state->function_symbol),
+        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
                         X86_FEATURE_AVX512BW);
 
     if (zmm &&
-        x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
+        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
         (!strcmp(name, "ia32_vpdpbusd512") ||
          !strcmp(name, "ia32_vpdpbusd256")))
         return 8;
     if (zmm && !strcmp(name, "ia32_cmpd512_mask") && x->c == 5) {
         /* a, b, the predicate, the mask: only an unmasked one */
         const uint32_t *argument = &c->lists[x->b];
-        cc_value predicate, mask;
+        cc::Value predicate, mask;
 
-        if (cc_eval(c, argument[2], &predicate) &&
-            cc_eval(c, argument[3], &mask) &&
-            predicate.kind == CC_VALUE_INTEGER &&
-            mask.kind == CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
+        if (cc::eval(c, argument[2], &predicate) &&
+            cc::eval(c, argument[3], &mask) &&
+            predicate.kind == cc::CC_VALUE_INTEGER &&
+            mask.kind == cc::CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
             if (predicate.i == 6)
                 return 9;
             if (predicate.i == 0)
@@ -1469,7 +1470,7 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
         }
         return 0;
     }
-    if (!x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_AVX2))
+    if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))
         return 1;

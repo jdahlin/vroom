@@ -24,25 +24,25 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
                                 uint32_t &flags) const
 {
     const entity &x = analysis.entity_table[e];
-    storage = AST_STORAGE_NONE;
+    storage = cc::AST_STORAGE_NONE;
     if (x.linkage_of_name == linkage::internal &&
         !analysis.specialization_visible(e))
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
     /* [impl.clang] clang gives an overloadable function a mangled
        name even with C language linkage; its definition here (glibc's
        static fortify printf, beside the library's printf) keeps the plain
        name, so it must be local */
     else if (x.defined && x.c_language_linkage &&
              (x.gnu_flags & gnu_overloadable))
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
     /* [impl.clang]: an entity whose type has no linkage (an unnamed
        class's) cannot be named in another translation unit, so its symbol
        is local, its name unmangled as an external one's */
     else if (x.defined && without_linkage(x.type))
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
     else if (!x.defined && x.kind == entity_kind::variable)
-        storage = AST_STORAGE_EXTERN;
-    flags = AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AST_STORAGE_EXTERN;
+    flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     /* [basic.def.odr]/11: an inline function or variable is defined in
        every translation unit that odr-uses it: emitted where referenced,
        weak so that the copies link as one, in a COMDAT group
@@ -51,20 +51,20 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
     if (explicit_ == instantiation_kind::definition)
         /* [temp.explicit]/10's explicit instantiation definition: emitted
            whether used or not, weak (clang's weak_odr) */
-        flags |= AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
     else if (x.inline_ && explicit_ != instantiation_kind::declaration &&
              !(x.gnu_flags & gnu_inline_definition))
         /* (an inline gnu_inline function is not emitted at all: a plain
            global symbol, C's GNU extern inline, gnu_attributes) */
-        flags |= AST_SYMBOL_FLAG_LINKONCE | AST_SYMBOL_FLAG_WEAK |
-                 AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
+                 cc::AST_SYMBOL_FLAG_COMDAT;
     /* [depr.static.constexpr]/1, [dcl.constexpr]/1 [impl.clang]: an inline
        member's redeclaration at namespace scope, and a definition there
        that adds constexpr, emitted here, weak (weak_odr) */
     for (entity_index member : analysis.weak_static_members)
         if (member == e)
-            flags = AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_WEAK |
-                    AST_SYMBOL_FLAG_COMDAT;
+            flags = cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_WEAK |
+                    cc::AST_SYMBOL_FLAG_COMDAT;
     /* [class.local]: a member of a local class has no linkage
        ([basic.link]/8); [impl.clang] its symbol is local unless the
        outermost function the class is in is inline or templated (then
@@ -74,8 +74,8 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
        a local symbol (no other translation unit has the type) */
     if (analysis.defined_by_friend(e) &&
         analysis.type_without_external_linkage(x.type)) {
-        storage = AST_STORAGE_STATIC;
-        flags = AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AST_STORAGE_STATIC;
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     }
     if ((local_class_function(e) ||
          (x.enclosing &&
@@ -86,14 +86,14 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
             analysis.type_without_external_linkage(
                 analysis.entity_table[x.enclosing].type, true, true))))) &&
         !visible_local_class(analysis.entity_table, x.enclosing)) {
-        storage = AST_STORAGE_STATIC;
-        flags = AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AST_STORAGE_STATIC;
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     }
     if (x.defined && analysis.unit_local(e))
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
     /* a local symbol is nothing another unit's replaces */
-    if (storage == AST_STORAGE_STATIC)
-        flags = AST_SYMBOL_FLAG_GLOBAL;
+    if (storage == cc::AST_STORAGE_STATIC)
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
 }
 
 /* [abi:rtti]: the std::type_info objects of the fundamental types and of
@@ -184,13 +184,14 @@ void c_lowering::describe_entity(entity_index e, const char *lead,
 }
 
 /* the C type of t without its cv-qualifiers, an array's elements' too */
-ast_qualified_type c_lowering::writable_type(qualified_type t, token_index at)
+cc::ast_qualified_type c_lowering::writable_type(qualified_type t,
+                                                 token_index at)
 {
     const struct type &r = record(t);
     if (r.kind != type_kind::array)
         return type(qualified_type::make(t.unqualified(), cv_none), at);
-    ast_qualified_type element = writable_type(r.operand, at);
-    return ast_builder_type_array(c, element, r.bound, true);
+    cc::ast_qualified_type element = writable_type(r.operand, at);
+    return cc::ast_builder_type_array(c, element, r.bound, true);
 }
 
 /* the C symbol of a function or variable, made at its first use: named by
@@ -255,7 +256,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         return fail("a call of a deleted function", at);
     if (x.kind == entity_kind::variable && x.nonstatic_member)
         return fail("a non-static data member as an object", at);
-    ast_qualified_type t = entity_type(e, at);
+    cc::ast_qualified_type t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
     /* [basic.start.static]/2: an object of static storage duration
@@ -278,12 +279,13 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     uint32_t s = 0;
     if (x.kind == entity_kind::variable && x.automatic) {
         spelling(e, name);
-        s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(), name.size(),
-                               t, AST_STORAGE_AUTO, 0, 1);
+        s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                   name.size(), t, cc::AST_STORAGE_AUTO, 0, 1);
         *slot = s;
         if (is_reference(x.type))
-            ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
-        ast_builder_symbol_debug_type(c, s, debug_type(x.type, at));
+            cc::ast_builder_symbol_debug_kind(c, s,
+                                              reference_debug_kind(x.type));
+        cc::ast_builder_symbol_debug_type(c, s, debug_type(x.type, at));
         gnu_attributes(e, s);
         return s;
     }
@@ -304,11 +306,11 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         *slot = parameter_object_symbol(e, name, t, at);
         return *slot;
     }
-    int kind = AST_SYMBOL_VARIABLE;
+    int kind = cc::AST_SYMBOL_VARIABLE;
     if (x.kind == entity_kind::function)
-        kind = AST_SYMBOL_FUNCTION;
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+        kind = cc::AST_SYMBOL_FUNCTION;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     entity_index function = enclosing_function(e);
     if (function)
         symbol_linkage(function, storage, flags);
@@ -316,10 +318,11 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
        external or module linkage always refers to the same object": a
        static local of a function emitted weak in every translation unit
        is weak too (clang's linkonce_odr) */
-    if (function && kind == AST_SYMBOL_VARIABLE &&
-        storage == AST_STORAGE_NONE && (flags & AST_SYMBOL_FLAG_LINKONCE))
-        flags = AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_LINKONCE |
-                AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_COMDAT;
+    if (function && kind == cc::AST_SYMBOL_VARIABLE &&
+        storage == cc::AST_STORAGE_NONE &&
+        (flags & cc::AST_SYMBOL_FLAG_LINKONCE))
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_LINKONCE |
+                cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
     else if (function) {
         /* a local static: [basic.stc.static]/1, its symbol the mangled one
            (codegen writes an assembler name as given) */
@@ -333,12 +336,14 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
            _Thread_local, __thread) has one object per thread, as one of
            namespace scope below */
         uint32_t local_flags = 0;
-        if (kind == AST_SYMBOL_VARIABLE && x.c11_thread_local)
-            local_flags |= AST_SYMBOL_FLAG_THREAD;
-        s = ast_builder_symbol(c, kind, identifier.data(), identifier.size(), t,
-                               AST_STORAGE_STATIC, local_flags, 1);
-        ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
-        ast_builder_symbol_debug_owner(c, s, defining_symbol);
+        if (kind == cc::AST_SYMBOL_VARIABLE && x.c11_thread_local)
+            local_flags |= cc::AST_SYMBOL_FLAG_THREAD;
+        s = cc::ast_builder_symbol(c, kind, identifier.data(),
+                                   identifier.size(), t, cc::AST_STORAGE_STATIC,
+                                   local_flags, 1);
+        cc::ast_builder_symbol_assembler_name(c, s, written.data(),
+                                              written.size());
+        cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
         *slot = s;
         gnu_attributes(e, s);
         return s;
@@ -348,45 +353,45 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     /* [ext:clang_c11_thread_local] thread storage duration, C's
        _Thread_local (accessed directly: no wrapper function) */
     if (x.kind == entity_kind::variable && x.c11_thread_local)
-        flags |= AST_SYMBOL_FLAG_THREAD;
-    s = ast_builder_symbol(c, kind, name.data(), name.size(), t, storage, flags,
-                           0);
+        flags |= cc::AST_SYMBOL_FLAG_THREAD;
+    s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,
+                               flags, 0);
     *slot = s;
-    if (function && kind == AST_SYMBOL_VARIABLE) {
+    if (function && kind == cc::AST_SYMBOL_VARIABLE) {
         /* (an inline function's static local: -g lists it there, by its
            identifier) */
         owned_buffer identifier;
         spelling(e, identifier);
-        ast_builder_symbol_debug_name(c, s, identifier.data(),
-                                      identifier.size());
-        ast_builder_symbol_debug_owner(c, s, defining_symbol);
+        cc::ast_builder_symbol_debug_name(c, s, identifier.data(),
+                                          identifier.size());
+        cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
     }
     qualified_type declared = x.type;
     if (x.kind == entity_kind::function)
         declared = record(x.type).operand;
-    ast_builder_symbol_debug_type(c, s, debug_type(declared, at));
+    cc::ast_builder_symbol_debug_type(c, s, debug_type(declared, at));
     if (x.kind == entity_kind::variable && is_reference(x.type))
-        ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
+        cc::ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
     /* (a member's scope is its class, which entries do not nest in yet) */
     if (x.enclosing && analysis.entity_table[x.enclosing].kind ==
                            entity_kind::namespace_entity) {
         owned_buffer scope;
         debug_scope(e, scope.get());
-        ast_builder_symbol_debug_scope(c, s, scope.data(), scope.size());
+        cc::ast_builder_symbol_debug_scope(c, s, scope.data(), scope.size());
     }
     /* -g: a class's member is declared in its class (complete: type()) */
-    if (ast_builder_debugging(c) && x.enclosing &&
+    if (cc::ast_builder_debugging(c) && x.enclosing &&
         analysis.entity_table[x.enclosing].kind == entity_kind::class_type &&
         analysis.entity_table[x.enclosing].defined)
-        ast_builder_symbol_debug_class(
+        cc::ast_builder_symbol_debug_class(
             c, s, type(analysis.entity_table[x.enclosing].type, at));
     if (x.name) {
         owned_buffer identifier;
         if (x.special == special_member::destructor)
             common::buffer_string_append(identifier.get(), "~");
         spelling(e, identifier);
-        ast_builder_symbol_debug_name(c, s, identifier.data(),
-                                      identifier.size());
+        cc::ast_builder_symbol_debug_name(c, s, identifier.data(),
+                                          identifier.size());
     }
     if (x.details().asm_label) {
         /* [ext:gnu_asm_labels] the symbol is the label's characters, as
@@ -402,9 +407,9 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
             else if (inside)
                 common::buffer_append(label.get(), written.data() + i, 1);
         }
-        ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
+        cc::ast_builder_symbol_assembler_name(c, s, label.data(), label.size());
     }
-    ast_builder_toplevel(c, s);
+    cc::ast_builder_toplevel(c, s);
     gnu_attributes(e, s);
     return s;
 }
@@ -414,30 +419,30 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
    constant value */
 uint32_t c_lowering::parameter_object_symbol(entity_index e,
                                              const owned_buffer &name,
-                                             ast_qualified_type t,
+                                             cc::ast_qualified_type t,
                                              token_index at)
 {
     const entity x = analysis.entity_table[e];
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_LINKONCE |
-                     AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_COMDAT;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_LINKONCE |
+                     cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
     if (x.linkage_of_name == linkage::internal) {
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
         flags = 0;
     }
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
-                                    name.size(), t, storage, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                        name.size(), t, storage, flags, 0);
     /* (before its value, which may name the object itself) */
     symbols[e] = s;
-    ast_builder_toplevel(c, s);
+    cc::ast_builder_toplevel(c, s);
     scoped_value<entity_index> data(data_initialized, 0);
     scoped_value<entity_index> complete(vptr_class, 0);
     uint32_t value = expression(x.definition);
     if (!value)
         return fail("a template parameter object whose value is not lowered",
                     at);
-    ast_builder_symbol_body(c, s, value);
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, s, value);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
     return s;
 }
 
@@ -623,11 +628,11 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
     if (!decided)
         return;
     if (v == stv_hidden)
-        ast_builder_symbol_visibility(c, s, "hidden", 6);
+        cc::ast_builder_symbol_visibility(c, s, "hidden", 6);
     else if (v == stv_protected)
-        ast_builder_symbol_visibility(c, s, "protected", 9);
+        cc::ast_builder_symbol_visibility(c, s, "protected", 9);
     else
-        ast_builder_symbol_visibility(c, s, "default", 7);
+        cc::ast_builder_symbol_visibility(c, s, "default", 7);
 }
 
 void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
@@ -641,11 +646,11 @@ void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
             gnu_type_visibility_default))))
         return;
     if (v == stv_hidden)
-        ast_builder_symbol_visibility(c, s, "hidden", 6);
+        cc::ast_builder_symbol_visibility(c, s, "hidden", 6);
     else if (v == stv_protected)
-        ast_builder_symbol_visibility(c, s, "protected", 9);
+        cc::ast_builder_symbol_visibility(c, s, "protected", 9);
     else
-        ast_builder_symbol_visibility(c, s, "default", 7);
+        cc::ast_builder_symbol_visibility(c, s, "default", 7);
 }
 
 void c_lowering::gnu_attributes(entity_index e, uint32_t s)
@@ -653,27 +658,27 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     const entity &x = analysis.entity_table[e];
     uint32_t flags = 0;
     if (x.gnu_flags & gnu_noinline)
-        flags |= AST_SYMBOL_FLAG_NOINLINE;
+        flags |= cc::AST_SYMBOL_FLAG_NOINLINE;
     if (x.gnu_flags & gnu_always_inline)
-        flags |= AST_SYMBOL_FLAG_ALWAYS_INLINE;
+        flags |= cc::AST_SYMBOL_FLAG_ALWAYS_INLINE;
     if (x.gnu_flags & gnu_noreturn)
-        flags |= AST_SYMBOL_FLAG_NORETURN;
+        flags |= cc::AST_SYMBOL_FLAG_NORETURN;
     /* a weak definition may be replaced at link time, an inline one too:
        a call to it stays a call, as clang's */
     if (x.gnu_flags & gnu_weak)
-        flags |= AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_NOINLINE;
+        flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_NOINLINE;
     /* an inline gnu_inline function: C's GNU extern inline, which the
        code generator inlines and never emits */
     if ((x.gnu_flags & gnu_inline_definition) && x.inline_)
-        flags |= AST_SYMBOL_FLAG_GNU_INLINE;
+        flags |= cc::AST_SYMBOL_FLAG_GNU_INLINE;
     if (flags)
-        ast_builder_symbol_flags_add(c, s, flags);
+        cc::ast_builder_symbol_flags_add(c, s, flags);
     if (x.gnu_flags & gnu_preserve_all)
-        ast_builder_symbol_preserve(c, s, AST_PRESERVE_ALL);
+        cc::ast_builder_symbol_preserve(c, s, AST_PRESERVE_ALL);
     else if (x.gnu_flags & gnu_preserve_most)
-        ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
+        cc::ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
     if (x.gnu_flags & gnu_used)
-        ast_builder_symbol_keep(c, s);
+        cc::ast_builder_symbol_keep(c, s);
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
        an inline member at namespace scope is a definition clang emits
        whether used or not, internal in an unnamed namespace */
@@ -681,18 +686,18 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         x.linkage_of_name == linkage::internal)
         for (entity_index member : analysis.weak_static_members)
             if (member == e)
-                ast_builder_symbol_keep(c, s);
+                cc::ast_builder_symbol_keep(c, s);
     /* [ext:gnu_attributes] constructor and destructor: an entry of the
        program's .init_array or .fini_array, ordered by the priority, where
        the function is defined; it is emitted though nothing refers to it */
     if ((x.gnu_flags & (gnu_constructor | gnu_destructor)) && x.defined) {
         if (x.gnu_flags & gnu_constructor)
-            ast_builder_symbol_constructor(c, s);
+            cc::ast_builder_symbol_constructor(c, s);
         else
-            ast_builder_symbol_destructor(c, s);
+            cc::ast_builder_symbol_destructor(c, s);
         if (x.details().gnu_priority)
-            ast_builder_symbol_priority(c, s, x.details().gnu_priority);
-        ast_builder_symbol_keep(c, s);
+            cc::ast_builder_symbol_priority(c, s, x.details().gnu_priority);
+        cc::ast_builder_symbol_keep(c, s);
     }
     /* cleanup: the function of a local variable, called with its address
        when it goes out of scope (C's code generator does it at each way
@@ -700,7 +705,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     if (x.gnu_flags & gnu_cleanup) {
         uint32_t function = symbol(x.details().gnu_cleanup, 0);
         if (function)
-            ast_builder_symbol_cleanup(c, s, function);
+            cc::ast_builder_symbol_cleanup(c, s, function);
     }
     symbol_visibility(e, s);
     if (x.details().section) {
@@ -708,11 +713,11 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
            one with no escape sequence) */
         owned_buffer written;
         tokens.spelling(x.details().section, written.get());
-        ast_builder_symbol_section(c, s, written.data() + 1,
-                                   written.size() - 2);
+        cc::ast_builder_symbol_section(c, s, written.data() + 1,
+                                       written.size() - 2);
     }
     if (x.kind == entity_kind::variable && x.details().alignment)
-        ast_builder_symbol_align(c, s, x.details().alignment);
+        cc::ast_builder_symbol_align(c, s, x.details().alignment);
 }
 
 /* [abi:mangling-special-ctor-dtor]: an inline constructor or destructor
@@ -732,7 +737,7 @@ uint32_t c_lowering::special_callee(entity_index e, token_index at)
         variant = 2;
     uint32_t s = symbol(e, at, variant);
     if (s)
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
     return s;
 }
 
@@ -754,14 +759,14 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
                                   token_index at, uint32_t vtt_argument)
 {
     if (object && !vtt_argument && trivial_default_constructor_entity(e))
-        return cast(object, void_type, AST_CAST_VOID);
+        return cast(object, void_type, cc::AST_CAST_VOID);
     uint32_t s = 0;
-    ast_qualified_type f = 0;
+    cc::ast_qualified_type f = 0;
     if (vtt_argument) {
         /* the base object variant, given its sub-VTT */
         s = symbol(e, at, 2);
         if (s)
-            ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
+            cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
         f = structor_type(e, at);
     } else {
         s = special_callee(e, at);
@@ -771,8 +776,8 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
         return 0;
     if (!record(analysis.entity_table[e].type).non_throwing)
         body_may_throw = true;
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, f, s, 0, 0, 0, 0),
-                           pointer_to(f), AST_CAST_FUNCTION_DECAY);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, f, s, 0, 0, 0, 0),
+                           pointer_to(f), cc::AST_CAST_FUNCTION_DECAY);
     owned_array<uint32_t> all;
     all.append(object);
     if (vtt_argument)
@@ -780,8 +785,8 @@ uint32_t c_lowering::special_call(entity_index e, uint32_t object,
     for (uint32_t argument : arguments)
         all.append(argument);
     uint32_t n = static_cast<uint32_t>(all.size());
-    uint32_t made = make(AST_NODE_CALL, void_type, callee,
-                         ast_builder_list(c, all.data(), n), n, 0, 0);
+    uint32_t made = make(cc::AST_NODE_CALL, void_type, callee,
+                         cc::ast_builder_list(c, all.data(), n), n, 0, 0);
     psabi_constructor_call(at, made);
     return made;
 }

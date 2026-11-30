@@ -100,28 +100,29 @@ uint32_t c_lowering::typeinfo_class_vtable(const char *name)
     for (size_t i = 0; i < runtime_vtable_names.size(); i++)
         if (!strcmp(runtime_vtable_names[i], name))
             return runtime_vtables[i];
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     owned_buffer symbol;
     itanium_runtime_vtable_name(analysis, tokens.pp, name, symbol.get());
-    uint32_t s =
-        ast_builder_symbol(c, AST_SYMBOL_VARIABLE, symbol.data(), symbol.size(),
-                           ast_builder_type_array(c, vp, 3, true),
-                           AST_STORAGE_EXTERN, AST_SYMBOL_FLAG_GLOBAL, 0);
-    ast_builder_toplevel(c, s);
+    uint32_t s = cc::ast_builder_symbol(
+        c, cc::AST_SYMBOL_VARIABLE, symbol.data(), symbol.size(),
+        cc::ast_builder_type_array(c, vp, 3, true), cc::AST_STORAGE_EXTERN,
+        cc::AST_SYMBOL_FLAG_GLOBAL, 0);
+    cc::ast_builder_toplevel(c, s);
     runtime_vtable_names.append(name);
     runtime_vtables.append(s);
     return s;
 }
 
 /* a pointer to the first character of the string symbol s, as void * */
-uint32_t c_lowering::string_symbol_pointer(uint32_t s, ast_qualified_type array,
-                                           ast_qualified_type element)
+uint32_t c_lowering::string_symbol_pointer(uint32_t s,
+                                           cc::ast_qualified_type array,
+                                           cc::ast_qualified_type element)
 {
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
     uint32_t object = c_variable(c, s, array);
     address_taken(object);
-    return cast(cast(object, pointer_to(element), AST_CAST_ARRAY_DECAY),
-                pointer_to(void_type), AST_CAST_POINTER_TO_POINTER);
+    return cast(cast(object, pointer_to(element), cc::AST_CAST_ARRAY_DECAY),
+                pointer_to(void_type), cc::AST_CAST_POINTER_TO_POINTER);
 }
 
 /*
@@ -141,13 +142,13 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         if (typeinfo_types[i] == t)
             return typeinfo_symbols[i];
     const struct type r = analysis.type_table[t];
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     owned_buffer name;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     bool runtime = typeinfo_in_runtime(t);
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     bool define = true;
     const char *library = "__class_type_info";
     uint32_t length = 2;
@@ -208,14 +209,14 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return fail("the std::type_info object of this kind of type", at);
     }
     if (runtime) {
-        storage = AST_STORAGE_EXTERN;
+        storage = cc::AST_STORAGE_EXTERN;
         define = false;
     } else if (!rtti) {
         return fail("a std::type_info object with -fno-rtti", at);
     } else if (typeinfo_internal(t)) {
-        storage = AST_STORAGE_STATIC;
+        storage = cc::AST_STORAGE_STATIC;
     } else if (d && tables_elsewhere(k)) {
-        storage = AST_STORAGE_EXTERN;
+        storage = cc::AST_STORAGE_EXTERN;
         define = false;
     } else if (d && d->key_function &&
                !analysis.entity_table[d->key_function].inline_ &&
@@ -224,53 +225,55 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                 analysis.is_explicit_specialization(
                     analysis.type_table[t].entity))) {
         if (!analysis.entity_table[d->key_function].defined) {
-            storage = AST_STORAGE_EXTERN;
+            storage = cc::AST_STORAGE_EXTERN;
             define = false;
         }
     } else {
-        flags |= AST_SYMBOL_FLAG_LINKONCE | AST_SYMBOL_FLAG_WEAK |
-                 AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
+                 cc::AST_SYMBOL_FLAG_COMDAT;
     }
-    ast_qualified_type array = ast_builder_type_array(c, vp, length, true);
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
-                                    name.size(), array, storage, flags, 0);
-    if (storage != AST_STORAGE_STATIC)
+    cc::ast_qualified_type array =
+        cc::ast_builder_type_array(c, vp, length, true);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                        name.size(), array, storage, flags, 0);
+    if (storage != cc::AST_STORAGE_STATIC)
         class_symbol_visibility(t, s);
     typeinfo_types.append(t);
     typeinfo_symbols.append(s);
     typeinfo_arrays.append(array);
-    ast_builder_toplevel(c, s);
+    cc::ast_builder_toplevel(c, s);
     if (!define)
         return s;
 
     /* the name string, _ZTS <type> */
-    ast_qualified_type element = ast_builder_type_qualified(
-        c, ast_builder_type_basic(AST_TYPE_CHAR), AST_QUALIFIER_CONST);
+    cc::ast_qualified_type element = cc::ast_builder_type_qualified(
+        c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
+        cc::AST_QUALIFIER_CONST);
     owned_buffer text;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 2, text.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     name.clear();
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 1, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
-    ast_qualified_type string_type =
-        ast_builder_type_array(c, element, text.size() + 1, true);
+    cc::ast_qualified_type string_type =
+        cc::ast_builder_type_array(c, element, text.size() + 1, true);
     uint32_t ns =
-        ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(), name.size(),
-                           string_type, storage, flags, 0);
-    if (storage != AST_STORAGE_STATIC)
+        cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                               name.size(), string_type, storage, flags, 0);
+    if (storage != cc::AST_STORAGE_STATIC)
         class_symbol_visibility(t, ns);
-    ast_builder_toplevel(c, ns);
+    cc::ast_builder_toplevel(c, ns);
     owned_array<uint8_t> bytes;
     bytes.resize(text.size() + 1);
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    ast_builder_symbol_body(
+    cc::ast_builder_symbol_body(
         c, ns,
-        ast_builder_string(c, element, bytes.data(),
-                           static_cast<uint32_t>(bytes.size()), 1,
-                           lex::LEX_TOKEN_STRING));
-    ast_builder_symbol_flags_add(c, ns, AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_string(c, element, bytes.data(),
+                               static_cast<uint32_t>(bytes.size()), 1,
+                               lex::LEX_TOKEN_STRING));
+    cc::ast_builder_symbol_flags_add(c, ns, cc::AST_SYMBOL_FLAG_DEFINED);
 
     owned_array<uint32_t> runs;
     auto entry = [&](uint32_t index, uint32_t value) {
@@ -279,16 +282,18 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         runs.append(value);
     };
     auto integer = [&](uint32_t index, uint64_t value) {
-        entry(index, cast(ast_builder_integer(c, ast_builder_type_ptrdiff(c),
-                                              static_cast<int64_t>(value)),
-                          vp, AST_CAST_INTEGER_TO_POINTER));
+        entry(index,
+              cast(cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c),
+                                           static_cast<int64_t>(value)),
+                   vp, cc::AST_CAST_INTEGER_TO_POINTER));
     };
     /* the address point of the library's virtual table: after the offset
        to top and the type_info pointer ... [abi:rtti]'s "+ 16" */
     uint32_t library_vtable = typeinfo_class_vtable(library);
-    entry(0, cast(element_address(library_vtable,
-                                  ast_builder_type_array(c, vp, 3, true), 2),
-                  vp, AST_CAST_POINTER_TO_POINTER));
+    entry(0,
+          cast(element_address(library_vtable,
+                               cc::ast_builder_type_array(c, vp, 3, true), 2),
+               vp, cc::AST_CAST_POINTER_TO_POINTER));
     entry(1, string_symbol_pointer(ns, string_type, element));
     auto pointee = [&](uint32_t index, type_index p) {
         uint32_t address = typeinfo_address(p, at);
@@ -382,7 +387,7 @@ uint32_t c_lowering::typeinfo_address(type_index t, token_index at)
     while (typeinfo_symbols[i] != s)
         i++;
     return cast(element_address(s, typeinfo_arrays[i], 0),
-                pointer_to(void_type), AST_CAST_POINTER_TO_POINTER);
+                pointer_to(void_type), cc::AST_CAST_POINTER_TO_POINTER);
 }
 
 /*
@@ -406,11 +411,13 @@ bool c_lowering::fundamental_typeinfos()
                                                 "__pointer_type_info"};
     static const uint32_t lengths[] = {2, 4, 4};
     static const uint32_t qualifier_bits[] = {0, 0, pointer_const};
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type element = ast_builder_type_qualified(
-        c, ast_builder_type_basic(AST_TYPE_CHAR), AST_QUALIFIER_CONST);
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
-    ast_qualified_type vtable_array = ast_builder_type_array(c, vp, 3, true);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type element = cc::ast_builder_type_qualified(
+        c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
+        cc::AST_QUALIFIER_CONST);
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
+    cc::ast_qualified_type vtable_array =
+        cc::ast_builder_type_array(c, vp, 3, true);
     owned_array<uint32_t> plain_objects;
     for (int pass = 0; pass < 2; pass++) {
         for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
@@ -425,34 +432,35 @@ bool c_lowering::fundamental_typeinfos()
                 owned_buffer id;
                 common::buffer_string_append(id.get(), "_ZTI");
                 common::buffer_string_append(id.get(), text.data());
-                ast_qualified_type array =
-                    ast_builder_type_array(c, vp, lengths[form], true);
-                uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE,
-                                                id.data(), id.size(), array,
-                                                AST_STORAGE_NONE, flags, 0);
-                ast_builder_symbol_visibility(c, s, "default", 7);
-                ast_builder_toplevel(c, s);
+                cc::ast_qualified_type array =
+                    cc::ast_builder_type_array(c, vp, lengths[form], true);
+                uint32_t s = cc::ast_builder_symbol(
+                    c, cc::AST_SYMBOL_VARIABLE, id.data(), id.size(), array,
+                    cc::AST_STORAGE_NONE, flags, 0);
+                cc::ast_builder_symbol_visibility(c, s, "default", 7);
+                cc::ast_builder_toplevel(c, s);
                 owned_buffer sid;
                 common::buffer_string_append(sid.get(), "_ZTS");
                 common::buffer_string_append(sid.get(), text.data());
-                ast_qualified_type string_type =
-                    ast_builder_type_array(c, element, text.size() + 1, true);
-                uint32_t ns = ast_builder_symbol(
-                    c, AST_SYMBOL_VARIABLE, sid.data(), sid.size(), string_type,
-                    AST_STORAGE_NONE, flags, 0);
-                ast_builder_symbol_visibility(c, ns, "default", 7);
-                ast_builder_toplevel(c, ns);
+                cc::ast_qualified_type string_type = cc::ast_builder_type_array(
+                    c, element, text.size() + 1, true);
+                uint32_t ns = cc::ast_builder_symbol(
+                    c, cc::AST_SYMBOL_VARIABLE, sid.data(), sid.size(),
+                    string_type, cc::AST_STORAGE_NONE, flags, 0);
+                cc::ast_builder_symbol_visibility(c, ns, "default", 7);
+                cc::ast_builder_toplevel(c, ns);
                 owned_array<uint8_t> bytes;
                 bytes.resize(text.size() + 1);
                 for (size_t i = 0; i < text.size(); i++)
                     bytes[i] = static_cast<uint8_t>(text.data()[i]);
                 bytes[text.size()] = 0;
-                ast_builder_symbol_body(
+                cc::ast_builder_symbol_body(
                     c, ns,
-                    ast_builder_string(c, element, bytes.data(),
-                                       static_cast<uint32_t>(bytes.size()), 1,
-                                       lex::LEX_TOKEN_STRING));
-                ast_builder_symbol_flags_add(c, ns, AST_SYMBOL_FLAG_DEFINED);
+                    cc::ast_builder_string(c, element, bytes.data(),
+                                           static_cast<uint32_t>(bytes.size()),
+                                           1, lex::LEX_TOKEN_STRING));
+                cc::ast_builder_symbol_flags_add(c, ns,
+                                                 cc::AST_SYMBOL_FLAG_DEFINED);
                 owned_array<uint32_t> runs;
                 auto entry = [&](uint32_t index, uint32_t value) {
                     runs.append(index);
@@ -462,21 +470,21 @@ bool c_lowering::fundamental_typeinfos()
                 uint32_t library_vtable =
                     typeinfo_class_vtable(library_names[form]);
                 entry(0, cast(element_address(library_vtable, vtable_array, 2),
-                              vp, AST_CAST_POINTER_TO_POINTER));
+                              vp, cc::AST_CAST_POINTER_TO_POINTER));
                 entry(1, string_symbol_pointer(ns, string_type, element));
                 if (form != 0) {
-                    entry(2, cast(ast_builder_integer(
-                                      c, ast_builder_type_ptrdiff(c),
+                    entry(2, cast(cc::ast_builder_integer(
+                                      c, cc::ast_builder_type_ptrdiff(c),
                                       qualifier_bits[form]),
-                                  vp, AST_CAST_INTEGER_TO_POINTER));
+                                  vp, cc::AST_CAST_INTEGER_TO_POINTER));
                     /* the pointee's object, the plain type's, made in the
                        first pass */
                     uint32_t base = plain_objects[at];
-                    entry(3,
-                          cast(element_address(
-                                   base, ast_builder_type_array(c, vp, 2, true),
-                                   0),
-                               vp, AST_CAST_POINTER_TO_POINTER));
+                    entry(3, cast(element_address(base,
+                                                  cc::ast_builder_type_array(
+                                                      c, vp, 2, true),
+                                                  0),
+                                  vp, cc::AST_CAST_POINTER_TO_POINTER));
                 }
                 define_array(s, array, runs);
                 if (pass == 0)

@@ -2456,7 +2456,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
     uint32_t n0 = V->block_order_count, *hs, nh = 0, loc = e->current_location;
     char nm[100];
 
-    const cc_optimizations *on = &e->unit->options->optimize;
+    const cc::Optimizations *on = &e->unit->options->optimize;
 
     /* the innermost loops: -fvectorize makes them vector loops, -fhoist-loop-constants makes
 	   their constants in front of them; neither with -mgeneral-regs-only (VIRBUILD_PASS_FLAG_VECTOR_GATE) */

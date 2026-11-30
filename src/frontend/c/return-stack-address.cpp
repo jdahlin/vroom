@@ -3,11 +3,14 @@
 
 #include "cc-internal.h"
 
+namespace cc
+{
+
 /* clang's printing of a compound literal's initializer list from its source "(type){...}":
    tokens joined, ", " after commas, spaces around binary operators, none inside braces */
-static size_t cc_return_stack_address_compound_literal_text(const char *t,
-                                                            size_t len,
-                                                            char *buf, size_t n)
+static size_t return_stack_address_compound_literal_text(const char *t,
+                                                         size_t len, char *buf,
+                                                         size_t n)
 {
     size_t i = 0, k = 0;
     int depth = 0;
@@ -89,74 +92,77 @@ static size_t cc_return_stack_address_compound_literal_text(const char *t,
 }
 
 /* clang's -Wreturn-stack-address: the address of a local or parameter returned (addr: e's address is taken) */
-CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
+CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
+                                           bool addr)
 {
     while (e) {
-        const node *x = AST_NODE(e);
+        const cc::node *x = AST_NODE(e);
 
         switch (x->op) {
-        case AST_NODE_CAST:
-            if (x->aux == AST_CAST_ARRAY_DECAY) {
+        case cc::AST_NODE_CAST:
+            if (x->aux == cc::AST_CAST_ARRAY_DECAY) {
                 e = x->a, addr = true; /* an array's address */
                 continue;
             }
-            if (addr && x->aux != AST_CAST_NOP)
+            if (addr && x->aux != cc::AST_CAST_NOP)
                 return;
             e = x->a;
             continue;
-        case AST_NODE_CONDITIONAL:
+        case cc::AST_NODE_CONDITIONAL:
             if (x->b)
-                cc_return_stack_address_check(c, x->b, addr);
+                cc::return_stack_address_check(c, x->b, addr);
             e = x->c;
             continue;
-        case AST_NODE_ADDRESS:
+        case cc::AST_NODE_ADDRESS:
             if (addr)
                 return;
             e = x->a, addr = true;
             continue;
-        case AST_NODE_MEMBER:
+        case cc::AST_NODE_MEMBER:
             if (!addr)
                 return;
             e = x->a; /* s.m: s's storage */
             continue;
-        case AST_NODE_INDEX:
+        case cc::AST_NODE_INDEX:
             if (!addr)
                 return;
             e = x->a, addr = false; /* x[i]: the address x is */
             continue;
-        case AST_NODE_COMPOUND_LITERAL: {
-            const sym *y = &c->syms[x->b];
-            pp::diag_span r = cc_node_range(c, e);
+        case cc::AST_NODE_COMPOUND_LITERAL: {
+            const cc::sym *y = &c->syms[x->b];
+            pp::diag_span r = cc::node_range(c, e);
             size_t len = 0;
             const char *t;
             char buf[256];
             size_t k = 0;
 
-            if (!addr || !x->b || y->depth == 0 || y->sc == AST_STORAGE_STATIC)
+            if (!addr || !x->b || y->depth == 0 ||
+                y->sc == cc::AST_STORAGE_STATIC)
                 return;
             t = pp::source_text(c->p, r.b, r.e, &len);
-            k = cc_return_stack_address_compound_literal_text(t, len, buf,
-                                                              sizeof buf);
-            cc_report_warning(c, "return-stack-address", true, nullptr, r.b, &r,
-                              1, nullptr, 0,
-                              "address of stack memory associated with "
-                              "compound literal '%.*s' returned",
-                              static_cast<int>(k), buf);
+            k = cc::return_stack_address_compound_literal_text(t, len, buf,
+                                                               sizeof buf);
+            cc::report_warning(c, "return-stack-address", true, nullptr, r.b,
+                               &r, 1, nullptr, 0,
+                               "address of stack memory associated with "
+                               "compound literal '%.*s' returned",
+                               static_cast<int>(k), buf);
             return;
         }
-        case AST_NODE_VARIABLE: {
-            const sym *y = &c->syms[x->a];
-            pp::diag_span r = cc_node_range(c, e);
+        case cc::AST_NODE_VARIABLE: {
+            const cc::sym *y = &c->syms[x->a];
+            pp::diag_span r = cc::node_range(c, e);
 
-            if (!addr || y->kind != AST_SYMBOL_VARIABLE || y->depth == 0 ||
-                y->sc == AST_STORAGE_STATIC || y->sc == AST_STORAGE_EXTERN ||
-                (y->flags & AST_SYMBOL_FLAG_GLOBAL))
+            if (!addr || y->kind != cc::AST_SYMBOL_VARIABLE || y->depth == 0 ||
+                y->sc == cc::AST_STORAGE_STATIC ||
+                y->sc == cc::AST_STORAGE_EXTERN ||
+                (y->flags & cc::AST_SYMBOL_FLAG_GLOBAL))
                 return;
-            cc_report_warning(
+            cc::report_warning(
                 c, "return-stack-address", true, nullptr, r.b, &r, 1, nullptr,
                 0, "address of stack memory associated with %s '%.*s' returned",
-                y->flags & AST_SYMBOL_FLAG_PARAMETER ? "parameter"
-                                                     : "local variable",
+                y->flags & cc::AST_SYMBOL_FLAG_PARAMETER ? "parameter"
+                                                         : "local variable",
                 CC_IDENTIFIER(y->name));
             return;
         }
@@ -165,3 +171,5 @@ CC_PRIVATE void cc_return_stack_address_check(cc *c, uint32_t e, bool addr)
         }
     }
 }
+
+} // namespace cc

@@ -4,7 +4,7 @@
 
 enum { FV0 = 16, FV1 = 17 };
 
-VPRIV int fpk(codegen_context *e, ast_qualified_type t)
+VPRIV int fpk(codegen_context *e, cc::ast_qualified_type t)
 {
     uint64_t sz = codegen_type_size(e->compile_context, t);
 
@@ -105,13 +105,13 @@ static double ld_to_d(i128 b)
 }
 
 /* a floating constant of type t */
-VPRIV codegen_value f_const_t(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value f_const_t(codegen_context *e, cc::ast_qualified_type t,
                               double x)
 {
-    if (KIND(e->compile_context, t) == AST_TYPE_BFLOAT16)
+    if (KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16)
         return codegen_value_constant(
             common::softfloat_to_bfloat16(common::softfloat_of_double(x)));
-    if (KIND(e->compile_context, t) == AST_TYPE_FLOAT16)
+    if (KIND(e->compile_context, t) == cc::AST_TYPE_FLOAT16)
         return codegen_value_constant(
             common::softfloat_to_half(common::softfloat_of_double(x)));
     if (codegen_type_is_long_double(e->compile_context, t))
@@ -120,8 +120,8 @@ VPRIV codegen_value f_const_t(codegen_context *e, ast_qualified_type t,
 }
 
 /* a folded floating constant of type t: binary128 values keep their bits */
-VPRIV codegen_value f_const_cv(codegen_context *e, ast_qualified_type t,
-                               const cc_value *cv)
+VPRIV codegen_value f_const_cv(codegen_context *e, cc::ast_qualified_type t,
+                               const cc::Value *cv)
 {
     if (codegen_type_is_long_double(e->compile_context, t))
         return codegen_value_constant(cv->ld ? static_cast<i128>(cv->q)
@@ -130,30 +130,31 @@ VPRIV codegen_value f_const_cv(codegen_context *e, ast_qualified_type t,
         int sz = static_cast<int>(codegen_type_size(e->compile_context, t));
         return codegen_value_constant(common::softfloat_nan_storage(
             cv->q,
-            KIND(e->compile_context, t) == AST_TYPE_BFLOAT16 ? 7
-            : sz == 2                                        ? 10
-            : sz == 4                                        ? 23
-                                                             : 52,
-            KIND(e->compile_context, t) == AST_TYPE_BFLOAT16 ? 8
-            : sz == 2                                        ? 5
-            : sz == 4                                        ? 8
-                                                             : 11));
+            KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16 ? 7
+            : sz == 2                                            ? 10
+            : sz == 4                                            ? 23
+                                                                 : 52,
+            KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16 ? 8
+            : sz == 2                                            ? 5
+            : sz == 4                                            ? 8
+                                                                 : 11));
     }
     return f_const_t(e, t, cv->f);
 }
 
 static codegen_value ld_call(codegen_context *e, int fn, codegen_value *v,
-                             ast_qualified_type *t, int n,
-                             ast_qualified_type rty)
+                             cc::ast_qualified_type *t, int n,
+                             cc::ast_qualified_type rty)
 {
     return call_named(e, CODEGEN_FIXED_REFERENCE(fn), v, t, n, rty, false);
 }
 
-VPRIV codegen_value ld_compare(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b)
+VPRIV codegen_value ld_compare(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b)
 {
     codegen_value v[2] = {a, b};
-    ast_qualified_type ts[2] = {t, t};
+    cc::ast_qualified_type ts[2] = {t, t};
     int fn, cond, r;
     codegen_value res;
 
@@ -180,30 +181,31 @@ VPRIV codegen_value ld_compare(codegen_context *e, int op, ast_qualified_type t,
         codegen_fatal_report(e, e->current_location,
                              "unsupported floating point comparison");
     }
-    res = ld_call(e, fn, v, ts, 2, codegen_type_primitive(AST_TYPE_INT));
+    res = ld_call(e, fn, v, ts, 2, codegen_type_primitive(cc::AST_TYPE_INT));
     r = toreg(e, &res);
     a64_record_emit_immediate(e, A64_OP_SUBSI, 0, ZR, r, 0);
     a64_record_emit_condition_set(e, r, cond);
     return codegen_value_register(r);
 }
 
-VPRIV codegen_value f_arith(codegen_context *e, int op, ast_qualified_type ty,
-                            codegen_value a, codegen_value b)
+VPRIV codegen_value f_arith(codegen_context *e, int op,
+                            cc::ast_qualified_type ty, codegen_value a,
+                            codegen_value b)
 {
     int d, ra;
     uint32_t w;
 
-    if (KIND(e->compile_context, ty) == AST_TYPE_FLOAT16 ||
-        KIND(e->compile_context, ty) == AST_TYPE_BFLOAT16) {
-        a = f_cast(e, a, ty, codegen_type_primitive(AST_TYPE_FLOAT));
-        b = f_cast(e, b, ty, codegen_type_primitive(AST_TYPE_FLOAT));
+    if (KIND(e->compile_context, ty) == cc::AST_TYPE_FLOAT16 ||
+        KIND(e->compile_context, ty) == cc::AST_TYPE_BFLOAT16) {
+        a = f_cast(e, a, ty, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        b = f_cast(e, b, ty, codegen_type_primitive(cc::AST_TYPE_FLOAT));
         return f_cast(
-            e, f_arith(e, op, codegen_type_primitive(AST_TYPE_FLOAT), a, b),
-            codegen_type_primitive(AST_TYPE_FLOAT), ty);
+            e, f_arith(e, op, codegen_type_primitive(cc::AST_TYPE_FLOAT), a, b),
+            codegen_type_primitive(cc::AST_TYPE_FLOAT), ty);
     }
     if (codegen_type_is_long_double(e->compile_context, ty)) {
         codegen_value v[2] = {a, b};
-        ast_qualified_type ts[2] = {ty, ty};
+        cc::ast_qualified_type ts[2] = {ty, ty};
         int fn = op == lex::LEX_TOKEN_PLUS    ? CODEGEN_LIBRARY_ADDTF3
                  : op == lex::LEX_TOKEN_MINUS ? CODEGEN_LIBRARY_SUBTF3
                  : op == lex::LEX_TOKEN_STAR  ? CODEGEN_LIBRARY_MULTF3
@@ -296,16 +298,18 @@ VPRIV int f_cmp(codegen_context *e, int op, int d, codegen_value *a,
                          "unsupported floating point comparison");
 }
 
-VPRIV codegen_value f_compare(codegen_context *e, int op, ast_qualified_type t,
-                              codegen_value a, codegen_value b)
+VPRIV codegen_value f_compare(codegen_context *e, int op,
+                              cc::ast_qualified_type t, codegen_value a,
+                              codegen_value b)
 {
     int d, cond;
 
-    if (KIND(e->compile_context, t) == AST_TYPE_FLOAT16 ||
-        KIND(e->compile_context, t) == AST_TYPE_BFLOAT16) {
-        a = f_cast(e, a, t, codegen_type_primitive(AST_TYPE_FLOAT));
-        b = f_cast(e, b, t, codegen_type_primitive(AST_TYPE_FLOAT));
-        return f_compare(e, op, codegen_type_primitive(AST_TYPE_FLOAT), a, b);
+    if (KIND(e->compile_context, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16) {
+        a = f_cast(e, a, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        b = f_cast(e, b, t, codegen_type_primitive(cc::AST_TYPE_FLOAT));
+        return f_compare(e, op, codegen_type_primitive(cc::AST_TYPE_FLOAT), a,
+                         b);
     }
     if (codegen_type_is_long_double(e->compile_context, t))
         return ld_compare(e, op, t, a, b);
@@ -337,15 +341,15 @@ VPRIV codegen_value f_compare(codegen_context *e, int op, ast_qualified_type t,
 
 /* x != 0.0 as 0/1 (NaN is true, -0.0 false) */
 VPRIV codegen_value f_tobool(codegen_context *e, codegen_value v,
-                             ast_qualified_type t)
+                             cc::ast_qualified_type t)
 {
     int d;
 
-    if (KIND(e->compile_context, t) == AST_TYPE_FLOAT16 ||
-        KIND(e->compile_context, t) == AST_TYPE_BFLOAT16)
-        return f_tobool(e,
-                        f_cast(e, v, t, codegen_type_primitive(AST_TYPE_FLOAT)),
-                        codegen_type_primitive(AST_TYPE_FLOAT));
+    if (KIND(e->compile_context, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16)
+        return f_tobool(
+            e, f_cast(e, v, t, codegen_type_primitive(cc::AST_TYPE_FLOAT)),
+            codegen_type_primitive(cc::AST_TYPE_FLOAT));
 
     if (codegen_type_is_long_double(e->compile_context, t)) {
         if (v.kind == CODEGEN_VALUE_CONSTANT)
@@ -364,12 +368,12 @@ VPRIV codegen_value f_tobool(codegen_context *e, codegen_value v,
 }
 
 VPRIV codegen_value f_neg(codegen_context *e, codegen_value v,
-                          ast_qualified_type t)
+                          cc::ast_qualified_type t)
 {
     int d;
 
-    if (KIND(e->compile_context, t) == AST_TYPE_FLOAT16 ||
-        KIND(e->compile_context, t) == AST_TYPE_BFLOAT16) {
+    if (KIND(e->compile_context, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(e->compile_context, t) == cc::AST_TYPE_BFLOAT16) {
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return codegen_value_constant(v.integer ^ 0x8000);
         toreg(e, &v);
@@ -402,9 +406,10 @@ VPRIV codegen_value f_neg(codegen_context *e, codegen_value v,
 
 /* conversions to and from long double (one side is long double, the other not bool) */
 VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
-                            ast_qualified_type from, ast_qualified_type to)
+                            cc::ast_qualified_type from,
+                            cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to);
 
     if (ff && tf) {
@@ -431,7 +436,7 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         uint64_t fs = codegen_type_size(c, from);
         bool sg = !codegen_type_is_pointer(c, from) &&
                   codegen_type_is_signed(c, from);
-        ast_qualified_type at;
+        cc::ast_qualified_type at;
         int fn;
 
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
@@ -442,20 +447,20 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         }
         if (fs == 16) {
             fn = sg ? CODEGEN_LIBRARY_FLOATTITF : CODEGEN_LIBRARY_FLOATUNTITF,
-            at = sg ? codegen_type_primitive(AST_TYPE_INT128)
-                    : codegen_type_primitive(AST_TYPE_UINT128);
+            at = sg ? codegen_type_primitive(cc::AST_TYPE_INT128)
+                    : codegen_type_primitive(cc::AST_TYPE_UINT128);
         } else if (fs == 8) {
             fn = sg ? CODEGEN_LIBRARY_FLOATDITF : CODEGEN_LIBRARY_FLOATUNDITF,
-            at = sg ? codegen_type_primitive(AST_TYPE_LONG)
-                    : codegen_type_primitive(AST_TYPE_UNSIGNED_LONG);
+            at = sg ? codegen_type_primitive(cc::AST_TYPE_LONG)
+                    : codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG);
         } else {
             toreg(e, &v);
             if (fs < 4)
                 extend(e, v.register_number, v.register_number,
                        static_cast<int>(fs), sg);
             fn = sg ? CODEGEN_LIBRARY_FLOATSITF : CODEGEN_LIBRARY_FLOATUNSITF,
-            at = sg ? codegen_type_primitive(AST_TYPE_INT)
-                    : codegen_type_primitive(AST_TYPE_UNSIGNED_INT);
+            at = sg ? codegen_type_primitive(cc::AST_TYPE_INT)
+                    : codegen_type_primitive(cc::AST_TYPE_UNSIGNED_INT);
         }
         return ld_call(e, fn, &v, &at, 1, to);
     }
@@ -464,7 +469,7 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         bool sg =
             !codegen_type_is_pointer(c, to) && codegen_type_is_signed(c, to);
         int fn;
-        ast_qualified_type rt;
+        cc::ast_qualified_type rt;
         codegen_value r;
 
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
@@ -483,10 +488,10 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
         fn = ts == 8
                  ? (sg ? CODEGEN_LIBRARY_FIXTFDI : CODEGEN_LIBRARY_FIXUNSTFDI)
                  : (sg ? CODEGEN_LIBRARY_FIXTFSI : CODEGEN_LIBRARY_FIXUNSTFSI);
-        rt = ts == 8 ? (sg ? codegen_type_primitive(AST_TYPE_LONG)
-                           : codegen_type_primitive(AST_TYPE_UNSIGNED_LONG))
-                     : (sg ? codegen_type_primitive(AST_TYPE_INT)
-                           : codegen_type_primitive(AST_TYPE_UNSIGNED_INT));
+        rt = ts == 8 ? (sg ? codegen_type_primitive(cc::AST_TYPE_LONG)
+                           : codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG))
+                     : (sg ? codegen_type_primitive(cc::AST_TYPE_INT)
+                           : codegen_type_primitive(cc::AST_TYPE_UNSIGNED_INT));
         r = ld_call(e, fn, &v, &from, 1, rt);
         if (ts < 4) {
             toreg(e, &r);
@@ -498,55 +503,59 @@ VPRIV codegen_value ld_cast(codegen_context *e, codegen_value v,
 }
 
 VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
-                           ast_qualified_type from, ast_qualified_type to)
+                           cc::ast_qualified_type from,
+                           cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to);
 
     if (v.kind == CODEGEN_VALUE_NONE)
         return v;
-    if (KIND(c, from) == AST_TYPE_BFLOAT16) {
-        if (KIND(c, to) == AST_TYPE_BFLOAT16)
+    if (KIND(c, from) == cc::AST_TYPE_BFLOAT16) {
+        if (KIND(c, to) == cc::AST_TYPE_BFLOAT16)
             return v;
         v = call_named(e, CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_EXTENDBFSF2),
-                       &v, &from, 1, codegen_type_primitive(AST_TYPE_FLOAT),
+                       &v, &from, 1, codegen_type_primitive(cc::AST_TYPE_FLOAT),
                        false);
-        return f_cast(e, v, codegen_type_primitive(AST_TYPE_FLOAT), to);
+        return f_cast(e, v, codegen_type_primitive(cc::AST_TYPE_FLOAT), to);
     }
-    if (KIND(c, to) == AST_TYPE_BFLOAT16) {
-        if (KIND(c, from) == AST_TYPE_FLOAT16)
-            v = f_cast(e, v, from, codegen_type_primitive(AST_TYPE_FLOAT)),
-            from = codegen_type_primitive(AST_TYPE_FLOAT);
+    if (KIND(c, to) == cc::AST_TYPE_BFLOAT16) {
+        if (KIND(c, from) == cc::AST_TYPE_FLOAT16)
+            v = f_cast(e, v, from, codegen_type_primitive(cc::AST_TYPE_FLOAT)),
+            from = codegen_type_primitive(cc::AST_TYPE_FLOAT);
         if (!ff)
-            v = f_cast(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
-            from = codegen_type_primitive(AST_TYPE_DOUBLE);
+            v = f_cast(e, v, from, codegen_type_primitive(cc::AST_TYPE_DOUBLE)),
+            from = codegen_type_primitive(cc::AST_TYPE_DOUBLE);
         return call_named(
             e,
             CODEGEN_FIXED_REFERENCE(codegen_type_is_long_double(c, from)
                                         ? CODEGEN_LIBRARY_TRUNCTFBF2
-                                    : KIND(c, from) == AST_TYPE_FLOAT
+                                    : KIND(c, from) == cc::AST_TYPE_FLOAT
                                         ? CODEGEN_LIBRARY_TRUNCSFBF2
                                         : CODEGEN_LIBRARY_TRUNCDFBF2),
             &v, &from, 1, to, false);
     }
-    if (KIND(c, from) == AST_TYPE_FLOAT16 || KIND(c, to) == AST_TYPE_FLOAT16) {
-        bool fh = KIND(c, from) == AST_TYPE_FLOAT16;
-        ast_qualified_type wide = fh ? to : from;
+    if (KIND(c, from) == cc::AST_TYPE_FLOAT16 ||
+        KIND(c, to) == cc::AST_TYPE_FLOAT16) {
+        bool fh = KIND(c, from) == cc::AST_TYPE_FLOAT16;
+        cc::ast_qualified_type wide = fh ? to : from;
 
         if (from == to)
             return v;
         if (fh && (!tf || codegen_type_is_long_double(c, to)))
             return f_cast(
-                e, f_cast(e, v, from, codegen_type_primitive(AST_TYPE_FLOAT)),
-                codegen_type_primitive(AST_TYPE_FLOAT), to);
+                e,
+                f_cast(e, v, from, codegen_type_primitive(cc::AST_TYPE_FLOAT)),
+                codegen_type_primitive(cc::AST_TYPE_FLOAT), to);
         if (!fh && codegen_type_is_long_double(c, from))
             return call_named(
                 e, CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_TRUNCTFHF2), &v,
                 &from, 1, to, false);
         if (!fh && !ff)
             return f_cast(
-                e, f_cast(e, v, from, codegen_type_primitive(AST_TYPE_DOUBLE)),
-                codegen_type_primitive(AST_TYPE_DOUBLE), to);
+                e,
+                f_cast(e, v, from, codegen_type_primitive(cc::AST_TYPE_DOUBLE)),
+                codegen_type_primitive(cc::AST_TYPE_DOUBLE), to);
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return fh ? f_const_t(
                             e, to,
@@ -555,7 +564,7 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
                             common::softfloat_of_double(
                                 f_val(fpk(e, from), v.integer))));
         {
-            bool d = KIND(c, wide) == AST_TYPE_DOUBLE;
+            bool d = KIND(c, wide) == cc::AST_TYPE_DOUBLE;
             uint32_t op = fh ? (d ? 0x1ee2c000u : 0x1ee24000u)
                              : (d ? 0x1e63c000u : 0x1e23c000u);
 
@@ -566,7 +575,7 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
             return v;
         }
     }
-    if (KIND(c, to) == AST_TYPE_BOOL)
+    if (KIND(c, to) == cc::AST_TYPE_BOOL)
         return f_tobool(e, v, from);
     if (codegen_type_is_long_double(c, from) ||
         codegen_type_is_long_double(c, to))
@@ -595,9 +604,9 @@ VPRIV codegen_value f_cast(codegen_context *e, codegen_value v,
         if (fs == 16) {
             /* __floattidf & co. */
             codegen_value r;
-            ast_qualified_type ft =
-                sg ? codegen_type_primitive(AST_TYPE_INT128)
-                   : codegen_type_primitive(AST_TYPE_UINT128);
+            cc::ast_qualified_type ft =
+                sg ? codegen_type_primitive(cc::AST_TYPE_INT128)
+                   : codegen_type_primitive(cc::AST_TYPE_UINT128);
 
             if (v.kind == CODEGEN_VALUE_CONSTANT)
                 return f_const(

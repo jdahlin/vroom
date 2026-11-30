@@ -35,7 +35,7 @@ VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
         q = f->tok;
         for (uint32_t k = 2; k < f->ntok; k++)
             if (q[k].kind == lex::LEX_TOKEN_IDENTIFIER && q[k].id == m->name &&
-                q[k - 1].id == KW_define &&
+                q[k - 1].id == cc::KW_define &&
                 q[k - 2].kind == lex::LEX_TOKEN_HASH &&
                 (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
                 p->files[i].location_base + q[k].off < before)
@@ -813,14 +813,14 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
         if (!special)
             goto plain; /* no __VA_OPT__, no '#' */
         if (unlikely(cur->kind == lex::LEX_TOKEN_IDENTIFIER &&
-                     cur->id == KW_VA_OPT && va)) {
+                     cur->id == cc::KW_VA_OPT && va)) {
             i = pp::va_opt_expand(p, m, a, i, to, base, eloc, &ngs, false);
             continue;
         }
         if (unlikely(cur->kind == lex::LEX_TOKEN_HASH &&
                      m->kind == pp::PP_MACRO_FUNCTION_LIKE && i + 1 < to &&
                      body[i + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                     body[i + 1].id == KW_VA_OPT && va)) {
+                     body[i + 1].id == cc::KW_VA_OPT && va)) {
             i = pp::va_opt_expand(p, m, a, i + 1, to, base, eloc, &ngs, true);
             continue;
         }

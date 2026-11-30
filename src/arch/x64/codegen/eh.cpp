@@ -23,7 +23,7 @@ VPRIV uint32_t x64_eh_site_new(walk_state *W)
 static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
                             int64_t selector)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     walk_state *W = e->walk_state;
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, scope, &n);
@@ -62,7 +62,7 @@ static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
 VPRIV void x64_eh_pads(codegen_context *e)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = W->cleanup_node_count, *run, resume;
     uint8_t *need;
     bool any = false, catches = false;
@@ -160,7 +160,7 @@ VPRIV void x64_eh_pads(codegen_context *e)
                          CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                                 c->eh_terminate_sym),
                          nullptr, nullptr, 0, false, nullptr,
-                         codegen_type_primitive(AST_TYPE_VOID));
+                         codegen_type_primitive(cc::AST_TYPE_VOID));
             walk_value_free(e, &r);
         }
         x64_record_emit(e, X64_OP_UD2);
@@ -194,7 +194,7 @@ VPRIV bool x64_eh_wanted(codegen_context *e)
 static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_eh_chain k;
 
     memset(&k, 0, sizeof k);
@@ -212,7 +212,7 @@ static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
 VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t f = W->function_symbol;
     uint32_t *action = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof *action));

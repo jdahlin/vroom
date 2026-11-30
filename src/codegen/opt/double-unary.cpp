@@ -8,16 +8,16 @@
 
 VPRIV uint32_t em_double_unary(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n), *inner, *operand;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n), *inner, *operand;
     uint64_t size;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != AST_NODE_UNARY ||
+        x->op != cc::AST_NODE_UNARY ||
         (x->aux != lex::LEX_TOKEN_MINUS && x->aux != lex::LEX_TOKEN_TILDE))
         return 0;
     inner = N(x->a);
-    if (inner->op != AST_NODE_UNARY || inner->aux != x->aux)
+    if (inner->op != cc::AST_NODE_UNARY || inner->aux != x->aux)
         return 0;
     operand = N(inner->a);
     if (AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=

@@ -1,8 +1,11 @@
 /* vcc front end: parser recovery, the jump out of a parse error and the delayed bugs */
 #include "cc-internal.h"
 
+namespace cc
+{
+
 /* after a parse error was reported: to the innermost recovery point, or out of the TU */
-CC_PRIVATE void cc_recovery_jump(cc *c)
+CC_PRIVATE void recovery_jump(cc::Context *c)
 {
     if (c->rec)
         _longjmp(c->rec->jb, 1);
@@ -10,7 +13,8 @@ CC_PRIVATE void cc_recovery_jump(cc *c)
 }
 
 /* clang's "expected ')'" with "to match this '('" at open */
-CC_PRIVATE void cc_recovery_expect_match_fail(cc *c, int kind, uint32_t open)
+CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
+                                           uint32_t open)
 {
     const char *cl = kind == lex::LEX_TOKEN_RIGHT_PAREN    ? ")"
                      : kind == lex::LEX_TOKEN_RIGHT_SQUARE ? "]"
@@ -20,25 +24,26 @@ CC_PRIVATE void cc_recovery_expect_match_fail(cc *c, int kind, uint32_t open)
                                                            : "{";
 
     if (c->miss_loc !=
-        tok(c)->loc) { /* nested ones missing at the same token: once */
-        c->miss_loc = tok(c)->loc;
-        report(c, "error",
-               tok(c)->kind == lex::LEX_TOKEN_EOF ? pp::main_file_end(c->p)
-                                                  : tok(c)->loc,
-               nullptr, 0, nullptr, 0, "expected '%s'", cl);
-        cc_report_note(c, open, "to match this '%s'", op);
+        cc::tok(c)->loc) { /* nested ones missing at the same token: once */
+        c->miss_loc = cc::tok(c)->loc;
+        cc::report(c, "error",
+                   cc::tok(c)->kind == lex::LEX_TOKEN_EOF
+                       ? pp::main_file_end(c->p)
+                       : cc::tok(c)->loc,
+                   nullptr, 0, nullptr, 0, "expected '%s'", cl);
+        cc::report_note(c, open, "to match this '%s'", op);
     }
-    cc_recovery_skip_close(c, kind);
+    cc::recovery_skip_close(c, kind);
 }
 
 /* clang's BalancedDelimiterTracker: on as if the closer were there, after skipping up
    to it (balanced, stopping before a ';' or a stray closer) */
-CC_PRIVATE void cc_recovery_skip_close(cc *c, int kind)
+CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind)
 {
     int k, depth = 0;
 
-    for (;; next(c)) {
-        k = tok(c)->kind;
+    for (;; cc::next(c)) {
+        k = cc::tok(c)->kind;
         if (k == lex::LEX_TOKEN_EOF ||
             (!depth && k == lex::LEX_TOKEN_SEMICOLON))
             return;
@@ -51,7 +56,7 @@ CC_PRIVATE void cc_recovery_skip_close(cc *c, int kind)
             if (depth--)
                 continue;
             if (k == kind)
-                next(c);
+                cc::next(c);
             return;
         }
     }
@@ -59,14 +64,15 @@ CC_PRIVATE void cc_recovery_skip_close(cc *c, int kind)
 
 /* ---------------- delayed bugs (D2.1) ---------------- */
 
-CC_PRIVATE void cc_report_delayed_bug(cc *c, uint32_t loc, const char *what)
+CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
+                                   const char *what)
 {
     if (!c->dbug)
         c->dbug = what, c->dbug_loc = loc;
 }
 
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
-CC_PRIVATE void cc_report_delayed_bug_check(cc *c)
+CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 {
     pp::diag_record *d;
 
@@ -86,7 +92,7 @@ CC_PRIVATE void cc_report_delayed_bug_check(cc *c)
 
 /* ---------------- parser recovery ---------------- */
 
-CC_PRIVATE void cc_recovery_save(cc *c, cc_recovery_point *r)
+CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
 {
     r->prev = c->rec;
     r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->ncase,
@@ -107,13 +113,13 @@ CC_PRIVATE void cc_recovery_save(cc *c, cc_recovery_point *r)
    or up to a '}' that closes the enclosing one (top: at file scope, past it) */
 /* blk: a block closed at nest 0 ends the skip (GCC); else it goes on to a ';' (clang's
    SkipUntil(r_brace, StopAtSemi), as for a member: "int f() { ... } int x;") */
-static void cc_recovery_skip_nested(cc *c, bool top, int nest, bool blk)
+static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
 {
     int par =
         0; /* braces; parentheses and brackets (a ';' in them is skipped, as clang's SkipUntil) */
 
     for (;;) {
-        switch (tok(c)->kind) {
+        switch (cc::tok(c)->kind) {
         case lex::LEX_TOKEN_EOF:
             return;
         case lex::LEX_TOKEN_LEFT_PAREN:
@@ -126,7 +132,7 @@ static void cc_recovery_skip_nested(cc *c, bool top, int nest, bool blk)
             break;
         case lex::LEX_TOKEN_SEMICOLON:
             if (!nest && !par) {
-                next(c);
+                cc::next(c);
                 return;
             }
             break;
@@ -136,38 +142,38 @@ static void cc_recovery_skip_nested(cc *c, bool top, int nest, bool blk)
         case lex::LEX_TOKEN_RIGHT_BRACE:
             if (!nest) {
                 if (top)
-                    next(c);
+                    cc::next(c);
                 return;
             }
             if (!--nest && blk) {
-                next(c);
+                cc::next(c);
                 return;
             }
             break;
         default:
             break;
         }
-        next(c);
+        cc::next(c);
     }
 }
 
-CC_PRIVATE void cc_recovery_skip_statement(cc *c, bool top)
+CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top)
 {
-    cc_recovery_skip_nested(c, top, 0, true);
+    cc::recovery_skip_nested(c, top, 0, true);
 }
-CC_PRIVATE void cc_recovery_skip_semicolon(cc *c)
+CC_PRIVATE void recovery_skip_semicolon(cc::Context *c)
 {
-    cc_recovery_skip_nested(c, false, 0, false);
+    cc::recovery_skip_nested(c, false, 0, false);
 }
 
 /* the rest of a for header: balanced, through a ')' that closes nothing (the header's,
    or a nested one's when the error was deeper), or up to a brace */
-static void cc_recovery_skip_for_head(cc *c)
+static void recovery_skip_for_head(cc::Context *c)
 {
     int depth = 0;
 
-    for (;; next(c)) {
-        int k = tok(c)->kind;
+    for (;; cc::next(c)) {
+        int k = cc::tok(c)->kind;
 
         if (k == lex::LEX_TOKEN_EOF || k == lex::LEX_TOKEN_LEFT_BRACE ||
             k == lex::LEX_TOKEN_RIGHT_BRACE)
@@ -177,7 +183,7 @@ static void cc_recovery_skip_for_head(cc *c)
         else if ((k == lex::LEX_TOKEN_RIGHT_PAREN ||
                   k == lex::LEX_TOKEN_RIGHT_SQUARE) &&
                  !depth--) {
-            next(c);
+            cc::next(c);
             return;
         }
     }
@@ -185,7 +191,7 @@ static void cc_recovery_skip_for_head(cc *c)
 
 /* the '}' an error stopped at closes nothing: it follows neither a statement (';',
    '}'), a '{', a ',' nor a label ("abort (});", "if }(x)"); skipped like clang's SkipUntil */
-static bool cc_recovery_is_stray_right_brace(cc *c)
+static bool recovery_is_stray_right_brace(cc::Context *c)
 {
     size_t n;
     const char *s = pp::source_text(c->p, c->prevloc, c->prevloc + 1, &n);
@@ -197,12 +203,12 @@ static bool cc_recovery_is_stray_right_brace(cc *c)
    skipped: through a ';' or a block ('{ ... }') it opened, or up to a '}' that closes
    the one r is in (CC_RECOVERY_TOP_LEVEL: at file scope that '}' is skipped too; CC_RECOVERY_FOR_HEAD: in a for
    header, through its ')': the body is parsed) */
-CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
+CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 {
-    bool top = mode == CC_RECOVERY_TOP_LEVEL;
+    bool top = mode == cc::CC_RECOVERY_TOP_LEVEL;
 
     while (c->depth > r->depth)
-        cc_scope_close(c);
+        cc::scope_close(c);
     c->ndops = r->ndops, c->ncase = r->ncase, c->case_base = r->case_base;
     c->dead = r->dead, c->fn = r->fn, c->constexpr_init = r->constexpr_init;
     c->in_loop = r->in_loop, c->in_switch = r->in_switch,
@@ -210,7 +216,7 @@ CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
     int open =
-        cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)
+        cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)
             ? 0
             : c->ibr -
                   r->ibr; /* initializer braces left open, unless a ';' ends them */
@@ -223,36 +229,38 @@ CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
     if (c->decl_name && c->decl_depth == c->depth && !c->in_struct) {
         /* clang: a declaration that failed after its name still declares it, invalid,
 		   so its uses say nothing more */
-        uint32_t s = cc_symbol_lookup(c, c->decl_name);
+        uint32_t s = cc::symbol_lookup(c, c->decl_name);
 
         if (!s || c->syms[s].depth != c->depth) {
-            s = cc_symbol_new(c, AST_SYMBOL_VARIABLE, c->decl_name,
-                              cc_type_basic(AST_TYPE_INT), c->decl_loc);
-            c->syms[s].flags |= AST_SYMBOL_FLAG_INVALID;
-            cc_report_delayed_bug(c, c->decl_loc,
-                                  "an invalid declaration without an error");
-            cc_symbol_bind(c, s);
+            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, c->decl_name,
+                               cc::type_basic(cc::AST_TYPE_INT), c->decl_loc);
+            c->syms[s].flags |= cc::AST_SYMBOL_FLAG_INVALID;
+            cc::report_delayed_bug(c, c->decl_loc,
+                                   "an invalid declaration without an error");
+            cc::symbol_bind(c, s);
         }
     }
     c->decl_name = 0;
     driver::declaration_cache_kill(
         c); /* no declaration snapshots after an error */
-    if (tok(c)->loc ==
+    if (cc::tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
-        if (cc_token_is(c, lex::LEX_TOKEN_EOF))
+        if (cc::token_is(c, lex::LEX_TOKEN_EOF))
             longjmp(c->bail, 1);
-        next(c);
+        cc::next(c);
     }
-    if (mode == CC_RECOVERY_FOR_HEAD)
-        cc_recovery_skip_for_head(c);
+    if (mode == cc::CC_RECOVERY_FOR_HEAD)
+        cc::recovery_skip_for_head(c);
     else {
-        if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE) && !top &&
-            cc_recovery_is_stray_right_brace(c))
-            next(c);
-        cc_recovery_skip_nested(c, top, open, true);
-        if (!top && cc_token_is_keyword(c, KW_else))
-            next(
+        if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE) && !top &&
+            cc::recovery_is_stray_right_brace(c))
+            cc::next(c);
+        cc::recovery_skip_nested(c, top, open, true);
+        if (!top && cc::token_is_keyword(c, cc::KW_else))
+            cc::next(
                 c); /* the skipped statement was an if (or its body): on with its else branch */
     }
-    r->again = tok(c)->loc; /* where parsing resumes */
+    r->again = cc::tok(c)->loc; /* where parsing resumes */
 }
+
+} // namespace cc

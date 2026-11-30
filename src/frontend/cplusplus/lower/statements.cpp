@@ -8,8 +8,9 @@ namespace cplusplus::lowering
 
 uint32_t c_lowering::block(const uint32_t *items, uint32_t count)
 {
-    return ast_builder_node(c, AST_NODE_BLOCK, void_type, 0,
-                            ast_builder_list(c, items, count), count, 0, 0);
+    return cc::ast_builder_node(c, cc::AST_NODE_BLOCK, void_type, 0,
+                                cc::ast_builder_list(c, items, count), count, 0,
+                                0);
 }
 
 /* a block's statements; a declaration of several variables is one
@@ -27,7 +28,7 @@ void c_lowering::block_items(uint32_t first, uint32_t count,
         while (node(item).kind == semantic_kind::identifier_label &&
                node(node(item).a).kind ==
                    semantic_kind::declaration_statement) {
-            out.append(ast_builder_label_define(
+            out.append(cc::ast_builder_label_define(
                 c, label(static_cast<uint32_t>(node(item).value)),
                 c_statement(c, 0)));
             item = node(item).a;
@@ -64,8 +65,8 @@ bool c_lowering::unreached_static(const semantic_node &n)
         return false;
     uint32_t s = symbol(n.entity_a(), n.at);
     if (s) {
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
-        ast_builder_symbol_keep(c, s);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_keep(c, s);
     }
     return true;
 }
@@ -108,22 +109,22 @@ void c_lowering::named_return_cleanup(entity_index e, token_index at,
     entity_index destructor = element_destructor(x.type, element);
     if (element_count(x.type, element))
         return;
-    ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
+    cc::ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
     scope_record r;
     r.kind = scope_record::object;
     r.object_type = x.type;
     r.owner = e;
     r.in_result = true;
     r.guard = c_local(c, vp);
-    if (ast_builder_exceptions_enabled(c)) {
+    if (cc::ast_builder_exceptions_enabled(c)) {
         uint32_t f = unwind_function(destructor, x.type, at);
         if (!f)
             return;
-        ast_builder_symbol_cleanup(c, r.guard, f);
+        cc::ast_builder_symbol_cleanup(c, r.guard, f);
     }
     out.append(c_declare(c, r.guard,
                          cast(address_of(result_node(t), pointer_to(t)), vp,
-                              AST_CAST_POINTER_TO_POINTER)));
+                              cc::AST_CAST_POINTER_TO_POINTER)));
     live.append(r);
 }
 
@@ -161,7 +162,7 @@ void c_lowering::initialized_variable(const semantic_node &n,
     if (e == named_return && named_return) {
         /* [class.copy.elision]/1.1: the variable is the result object */
         if (n.b) {
-            ast_qualified_type t = type(x.type, n.at);
+            cc::ast_qualified_type t = type(x.type, n.at);
             uint32_t at = c_local(c, pointer_to(t));
             uint32_t made = initialize_into(at, x.type, t, n.b, true);
             if (!made)
@@ -258,11 +259,12 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
         }
         uint32_t body = loop_body(body_node, false);
         if (!step_node && cond)
-            return ast_builder_node(c, AST_NODE_WHILE, void_type, cond, body, 0,
-                                    0, 0);
+            return cc::ast_builder_node(c, cc::AST_NODE_WHILE, void_type, cond,
+                                        body, 0, 0, 0);
         uint32_t step_body[2] = {step, body};
-        return ast_builder_node(c, AST_NODE_FOR, void_type, 0, cond,
-                                ast_builder_list(c, step_body, 2), 0, 0);
+        return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type, 0, cond,
+                                    cc::ast_builder_list(c, step_body, 2), 0,
+                                    0);
     }
     size_t mark = live.size();
     scope_record r;
@@ -273,26 +275,27 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     if (!cond)
         return 0;
     if (step_node) {
-        live[mark].continue_label = ast_builder_label(c, "", 0);
+        live[mark].continue_label = cc::ast_builder_label(c, "", 0);
         live[mark].continue_mark = live.size();
     }
     uint32_t body = statement(body_node);
     owned_array<uint32_t> leave;
     destroy(mark + 1, leave, at);
-    leave.append(ast_builder_node(c, AST_NODE_BREAK, void_type, 0, 0, 0, 0, 0));
+    leave.append(
+        cc::ast_builder_node(c, cc::AST_NODE_BREAK, void_type, 0, 0, 0, 0, 0));
     items.append(if_statement(cond, body, block(leave)));
     if (step_node) {
         uint32_t step = full_value(step_node, true);
         if (!step)
             return 0;
-        items.append(ast_builder_label_define(c, live[mark].continue_label,
-                                              c_statement(c, step)));
+        items.append(cc::ast_builder_label_define(c, live[mark].continue_label,
+                                                  c_statement(c, step)));
     }
     destroy(mark + 1, items, at);
     live.resize(mark);
     uint32_t step_body[2] = {0, block(items)};
-    return ast_builder_node(c, AST_NODE_FOR, void_type, 0, 0,
-                            ast_builder_list(c, step_body, 2), 0, 0);
+    return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type, 0, 0,
+                                cc::ast_builder_list(c, step_body, 2), 0, 0);
 }
 
 /* whether the glvalue n designates an object or function of static
@@ -571,13 +574,13 @@ uint32_t c_lowering::declaration(const semantic_node &n)
             return 0;
     }
     if (!x.automatic) {
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
         /* [impl.clang]: a static local is emitted with its function,
            referred to or not; an inline function's only where the
            function is (not yet) */
         if (!analysis.entity_table[enclosing_function(e)].inline_)
-            ast_builder_symbol_keep(c, s);
-        ast_builder_symbol_body(c, s, init);
+            cc::ast_builder_symbol_keep(c, s);
+        cc::ast_builder_symbol_body(c, s, init);
         return c_statement(c, 0);
     }
     return c_declare(c, s, init);
@@ -607,7 +610,7 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
     if (!value)
         return 0;
     if (!after.empty()) {
-        ast_qualified_type held_type = ast_unqualified_type(type_of(value));
+        cc::ast_qualified_type held_type = ast_unqualified_type(type_of(value));
         uint32_t held = c_local(c, held_type);
         out.append(c_declare(c, held, value));
         for (uint32_t a : after)
@@ -745,7 +748,7 @@ uint32_t c_lowering::label(uint32_t identifier)
     const char *s = tokens.pp.identifier_spelling(identifier - 1, &length);
     label_record made;
     made.identifier = identifier;
-    made.label = ast_builder_label(c, s, length);
+    made.label = cc::ast_builder_label(c, s, length);
     labels.append(made);
     return made.label;
 }
@@ -797,16 +800,16 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
     for (uint32_t i = 0; i < n.c; i++)
         written(token_index{clobbers[i]}, true);
     auto text = [&](size_t index) {
-        ast_builder_asm_text t;
+        cc::ast_builder_asm_text t;
         t.text = pool.data() + ends[index];
         t.length = ends[index + 1] - ends[index];
         return t;
     };
     collection k = collect();
-    owned_array<ast_builder_asm_operand> operands;
+    owned_array<cc::ast_builder_asm_operand> operands;
     for (uint32_t i = 0; i < n.count; i++) {
         const semantic_node &o = node(items[i]);
-        ast_builder_asm_operand made;
+        cc::ast_builder_asm_operand made;
         made.name = text(1 + 2 * i);
         if (!o.b)
             made.name.text = nullptr;
@@ -821,12 +824,12 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
             return 0;
         operands.append(made);
     }
-    owned_array<ast_builder_asm_text> clobber_text;
+    owned_array<cc::ast_builder_asm_text> clobber_text;
     for (uint32_t i = 0; i < n.c; i++)
         clobber_text.append(text(1 + 2 * n.count + i));
-    uint32_t made = ast_builder_asm(c, text(0), n.value & 1, n.value & 2,
-                                    n.value & 8, operands.data(), n.a, n.count,
-                                    clobber_text.data(), n.c);
+    uint32_t made = cc::ast_builder_asm(c, text(0), n.value & 1, n.value & 2,
+                                        n.value & 8, operands.data(), n.a,
+                                        n.count, clobber_text.data(), n.c);
     owned_array<uint32_t> before, after;
     collected(k, before, after);
     if (before.empty() && after.empty())
@@ -841,7 +844,8 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
    array_index the variable i */
 uint32_t c_lowering::array_loop(const semantic_node &n)
 {
-    ast_qualified_type index_type = ast_builder_type_basic(AST_TYPE_LONG);
+    cc::ast_qualified_type index_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
     uint32_t i = c_local(c, index_type);
     uint32_t enclosing = array_index_symbol;
     array_index_symbol = i;
@@ -854,9 +858,9 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
         uint32_t lvalue = expression(each.a);
         if (!lvalue)
             return 0;
-        ast_qualified_type pointer = pointer_to(type(each.type, each.at));
+        cc::ast_qualified_type pointer = pointer_to(type(each.type, each.at));
         uint32_t first =
-            make(AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
+            make(cc::AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
                  to_ptrdiff(c_variable(c, i, index_type)), 0,
                  lex::LEX_TOKEN_MINUS, 0);
         built = c_statement(c, partial_array_set(elements, first,
@@ -872,10 +876,10 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
         return 0;
     uint32_t items[2] = {
         c_declare(c, i),
-        counted_loop(
-            i, index_type,
-            ast_builder_integer(c, index_type, static_cast<int64_t>(n.value)),
-            n.b, body)};
+        counted_loop(i, index_type,
+                     cc::ast_builder_integer(c, index_type,
+                                             static_cast<int64_t>(n.value)),
+                     n.b, body)};
     return block(items, 2);
 }
 
@@ -974,8 +978,8 @@ uint32_t c_lowering::statement(uint32_t index)
         } else if (n.kind == semantic_kind::if_statement)
             made = if_statement(cond, statement(n.b), statement(n.c));
         else
-            made = ast_builder_node(c, AST_NODE_SWITCH, void_type, cond,
-                                    loop_body(n.b, true), 0, 0, 0);
+            made = cc::ast_builder_node(c, cc::AST_NODE_SWITCH, void_type, cond,
+                                        loop_body(n.b, true), 0, 0, 0);
         if (items.empty() && live.size() == mark)
             return made;
         items.append(made);
@@ -990,8 +994,8 @@ uint32_t c_lowering::statement(uint32_t index)
         uint32_t cond = full_value(n.b, false);
         if (!cond)
             return 0;
-        return ast_builder_node(c, AST_NODE_DO, void_type, truth(cond), body, 0,
-                                0, 0);
+        return cc::ast_builder_node(c, cc::AST_NODE_DO, void_type, truth(cond),
+                                    body, 0, 0, 0);
     }
     case semantic_kind::for_statement: {
         /* [stmt.for]/1: { init-statement while (condition) { statement
@@ -1012,14 +1016,14 @@ uint32_t c_lowering::statement(uint32_t index)
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
-        return ast_builder_case_range(c, lo, hi, statement(n.a));
+        return cc::ast_builder_case_range(c, lo, hi, statement(n.a));
     }
     case semantic_kind::default_label:
-        return ast_builder_node(c, AST_NODE_DEFAULT, void_type, 0, 0,
-                                statement(n.a), 0, 0);
+        return cc::ast_builder_node(c, cc::AST_NODE_DEFAULT, void_type, 0, 0,
+                                    statement(n.a), 0, 0);
     case semantic_kind::identifier_label: {
         uint32_t l = label(static_cast<uint32_t>(n.value));
-        return ast_builder_label_define(c, l, statement(n.a));
+        return cc::ast_builder_label_define(c, l, statement(n.a));
     }
     case semantic_kind::goto_statement: {
         /* [stmt.dcl]/2: the objects live here and not at the label are
@@ -1027,8 +1031,8 @@ uint32_t c_lowering::statement(uint32_t index)
            are the first ones live (a jump into an object's scope past its
            declaration is ill-formed, [stmt.dcl]/3) */
         uint32_t identifier = static_cast<uint32_t>(n.value);
-        uint32_t jump = ast_builder_node(c, AST_NODE_GOTO, void_type,
-                                         label(identifier), 0, 0, 0, 0);
+        uint32_t jump = cc::ast_builder_node(c, cc::AST_NODE_GOTO, void_type,
+                                             label(identifier), 0, 0, 0, 0);
         if (!leaving_objects())
             return jump;
         if (!label_paths_made) {
@@ -1060,20 +1064,21 @@ uint32_t c_lowering::statement(uint32_t index)
         uint32_t address = expression(n.a);
         if (!address)
             return 0;
-        return ast_builder_goto_indirect(c, address);
+        return cc::ast_builder_goto_indirect(c, address);
     }
     case semantic_kind::break_statement:
     case semantic_kind::continue_statement: {
         bool is_break = n.kind == semantic_kind::break_statement;
-        int op = AST_NODE_CONTINUE;
+        int op = cc::AST_NODE_CONTINUE;
         if (is_break)
-            op = AST_NODE_BREAK;
-        uint32_t jump = ast_builder_node(c, op, void_type, 0, 0, 0, 0, 0);
+            op = cc::AST_NODE_BREAK;
+        uint32_t jump = cc::ast_builder_node(c, op, void_type, 0, 0, 0, 0, 0);
         size_t mark = leaving(is_break);
         if (!is_break && mark && live[mark - 1].continue_label) {
             /* to the step, the condition's variable still live */
-            jump = ast_builder_node(c, AST_NODE_GOTO, void_type,
-                                    live[mark - 1].continue_label, 0, 0, 0, 0);
+            jump =
+                cc::ast_builder_node(c, cc::AST_NODE_GOTO, void_type,
+                                     live[mark - 1].continue_label, 0, 0, 0, 0);
             mark = live[mark - 1].continue_mark;
         }
         if (mark >= live.size())
@@ -1094,13 +1099,13 @@ uint32_t c_lowering::statement(uint32_t index)
                 return 0;
             if (leaving_objects() || !items.empty() || !after.empty() ||
                 returned_in_place.unqualified() ||
-                !ast_builder_musttail(c, value))
+                !cc::ast_builder_musttail(c, value))
                 return fail("a musttail call code generation cannot guarantee "
                             "(an object or temporary to destroy or hold, a "
                             "result returned in memory, a builtin)",
                             n.at);
-            return ast_builder_node(c, AST_NODE_RETURN, void_type, value, 0, 0,
-                                    0, 0);
+            return cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+                                        value, 0, 0, 0, 0);
         }
         if (n.a && named_return && returned_variable(n.a) == named_return) {
             /* the variable is the result object: its bytes are the
@@ -1110,7 +1115,7 @@ uint32_t c_lowering::statement(uint32_t index)
         } else if (n.a && returned_in_place.unqualified()) {
             /* [stmt.return]/3, [abi:calls]: built in the result object */
             collection k = collect(true);
-            ast_qualified_type t = type(returned_in_place, n.at);
+            cc::ast_qualified_type t = type(returned_in_place, n.at);
             uint32_t at = c_local(c, pointer_to(t));
             uint32_t made =
                 initialize_into(at, returned_in_place, t, n.a, true);
@@ -1119,8 +1124,8 @@ uint32_t c_lowering::statement(uint32_t index)
             uint32_t stmts[3] = {
                 c_declare(c, at, address_of(result_node(t), pointer_to(t))),
                 c_statement(c, made),
-                ast_builder_node(c, AST_NODE_EXPRESSION, t, result_node(t), 0,
-                                 0, 0, 0)};
+                cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                                     result_node(t), 0, 0, 0, 0)};
             value = statement_expression(t, block(stmts, 3));
             collected(k, items, after);
             if (!value)
@@ -1132,15 +1137,15 @@ uint32_t c_lowering::statement(uint32_t index)
                made before it and destroyed after */
             collection k = collect(true);
             if (piecewise_initializer(n.a)) {
-                ast_qualified_type t = type(node(n.a).type, n.at);
+                cc::ast_qualified_type t = type(node(n.a).type, n.at);
                 uint32_t temp = c_local(c, t);
                 uint32_t made = initialize_into(temp, node(n.a).type, t, n.a);
                 if (!made)
                     return 0;
-                uint32_t stmts[3] = {c_declare(c, temp), c_statement(c, made),
-                                     ast_builder_node(c, AST_NODE_EXPRESSION, t,
-                                                      c_variable(c, temp, t), 0,
-                                                      0, 0, 0)};
+                uint32_t stmts[3] = {
+                    c_declare(c, temp), c_statement(c, made),
+                    cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                                         c_variable(c, temp, t), 0, 0, 0, 0)};
                 value = statement_expression(t, block(stmts, 3));
             } else {
                 value = compound_literal(n.a);
@@ -1154,8 +1159,8 @@ uint32_t c_lowering::statement(uint32_t index)
                 return 0;
         }
         if (!leaving_objects() && items.empty())
-            return ast_builder_node(c, AST_NODE_RETURN, void_type, value, 0, 0,
-                                    0, 0);
+            return cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+                                        value, 0, 0, 0, 0);
         /* [stmt.return]/3: "The copy-initialization of the result of the
            call is sequenced before the destruction of temporaries at the
            end of the full-expression established by the operand of the
@@ -1164,7 +1169,7 @@ uint32_t c_lowering::statement(uint32_t index)
            enclosing the return statement." */
         uint32_t result = 0;
         if (value && ast_unqualified_type(type_of(value)) != void_type) {
-            ast_qualified_type t = type_of(value);
+            cc::ast_qualified_type t = type_of(value);
             uint32_t held = c_local(c, t);
             items.append(c_declare(c, held, value));
             result = c_variable(c, held, t);
@@ -1178,8 +1183,8 @@ uint32_t c_lowering::statement(uint32_t index)
                 if (r.in_result)
                     items.append(c_statement(c, guard_clear(r.guard)));
         destroy(0, items, n.at);
-        items.append(ast_builder_node(c, AST_NODE_RETURN, void_type, result, 0,
-                                      0, 0, 0));
+        items.append(cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+                                          result, 0, 0, 0, 0));
         return block(items);
     }
     default:

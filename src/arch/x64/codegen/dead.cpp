@@ -88,7 +88,7 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     if (x->interrupt ||
         (e->compile_context && e->walk_state->function_symbol &&
          (e->compile_context->syms[e->walk_state->function_symbol].flags &
-          AST_SYMBOL_FLAG_NORETURN)) ||
+          cc::AST_SYMBOL_FLAG_NORETURN)) ||
         n < 2 || n > X_DEAD_RECORDS)
         return;
     start[0] = 0;

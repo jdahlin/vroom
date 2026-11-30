@@ -12,14 +12,14 @@
 
 VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n), *a, *b;
-    const sym *s;
-    ast_qualified_type t;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n), *a, *b;
+    const cc::sym *s;
+    cc::ast_qualified_type t;
     uint64_t size;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != AST_NODE_BINARY ||
+        x->op != cc::AST_NODE_BINARY ||
         (x->aux != lex::LEX_TOKEN_MINUS && x->aux != lex::LEX_TOKEN_CARET &&
          x->aux != lex::LEX_TOKEN_AMPERSAND && x->aux != lex::LEX_TOKEN_PIPE &&
          x->aux != lex::LEX_TOKEN_EQUAL_EQUAL &&
@@ -30,7 +30,7 @@ VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
         return EM_ID_NONE;
     a = N(x->a);
     b = N(x->b);
-    if (a->op != AST_NODE_VARIABLE || b->op != AST_NODE_VARIABLE ||
+    if (a->op != cc::AST_NODE_VARIABLE || b->op != cc::AST_NODE_VARIABLE ||
         a->a != b->a ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) ||
@@ -40,11 +40,11 @@ VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
     t = s->ty;
     size = codegen_type_size(c, t);
     if (!codegen_symbol_is_local_variable(c, a->a) ||
-        s->kind != AST_SYMBOL_VARIABLE || s->sc == AST_STORAGE_STATIC ||
-        s->sc == AST_STORAGE_EXTERN ||
-        (s->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & AST_QUALIFIER_VOLATILE) ||
-        (T(c, t)->flags & AST_TYPE_FLAG_ATOMIC) || !size || size > 8 ||
+        s->kind != cc::AST_SYMBOL_VARIABLE || s->sc == cc::AST_STORAGE_STATIC ||
+        s->sc == cc::AST_STORAGE_EXTERN ||
+        (s->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) || !size || size > 8 ||
         codegen_symbol_attributes(c, a->a)->asmname)
         return EM_ID_NONE;
     switch (x->aux) {

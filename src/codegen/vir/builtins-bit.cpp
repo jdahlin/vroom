@@ -10,8 +10,8 @@ static uint32_t virbuild_population_count(codegen_context *e, uint32_t ty,
                                           uint32_t x)
 {
     if (!CODEGEN_IS_X64(e->compile_context) ||
-        x86_feature_has(cc_x86_features_get(e->compile_context,
-                                            e->walk_state->function_symbol),
+        x86_feature_has(cc::x86_features_get(e->compile_context,
+                                             e->walk_state->function_symbol),
                         X86_FEATURE_POPCNT))
         return virbuild_insn_append(e, vir::VIR_OP_POPCNT, ty, 0, x, 0, 0);
 
@@ -85,21 +85,21 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
         int id;
         lower_bit_builtin lower;
     } bindings[] = {
-        {CC_BUILTIN_CLZ, virbuild_count_leading_zeros},
-        {CC_BUILTIN_CLZL, virbuild_count_leading_zeros},
-        {CC_BUILTIN_CLZLL, virbuild_count_leading_zeros},
-        {CC_BUILTIN_CTZ, virbuild_count_trailing_zeros},
-        {CC_BUILTIN_CTZL, virbuild_count_trailing_zeros},
-        {CC_BUILTIN_CTZLL, virbuild_count_trailing_zeros},
-        {CC_BUILTIN_POPCOUNT, virbuild_population_count},
-        {CC_BUILTIN_POPCOUNTL, virbuild_population_count},
-        {CC_BUILTIN_POPCOUNTLL, virbuild_population_count},
-        {CC_BUILTIN_BSWAP32, virbuild_bswap},
-        {CC_BUILTIN_BSWAP64, virbuild_bswap},
-        {CC_BUILTIN_BSWAP16, virbuild_bswap16},
-        {CC_BUILTIN_PARITY, virbuild_population_parity},
-        {CC_BUILTIN_PARITYL, virbuild_population_parity},
-        {CC_BUILTIN_PARITYLL, virbuild_population_parity},
+        {cc::CC_BUILTIN_CLZ, virbuild_count_leading_zeros},
+        {cc::CC_BUILTIN_CLZL, virbuild_count_leading_zeros},
+        {cc::CC_BUILTIN_CLZLL, virbuild_count_leading_zeros},
+        {cc::CC_BUILTIN_CTZ, virbuild_count_trailing_zeros},
+        {cc::CC_BUILTIN_CTZL, virbuild_count_trailing_zeros},
+        {cc::CC_BUILTIN_CTZLL, virbuild_count_trailing_zeros},
+        {cc::CC_BUILTIN_POPCOUNT, virbuild_population_count},
+        {cc::CC_BUILTIN_POPCOUNTL, virbuild_population_count},
+        {cc::CC_BUILTIN_POPCOUNTLL, virbuild_population_count},
+        {cc::CC_BUILTIN_BSWAP32, virbuild_bswap},
+        {cc::CC_BUILTIN_BSWAP64, virbuild_bswap},
+        {cc::CC_BUILTIN_BSWAP16, virbuild_bswap16},
+        {cc::CC_BUILTIN_PARITY, virbuild_population_parity},
+        {cc::CC_BUILTIN_PARITYL, virbuild_population_parity},
+        {cc::CC_BUILTIN_PARITYLL, virbuild_population_parity},
     };
     lower_bit_builtin lower = nullptr;
     for (auto binding : bindings) {

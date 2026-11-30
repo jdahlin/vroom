@@ -15,13 +15,14 @@ VPRIV codegen_binding *codegen_symbol_binding_get(codegen_context *e,
     return &e->bindings[s];
 }
 
-VPRIV bool codegen_symbol_is_local_variable(cc *c, uint32_t s)
+VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
 {
-    const sym *y = &c->syms[s];
+    const cc::sym *y = &c->syms[s];
 
-    return y->kind == AST_SYMBOL_VARIABLE && y->depth > 0 &&
-           (y->sc == AST_STORAGE_AUTO || y->sc == AST_STORAGE_REGISTER ||
-            (y->flags & AST_SYMBOL_FLAG_PARAMETER) ||
-            (y->sc == AST_STORAGE_NONE &&
-             !(y->flags & AST_SYMBOL_FLAG_GLOBAL)));
+    return y->kind == cc::AST_SYMBOL_VARIABLE && y->depth > 0 &&
+           (y->sc == cc::AST_STORAGE_AUTO ||
+            y->sc == cc::AST_STORAGE_REGISTER ||
+            (y->flags & cc::AST_SYMBOL_FLAG_PARAMETER) ||
+            (y->sc == cc::AST_STORAGE_NONE &&
+             !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL)));
 }

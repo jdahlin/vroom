@@ -10,12 +10,12 @@ VPRIV uint32_t align_at(uint64_t off, uint32_t a)
     return a ? a : 1;
 }
 
-VPRIV uint64_t elem_size(cc *c, ast_qualified_type ptr)
+VPRIV uint64_t elem_size(cc::Context *c, cc::ast_qualified_type ptr)
 {
-    ast_qualified_type b = T(c, ptr)->base;
+    cc::ast_qualified_type b = T(c, ptr)->base;
     int k = KIND(c, b);
 
-    if (k == AST_TYPE_VOID || k == AST_TYPE_FUNCTION)
+    if (k == cc::AST_TYPE_VOID || k == cc::AST_TYPE_FUNCTION)
         return 1;
     return codegen_type_size(c, b);
 }
@@ -67,7 +67,7 @@ VPRIV codegen_value ptr_add(codegen_context *e, codegen_value p,
 
 /* p + i elements of a pointer to a VLA: the element size is computed now */
 VPRIV codegen_value ptr_add_vla(codegen_context *e, codegen_value p,
-                                codegen_value i, ast_qualified_type ptr,
+                                codegen_value i, cc::ast_qualified_type ptr,
                                 bool sub)
 {
     codegen_value b = vla_bytes(
@@ -81,18 +81,19 @@ VPRIV codegen_value ptr_add_vla(codegen_context *e, codegen_value p,
 
 VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     codegen_lvalue l = {0};
 
     switch (x->op) {
-    case AST_NODE_VARIABLE: {
+    case cc::AST_NODE_VARIABLE: {
         uint32_t s = x->a, cs;
 
         if (codegen_symbol_is_local_variable(c, s))
             return local_lval(e, s);
         cs = codegen_symbol_canonical(c, s);
-        if (c->syms[cs].sc == AST_STORAGE_REGISTER && c->syms[cs].depth == 0) {
+        if (c->syms[cs].sc == cc::AST_STORAGE_REGISTER &&
+            c->syms[cs].depth == 0) {
             int r = regvar_reg(c, cs);
 
             if (r < 0)
@@ -102,8 +103,8 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
             l.register_number = static_cast<uint8_t>(r);
             return l;
         }
-        if (!WASM(c) &&
-            ((c->syms[cs].flags | c->syms[s].flags) & AST_SYMBOL_FLAG_THREAD)) {
+        if (!WASM(c) && ((c->syms[cs].flags | c->syms[s].flags) &
+                         cc::AST_SYMBOL_FLAG_THREAD)) {
             /*
 			 * x0 = the address.  Darwin: the TLV descriptor's thunk.  ELF as
 			 * clang: -fPIC TLSDESC (a call), else local-exec for a symbol
@@ -117,16 +118,16 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
                 int want = ta && ta->tlsmodel ? ta->tlsmodel : c->o->tlsmodel,
                     def;
 
-                def = c->o->pic == 2 ? CC_TLS_GLOBAL_DYNAMIC
-                      : (c->syms[cs].flags &
-                         (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE))
-                          ? CC_TLS_LOCAL_EXEC
-                          : CC_TLS_INITIAL_EXEC;
+                def = c->o->pic == 2 ? cc::CC_TLS_GLOBAL_DYNAMIC
+                      : (c->syms[cs].flags & (cc::AST_SYMBOL_FLAG_DEFINED |
+                                              cc::AST_SYMBOL_FLAG_TENTATIVE))
+                          ? cc::CC_TLS_LOCAL_EXEC
+                          : cc::CC_TLS_INITIAL_EXEC;
                 if (want > def)
                     def = want;
-                model = def == CC_TLS_LOCAL_EXEC     ? A64_TLS_LOCAL_EXEC
-                        : def == CC_TLS_INITIAL_EXEC ? A64_TLS_INITIAL_EXEC
-                                                     : A64_TLS_DESCRIPTOR;
+                model = def == cc::CC_TLS_LOCAL_EXEC     ? A64_TLS_LOCAL_EXEC
+                        : def == cc::CC_TLS_INITIAL_EXEC ? A64_TLS_INITIAL_EXEC
+                                                         : A64_TLS_DESCRIPTOR;
             }
             codegen_reference_note(
                 e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, cs));
@@ -151,12 +152,12 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
         l.align = codegen_symbol_alignment(c, cs);
         return l;
     }
-    case AST_NODE_STRING:
+    case cc::AST_NODE_STRING:
         l.kind = CODEGEN_LVALUE_SYMBOL;
         l.reference = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_STRING, x->a);
         l.align = c->strs[x->a].esz;
         return l;
-    case AST_NODE_RESULT_OBJECT: {
+    case cc::AST_NODE_RESULT_OBJECT: {
         int r = treg(e);
 
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, A64_REGISTER_FRAME,
@@ -164,22 +165,25 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
         return lfromval(e, codegen_value_register(r),
                         codegen_type_alignment(c, x->ty));
     }
-    case AST_NODE_DEREFERENCE: {
+    case cc::AST_NODE_DEREFERENCE: {
         codegen_value p = gen(e, x->a);
-        ast_qualified_type bt = T(c, N(x->a)->ty)->base;
+        cc::ast_qualified_type bt = T(c, N(x->a)->ty)->base;
 
-        return lfromval(
-            e, p,
-            KIND(c, bt) == AST_TYPE_VOID ? 1 : codegen_type_alignment(c, bt));
+        return lfromval(e, p,
+                        KIND(c, bt) == cc::AST_TYPE_VOID
+                            ? 1
+                            : codegen_type_alignment(c, bt));
     }
-    case AST_NODE_MEMBER: {
-        const field *f = &c->tags[x->b].f[x->c];
-        const node *b = N(x->a);
+    case cc::AST_NODE_MEMBER: {
+        const cc::field *f = &c->tags[x->b].f[x->c];
+        const cc::node *b = N(x->a);
 
-        if (b->flags & AST_NODE_FLAG_LVALUE || b->op == AST_NODE_VARIABLE ||
-            b->op == AST_NODE_DEREFERENCE || b->op == AST_NODE_MEMBER ||
-            b->op == AST_NODE_INDEX || b->op == AST_NODE_COMPOUND_LITERAL ||
-            b->op == AST_NODE_STRING)
+        if (b->flags & cc::AST_NODE_FLAG_LVALUE ||
+            b->op == cc::AST_NODE_VARIABLE ||
+            b->op == cc::AST_NODE_DEREFERENCE || b->op == cc::AST_NODE_MEMBER ||
+            b->op == cc::AST_NODE_INDEX ||
+            b->op == cc::AST_NODE_COMPOUND_LITERAL ||
+            b->op == cc::AST_NODE_STRING)
             l = gen_lval(e, x->a);
         else
             l = lfromval(e, gen(e, x->a), codegen_type_alignment(c, b->ty));
@@ -199,10 +203,10 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
         }
         return l;
     }
-    case AST_NODE_INDEX: {
+    case cc::AST_NODE_INDEX: {
         codegen_value p = gen(e, x->a), i = gen(e, x->b);
         uint64_t es = elem_size(c, N(x->a)->ty);
-        ast_qualified_type et = T(c, N(x->a)->ty)->base;
+        cc::ast_qualified_type et = T(c, N(x->a)->ty)->base;
 
         if (x->aux == 1) {
             if (i.kind == CODEGEN_VALUE_CONSTANT) {
@@ -216,15 +220,16 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
             a64_record_emit_move(e, 1, rb, ri);
             codegen_value bit =
                 arith(e, lex::LEX_TOKEN_AMPERSAND,
-                      codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
+                      codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
                       codegen_value_register(rb), codegen_value_constant(7));
             codegen_lvalue bs = {.kind = CODEGEN_LVALUE_FRAME,
                                  .align = 8,
                                  .offset = a64_frame_slot_allocate(e, 8, 8)};
-            store(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), &bit);
+            store(e, &bs, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+                  &bit);
             val_free(e, &bit);
             i = arith(e, lex::LEX_TOKEN_GREATER_GREATER,
-                      codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
+                      codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
                       codegen_value_register(ri), codegen_value_constant(3));
             l = lfromval(e, ptr_add(e, p, i, 1, false), 1);
             l.is_bitfield = 1, l.width = 1, l.dynamic_bit_slot = bs.offset;
@@ -254,12 +259,12 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
         p = ptr_add(e, p, i, static_cast<int64_t>(es), false);
         return lfromval(e, p, codegen_type_alignment(c, et));
     }
-    case AST_NODE_COMPOUND_LITERAL: {
+    case cc::AST_NODE_COMPOUND_LITERAL: {
         uint32_t s = x->b;
-        const sym *y = &c->syms[s];
+        const cc::sym *y = &c->syms[s];
 
-        if (y->sc == AST_STORAGE_STATIC ||
-            (y->flags & AST_SYMBOL_FLAG_GLOBAL)) {
+        if (y->sc == cc::AST_STORAGE_STATIC ||
+            (y->flags & cc::AST_SYMBOL_FLAG_GLOBAL)) {
             l.kind = CODEGEN_LVALUE_SYMBOL;
             l.reference = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, s);
             l.align = codegen_symbol_alignment(c, s);
@@ -279,8 +284,9 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
             return d;
         }
     }
-    case AST_NODE_CAST:
-        if (x->aux == AST_CAST_NOP && (N(x->a)->flags & AST_NODE_FLAG_LVALUE))
+    case cc::AST_NODE_CAST:
+        if (x->aux == cc::AST_CAST_NOP &&
+            (N(x->a)->flags & cc::AST_NODE_FLAG_LVALUE))
             return gen_lval(e, x->a);
         __attribute__((fallthrough));
     default: {
@@ -304,16 +310,17 @@ static int bf_bytes(int bits)
  * casal loops for read-modify-write (expr.c atomic_rmw).
  */
 VPRIV bool is_atomic_lv(codegen_context *e, const codegen_lvalue *l,
-                        ast_qualified_type t)
+                        cc::ast_qualified_type t)
 {
-    return unlikely(T(e->compile_context, t)->flags & AST_TYPE_FLAG_ATOMIC) &&
+    return unlikely(T(e->compile_context, t)->flags &
+                    cc::AST_TYPE_FLAG_ATOMIC) &&
            l->kind != CODEGEN_LVALUE_GLOBAL_REGISTER && !l->is_bitfield;
 }
 
 /* log2 of an atomic access's size; fatal for what has no single instruction */
-VPRIV int atomic_sz(codegen_context *e, ast_qualified_type t)
+VPRIV int atomic_sz(codegen_context *e, cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t n = codegen_type_size(c, t);
 
     if (n != 1 && n != 2 && n != 4 && n != 8)
@@ -341,9 +348,9 @@ VPRIV int atomic_addr(codegen_context *e, codegen_lvalue *l, bool *own)
 }
 
 static codegen_value ldar_load(codegen_context *e, codegen_lvalue *l,
-                               ast_qualified_type t)
+                               cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int sz = atomic_sz(e, t), r, ra;
     bool own;
 
@@ -373,15 +380,15 @@ static codegen_value ldar_load(codegen_context *e, codegen_lvalue *l,
 }
 
 static void stlr_store(codegen_context *e, codegen_lvalue *l,
-                       ast_qualified_type t, codegen_value *v)
+                       cc::ast_qualified_type t, codegen_value *v)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int sz = atomic_sz(e, t), r, ra;
     bool own;
     bool aggregate = codegen_type_is_aggregate(c, t);
 
     if (aggregate) {
-        ast_qualified_type plain = AST_QUALIFIED_TYPE(T(c, t)->n, 0);
+        cc::ast_qualified_type plain = AST_QUALIFIED_TYPE(T(c, t)->n, 0);
         uint64_t bytes = codegen_type_size(c, plain);
         codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
                               .register_number =
@@ -510,7 +517,7 @@ static codegen_value bf_load_wide(codegen_context *e, const codegen_lvalue *l)
 /* Materialize a wide scalar field without reading outside its covered bytes.
  * Extend from the field precision, rather than the declared storage width. */
 static codegen_value bf_load_big(codegen_context *e, const codegen_lvalue *l,
-                                 ast_qualified_type t)
+                                 cc::ast_qualified_type t)
 {
     uint64_t size = codegen_type_size(e->compile_context, t);
     codegen_lvalue dst = {
@@ -543,14 +550,15 @@ static codegen_value bf_load_big(codegen_context *e, const codegen_lvalue *l,
 }
 
 static codegen_value load1(codegen_context *e, codegen_lvalue *l,
-                           ast_qualified_type t);
+                           cc::ast_qualified_type t);
 
 /* a volatile access stays untagged: opt.c then leaves its slot alone */
 VPRIV codegen_value load(codegen_context *e, codegen_lvalue *l,
-                         ast_qualified_type t)
+                         cc::ast_qualified_type t)
 {
     codegen_value v;
-    int vol = (AST_QUALIFIED_TYPE_QUALIFIERS(t) & AST_QUALIFIER_VOLATILE) != 0;
+    int vol =
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) != 0;
 
     e->volatile_untag_depth += vol;
     v = load1(e, l, t);
@@ -559,9 +567,9 @@ VPRIV codegen_value load(codegen_context *e, codegen_lvalue *l,
 }
 
 static codegen_value load1(codegen_context *e, codegen_lvalue *l,
-                           ast_qualified_type t)
+                           cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int r;
 
@@ -585,13 +593,13 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
                              .offset = l->dynamic_bit_slot};
         r = treg(e);
         a64_lvalue_load(e, r, l, 1, 0);
-        codegen_value v =
-            arith(e, lex::LEX_TOKEN_GREATER_GREATER,
-                  codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
-                  codegen_value_register(r),
-                  load(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG)));
+        codegen_value v = arith(
+            e, lex::LEX_TOKEN_GREATER_GREATER,
+            codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+            codegen_value_register(r),
+            load(e, &bs, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG)));
         return arith(e, lex::LEX_TOKEN_AMPERSAND,
-                     codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), v,
+                     codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), v,
                      codegen_value_constant(1));
     }
 
@@ -653,23 +661,24 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
 }
 
 /* store v (of type t) to l; v is consumed unless keep; returns v (in a register if kept) */
-static void store1(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
-                   codegen_value *v);
+static void store1(codegen_context *e, codegen_lvalue *l,
+                   cc::ast_qualified_type t, codegen_value *v);
 
-VPRIV void store(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
-                 codegen_value *v)
+VPRIV void store(codegen_context *e, codegen_lvalue *l,
+                 cc::ast_qualified_type t, codegen_value *v)
 {
-    int vol = (AST_QUALIFIED_TYPE_QUALIFIERS(t) & AST_QUALIFIER_VOLATILE) != 0;
+    int vol =
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) != 0;
 
     e->volatile_untag_depth += vol;
     store1(e, l, t, v);
     e->volatile_untag_depth -= vol;
 }
 
-static void store1(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
-                   codegen_value *v)
+static void store1(codegen_context *e, codegen_lvalue *l,
+                   cc::ast_qualified_type t, codegen_value *v)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     if (is_atomic_lv(e, l, t)) {
@@ -748,34 +757,36 @@ static void store1(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
         codegen_lvalue bs = {.kind = CODEGEN_LVALUE_FRAME,
                              .align = 8,
                              .offset = l->dynamic_bit_slot};
-        codegen_value mask =
-            arith(e, lex::LEX_TOKEN_LESS_LESS,
-                  codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
-                  codegen_value_constant(1),
-                  load(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG)));
+        codegen_value mask = arith(
+            e, lex::LEX_TOKEN_LESS_LESS,
+            codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+            codegen_value_constant(1),
+            load(e, &bs, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG)));
         int rm = treg(e), rv = toreg(e, v), ro = treg(e), rn = treg(e);
         a64_record_emit_move(e, 1, rm, mask.register_number);
         a64_lvalue_load(e, ro, l, 1, 0);
         codegen_value old =
             arith(e, lex::LEX_TOKEN_AMPERSAND,
-                  codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
+                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
                   codegen_value_register(ro),
                   arith(e, lex::LEX_TOKEN_CARET,
-                        codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), mask,
-                        codegen_value_constant(-1)));
+                        codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+                        mask, codegen_value_constant(-1)));
         a64_record_emit_move(e, 1, rn, rv);
         codegen_value nv =
             arith(e, lex::LEX_TOKEN_MINUS,
-                  codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
+                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
                   codegen_value_constant(0), codegen_value_register(rn));
         nv = arith(e, lex::LEX_TOKEN_AMPERSAND,
-                   codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), nv,
+                   codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), nv,
                    codegen_value_register(rm));
-        old = arith(e, lex::LEX_TOKEN_PIPE,
-                    codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), old, nv);
+        old =
+            arith(e, lex::LEX_TOKEN_PIPE,
+                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), old, nv);
         codegen_lvalue byte = *l;
         byte.is_bitfield = 0, byte.dynamic_bit_slot = 0;
-        store(e, &byte, codegen_type_primitive(AST_TYPE_UNSIGNED_CHAR), &old);
+        store(e, &byte, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_CHAR),
+              &old);
         val_free(e, &old);
         return;
     }

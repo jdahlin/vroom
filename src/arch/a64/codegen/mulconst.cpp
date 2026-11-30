@@ -1,10 +1,10 @@
 /* One shifted ADD for a profitable shared constant-multiply recipe. */
 #include "../../../codegen/codegen-internal.h"
 
-VPRIV bool a64_mulconst(codegen_context *e, ast_qualified_type ty, int r,
+VPRIV bool a64_mulconst(codegen_context *e, cc::ast_qualified_type ty, int r,
                         i128 rhs)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     if (e->unit->options->opt < 1 || e->unit->cleanups_disabled ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_bitint(c, ty))
         return false;

@@ -104,7 +104,8 @@ static void x64_lcall(codegen_context *e, int fn, const int64_t *words, int nw,
         /* Microsoft's convention: an __int128 by reference (its two words into one object),
 		   returned in xmm0; a float in xmm0 */
         int64_t in[2];
-        ast_qualified_type ty[2], ti = codegen_type_primitive(AST_TYPE_INT128);
+        cc::ast_qualified_type ty[2],
+            ti = codegen_type_primitive(cc::AST_TYPE_INT128);
         int na = 0;
         bool single = fn == CODEGEN_LIBRARY_FIXSFTI ||
                       fn == CODEGEN_LIBRARY_FIXUNSSFTI ||
@@ -113,8 +114,9 @@ static void x64_lcall(codegen_context *e, int fn, const int64_t *words, int nw,
 
         (void)resw;
         if (xmmarg == 0) {
-            in[na] = words[0], ty[na++] = codegen_type_primitive(
-                                   single ? AST_TYPE_FLOAT : AST_TYPE_DOUBLE);
+            in[na] = words[0],
+            ty[na++] = codegen_type_primitive(single ? cc::AST_TYPE_FLOAT
+                                                     : cc::AST_TYPE_DOUBLE);
         } else {
             for (int k = 0; k + 1 < nw; k += 2) {
                 codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
@@ -135,11 +137,11 @@ static void x64_lcall(codegen_context *e, int fn, const int64_t *words, int nw,
             }
             if (nw == 3) /* a shift's count */
                 in[na] = words[2],
-                ty[na++] = codegen_type_primitive(AST_TYPE_INT);
+                ty[na++] = codegen_type_primitive(cc::AST_TYPE_INT);
         }
         x64w_helper(e, fn, in, ty, na, res,
-                    fres ? codegen_type_primitive(single ? AST_TYPE_FLOAT
-                                                         : AST_TYPE_DOUBLE)
+                    fres ? codegen_type_primitive(single ? cc::AST_TYPE_FLOAT
+                                                         : cc::AST_TYPE_DOUBLE)
                          : ti);
         return;
     }
@@ -491,21 +493,24 @@ VPRIV codegen_value x64_wcmp(codegen_context *e, int op, bool sgn,
 
 /* v of type from as type to, __int128 on at least one side */
 VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
-                             ast_qualified_type from, ast_qualified_type to)
+                             cc::ast_qualified_type from,
+                             cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
-    bool fw =
-        KIND(c, from) == AST_TYPE_INT128 || KIND(c, from) == AST_TYPE_UINT128;
-    bool tw = KIND(c, to) == AST_TYPE_INT128 || KIND(c, to) == AST_TYPE_UINT128;
+    cc::Context *c = e->compile_context;
+    bool fw = KIND(c, from) == cc::AST_TYPE_INT128 ||
+              KIND(c, from) == cc::AST_TYPE_UINT128;
+    bool tw = KIND(c, to) == cc::AST_TYPE_INT128 ||
+              KIND(c, to) == cc::AST_TYPE_UINT128;
     int64_t slot;
 
     if (fw && tw)
         return v;
-    if (KIND(c, from) == AST_TYPE_FLOAT128 || KIND(c, to) == AST_TYPE_FLOAT128)
+    if (KIND(c, from) == cc::AST_TYPE_FLOAT128 ||
+        KIND(c, to) == cc::AST_TYPE_FLOAT128)
         return x64_cvt(e, v, from,
                        to); /* (fp.c: libgcc's __fixtfti, __floattitf ...) */
-    if (KIND(c, from) == AST_TYPE_LONG_DOUBLE ||
-        KIND(c, to) == AST_TYPE_LONG_DOUBLE) {
+    if (KIND(c, from) == cc::AST_TYPE_LONG_DOUBLE ||
+        KIND(c, to) == cc::AST_TYPE_LONG_DOUBLE) {
         /* x86 long double uses the x87 helpers, not binary128's TF ABI.
 		 * Both source representations occupy a 16-byte object; let the
 		 * normal call classifier place it on the stack or in integer regs. */
@@ -556,7 +561,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
         rd = x64_wnew(e, &slot);
         x64_lcall(
             e,
-            KIND(c, to) == AST_TYPE_INT128
+            KIND(c, to) == cc::AST_TYPE_INT128
                 ? (fs == 4 ? CODEGEN_LIBRARY_FIXSFTI : CODEGEN_LIBRARY_FIXDFTI)
                 : (fs == 4 ? CODEGEN_LIBRARY_FIXUNSSFTI
                            : CODEGEN_LIBRARY_FIXUNSDFTI),
@@ -583,7 +588,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
         x64_tfree(e, r);
         return x64_wv(rd);
     }
-    if (KIND(c, to) == AST_TYPE_BOOL) {
+    if (KIND(c, to) == cc::AST_TYPE_BOOL) {
         int ra = x64_waddr(e, &v), t = x64_treg(e);
         codegen_lvalue lo = x64_wat(ra, 0), hi = x64_wat(ra, 8);
 
@@ -605,7 +610,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
 
         x64_tfree(e, ra);
         x64_lcall(e,
-                  KIND(c, from) == AST_TYPE_INT128
+                  KIND(c, from) == cc::AST_TYPE_INT128
                       ? (ts == 4 ? CODEGEN_LIBRARY_FLOATTISF
                                  : CODEGEN_LIBRARY_FLOATTIDF)
                       : (ts == 4 ? CODEGEN_LIBRARY_FLOATUNTISF
@@ -631,7 +636,7 @@ VPRIV codegen_value x64_wcvt(codegen_context *e, codegen_value v,
 
 /* ---------------- arbitrary-width integer objects ---------------- */
 
-static int x64_bignew(codegen_context *e, ast_qualified_type t)
+static int x64_bignew(codegen_context *e, cc::ast_qualified_type t)
 {
     codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                         .align = 8,
@@ -640,9 +645,9 @@ static int x64_bignew(codegen_context *e, ast_qualified_type t)
     return x64_laddr(e, &l);
 }
 
-static void x64_bignorm(codegen_context *e, int rd, ast_qualified_type t)
+static void x64_bignorm(codegen_context *e, int rd, cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     unsigned bits = T(c, t)->n, rem = bits & 63;
     if (rem) {
         codegen_lvalue top =
@@ -659,7 +664,7 @@ static void x64_bignorm(codegen_context *e, int rd, ast_qualified_type t)
     }
 }
 
-VPRIV codegen_value x64_bigconst(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value x64_bigconst(codegen_context *e, cc::ast_qualified_type t,
                                  const uint32_t *words, i128 small)
 {
     int rd = x64_bignew(e, t);
@@ -723,7 +728,7 @@ static codegen_value x64_bigword(codegen_context *e, int ra, unsigned n, int i,
 }
 
 static codegen_value x64_bigshift(codegen_context *e, int op,
-                                  ast_qualified_type t, codegen_value a,
+                                  cc::ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
     bool right = op == lex::LEX_TOKEN_GREATER_GREATER;
@@ -801,7 +806,7 @@ static void x64_bigneg_if(codegen_context *e, int ptr, unsigned n,
  * its high bit into the remainder and appends one quotient bit. The extra
  * remainder limb retains carry even for a divisor with its top bit set. */
 static codegen_value x64_bigdiv(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     unsigned n =
@@ -911,8 +916,9 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
     return x64_wv(result);
 }
 
-VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b)
+VPRIV codegen_value x64_bigbin(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = x64_bigconst(e, t, nullptr, a.integer);
@@ -923,7 +929,7 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
         return x64_bigdiv(e, op, t, a, b);
     if (op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return x64_bigshift(e, op, t, a, b);
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     unsigned n = static_cast<unsigned>(codegen_type_size(c, t)) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b);
     int rd = x64_bignew(e, t), r = x64_treg(e);
@@ -979,8 +985,9 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
     return x64_wv(rd);
 }
 
-VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b)
+VPRIV codegen_value x64_bigcmp(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = x64_bigconst(e, t, nullptr, a.integer);
@@ -1027,12 +1034,13 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
 }
 
 VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
-                               ast_qualified_type from, ast_qualified_type to)
+                               cc::ast_qualified_type from,
+                               cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool fb = codegen_type_is_bitint_big(c, from),
          tb = codegen_type_is_bitint_big(c, to);
-    if (KIND(c, to) == AST_TYPE_VOID) {
+    if (KIND(c, to) == cc::AST_TYPE_VOID) {
         walk_value_free(e, &v);
         return codegen_value_constant(0);
     }
@@ -1040,9 +1048,10 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
         codegen_fatal_report(
             e, 0, "wide _BitInt floating conversion not implemented");
     if (tb) {
-        if (!fb && !((KIND(c, from) == AST_TYPE_INT128) ||
-                     (KIND(c, from) == AST_TYPE_UINT128)))
-            v = x64_wcvt(e, v, from, codegen_type_primitive(AST_TYPE_INT128));
+        if (!fb && !((KIND(c, from) == cc::AST_TYPE_INT128) ||
+                     (KIND(c, from) == cc::AST_TYPE_UINT128)))
+            v = x64_wcvt(e, v, from,
+                         codegen_type_primitive(cc::AST_TYPE_INT128));
         unsigned src =
                      fb ? static_cast<unsigned>(codegen_type_size(c, from)) / 8
                         : 2,
@@ -1068,7 +1077,7 @@ VPRIV codegen_value x64_bigcvt(codegen_context *e, codegen_value v,
         return x64_wv(rd);
     }
     int rs = x64_toreg(e, &v), rd;
-    if (KIND(c, to) == AST_TYPE_BOOL) {
+    if (KIND(c, to) == cc::AST_TYPE_BOOL) {
         rd = x64_treg(e);
         x64_record_emit_move_immediate(e, rd, 0);
         for (unsigned i = 0; i < codegen_type_size(c, from) / 8; i++) {

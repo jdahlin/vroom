@@ -6,7 +6,7 @@
 VPRIV bool virbuild_call_returns_twice(codegen_context *e,
                                        const vir::Insn *callee)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s;
 
     if (callee->op != vir::VIR_OP_SYMADDR ||

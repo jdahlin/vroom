@@ -1,15 +1,18 @@
 /* vcc front end: target("...") attribute parsing for x86-64 */
 #include "cc-internal.h"
 
+namespace cc
+{
+
 /* Preserve effective function features; parse arch before feature overrides. */
-CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
-                                              uint32_t loc)
+CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
+                                           uint32_t str, uint32_t loc)
 {
     if (!str || !CC_X86_64(c))
         return;
     const char *text = c->strs[str - 1].s;
     x86_features features = c->o->x86_features_set ? c->o->x86_raw
-                                                   : cc_x86_features_get(c, 0),
+                                                   : cc::x86_features_get(c, 0),
                  disabled = c->o->x86_disabled;
     char *copy = strdup(text), *save = nullptr, *part;
     bool valid = true;
@@ -75,3 +78,5 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         a->x86_target = 1;
     }
 }
+
+} // namespace cc

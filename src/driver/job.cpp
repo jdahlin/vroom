@@ -253,7 +253,7 @@ static void cxx_boundary_reached(void *context, const char **path)
    diagnostics */
 static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
                                  const driver::Environment *env,
-                                 const cc_options *co)
+                                 const cc::Options *co)
 {
 #ifdef __cplusplus
     const char *main = job->main_file;
@@ -325,7 +325,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         return;
     }
 #endif
-    cc_options co = {
+    cc::Options co = {
         .target = job->pp_options.target,
         .unsigned_char = job->pp_options.unsigned_char,
         .ms_anon = job->ms_anonymous_structs,
@@ -446,7 +446,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
         else
             job->status =
-                cc_translation_unit_run(p, &co) || pp::error_count(p) ? 1 : 0;
+                cc::translation_unit_run(p, &co) || pp::error_count(p) ? 1 : 0;
         driver::compile_nanoseconds += driver::clock_nanoseconds() - t1;
         driver::phase_add(driver::DRIVER_PHASE_COMPILE, v1);
         driver::tokens_taken += pp::token_count(p);

@@ -8,19 +8,19 @@
 
 /* ---------------- calls ---------------- */
 
-VPRIV void x64_abi_classify_named(codegen_context *e, ast_qualified_type t,
+VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
                                   walk_argument *a);
 
-VPRIV void virbuild_classify(codegen_context *e, ast_qualified_type t,
+VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
                              walk_argument *a, bool unnamed)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
-        (codegen_type_is_record(c, t) || k == AST_TYPE_INT128 ||
-         k == AST_TYPE_UINT128)) {
+        (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
+         k == cc::AST_TYPE_UINT128)) {
         x64_abi_classify_named(e, t, a);
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
@@ -37,8 +37,8 @@ VPRIV void virbuild_classify(codegen_context *e, ast_qualified_type t,
     a->is_unnamed = unnamed;
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
-        k == AST_TYPE_LONG_DOUBLE || k == AST_TYPE_FLOAT128 ||
-        k == AST_TYPE_FLOAT16 || k == AST_TYPE_BFLOAT16 || size > 8)
+        k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
+        k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16 || size > 8)
         virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
     a->eightbyte_count = 1;
     a->classes[0] = a->classes[1] =
@@ -142,17 +142,17 @@ static uint32_t virbuild_call_word_load(codegen_context *e, int64_t off,
 static uint32_t virbuild_call_signature_make(codegen_context *e,
                                              const walk_argument *a, int n,
                                              bool variadic,
-                                             ast_qualified_type rt,
+                                             cc::ast_qualified_type rt,
                                              uint32_t *rpc)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t o = V->extra_count;
 
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                         3 + 2 * (uint32_t)n);
     V->extra[o] = VIR_SIGNATURE_HEADER((uint32_t)n, variadic);
-    if (KIND(c, rt) == AST_TYPE_VOID) {
+    if (KIND(c, rt) == cc::AST_TYPE_VOID) {
         V->extra[o + 1] =
             VIR_GROUP_WORD0(vir::VIR_GROUP_NONE, 0, 0, 0, 0, 0, 0),
                      V->extra[o + 2] = 0;
@@ -172,11 +172,9 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
 
 /* SysV wide arithmetic helpers use at most two arguments: each is either
  * one floating value or two integer words. The operands are already in SSA. */
-VPRIV codegen_value virbuild_wide_helper_call(codegen_context *e, int helper,
-                                              ast_qualified_type result_type,
-                                              ast_qualified_type operand_type,
-                                              unsigned nargs,
-                                              const uint32_t *values)
+VPRIV codegen_value virbuild_wide_helper_call(
+    codegen_context *e, int helper, cc::ast_qualified_type result_type,
+    cc::ast_qualified_type operand_type, unsigned nargs, const uint32_t *values)
 {
     walk_argument args[2], result;
     virbuild_classify(e, operand_type, &args[0], false);
@@ -223,10 +221,10 @@ static uint32_t virbuild_call_slot_pointer(codegen_context *e, int64_t offset)
 VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                   codegen_value *fn, const walk_argument *a,
                                   int n, bool variadic, const walk_argument *r,
-                                  ast_qualified_type rt)
+                                  cc::ast_qualified_type rt)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t callee, sig, rpc, o, v;
 
     bool sret = r && r->is_in_memory;
@@ -393,8 +391,8 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                            const walk_argument *r, bool variadic)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
-    const node *body = N(c->syms[e->walk_state->function_symbol].body);
+    cc::Context *c = e->compile_context;
+    const cc::node *body = N(c->syms[e->walk_state->function_symbol].body);
 
     bool sret = r && r->is_in_memory;
     if (variadic && !CODEGEN_IS_DARWIN(c))
@@ -411,7 +409,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     }
     for (int k = 0; k < n; k++) {
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
-        ast_qualified_type ty = c->syms[sym].ty;
+        cc::ast_qualified_type ty = c->syms[sym].ty;
         for (int j = 0; j < (a[k].is_in_memory ? 1 : a[k].eightbyte_count);
              j++) {
             uint32_t vty = a[k].is_in_memory || codegen_type_is_pointer(c, ty)
@@ -426,7 +424,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     uint32_t next = pv0;
     for (int k = 0; k < n; k++) {
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
-        ast_qualified_type ty = c->syms[sym].ty;
+        cc::ast_qualified_type ty = c->syms[sym].ty;
         uint32_t pc =
             a[k].classes[0] == WALK_ARGUMENT_SSE
                 ? (a[k].size == 4 ? vir::VIR_CLASS_F32 : vir::VIR_CLASS_F64)
@@ -514,21 +512,22 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             e, a, n, variadic, e->walk_state->return_type, &rpc);
     }
     if (CODEGEN_IS_WIN64(c) &&
-        c->syms[e->walk_state->function_symbol].sc != AST_STORAGE_STATIC &&
+        c->syms[e->walk_state->function_symbol].sc != cc::AST_STORAGE_STATIC &&
         CODEGEN_IDENTIFIER_IS(c->syms[e->walk_state->function_symbol].name,
                               "main")) {
         /* MinGW: main calls __main first (the constructors), as clang */
         e->has_calls = true;
         virbuild_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), nullptr, nullptr,
-                      0, false, nullptr, codegen_type_primitive(AST_TYPE_VOID));
+                      0, false, nullptr,
+                      codegen_type_primitive(cc::AST_TYPE_VOID));
     }
 }
 
 VPRIV void virbuild_ret(codegen_context *e, codegen_value *v,
-                        ast_qualified_type t, uint32_t lbl)
+                        cc::ast_qualified_type t, uint32_t lbl)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (v) {
         uint32_t x;

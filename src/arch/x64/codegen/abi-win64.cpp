@@ -28,10 +28,10 @@ VPRIV int x64w_argreg(int i)
 
 /* the classes: n 1 one 8-byte word in a register (cls WALK_ARGUMENT_INTEGER or WALK_ARGUMENT_SSE); up: returned in xmm0
    (16 bytes), passed by reference; is_in_memory: by reference both ways; n 0 and not is_in_memory: nothing */
-VPRIV void x64w_classify(codegen_context *e, ast_qualified_type t,
+VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
@@ -76,19 +76,20 @@ VPRIV void x64w_classify(codegen_context *e, ast_qualified_type t,
         a->is_in_memory = true;
         return;
     }
-    if ((k == AST_TYPE_INT128 || k == AST_TYPE_UINT128) &&
+    if ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
         !codegen_type_is_bitint(
             c, t)) { /* (_BitInt(65..128): by reference both ways) */
         a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_SSE,
         a->is_sse_up = true; /* MinGW: returned in xmm0 */
         return;
     }
-    if (k == AST_TYPE_LONG_DOUBLE && !CODEGEN_IS_WIN64(c)) {
+    if (k == cc::AST_TYPE_LONG_DOUBLE && !CODEGEN_IS_WIN64(c)) {
         a->is_in_memory = a->is_x87 =
             true; /* ms_abi elsewhere (no MinGW rule): by reference, returned in st(0) */
         return;
     }
-    if (k == AST_TYPE_LONG_DOUBLE || k == AST_TYPE_FLOAT128 || size > 8) {
+    if (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
+        size > 8) {
         a->is_in_memory = true;
         return;
     }
@@ -172,7 +173,7 @@ static int64_t x64w_outgoing(codegen_context *e, int n)
 VPRIV codegen_value x64w_call(codegen_context *e, uint32_t ref,
                               codegen_value *fn, const walk_argument *a, int n,
                               bool variadic, const walk_argument *r,
-                              ast_qualified_type rt)
+                              cc::ast_qualified_type rt)
 {
     x64_lowering_context *X = e->x64_context;
     int first = r && r->is_in_memory && !r->is_sse_up && !r->is_x87
@@ -271,9 +272,9 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
     int first = r && r->is_in_memory && !r->is_sse_up && !r->is_x87 ? 1 : 0;
     int64_t half[4] = {
         0}; /* a split vector's half pointer from a register, parked in a slot */
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
-    const node *body = N(c->syms[e->walk_state->function_symbol].body);
+    const cc::node *body = N(c->syms[e->walk_state->function_symbol].body);
 
     X->interrupt = 0;
     X->result_pointer_slot = 0;
@@ -293,7 +294,7 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
     }
     for (int k = 0, p = first; k < n; p += x64w_npos(&a[k]), k++) {
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
-        ast_qualified_type ty = c->syms[sym].ty;
+        cc::ast_qualified_type ty = c->syms[sym].ty;
         codegen_lvalue home;
         bool local = x64_local(e, sym, &home);
 
@@ -367,13 +368,14 @@ VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
             16; /* (va_start: the named words are below the first unnamed one) */
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW's main calls __main first (the constructors), as clang */
-        const sym *y = &c->syms[e->walk_state->function_symbol];
+        const cc::sym *y = &c->syms[e->walk_state->function_symbol];
 
-        if (y->sc != AST_STORAGE_STATIC && y->name &&
+        if (y->sc != cc::AST_STORAGE_STATIC && y->name &&
             CODEGEN_IDENTIFIER_IS(y->name, "main")) {
             e->has_calls = true;
             x64w_call(e, CODEGEN_FIXED_REFERENCE(FN___MAIN), nullptr, nullptr,
-                      0, false, nullptr, codegen_type_primitive(AST_TYPE_VOID));
+                      0, false, nullptr,
+                      codegen_type_primitive(cc::AST_TYPE_VOID));
         }
     }
 }
@@ -392,7 +394,7 @@ VPRIV void x64w_va_start(codegen_context *e, int rap)
 }
 
 /* the address of the next argument of type t: its 8-byte word, or the object it points to */
-VPRIV int x64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
+VPRIV int x64w_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
 {
     walk_argument a;
     codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,
@@ -422,8 +424,8 @@ VPRIV int x64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
  * least 8 bytes; 16 for __int128, __float128, long double).
  */
 VPRIV void x64w_helper(codegen_context *e, int fn, const int64_t *in,
-                       const ast_qualified_type *types, int n, int64_t res,
-                       ast_qualified_type rt)
+                       const cc::ast_qualified_type *types, int n, int64_t res,
+                       cc::ast_qualified_type rt)
 {
     walk_argument a[4], r;
 

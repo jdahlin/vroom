@@ -5,8 +5,8 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
-VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                       em_sdivpow2_recipe *r)
+VPRIV bool em_sdivpow2(cc::Context *c, cc::ast_qualified_type ty, int op,
+                       i128 rhs, em_sdivpow2_recipe *r)
 {
     i128 d;
     uint64_t mag;

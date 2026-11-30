@@ -5,57 +5,63 @@
 #include "cc-internal.h"
 #include "common/span.h"
 
+namespace cc
+{
+
 /* ---------------- lazy bodies ---------------- */
 
-static _Atomic uint64_t cc_lazy_body_kept_functions, cc_lazy_body_kept_tokens,
-    cc_lazy_body_parsed_functions, cc_lazy_body_parsed_tokens,
-    cc_lazy_body_header_cache_functions;
-static int cc_lazy_body_disabled = -1;
+static _Atomic uint64_t lazy_body_kept_functions, lazy_body_kept_tokens,
+    lazy_body_parsed_functions, lazy_body_parsed_tokens,
+    lazy_body_header_cache_functions;
+static int lazy_body_disabled = -1;
 
-void cc_lazy_body_statistics(char *buf, size_t n)
+void lazy_body_statistics(char *buf, size_t n)
 {
     snprintf(buf, n,
              "lazy bodies: %llu kept (%.1f M tokens; %llu in the header "
              "cache), %llu parsed (%.1f M tokens)",
-             (unsigned long long)cc_lazy_body_kept_functions,
-             cc_lazy_body_kept_tokens / 1e6,
-             (unsigned long long)cc_lazy_body_header_cache_functions,
-             (unsigned long long)cc_lazy_body_parsed_functions,
-             cc_lazy_body_parsed_tokens / 1e6);
+             (unsigned long long)cc::lazy_body_kept_functions,
+             cc::lazy_body_kept_tokens / 1e6,
+             (unsigned long long)cc::lazy_body_header_cache_functions,
+             (unsigned long long)cc::lazy_body_parsed_functions,
+             cc::lazy_body_parsed_tokens / 1e6);
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
 CC_PRIVATE void
-cc_lazy_body_replayed(common::vspan_range<const cc_lazy_function> L)
+lazy_body_replayed(common::vspan_range<const cc::LazyFunction> L)
 {
     for (auto &function : L) {
-        atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
+        atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                                   memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc_lazy_body_kept_tokens,
+        atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
                                   function.z.close - function.z.open + 1,
                                   memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc_lazy_body_header_cache_functions, 1,
+        atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
                                   memory_order_relaxed);
     }
 }
 
 /* a definition whose code only exists if something references it, from a header */
-CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s, const cc_declarator *d)
+CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
+                                   const cc::Declarator *d)
 {
-    const sym *y = &c->syms[s];
+    const cc::sym *y = &c->syms[s];
     const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
 
-    int off = __atomic_load_n(&cc_lazy_body_disabled, __ATOMIC_RELAXED);
+    int off = __atomic_load_n(&cc::lazy_body_disabled, __ATOMIC_RELAXED);
 
     if (unlikely(off < 0)) /* (threads race to set it: same value) */
-        __atomic_store_n(&cc_lazy_body_disabled,
+        __atomic_store_n(&cc::lazy_body_disabled,
                          off = getenv("VCC_EAGER") != nullptr,
                          __ATOMIC_RELAXED);
     if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
-    if (off || y->kind != AST_SYMBOL_FUNCTION || y->sc != AST_STORAGE_STATIC ||
-        (y->flags & (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_ATTRIBUTE_USED |
-                     AST_SYMBOL_FLAG_OVERLOAD)))
+    if (off || y->kind != cc::AST_SYMBOL_FUNCTION ||
+        y->sc != cc::AST_STORAGE_STATIC ||
+        (y->flags &
+         (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED |
+          cc::AST_SYMBOL_FLAG_OVERLOAD)))
         return false;
     if (a && (a->used || a->constructor || a->destructor || a->alias))
         return false;
@@ -65,9 +71,9 @@ CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s, const cc_declarator *d)
     return !pp::location_is_in_main_file(c->p, d->loc);
 }
 
-CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t)
+CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::ptok *t)
 {
-    cc_lazy_token *z = &c->lzt[c->nlzt++];
+    cc::LazyToken *z = &c->lzt[c->nlzt++];
 
     z->loc = t->loc;
     z->kind = t->kind;
@@ -103,37 +109,39 @@ CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t)
     }
 }
 
-static void cc_lazy_body_parse(cc *c, uint32_t i);
+static void lazy_body_parse(cc::Context *c, uint32_t i);
 
 /* tk[0] is the body's '{': keep the tokens through its '}' */
-CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
+CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
+                                  const cc::Declarator *d)
 {
     uint32_t i = c->nlzf++, depth = 0;
-    cc_lazy_function *L = &c->lzf[i];
+    cc::LazyFunction *L = &c->lzf[i];
     pp::ptok t;
     bool eof = false;
 
-    *L = VCC_LITERAL(cc_lazy_function, s, c->nlzt, 0, c->nsym, d->name, d->loc,
+    *L = VCC_LITERAL(cc::LazyFunction, s, c->nlzt, 0, c->nsym, d->name, d->loc,
                      d->psyms, d->npsyms, d->plb, d->ple, 0, 0, {0},
                      c->npack ? c->pack[c->npack - 1] : 0);
     if (pp::lazy_body_skip(c->p, &c->tk[0], &L->z)) {
         /* replayed from the header cache: the entry has the tokens, nothing passes through */
         L->hc = 1;
-        c->syms[s].flags |= AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY;
-        atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
+        c->syms[s].flags |=
+            cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
+        atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                                   memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc_lazy_body_kept_tokens,
+        atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
                                   L->z.close - L->z.open + 1,
                                   memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc_lazy_body_header_cache_functions, 1,
+        atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
                                   memory_order_relaxed);
         c->prevloc = L->z.rloc;
         c->prevflags = L->z.rflags;
-        cc_token_fetch(c, &c->tk[0]);
+        cc::token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         return;
     }
-    cc_lazy_body_token_append(c, &c->tk[0]); /* '{' */
+    cc::lazy_body_token_append(c, &c->tk[0]); /* '{' */
     depth = 1;
     for (;;) {
         pp::token_next(
@@ -143,41 +151,41 @@ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
             eof = true;
             break;
         }
-        cc_lazy_body_token_append(c, &t);
+        cc::lazy_body_token_append(c, &t);
         depth += t.kind == lex::LEX_TOKEN_LEFT_BRACE;
         depth -= t.kind == lex::LEX_TOKEN_RIGHT_BRACE;
         if (!depth)
             break;
     }
     L->ntk = c->nlzt - L->tk;
-    c->syms[s].flags |= AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY;
-    atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
+    c->syms[s].flags |= cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
+    atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                               memory_order_relaxed);
-    atomic_fetch_add_explicit(&cc_lazy_body_kept_tokens, L->ntk,
+    atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens, L->ntk,
                               memory_order_relaxed);
     if (eof) {
         /* an unterminated body: parse it now, for clang's diagnostics */
-        cc_lazy_body_parse(c, i);
+        cc::lazy_body_parse(c, i);
         c->tk[0] = t;
         c->ntk = 1;
         return;
     }
     c->prevloc = c->lzt[c->nlzt - 1].loc;
     c->prevflags = c->lzt[c->nlzt - 1].flags;
-    cc_token_fetch(c, &c->tk[0]);
+    cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
 }
 
-static void cc_lazy_body_parse(cc *c, uint32_t i)
+static void lazy_body_parse(cc::Context *c, uint32_t i)
 {
-    cc_lazy_function *L = &c->lzf[i];
+    cc::LazyFunction *L = &c->lzf[i];
     pp::ptok tk[4];
     int ntk = c->ntk, npack = c->npack;
     uint32_t pack0 = c->pack[0];
     uint64_t packid0 = c->packid[0];
     uint32_t prevloc = c->prevloc, s = L->sym;
     uint8_t prevflags = c->prevflags;
-    cc_declarator d;
+    cc::Declarator d;
 
     L->done = 1;
     memcpy(tk, c->tk, sizeof(tk));
@@ -194,20 +202,20 @@ static void cc_lazy_body_parse(cc *c, uint32_t i)
             ? 1
             : 0; /* the #pragma pack of the definition (MinGW-w64's headers are inside one) */
     c->pack[0] = L->pack, c->packid[0] = 0;
-    cc_token_fetch(c, &c->tk[0]);
+    cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
     c->syms[s].flags &= static_cast<uint32_t>(
-        ~(AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_LAZY));
-    cc_recovery_point *rec = c->rec;
+        ~(cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY));
+    cc::RecoveryPoint *rec = c->rec;
 
     c->rec = nullptr; /* another token stream: no recovery outside the body */
-    cc_function_definition_parse(c, s, &d);
+    cc::function_definition_parse(c, s, &d);
     c->rec = rec;
-    if (!cc_token_is(c, lex::LEX_TOKEN_EOF))
-        cc_report_error(c, tok(c)->loc, "expected end of function body");
-    atomic_fetch_add_explicit(&cc_lazy_body_parsed_functions, 1,
+    if (!cc::token_is(c, lex::LEX_TOKEN_EOF))
+        cc::report_error(c, cc::tok(c)->loc, "expected end of function body");
+    atomic_fetch_add_explicit(&cc::lazy_body_parsed_functions, 1,
                               memory_order_relaxed);
-    atomic_fetch_add_explicit(&cc_lazy_body_parsed_tokens,
+    atomic_fetch_add_explicit(&cc::lazy_body_parsed_tokens,
                               L->hc ? L->z.close - L->z.open + 1 : L->ntk,
                               memory_order_relaxed);
     c->lz_on = false;
@@ -222,39 +230,41 @@ static void cc_lazy_body_parse(cc *c, uint32_t i)
 }
 
 /* after the TU: the lazy bodies something names, until nothing new is named */
-CC_PRIVATE void cc_lazy_body_closure(cc *c)
+CC_PRIVATE void lazy_body_closure(cc::Context *c)
 {
     bool more = true;
 
     if (!c->nlzf)
         return;
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
-        const sym *y = &c->syms[c->toplevel[i]];
+        const cc::sym *y = &c->syms[c->toplevel[i]];
 
         if (y->attrs && c->attr[y->attrs].alias) {
-            uint32_t t = cc_symbol_global_find(
+            uint32_t t = cc::symbol_global_find(
                 c, c->strs[c->attr[y->attrs].alias - 1].s);
 
             if (t)
-                c->syms[t].flags |= AST_SYMBOL_FLAG_REFERENCED;
+                c->syms[t].flags |= cc::AST_SYMBOL_FLAG_REFERENCED;
         }
     }
     while (more) {
         more = false;
         for (uint32_t i = 0; i < c->nlzf; i++) {
-            const cc_lazy_function *L = &c->lzf[i];
-            const sym *y = &c->syms[L->sym];
+            const cc::LazyFunction *L = &c->lzf[i];
+            const cc::sym *y = &c->syms[L->sym];
             const attrs *a = y->attrs ? &c->attr[y->attrs] : nullptr;
 
             if (L->done ||
                 !((y->flags &
-                   (AST_SYMBOL_FLAG_REFERENCED | AST_SYMBOL_FLAG_USED |
-                    AST_SYMBOL_FLAG_ADDRESS_TAKEN |
-                    AST_SYMBOL_FLAG_ATTRIBUTE_USED)) ||
+                   (cc::AST_SYMBOL_FLAG_REFERENCED | cc::AST_SYMBOL_FLAG_USED |
+                    cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN |
+                    cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED)) ||
                   (a && (a->used || a->constructor || a->destructor))))
                 continue;
-            cc_lazy_body_parse(c, i);
+            cc::lazy_body_parse(c, i);
             more = true;
         }
     }
 }
+
+} // namespace cc

@@ -28,10 +28,11 @@ VPRIV void extend(codegen_context *e, int rd, int rs, int from, bool sgn)
 }
 
 VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
-                                 ast_qualified_type ot, ast_qualified_type rt,
-                                 i128 l, i128 r, bool *ok)
+                                 cc::ast_qualified_type ot,
+                                 cc::ast_qualified_type rt, i128 l, i128 r,
+                                 bool *ok)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool sg = codegen_type_is_signed(c, ot);
     i128 v = 0;
     u128 ul = static_cast<u128>(codegen_integer_truncate(c, l, ot)),
@@ -201,21 +202,22 @@ VPRIV int emit_cmp2(codegen_context *e, int op, bool sg, codegen_value *a,
 /* ---------------- truth tests ---------------- */
 
 /* branch to l if (v != 0) == nz; consumes v.  Returns the constant truth or -1. */
-VPRIV int test_zero(codegen_context *e, codegen_value *v, ast_qualified_type t,
-                    uint32_t l, bool nz)
+VPRIV int test_zero(codegen_context *e, codegen_value *v,
+                    cc::ast_qualified_type t, uint32_t l, bool nz)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t sz = codegen_type_size(c, t);
     int r;
 
     if (codegen_type_is_bitint_big(c, t)) {
         *v = a64_bigbool(e, *v, t);
-        t = codegen_type_primitive(AST_TYPE_INT);
+        t = codegen_type_primitive(cc::AST_TYPE_INT);
         sz = 4;
     }
-    if (KIND(c, t) == AST_TYPE_FLOAT16 || KIND(c, t) == AST_TYPE_BFLOAT16) {
+    if (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+        KIND(c, t) == cc::AST_TYPE_BFLOAT16) {
         *v = f_tobool(e, *v, t);
-        t = codegen_type_primitive(AST_TYPE_INT);
+        t = codegen_type_primitive(cc::AST_TYPE_INT);
         sz = 4;
     }
     if (v->kind == CODEGEN_VALUE_CONSTANT || v->kind == CODEGEN_VALUE_ADDRESS) {
@@ -230,7 +232,7 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v, ast_qualified_type t,
     if (codegen_type_is_long_double(c, t)) {
         *v = ld_compare(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, t, *v,
                         codegen_value_constant(0));
-        t = codegen_type_primitive(AST_TYPE_INT);
+        t = codegen_type_primitive(cc::AST_TYPE_INT);
         sz = 4;
     }
     if (codegen_type_is_float(c, t)) {
@@ -275,9 +277,9 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v, ast_qualified_type t,
 
 /* v as 0/1 (int) */
 VPRIV codegen_value tobool(codegen_context *e, codegen_value v,
-                           ast_qualified_type t)
+                           cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t sz = codegen_type_size(c, t);
     int r;
 
@@ -297,7 +299,7 @@ VPRIV codegen_value tobool(codegen_context *e, codegen_value v,
         sz = 8;
     }
     r = toreg(e, &v);
-    if (KIND(c, t) == AST_TYPE_BOOL ||
+    if (KIND(c, t) == cc::AST_TYPE_BOOL ||
         a64_record_condition_set_last(e, &v) >= 0)
         return v;
     if (codegen_type_is_pointer(c, t) || sz == 8)
@@ -314,16 +316,16 @@ VPRIV codegen_value tobool(codegen_context *e, codegen_value v,
 /* ---------------- casts ---------------- */
 
 VPRIV codegen_value cast(codegen_context *e, codegen_value v,
-                         ast_qualified_type from, ast_qualified_type to,
+                         cc::ast_qualified_type from, cc::ast_qualified_type to,
                          int kind)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t fs = codegen_type_size(c, from), ts = codegen_type_size(c, to);
 
     if ((codegen_type_is_bitint_big(c, from) ||
          codegen_type_is_bitint_big(c, to)) &&
-        kind != AST_CAST_VOID) {
-        if (kind == AST_CAST_BOOL)
+        kind != cc::AST_CAST_VOID) {
+        if (kind == cc::AST_CAST_BOOL)
             return tobool(e, v, from);
         if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to))
             codegen_fatal_report(
@@ -332,31 +334,31 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
         return a64_bigcvt(e, v, from, to);
     }
     if ((codegen_type_is_float(c, from) || codegen_type_is_float(c, to)) &&
-        kind != AST_CAST_VOID)
+        kind != cc::AST_CAST_VOID)
         return f_cast(e, v, from, to);
     switch (kind) {
-    case AST_CAST_NOP:
-    case AST_CAST_POINTER_TO_POINTER:
+    case cc::AST_CAST_NOP:
+    case cc::AST_CAST_POINTER_TO_POINTER:
         if (v.kind == CODEGEN_VALUE_CONSTANT && !codegen_type_is_pointer(c, to))
             v.integer = codegen_integer_truncate(c, v.integer, to);
         return v;
-    case AST_CAST_BOOL:
+    case cc::AST_CAST_BOOL:
         return tobool(e, v, from);
-    case AST_CAST_NULL_POINTER:
+    case cc::AST_CAST_NULL_POINTER:
         val_free(e, &v);
         return codegen_value_constant(0);
-    case AST_CAST_INTEGER:
-    case AST_CAST_POINTER_TO_INTEGER:
-    case AST_CAST_INTEGER_TO_POINTER:
+    case cc::AST_CAST_INTEGER:
+    case cc::AST_CAST_POINTER_TO_INTEGER:
+    case cc::AST_CAST_INTEGER_TO_POINTER:
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
-            if (kind == AST_CAST_INTEGER_TO_POINTER)
+            if (kind == cc::AST_CAST_INTEGER_TO_POINTER)
                 return codegen_value_constant(
                     static_cast<i128>(static_cast<uint64_t>(
                         codegen_integer_truncate(c, v.integer, from))));
             return codegen_value_constant(codegen_integer_truncate(
                 c, v.integer,
-                kind == AST_CAST_POINTER_TO_INTEGER && ts == 16
-                    ? codegen_type_primitive(AST_TYPE_UINT128)
+                kind == cc::AST_CAST_POINTER_TO_INTEGER && ts == 16
+                    ? codegen_type_primitive(cc::AST_TYPE_UINT128)
                     : to));
         }
         if (v.kind == CODEGEN_VALUE_ADDRESS) {
@@ -368,7 +370,7 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
             return v;
         if (ts == 16 && fs < 16) {
             bool sg =
-                kind == AST_CAST_INTEGER && codegen_type_is_signed(c, from);
+                kind == cc::AST_CAST_INTEGER && codegen_type_is_signed(c, from);
             int r = toreg(e, &v);
 
             if (fs < 8)
@@ -388,11 +390,11 @@ VPRIV codegen_value cast(codegen_context *e, codegen_value v,
             int r = toreg(e, &v);
 
             extend(e, r, r, static_cast<int>(fs),
-                   kind != AST_CAST_POINTER_TO_INTEGER &&
+                   kind != cc::AST_CAST_POINTER_TO_INTEGER &&
                        codegen_type_is_signed(c, from));
         }
         return v;
-    case AST_CAST_VOID:
+    case cc::AST_CAST_VOID:
         val_free(e, &v);
         return codegen_value_none();
     default:
@@ -416,10 +418,10 @@ VPRIV void shift_imm(codegen_context *e, int op, int x, int rd, int rn, int k)
         a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, rn, k, w - 1);
 }
 
-VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
+VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
                           codegen_value a, codegen_value b)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int x = X(c, ty), ra, rb;
     bool sg = codegen_type_is_signed(c, ty);
 
@@ -578,10 +580,11 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
 }
 
 /* 128-bit arithmetic on register pairs */
-VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
-                           codegen_value a, codegen_value b)
+VPRIV codegen_value arith2(codegen_context *e, int op,
+                           cc::ast_qualified_type ty, codegen_value a,
+                           codegen_value b)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool sg = codegen_type_is_signed(c, ty);
 
     if (op == lex::LEX_TOKEN_LESS_LESS ||
@@ -685,7 +688,7 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
     }
     if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         codegen_value args[2] = {a, b};
-        ast_qualified_type tys[2] = {ty, ty};
+        cc::ast_qualified_type tys[2] = {ty, ty};
         int fn = op == lex::LEX_TOKEN_SLASH
                      ? (sg ? CODEGEN_LIBRARY_DIVTI3 : CODEGEN_LIBRARY_UDIVTI3)
                      : (sg ? CODEGEN_LIBRARY_MODTI3 : CODEGEN_LIBRARY_UMODTI3);
@@ -748,7 +751,7 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
 }
 
 /* The top storage limb is extended from the declared precision. */
-static void a64_bignorm(codegen_context *e, ast_qualified_type t, int r)
+static void a64_bignorm(codegen_context *e, cc::ast_qualified_type t, int r)
 {
     unsigned bits = T(e->compile_context, t)->n & 63;
     if (bits)
@@ -765,7 +768,7 @@ static codegen_value a64_bigslot(codegen_context *e, int64_t sl)
     return laddr(e, &l);
 }
 
-VPRIV codegen_value a64_bigconst(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64_bigconst(codegen_context *e, cc::ast_qualified_type t,
                                  const uint32_t *words, i128 small)
 {
     unsigned count =
@@ -791,7 +794,7 @@ VPRIV codegen_value a64_bigconst(codegen_context *e, ast_qualified_type t,
 }
 
 VPRIV codegen_value a64_bigcopy(codegen_context *e, codegen_value v,
-                                ast_qualified_type t)
+                                cc::ast_qualified_type t)
 {
     unsigned count =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
@@ -810,9 +813,10 @@ VPRIV codegen_value a64_bigcopy(codegen_context *e, codegen_value v,
 }
 
 VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
-                               ast_qualified_type from, ast_qualified_type to)
+                               cc::ast_qualified_type from,
+                               cc::ast_qualified_type to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool src = codegen_type_is_bitint_big(c, from),
          dst = codegen_type_is_bitint_big(c, to);
     if (src && AST_QUALIFIED_TYPE_UNQUALIFIED(from) ==
@@ -891,7 +895,7 @@ VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
 }
 
 VPRIV codegen_value a64_bigbool(codegen_context *e, codegen_value v,
-                                ast_qualified_type t)
+                                cc::ast_qualified_type t)
 {
     int p = toreg(e, &v), r = treg(e), limb = treg(e);
     a64_record_emit_move_immediate(e, 1, r, 0);
@@ -907,8 +911,9 @@ VPRIV codegen_value a64_bigbool(codegen_context *e, codegen_value v,
     return codegen_value_register(r);
 }
 
-VPRIV codegen_value a64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b)
+VPRIV codegen_value a64_bigcmp(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = a64_bigconst(e, t, nullptr, a.integer);
@@ -961,7 +966,7 @@ static void a64_bigword(codegen_context *e, int rd, int ptr, unsigned n,
 }
 
 static codegen_value a64_bigshift(codegen_context *e, int op,
-                                  ast_qualified_type t, codegen_value a,
+                                  cc::ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
     unsigned n =
@@ -1032,7 +1037,7 @@ static void a64_bigneg_if(codegen_context *e, int ptr, unsigned n, int sign)
 /* Restoring unsigned division of magnitudes. The extra remainder limb
 	* retains the carry when the divisor occupies the full storage precision. */
 static codegen_value a64_bigdiv(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     unsigned n =
@@ -1111,8 +1116,9 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
     return codegen_value_register(result);
 }
 
-VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b)
+VPRIV codegen_value a64_bigbin(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b)
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = a64_bigconst(e, t, nullptr, a.integer);

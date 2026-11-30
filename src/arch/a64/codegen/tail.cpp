@@ -5,7 +5,7 @@
 
 VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t callee;
     int64_t slots[8];
     codegen_value values[8];
@@ -17,7 +17,7 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
         e->cleanup_count != e->function_instance->cleanup_base ||
         !em_tail_candidate(e, e->function_instance->function, expr, 8, &callee))
         return false;
-    const node *call = N(expr);
+    const cc::node *call = N(expr);
 
     for (uint32_t i = 0; i < call->c; i++) {
         uint32_t arg = c->lists[call->b + i];
@@ -34,7 +34,7 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
         }
     }
     for (uint32_t i = 0; i < call->c; i++) {
-        ast_qualified_type ty = N(c->lists[call->b + i])->ty;
+        cc::ast_qualified_type ty = N(c->lists[call->b + i])->ty;
         int wide = codegen_type_size(c, ty) == 8;
 
         if (slots[i])

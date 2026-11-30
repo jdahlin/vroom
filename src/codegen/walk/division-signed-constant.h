@@ -26,7 +26,7 @@ static bool walker_divide_signed_constant_check(codegen_context *e,
 
 template <class Target>
 static codegen_value
-walker_divide_signed_constant(codegen_context *e, ast_qualified_type ty,
+walker_divide_signed_constant(codegen_context *e, cc::ast_qualified_type ty,
                               codegen_value a, const em_sdivconst_recipe *r)
 {
     int size = r->bits / 8, input = walk_value_to_register_t<Target>(e, &a),

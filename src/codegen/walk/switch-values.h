@@ -15,7 +15,7 @@
 template <class Target>
 static bool walker_switch_values(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     walk_state *W = e->walk_state;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->dry_run_depth || W->inline_call || W->cleanup_count ||

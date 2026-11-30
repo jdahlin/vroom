@@ -127,9 +127,9 @@ enum {
     VIRBUILD_MODE_LOWER = 16,
 };
 
-static int virbuild_mode_get(const cc_options *o)
+static int virbuild_mode_get(const cc::Options *o)
 {
-    const cc_vir_aids *v = &o->vir_aid;
+    const cc::VirAids *v = &o->vir_aid;
 
     if (!o->optimize.vir)
         return 0;
@@ -187,7 +187,7 @@ static bool virbuild_function_is_listed(codegen_context *e, uint32_t s)
     return strstr(e->unit->vir_function_list, nm) != nullptr;
 }
 
-VPRIV bool virbuild_is_enabled(const cc_options *o)
+VPRIV bool virbuild_is_enabled(const cc::Options *o)
 {
     return (virbuild_mode_get(o) & VIRBUILD_MODE_LOWER) != 0;
 }

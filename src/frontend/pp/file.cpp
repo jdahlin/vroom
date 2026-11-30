@@ -64,37 +64,37 @@ static uint32_t directive_kind_find(const lex::File *f, uint32_t i,
     if (v->kind != lex::LEX_TOKEN_IDENTIFIER)
         return pp::PP_DIRECTIVE_OTHER;
     switch (v->id) {
-    case KW_if:
+    case cc::KW_if:
         return pp::PP_DIRECTIVE_IF;
-    case KW_ifdef:
+    case cc::KW_ifdef:
         return pp::PP_DIRECTIVE_IFDEF;
-    case KW_ifndef:
+    case cc::KW_ifndef:
         return pp::PP_DIRECTIVE_IFNDEF;
-    case KW_elif:
+    case cc::KW_elif:
         return pp::PP_DIRECTIVE_ELIF;
-    case KW_elifdef:
+    case cc::KW_elifdef:
         return pp::PP_DIRECTIVE_ELIFDEF;
-    case KW_elifndef:
+    case cc::KW_elifndef:
         return pp::PP_DIRECTIVE_ELIFNDEF;
-    case KW_else:
+    case cc::KW_else:
         return pp::PP_DIRECTIVE_ELSE;
-    case KW_endif:
+    case cc::KW_endif:
         return pp::PP_DIRECTIVE_ENDIF;
-    case KW_define:
+    case cc::KW_define:
         return pp::PP_DIRECTIVE_DEFINE;
-    case KW_undef:
+    case cc::KW_undef:
         return pp::PP_DIRECTIVE_UNDEF;
-    case KW_include:
+    case cc::KW_include:
         return pp::PP_DIRECTIVE_INCLUDE;
-    case KW_include_next:
+    case cc::KW_include_next:
         return pp::PP_DIRECTIVE_INCLUDE_NEXT;
-    case KW_pragma:
+    case cc::KW_pragma:
         return pp::PP_DIRECTIVE_PRAGMA;
-    case KW_error:
+    case cc::KW_error:
         return pp::PP_DIRECTIVE_ERROR;
-    case KW_warning:
+    case cc::KW_warning:
         return pp::PP_DIRECTIVE_WARNING;
-    case KW_line:
+    case cc::KW_line:
         return pp::PP_DIRECTIVE_LINE;
     }
     if (pp::token_spelling_equals(f, v, "import"))
@@ -209,7 +209,7 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
         else if (d[0].kind == pp::PP_DIRECTIVE_IF &&
                  t[2].kind == lex::LEX_TOKEN_EXCLAMATION &&
                  t[3].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                 t[3].id == KW_defined) {
+                 t[3].id == cc::KW_defined) {
             if (e == 5 && t[4].kind == lex::LEX_TOKEN_IDENTIFIER)
                 g = t[4].id;
             else if (e == 7 && t[4].kind == lex::LEX_TOKEN_LEFT_PAREN &&

@@ -54,11 +54,11 @@ VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
     return true;
 }
 
-VPRIV bool em_switch_bitset_plan(cc *c, uint32_t body, uint32_t nlabels,
-                                 unsigned bits, bool sg,
+VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
+                                 uint32_t nlabels, unsigned bits, bool sg,
                                  em_switch_bitset_recipe *out)
 {
-    const node *b = &c->nodes[body];
+    const cc::node *b = &c->nodes[body];
     em_switch_bitset_recipe r = {0};
     i128 hi = 0;
     uint32_t cases = 0, defaults = 0;
@@ -68,18 +68,18 @@ VPRIV bool em_switch_bitset_plan(cc *c, uint32_t body, uint32_t nlabels,
 	 * traversal. Count agreement with the existing collector rejects any case
 	 * hidden in a nested statement. Allocation and sorting are unnecessary. */
     if ((bits != 32 && bits != 64) || nlabels < 4 || nlabels > 65 ||
-        b->op != AST_NODE_BLOCK || b->c > 128)
+        b->op != cc::AST_NODE_BLOCK || b->c > 128)
         return false;
     for (uint32_t i = 0; i < b->c; i++) {
         uint32_t id = c->lists[b->b + i];
-        const node *s = &c->nodes[id];
+        const cc::node *s = &c->nodes[id];
 
-        if (s->op != AST_NODE_CASE) {
-            defaults += s->op == AST_NODE_DEFAULT;
+        if (s->op != cc::AST_NODE_CASE) {
+            defaults += s->op == cc::AST_NODE_DEFAULT;
             if (cases) {
                 /* A default in the empty label run shares its destination;
 				 * membership then adds no useful dispatch. */
-                if (!ended && s->op == AST_NODE_DEFAULT)
+                if (!ended && s->op == cc::AST_NODE_DEFAULT)
                     return false;
                 ended = true;
             }

@@ -373,12 +373,12 @@ static bool builtin_is_implemented(const char *name, size_t length)
     uint16_t row = 0;
     const char *signature = nullptr, *symbol = nullptr;
     bool clang_encoding = false;
-    if (ast_builder_builtin_signature(name, length) ||
+    if (cc::ast_builder_builtin_signature(name, length) ||
         gnu_builtin_find(name, length, &row))
         return true;
     if (length > 10 && !memcmp(name, "__builtin_", 10))
-        return ast_builder_library_builtin(name + 10, length - 10, &signature,
-                                           &clang_encoding, &symbol);
+        return cc::ast_builder_library_builtin(
+            name + 10, length - 10, &signature, &clang_encoding, &symbol);
     return false;
 }
 

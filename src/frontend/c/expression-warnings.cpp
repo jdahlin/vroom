@@ -1,28 +1,31 @@
 /* vcc front end: warnings of the expression parsers: division and shift, tautological compares, integer overflow, self-assignment */
 #include "cc-internal.h"
 
-/* -Wdivision-by-zero, -Wshift-count-*: l op r with a constant r */
-CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
-                                           uint32_t r, uint32_t loc)
+namespace cc
 {
-    cc_value cv;
+
+/* -Wdivision-by-zero, -Wshift-count-*: l op r with a constant r */
+CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
+                                        uint32_t r, uint32_t loc)
+{
+    cc::Value cv;
     pp::diag_span rr;
 
     if (c->dead ||
         (op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT &&
          op != lex::LEX_TOKEN_LESS_LESS &&
          op != lex::LEX_TOKEN_GREATER_GREATER) ||
-        !cc_type_is_integer(c, AST_NODE(l)->ty) ||
-        !cc_type_is_integer(c, AST_NODE(r)->ty) || !cc_eval(c, r, &cv) ||
-        cv.kind != CC_VALUE_INTEGER)
+        !cc::type_is_integer(c, AST_NODE(l)->ty) ||
+        !cc::type_is_integer(c, AST_NODE(r)->ty) || !cc::eval(c, r, &cv) ||
+        cv.kind != cc::CC_VALUE_INTEGER)
         return;
     if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT
             ? cv.i != 0
-            : cv.i >= 0 && cv.i < static_cast<i128>(cc_type_size(
-                                      c, cc_node_promoted_type(c, l))) *
+            : cv.i >= 0 && cv.i < static_cast<i128>(cc::type_size(
+                                      c, cc::node_promoted_type(c, l))) *
                                       8)
         return; /* no warning: no range (pp_token_end_find) either */
-    rr = cc_node_range(c, r);
+    rr = cc::node_range(c, r);
     if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         if (!cv.i && c->unevaluated)
             ; /* (sizeof, typeof: never runs) */
@@ -33,27 +36,27 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
         } else if (
             !cv.i &&
             c->fn) /* (clang's DiagRuntimeBehavior: at the end of the function) */
-            cc_report_runtime_defer(c, "division-by-zero", nullptr, loc, &rr, 1,
-                                    nullptr, 0, "%s by zero is undefined",
-                                    op == lex::LEX_TOKEN_SLASH ? "division"
-                                                               : "remainder");
+            cc::report_runtime_defer(c, "division-by-zero", nullptr, loc, &rr,
+                                     1, nullptr, 0, "%s by zero is undefined",
+                                     op == lex::LEX_TOKEN_SLASH ? "division"
+                                                                : "remainder");
         else if (!cv.i)
-            cc_report_warning(c, "division-by-zero", true, nullptr, loc, &rr, 1,
-                              nullptr, 0, "%s by zero is undefined",
-                              op == lex::LEX_TOKEN_SLASH ? "division"
-                                                         : "remainder");
+            cc::report_warning(c, "division-by-zero", true, nullptr, loc, &rr,
+                               1, nullptr, 0, "%s by zero is undefined",
+                               op == lex::LEX_TOKEN_SLASH ? "division"
+                                                          : "remainder");
         return;
     }
     {
-        ast_qualified_type pt = cc_node_promoted_type(c, l);
-        uint64_t w = cc_type_size(c, pt) * 8;
+        cc::ast_qualified_type pt = cc::node_promoted_type(c, l);
+        uint64_t w = cc::type_size(c, pt) * 8;
         pp::diag_record *d =
-            cv.i < 0 ? cc_report_warning_begin(c, "shift-count-negative", true,
-                                               nullptr, loc,
-                                               "shift count is negative")
-                     : cc_report_warning_begin(c, "shift-count-overflow", true,
-                                               nullptr, loc,
-                                               "shift count >= width of type");
+            cv.i < 0 ? cc::report_warning_begin(c, "shift-count-negative", true,
+                                                nullptr, loc,
+                                                "shift count is negative")
+                     : cc::report_warning_begin(c, "shift-count-overflow", true,
+                                                nullptr, loc,
+                                                "shift count >= width of type");
 
         if (!d)
             return;
@@ -66,25 +69,25 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
                 c->p, d,
                 "'%s' is %llu bits wide: a shift by %lld or more is "
                 "undefined%s",
-                tyname(c, pt), static_cast<unsigned long long>(w),
+                cc::tyname(c, pt), static_cast<unsigned long long>(w),
                 static_cast<long long>(w),
                 w < 64 && cv.i < 64 && op == lex::LEX_TOKEN_LESS_LESS
                     ? "; shift a 64-bit value (1ULL << n)"
                     : "");
-        cc_report_runtime(c, d);
+        cc::report_runtime(c, d);
     }
 }
 
 /* clang's -Wconstant-logical-operand: 'x && 4' where '&' was likely meant (the right
    operand a constant other than 0 and 1, an integer non-bool left one, no enumerator) */
 static __attribute__((cold, noinline)) void
-cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
-                                    uint32_t loc, i128 v)
+expression_logical_constant_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
+                                 uint32_t loc, i128 v)
 {
     const char *o = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&&" : "||",
                *bo = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&" : "|";
-    pp::diag_span lr = cc_node_range(c, l), rr = cc_node_range(c, r);
-    pp::diag_record *d = cc_report_warning_begin(
+    pp::diag_span lr = cc::node_range(c, l), rr = cc::node_range(c, r);
+    pp::diag_record *d = cc::report_warning_begin(
                         c, "constant-logical-operand", true, nullptr, loc,
                         "use of logical '%s' with constant operand", o),
                     *n;
@@ -110,9 +113,9 @@ cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
 
 /* clang's isSameComparisonOperand: the same variable, member chain or subscript once
    parentheses and implicit conversions are gone (an explicit cast is another operand) */
-CC_PRIVATE uint32_t cc_node_without_implicit(cc *c, uint32_t n)
+CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n)
 {
-    while (AST_NODE(n)->op == AST_NODE_CAST && !c->span[n].e)
+    while (AST_NODE(n)->op == cc::AST_NODE_CAST && !c->span[n].e)
         n = AST_NODE(n)->a;
     return n;
 }
@@ -120,53 +123,55 @@ CC_PRIVATE uint32_t cc_node_without_implicit(cc *c, uint32_t n)
 /* the same object on both sides (clang's diagnoseTautologicalComparison:
    the same variable, member chain or constant-index element; implicit conversions and parentheses
    aside; nothing from a macro) */
-CC_PRIVATE bool cc_expression_is_same_reference(cc *c, uint32_t a, uint32_t b,
-                                                int depth)
+CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
+                                             uint32_t b, int depth)
 {
-    while (AST_NODE(a)->op == AST_NODE_CAST && !c->span[a].e && AST_NODE(a)->a)
+    while (AST_NODE(a)->op == cc::AST_NODE_CAST && !c->span[a].e &&
+           AST_NODE(a)->a)
         a = AST_NODE(a)->a;
-    while (AST_NODE(b)->op == AST_NODE_CAST && !c->span[b].e && AST_NODE(b)->a)
+    while (AST_NODE(b)->op == cc::AST_NODE_CAST && !c->span[b].e &&
+           AST_NODE(b)->a)
         b = AST_NODE(b)->a;
     if (AST_NODE(a)->op != AST_NODE(b)->op || depth > 16)
         return false;
     switch (AST_NODE(a)->op) {
-    case AST_NODE_VARIABLE: {
+    case cc::AST_NODE_VARIABLE: {
         uint32_t nm = c->syms[AST_NODE(a)->a].name;
 
         return AST_NODE(a)->a == AST_NODE(b)->a &&
-               c->syms[AST_NODE(a)->a].kind == AST_SYMBOL_VARIABLE && nm &&
+               c->syms[AST_NODE(a)->a].kind == cc::AST_SYMBOL_VARIABLE && nm &&
                pp::location_spells(
-                   c->p, AST_NODE(a)->loc, cc_identifier_string(nm),
-                   static_cast<uint32_t>(cc_identifier_length(nm))) &&
+                   c->p, AST_NODE(a)->loc, cc::identifier_string(nm),
+                   static_cast<uint32_t>(cc::identifier_length(nm))) &&
                pp::location_spells(
-                   c->p, AST_NODE(b)->loc, cc_identifier_string(nm),
-                   static_cast<uint32_t>(cc_identifier_length(nm)));
+                   c->p, AST_NODE(b)->loc, cc::identifier_string(nm),
+                   static_cast<uint32_t>(cc::identifier_length(nm)));
     }
-    case AST_NODE_MEMBER: {
+    case cc::AST_NODE_MEMBER: {
         uint32_t x = AST_NODE(a)->a, y = AST_NODE(b)->a;
 
         if (AST_NODE(a)->b != AST_NODE(b)->b ||
             AST_NODE(a)->c != AST_NODE(b)->c)
             return false;
-        if (AST_NODE(x)->op == AST_NODE_DEREFERENCE &&
-            AST_NODE(y)->op == AST_NODE_DEREFERENCE) /* p->m */
+        if (AST_NODE(x)->op == cc::AST_NODE_DEREFERENCE &&
+            AST_NODE(y)->op == cc::AST_NODE_DEREFERENCE) /* p->m */
             x = AST_NODE(x)->a, y = AST_NODE(y)->a;
-        return cc_expression_is_same_reference(c, x, y, depth + 1);
+        return cc::expression_is_same_reference(c, x, y, depth + 1);
     }
-    case AST_NODE_INDEX: {
+    case cc::AST_NODE_INDEX: {
         uint32_t i = AST_NODE(a)->b, j = AST_NODE(b)->b;
 
-        while (AST_NODE(i)->op == AST_NODE_CAST && !c->span[i].e &&
+        while (AST_NODE(i)->op == cc::AST_NODE_CAST && !c->span[i].e &&
                AST_NODE(i)->a)
             i = AST_NODE(i)->a;
-        while (AST_NODE(j)->op == AST_NODE_CAST && !c->span[j].e &&
+        while (AST_NODE(j)->op == cc::AST_NODE_CAST && !c->span[j].e &&
                AST_NODE(j)->a)
             j = AST_NODE(j)->a;
-        return AST_NODE(i)->op == AST_NODE_NUMBER &&
-               AST_NODE(j)->op == AST_NODE_NUMBER &&
+        return AST_NODE(i)->op == cc::AST_NODE_NUMBER &&
+               AST_NODE(j)->op == cc::AST_NODE_NUMBER &&
                c->ipool[AST_NODE(i)->a] == c->ipool[AST_NODE(j)->a] &&
-               cc_expression_is_same_reference(c, AST_NODE(a)->a,
-                                               AST_NODE(b)->a, depth + 1);
+               cc::expression_is_same_reference(c, AST_NODE(a)->a,
+                                                AST_NODE(b)->a, depth + 1);
     }
     default:
         return false;
@@ -175,8 +180,8 @@ CC_PRIVATE bool cc_expression_is_same_reference(cc *c, uint32_t a, uint32_t b,
 
 /* clang's -Wtautological-compare for x == x and friends (not floating: NaN) */
 CC_PRIVATE __attribute__((cold, noinline)) void
-cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
-                                uint32_t loc)
+expression_self_compare_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
+                             uint32_t loc)
 {
     bool t = op == lex::LEX_TOKEN_EQUAL_EQUAL ||
              op == lex::LEX_TOKEN_LESS_EQUAL ||
@@ -186,24 +191,24 @@ cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
     (void)l, (void)r;
     if (c->dead && c->fn)
         return;
-    d = cc_report_warning_begin(c, "tautological-compare", true, nullptr, loc,
-                                "self-comparison always evaluates to %s",
-                                t ? "true" : "false");
+    d = cc::report_warning_begin(c, "tautological-compare", true, nullptr, loc,
+                                 "self-comparison always evaluates to %s",
+                                 t ? "true" : "false");
     if (!d)
         return;
     pp::diag_record_help_set(
         c->p, d, "both sides are the same %s: was another one meant?",
-        AST_NODE(cc_node_without_implicit(c, l))->op == AST_NODE_VARIABLE
+        AST_NODE(cc::node_without_implicit(c, l))->op == cc::AST_NODE_VARIABLE
             ? "variable"
             : "object");
     pp::diag_record_emit(c->p, d);
 }
 
 /* an operand as clang prints it in these messages: v, s.f, p->f (appended at b[*k]) */
-static void cc_expression_operand_name(cc *c, uint32_t n, char *b, size_t sz,
-                                       size_t *k)
+static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
+                                    size_t sz, size_t *k)
 {
-    const node *x = AST_NODE(n = cc_node_without_implicit(c, n));
+    const cc::node *x = AST_NODE(n = cc::node_without_implicit(c, n));
     int l;
     const char *nm;
 
@@ -213,22 +218,22 @@ static void cc_expression_operand_name(cc *c, uint32_t n, char *b, size_t sz,
         if (*k + q_ < sz)                                                      \
             memcpy(b + *k, (p), q_), *k += q_;                                 \
     } while (0)
-    if (x->op == AST_NODE_VARIABLE) {
-        nm = cc_identifier_name(c->syms[x->a].name, &l);
+    if (x->op == cc::AST_NODE_VARIABLE) {
+        nm = cc::identifier_name(c->syms[x->a].name, &l);
         CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
-    } else if (x->op == AST_NODE_MEMBER) {
-        const field *f = &c->tags[x->b].f[x->c];
-        uint32_t base = cc_node_without_implicit(c, x->a);
+    } else if (x->op == cc::AST_NODE_MEMBER) {
+        const cc::field *f = &c->tags[x->b].f[x->c];
+        uint32_t base = cc::node_without_implicit(c, x->a);
 
-        if (AST_NODE(base)->op == AST_NODE_DEREFERENCE) {
-            cc_expression_operand_name(c, AST_NODE(base)->a, b, sz, k);
+        if (AST_NODE(base)->op == cc::AST_NODE_DEREFERENCE) {
+            cc::expression_operand_name(c, AST_NODE(base)->a, b, sz, k);
             CC_EXPRESSION_OPERAND_NAME_APPEND("->", 2);
         } else {
-            cc_expression_operand_name(c, base, b, sz, k);
+            cc::expression_operand_name(c, base, b, sz, k);
             CC_EXPRESSION_OPERAND_NAME_APPEND(".", 1);
         }
         if (f->name) {
-            nm = cc_identifier_name(f->name, &l);
+            nm = cc::identifier_name(f->name, &l);
             CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
         }
     }
@@ -238,51 +243,53 @@ static void cc_expression_operand_name(cc *c, uint32_t n, char *b, size_t sz,
 
 /* clang's -Wtautological-pointer-compare: an array, a function or &object against null */
 CC_PRIVATE __attribute__((cold, noinline)) void
-cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
+expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 {
-    uint32_t n = cc_node_without_implicit(c, x), at;
-    const node *y = AST_NODE(n);
+    uint32_t n = cc::node_without_implicit(c, x), at;
+    const cc::node *y = AST_NODE(n);
     const char *what;
     bool fn = false, eq = op == lex::LEX_TOKEN_EQUAL_EQUAL;
     char nm[160];
     size_t nl = 0;
-    pp::diag_span xr, nr = cc_node_range(c, nul);
+    pp::diag_span xr, nr = cc::node_range(c, nul);
     pp::diag_record *d;
 
-    if (y->op == AST_NODE_ADDRESS) {
-        uint32_t in = cc_node_without_implicit(c, y->a);
+    if (y->op == cc::AST_NODE_ADDRESS) {
+        uint32_t in = cc::node_without_implicit(c, y->a);
 
-        if ((AST_NODE(in)->op != AST_NODE_VARIABLE &&
-             AST_NODE(in)->op != AST_NODE_MEMBER) ||
-            cc_type_is_function(c, AST_NODE(in)->ty) ||
-            (AST_NODE(in)->op == AST_NODE_VARIABLE &&
-             (c->syms[AST_NODE(in)->a].flags & AST_SYMBOL_FLAG_WEAK)))
+        if ((AST_NODE(in)->op != cc::AST_NODE_VARIABLE &&
+             AST_NODE(in)->op != cc::AST_NODE_MEMBER) ||
+            cc::type_is_function(c, AST_NODE(in)->ty) ||
+            (AST_NODE(in)->op == cc::AST_NODE_VARIABLE &&
+             (c->syms[AST_NODE(in)->a].flags & cc::AST_SYMBOL_FLAG_WEAK)))
             return;
         what = "address of ", n = in;
-    } else if (y->op == AST_NODE_VARIABLE && cc_type_is_function(c, y->ty)) {
-        if (c->syms[y->a].flags & AST_SYMBOL_FLAG_WEAK)
+    } else if (y->op == cc::AST_NODE_VARIABLE &&
+               cc::type_is_function(c, y->ty)) {
+        if (c->syms[y->a].flags & cc::AST_SYMBOL_FLAG_WEAK)
             return;
         what = "function ", fn = true;
-    } else if ((y->op == AST_NODE_VARIABLE || y->op == AST_NODE_MEMBER) &&
-               cc_type_is_array(c, y->ty)) {
-        if (y->op == AST_NODE_VARIABLE &&
-            (c->syms[y->a].flags & AST_SYMBOL_FLAG_WEAK))
+    } else if ((y->op == cc::AST_NODE_VARIABLE ||
+                y->op == cc::AST_NODE_MEMBER) &&
+               cc::type_is_array(c, y->ty)) {
+        if (y->op == cc::AST_NODE_VARIABLE &&
+            (c->syms[y->a].flags & cc::AST_SYMBOL_FLAG_WEAK))
             return;
         what = "array ";
     } else {
         return;
     }
-    cc_expression_operand_name(c, n, nm, sizeof nm, &nl);
+    cc::expression_operand_name(c, n, nm, sizeof nm, &nl);
     if (!nl)
         return;
-    xr = cc_node_range(c, n), at = AST_NODE(n)->loc;
+    xr = cc::node_range(c, n), at = AST_NODE(n)->loc;
     if (AST_NODE(n)->op ==
-        AST_NODE_MEMBER) /* clang: at the member's name, after '.' or '->' */
-        at += AST_NODE(cc_node_without_implicit(c, AST_NODE(n)->a))->op ==
-                      AST_NODE_DEREFERENCE
+        cc::AST_NODE_MEMBER) /* clang: at the member's name, after '.' or '->' */
+        at += AST_NODE(cc::node_without_implicit(c, AST_NODE(n)->a))->op ==
+                      cc::AST_NODE_DEREFERENCE
                   ? 2
                   : 1;
-    d = cc_report_warning_begin(
+    d = cc::report_warning_begin(
         c, "tautological-pointer-compare", true, nullptr, at,
         "comparison of %s'%s' %s to a null pointer is always %s", what, nm,
         eq ? "equal" : "not equal", eq ? "false" : "true");
@@ -290,7 +297,7 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
         pp::diag_record_label_add(c->p, d, xr.b, xr.e, nullptr);
         pp::diag_record_label_add(c->p, d, nr.b, nr.e, nullptr);
         if (fn) {
-            const ctype *ft = AST_TYPE(c, y->ty);
+            const cc::ctype *ft = AST_TYPE(c, y->ty);
             pp::diag_record *k = pp::diag_record_note_add(
                 c->p, d, xr.b,
                 "prefix with the address-of operator to silence this warning");
@@ -298,8 +305,8 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
             if (k)
                 pp::diag_record_fixit_add(c->p, k, xr.b, xr.b, "&",
                                           pp::DIAG_APPLICABILITY_MAYBE);
-            if (!ft->n && !(ft->flags & AST_TYPE_FLAG_VARIADIC) &&
-                !cc_type_is_void(c, ft->base)) {
+            if (!ft->n && !(ft->flags & cc::AST_TYPE_FLAG_VARIADIC) &&
+                !cc::type_is_void(c, ft->base)) {
                 k = pp::diag_record_note_add(
                     c->p, d, xr.b,
                     "suffix with parentheses to turn this "
@@ -318,35 +325,35 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
 /* clang's -Wtautological-constant-out-of-range-compare: a constant the other operand's own type
    (implicit conversions stripped) cannot hold, compared in the comparison's type */
 CC_PRIVATE __attribute__((cold, noinline)) void
-cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
+expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
 {
-    const node *x = AST_NODE(n);
+    const cc::node *x = AST_NODE(n);
     int op = x->aux;
     uint32_t k = nk ? x->b : x->a, o = nk ? x->a : x->b,
-             os = cc_node_without_implicit(c, o);
-    ast_qualified_type ot = AST_NODE(os)->ty;
-    cc_value v, ov;
+             os = cc::node_without_implicit(c, o);
+    cc::ast_qualified_type ot = AST_NODE(os)->ty;
+    cc::Value v, ov;
     i128 lo, hi;
     uint64_t w;
     bool above, res;
     char vs[48];
-    pp::diag_span orr = cc_node_range(c, os),
-                  kr = cc_node_range(c, cc_node_without_implicit(c, k));
+    pp::diag_span orr = cc::node_range(c, os),
+                  kr = cc::node_range(c, cc::node_without_implicit(c, k));
     pp::diag_record *d;
 
-    if (!cc_type_is_integer(c, ot) ||
-        (cc_eval(c, os, &ov) && ov.kind == CC_VALUE_INTEGER) ||
-        !cc_eval(c, k, &v) || v.kind != CC_VALUE_INTEGER)
+    if (!cc::type_is_integer(c, ot) ||
+        (cc::eval(c, os, &ov) && ov.kind == cc::CC_VALUE_INTEGER) ||
+        !cc::eval(c, k, &v) || v.kind != cc::CC_VALUE_INTEGER)
         return;
-    w = cc_type_size(c, ot) * 8;
-    if (cc_type_is_signed(c, ot) && !cc_type_is_signed(c, AST_NODE(k)->ty) &&
-        AST_TYPE_KIND(c, ot) != AST_TYPE_BOOL)
+    w = cc::type_size(c, ot) * 8;
+    if (cc::type_is_signed(c, ot) && !cc::type_is_signed(c, AST_NODE(k)->ty) &&
+        AST_TYPE_KIND(c, ot) != cc::AST_TYPE_BOOL)
         return; /* a signed operand in an unsigned comparison: not one interval (clang) */
-    if (AST_TYPE_KIND(c, ot) == AST_TYPE_BOOL)
+    if (AST_TYPE_KIND(c, ot) == cc::AST_TYPE_BOOL)
         lo = 0, hi = 1;
-    else if (w >= 64 || w >= cc_type_size(c, AST_NODE(k)->ty) * 8)
+    else if (w >= 64 || w >= cc::type_size(c, AST_NODE(k)->ty) * 8)
         return; /* as wide as the comparison: every converted constant fits */
-    else if (cc_type_is_signed(c, ot))
+    else if (cc::type_is_signed(c, ot))
         lo = -(static_cast<i128>(1) << (w - 1)),
         hi = (static_cast<i128>(1) << (w - 1)) - 1;
     else
@@ -375,12 +382,12 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
         res = !above;
         break;
     }
-    cc_format_i128(vs, sizeof vs, v.i);
-    d = cc_report_warning_begin(c, "tautological-constant-out-of-range-compare",
-                                true, nullptr, loc,
-                                "result of comparison of constant %s with "
-                                "expression of type '%s' is always %s",
-                                vs, tyname(c, ot), res ? "true" : "false");
+    cc::format_i128(vs, sizeof vs, v.i);
+    d = cc::report_warning_begin(
+        c, "tautological-constant-out-of-range-compare", true, nullptr, loc,
+        "result of comparison of constant %s with "
+        "expression of type '%s' is always %s",
+        vs, cc::tyname(c, ot), res ? "true" : "false");
     if (!d)
         return;
     if (nk)
@@ -392,60 +399,62 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
     {
         char ls[48], hs[48];
 
-        cc_format_i128(ls, sizeof ls, lo), cc_format_i128(hs, sizeof hs, hi);
+        cc::format_i128(ls, sizeof ls, lo), cc::format_i128(hs, sizeof hs, hi);
         pp::diag_record_help_set(c->p, d, "'%s' holds %s to %s%s",
-                                 tyname(c, ot), ls, hs,
-                                 cc_conversion_char_signedness(c, ot));
+                                 cc::tyname(c, ot), ls, hs,
+                                 cc::conversion_char_signedness(c, ot));
     }
-    cc_report_runtime(c, d);
+    cc::report_runtime(c, d);
 }
 
-CC_PRIVATE void cc_expression_logical_constant_check(cc *c, int op, uint32_t l,
-                                                     uint32_t r, uint32_t loc)
+CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
+                                                  uint32_t l, uint32_t r,
+                                                  uint32_t loc)
 {
-    cc_value v;
+    cc::Value v;
 
-    if (!cc_type_is_integer(c, AST_NODE(r)->ty) ||
-        !cc_type_is_integer(c, AST_NODE(l)->ty) ||
-        AST_TYPE_KIND(c, AST_NODE(l)->ty) == AST_TYPE_BOOL ||
-        !cc_eval(c, r, &v) || v.kind != CC_VALUE_INTEGER || v.i == 0 ||
+    if (!cc::type_is_integer(c, AST_NODE(r)->ty) ||
+        !cc::type_is_integer(c, AST_NODE(l)->ty) ||
+        AST_TYPE_KIND(c, AST_NODE(l)->ty) == cc::AST_TYPE_BOOL ||
+        !cc::eval(c, r, &v) || v.kind != cc::CC_VALUE_INTEGER || v.i == 0 ||
         v.i == 1)
         return;
-    if (AST_NODE(r)->op == AST_NODE_NUMBER &&
-        (AST_NODE(r)->aux & AST_NUMBER_ENUMERATOR))
+    if (AST_NODE(r)->op == cc::AST_NODE_NUMBER &&
+        (AST_NODE(r)->aux & cc::AST_NUMBER_ENUMERATOR))
         return;
-    if (AST_NODE(l)->op == AST_NODE_NUMBER &&
-        (AST_NODE(l)->aux & AST_NUMBER_ENUMERATOR)) {
-        cc_value lv;
+    if (AST_NODE(l)->op == cc::AST_NODE_NUMBER &&
+        (AST_NODE(l)->aux & cc::AST_NUMBER_ENUMERATOR)) {
+        cc::Value lv;
 
-        if (cc_eval(c, l, &lv) && lv.kind == CC_VALUE_INTEGER && lv.i != 0 &&
-            lv.i != 1)
+        if (cc::eval(c, l, &lv) && lv.kind == cc::CC_VALUE_INTEGER &&
+            lv.i != 0 && lv.i != 1)
             return;
     }
-    cc_expression_logical_constant_warn(c, op, l, r, loc, v.i);
+    cc::expression_logical_constant_warn(c, op, l, r, loc, v.i);
 }
 
 /* -Winteger-overflow: n, a signed integer +, -, * or unary - of constants,
    whose exact value does not fit its type.  Once per expression (AST_NODE_FLAG_OVERFLOW_REPORTED). */
-CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
-                                            uint32_t loc, uint32_t sub0,
-                                            uint32_t sub1)
+CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
+                                         uint32_t loc, uint32_t sub0,
+                                         uint32_t sub1)
 {
-    cc_value a, b;
+    cc::Value a, b;
     i128 v;
     int bits;
-    ast_qualified_type t = AST_NODE(n)->ty;
+    cc::ast_qualified_type t = AST_NODE(n)->ty;
 
-    if ((AST_NODE(sub0)->flags & AST_NODE_FLAG_OVERFLOW_REPORTED) ||
-        (sub1 && (AST_NODE(sub1)->flags & AST_NODE_FLAG_OVERFLOW_REPORTED))) {
-        AST_NODE(n)->flags |= AST_NODE_FLAG_OVERFLOW_REPORTED;
+    if ((AST_NODE(sub0)->flags & cc::AST_NODE_FLAG_OVERFLOW_REPORTED) ||
+        (sub1 &&
+         (AST_NODE(sub1)->flags & cc::AST_NODE_FLAG_OVERFLOW_REPORTED))) {
+        AST_NODE(n)->flags |= cc::AST_NODE_FLAG_OVERFLOW_REPORTED;
         return;
     }
-    if (c->dead || c->unevaluated || !cc_type_is_integer(c, t) ||
-        !cc_type_is_signed(c, t) ||
-        (bits = static_cast<int>(cc_type_size(c, t)) * 8) > 64 ||
-        !cc_eval(c, sub0, &a) || a.kind != CC_VALUE_INTEGER ||
-        (sub1 && (!cc_eval(c, sub1, &b) || b.kind != CC_VALUE_INTEGER)))
+    if (c->dead || c->unevaluated || !cc::type_is_integer(c, t) ||
+        !cc::type_is_signed(c, t) ||
+        (bits = static_cast<int>(cc::type_size(c, t)) * 8) > 64 ||
+        !cc::eval(c, sub0, &a) || a.kind != cc::CC_VALUE_INTEGER ||
+        (sub1 && (!cc::eval(c, sub1, &b) || b.kind != cc::CC_VALUE_INTEGER)))
         return;
     if (!sub1)
         v = -a.i;
@@ -458,7 +467,7 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
     if (v >= -(static_cast<i128>(1) << (bits - 1)) &&
         v < (static_cast<i128>(1) << (bits - 1)))
         return;
-    AST_NODE(n)->flags |= AST_NODE_FLAG_OVERFLOW_REPORTED;
+    AST_NODE(n)->flags |= cc::AST_NODE_FLAG_OVERFLOW_REPORTED;
     {
         char d[48], o[64];
         int64_t w = bits == 64 ? static_cast<int64_t>(static_cast<uint64_t>(v))
@@ -467,7 +476,7 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
         uint64_t m =
             w < 0 ? -static_cast<uint64_t>(w) : static_cast<uint64_t>(w);
         int nd = 0, k = 0;
-        pp::diag_span r = cc_node_range(c, n);
+        pp::diag_span r = cc::node_range(c, n);
 
         do
             d[nd++] = static_cast<char>('0' + m % 10), m /= 10;
@@ -480,35 +489,36 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
                 o[k++] = '\'';
         }
         o[k] = 0;
-        cc_report_warning(c, "integer-overflow", true, nullptr, loc, &r, 1,
-                          nullptr, 0,
-                          "overflow in expression; result is %s with type '%s'",
-                          o, tyname(c, t));
+        cc::report_warning(
+            c, "integer-overflow", true, nullptr, loc, &r, 1, nullptr, 0,
+            "overflow in expression; result is %s with type '%s'", o,
+            cc::tyname(c, t));
     }
 }
 
 /* -Wself-assign: x = x (parentheses and implicit conversions aside), not volatile */
-CC_PRIVATE void cc_expression_self_assign_warn(cc *c, uint32_t l, uint32_t r,
-                                               uint32_t loc)
+CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
+                                            uint32_t r, uint32_t loc)
 {
-    while (AST_NODE(r)->op == AST_NODE_CAST && !c->span[r].e && AST_NODE(r)->a)
+    while (AST_NODE(r)->op == cc::AST_NODE_CAST && !c->span[r].e &&
+           AST_NODE(r)->a)
         r = AST_NODE(r)->a;
-    if (AST_NODE(l)->op != AST_NODE_VARIABLE ||
-        AST_NODE(r)->op != AST_NODE_VARIABLE ||
+    if (AST_NODE(l)->op != cc::AST_NODE_VARIABLE ||
+        AST_NODE(r)->op != cc::AST_NODE_VARIABLE ||
         AST_NODE(l)->a != AST_NODE(r)->a ||
         (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(l)->ty) &
-         AST_QUALIFIER_VOLATILE) ||
-        c->syms[AST_NODE(l)->a].kind != AST_SYMBOL_VARIABLE)
+         cc::AST_QUALIFIER_VOLATILE) ||
+        c->syms[AST_NODE(l)->a].kind != cc::AST_SYMBOL_VARIABLE)
         return;
     {
         uint32_t nm = c->syms[AST_NODE(l)->a].name;
 
         if (!pp::location_spells(
-                c->p, AST_NODE(l)->loc, cc_identifier_string(nm),
-                static_cast<uint32_t>(cc_identifier_length(nm))) ||
+                c->p, AST_NODE(l)->loc, cc::identifier_string(nm),
+                static_cast<uint32_t>(cc::identifier_length(nm))) ||
             !pp::location_spells(
-                c->p, AST_NODE(r)->loc, cc_identifier_string(nm),
-                static_cast<uint32_t>(cc_identifier_length(nm))))
+                c->p, AST_NODE(r)->loc, cc::identifier_string(nm),
+                static_cast<uint32_t>(cc::identifier_length(nm))))
             return; /* (clang: not from a macro) */
     }
     {
@@ -516,10 +526,12 @@ CC_PRIVATE void cc_expression_self_assign_warn(cc *c, uint32_t l, uint32_t r,
             {AST_NODE(l)->loc, pp::token_end_find(c->p, AST_NODE(l)->loc)},
             {AST_NODE(r)->loc, pp::token_end_find(c->p, AST_NODE(r)->loc)}};
 
-        cc_report_warning(
-            c, "self-assign", false, cc_warning_group_self_assign, loc, rr, 2,
+        cc::report_warning(
+            c, "self-assign", false, cc::warning_group_self_assign, loc, rr, 2,
             nullptr, 0,
             "explicitly assigning value of variable of type '%s' to itself",
-            tyname(c, AST_NODE(l)->ty));
+            cc::tyname(c, AST_NODE(l)->ty));
     }
 }
+
+} // namespace cc

@@ -33,10 +33,10 @@ VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start)
 static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
                             bool fn, const char *defsec)
 {
-    cc *c = e->compile_context;
-    const sym *y = &c->syms[s];
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
     const attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != AST_STORAGE_STATIC && y->depth == 0 && y->name;
+    bool global = y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -48,11 +48,11 @@ static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
     if (a->section) {
         common::vtext_string_append(b, "\t.section\t");
         common::vtext_string_append(b, c->strs[a->section - 1].s);
-        common::vtext_string_append(
-            b, fn ? ",\"xr\"\n"
-               : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_CONST)
-                   ? ",\"dr\"\n"
-                   : ",\"dw\"\n");
+        common::vtext_string_append(b, fn ? ",\"xr\"\n"
+                                       : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+                                          cc::AST_QUALIFIER_CONST)
+                                           ? ",\"dr\"\n"
+                                           : ",\"dw\"\n");
     } else if (c->o->sections & (fn ? 1 : 2)) {
         static const struct {
             const char *def, *base, *flags;
@@ -87,7 +87,7 @@ static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc *c, common::tbuf *b, uint32_t s,
+static void sym_section_comdat(cc::Context *c, common::tbuf *b, uint32_t s,
                                const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
@@ -122,16 +122,16 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
-    cc *c = e->compile_context;
-    const sym *y = &c->syms[s];
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
     const attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != AST_STORAGE_STATIC && y->depth == 0 && y->name;
+    bool global = y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
     size_t h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
 
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
-    } else if (global && (y->flags & AST_SYMBOL_FLAG_COMDAT) && !a->section &&
-               !CODEGEN_IS_DARWIN(c) && !WASM(c)) {
+    } else if (global && (y->flags & cc::AST_SYMBOL_FLAG_COMDAT) &&
+               !a->section && !CODEGEN_IS_DARWIN(c) && !WASM(c)) {
         sym_section_comdat(c, b, s, defsec);
     } else if (a->section) {
         const char *sn = c->strs[a->section - 1].s;
@@ -139,13 +139,13 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
 
         common::vtext_string_append(b, "\t.section\t\"");
         common::vtext_string_append(b, sn);
-        common::vtext_string_append(
-            b, fn    ? "\",\"ax\",@progbits\n"
-               : bss ? "\",\"aw\",@nobits\n"
-               : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_CONST) &&
-                       !strncmp(sn, ".rodata", 7)
-                   ? "\",\"a\",@progbits\n"
-                   : "\",\"aw\",@progbits\n");
+        common::vtext_string_append(b, fn    ? "\",\"ax\",@progbits\n"
+                                       : bss ? "\",\"aw\",@nobits\n"
+                                       : (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+                                          cc::AST_QUALIFIER_CONST) &&
+                                               !strncmp(sn, ".rodata", 7)
+                                           ? "\",\"a\",@progbits\n"
+                                           : "\",\"aw\",@progbits\n");
     } else if (!CODEGEN_IS_DARWIN(c) && (c->o->sections & (fn ? 1 : 2))) {
         /* -ffunction-sections / -fdata-sections: .text.NAME etc., as clang */
         static const struct {
@@ -197,8 +197,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
                               (uint8_t)__builtin_ctz(align ? align : 1),
                           .is_function = fn);
         if (global) {
-            sh->bind = (y->flags & AST_SYMBOL_FLAG_WEAK) ? obj::STB_WEAK
-                                                         : obj::STB_GLOBAL;
+            sh->bind = (y->flags & cc::AST_SYMBOL_FLAG_WEAK) ? obj::STB_WEAK
+                                                             : obj::STB_GLOBAL;
             sh->visibility =
                 static_cast<uint8_t>(codegen_symbol_visibility(c, s));
         }
@@ -206,8 +206,9 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
         return;
     }
     if (global) {
-        common::vtext_string_append(
-            b, (y->flags & AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t" : "\t.globl\t");
+        common::vtext_string_append(b, (y->flags & cc::AST_SYMBOL_FLAG_WEAK)
+                                           ? "\t.weak\t"
+                                           : "\t.globl\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
         int visibility = codegen_symbol_visibility(c, s);
@@ -247,8 +248,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc *c, common::tbuf *b, uint32_t s,
-                                            bool fini)
+VPRIV void codegen_constructor_entry_append(cc::Context *c, common::tbuf *b,
+                                            uint32_t s, bool fini)
 {
     const attrs *a = codegen_symbol_attributes(c, s);
 

@@ -27,7 +27,8 @@ VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
     return l->type_count;
 }
 
-VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc *c, uint32_t symbol)
+VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
+                                 uint32_t symbol)
 {
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, symbol, &n);
@@ -111,7 +112,7 @@ VPRIV void codegen_eh_table_begin(common::tbuf *b, const codegen_eh_lsda *l,
             id, id, id, id);
 }
 
-VPRIV void codegen_eh_table_end(common::tbuf *b, cc *c,
+VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
                                 const codegen_eh_lsda *l, uint32_t id)
 {
     common::vtext_format_append(b, ".Lvcccse%u:\n", id);

@@ -121,10 +121,10 @@ struct Job {
     const char *x64_cpu;
     int no_sse, no_sse2,
         no_mmx; /* x86-64: -mno-sse, -mno-sse2, -mno-mmx (last one wins) */
-    uint64_t disabled_builtins[CC_DISABLED_BUILTIN_WORDS];
+    uint64_t disabled_builtins[cc::CC_DISABLED_BUILTIN_WORDS];
     /* optimization.c: per row of CC_OPTIMIZATIONS, 1 -fNAME, -1 -fno-NAME, 0 the level decides; the -fvir-* aids */
-    signed char optimization[CC_OPTIMIZATION_COUNT];
-    cc_vir_aids vir_aid;
+    signed char optimization[cc::CC_OPTIMIZATION_COUNT];
+    cc::VirAids vir_aid;
     int omit_frame_pointer; /* unspecified: x86 enables omission above -O0 */
     int sibling_calls; /* explicit sibling-call flags are ordered independently of -O */
     int x64_hardening_flags, patchable_entry_count, patchable_entry_before,
@@ -223,7 +223,7 @@ VPRIV int cmdline_check(driver::Job *job);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
-VPRIV cc_optimizations optimization_resolve(const struct driver::Job *job);
+VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);
 /* warning-groups.c */
 VPRIV int warning_groups_check(driver::Job *job);
 /* job.c */

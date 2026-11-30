@@ -189,7 +189,7 @@ bool parser::names_compiler_builtin(uint32_t name)
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
-    if (ast_builder_builtin_signature(spelling, length) != nullptr)
+    if (cc::ast_builder_builtin_signature(spelling, length) != nullptr)
         return true;
     return names_clang_builtin_function(spelling, length);
 }
@@ -369,7 +369,7 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
                                                  const char *spelling,
                                                  size_t length)
 {
-    const char *signature = ast_builder_builtin_signature(spelling, length);
+    const char *signature = cc::ast_builder_builtin_signature(spelling, length);
     uint16_t row = 0;
     const gnu_builtin *registered = gnu_builtin_find(spelling, length, &row);
     if (!signature && !registered)
@@ -495,8 +495,8 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
 {
     const char *signature = nullptr, *symbol = nullptr;
     bool clang_encoding = false;
-    if (!ast_builder_library_builtin(spelling + 10, length - 10, &signature,
-                                     &clang_encoding, &symbol))
+    if (!cc::ast_builder_library_builtin(spelling + 10, length - 10, &signature,
+                                         &clang_encoding, &symbol))
         return 0;
     owned_array<qualified_type> types_of;
     bool variadic = false, known = true;
@@ -712,7 +712,7 @@ analysis_result semantic_analysis::overflow_builtin_result(
                           "an overflow builtin takes two operands and a "
                           "pointer to the result",
                           "ext.gnu");
-    const char *signature = ast_builder_builtin_signature(spelling, length);
+    const char *signature = cc::ast_builder_builtin_signature(spelling, length);
     fundamental_type typed = fundamental_type::none;
     if (signature && signature[1] != '.')
         typed = signature_types[strchr(signature_letters, signature[1]) -
@@ -833,7 +833,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
             "has a signature whose parameter types are not supported");
     }
     int written = 0, kind = 0;
-    if (!ast_builder_atomic_shape(spelling, length, &written, &kind))
+    if (!cc::ast_builder_atomic_shape(spelling, length, &written, &kind))
         return not_supported_builtin(n, "ext.gnu", called,
                                      "is not an atomic builtin of the C "
                                      "front end");

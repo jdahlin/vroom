@@ -16,12 +16,13 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-static bool em_tail_word(cc *c, ast_qualified_type t)
+static bool em_tail_word(cc::Context *c, cc::ast_qualified_type t)
 {
     uint64_t size = codegen_type_size(c, t);
 
-    return !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & AST_QUALIFIER_VOLATILE) &&
-           !(T(c, t)->flags & (AST_TYPE_FLAG_ATOMIC | AST_TYPE_FLAG_VLA)) &&
+    return !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) &&
+           !(T(c, t)->flags &
+             (cc::AST_TYPE_FLAG_ATOMIC | cc::AST_TYPE_FLAG_VLA)) &&
            !codegen_type_is_bitint(c, t) &&
            (codegen_type_is_pointer(c, t) || codegen_type_is_integer(c, t)) &&
            (size == 4 || size == 8);
@@ -44,11 +45,11 @@ VPRIV bool em_tail_caller_ok(codegen_context *e, uint32_t fn)
 /* function s may be a sibling call's target (as for its attributes) */
 VPRIV bool em_tail_target_ok(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
-    const sym *target = &c->syms[s];
+    cc::Context *c = e->compile_context;
+    const cc::sym *target = &c->syms[s];
 
-    if (target->kind != AST_SYMBOL_FUNCTION ||
-        (target->flags & AST_SYMBOL_FLAG_NORETURN) ||
+    if (target->kind != cc::AST_SYMBOL_FUNCTION ||
+        (target->flags & cc::AST_SYMBOL_FLAG_NORETURN) ||
         codegen_symbol_attributes(c, s)->error_fn ||
         codegen_symbol_attributes(c, s)->ifunc ||
         codegen_symbol_attributes(c, s)->interrupt ||
@@ -62,10 +63,10 @@ VPRIV bool em_tail_target_ok(codegen_context *e, uint32_t s)
 /* s returns twice: such a function keeps the frame it was called from */
 VPRIV bool em_tail_returns_twice(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
-    const sym *target = &c->syms[s];
+    cc::Context *c = e->compile_context;
+    const cc::sym *target = &c->syms[s];
 
-    if (target->kind != AST_SYMBOL_FUNCTION)
+    if (target->kind != cc::AST_SYMBOL_FUNCTION)
         return false;
     /* The standard nonlocal-jump entry points are special even when a caller
 	   supplies a plain prototype without the usual returns_twice attribute. */
@@ -78,14 +79,15 @@ VPRIV bool em_tail_returns_twice(codegen_context *e, uint32_t s)
 }
 
 /* the call node under casts that keep the register's value, else 0 */
-static uint32_t em_tail_call_under(cc *c, uint32_t n)
+static uint32_t em_tail_call_under(cc::Context *c, uint32_t n)
 {
-    while (n && N(n)->op == AST_NODE_CAST &&
-           (N(n)->aux == AST_CAST_NOP ||
-            N(n)->aux == AST_CAST_POINTER_TO_POINTER ||
-            N(n)->aux == AST_CAST_VOID))
+    while (n && N(n)->op == cc::AST_NODE_CAST &&
+           (N(n)->aux == cc::AST_CAST_NOP ||
+            N(n)->aux == cc::AST_CAST_POINTER_TO_POINTER ||
+            N(n)->aux == cc::AST_CAST_VOID))
         n = N(n)->a;
-    if (!n || N(n)->op != AST_NODE_CALL || N(n)->aux == AST_CALL_MUSTTAIL)
+    if (!n || N(n)->op != cc::AST_NODE_CALL ||
+        N(n)->aux == cc::AST_CALL_MUSTTAIL)
         return 0;
     return n;
 }
@@ -93,20 +95,21 @@ static uint32_t em_tail_call_under(cc *c, uint32_t n)
 /* no argument of call is itself the address of something in this frame, which is gone when a
    sibling call's callee runs: tail-borrow.cpp lets such an address through the prepass because
    the callee drops it, which only a call that keeps the frame can rely on */
-static bool em_tail_arguments_outside_frame(cc *c, uint32_t call)
+static bool em_tail_arguments_outside_frame(cc::Context *c, uint32_t call)
 {
-    const node *x = N(call);
+    const cc::node *x = N(call);
 
     for (uint32_t i = 0; i < x->c; i++) {
-        const node *a = N(c->lists[x->b + i]);
+        const cc::node *a = N(c->lists[x->b + i]);
 
-        while (
-            a->op == AST_NODE_CAST &&
-            (a->aux == AST_CAST_NOP || a->aux == AST_CAST_POINTER_TO_POINTER))
+        while (a->op == cc::AST_NODE_CAST &&
+               (a->aux == cc::AST_CAST_NOP ||
+                a->aux == cc::AST_CAST_POINTER_TO_POINTER))
             a = N(a->a);
-        if ((a->op == AST_NODE_ADDRESS ||
-             (a->op == AST_NODE_CAST && (a->aux == AST_CAST_ARRAY_DECAY ||
-                                         a->aux == AST_CAST_VECTOR_ADDRESS))) &&
+        if ((a->op == cc::AST_NODE_ADDRESS ||
+             (a->op == cc::AST_NODE_CAST &&
+              (a->aux == cc::AST_CAST_ARRAY_DECAY ||
+               a->aux == cc::AST_CAST_VECTOR_ADDRESS))) &&
             !codegen_prepass_lvalue_is_outside_frame(c, a->a))
             return false;
     }
@@ -122,70 +125,70 @@ static void em_tail_site_add(codegen_context *e, uint32_t call)
 
 /* the statement n of a function returning rt; last: after it the function returns at once */
 static void em_tail_statement(codegen_context *e, uint32_t n,
-                              ast_qualified_type rt, bool last)
+                              cc::ast_qualified_type rt, bool last)
 {
-    cc *c = e->compile_context;
-    const node *x;
-    bool is_void = KIND(c, rt) == AST_TYPE_VOID;
+    cc::Context *c = e->compile_context;
+    const cc::node *x;
+    bool is_void = KIND(c, rt) == cc::AST_TYPE_VOID;
 
     if (!n)
         return;
     x = N(n);
     switch (x->op) {
-    case AST_NODE_BLOCK:
+    case cc::AST_NODE_BLOCK:
         for (uint32_t i = 0; i < x->c; i++) {
             bool then_returns = last;
 
             if (i + 1 < x->c) {
-                const node *next = N(c->lists[x->b + i + 1]);
+                const cc::node *next = N(c->lists[x->b + i + 1]);
 
                 then_returns =
-                    is_void && next->op == AST_NODE_RETURN && !next->a;
+                    is_void && next->op == cc::AST_NODE_RETURN && !next->a;
             }
             em_tail_statement(e, c->lists[x->b + i], rt, then_returns);
         }
         return;
-    case AST_NODE_IF:
+    case cc::AST_NODE_IF:
         em_tail_statement(e, x->b, rt, last);
         em_tail_statement(e, x->c, rt, last);
         return;
-    case AST_NODE_WHILE:
-    case AST_NODE_DO:
-    case AST_NODE_SWITCH:
+    case cc::AST_NODE_WHILE:
+    case cc::AST_NODE_DO:
+    case cc::AST_NODE_SWITCH:
         em_tail_statement(e, x->b, rt, false);
         return;
-    case AST_NODE_FOR:
+    case cc::AST_NODE_FOR:
         em_tail_statement(e, c->lists[x->c + 1], rt, false);
         return;
-    case AST_NODE_CASE:
-    case AST_NODE_DEFAULT:
-    case AST_NODE_LABEL:
+    case cc::AST_NODE_CASE:
+    case cc::AST_NODE_DEFAULT:
+    case cc::AST_NODE_LABEL:
         em_tail_statement(e, x->c, rt, last);
         return;
-    case AST_NODE_RETURN: {
+    case cc::AST_NODE_RETURN: {
         uint32_t call = em_tail_call_under(c, x->a);
 
         if (!call)
             return;
-        ast_qualified_type t = N(call)->ty;
+        cc::ast_qualified_type t = N(call)->ty;
 
         /* the callee leaves the result where this function's caller wants it */
         if (AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
                 AST_QUALIFIED_TYPE_UNQUALIFIED(rt) ||
             (codegen_type_is_pointer(c, t) && codegen_type_is_pointer(c, rt)) ||
-            (is_void && KIND(c, t) == AST_TYPE_VOID))
+            (is_void && KIND(c, t) == cc::AST_TYPE_VOID))
             em_tail_site_add(e, call);
         return;
     }
-    case AST_NODE_EXPRESSION: {
+    case cc::AST_NODE_EXPRESSION: {
         uint32_t call = last && is_void ? em_tail_call_under(c, x->a) : 0;
 
         if (!call)
             return;
-        ast_qualified_type t = N(call)->ty;
+        cc::ast_qualified_type t = N(call)->ty;
 
         /* a dropped result: not one left on the x87 stack or in memory */
-        if (KIND(c, t) == AST_TYPE_VOID || codegen_type_is_pointer(c, t) ||
+        if (KIND(c, t) == cc::AST_TYPE_VOID || codegen_type_is_pointer(c, t) ||
             (codegen_type_is_integer(c, t) && codegen_type_size(c, t) <= 8))
             em_tail_site_add(e, call);
         return;
@@ -199,7 +202,7 @@ static void em_tail_statement(codegen_context *e, uint32_t n,
    void function a call after which it returns */
 VPRIV void em_tail_sites_find(codegen_context *e, uint32_t fn)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     e->tail_site_count = 0;
     e->sibling = false;
@@ -224,50 +227,54 @@ VPRIV bool em_tail_site(const codegen_context *e, uint32_t call)
 VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
                              uint32_t maxargs, uint32_t *callee)
 {
-    cc *c = e->compile_context;
-    const sym *caller = &c->syms[fn];
-    const ctype *ft = T(c, caller->ty);
-    const node *body = N(caller->body), *ret, *call, *fdec, *name;
-    const sym *target;
-    const ctype *ct;
+    cc::Context *c = e->compile_context;
+    const cc::sym *caller = &c->syms[fn];
+    const cc::ctype *ft = T(c, caller->ty);
+    const cc::node *body = N(caller->body), *ret, *call, *fdec, *name;
+    const cc::sym *target;
+    const cc::ctype *ct;
     uint32_t s;
 
-    if (!em_tail_caller_ok(e, fn) || !expr || body->op != AST_NODE_BLOCK ||
+    if (!em_tail_caller_ok(e, fn) || !expr || body->op != cc::AST_NODE_BLOCK ||
         body->c != 1 || body->aux > maxargs ||
-        (ft->flags & (AST_TYPE_FLAG_VARIADIC | AST_TYPE_FLAG_NO_PROTOTYPE)))
+        (ft->flags &
+         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)))
         return false;
     ret = N(c->lists[body->b]);
-    if (ret->op != AST_NODE_RETURN || ret->a != expr ||
-        N(expr)->op != AST_NODE_CALL || N(expr)->aux == AST_CALL_MUSTTAIL)
+    if (ret->op != cc::AST_NODE_RETURN || ret->a != expr ||
+        N(expr)->op != cc::AST_NODE_CALL ||
+        N(expr)->aux == cc::AST_CALL_MUSTTAIL)
         return false;
     call = N(expr);
     if (call->c > maxargs ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(call->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(ft->base) ||
-        (KIND(c, ft->base) != AST_TYPE_VOID && !em_tail_word(c, ft->base)))
+        (KIND(c, ft->base) != cc::AST_TYPE_VOID && !em_tail_word(c, ft->base)))
         return false;
     /* Exactly the function-to-pointer decay, with no function-pointer casts. */
     fdec = N(call->a);
-    if (fdec->op != AST_NODE_CAST || fdec->aux != AST_CAST_FUNCTION_DECAY ||
-        N(fdec->a)->op != AST_NODE_VARIABLE)
+    if (fdec->op != cc::AST_NODE_CAST ||
+        fdec->aux != cc::AST_CAST_FUNCTION_DECAY ||
+        N(fdec->a)->op != cc::AST_NODE_VARIABLE)
         return false;
     name = N(fdec->a);
     s = codegen_symbol_canonical(c, name->a);
     target = &c->syms[s];
     if ((target->flags &
-         (AST_SYMBOL_FLAG_ALWAYS_INLINE | AST_SYMBOL_FLAG_INLINE)) ||
+         (cc::AST_SYMBOL_FLAG_ALWAYS_INLINE | cc::AST_SYMBOL_FLAG_INLINE)) ||
         !em_tail_target_ok(e, s))
         return false;
     ct = T(c, target->ty);
-    if (ct->kind != AST_TYPE_FUNCTION ||
-        (ct->flags & (AST_TYPE_FLAG_VARIADIC | AST_TYPE_FLAG_NO_PROTOTYPE)) ||
+    if (ct->kind != cc::AST_TYPE_FUNCTION ||
+        (ct->flags &
+         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)) ||
         ct->n != call->c ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(ct->base) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(ft->base))
         return false;
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];
-        const sym *param = &c->syms[p];
+        const cc::sym *param = &c->syms[p];
 
         /* No parameter's address, cleanup, volatile access or dynamic type may
 		   outlive this frame. There are no local declarations in this body. */
@@ -277,18 +284,18 @@ VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
             return false;
     }
     for (uint32_t i = 0; i < call->c; i++) {
-        const node *a = N(c->lists[call->b + i]);
-        ast_qualified_type pt = c->params[ct->aux + i];
+        const cc::node *a = N(c->lists[call->b + i]);
+        cc::ast_qualified_type pt = c->params[ct->aux + i];
         bool formal = false;
 
         if (!em_tail_word(c, pt) || AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
                                         AST_QUALIFIED_TYPE_UNQUALIFIED(pt))
             return false;
-        if (a->op == AST_NODE_NUMBER ||
-            (a->op == AST_NODE_UNARY && a->aux == lex::LEX_TOKEN_MINUS &&
-             N(a->a)->op == AST_NODE_NUMBER))
+        if (a->op == cc::AST_NODE_NUMBER ||
+            (a->op == cc::AST_NODE_UNARY && a->aux == lex::LEX_TOKEN_MINUS &&
+             N(a->a)->op == cc::AST_NODE_NUMBER))
             continue;
-        if (a->op != AST_NODE_VARIABLE)
+        if (a->op != cc::AST_NODE_VARIABLE)
             return false;
         for (uint32_t j = 0; j < body->aux; j++)
             formal |= a->a == c->lists[body->a + j];

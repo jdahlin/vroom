@@ -16,20 +16,20 @@ namespace cplusplus::lowering
  * adj indicates whether ptr is a function pointer (including null) or the
  * offset of a v-table entry."
  */
-ast_qualified_type c_lowering::member_function_pointer_type()
+cc::ast_qualified_type c_lowering::member_function_pointer_type()
 {
     if (member_function_pair)
         return member_function_pair;
-    ast_qualified_type fields[2] = {pointer_to(void_type),
-                                    ast_builder_type_ptrdiff(c)};
+    cc::ast_qualified_type fields[2] = {pointer_to(void_type),
+                                        cc::ast_builder_type_ptrdiff(c)};
     const char *names[2] = {"ptr", "adj"};
     size_t lengths[2] = {3, 3};
     uint32_t aligned[2] = {0, 0};
     uint8_t packed[2] = {0, 0};
     int32_t widths[2] = {-1, -1};
-    member_function_pair = ast_builder_type_record(c, "", 0, false);
-    ast_builder_type_record_complete(c, member_function_pair, fields, names,
-                                     lengths, aligned, packed, widths, 2);
+    member_function_pair = cc::ast_builder_type_record(c, "", 0, false);
+    cc::ast_builder_type_record_complete(c, member_function_pair, fields, names,
+                                         lengths, aligned, packed, widths, 2);
     return member_function_pair;
 }
 
@@ -100,10 +100,10 @@ bool c_lowering::member_pointer_value(uint32_t n, entity_index &member,
 uint32_t c_lowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
                                                 token_index at)
 {
-    ast_qualified_type t = member_function_pointer_type();
+    cc::ast_qualified_type t = member_function_pointer_type();
     uint32_t values[2] = {ptr, adj};
-    uint32_t init = make(AST_NODE_INITIALIZER, t, 0,
-                         ast_builder_list(c, values, 2), 2, 0, 0);
+    uint32_t init = make(cc::AST_NODE_INITIALIZER, t, 0,
+                         cc::ast_builder_list(c, values, 2), 2, 0, 0);
     if (!in_function)
         return init;
     return compound_literal_of(init, t);
@@ -138,43 +138,44 @@ uint32_t c_lowering::member_pointer_constant(qualified_type t,
 {
     if (!member)
         return null_member_pointer(t, at);
-    ast_qualified_type d = ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
     const entity &f = analysis.entity_table[member];
     if (record(record(t).operand).kind != type_kind::function)
-        return ast_builder_integer(
+        return cc::ast_builder_integer(
             c, d, static_cast<int64_t>(f.details().offset) + adjustment);
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     uint32_t ptr = 0;
     int64_t adj = 2 * adjustment;
     if (f.virtual_) {
-        ptr = cast(ast_builder_integer(
+        ptr = cast(cc::ast_builder_integer(
                        c, d,
                        static_cast<int64_t>(f.details().vtable_slot) *
                            static_cast<int64_t>(analysis.pointer_size())),
-                   vp, AST_CAST_INTEGER_TO_POINTER);
+                   vp, cc::AST_CAST_INTEGER_TO_POINTER);
         adj |= 1;
     } else {
         uint32_t s = symbol(member, at);
         if (!s)
             return 0;
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
-        ast_qualified_type ft = entity_type(member, at);
-        ptr = cast(cast(make(AST_NODE_VARIABLE, ft, s, 0, 0, 0, 0),
-                        pointer_to(ft), AST_CAST_FUNCTION_DECAY),
-                   vp, AST_CAST_POINTER_TO_POINTER);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+        cc::ast_qualified_type ft = entity_type(member, at);
+        ptr = cast(cast(make(cc::AST_NODE_VARIABLE, ft, s, 0, 0, 0, 0),
+                        pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY),
+                   vp, cc::AST_CAST_POINTER_TO_POINTER);
     }
-    return member_function_pointer_of(ptr, ast_builder_integer(c, d, adj), at);
+    return member_function_pointer_of(ptr, cc::ast_builder_integer(c, d, adj),
+                                      at);
 }
 
 uint32_t c_lowering::null_member_pointer(qualified_type t, token_index at)
 {
     if (record(record(t).operand).kind != type_kind::function)
-        return ast_builder_integer(c, ast_builder_type_ptrdiff(c), -1);
-    uint32_t zero =
-        ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0);
+        return cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), -1);
+    uint32_t zero = cc::ast_builder_integer(
+        c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
     return member_function_pointer_of(
-        cast(zero, pointer_to(void_type), AST_CAST_NULL_POINTER),
-        ast_builder_integer(c, ast_builder_type_ptrdiff(c), 0), at);
+        cast(zero, pointer_to(void_type), cc::AST_CAST_NULL_POINTER),
+        cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), 0), at);
 }
 
 uint32_t c_lowering::read_first(uint32_t n, reread &r, const char *what)
@@ -236,7 +237,7 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
     if (member_pointer_value(n.a, member, adjustment))
         return member_pointer_constant(n.type, member, adjustment + offset,
                                        n.at);
-    ast_qualified_type d = ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
     if (record(record(n.type).operand).kind == type_kind::function) {
         /* {p.ptr, p.adj + 2 * offset}, p read twice */
         if (!offset)
@@ -250,11 +251,13 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
         uint32_t held = first;
         if (r.symbol)
             held = read_again(r);
-        uint32_t adj = make(
-            AST_NODE_BINARY, d, ast_builder_member(c, read_again(r), 1, d),
-            ast_builder_integer(c, d, 2 * offset), 0, lex::LEX_TOKEN_PLUS, 0);
+        uint32_t adj = make(cc::AST_NODE_BINARY, d,
+                            cc::ast_builder_member(c, read_again(r), 1, d),
+                            cc::ast_builder_integer(c, d, 2 * offset), 0,
+                            lex::LEX_TOKEN_PLUS, 0);
         uint32_t pair = member_function_pointer_of(
-            ast_builder_member(c, held, 0, pointer_to(void_type)), adj, n.at);
+            cc::ast_builder_member(c, held, 0, pointer_to(void_type)), adj,
+            n.at);
         if (!r.symbol)
             return pair;
         /* the temporary assigned before the pair reads it */
@@ -268,14 +271,15 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
                                 "outside a statement");
     if (!first)
         return 0;
-    uint32_t null = ast_builder_integer(c, d, -1);
+    uint32_t null = cc::ast_builder_integer(c, d, -1);
     uint32_t test =
-        make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), first,
-             ast_builder_integer(c, d, -1), 0, lex::LEX_TOKEN_EQUAL_EQUAL, 0);
+        make(cc::AST_NODE_BINARY, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+             first, cc::ast_builder_integer(c, d, -1), 0,
+             lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     uint32_t moved =
-        make(AST_NODE_BINARY, d, read_again(r),
-             ast_builder_integer(c, d, offset), 0, lex::LEX_TOKEN_PLUS, 0);
-    return make(AST_NODE_CONDITIONAL, d, test, null, moved, 0, 0);
+        make(cc::AST_NODE_BINARY, d, read_again(r),
+             cc::ast_builder_integer(c, d, offset), 0, lex::LEX_TOKEN_PLUS, 0);
+    return make(cc::AST_NODE_CONDITIONAL, d, test, null, moved, 0, 0);
 }
 
 /*
@@ -294,10 +298,10 @@ uint32_t c_lowering::member_pointer_object(const semantic_node &n)
     uint32_t offset = expression(n.b);
     if (!object || !offset)
         return 0;
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type bytes = pointer_to(byte);
-    ast_qualified_type t = type(n.type, n.at);
-    uint32_t base = cast(object, bytes, AST_CAST_POINTER_TO_POINTER);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type bytes = pointer_to(byte);
+    cc::ast_qualified_type t = type(n.type, n.at);
+    uint32_t base = cast(object, bytes, cc::AST_CAST_POINTER_TO_POINTER);
     /* C's operands are unsequenced: with effects in both, the object's
        address is held in a temporary first */
     uint32_t sequenced = 0;
@@ -310,10 +314,10 @@ uint32_t c_lowering::member_pointer_object(const semantic_node &n)
         sequenced = assign(bytes, c_variable(c, held, bytes), base);
         base = c_variable(c, held, bytes);
     }
-    uint32_t at = make(AST_NODE_INDEX, byte, base, to_ptrdiff(offset), 0, 0,
-                       AST_NODE_FLAG_LVALUE);
-    uint32_t address = cast(make(AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0),
-                            pointer_to(t), AST_CAST_POINTER_TO_POINTER);
+    uint32_t at = make(cc::AST_NODE_INDEX, byte, base, to_ptrdiff(offset), 0, 0,
+                       cc::AST_NODE_FLAG_LVALUE);
+    uint32_t address = cast(make(cc::AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0),
+                            pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER);
     if (sequenced)
         address = comma(pointer_to(t), sequenced, address);
     return dereference(address, t);
@@ -329,28 +333,29 @@ uint32_t c_lowering::member_pointer_object(const semantic_node &n)
  */
 uint32_t c_lowering::member_pointer_test(uint32_t n, token_index at)
 {
-    ast_qualified_type i = ast_builder_type_basic(AST_TYPE_INT);
-    ast_qualified_type d = ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type i = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+    cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
     if (record(record(node(n).type).operand).kind != type_kind::function) {
         uint32_t p = expression(n);
         if (!p)
             return 0;
-        return to_bool(make(AST_NODE_BINARY, i, p,
-                            ast_builder_integer(c, d, -1), 0,
+        return to_bool(make(cc::AST_NODE_BINARY, i, p,
+                            cc::ast_builder_integer(c, d, -1), 0,
                             lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0));
     }
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     reread r;
     uint32_t first = read_first(n, r,
                                 "a pointer to member function tested "
                                 "outside a statement");
     if (!first)
         return 0;
-    uint32_t ptr = ast_builder_member(c, first, 0, vp);
-    uint32_t adj = ast_builder_member(c, read_again(r), 1, d);
-    uint32_t odd = make(AST_NODE_BINARY, d, adj, ast_builder_integer(c, d, 1),
-                        0, lex::LEX_TOKEN_AMPERSAND, 0);
-    return to_bool(make(AST_NODE_LOGICAL_OR, i, ptr, odd, 0, 0, 0));
+    uint32_t ptr = cc::ast_builder_member(c, first, 0, vp);
+    uint32_t adj = cc::ast_builder_member(c, read_again(r), 1, d);
+    uint32_t odd =
+        make(cc::AST_NODE_BINARY, d, adj, cc::ast_builder_integer(c, d, 1), 0,
+             lex::LEX_TOKEN_AMPERSAND, 0);
+    return to_bool(make(cc::AST_NODE_LOGICAL_OR, i, ptr, odd, 0, 0, 0));
 }
 
 /*
@@ -366,16 +371,16 @@ uint32_t c_lowering::member_pointer_test(uint32_t n, token_index at)
  */
 uint32_t c_lowering::member_pointer_equality(const semantic_node &n, int op)
 {
-    ast_qualified_type i = ast_builder_type_basic(AST_TYPE_INT);
-    ast_qualified_type d = ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type i = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+    cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
     if (record(record(node(n.a).type).operand).kind != type_kind::function) {
         uint32_t a = expression(n.a), b = expression(n.b);
         if (!a || !b)
             return 0;
-        return to_bool(
-            make(AST_NODE_BINARY, i, a, b, 0, static_cast<uint16_t>(op), 0));
+        return to_bool(make(cc::AST_NODE_BINARY, i, a, b, 0,
+                            static_cast<uint16_t>(op), 0));
     }
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     const char *what = "pointers to member functions compared outside a "
                        "statement";
     reread ra, rb;
@@ -386,32 +391,36 @@ uint32_t c_lowering::member_pointer_equality(const semantic_node &n, int op)
     if (!b)
         return 0;
     auto binary_int = [&](uint32_t x, uint32_t y, int o) {
-        return make(AST_NODE_BINARY, i, x, y, 0, static_cast<uint16_t>(o), 0);
+        return make(cc::AST_NODE_BINARY, i, x, y, 0, static_cast<uint16_t>(o),
+                    0);
     };
-    uint32_t same_ptr =
-        binary_int(ast_builder_member(c, a, 0, vp),
-                   ast_builder_member(c, b, 0, vp), lex::LEX_TOKEN_EQUAL_EQUAL);
-    uint32_t same_adj = binary_int(ast_builder_member(c, read_again(ra), 1, d),
-                                   ast_builder_member(c, read_again(rb), 1, d),
+    uint32_t same_ptr = binary_int(cc::ast_builder_member(c, a, 0, vp),
+                                   cc::ast_builder_member(c, b, 0, vp),
                                    lex::LEX_TOKEN_EQUAL_EQUAL);
-    uint32_t null_ptr =
-        make(AST_NODE_UNARY, i, ast_builder_member(c, read_again(ra), 0, vp), 0,
-             0, lex::LEX_TOKEN_EXCLAMATION, 0);
-    uint32_t both = make(
-        AST_NODE_BINARY, d, ast_builder_member(c, read_again(ra), 1, d),
-        ast_builder_member(c, read_again(rb), 1, d), 0, lex::LEX_TOKEN_PIPE, 0);
-    uint32_t even =
-        binary_int(make(AST_NODE_BINARY, d, both, ast_builder_integer(c, d, 1),
-                        0, lex::LEX_TOKEN_AMPERSAND, 0),
-                   ast_builder_integer(c, d, 0), lex::LEX_TOKEN_EQUAL_EQUAL);
-    uint32_t equal = make(
-        AST_NODE_LOGICAL_AND, i, same_ptr,
-        make(AST_NODE_LOGICAL_OR, i, same_adj,
-             make(AST_NODE_LOGICAL_AND, i, null_ptr, even, 0, 0, 0), 0, 0, 0),
-        0, 0, 0);
+    uint32_t same_adj =
+        binary_int(cc::ast_builder_member(c, read_again(ra), 1, d),
+                   cc::ast_builder_member(c, read_again(rb), 1, d),
+                   lex::LEX_TOKEN_EQUAL_EQUAL);
+    uint32_t null_ptr = make(cc::AST_NODE_UNARY, i,
+                             cc::ast_builder_member(c, read_again(ra), 0, vp),
+                             0, 0, lex::LEX_TOKEN_EXCLAMATION, 0);
+    uint32_t both = make(cc::AST_NODE_BINARY, d,
+                         cc::ast_builder_member(c, read_again(ra), 1, d),
+                         cc::ast_builder_member(c, read_again(rb), 1, d), 0,
+                         lex::LEX_TOKEN_PIPE, 0);
+    uint32_t even = binary_int(
+        make(cc::AST_NODE_BINARY, d, both, cc::ast_builder_integer(c, d, 1), 0,
+             lex::LEX_TOKEN_AMPERSAND, 0),
+        cc::ast_builder_integer(c, d, 0), lex::LEX_TOKEN_EQUAL_EQUAL);
+    uint32_t equal =
+        make(cc::AST_NODE_LOGICAL_AND, i, same_ptr,
+             make(cc::AST_NODE_LOGICAL_OR, i, same_adj,
+                  make(cc::AST_NODE_LOGICAL_AND, i, null_ptr, even, 0, 0, 0), 0,
+                  0, 0),
+             0, 0, 0);
     if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)
-        equal =
-            make(AST_NODE_UNARY, i, equal, 0, 0, lex::LEX_TOKEN_EXCLAMATION, 0);
+        equal = make(cc::AST_NODE_UNARY, i, equal, 0, 0,
+                     lex::LEX_TOKEN_EXCLAMATION, 0);
     return to_bool(equal);
 }
 
@@ -430,18 +439,18 @@ uint32_t c_lowering::member_function_call(const semantic_node &n,
                                           uint32_t &object, bool expressions)
 {
     const semantic_node &access = node(n.a);
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type d = ast_builder_type_ptrdiff(c);
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type bytes = pointer_to(byte);
-    auto hold = [&](uint32_t value, ast_qualified_type to) -> uint32_t {
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type bytes = pointer_to(byte);
+    auto hold = [&](uint32_t value, cc::ast_qualified_type to) -> uint32_t {
         if (!expressions)
             return held_value(value, to, items);
         uint32_t lowered = expression(value);
         if (!lowered)
             return 0;
         if (record(node(value).type).kind == type_kind::pointer)
-            lowered = cast(lowered, to, AST_CAST_POINTER_TO_POINTER);
+            lowered = cast(lowered, to, cc::AST_CAST_POINTER_TO_POINTER);
         uint32_t symbol = full_expression_temporary(to);
         items.append(assign(to, c_variable(c, symbol, to), lowered));
         return symbol;
@@ -452,49 +461,51 @@ uint32_t c_lowering::member_function_call(const semantic_node &n,
     uint32_t pair = hold(access.b, member_function_pointer_type());
     if (!pair)
         return 0;
-    ast_qualified_type t = member_function_pointer_type();
-    auto read = [&](uint32_t s, ast_qualified_type type_) {
+    cc::ast_qualified_type t = member_function_pointer_type();
+    auto read = [&](uint32_t s, cc::ast_qualified_type type_) {
         return c_variable(c, s, type_);
     };
-    auto adj = [&] { return ast_builder_member(c, read(pair, t), 1, d); };
+    auto adj = [&] { return cc::ast_builder_member(c, read(pair, t), 1, d); };
     /* o = (char *)E1 + (p.adj >> 1) */
-    uint32_t moved =
-        make(AST_NODE_INDEX, byte, read(address, bytes),
-             make(AST_NODE_BINARY, d, adj(), ast_builder_integer(c, d, 1), 0,
-                  lex::LEX_TOKEN_GREATER_GREATER, 0),
-             0, 0, AST_NODE_FLAG_LVALUE);
+    uint32_t moved = make(cc::AST_NODE_INDEX, byte, read(address, bytes),
+                          make(cc::AST_NODE_BINARY, d, adj(),
+                               cc::ast_builder_integer(c, d, 1), 0,
+                               lex::LEX_TOKEN_GREATER_GREATER, 0),
+                          0, 0, cc::AST_NODE_FLAG_LVALUE);
     uint32_t adjusted =
         assign(bytes, read(address, bytes),
-               make(AST_NODE_ADDRESS, bytes, moved, 0, 0, 0, 0));
+               make(cc::AST_NODE_ADDRESS, bytes, moved, 0, 0, 0, 0));
     if (!expressions)
         adjusted = c_statement(c, adjusted);
     items.append(adjusted);
     const struct type &pointer = record(node(access.b).type);
     qualified_type class_type_ = qualified_type::make(
         analysis.entity_table[pointer.entity].type.unqualified(), cv_none);
-    ast_qualified_type ft =
+    cc::ast_qualified_type ft =
         member_function_type(class_type_, pointer.operand, n.at);
-    ast_qualified_type fp = pointer_to(ft);
+    cc::ast_qualified_type fp = pointer_to(ft);
     /* *(F **)(*(char **)o + (ptrdiff_t)p.ptr) */
     uint32_t table = dereference(cast(read(address, bytes), pointer_to(bytes),
-                                      AST_CAST_POINTER_TO_POINTER),
+                                      cc::AST_CAST_POINTER_TO_POINTER),
                                  bytes);
-    uint32_t entry = make(AST_NODE_INDEX, byte, table,
-                          cast(ast_builder_member(c, read(pair, t), 0, vp), d,
-                               AST_CAST_POINTER_TO_INTEGER),
-                          0, 0, AST_NODE_FLAG_LVALUE);
+    uint32_t entry = make(cc::AST_NODE_INDEX, byte, table,
+                          cast(cc::ast_builder_member(c, read(pair, t), 0, vp),
+                               d, cc::AST_CAST_POINTER_TO_INTEGER),
+                          0, 0, cc::AST_NODE_FLAG_LVALUE);
     uint32_t virtual_callee =
-        dereference(cast(make(AST_NODE_ADDRESS, bytes, entry, 0, 0, 0, 0),
-                         pointer_to(fp), AST_CAST_POINTER_TO_POINTER),
+        dereference(cast(make(cc::AST_NODE_ADDRESS, bytes, entry, 0, 0, 0, 0),
+                         pointer_to(fp), cc::AST_CAST_POINTER_TO_POINTER),
                     fp);
-    uint32_t direct_callee = cast(ast_builder_member(c, read(pair, t), 0, vp),
-                                  fp, AST_CAST_POINTER_TO_POINTER);
-    uint32_t odd = make(AST_NODE_BINARY, d, adj(), ast_builder_integer(c, d, 1),
-                        0, lex::LEX_TOKEN_AMPERSAND, 0);
+    uint32_t direct_callee =
+        cast(cc::ast_builder_member(c, read(pair, t), 0, vp), fp,
+             cc::AST_CAST_POINTER_TO_POINTER);
+    uint32_t odd =
+        make(cc::AST_NODE_BINARY, d, adj(), cc::ast_builder_integer(c, d, 1), 0,
+             lex::LEX_TOKEN_AMPERSAND, 0);
     object = cast(read(address, bytes), pointer_to(type(class_type_, n.at)),
-                  AST_CAST_POINTER_TO_POINTER);
-    return make(AST_NODE_CONDITIONAL, fp, odd, virtual_callee, direct_callee, 0,
-                0);
+                  cc::AST_CAST_POINTER_TO_POINTER);
+    return make(cc::AST_NODE_CONDITIONAL, fp, odd, virtual_callee,
+                direct_callee, 0, 0);
 }
 
 } // namespace cplusplus::lowering

@@ -29,7 +29,7 @@ enum { /* a row's index */
 static const struct {
     const char *name;
     int level;
-} optimizations[CC_OPTIMIZATION_COUNT] = {
+} optimizations[cc::CC_OPTIMIZATION_COUNT] = {
 #define X(field, name, level) {name, level},
     CC_OPTIMIZATIONS(X)
 #undef X
@@ -57,7 +57,7 @@ VPRIV int optimization_level(const char *s)
 
 static int optimization_find(const char *name)
 {
-    for (int i = 0; i < CC_OPTIMIZATION_COUNT; i++)
+    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++)
         if (!strcmp(name, driver::optimizations[i].name))
             return i;
     for (auto alias : driver::optimization_aliases)
@@ -69,7 +69,7 @@ static int optimization_find(const char *name)
 /* a is an option of this file: it is recorded in job (a bad value: job->bad_value_option); false: not one */
 VPRIV bool optimization_option(driver::Job *job, const char *a)
 {
-    cc_vir_aids *v = &job->vir_aid;
+    cc::VirAids *v = &job->vir_aid;
     const char *name;
     bool no;
     int row;
@@ -99,10 +99,10 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
-        v->ccmp = !strcmp(m, "all")    ? CC_CCMP_ALL
-                  : !strcmp(m, "none") ? CC_CCMP_NONE
-                                       : CC_CCMP_SELECT;
-        if (v->ccmp == CC_CCMP_SELECT && strcmp(m, "select"))
+        v->ccmp = !strcmp(m, "all")    ? cc::CC_CCMP_ALL
+                  : !strcmp(m, "none") ? cc::CC_CCMP_NONE
+                                       : cc::CC_CCMP_SELECT;
+        if (v->ccmp == cc::CC_CCMP_SELECT && strcmp(m, "select"))
             job->bad_value_option = a;
     } else if (!no && !strncmp(name, "vir-probe=", 10)) {
         char *end;
@@ -127,17 +127,17 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
 }
 
 /* what the job's level and options turn on */
-VPRIV cc_optimizations optimization_resolve(const struct driver::Job *job)
+VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
-    bool on[CC_OPTIMIZATION_COUNT];
+    bool on[cc::CC_OPTIMIZATION_COUNT];
     bool vir;
 
-    for (int i = 0; i < CC_OPTIMIZATION_COUNT; i++)
+    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++)
         on[i] = job->optimization[i]
                     ? job->optimization[i] > 0
                     : job->optimization_level >= driver::optimizations[i].level;
     vir = on[driver::DRIVER_OPT_vir];
-    cc_optimizations result = {
+    cc::Optimizations result = {
 #define X(field, name, level) .field = vir && on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)
 #undef X

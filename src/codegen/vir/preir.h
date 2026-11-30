@@ -311,11 +311,10 @@ VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
                                          int64_t v);
 VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
                                        uint32_t hi);
-VPRIV codegen_value virbuild_wide_helper_call(codegen_context *e, int helper,
-                                              ast_qualified_type result_type,
-                                              ast_qualified_type operand_type,
-                                              unsigned nargs,
-                                              const uint32_t *values);
+VPRIV codegen_value virbuild_wide_helper_call(
+    codegen_context *e, int helper, cc::ast_qualified_type result_type,
+    cc::ast_qualified_type operand_type, unsigned nargs,
+    const uint32_t *values);
 VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
                                      uint32_t n);
 VPRIV uint32_t virbuild_block_new(codegen_context *e);
@@ -365,7 +364,8 @@ VPRIV uint32_t virbuild_walker_value_get(codegen_context *e,
 VPRIV int virbuild_result_register_pick(codegen_context *e,
                                         const codegen_value *a,
                                         const codegen_value *b);
-VPRIV uint32_t virbuild_float_type(codegen_context *e, ast_qualified_type t);
+VPRIV uint32_t virbuild_float_type(codegen_context *e,
+                                   cc::ast_qualified_type t);
 
 /* lower-memory.c */
 VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
@@ -373,8 +373,8 @@ VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
 VPRIV uint32_t virbuild_slot_address(codegen_context *e, uint32_t s,
                                      int64_t rel);
 VPRIV void virbuild_store_table_clear(codegen_context *e, bool exposed_only);
-VPRIV uint32_t virbuild_vector_type(codegen_context *e, ast_qualified_type vt,
-                                    int *lane);
+VPRIV uint32_t virbuild_vector_type(codegen_context *e,
+                                    cc::ast_qualified_type vt, int *lane);
 VPRIV void virbuild_vector_scalar(codegen_context *e, uint32_t op,
                                   uint32_t code, uint32_t vt, int lane, int ra,
                                   int rs, unsigned size, bool splat,

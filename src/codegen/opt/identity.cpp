@@ -11,7 +11,8 @@
 #include "../codegen-internal.h"
 
 /* A recipe only: callers retain effects and normalize the retained value to ty. */
-VPRIV int em_bin_identity(cc *c, ast_qualified_type ty, int op, i128 rhs)
+VPRIV int em_bin_identity(cc::Context *c, cc::ast_qualified_type ty, int op,
+                          i128 rhs)
 {
     if (!codegen_type_is_integer(c, ty) || codegen_type_is_bitint(c, ty) ||
         !codegen_type_size(c, ty) || codegen_type_size(c, ty) > 8)

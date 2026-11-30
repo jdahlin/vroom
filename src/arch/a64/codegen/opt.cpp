@@ -2431,7 +2431,7 @@ VPRIV void opt_function(codegen_context *e)
 
     rawp = e->raw.p;
     retreads = RB(0) | RB(1);
-    ast_qualified_type rt =
+    cc::ast_qualified_type rt =
         T(e->compile_context, e->compile_context->syms[e->top_symbol].ty)->base;
     if (codegen_type_is_bool_vector(e->compile_context, rt)) {
         unsigned lanes = T(e->compile_context, rt)->n;

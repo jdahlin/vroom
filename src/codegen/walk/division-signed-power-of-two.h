@@ -14,7 +14,7 @@
 /* All operations consume their input register; retain a separate bias for %. */
 template <class Target>
 static codegen_value
-walker_divide_signed_power_of_two(codegen_context *e, ast_qualified_type t,
+walker_divide_signed_power_of_two(codegen_context *e, cc::ast_qualified_type t,
                                   codegen_value a, const em_sdivpow2_recipe *r)
 {
     int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a), rb;

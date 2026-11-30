@@ -16,19 +16,20 @@ enum { A64_ABI_HFA_VECTOR = 0x100 };
 
 /* a C++ empty class: it overlaps ([[no_unique_address]]) or pads, and is no
    member of a homogeneous aggregate (clang) */
-static bool a64_abi_no_data(cc *c, ast_qualified_type t)
+static bool a64_abi_no_data(cc::Context *c, cc::ast_qualified_type t)
 {
-    const ctype *y = T(c, t);
+    const cc::ctype *y = T(c, t);
 
-    return y->kind == AST_TYPE_STRUCT &&
-           (c->tags[y->aux].flags & AST_RECORD_FLAG_NO_DATA);
+    return y->kind == cc::AST_TYPE_STRUCT &&
+           (c->tags[y->aux].flags & cc::AST_RECORD_FLAG_NO_DATA);
 }
 
-static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
+static int a64_abi_hfa_scan(cc::Context *c, cc::ast_qualified_type t, int *base,
+                            uint64_t *n)
 {
-    const ctype *y = T(c, t);
+    const cc::ctype *y = T(c, t);
 
-    if (y->kind == AST_TYPE_VECTOR) {
+    if (y->kind == cc::AST_TYPE_VECTOR) {
         int b = static_cast<int>(y->size) | A64_ABI_HFA_VECTOR;
 
         if ((y->size != 8 && y->size != 16) || (*base && *base != b))
@@ -37,9 +38,10 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
         *n = 1;
         return 1;
     }
-    if (y->kind == AST_TYPE_BFLOAT16 || y->kind == AST_TYPE_FLOAT16 ||
-        y->kind == AST_TYPE_FLOAT || y->kind == AST_TYPE_DOUBLE ||
-        y->kind == AST_TYPE_LONG_DOUBLE) { /* Apple: long double is 8 bytes */
+    if (y->kind == cc::AST_TYPE_BFLOAT16 || y->kind == cc::AST_TYPE_FLOAT16 ||
+        y->kind == cc::AST_TYPE_FLOAT || y->kind == cc::AST_TYPE_DOUBLE ||
+        y->kind ==
+            cc::AST_TYPE_LONG_DOUBLE) { /* Apple: long double is 8 bytes */
         int b = static_cast<int>(y->size);
 
         if (*base && *base != b)
@@ -48,17 +50,17 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
         *n = 1;
         return 1;
     }
-    if (y->kind == AST_TYPE_ARRAY) {
+    if (y->kind == cc::AST_TYPE_ARRAY) {
         uint64_t m;
 
-        if (y->flags & (AST_TYPE_FLAG_VLA | AST_TYPE_FLAG_INCOMPLETE) ||
+        if (y->flags & (cc::AST_TYPE_FLAG_VLA | cc::AST_TYPE_FLAG_INCOMPLETE) ||
             !a64_abi_hfa_scan(c, y->base, base, &m))
             return 0;
         *n = m * y->n;
         return y->n > 0;
     }
-    if (y->kind == AST_TYPE_STRUCT || y->kind == AST_TYPE_UNION) {
-        const tag *g = &c->tags[y->aux];
+    if (y->kind == cc::AST_TYPE_STRUCT || y->kind == cc::AST_TYPE_UNION) {
+        const cc::tag *g = &c->tags[y->aux];
         uint64_t tot = 0;
 
         for (const auto &entry : g->fields_range()) {
@@ -73,7 +75,7 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
                 continue;
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
-            if (y->kind == AST_TYPE_UNION)
+            if (y->kind == cc::AST_TYPE_UNION)
                 tot = m > tot ? m : tot;
             else
                 tot += m;
@@ -86,7 +88,7 @@ static int a64_abi_hfa_scan(cc *c, ast_qualified_type t, int *base, uint64_t *n)
     return 0;
 }
 
-VPRIV int a64_abi_hfa_classify(cc *c, ast_qualified_type t, int *n)
+VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::ast_qualified_type t, int *n)
 {
     int base = 0;
     uint64_t m = 0;
@@ -107,17 +109,17 @@ VPRIV int a64_abi_hfa_classify(cc *c, ast_qualified_type t, int *n)
  * widened to 8/n bytes (v4qi as 4h, v2hi and v2qi as 2s), one lane as it
  * is.  As an argument it goes in a GPR as its bytes (classify).
  */
-VPRIV bool a64_abi_vector_is_small(cc *c, ast_qualified_type t)
+VPRIV bool a64_abi_vector_is_small(cc::Context *c, cc::ast_qualified_type t)
 {
     return codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
            codegen_type_size(c, t) < 8;
 }
 
 /* the vector at [rs] into v0 */
-VPRIV void a64_abi_small_vector_return(codegen_context *e, ast_qualified_type t,
-                                       int rs)
+VPRIV void a64_abi_small_vector_return(codegen_context *e,
+                                       cc::ast_qualified_type t, int rs)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = T(c, t)->n,
              size = static_cast<uint32_t>(codegen_type_size(c, t)),
              es = n ? size / n : size, w = n > 1 ? 8 / n : 0;
@@ -145,9 +147,10 @@ VPRIV void a64_abi_small_vector_return(codegen_context *e, ast_qualified_type t,
 
 /* v0 (a call's result) into the slot at sl */
 VPRIV void a64_abi_small_vector_result_store(codegen_context *e,
-                                             ast_qualified_type t, int64_t sl)
+                                             cc::ast_qualified_type t,
+                                             int64_t sl)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = T(c, t)->n,
              size = static_cast<uint32_t>(codegen_type_size(c, t)),
              es = n ? size / n : size, w = n > 1 ? 8 / n : 0;
@@ -177,8 +180,8 @@ VPRIV void a64_abi_small_vector_result_store(codegen_context *e,
 /* LLVM legalizes small boolean-vector results independently of packed storage.
  * Power-of-two lane counts 2/4/8/16 use one SIMD register; other counts
  * through eight use one integer register per lane. Larger results use x8. */
-VPRIV void a64_abi_bool_vector_return(codegen_context *e, ast_qualified_type t,
-                                      int rs)
+VPRIV void a64_abi_bool_vector_return(codegen_context *e,
+                                      cc::ast_qualified_type t, int rs)
 {
     unsigned n = T(e->compile_context, t)->n;
     bool simd = n == 2 || n == 4 || n == 8 || n == 16;
@@ -200,7 +203,8 @@ VPRIV void a64_abi_bool_vector_return(codegen_context *e, ast_qualified_type t,
 }
 
 VPRIV void a64_abi_bool_vector_result_store(codegen_context *e,
-                                            ast_qualified_type t, int64_t sl)
+                                            cc::ast_qualified_type t,
+                                            int64_t sl)
 {
     unsigned n = T(e->compile_context, t)->n;
     bool simd = n == 2 || n == 4 || n == 8 || n == 16;
@@ -227,7 +231,7 @@ VPRIV void a64_abi_bool_vector_result_store(codegen_context *e,
 }
 
 /* a record result returned through x8 */
-VPRIV bool a64_abi_result_is_indirect(cc *c, ast_qualified_type t)
+VPRIV bool a64_abi_result_is_indirect(cc::Context *c, cc::ast_qualified_type t)
 {
     int n;
 
@@ -241,10 +245,10 @@ VPRIV bool a64_abi_result_is_indirect(cc *c, ast_qualified_type t)
 
 /* Apple: an anonymous (variadic) argument always goes on the stack in 8-byte slots */
 VPRIV void a64_abi_variadic_argument_classify(codegen_context *e,
-                                              ast_qualified_type t, int *nsaa,
-                                              a64_abi_argument *a)
+                                              cc::ast_qualified_type t,
+                                              int *nsaa, a64_abi_argument *a)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     uint32_t al = codegen_type_alignment(c, t) > 8 ? 16 : 8;
 
@@ -267,9 +271,9 @@ VPRIV void a64_abi_variadic_argument_classify(codegen_context *e,
 /* the alignment AAPCS64 passes t by: clang's unadjusted alignment (a
  * record's fields without its own aligned(), a scalar's without a typedef's);
  * Apple's ABI takes the type's alignment */
-VPRIV uint32_t a64_abi_type_alignment(cc *c, ast_qualified_type t)
+VPRIV uint32_t a64_abi_type_alignment(cc::Context *c, cc::ast_qualified_type t)
 {
-    const ctype *ct = T(c, t);
+    const cc::ctype *ct = T(c, t);
 
     if (CODEGEN_IS_DARWIN(c))
         return codegen_type_alignment(c, t);
@@ -278,10 +282,11 @@ VPRIV uint32_t a64_abi_type_alignment(cc *c, ast_qualified_type t)
     return c->ty[ct->canon].align;
 }
 
-VPRIV void a64_abi_argument_classify(codegen_context *e, ast_qualified_type t,
-                                     int *ngrn, int *nsaa, a64_abi_argument *a)
+VPRIV void a64_abi_argument_classify(codegen_context *e,
+                                     cc::ast_qualified_type t, int *ngrn,
+                                     int *nsaa, a64_abi_argument *a)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int n;
     uint32_t al = a64_abi_type_alignment(c, t);

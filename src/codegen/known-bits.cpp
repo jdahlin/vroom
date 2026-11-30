@@ -38,8 +38,8 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, i128 v)
 VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
                                          uint64_t *k, uint64_t *v)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     int w = codegen_type_is_integer(c, x->ty)
                 ? static_cast<int>(codegen_type_size(c, x->ty)) * 8
                 : 0;
@@ -50,26 +50,26 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
     if (!w || w > 64)
         return;
     switch (x->op) {
-    case AST_NODE_NUMBER:
+    case cc::AST_NODE_NUMBER:
         *k = ~0ull;
         *v = static_cast<uint64_t>(c->ipool[x->a]);
         break;
-    case AST_NODE_COMMA:
+    case cc::AST_NODE_COMMA:
         codegen_expression_known_bits(e, x->b, k, v);
         break;
-    case AST_NODE_CAST: {
-        const node *a = N(x->a);
+    case cc::AST_NODE_CAST: {
+        const cc::node *a = N(x->a);
         int aw = codegen_type_is_integer(c, a->ty)
                      ? static_cast<int>(codegen_type_size(c, a->ty)) * 8
                      : 0;
 
-        if (x->aux != AST_CAST_NOP && x->aux != AST_CAST_INTEGER &&
-            x->aux != AST_CAST_BOOL)
+        if (x->aux != cc::AST_CAST_NOP && x->aux != cc::AST_CAST_INTEGER &&
+            x->aux != cc::AST_CAST_BOOL)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         if (!aw || aw > 64)
             return;
-        if (x->aux == AST_CAST_BOOL) {
+        if (x->aux == cc::AST_CAST_BOOL) {
             uint64_t am = aw >= 64 ? ~0ull : (1ull << aw) - 1;
 
             *k = ~1ull; /* 0 or 1 */
@@ -92,13 +92,13 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
         *k = ka, *v = va;
         break;
     }
-    case AST_NODE_UNARY:
+    case cc::AST_NODE_UNARY:
         if (x->aux != lex::LEX_TOKEN_TILDE)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         *k = ka, *v = ~va & ka;
         break;
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_BINARY:
         codegen_expression_known_bits(e, x->a, &ka, &va);
         codegen_expression_known_bits(e, x->b, &kb, &vb);
         switch (x->aux) {
@@ -166,12 +166,12 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             return;
         }
         break;
-    case AST_NODE_CONDITIONAL:
+    case cc::AST_NODE_CONDITIONAL:
         if (!x->b)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         {
-            const node *cn = N(x->a);
+            const cc::node *cn = N(x->a);
             int cw = codegen_type_is_integer(c, cn->ty)
                          ? static_cast<int>(codegen_type_size(c, cn->ty)) * 8
                          : 0;

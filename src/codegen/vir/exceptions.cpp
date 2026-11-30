@@ -33,7 +33,7 @@ VPRIV void virbuild_eh_function_begin(codegen_context *e)
 /* the variable a node's pad works on: a cleanup variable, or a catch scope's exception variable */
 static uint32_t virbuild_eh_node_variable(codegen_context *e, uint32_t node)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s = e->walk_state->cleanup_nodes[node].symbol;
 
     if (codegen_symbol_attributes(c, s)->catch_count)
@@ -144,7 +144,7 @@ static void virbuild_eh_runtime_call(codegen_context *e, uint32_t fn,
         return;
     }
     codegen_value v = virbuild_call(e, ref, nullptr, nullptr, 0, false, nullptr,
-                                    codegen_type_primitive(AST_TYPE_VOID));
+                                    codegen_type_primitive(cc::AST_TYPE_VOID));
     (void)v;
 }
 
@@ -153,7 +153,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = W->cleanup_node_count, run[VIRBUILD_EH_NODES], resume;
     bool any = false, catches = false;
 

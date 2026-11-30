@@ -149,16 +149,16 @@ struct ast_asm_statement {
  */
 #define AST_FIELDS                                                                              \
     pp::Context *p; /* diagnostics */                                                           \
-    const cc_options *o;                                                                        \
-    ctype *ty;                                                                                  \
+    const cc::Options *o;                                                                       \
+    cc::ctype *ty;                                                                              \
     uint32_t nty;                                                                               \
-    ast_qualified_type *params;                                                                 \
+    cc::ast_qualified_type *params;                                                             \
     uint32_t nparams;                                                                           \
-    tag *tags;                                                                                  \
+    cc::tag *tags;                                                                              \
     uint32_t ntag;                                                                              \
-    sym *syms;                                                                                  \
+    cc::sym *syms;                                                                              \
     uint32_t nsym;                                                                              \
-    node *nodes;                                                                                \
+    cc::node *nodes;                                                                            \
     uint32_t nnode;                                                                             \
     uint32_t *lists;                                                                            \
     uint32_t nlist;                                                                             \
@@ -175,7 +175,7 @@ struct ast_asm_statement {
     uint32_t nattr;                                                                             \
     ast_asm_statement *asms;                                                                    \
     uint32_t nasm;                                                                              \
-    ast_qualified_type t_size, t_ptrdiff, t_wchar, t_char16, t_char32,                          \
+    cc::ast_qualified_type t_size, t_ptrdiff, t_wchar, t_char16, t_char32,                      \
         t_valist; /* the TU's builtin types */                                                  \
     uint32_t ntoplevel;                                                                         \
     uint32_t *toplevel; /* file-scope syms in declaration order */                              \

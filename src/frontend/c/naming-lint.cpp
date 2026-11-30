@@ -14,6 +14,9 @@
  */
 #include "cc-internal.h"
 
+namespace cc
+{
+
 struct lint_module {
     const char *dir; /* after src/, with the trailing slash */
     const char *prefix
@@ -85,33 +88,33 @@ static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
     return false;
 }
 
-CC_PRIVATE void cc_lint_naming_report(cc *c)
+CC_PRIVATE void lint_naming_report(cc::Context *c)
 {
     static const char *const g[] = {"vcc-lint", nullptr};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const sym *y = &c->syms[i];
+        const cc::sym *y = &c->syms[i];
         const lint_module *m;
         const char *file, *name;
         uint32_t flen, line, col, nlen, at;
-        bool fn = y->kind == AST_SYMBOL_FUNCTION, defined = false;
+        bool fn = y->kind == cc::AST_SYMBOL_FUNCTION, defined = false;
 
-        if ((y->kind != AST_SYMBOL_VARIABLE && !fn) || y->depth || !y->name ||
-            cc_symbol_lookup(c, y->name) != i ||
-            (y->flags & AST_SYMBOL_FLAG_OVERLOAD))
+        if ((y->kind != cc::AST_SYMBOL_VARIABLE && !fn) || y->depth ||
+            !y->name || cc::symbol_lookup(c, y->name) != i ||
+            (y->flags & cc::AST_SYMBOL_FLAG_OVERLOAD))
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next)
-            defined |=
-                (c->syms[s].flags & (fn ? AST_SYMBOL_FLAG_DEFINED
-                                        : (AST_SYMBOL_FLAG_DEFINED |
-                                           AST_SYMBOL_FLAG_TENTATIVE))) != 0;
+            defined |= (c->syms[s].flags &
+                        (fn ? cc::AST_SYMBOL_FLAG_DEFINED
+                            : (cc::AST_SYMBOL_FLAG_DEFINED |
+                               cc::AST_SYMBOL_FLAG_TENTATIVE))) != 0;
         at = y->defloc ? y->defloc : y->loc;
         if (!defined || !pp::location_is_in_main_file(c->p, at))
             continue;
         pp::location_describe(c->p, at, &file, &flen, &line, &col);
         m = lint_module_of(file, flen);
-        name = cc_identifier_string(y->name);
-        nlen = static_cast<uint32_t>(cc_identifier_length(y->name));
+        name = cc::identifier_string(y->name);
+        nlen = static_cast<uint32_t>(cc::identifier_length(y->name));
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
@@ -137,3 +140,5 @@ CC_PRIVATE void cc_lint_naming_report(cc *c)
         }
     }
 }
+
+} // namespace cc

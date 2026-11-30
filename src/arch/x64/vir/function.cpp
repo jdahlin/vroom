@@ -248,7 +248,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         cs |= (1u << RSI) | (1u << RDI);
     x64_vir_context L = {
         .context = e, .function = f, .allocation = &V->allocation, .ms = ms};
-    L.bmi2 = x86_feature_has(cc_x86_features_get(e->compile_context, sym),
+    L.bmi2 = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {
         .alloc = {(X64_TEMPORARIES & ~(1u << R10)) | cs, (1u << 14) - 1},
@@ -261,7 +261,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             L.vector_size = static_cast<int>(vir::type_size(insn.type));
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
-        x86_feature_has(cc_x86_features_get(e->compile_context, sym),
+        x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                         X86_FEATURE_AVX512BW) &&
         x64_vir_high_vectors_fit(f)) {
         regs.wide[1] = X64_VIR_HIGH_VECTORS;
@@ -307,7 +307,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             L.has_returns_twice = true;
         }
         if (f->insns[i].op == vir::VIR_OP_POPCNT &&
-            !x86_feature_has(cc_x86_features_get(e->compile_context, sym),
+            !x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_POPCNT)) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
                      "popcnt without POPCNT");
@@ -346,7 +346,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         return false;
     }
     /* -fvir-map, -fvir-probe, -fvir-map-function (doc/OPTIMIZATION.md) */
-    const cc_vir_aids *aid = &e->unit->options->vir_aid;
+    const cc::VirAids *aid = &e->unit->options->vir_aid;
     const common::vident *name =
         &common::intern_ents[e->compile_context->syms[sym].name];
     bool selected =
@@ -516,7 +516,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     L.chase = layout + 3 * f->block_count;
     L.loops = &V->loops;
     {
-        const ctype *ft =
+        const cc::ctype *ft =
             T(e->compile_context, e->compile_context->syms[sym].ty);
         uint8_t *frame_address = static_cast<uint8_t *>(
             calloc(static_cast<size_t>(f->insn_count) + 1, 1));
@@ -529,7 +529,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                 x64_vir_stack_object_size(f, f->signature,
                                           x64_vir_param_word(f, &f->insns[i])))
                 frame_address[i] = 1;
-        L.ret32 = KIND(e->compile_context, ft->base) != AST_TYPE_VOID &&
+        L.ret32 = KIND(e->compile_context, ft->base) != cc::AST_TYPE_VOID &&
                   codegen_type_is_integer(e->compile_context, ft->base) &&
                   codegen_type_size(e->compile_context, ft->base) == 4;
         /* (a result in memory: the return still loads its address) */

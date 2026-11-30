@@ -122,7 +122,7 @@ static port::JobRegionPool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
 static void codegen_context_init(codegen_context *e, codegen_unit *E,
                                  port::JobRegion *r)
 {
-    cc *c = E->compile_context;
+    cc::Context *c = E->compile_context;
 
     memset(e, 0, sizeof(*e));
     e->unit = E;
@@ -202,7 +202,7 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
 static void ecx_free(codegen_context *e, port::JobRegion *r)
 {
     em_switch_values_reset(e);
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */
     port::job_region_release(&r[0], VJOB_REGION_SCRATCH);
@@ -274,19 +274,20 @@ static bool codegen_round_chunk_reuse(codegen_context *e, uint32_t s)
 
 static void codegen_work_item_run(codegen_context *e, uint32_t it)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     e->round_log_item_start = e->round_log_count;
     if (it & 0x80000000u) {
         codegen_string_literal_emit(e, it & 0x7fffffffu);
         return;
     }
-    if (WASM(c) && c->syms[it].kind == AST_SYMBOL_FUNCTION) {
+    if (WASM(c) && c->syms[it].kind == cc::AST_SYMBOL_FUNCTION) {
         wasm_emit_function(e, it);
-    } else if (c->syms[it].kind == AST_SYMBOL_FUNCTION && CODEGEN_IS_X64(c)) {
+    } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION &&
+               CODEGEN_IS_X64(c)) {
         if (!virbuild_function_try(e, it))
             walk_function_emit(e, it);
-    } else if (c->syms[it].kind == AST_SYMBOL_FUNCTION) {
+    } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION) {
         if (!codegen_round_chunk_reuse(e, it) &&
             !virbuild_function_try(e, it) && !a64_walker_function_try(e, it))
             emit_function(e, it);
@@ -336,39 +337,40 @@ static int codegen_chunk_compare(const void *a, const void *b)
     return x->key < y->key ? -1 : x->key > y->key;
 }
 
-VPRIV bool codegen_symbol_is_root(cc *c, uint32_t s)
+VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 {
-    const sym *y = &c->syms[s];
+    const cc::sym *y = &c->syms[s];
     const attrs *a = codegen_symbol_attributes(c, s);
 
-    if (y->depth != 0 && !(y->kind == AST_SYMBOL_VARIABLE &&
-                           y->sc == AST_STORAGE_STATIC && a->used))
+    if (y->depth != 0 && !(y->kind == cc::AST_SYMBOL_VARIABLE &&
+                           y->sc == cc::AST_STORAGE_STATIC && a->used))
         return false;
     if (a->alias)
         return false; /* .set in the tail; its target is a root (codegen_unit_emit) */
-    if (y->kind == AST_SYMBOL_FUNCTION) {
-        if (!(y->flags & AST_SYMBOL_FLAG_DEFINED) || !y->body)
+    if (y->kind == cc::AST_SYMBOL_FUNCTION) {
+        if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body)
             return false;
-        if ((y->flags & AST_SYMBOL_FLAG_GNU_INLINE) &&
-            !(y->flags & AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN))
+        if ((y->flags & cc::AST_SYMBOL_FLAG_GNU_INLINE) &&
+            !(y->flags & cc::AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN))
             return false; /* GNU 'extern inline': clang's isInlineDefinitionExternallyVisible */
-        if (y->sc == AST_STORAGE_STATIC ||
-            (y->flags & AST_SYMBOL_FLAG_LINKONCE))
+        if (y->sc == cc::AST_STORAGE_STATIC ||
+            (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE))
             return a->used || a->constructor || a->destructor;
-        if ((y->flags & AST_SYMBOL_FLAG_INLINE) &&
-            !(y->flags & (AST_SYMBOL_FLAG_GNU_INLINE |
-                          AST_SYMBOL_FLAG_EXTERNAL_DECLARATION)) &&
-            y->sc != AST_STORAGE_EXTERN)
+        if ((y->flags & cc::AST_SYMBOL_FLAG_INLINE) &&
+            !(y->flags & (cc::AST_SYMBOL_FLAG_GNU_INLINE |
+                          cc::AST_SYMBOL_FLAG_EXTERNAL_DECLARATION)) &&
+            y->sc != cc::AST_STORAGE_EXTERN)
             return false; /* C99 inline definition */
         return true;
     }
-    if (y->kind == AST_SYMBOL_VARIABLE) {
-        if (!(y->flags & (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE)))
+    if (y->kind == cc::AST_SYMBOL_VARIABLE) {
+        if (!(y->flags &
+              (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)))
             return false;
-        if (!y->name || y->sc == AST_STORAGE_REGISTER)
+        if (!y->name || y->sc == cc::AST_STORAGE_REGISTER)
             return false; /* global register variables have no storage */
-        if (y->sc == AST_STORAGE_STATIC ||
-            (y->flags & AST_SYMBOL_FLAG_LINKONCE))
+        if (y->sc == cc::AST_STORAGE_STATIC ||
+            (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE))
             return a->used;
         return true;
     }
@@ -376,7 +378,7 @@ VPRIV bool codegen_symbol_is_root(cc *c, uint32_t s)
 }
 
 __attribute__((format(printf, 2, 3))) static void
-codegen_assembler_error_report(cc *c, const char *fmt, ...)
+codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
 {
     va_list ap;
 
@@ -386,7 +388,7 @@ codegen_assembler_error_report(cc *c, const char *fmt, ...)
 }
 
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), else ELF */
-static void codegen_object_target_set(cc *c, obj::ElfObj *obj)
+static void codegen_object_target_set(cc::Context *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EM_X86_64 : obj::EM_AARCH64);
@@ -396,8 +398,9 @@ static void codegen_object_target_set(cc *c, obj::ElfObj *obj)
 /* the object backend: header text, chunks (items), tail text */
 static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 
-static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
-                                 size_t hn, const char *tp, size_t tn,
+static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
+                                 const char *hp, size_t hn, const char *tp,
+                                 size_t tn,
                                  common::vspan_range<const codegen_chunk> ch)
 {
     /* per function, written before read: reserved once per thread */
@@ -484,7 +487,8 @@ static void codegen_keep_free(codegen_keep *K)
     memset(K, 0, sizeof(*K));
 }
 
-static void codegen_keep_make(codegen_keep *K, cc *c, const codegen_unit *E)
+static void codegen_keep_make(codegen_keep *K, cc::Context *c,
+                              const codegen_unit *E)
 {
     size_t nb = 0, nl = 0, ob = 0, ol = 0;
     uint32_t ne = 0;
@@ -540,7 +544,7 @@ static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc *c, common::tbuf *b, _Atomic uint8_t *refptr,
+static void win64_tail(cc::Context *c, common::tbuf *b, _Atomic uint8_t *refptr,
                        bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < c->nsym; s++)
@@ -559,7 +563,7 @@ static void win64_tail(cc *c, common::tbuf *b, _Atomic uint8_t *refptr,
             common::vtext_char_append(b, '\n');
         }
     uint32_t g =
-        stack_guard ? cc_symbol_global_find(c, "__stack_chk_guard") : 0;
+        stack_guard ? cc::symbol_global_find(c, "__stack_chk_guard") : 0;
 
     if (stack_guard &&
         !(g && refptr &&
@@ -574,9 +578,10 @@ static void win64_tail(cc *c, common::tbuf *b, _Atomic uint8_t *refptr,
                "\t.quad\t__stack_chk_guard\n");
 }
 
-static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
-                                   uint8_t *mf, bool *again, bool last,
-                                   const codegen_keep *K, codegen_keep *next)
+static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
+                                   bool write_out, uint8_t *mf, bool *again,
+                                   bool last, const codegen_keep *K,
+                                   codegen_keep *next)
 {
     codegen_unit E;
     int nthr = o->nthreads > 0 ? o->nthreads : 1;
@@ -674,7 +679,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
 	   emitted here); publish conservative immutable facts before workers start.
 	   In particular, never infer a TU-wide constant from one function's writes. */
     for (uint32_t s = 1; s < c->nsym; s++)
-        if (c->syms[s].kind == AST_SYMBOL_VARIABLE &&
+        if (c->syms[s].kind == cc::AST_SYMBOL_VARIABLE &&
             !codegen_symbol_is_local_variable(c, s)) {
             E.symbol_flags[s] =
                 CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_ARRAY_ESCAPES;
@@ -700,14 +705,15 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         }
         if (unlikely(codegen_symbol_attributes(c, s)->alias)) {
             /* an alias keeps its target, static or not */
-            uint32_t t = cc_symbol_global_find(
+            uint32_t t = cc::symbol_global_find(
                 c, c->strs[codegen_symbol_attributes(c, s)->alias - 1].s);
 
             if (t && !E.claimed[t] &&
-                (c->syms[t].flags &
-                 (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE)) &&
-                (c->syms[t].kind == AST_SYMBOL_FUNCTION ? c->syms[t].body != 0
-                                                        : true)) {
+                (c->syms[t].flags & (cc::AST_SYMBOL_FLAG_DEFINED |
+                                     cc::AST_SYMBOL_FLAG_TENTATIVE)) &&
+                (c->syms[t].kind == cc::AST_SYMBOL_FUNCTION
+                     ? c->syms[t].body != 0
+                     : true)) {
                 E.claimed[t] = 1;
                 E.queue[E.queue_tail++] = t;
             }
@@ -822,7 +828,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     !codegen_symbol_attributes(c, entry)->alias) {
                     int visibility = codegen_symbol_visibility(c, entry);
 
-                    if (c->syms[entry].flags & AST_SYMBOL_FLAG_WEAK) {
+                    if (c->syms[entry].flags & cc::AST_SYMBOL_FLAG_WEAK) {
                         common::vtext_string_append(&tail, "\t.weak\t");
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
@@ -842,7 +848,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
         }
         for (uint32_t ti = 0; ti < c->ntoplevel; ti++) {
             uint32_t s = c->toplevel[ti];
-            const sym *y = &c->syms[s];
+            const cc::sym *y = &c->syms[s];
 
             /* aliases */
             if (y->depth == 0 && codegen_symbol_attributes(c, s)->alias &&
@@ -852,14 +858,14 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
                 common::vtext_string_append(
-                    &tail, CODEGEN_IS_DARWIN(c)                ? ""
-                           : (y->flags & AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t"
-                           : y->sc == AST_STORAGE_STATIC && !a->ifunc
+                    &tail, CODEGEN_IS_DARWIN(c)                    ? ""
+                           : (y->flags & cc::AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t"
+                           : y->sc == cc::AST_STORAGE_STATIC && !a->ifunc
                                ? ""
                                : "\t.globl\t");
                 if (!CODEGEN_IS_DARWIN(c) &&
-                    (y->sc != AST_STORAGE_STATIC ||
-                     (y->flags & AST_SYMBOL_FLAG_WEAK) || a->ifunc)) {
+                    (y->sc != cc::AST_STORAGE_STATIC ||
+                     (y->flags & cc::AST_SYMBOL_FLAG_WEAK) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
                 }
@@ -868,8 +874,9 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_string_append(
                         &tail, a->ifunc ? ",@gnu_indirect_function\n"
-                               : y->kind == AST_SYMBOL_FUNCTION ? ",@function\n"
-                                                                : ",@object\n");
+                               : y->kind == cc::AST_SYMBOL_FUNCTION
+                                   ? ",@function\n"
+                                   : ",@object\n");
                 }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
@@ -1080,7 +1087,7 @@ static int codegen_unit_round_emit(cc *c, const cc_options *o, bool write_out,
  */
 extern _Atomic unsigned long long driver_emit_nanoseconds;
 
-int codegen_unit_emit(cc *c, const cc_options *o)
+int codegen_unit_emit(cc::Context *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
         return 1;

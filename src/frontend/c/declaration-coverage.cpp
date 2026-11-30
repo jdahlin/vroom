@@ -4,27 +4,29 @@
 #include "cc-internal.h"
 #include "common/span.h"
 
+namespace cc
+{
+
 /* ---------------- VCC_DRCOV: coverage of a per-region declaration replay ---------------- */
 
-static int cc_replay_coverage_on;
+static int replay_coverage_on;
 
-CC_PRIVATE void cc_replay_coverage_init(void)
+CC_PRIVATE void replay_coverage_init(void)
 {
-    cc_replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
+    cc::replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
 }
 
-CC_PRIVATE bool cc_replay_coverage_is_active(void)
+CC_PRIVATE bool replay_coverage_is_active(void)
 {
-    return cc_replay_coverage_on;
+    return cc::replay_coverage_on;
 }
 
-static _Atomic uint64_t cc_replay_coverage_tokens, cc_replay_coverage_hits,
-    cc_replay_coverage_hit_tokens, cc_replay_coverage_ok,
-    cc_replay_coverage_ok_tokens, cc_replay_coverage_ok_top_level,
-    cc_replay_coverage_end_bad, cc_replay_coverage_start_bad,
-    cc_replay_coverage_declarations;
+static _Atomic uint64_t replay_coverage_tokens, replay_coverage_hits,
+    replay_coverage_hit_tokens, replay_coverage_ok, replay_coverage_ok_tokens,
+    replay_coverage_ok_top_level, replay_coverage_end_bad,
+    replay_coverage_start_bad, replay_coverage_declarations;
 
-CC_PRIVATE void cc_replay_coverage_boundary(cc *c)
+CC_PRIVATE void replay_coverage_boundary(cc::Context *c)
 {
     if (c->ndrb == c->cdrb) {
         c->cdrb = c->cdrb ? c->cdrb * 2 : 4096;
@@ -35,7 +37,7 @@ CC_PRIVATE void cc_replay_coverage_boundary(cc *c)
         c->drb[c->ndrb++] = pp::token_count(c->p) - 1;
 }
 
-static bool cc_replay_coverage_has_boundary(const cc *c, uint64_t x)
+static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
 {
     uint32_t lo = 0, hi = c->ndrb; /* (ascending) */
 
@@ -50,7 +52,7 @@ static bool cc_replay_coverage_has_boundary(const cc *c, uint64_t x)
     return lo < c->ndrb && c->drb[lo] == x;
 }
 
-CC_PRIVATE void cc_replay_coverage_finish(cc *c)
+CC_PRIVATE void replay_coverage_finish(cc::Context *c)
 {
     uint32_t n;
     const pp::Hitreg *h = pp::hit_regions(c->p, &n);
@@ -58,8 +60,8 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
 
     for (auto &hitreg : common::vspan(h, n)) {
         uint64_t len = hitreg.e - hitreg.b;
-        bool s = cc_replay_coverage_has_boundary(c, hitreg.b),
-             e = cc_replay_coverage_has_boundary(c, hitreg.e);
+        bool s = cc::replay_coverage_has_boundary(c, hitreg.b),
+             e = cc::replay_coverage_has_boundary(c, hitreg.e);
 
         htok += len;
         if (s && e)
@@ -69,23 +71,23 @@ CC_PRIVATE void cc_replay_coverage_finish(cc *c)
         else
             sb += len;
     }
-    atomic_fetch_add(&cc_replay_coverage_tokens, pp::token_count(c->p));
-    atomic_fetch_add(&cc_replay_coverage_hits, n);
-    atomic_fetch_add(&cc_replay_coverage_hit_tokens, htok);
-    atomic_fetch_add(&cc_replay_coverage_ok, ok);
-    atomic_fetch_add(&cc_replay_coverage_ok_tokens, oktok);
-    atomic_fetch_add(&cc_replay_coverage_ok_top_level, oktop);
-    atomic_fetch_add(&cc_replay_coverage_end_bad, eb);
-    atomic_fetch_add(&cc_replay_coverage_start_bad, sb);
-    atomic_fetch_add(&cc_replay_coverage_declarations,
+    atomic_fetch_add(&cc::replay_coverage_tokens, pp::token_count(c->p));
+    atomic_fetch_add(&cc::replay_coverage_hits, n);
+    atomic_fetch_add(&cc::replay_coverage_hit_tokens, htok);
+    atomic_fetch_add(&cc::replay_coverage_ok, ok);
+    atomic_fetch_add(&cc::replay_coverage_ok_tokens, oktok);
+    atomic_fetch_add(&cc::replay_coverage_ok_top_level, oktop);
+    atomic_fetch_add(&cc::replay_coverage_end_bad, eb);
+    atomic_fetch_add(&cc::replay_coverage_start_bad, sb);
+    atomic_fetch_add(&cc::replay_coverage_declarations,
                      pp::skipped_token_count(c->p));
     free(c->drb);
     c->drb = nullptr;
 }
 
-void cc_replay_coverage_statistics(char *buf, size_t n)
+void replay_coverage_statistics(char *buf, size_t n)
 {
-    if (!cc_replay_coverage_on) {
+    if (!cc::replay_coverage_on) {
         *buf = 0;
         return;
     }
@@ -95,11 +97,14 @@ void cc_replay_coverage_statistics(char *buf, size_t n)
         "tokens; "
         "at boundaries %llu hits %.1f M tokens (%.1f M top-level); end not at "
         "one %.1f M, start not at one %.1f M",
-        cc_replay_coverage_tokens / 1e6, cc_replay_coverage_declarations / 1e6,
-        (unsigned long long)cc_replay_coverage_hits,
-        cc_replay_coverage_hit_tokens / 1e6,
-        (unsigned long long)cc_replay_coverage_ok,
-        cc_replay_coverage_ok_tokens / 1e6,
-        cc_replay_coverage_ok_top_level / 1e6, cc_replay_coverage_end_bad / 1e6,
-        cc_replay_coverage_start_bad / 1e6);
+        cc::replay_coverage_tokens / 1e6,
+        cc::replay_coverage_declarations / 1e6,
+        (unsigned long long)cc::replay_coverage_hits,
+        cc::replay_coverage_hit_tokens / 1e6,
+        (unsigned long long)cc::replay_coverage_ok,
+        cc::replay_coverage_ok_tokens / 1e6,
+        cc::replay_coverage_ok_top_level / 1e6,
+        cc::replay_coverage_end_bad / 1e6, cc::replay_coverage_start_bad / 1e6);
 }
+
+} // namespace cc

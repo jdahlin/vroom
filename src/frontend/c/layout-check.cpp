@@ -2,9 +2,12 @@
 #include "cc-internal.h"
 #include "common/span.h"
 
+namespace cc
+{
+
 /* x86-64: functions clang 23 declares itself (TARGET_HEADER_BUILTIN): naming one other than in a
    call is an error there ("builtin functions must be directly called"), so no claim about its type */
-static bool x86_header_builtin(cc *c, uint32_t name)
+static bool x86_header_builtin(cc::Context *c, uint32_t name)
 {
     static const char *const names[] = {
         "__rdtsc",      "_m_prefetch", "_m_prefetchw", "_mm_clflush",
@@ -14,31 +17,34 @@ static bool x86_header_builtin(cc *c, uint32_t name)
     if (!CC_X86_64(c))
         return false;
     for (auto entry : names)
-        if (static_cast<size_t>(cc_identifier_length(name)) == strlen(entry) &&
-            !memcmp(cc_identifier_string(name), entry,
-                    static_cast<size_t>(cc_identifier_length(name))))
+        if (static_cast<size_t>(cc::identifier_length(name)) == strlen(entry) &&
+            !memcmp(cc::identifier_string(name), entry,
+                    static_cast<size_t>(cc::identifier_length(name))))
             return true;
     return false;
 }
+} // namespace cc
 #include "common/buffer.h"
+namespace cc
+{
 
 /* ---------------- layout checks (clang verifies them) ---------------- */
 
-static void cc_layout_check_fields(cc *c, common::Buffer *o, const char *rname,
-                                   uint32_t ti, uint64_t base,
-                                   const char *prefix)
+static void layout_check_fields(cc::Context *c, common::Buffer *o,
+                                const char *rname, uint32_t ti, uint64_t base,
+                                const char *prefix)
 {
-    const tag *r = &c->tags[ti];
+    const cc::tag *r = &c->tags[ti];
 
     for (const auto &entry : r->fields_range()) {
-        const field *f = &entry;
+        const cc::field *f = &entry;
 
         if (f->bitfield)
             continue;
         if (!f->name) {
-            if (cc_type_is_record(c, f->ty))
-                cc_layout_check_fields(c, o, rname, AST_TYPE(c, f->ty)->aux,
-                                       base + f->off / 8, prefix);
+            if (cc::type_is_record(c, f->ty))
+                cc::layout_check_fields(c, o, rname, AST_TYPE(c, f->ty)->aux,
+                                        base + f->off / 8, prefix);
             continue;
         }
         common::buffer_format_append(
@@ -50,7 +56,7 @@ static void cc_layout_check_fields(cc *c, common::Buffer *o, const char *rname,
     }
 }
 
-CC_PRIVATE void cc_layout_check(cc *c)
+CC_PRIVATE void layout_check(cc::Context *c)
 {
     char *storage = static_cast<char *>(malloc(1 << 20));
     common::Buffer o;
@@ -61,25 +67,25 @@ CC_PRIVATE void cc_layout_check(cc *c)
     common::buffer_fd(&o, storage, 1 << 20, c->o->outfd);
     common::buffer_format_append(&o, "\n/* vcc layout checks */\n");
     for (uint32_t i = 0; i < c->ntag; i++) {
-        const tag *r = &c->tags[i];
+        const cc::tag *r = &c->tags[i];
         int k = c->ty[r->ty].kind;
 
-        if (!(r->flags & AST_RECORD_FLAG_COMPLETE))
+        if (!(r->flags & cc::AST_RECORD_FLAG_COMPLETE))
             continue;
         if (r->name) {
-            uint32_t s = cc_tag_lookup(c, r->name);
+            uint32_t s = cc::tag_lookup(c, r->name);
 
             if (!s || static_cast<uint32_t>(c->syms[s].val) != i)
                 continue;
             snprintf(rn, sizeof(rn), "%s %.*s",
-                     k == AST_TYPE_STRUCT  ? "struct"
-                     : k == AST_TYPE_UNION ? "union"
-                                           : "enum",
+                     k == cc::AST_TYPE_STRUCT  ? "struct"
+                     : k == cc::AST_TYPE_UNION ? "union"
+                                               : "enum",
                      CC_IDENTIFIER(r->name));
         } else if (r->typedef_name) {
-            uint32_t s = cc_symbol_lookup(c, r->typedef_name);
+            uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
-            if (!s || c->syms[s].kind != AST_SYMBOL_TYPEDEF ||
+            if (!s || c->syms[s].kind != cc::AST_SYMBOL_TYPEDEF ||
                 AST_QUALIFIED_TYPE_INDEX(c->syms[s].ty) != r->ty)
                 continue;
             snprintf(rn, sizeof(rn), "%.*s", CC_IDENTIFIER(r->typedef_name));
@@ -91,9 +97,9 @@ CC_PRIVATE void cc_layout_check(cc *c)
             "_Static_assert(sizeof(%s) == %llu && "
             "_Alignof(%s) == %u, \"vcc\");\n",
             rn, static_cast<unsigned long long>(r->size), rn, r->align);
-        if (k == AST_TYPE_ENUM) {
+        if (k == cc::AST_TYPE_ENUM) {
             const char *bn =
-                cc_type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
+                cc::type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
 
             if (bn)
                 common::buffer_format_append(
@@ -103,39 +109,39 @@ CC_PRIVATE void cc_layout_check(cc *c)
                     rn, bn);
             continue;
         }
-        cc_layout_check_fields(c, &o, rn, i, 0, "");
+        cc::layout_check_fields(c, &o, rn, i, 0, "");
     }
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
-        const sym *s = &c->syms[c->toplevel[i]];
+        const cc::sym *s = &c->syms[c->toplevel[i]];
 
-        if (!s->name || cc_symbol_lookup(c, s->name) != c->toplevel[i])
+        if (!s->name || cc::symbol_lookup(c, s->name) != c->toplevel[i])
             continue;
-        if (s->kind == AST_SYMBOL_TYPEDEF) {
-            if (cc_type_complete(c, s->ty) && !cc_type_is_function(c, s->ty))
+        if (s->kind == cc::AST_SYMBOL_TYPEDEF) {
+            if (cc::type_complete(c, s->ty) && !cc::type_is_function(c, s->ty))
                 common::buffer_format_append(
                     &o,
                     "_Static_assert(sizeof(%.*s) == %llu && _Alignof(%.*s) == "
                     "%u, \"vcc\");\n",
                     CC_IDENTIFIER(s->name),
-                    static_cast<unsigned long long>(cc_type_size(c, s->ty)),
-                    CC_IDENTIFIER(s->name), cc_type_alignment(c, s->ty));
-        } else if (s->kind == AST_SYMBOL_VARIABLE &&
-                   cc_type_complete(c, s->ty)) {
+                    static_cast<unsigned long long>(cc::type_size(c, s->ty)),
+                    CC_IDENTIFIER(s->name), cc::type_alignment(c, s->ty));
+        } else if (s->kind == cc::AST_SYMBOL_VARIABLE &&
+                   cc::type_complete(c, s->ty)) {
             common::buffer_format_append(
                 &o, "_Static_assert(sizeof(%.*s) == %llu, \"vcc\");\n",
                 CC_IDENTIFIER(s->name),
-                static_cast<unsigned long long>(cc_type_size(c, s->ty)));
+                static_cast<unsigned long long>(cc::type_size(c, s->ty)));
         }
-        if ((s->kind == AST_SYMBOL_VARIABLE ||
-             s->kind == AST_SYMBOL_FUNCTION) &&
-            !(s->kind == AST_SYMBOL_FUNCTION &&
+        if ((s->kind == cc::AST_SYMBOL_VARIABLE ||
+             s->kind == cc::AST_SYMBOL_FUNCTION) &&
+            !(s->kind == cc::AST_SYMBOL_FUNCTION &&
               x86_header_builtin(c, s->name))) {
             char b_bytes[4096];
             common::Buffer b;
             bool ok = true;
 
             common::buffer_fixed(&b, b_bytes, sizeof(b_bytes));
-            cc_type_spell(c, s->ty, "", &b, &ok);
+            cc::type_spell(c, s->ty, "", &b, &ok);
             if (ok)
                 common::buffer_format_append(
                     &o,
@@ -146,14 +152,14 @@ CC_PRIVATE void cc_layout_check(cc *c)
     }
     /* enumerators: value and type */
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const sym *s = &c->syms[i];
+        const cc::sym *s = &c->syms[i];
         const char *tn;
 
-        if (s->kind != AST_SYMBOL_ENUMERATOR || s->depth != 0 ||
-            cc_symbol_lookup(c, s->name) != i)
+        if (s->kind != cc::AST_SYMBOL_ENUMERATOR || s->depth != 0 ||
+            cc::symbol_lookup(c, s->name) != i)
             continue;
-        tn = cc_type_integer_name(
-            AST_TYPE_KIND(c, AST_TYPE_KIND(c, s->ty) == AST_TYPE_ENUM
+        tn = cc::type_integer_name(
+            AST_TYPE_KIND(c, AST_TYPE_KIND(c, s->ty) == cc::AST_TYPE_ENUM
                                  ? AST_TYPE(c, s->ty)->base
                                  : s->ty));
         if (!tn)
@@ -168,3 +174,5 @@ CC_PRIVATE void cc_layout_check(cc *c)
     common::buffer_flush(&o);
     free(o.p);
 }
+
+} // namespace cc

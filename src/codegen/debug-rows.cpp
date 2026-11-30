@@ -56,7 +56,7 @@ VPRIV bool codegen_debug_location_get(codegen_context *e, uint32_t loc,
     const char *name;
     uint32_t len;
 
-    const cc *c = e->compile_context;
+    const cc::Context *c = e->compile_context;
 
     if (c->describe_location) {
         if (!c->describe_location(c->describe_location_context, loc, &name,

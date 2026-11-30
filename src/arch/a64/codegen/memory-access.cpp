@@ -94,7 +94,7 @@ VPRIV void a64_record_slot_tag(codegen_context *e, a64_record *i, int64_t off,
 VPRIV void a64_reference_address_emit(codegen_context *e, int rd, uint32_t ref,
                                       int64_t off)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     codegen_reference_note(e, ref);
     if (codegen_symbol_needs_got(c, ref)) {
@@ -145,7 +145,7 @@ VPRIV int a64_size_log2(uint64_t n)
 static uint32_t a64_reference_alignment(codegen_context *e,
                                         const codegen_lvalue *l)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t a;
 
     switch (CODEGEN_REFERENCE_KIND(l->reference)) {

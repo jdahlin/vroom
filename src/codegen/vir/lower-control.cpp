@@ -111,7 +111,7 @@ VPRIV __attribute__((noreturn)) void virbuild_longjmp(codegen_context *e,
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
-VPRIV bool virbuild_asm_is_crc32q(cc *c, const ast_asm_statement *a)
+VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const ast_asm_statement *a)
 {
     if (!CODEGEN_IS_X64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
         a->nin != 1 || a->nclob || a->nlabel ||
@@ -121,10 +121,10 @@ VPRIV bool virbuild_asm_is_crc32q(cc *c, const ast_asm_statement *a)
         return false;
 
     for (unsigned k = 0; k < 2; k++) {
-        const node *operand = N(a->ops[k].expr);
-        if (operand->op != AST_NODE_VARIABLE ||
+        const cc::node *operand = N(a->ops[k].expr);
+        if (operand->op != cc::AST_NODE_VARIABLE ||
             !codegen_symbol_is_local_variable(c, operand->a) ||
-            c->syms[operand->a].sc == AST_STORAGE_REGISTER ||
+            c->syms[operand->a].sc == cc::AST_STORAGE_REGISTER ||
             AST_QUALIFIED_TYPE_QUALIFIERS(operand->ty) ||
             !codegen_type_is_integer(c, operand->ty) ||
             codegen_type_is_bitint(c, operand->ty) ||
@@ -136,7 +136,7 @@ VPRIV bool virbuild_asm_is_crc32q(cc *c, const ast_asm_statement *a)
 
 VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     const ast_asm_statement *a = &c->asms[N(n)->a];
     if (!virbuild_asm_is_crc32q(c, a))
         virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
@@ -169,9 +169,9 @@ VPRIV void virbuild_va_start(codegen_context *e, int rap)
 /* the address of the next argument of va_list *rap, which moves past it (as va_arg_ in
  * arch/a64/codegen/builtin.cpp); Apple's va_list is a pointer into the stack arguments,
  * 8 bytes each (16-aligned ones aligned first, records over 16 bytes by reference) */
-VPRIV int virbuild_va_arg(codegen_context *e, int rap, ast_qualified_type t)
+VPRIV int virbuild_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,

@@ -35,41 +35,41 @@ static void zero_lval(codegen_context *e, const codegen_lvalue *d,
     }
 }
 
-static bool is_zero_init(cc *c, uint32_t v)
+static bool is_zero_init(cc::Context *c, uint32_t v)
 {
-    const node *x = N(v);
+    const cc::node *x = N(v);
 
-    if (!v || x->op == AST_NODE_ZERO)
+    if (!v || x->op == cc::AST_NODE_ZERO)
         return true;
-    if (x->op == AST_NODE_NUMBER)
+    if (x->op == cc::AST_NODE_NUMBER)
         return c->ipool[x->a] == 0;
-    if (x->op == AST_NODE_CAST &&
-        (x->aux == AST_CAST_INTEGER || x->aux == AST_CAST_NOP ||
-         x->aux == AST_CAST_NULL_POINTER ||
-         x->aux == AST_CAST_INTEGER_TO_POINTER))
-        return x->aux == AST_CAST_NULL_POINTER || is_zero_init(c, x->a);
+    if (x->op == cc::AST_NODE_CAST &&
+        (x->aux == cc::AST_CAST_INTEGER || x->aux == cc::AST_CAST_NOP ||
+         x->aux == cc::AST_CAST_NULL_POINTER ||
+         x->aux == cc::AST_CAST_INTEGER_TO_POINTER))
+        return x->aux == cc::AST_CAST_NULL_POINTER || is_zero_init(c, x->a);
     return false;
 }
 
 /* store the elements of init into the (already zeroed) object at d */
 static void init_elems(codegen_context *e, const codegen_lvalue *d,
-                       ast_qualified_type ty, uint32_t init)
+                       cc::ast_qualified_type ty, uint32_t init)
 {
-    cc *c = e->compile_context;
-    const node *x = N(init);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(init);
 
     /* Initialization precedes publication and copies the plain payload. */
-    ty = (T(c, ty)->flags & AST_TYPE_FLAG_ATOMIC)
+    ty = (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)
              ? AST_QUALIFIED_TYPE(T(c, ty)->n, 0)
              : ty;
 
-    if (!init || x->op == AST_NODE_ZERO)
+    if (!init || x->op == cc::AST_NODE_ZERO)
         return;
-    if (x->op == AST_NODE_INITIALIZER) {
+    if (x->op == cc::AST_NODE_INITIALIZER) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
-            ast_qualified_type et = T(c, ty)->base;
+            cc::ast_qualified_type et = T(c, ty)->base;
             uint64_t es = codegen_type_size(c, et);
 
             for (uint32_t i = 0; i < x->c; i++) {
@@ -95,10 +95,10 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
             return;
         }
         {
-            const tag *r = &c->tags[T(c, ty)->aux];
+            const cc::tag *r = &c->tags[T(c, ty)->aux];
 
             for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
-                const field *f = &r->f[i];
+                const cc::field *f = &r->f[i];
                 codegen_lvalue el = *d;
 
                 if (x->aux == 2 && i != x->a)
@@ -126,7 +126,7 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
         }
         return;
     }
-    if (x->op == AST_NODE_STRING && codegen_type_is_array(c, ty)) {
+    if (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, ty)) {
         const cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
@@ -162,21 +162,21 @@ static void init_elems(codegen_context *e, const codegen_lvalue *d,
 }
 
 VPRIV void gen_init_local(codegen_context *e, const codegen_lvalue *dst,
-                          ast_qualified_type ty, uint32_t init)
+                          cc::ast_qualified_type ty, uint32_t init)
 {
-    cc *c = e->compile_context;
-    const node *x = N(init);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(init);
 
     if (!init)
         return;
-    if (T(c, ty)->flags & AST_TYPE_FLAG_ATOMIC) {
+    if (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) {
         zero_lval(e, dst, codegen_type_size(c, ty));
-        ty = (T(c, ty)->flags & AST_TYPE_FLAG_ATOMIC)
+        ty = (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)
                  ? AST_QUALIFIED_TYPE(T(c, ty)->n, 0)
                  : ty;
     }
-    if (x->op == AST_NODE_INITIALIZER || x->op == AST_NODE_ZERO ||
-        (x->op == AST_NODE_STRING && codegen_type_is_array(c, ty))) {
+    if (x->op == cc::AST_NODE_INITIALIZER || x->op == cc::AST_NODE_ZERO ||
+        (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, ty))) {
         zero_lval(e, dst, codegen_type_size(c, ty));
         init_elems(e, dst, ty, init);
         return;
@@ -194,7 +194,7 @@ VPRIV void gen_init_local(codegen_context *e, const codegen_lvalue *dst,
 
 VPRIV void a64_cleanup_run(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t fn = codegen_symbol_attributes(c, s)->cleanup;
     a64_call_argument a;
     codegen_lvalue l;
@@ -202,7 +202,7 @@ VPRIV void a64_cleanup_run(codegen_context *e, uint32_t s)
     if (codegen_symbol_attributes(c, s)->catch_count)
         return; /* (a catch scope: nothing to run when its block is left) */
 
-    if (T(c, c->syms[s].ty)->flags & AST_TYPE_FLAG_VLA) {
+    if (T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA) {
         const codegen_binding *b = codegen_symbol_binding_get(e, s);
         int r;
 
@@ -224,7 +224,7 @@ VPRIV void a64_cleanup_run(codegen_context *e, uint32_t s)
         return;
     l = local_lval(e, s);
     a.value = laddr(e, &l);
-    a.type = codegen_type_primitive(AST_TYPE_LONG);
+    a.type = codegen_type_primitive(cc::AST_TYPE_LONG);
     a.slot = 1;
     fn = codegen_symbol_canonical(c, fn);
     if (can_inline(e, fn)) {
@@ -236,7 +236,7 @@ VPRIV void a64_cleanup_run(codegen_context *e, uint32_t s)
     {
         codegen_value r = do_call(
             e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), nullptr,
-            &a, 1, codegen_type_primitive(AST_TYPE_VOID), false, -1);
+            &a, 1, codegen_type_primitive(cc::AST_TYPE_VOID), false, -1);
 
         val_free(e, &r);
     }
@@ -269,20 +269,20 @@ VPRIV uint32_t user_label(codegen_context *e, uint32_t l)
 
 VPRIV codegen_value gen_block(codegen_context *e, uint32_t n, bool want)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     int64_t mark = e->frame_offset, cl_top = e->compound_literal_top;
     int cmark = e->cleanup_count;
     codegen_value v = codegen_value_none();
     uint32_t vstmt = 0;
-    ast_qualified_type vt = 0;
+    cc::ast_qualified_type vt = 0;
 
     if (want && x->c) {
         uint32_t ls = c->lists[x->b + x->c - 1];
 
-        while (ls && N(ls)->op == AST_NODE_LABEL)
+        while (ls && N(ls)->op == cc::AST_NODE_LABEL)
             ls = N(ls)->c;
-        if (ls && N(ls)->op == AST_NODE_EXPRESSION && N(ls)->a) {
+        if (ls && N(ls)->op == cc::AST_NODE_EXPRESSION && N(ls)->a) {
             vstmt = ls;
             vt = N(N(ls)->a)->ty;
         }
@@ -301,7 +301,7 @@ VPRIV codegen_value gen_block(codegen_context *e, uint32_t n, bool want)
             uint32_t t = s;
 
             /* labels in front of the value */
-            while (N(t)->op == AST_NODE_LABEL) {
+            while (N(t)->op == cc::AST_NODE_LABEL) {
                 uint32_t l = user_label(e, N(t)->a);
 
                 if (e->unit->label_flags[N(t)->a] & CODEGEN_LABEL_BACKWARD)
@@ -349,34 +349,34 @@ VPRIV codegen_value gen_block(codegen_context *e, uint32_t n, bool want)
 
 static void collect_cases(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x;
+    cc::Context *c = e->compile_context;
+    const cc::node *x;
 
     if (!n)
         return;
     x = N(n);
     switch (x->op) {
-    case AST_NODE_CASE:
-    case AST_NODE_DEFAULT:
+    case cc::AST_NODE_CASE:
+    case cc::AST_NODE_DEFAULT:
         e->cases[e->case_count++] = n;
         collect_cases(e, x->c);
         return;
-    case AST_NODE_BLOCK:
+    case cc::AST_NODE_BLOCK:
         for (uint32_t i = 0; i < x->c; i++)
             collect_cases(e, c->lists[x->b + i]);
         return;
-    case AST_NODE_IF:
+    case cc::AST_NODE_IF:
         collect_cases(e, x->b);
         collect_cases(e, x->c);
         return;
-    case AST_NODE_WHILE:
-    case AST_NODE_DO:
+    case cc::AST_NODE_WHILE:
+    case cc::AST_NODE_DO:
         collect_cases(e, x->b);
         return;
-    case AST_NODE_FOR:
+    case cc::AST_NODE_FOR:
         collect_cases(e, c->lists[x->c + 1]);
         return;
-    case AST_NODE_LABEL:
+    case cc::AST_NODE_LABEL:
         collect_cases(e, x->c);
         return;
     default:
@@ -494,10 +494,10 @@ static bool a64_switch_dispatch(codegen_context *e, uint32_t base, int r,
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->case_count - base < 4)
         return false;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t count = 0;
     for (uint32_t k = base; k < e->case_count; k++)
-        count += N(e->cases[k])->op == AST_NODE_CASE;
+        count += N(e->cases[k])->op == cc::AST_NODE_CASE;
     if (count < 4)
         return false;
     em_switch_case *cases = static_cast<em_switch_case *>(
@@ -508,7 +508,7 @@ static bool a64_switch_dispatch(codegen_context *e, uint32_t base, int r,
     bool ranges = false;
     for (uint32_t k = base; k < e->case_count; k++) {
         uint32_t cn = e->cases[k];
-        if (N(cn)->op == AST_NODE_CASE) {
+        if (N(cn)->op == cc::AST_NODE_CASE) {
             cases[j++] = VCC_LITERAL(em_switch_case, c->ipool[N(cn)->a],
                                      c->ipool[N(cn)->b], e->case_labels[cn]);
             ranges |= c->ipool[N(cn)->a] != c->ipool[N(cn)->b];
@@ -533,9 +533,9 @@ static void gen_switch(codegen_context *e, uint32_t n)
 {
     if (a64_switch_values(e, n))
         return;
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    ast_qualified_type ct = N(x->a)->ty;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    cc::ast_qualified_type ct = N(x->a)->ty;
     int cx = X(c, ct);
     codegen_value v = gen(e, x->a);
     uint32_t base = e->case_count, dflt = 0, lbrk = a64_label_new(e);
@@ -545,7 +545,7 @@ static void gen_switch(codegen_context *e, uint32_t n)
         uint32_t cn = e->cases[k];
 
         e->case_labels[cn] = a64_label_new(e);
-        if (N(cn)->op == AST_NODE_DEFAULT)
+        if (N(cn)->op == cc::AST_NODE_DEFAULT)
             dflt = e->case_labels[cn];
     }
     if (!dflt)
@@ -555,9 +555,9 @@ static void gen_switch(codegen_context *e, uint32_t n)
         i128 cv = codegen_integer_truncate(c, v.integer, ct);
 
         for (uint32_t k = base; k < e->case_count; k++) {
-            const node *cn = N(e->cases[k]);
+            const cc::node *cn = N(e->cases[k]);
 
-            if (cn->op == AST_NODE_CASE && c->ipool[cn->a] <= cv &&
+            if (cn->op == cc::AST_NODE_CASE && c->ipool[cn->a] <= cv &&
                 cv <= c->ipool[cn->b]) {
                 target = e->case_labels[e->cases[k]];
                 break;
@@ -567,8 +567,8 @@ static void gen_switch(codegen_context *e, uint32_t n)
     } else if (codegen_type_is_bitint_big(c, ct)) {
         int source = toreg(e, &v);
         for (uint32_t k = base; k < e->case_count; k++) {
-            const node *cn = N(e->cases[k]);
-            if (cn->op != AST_NODE_CASE)
+            const cc::node *cn = N(e->cases[k]);
+            if (cn->op != cc::AST_NODE_CASE)
                 continue;
             i128 lo = c->ipool[cn->a], hi = c->ipool[cn->b];
             uint32_t next = a64_label_new(e);
@@ -602,10 +602,10 @@ static void gen_switch(codegen_context *e, uint32_t n)
 
         toreg2(e, &v, codegen_type_is_signed(c, ct));
         for (uint32_t k = base; k < e->case_count; k++) {
-            const node *cn = N(e->cases[k]);
+            const cc::node *cn = N(e->cases[k]);
             u128 lo, d;
 
-            if (cn->op != AST_NODE_CASE)
+            if (cn->op != cc::AST_NODE_CASE)
                 continue;
             lo = static_cast<u128>(c->ipool[cn->a]),
             d = static_cast<u128>(c->ipool[cn->b]) - lo;
@@ -642,10 +642,10 @@ static void gen_switch(codegen_context *e, uint32_t n)
                                 !codegen_type_is_bitint(c, ct), dflt);
         if (!tree) {
             for (uint32_t k = base; k < e->case_count; k++) {
-                const node *cn = N(e->cases[k]);
+                const cc::node *cn = N(e->cases[k]);
                 i128 lo, hi;
 
-                if (cn->op != AST_NODE_CASE)
+                if (cn->op != cc::AST_NODE_CASE)
                     continue;
                 lo = c->ipool[cn->a], hi = c->ipool[cn->b];
                 if (lo == hi) {
@@ -689,11 +689,11 @@ static void gen_switch(codegen_context *e, uint32_t n)
     deflabel(e, lbrk);
 }
 
-static void gen_return(codegen_context *e, const node *x)
+static void gen_return(codegen_context *e, const cc::node *x)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_function_instance *f = e->function_instance;
-    ast_qualified_type rt = f->return_type;
+    cc::ast_qualified_type rt = f->return_type;
     codegen_value v;
 
     if (x->a && a64_tail_return(e, x->a))
@@ -754,9 +754,9 @@ static void gen_return(codegen_context *e, const node *x)
         if (e->cleanup_count > f->cleanup_base) {
             /* park the value while the cleanups run */
             if (codegen_type_is_aggregate(c, rt) &&
-                N(x->a)->op == AST_NODE_VARIABLE &&
+                N(x->a)->op == cc::AST_NODE_VARIABLE &&
                 codegen_symbol_is_local_variable(c, N(x->a)->a) &&
-                c->syms[N(x->a)->a].sc != AST_STORAGE_STATIC) {
+                c->syms[N(x->a)->a].sc != cc::AST_STORAGE_STATIC) {
                 /* clang returns the local itself (NRVO): its cleanups' changes are seen */
                 run_cleanups(e, f->cleanup_base);
             } else if (codegen_type_is_aggregate(c, rt)) {
@@ -857,7 +857,7 @@ static void gen_return(codegen_context *e, const node *x)
 /* the value of a VLA size expression: from its slot once its declaration ran (vla_fix) */
 static codegen_value vla_len(codegen_context *e, uint32_t sn)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     for (uint32_t k = e->vla_size_count; k-- > 0;)
         if (e->vsz[k].node == sn &&
@@ -868,7 +868,7 @@ static codegen_value vla_len(codegen_context *e, uint32_t sn)
                                    e->vsz[k].slot);
             return codegen_value_register(r);
         }
-    return cast(e, gen(e, sn), N(sn)->ty, c->t_size, AST_CAST_INTEGER);
+    return cast(e, gen(e, sn), N(sn)->ty, c->t_size, cc::AST_CAST_INTEGER);
 }
 
 /*
@@ -878,21 +878,21 @@ static codegen_value vla_len(codegen_context *e, uint32_t sn)
  * pure: only sizes without side effects (parameters: function_def already
  * evaluated the others on entry).
  */
-VPRIV void vla_fix(codegen_context *e, ast_qualified_type t, bool pure)
+VPRIV void vla_fix(codegen_context *e, cc::ast_qualified_type t, bool pure)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     for (;;) {
-        const ctype *a = T(c, t);
+        const cc::ctype *a = T(c, t);
 
-        if (a->kind == AST_TYPE_POINTER) {
+        if (a->kind == cc::AST_TYPE_POINTER) {
             t = a->base;
             continue;
         }
-        if (a->kind != AST_TYPE_ARRAY)
+        if (a->kind != cc::AST_TYPE_ARRAY)
             return;
-        if ((a->flags & AST_TYPE_FLAG_VLA) && a->n &&
-            N(a->n)->op != AST_NODE_NUMBER &&
+        if ((a->flags & cc::AST_TYPE_FLAG_VLA) && a->n &&
+            N(a->n)->op != cc::AST_NODE_NUMBER &&
             !(pure && codegen_expression_has_side_effects(c, a->n))) {
             bool captured = false;
 
@@ -906,8 +906,8 @@ VPRIV void vla_fix(codegen_context *e, ast_qualified_type t, bool pure)
                 t = a->base;
                 continue;
             }
-            codegen_value v =
-                cast(e, gen(e, a->n), N(a->n)->ty, c->t_size, AST_CAST_INTEGER);
+            codegen_value v = cast(e, gen(e, a->n), N(a->n)->ty, c->t_size,
+                                   cc::AST_CAST_INTEGER);
             int r = toreg(e, &v);
             int64_t sl = a64_frame_slot_allocate(e, 8, 8);
 
@@ -926,14 +926,14 @@ VPRIV void vla_fix(codegen_context *e, ast_qualified_type t, bool pure)
     }
 }
 
-VPRIV codegen_value vla_bytes(codegen_context *e, ast_qualified_type t)
+VPRIV codegen_value vla_bytes(codegen_context *e, cc::ast_qualified_type t)
 {
-    cc *c = e->compile_context;
-    const ctype *a = T(c, t);
+    cc::Context *c = e->compile_context;
+    const cc::ctype *a = T(c, t);
     codegen_value n, b;
     int r;
 
-    if (a->kind != AST_TYPE_ARRAY || !(a->flags & AST_TYPE_FLAG_VLA))
+    if (a->kind != cc::AST_TYPE_ARRAY || !(a->flags & cc::AST_TYPE_FLAG_VLA))
         return codegen_value_constant(codegen_type_size(c, t));
     n = vla_len(e, a->n);
     b = vla_bytes(e, a->base);
@@ -953,9 +953,9 @@ VPRIV codegen_value vla_bytes(codegen_context *e, ast_qualified_type t)
     return codegen_value_register(r);
 }
 
-static void gen_vla_decl(codegen_context *e, const node *x, uint32_t s)
+static void gen_vla_decl(codegen_context *e, const cc::node *x, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_binding *b = codegen_symbol_binding_get(e, s);
     codegen_value n = vla_bytes(e, c->syms[s].ty);
     int r = toreg(e, &n), t = treg(e);
@@ -1024,16 +1024,16 @@ static void gen_vla_decl(codegen_context *e, const node *x, uint32_t s)
  * Bound lazily at its first use instead, it would land in that statement's
  * scratch area, which later temporaries (call arguments) reuse.
  */
-static void dead_decl(codegen_context *e, const node *x)
+static void dead_decl(codegen_context *e, const cc::node *x)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s = x->a;
-    const sym *y = &c->syms[s];
+    const cc::sym *y = &c->syms[s];
     int rr;
 
-    if (y->kind != AST_SYMBOL_VARIABLE || y->sc == AST_STORAGE_STATIC ||
-        y->sc == AST_STORAGE_EXTERN || y->sc == AST_STORAGE_TYPEDEF ||
-        (T(c, y->ty)->flags & AST_TYPE_FLAG_VLA))
+    if (y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
+        y->sc == cc::AST_STORAGE_EXTERN || y->sc == cc::AST_STORAGE_TYPEDEF ||
+        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA))
         return;
     bind_slot(e, s);
     if ((rr = regvar_reg(c, s)) >= 0)
@@ -1041,19 +1041,19 @@ static void dead_decl(codegen_context *e, const node *x)
             static_cast<uint8_t>(rr);
 }
 
-static void gen_decl(codegen_context *e, const node *x)
+static void gen_decl(codegen_context *e, const cc::node *x)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s = x->a;
-    const sym *y = &c->syms[s];
+    const cc::sym *y = &c->syms[s];
     codegen_binding *b;
 
     if (!x->aux && unlikely(codegen_type_is_variably_modified(c, y->ty)))
         vla_fix(e, y->ty, false);
-    if (y->kind != AST_SYMBOL_VARIABLE || y->sc == AST_STORAGE_STATIC ||
-        y->sc == AST_STORAGE_EXTERN || y->sc == AST_STORAGE_TYPEDEF)
+    if (y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
+        y->sc == cc::AST_STORAGE_EXTERN || y->sc == cc::AST_STORAGE_TYPEDEF)
         return;
-    if (T(c, y->ty)->flags & AST_TYPE_FLAG_VLA) {
+    if (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA) {
         gen_vla_decl(e, x, s);
         return;
     }
@@ -1074,8 +1074,8 @@ static void gen_decl(codegen_context *e, const node *x)
     }
     if (x->b && !(e->unit->symbol_flags[s] & CODEGEN_SYMBOL_WRITTEN) &&
         !codegen_type_is_aggregate(c, y->ty) &&
-        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_VOLATILE) &&
-        !codegen_type_is_wide(c, y->ty) && y->sc != AST_STORAGE_REGISTER &&
+        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) &&
+        !codegen_type_is_wide(c, y->ty) && y->sc != cc::AST_STORAGE_REGISTER &&
         !codegen_symbol_attributes(c, s)->cleanup) {
         codegen_value v = gen(e, x->b);
 
@@ -1124,7 +1124,7 @@ static void gen_decl(codegen_context *e, const node *x)
                 static_cast<uint8_t>(rr);
         if (x->b)
             gen_init_local(e, &l, y->ty, x->b);
-        else if (rr < 0 && y->sc != AST_STORAGE_REGISTER)
+        else if (rr < 0 && y->sc != cc::AST_STORAGE_REGISTER)
             kv_track(e, s, nullptr);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
@@ -1146,14 +1146,14 @@ static _Thread_local int leakchk = -1; /* VCC_LEAKCHK: first leak per thread */
 /* every statement leaves the temporaries it found; VCC_LEAKCHK reports the first that does not */
 VPRIV void gen_stmt(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t live = e->temporaries_in_use, loc = e->current_location;
 
     if (n)
         e->current_location = N(n)->loc;
-    if (unlikely(e->unit->options->debug) && n && N(n)->op != AST_NODE_BLOCK &&
-        N(n)->op != AST_NODE_CASE && N(n)->op != AST_NODE_DEFAULT &&
-        N(n)->op != AST_NODE_LABEL)
+    if (unlikely(e->unit->options->debug) && n &&
+        N(n)->op != cc::AST_NODE_BLOCK && N(n)->op != cc::AST_NODE_CASE &&
+        N(n)->op != cc::AST_NODE_DEFAULT && N(n)->op != cc::AST_NODE_LABEL)
         codegen_debug_row_add(e, N(n)->loc);
     uint32_t scope =
         codegen_debug_statement_enter(e, n, e->function_instance->function);
@@ -1173,25 +1173,25 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n)
 
 static void gen_stmt1(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x;
+    cc::Context *c = e->compile_context;
+    const cc::node *x;
     int64_t mark;
 
     if (!n)
         return;
     if (!e->is_reachable &&
         !(e->unit->node_flags[n] & CODEGEN_NODE_HAS_LABEL)) {
-        if (N(n)->op == AST_NODE_DECLARATION)
+        if (N(n)->op == cc::AST_NODE_DECLARATION)
             dead_decl(e, N(n));
         return;
     }
     x = N(n);
     mark = e->frame_offset;
     switch (x->op) {
-    case AST_NODE_BLOCK:
+    case cc::AST_NODE_BLOCK:
         gen_block(e, n, false);
         return;
-    case AST_NODE_EXPRESSION:
+    case cc::AST_NODE_EXPRESSION:
         /* a value thrown away: (void)(RCU) loads nothing (and refers to nothing) */
         if (x->a && codegen_expression_has_side_effects(c, x->a)) {
             codegen_value v = gen(e, x->a);
@@ -1199,10 +1199,10 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
             val_free(e, &v);
         }
         break;
-    case AST_NODE_DECLARATION:
+    case cc::AST_NODE_DECLARATION:
         gen_decl(e, x);
         return;
-    case AST_NODE_IF: {
+    case cc::AST_NODE_IF: {
         uint32_t lelse = a64_label_new(e), lend = a64_label_new(e);
 
         gen_cond(e, x->a, false, lelse);
@@ -1218,7 +1218,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         }
         return;
     }
-    case AST_NODE_WHILE: {
+    case cc::AST_NODE_WHILE: {
         uint32_t lhead = a64_label_new(e), lbrk = a64_label_new(e);
 
         deflabel_loop(e, lhead,
@@ -1233,7 +1233,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         deflabel(e, lbrk);
         return;
     }
-    case AST_NODE_DO: {
+    case cc::AST_NODE_DO: {
         uint32_t lhead = a64_label_new(e), lcont = a64_label_new(e),
                  lbrk = a64_label_new(e);
 
@@ -1249,16 +1249,16 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         deflabel(e, lbrk);
         return;
     }
-    case AST_NODE_FOR: {
+    case cc::AST_NODE_FOR: {
         uint32_t lhead = a64_label_new(e), lcont = a64_label_new(e),
                  lbrk = a64_label_new(e);
         uint32_t step = c->lists[x->c], body = c->lists[x->c + 1];
         int cmark = e->cleanup_count;
 
         if (x->a) {
-            const node *in = N(x->a);
+            const cc::node *in = N(x->a);
 
-            if (in->op == AST_NODE_BLOCK) {
+            if (in->op == cc::AST_NODE_BLOCK) {
                 for (uint32_t i = 0; i < in->c; i++)
                     gen_stmt(e, c->lists[in->b + i]);
             } else {
@@ -1293,15 +1293,15 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         }
         break;
     }
-    case AST_NODE_SWITCH:
+    case cc::AST_NODE_SWITCH:
         gen_switch(e, n);
         break;
-    case AST_NODE_CASE:
-    case AST_NODE_DEFAULT:
+    case cc::AST_NODE_CASE:
+    case cc::AST_NODE_DEFAULT:
         deflabel(e, e->case_labels[n]);
         gen_stmt(e, x->c);
         return;
-    case AST_NODE_LABEL: {
+    case cc::AST_NODE_LABEL: {
         uint32_t l = user_label(e, x->a);
 
         if (e->unit->label_flags[x->a] & CODEGEN_LABEL_BACKWARD)
@@ -1320,7 +1320,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         gen_stmt(e, x->c);
         return;
     }
-    case AST_NODE_GOTO:
+    case cc::AST_NODE_GOTO:
         if (e->is_reachable) {
             run_cleanups(e, e->function_instance->cleanup_base +
                                         e->unit->label_cleanup_depth[x->a] <
@@ -1331,7 +1331,7 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
             a64_jump_emit(e, user_label(e, x->a));
         }
         return;
-    case AST_NODE_GOTO_INDIRECT: {
+    case cc::AST_NODE_GOTO_INDIRECT: {
         codegen_value v = gen(e, x->a);
         int r = toreg(e, &v);
 
@@ -1341,21 +1341,22 @@ static void gen_stmt1(codegen_context *e, uint32_t n)
         e->is_reachable = false;
         break;
     }
-    case AST_NODE_BREAK:
-    case AST_NODE_CONTINUE: {
-        int i = find_loop(e, x->op == AST_NODE_CONTINUE);
+    case cc::AST_NODE_BREAK:
+    case cc::AST_NODE_CONTINUE: {
+        int i = find_loop(e, x->op == cc::AST_NODE_CONTINUE);
 
         if (i < 0)
             codegen_fatal_report(e, x->loc, "break/continue outside a loop");
         run_cleanups(e, e->loops[i].cleanup_depth);
-        a64_jump_emit(e, x->op == AST_NODE_BREAK ? e->loops[i].break_label
-                                                 : e->loops[i].continue_label);
+        a64_jump_emit(e, x->op == cc::AST_NODE_BREAK
+                             ? e->loops[i].break_label
+                             : e->loops[i].continue_label);
         return;
     }
-    case AST_NODE_RETURN:
+    case cc::AST_NODE_RETURN:
         gen_return(e, x);
         break;
-    case AST_NODE_ASM:
+    case cc::AST_NODE_ASM:
         a64_asm_emit(e, n);
         break;
     default:

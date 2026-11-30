@@ -30,7 +30,7 @@ static bool walker_divide_unsigned_constant_check(codegen_context *e,
  * the high half, including preservation of any implicit machine registers. */
 template <class Target>
 static codegen_value
-walker_divide_unsigned_constant(codegen_context *e, ast_qualified_type ty,
+walker_divide_unsigned_constant(codegen_context *e, cc::ast_qualified_type ty,
                                 codegen_value a, const em_udivconst_recipe *r)
 {
     int size = r->bits / 8, input = walk_value_to_register_t<Target>(e, &a),

@@ -11,7 +11,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     if (x.details().target_features) {
         const char *features =
             analysis.target_strings.data() + x.details().target_features - 1;
-        ast_builder_symbol_target(c, s, features, strlen(features));
+        cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
     label_paths.clear();
@@ -38,10 +38,10 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
             p = c_local(c, parameter_type(types[i - implicit], body.at));
         if (!p)
             return fail("a parameter", body.at);
-        ast_builder_symbol_flags_add(c, p, AST_SYMBOL_FLAG_PARAMETER);
+        cc::ast_builder_symbol_flags_add(c, p, cc::AST_SYMBOL_FLAG_PARAMETER);
         /* -g: a member function's object parameter */
         if (i < implicit)
-            ast_builder_symbol_debug_name(c, p, "this", 4);
+            cc::ast_builder_symbol_debug_name(c, p, "this", 4);
         parameters.append(p);
     }
     structor_variant = variant;
@@ -55,9 +55,9 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     if (variant == 2) {
         /* the VTT parameter after this */
         vtt_parameter =
-            c_local(c, pointer_to(ast_builder_type_pointer(c, void_type)));
-        ast_builder_symbol_flags_add(c, vtt_parameter,
-                                     AST_SYMBOL_FLAG_PARAMETER);
+            c_local(c, pointer_to(cc::ast_builder_type_pointer(c, void_type)));
+        cc::ast_builder_symbol_flags_add(c, vtt_parameter,
+                                         cc::AST_SYMBOL_FLAG_PARAMETER);
         owned_array<uint32_t> with_vtt;
         for (uint32_t i = 0; i < parameters.size(); i++) {
             with_vtt.append(parameters[i]);
@@ -78,7 +78,8 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         returned_in_place = f.operand;
         if (result_in_memory(f.operand)) {
             /* (the inliners do not follow the result object) */
-            ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_NOINLINE);
+            cc::ast_builder_symbol_flags_add(c, s,
+                                             cc::AST_SYMBOL_FLAG_NOINLINE);
         } else {
             result_local = c_local(c, type(f.operand, body.at));
             opening.append(c_declare(c, result_local));
@@ -109,8 +110,8 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
             r.object_type = t;
             if (items[i])
                 r.owner = entity_index_in(items[i]);
-            ast_builder_symbol_flags_add(c, r.symbol,
-                                         AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+            cc::ast_builder_symbol_flags_add(c, r.symbol,
+                                             cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
             if (destructor)
                 r.guard =
                     guard_object(r.symbol, t, destructor, body.at, opening);
@@ -155,8 +156,8 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         live.clear();
         block_node = block(whole);
     }
-    if (!failure.what && body_may_throw && ast_builder_exceptions_enabled(c) &&
-        record(x.type).non_throwing)
+    if (!failure.what && body_may_throw &&
+        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing)
         block_node = terminating_body(block_node, body.at);
     result_local = 0;
     in_function = false;
@@ -168,13 +169,14 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     if (failure.what)
         return false;
     /* -g: the function's own line is its body's '{' */
-    ast_builder_node_location(c, block_node, tokens.location(node(body.a).at));
-    struct node &b = ast_builder_ast(c)->nodes[block_node];
+    cc::ast_builder_node_location(c, block_node,
+                                  tokens.location(node(body.a).at));
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[block_node];
     uint32_t count = static_cast<uint32_t>(parameters.size());
-    b.a = ast_builder_list(c, parameters.data(), count);
+    b.a = cc::ast_builder_list(c, parameters.data(), count);
     b.aux = static_cast<uint16_t>(count);
-    ast_builder_symbol_body(c, s, block_node);
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, s, block_node);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
     psabi_definition(e, s, body, parameters);
     return true;
 }
@@ -304,32 +306,32 @@ bool c_lowering::function_definition(entity_index e)
     if (!complete)
         return false;
     owned_array<uint32_t> forwarded, arguments;
-    owned_array<ast_qualified_type> parameter_types;
+    owned_array<cc::ast_qualified_type> parameter_types;
     parameter_types.append(
         pointer_to(type(analysis.entity_table[x.enclosing].type, body.at)));
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameter_types.append(parameter_type(types[i], body.at));
     for (uint32_t i = 0; i < body.count; i++) {
-        ast_qualified_type t = parameter_types[i];
+        cc::ast_qualified_type t = parameter_types[i];
         uint32_t p = c_local(c, t);
-        ast_builder_symbol_flags_add(c, p, AST_SYMBOL_FLAG_PARAMETER);
+        cc::ast_builder_symbol_flags_add(c, p, cc::AST_SYMBOL_FLAG_PARAMETER);
         forwarded.append(p);
         arguments.append(c_variable(c, p, t));
     }
-    ast_qualified_type function = entity_type(e, body.at);
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, function, s, 0, 0, 0, 0),
-                           pointer_to(function), AST_CAST_FUNCTION_DECAY);
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
-    uint32_t call = make(AST_NODE_CALL, void_type, callee,
-                         ast_builder_list(c, arguments.data(), body.count),
+    cc::ast_qualified_type function = entity_type(e, body.at);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, function, s, 0, 0, 0, 0),
+                           pointer_to(function), cc::AST_CAST_FUNCTION_DECAY);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+    uint32_t call = make(cc::AST_NODE_CALL, void_type, callee,
+                         cc::ast_builder_list(c, arguments.data(), body.count),
                          body.count, 0, 0);
     uint32_t statement_node = c_statement(c, call);
     uint32_t thunk = block(&statement_node, 1);
-    struct node &t = ast_builder_ast(c)->nodes[thunk];
-    t.a = ast_builder_list(c, forwarded.data(), body.count);
+    struct cc::node &t = cc::ast_builder_ast(c)->nodes[thunk];
+    t.a = cc::ast_builder_list(c, forwarded.data(), body.count);
     t.aux = static_cast<uint16_t>(body.count);
-    ast_builder_symbol_body(c, complete, thunk);
-    ast_builder_symbol_flags_add(c, complete, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, complete, thunk);
+    cc::ast_builder_symbol_flags_add(c, complete, cc::AST_SYMBOL_FLAG_DEFINED);
     return true;
 }
 
@@ -337,21 +339,23 @@ bool c_lowering::function_definition(entity_index e)
    low, converted to t, which C folds */
 uint32_t c_lowering::wide_integer(qualified_type t, unsigned __int128 v)
 {
-    ast_qualified_type u = ast_builder_type_basic(AST_TYPE_UINT128);
-    ast_qualified_type ull =
-        ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
+    cc::ast_qualified_type u = cc::ast_builder_type_basic(cc::AST_TYPE_UINT128);
+    cc::ast_qualified_type ull =
+        cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
     uint32_t high =
-        cast(ast_builder_integer(c, ull, static_cast<int64_t>(v >> 64)), u,
-             AST_CAST_INTEGER);
-    uint32_t low = cast(ast_builder_integer(c, ull, static_cast<int64_t>(v)), u,
-                        AST_CAST_INTEGER);
+        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v >> 64)), u,
+             cc::AST_CAST_INTEGER);
+    uint32_t low =
+        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v)), u,
+             cc::AST_CAST_INTEGER);
     uint32_t shifted =
-        make(AST_NODE_BINARY, u, high,
-             ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 64),
+        make(cc::AST_NODE_BINARY, u, high,
+             cc::ast_builder_integer(
+                 c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 64),
              0, lex::LEX_TOKEN_LESS_LESS, 0);
     uint32_t value =
-        make(AST_NODE_BINARY, u, shifted, low, 0, lex::LEX_TOKEN_PIPE, 0);
-    return cast(value, type(t, 0), AST_CAST_INTEGER);
+        make(cc::AST_NODE_BINARY, u, shifted, low, 0, lex::LEX_TOKEN_PIPE, 0);
+    return cast(value, type(t, 0), cc::AST_CAST_INTEGER);
 }
 
 bool c_lowering::variable_definition(entity_index e)
@@ -377,9 +381,9 @@ bool c_lowering::variable_definition(entity_index e)
     if (x.wide_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
-        ast_builder_symbol_body(
+        cc::ast_builder_symbol_body(
             c, s, wide_integer(x.type, analysis.wide_variable_value(e)));
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
         return true;
     }
     if (x.definition) {
@@ -405,7 +409,7 @@ bool c_lowering::variable_definition(entity_index e)
         if (!constant) {
             /* [basic.start.static]/2: zero-initialized, then initialized
                by dynamic_initialization */
-            ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+            cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
             if (needs_thread_wrapper(e))
                 return thread_initializer(e);
             return global_initializer(e, false);
@@ -413,7 +417,7 @@ bool c_lowering::variable_definition(entity_index e)
         uint32_t init = expression(x.definition);
         if (!init)
             return false;
-        ast_builder_symbol_body(c, s, init);
+        cc::ast_builder_symbol_body(c, s, init);
         if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */
@@ -428,7 +432,7 @@ bool c_lowering::variable_definition(entity_index e)
                 return false;
         }
     }
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
     if (needs_thread_wrapper(e))
         return thread_initializer(e);
     return true;
@@ -609,7 +613,7 @@ bool c_lowering::translation_unit()
             uint32_t table = vtable(k, 0);
             if (!table)
                 return false;
-            ast_builder_symbol_keep(c, table);
+            cc::ast_builder_symbol_keep(c, table);
         }
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined) {
@@ -762,7 +766,7 @@ bool analysis_complete(const semantic_analysis &analysis, lowering_failure &why)
 }
 
 bool lower_translation_unit(const semantic_analysis &analysis,
-                            token_stream &tokens, cc *c, int target,
+                            token_stream &tokens, cc::Context *c, int target,
                             lowering_failure &why, const char *main_path,
                             bool rtti, bool inlines_hidden,
                             int default_visibility)

@@ -156,25 +156,26 @@ void c_lowering::gather_enumerators()
 }
 
 /* the enumeration e as -g describes it (made once) */
-ast_qualified_type c_lowering::debug_enum_type(entity_index e, token_index at)
+cc::ast_qualified_type c_lowering::debug_enum_type(entity_index e,
+                                                   token_index at)
 {
     if (debug_enums[e])
         return debug_enums[e];
     const entity x = analysis.entity_table[e];
-    ast_qualified_type underlying = fundamental(x.details().underlying, at);
+    cc::ast_qualified_type underlying = fundamental(x.details().underlying, at);
     gather_enumerators();
     owned_array<uint32_t> enumerators;
     for (entity_index i = first_enumerator[e]; i; i = next_enumerator[i]) {
         const entity &y = analysis.entity_table[i];
         size_t length = 0;
         const char *text = analysis.identifier_text(y.name, &length);
-        enumerators.append(ast_builder_debug_enumerator(
+        enumerators.append(cc::ast_builder_debug_enumerator(
             c, text, length, static_cast<int64_t>(y.value)));
     }
     owned_buffer name, scope;
     debug_class_name(e, name.get());
     debug_scope(e, scope.get());
-    ast_qualified_type made = ast_builder_type_debug_enum(
+    cc::ast_qualified_type made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
         enumerators.data(), static_cast<uint32_t>(enumerators.size()),
         x.scoped);
@@ -184,12 +185,12 @@ ast_qualified_type c_lowering::debug_enum_type(entity_index e, token_index at)
 
 /* the type -g says for t where C's lost an enumeration: of one, or a
    pointer, reference or array of one; 0 where C's says it all */
-ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
+cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
 {
-    if (!ast_builder_debugging(c))
+    if (!cc::ast_builder_debugging(c))
         return 0;
     const struct type r = record(t);
-    ast_qualified_type made = 0;
+    cc::ast_qualified_type made = 0;
     switch (r.kind) {
     case type_kind::enumeration:
         if (analysis.entity_table[r.entity].details().underlying ==
@@ -202,28 +203,30 @@ ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     case type_kind::rvalue_reference:
         made = debug_type(r.operand, at);
         if (made)
-            made = ast_builder_type_pointer(c, made);
+            made = cc::ast_builder_type_pointer(c, made);
         break;
     case type_kind::array:
         made = debug_type(r.operand, at);
         if (made)
-            made = ast_builder_type_array(c, made, r.bound, r.bound_known);
+            made = cc::ast_builder_type_array(c, made, r.bound, r.bound_known);
         break;
     default:
         break;
     }
     if (made && static_cast<int>(t.cv()) != 0)
-        made = ast_builder_type_qualified(c, made, static_cast<int>(t.cv()));
+        made =
+            cc::ast_builder_type_qualified(c, made, static_cast<int>(t.cv()));
     return made;
 }
 
 /* -g: where the direct virtual bases of the class e are: through its
    virtual table ([abi:vtable-components]: the offset of the i-th virtual
    base is 3 + i entries below the address point, virtual_base_address) */
-void c_lowering::debug_virtual_bases(entity_index e, ast_qualified_type made,
+void c_lowering::debug_virtual_bases(entity_index e,
+                                     cc::ast_qualified_type made,
                                      token_index at)
 {
-    if (!ast_builder_debugging(c))
+    if (!cc::ast_builder_debugging(c))
         return;
     const entity x = analysis.entity_table[e];
     owned_array<uint32_t> pairs;
@@ -245,7 +248,7 @@ void c_lowering::debug_virtual_bases(entity_index e, ast_qualified_type made,
         pairs.append((3 + index) * 8);
     }
     if (pairs.size())
-        ast_builder_type_record_debug_virtual_bases(
+        cc::ast_builder_type_record_debug_virtual_bases(
             c, made, pairs.data(), static_cast<uint32_t>(pairs.size() / 2));
 }
 

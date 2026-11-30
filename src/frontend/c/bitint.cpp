@@ -5,57 +5,62 @@
 #include "common/bigint.h"
 #include "common/span.h"
 
-static bool cc_bitint_value_is_valid(cc *c, const cc_value *v)
+namespace cc
 {
-    return v->kind == CC_VALUE_BITINT && v->nbig && v->big <= c->nlist &&
+
+static bool bitint_value_is_valid(cc::Context *c, const cc::Value *v)
+{
+    return v->kind == cc::CC_VALUE_BITINT && v->nbig && v->big <= c->nlist &&
            v->nbig <= c->nlist - v->big;
 }
-CC_PRIVATE bool cc_bitint_value_is_nonzero(cc *c, const cc_value *v)
+CC_PRIVATE bool bitint_value_is_nonzero(cc::Context *c, const cc::Value *v)
 {
-    return cc_bitint_value_is_valid(c, v) &&
+    return cc::bitint_value_is_valid(c, v) &&
            common::vbi_nz(c->lists + v->big, v->nbig);
 }
-static uint32_t cc_bitint_words_store(cc *c, const uint32_t *a, size_t n)
+static uint32_t bitint_words_store(cc::Context *c, const uint32_t *a, size_t n)
 {
     uint32_t at = c->nlist;
     memcpy(c->lists + at, a, n * 4);
     c->nlist += static_cast<uint32_t>(n);
     return at;
 }
-CC_PRIVATE uint32_t cc_bitint_node_new_words(cc *c, const uint32_t *a,
-                                             ast_qualified_type t, uint32_t loc)
+CC_PRIVATE uint32_t bitint_node_new_words(cc::Context *c, const uint32_t *a,
+                                          cc::ast_qualified_type t,
+                                          uint32_t loc)
 {
-    uint32_t n = cc_node_new(c, AST_NODE_BITINT_NUMBER, t, loc);
-    AST_NODE(n)->b = static_cast<uint32_t>(cc_type_size(c, t) / 4);
-    AST_NODE(n)->a = cc_bitint_words_store(c, a, AST_NODE(n)->b);
+    uint32_t n = cc::node_new(c, cc::AST_NODE_BITINT_NUMBER, t, loc);
+    AST_NODE(n)->b = static_cast<uint32_t>(cc::type_size(c, t) / 4);
+    AST_NODE(n)->a = cc::bitint_words_store(c, a, AST_NODE(n)->b);
     return n;
 }
-CC_PRIVATE uint32_t cc_bitint_node_new_integer(cc *c, i128 value,
-                                               ast_qualified_type t,
-                                               uint32_t loc)
+CC_PRIVATE uint32_t bitint_node_new_integer(cc::Context *c, i128 value,
+                                            cc::ast_qualified_type t,
+                                            uint32_t loc)
 {
-    size_t n = static_cast<size_t>(cc_type_size(c, t) / 4);
+    size_t n = static_cast<size_t>(cc::type_size(c, t) / 4);
     uint32_t *a = static_cast<uint32_t *>(calloc(n, 4));
     if (!a)
-        cc_report_fatal(c, loc, "out of memory");
+        cc::report_fatal(c, loc, "out of memory");
     for (size_t i = 0; i < n; i++)
         a[i] = i < 4
                    ? static_cast<uint32_t>(static_cast<u128>(value) >> (i * 32))
                : value < 0 ? UINT32_MAX
                            : 0;
-    common::vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
-    uint32_t out = cc_bitint_node_new_words(c, a, t, loc);
+    common::vbi_norm(a, n, cc::type_integer_bits(c, t),
+                     cc::type_is_signed(c, t));
+    uint32_t out = cc::bitint_node_new_words(c, a, t, loc);
     free(a);
     return out;
 }
-CC_PRIVATE uint32_t cc_bitint_literal_parse(cc *c, const char *s, size_t len,
-                                            unsigned base, bool unsign,
-                                            uint32_t loc)
+CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
+                                         size_t len, unsigned base, bool unsign,
+                                         uint32_t loc)
 {
     size_t cap = len / 8 + 4;
     uint32_t *a = static_cast<uint32_t *>(calloc(cap, 4));
     if (!a)
-        cc_report_fatal(c, loc, "out of memory");
+        cc::report_fatal(c, loc, "out of memory");
     size_t used = 1;
     size_t start = base == 16 || base == 2 ? 2 : 0;
     for (size_t i = start; i < len; i++) {
@@ -88,35 +93,35 @@ CC_PRIVATE uint32_t cc_bitint_literal_parse(cc *c, const char *s, size_t len,
     bits += !unsign;
     if (bits > 8388608) {
         free(a);
-        cc_report_fatal(
+        cc::report_fatal(
             c, loc,
             "bit-precise integer literal exceeds maximum supported width");
     }
-    ast_qualified_type t = cc_type_bitint(c, bits, unsign);
-    size_t n = static_cast<size_t>(cc_type_size(c, t) / 4);
+    cc::ast_qualified_type t = cc::type_bitint(c, bits, unsign);
+    size_t n = static_cast<size_t>(cc::type_size(c, t) / 4);
     if (n > cap) {
         uint32_t *p = static_cast<uint32_t *>(realloc(a, n * 4));
         if (!p) {
             free(a);
-            cc_report_fatal(c, loc, "out of memory");
+            cc::report_fatal(c, loc, "out of memory");
         }
         a = p;
         memset(a + cap, 0, (n - cap) * 4);
     }
     common::vbi_norm(a, n, bits, !unsign);
-    uint32_t out = cc_bitint_node_new_words(c, a, t, loc);
+    uint32_t out = cc::bitint_node_new_words(c, a, t, loc);
     free(a);
     return out;
 }
-static void cc_bitint_operand_load(cc *c, uint32_t *out, size_t n,
-                                   const cc_value *v, ast_qualified_type t)
+static void bitint_operand_load(cc::Context *c, uint32_t *out, size_t n,
+                                const cc::Value *v, cc::ast_qualified_type t)
 {
-    if (v->kind == CC_VALUE_BITINT) {
-        bool neg = cc_type_is_signed(c, t) &&
+    if (v->kind == cc::CC_VALUE_BITINT) {
+        bool neg = cc::type_is_signed(c, t) &&
                    ((c->lists[v->big + v->nbig - 1] >> 31) != 0);
         common::vbi_copy(out, n, c->lists + v->big, v->nbig, neg);
     } else {
-        bool neg = cc_type_is_signed(c, t) && v->i < 0;
+        bool neg = cc::type_is_signed(c, t) && v->i < 0;
         for (size_t i = 0; i < n; i++)
             out[i] =
                 i < 4
@@ -125,14 +130,15 @@ static void cc_bitint_operand_load(cc *c, uint32_t *out, size_t n,
                       : 0;
     }
 }
-static void cc_bitint_result_store(cc *c, cc_value *v, uint32_t *a, size_t n,
-                                   ast_qualified_type t, bool ice)
+static void bitint_result_store(cc::Context *c, cc::Value *v, uint32_t *a,
+                                size_t n, cc::ast_qualified_type t, bool ice)
 {
-    common::vbi_norm(a, n, cc_type_integer_bits(c, t), cc_type_is_signed(c, t));
+    common::vbi_norm(a, n, cc::type_integer_bits(c, t),
+                     cc::type_is_signed(c, t));
     memset(v, 0, sizeof(*v));
-    v->kind = CC_VALUE_BITINT;
+    v->kind = cc::CC_VALUE_BITINT;
     v->ice = ice;
-    v->big = cc_bitint_words_store(c, a, n);
+    v->big = cc::bitint_words_store(c, a, n);
     v->nbig = static_cast<uint32_t>(n);
     for (size_t i = 0; i < n && i < 4; i++)
         v->i = static_cast<i128>(static_cast<u128>(v->i) |
@@ -140,17 +146,17 @@ static void cc_bitint_result_store(cc *c, cc_value *v, uint32_t *a, size_t n,
 }
 /* Integer magnitude to floating point, rounded once in the destination
  * format. The low retained bit represents every discarded bit. */
-static bool cc_bitint_to_float(cc *c, const cc_value *a,
-                               ast_qualified_type from, ast_qualified_type to,
-                               cc_value *v)
+static bool bitint_to_float(cc::Context *c, const cc::Value *a,
+                            cc::ast_qualified_type from,
+                            cc::ast_qualified_type to, cc::Value *v)
 {
-    if (!cc_bitint_value_is_valid(c, a))
+    if (!cc::bitint_value_is_valid(c, a))
         return false;
     size_t n = a->nbig;
     uint32_t *words = static_cast<uint32_t *>(malloc(n * 4));
     if (!words)
         return false;
-    bool neg = cc_type_is_signed(c, from) && (c->lists[a->big + n - 1] >> 31);
+    bool neg = cc::type_is_signed(c, from) && (c->lists[a->big + n - 1] >> 31);
     if (neg)
         common::vbi_neg(words, c->lists + a->big, n);
     else
@@ -180,33 +186,33 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
     }
     free(words);
     memset(v, 0, sizeof(*v));
-    v->kind = CC_VALUE_FLOAT;
-    if (cc_type_is_float128(c, to)) {
+    v->kind = cc::CC_VALUE_FLOAT;
+    if (cc::type_is_float128(c, to)) {
         v->ld = true;
         v->q = common::softfloat_round_with_precision(
             neg, 16383 + static_cast<int>(bits) - 1, m,
-            cc_float_precision_bits(c, to));
+            cc::float_precision_bits(c, to));
         v->f = common::softfloat_to_double(v->q);
         return true;
     }
-    int k = AST_TYPE_KIND(c, to), p = k == AST_TYPE_FLOAT      ? 23
-                                      : k == AST_TYPE_FLOAT16  ? 10
-                                      : k == AST_TYPE_BFLOAT16 ? 7
-                                                               : 52;
-    int bias = k == AST_TYPE_FLOAT16                           ? 15
-               : k == AST_TYPE_FLOAT || k == AST_TYPE_BFLOAT16 ? 127
-                                                               : 1023;
+    int k = AST_TYPE_KIND(c, to), p = k == cc::AST_TYPE_FLOAT      ? 23
+                                      : k == cc::AST_TYPE_FLOAT16  ? 10
+                                      : k == cc::AST_TYPE_BFLOAT16 ? 7
+                                                                   : 52;
+    int bias = k == cc::AST_TYPE_FLOAT16                               ? 15
+               : k == cc::AST_TYPE_FLOAT || k == cc::AST_TYPE_BFLOAT16 ? 127
+                                                                       : 1023;
     uint64_t raw = static_cast<uint64_t>(common::softfloat_round_to_integral(
         neg, bias + static_cast<int>(bits) - 1 - (112 - p), m, p,
         2 * bias + 1));
-    if (k == AST_TYPE_FLOAT) {
+    if (k == cc::AST_TYPE_FLOAT) {
         uint32_t u = static_cast<uint32_t>(raw);
         float f;
         memcpy(&f, &u, 4);
         v->f = f;
-    } else if (k == AST_TYPE_FLOAT16)
+    } else if (k == cc::AST_TYPE_FLOAT16)
         v->f = common::h_to_d(static_cast<uint16_t>(raw));
-    else if (k == AST_TYPE_BFLOAT16)
+    else if (k == cc::AST_TYPE_BFLOAT16)
         v->f = common::bf_to_d(static_cast<uint16_t>(raw));
     else
         memcpy(&v->f, &raw, 8);
@@ -215,8 +221,8 @@ static bool cc_bitint_to_float(cc *c, const cc_value *a,
 /* Truncate binary floating input into a wide integer. Undefined conversions
  * use the existing scalar evaluator's saturating convention, but never gain
  * constexpr/ICE provenance. */
-static bool cc_bitint_from_float(uint32_t *out, size_t n, unsigned bits,
-                                 bool sign, u128 q)
+static bool bitint_from_float(uint32_t *out, size_t n, unsigned bits, bool sign,
+                              u128 q)
 {
     int neg, e;
     u128 m;
@@ -258,17 +264,17 @@ static bool cc_bitint_from_float(uint32_t *out, size_t n, unsigned bits,
 }
 
 /* Exactness constraints are checked before implicit constexpr conversion. */
-CC_PRIVATE bool cc_bitint_conversion_is_exact(cc *c, const cc_value *v,
-                                              ast_qualified_type from,
-                                              ast_qualified_type to)
+CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
+                                           cc::ast_qualified_type from,
+                                           cc::ast_qualified_type to)
 {
-    if (!cc_bitint_value_is_valid(c, v))
+    if (!cc::bitint_value_is_valid(c, v))
         return false;
     size_t n = v->nbig;
     uint32_t *a = static_cast<uint32_t *>(malloc(n * 4));
     if (!a)
         return false;
-    bool neg = cc_type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
+    bool neg = cc::type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
     if (neg)
         common::vbi_neg(a, c->lists + v->big, n);
     else
@@ -281,10 +287,10 @@ CC_PRIVATE bool cc_bitint_conversion_is_exact(cc *c, const cc_value *v,
                                static_cast<size_t>(__builtin_clz(a[used - 1])))
                          : 0;
     bool exact = true;
-    if (cc_type_is_integer(c, to)) {
-        unsigned limit = cc_type_integer_bits(c, to);
-        bool sign = cc_type_is_signed(c, to);
-        if (AST_TYPE_KIND(c, to) == AST_TYPE_BOOL)
+    if (cc::type_is_integer(c, to)) {
+        unsigned limit = cc::type_integer_bits(c, to);
+        bool sign = cc::type_is_signed(c, to);
+        if (AST_TYPE_KIND(c, to) == cc::AST_TYPE_BOOL)
             exact = bits <= 1;
         else if (neg && !sign)
             exact = false;
@@ -297,19 +303,20 @@ CC_PRIVATE bool cc_bitint_conversion_is_exact(cc *c, const cc_value *v,
             }
         } else
             exact = bits <= limit;
-    } else if (cc_type_is_float(c, to)) {
+    } else if (cc::type_is_float(c, to)) {
         int k = AST_TYPE_KIND(c, to);
         unsigned precision =
-            k == AST_TYPE_FLOAT16    ? 11
-            : k == AST_TYPE_BFLOAT16 ? 8
-            : k == AST_TYPE_FLOAT    ? 24
-            : k == AST_TYPE_DOUBLE
+            k == cc::AST_TYPE_FLOAT16    ? 11
+            : k == cc::AST_TYPE_BFLOAT16 ? 8
+            : k == cc::AST_TYPE_FLOAT    ? 24
+            : k == cc::AST_TYPE_DOUBLE
                 ? 53
-                : static_cast<unsigned>(cc_float_precision_bits(c, to)) + 1;
-        unsigned maximum = k == AST_TYPE_FLOAT16                           ? 16
-                           : k == AST_TYPE_BFLOAT16 || k == AST_TYPE_FLOAT ? 128
-                           : k == AST_TYPE_DOUBLE ? 1024
-                                                  : 16384;
+                : static_cast<unsigned>(cc::float_precision_bits(c, to)) + 1;
+        unsigned maximum =
+            k == cc::AST_TYPE_FLOAT16                               ? 16
+            : k == cc::AST_TYPE_BFLOAT16 || k == cc::AST_TYPE_FLOAT ? 128
+            : k == cc::AST_TYPE_DOUBLE                              ? 1024
+                                                                    : 16384;
         exact = bits <= maximum;
         for (unsigned i = 0; exact && i + precision < bits; i++)
             if ((a[i / 32] >> (i % 32)) & 1)
@@ -318,16 +325,16 @@ CC_PRIVATE bool cc_bitint_conversion_is_exact(cc *c, const cc_value *v,
     free(a);
     return exact;
 }
-CC_PRIVATE char *cc_bitint_value_format(cc *c, const cc_value *v,
-                                        ast_qualified_type from)
+CC_PRIVATE char *bitint_value_format(cc::Context *c, const cc::Value *v,
+                                     cc::ast_qualified_type from)
 {
-    if (!cc_bitint_value_is_valid(c, v))
+    if (!cc::bitint_value_is_valid(c, v))
         return nullptr;
     size_t n = v->nbig;
     uint32_t *a = static_cast<uint32_t *>(malloc(n * 4));
     if (!a)
         return nullptr;
-    bool neg = cc_type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
+    bool neg = cc::type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
     if (neg)
         common::vbi_neg(a, c->lists + v->big, n);
     else
@@ -359,16 +366,16 @@ CC_PRIVATE char *cc_bitint_value_format(cc *c, const cc_value *v,
 
 /* Read-only cases: these may run in parallel data emitters. Arithmetic that
  * needs new words is folded by cc_bitint_node_fold during parser construction. */
-CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
+CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
-    const node *x = AST_NODE(n);
-    cc_value a, b;
-    if (x->op == AST_NODE_BITINT_NUMBER) {
+    const cc::node *x = AST_NODE(n);
+    cc::Value a, b;
+    if (x->op == cc::AST_NODE_BITINT_NUMBER) {
         if (!x->b || x->a > c->nlist || x->b > c->nlist - x->a)
             return false;
         memset(v, 0, sizeof(*v));
-        v->kind = CC_VALUE_BITINT;
-        v->ice = !(x->aux & AST_NUMBER_NOT_ICE);
+        v->kind = cc::CC_VALUE_BITINT;
+        v->ice = !(x->aux & cc::AST_NUMBER_NOT_ICE);
         v->big = x->a;
         v->nbig = x->b;
         for (uint32_t i = 0; i < x->b && i < 4; i++)
@@ -377,37 +384,40 @@ CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
                 (static_cast<u128>(c->lists[x->a + i]) << (i * 32)));
         return true;
     }
-    if (x->op == AST_NODE_CAST && cc_constant_eval(c, x->a, &a) &&
-        a.kind == CC_VALUE_BITINT) {
-        if (x->aux == AST_CAST_NOP && cc_type_is_bitint(c, x->ty) &&
+    if (x->op == cc::AST_NODE_CAST && cc::constant_eval(c, x->a, &a) &&
+        a.kind == cc::CC_VALUE_BITINT) {
+        if (x->aux == cc::AST_CAST_NOP && cc::type_is_bitint(c, x->ty) &&
             AST_NODE(x->a)->ty == x->ty) {
             *v = a;
             return true;
         }
-        if (x->aux == AST_CAST_INTEGER_TO_FLOAT && cc_type_is_float(c, x->ty))
-            return cc_bitint_to_float(c, &a, AST_NODE(x->a)->ty, x->ty, v);
-        if (x->aux == AST_CAST_BOOL) {
-            *v = VCC_LITERAL(cc_value, .kind = CC_VALUE_INTEGER, .ice = a.ice,
-                             .i = cc_bitint_value_is_nonzero(c, &a));
+        if (x->aux == cc::AST_CAST_INTEGER_TO_FLOAT &&
+            cc::type_is_float(c, x->ty))
+            return cc::bitint_to_float(c, &a, AST_NODE(x->a)->ty, x->ty, v);
+        if (x->aux == cc::AST_CAST_BOOL) {
+            *v = VCC_LITERAL(cc::Value, .kind = cc::CC_VALUE_INTEGER,
+                             .ice = a.ice,
+                             .i = cc::bitint_value_is_nonzero(c, &a));
             return true;
         }
-        if (cc_type_is_integer(c, x->ty) && !cc_type_is_bitint(c, x->ty)) {
-            *v = VCC_LITERAL(cc_value, .kind = CC_VALUE_INTEGER, .ice = a.ice,
-                             .i = cc_constant_truncate(c, a.i, x->ty));
+        if (cc::type_is_integer(c, x->ty) && !cc::type_is_bitint(c, x->ty)) {
+            *v = VCC_LITERAL(cc::Value, .kind = cc::CC_VALUE_INTEGER,
+                             .ice = a.ice,
+                             .i = cc::constant_truncate(c, a.i, x->ty));
             return true;
         }
     }
-    if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION &&
-        cc_constant_eval(c, x->a, &a) && a.kind == CC_VALUE_BITINT) {
-        *v = VCC_LITERAL(cc_value, .kind = CC_VALUE_INTEGER, .ice = a.ice,
-                         .i = !cc_bitint_value_is_nonzero(c, &a));
+    if (x->op == cc::AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION &&
+        cc::constant_eval(c, x->a, &a) && a.kind == cc::CC_VALUE_BITINT) {
+        *v = VCC_LITERAL(cc::Value, .kind = cc::CC_VALUE_INTEGER, .ice = a.ice,
+                         .i = !cc::bitint_value_is_nonzero(c, &a));
         return true;
     }
-    if (x->op == AST_NODE_BINARY && !cc_type_is_bitint(c, x->ty) &&
-        cc_constant_eval(c, x->a, &a) && cc_constant_eval(c, x->b, &b) &&
-        a.kind == CC_VALUE_BITINT && b.kind == CC_VALUE_BITINT &&
+    if (x->op == cc::AST_NODE_BINARY && !cc::type_is_bitint(c, x->ty) &&
+        cc::constant_eval(c, x->a, &a) && cc::constant_eval(c, x->b, &b) &&
+        a.kind == cc::CC_VALUE_BITINT && b.kind == cc::CC_VALUE_BITINT &&
         a.nbig == b.nbig) {
-        bool sa = cc_type_is_signed(c, AST_NODE(x->a)->ty),
+        bool sa = cc::type_is_signed(c, AST_NODE(x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
              nb = sa && (c->lists[b.big + b.nbig - 1] >> 31);
         int cmp = na != nb ? (na ? -1 : 1)
@@ -436,54 +446,56 @@ CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
         default:
             return false;
         }
-        *v = VCC_LITERAL(cc_value, .kind = CC_VALUE_INTEGER,
+        *v = VCC_LITERAL(cc::Value, .kind = cc::CC_VALUE_INTEGER,
                          .ice = a.ice && b.ice, .i = out);
         return true;
     }
     return false;
 }
-CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
+CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
 {
-    const node *x = AST_NODE(node_index);
-    ast_qualified_type to = x->ty;
-    bool large = cc_type_is_bitint(c, to);
-    cc_value a, b, v;
-    if (x->op != AST_NODE_CAST && x->op != AST_NODE_UNARY &&
-        x->op != AST_NODE_BINARY)
+    const cc::node *x = AST_NODE(node_index);
+    cc::ast_qualified_type to = x->ty;
+    bool large = cc::type_is_bitint(c, to);
+    cc::Value a, b, v;
+    if (x->op != cc::AST_NODE_CAST && x->op != cc::AST_NODE_UNARY &&
+        x->op != cc::AST_NODE_BINARY)
         return node_index;
-    if (!large && !cc_type_is_bitint(c, AST_NODE(x->a)->ty) &&
-        (x->op != AST_NODE_BINARY || !cc_type_is_bitint(c, AST_NODE(x->b)->ty)))
+    if (!large && !cc::type_is_bitint(c, AST_NODE(x->a)->ty) &&
+        (x->op != cc::AST_NODE_BINARY ||
+         !cc::type_is_bitint(c, AST_NODE(x->b)->ty)))
         return node_index;
-    bool grammar =
-        cc_constexpr_initializer_is_ok(c, x->a) &&
-        (x->op != AST_NODE_BINARY || cc_constexpr_initializer_is_ok(c, x->b));
-    if (cc_bitint_read_eval(c, node_index, &v) && v.kind == CC_VALUE_INTEGER) {
-        uint32_t result = cc_node_integer_new(c, v.i, to, x->loc);
-        AST_NODE(result)->aux |= (!v.ice ? AST_NUMBER_NOT_ICE : 0) |
-                                 (!grammar ? AST_NUMBER_NOT_CONSTEXPR : 0);
+    bool grammar = cc::constexpr_initializer_is_ok(c, x->a) &&
+                   (x->op != cc::AST_NODE_BINARY ||
+                    cc::constexpr_initializer_is_ok(c, x->b));
+    if (cc::bitint_read_eval(c, node_index, &v) &&
+        v.kind == cc::CC_VALUE_INTEGER) {
+        uint32_t result = cc::node_integer_new(c, v.i, to, x->loc);
+        AST_NODE(result)->aux |= (!v.ice ? cc::AST_NUMBER_NOT_ICE : 0) |
+                                 (!grammar ? cc::AST_NUMBER_NOT_CONSTEXPR : 0);
         return result;
     }
-    if (!large || !cc_constant_eval(c, x->a, &a) ||
-        (a.kind != CC_VALUE_INTEGER && a.kind != CC_VALUE_BITINT &&
-         !(x->op == AST_NODE_CAST && a.kind == CC_VALUE_FLOAT)))
+    if (!large || !cc::constant_eval(c, x->a, &a) ||
+        (a.kind != cc::CC_VALUE_INTEGER && a.kind != cc::CC_VALUE_BITINT &&
+         !(x->op == cc::AST_NODE_CAST && a.kind == cc::CC_VALUE_FLOAT)))
         return node_index;
-    size_t n = static_cast<size_t>(cc_type_size(c, to) / 4);
+    size_t n = static_cast<size_t>(cc::type_size(c, to) / 4);
     uint32_t *buf = static_cast<uint32_t *>(calloc(n * 4 + 2, 4));
     if (!buf)
-        cc_report_fatal(c, x->loc, "out of memory");
+        cc::report_fatal(c, x->loc, "out of memory");
     uint32_t *l = buf, *r = l + n, *out = r + n, *scratch = out + n;
-    if (a.kind != CC_VALUE_FLOAT)
-        cc_bitint_operand_load(c, l, n, &a, AST_NODE(x->a)->ty);
+    if (a.kind != cc::CC_VALUE_FLOAT)
+        cc::bitint_operand_load(c, l, n, &a, AST_NODE(x->a)->ty);
     bool ok = true, ice = a.ice;
-    if (x->op == AST_NODE_CAST && a.kind == CC_VALUE_FLOAT) {
-        bool valid = cc_bitint_from_float(
-            out, n, cc_type_integer_bits(c, to), cc_type_is_signed(c, to),
+    if (x->op == cc::AST_NODE_CAST && a.kind == cc::CC_VALUE_FLOAT) {
+        bool valid = cc::bitint_from_float(
+            out, n, cc::type_integer_bits(c, to), cc::type_is_signed(c, to),
             a.ld ? a.q : common::softfloat_of_double(a.f));
-        ice = AST_NODE(x->a)->op == AST_NODE_FLOAT_NUMBER && valid;
+        ice = AST_NODE(x->a)->op == cc::AST_NODE_FLOAT_NUMBER && valid;
         grammar &= valid;
-    } else if (x->op == AST_NODE_CAST)
+    } else if (x->op == cc::AST_NODE_CAST)
         memcpy(out, l, n * 4);
-    else if (x->op == AST_NODE_UNARY) {
+    else if (x->op == cc::AST_NODE_UNARY) {
         switch (x->aux) {
         case lex::LEX_TOKEN_PLUS:
             memcpy(out, l, n * 4);
@@ -498,11 +510,12 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         default:
             ok = false;
         }
-    } else if (!cc_constant_eval(c, x->b, &b) ||
-               (b.kind != CC_VALUE_INTEGER && b.kind != CC_VALUE_BITINT))
+    } else if (!cc::constant_eval(c, x->b, &b) ||
+               (b.kind != cc::CC_VALUE_INTEGER &&
+                b.kind != cc::CC_VALUE_BITINT))
         ok = false;
     else {
-        cc_bitint_operand_load(c, r, n, &b, AST_NODE(x->b)->ty);
+        cc::bitint_operand_load(c, r, n, &b, AST_NODE(x->b)->ty);
         ice &= b.ice;
         switch (x->aux) {
         case lex::LEX_TOKEN_PLUS:
@@ -529,19 +542,19 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
                 high |= r[i] != 0;
             uint64_t shift =
                 r[0] | (n > 1 ? static_cast<uint64_t>(r[1]) << 32 : 0);
-            if (high || shift >= cc_type_integer_bits(c, to)) {
+            if (high || shift >= cc::type_integer_bits(c, to)) {
                 ok = false;
                 break;
             }
             common::vbi_shift(out, l, n, shift,
                               x->aux == lex::LEX_TOKEN_GREATER_GREATER,
-                              cc_type_is_signed(c, to) && (l[n - 1] >> 31));
+                              cc::type_is_signed(c, to) && (l[n - 1] >> 31));
             break;
         }
         case lex::LEX_TOKEN_SLASH:
         case lex::LEX_TOKEN_PERCENT: {
-            bool neg = cc_type_is_signed(c, to) && (l[n - 1] >> 31),
-                 neg2 = cc_type_is_signed(c, to) && (r[n - 1] >> 31);
+            bool neg = cc::type_is_signed(c, to) && (l[n - 1] >> 31),
+                 neg2 = cc::type_is_signed(c, to) && (r[n - 1] >> 31);
             if (!common::vbi_nz(r, n)) {
                 ok = false;
                 break;
@@ -552,7 +565,7 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
                 common::vbi_neg(r, r, n);
             uint32_t *division = static_cast<uint32_t *>(calloc(n * 2 + 2, 4));
             if (!division)
-                cc_report_fatal(c, x->loc, "out of memory");
+                cc::report_fatal(c, x->loc, "out of memory");
             common::vbi_div(out, division, l, r, n, division + n + 1);
             if (x->aux == lex::LEX_TOKEN_PERCENT)
                 memcpy(out, division, n * 4);
@@ -566,21 +579,22 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         }
     }
     bool overflow = false;
-    if (ok && cc_type_is_signed(c, to) && x->op != AST_NODE_CAST) {
-        unsigned bits = cc_type_integer_bits(c, to), at = bits - 1;
+    if (ok && cc::type_is_signed(c, to) && x->op != cc::AST_NODE_CAST) {
+        unsigned bits = cc::type_integer_bits(c, to), at = bits - 1;
         bool sa = (l[at / 32] >> (at % 32)) & 1,
              sb = (r[at / 32] >> (at % 32)) & 1,
              so = (out[at / 32] >> (at % 32)) & 1;
-        if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_MINUS)
+        if (x->op == cc::AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_MINUS)
             overflow = sa && so;
-        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_PLUS)
+        else if (x->op == cc::AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_PLUS)
             overflow = sa == sb && so != sa;
-        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_MINUS)
+        else if (x->op == cc::AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_MINUS)
             overflow = sa != sb && so != sa;
-        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_STAR) {
+        else if (x->op == cc::AST_NODE_BINARY &&
+                 x->aux == lex::LEX_TOKEN_STAR) {
             uint32_t *full = static_cast<uint32_t *>(calloc(n * 6, 4));
             if (!full)
-                cc_report_fatal(c, x->loc, "out of memory");
+                cc::report_fatal(c, x->loc, "out of memory");
             common::vbi_copy(full, n * 2, l, n, sa);
             common::vbi_copy(full + n * 2, n * 2, r, n, sb);
             common::vbi_mul(full + n * 4, full, full + n * 2, n * 2);
@@ -588,13 +602,14 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
             common::vbi_norm(full, n * 2, bits, true);
             overflow = memcmp(full, full + n * 4, n * 8) != 0;
             free(full);
-        } else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_SLASH) {
+        } else if (x->op == cc::AST_NODE_BINARY &&
+                   x->aux == lex::LEX_TOKEN_SLASH) {
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
-            overflow = cc_type_is_signed(c, AST_NODE(x->a)->ty) &&
-                       a.kind == CC_VALUE_BITINT &&
+            overflow = cc::type_is_signed(c, AST_NODE(x->a)->ty) &&
+                       a.kind == cc::CC_VALUE_BITINT &&
                        (c->lists[a.big + a.nbig - 1] >> 31) &&
-                       b.kind == CC_VALUE_BITINT &&
+                       b.kind == cc::CC_VALUE_BITINT &&
                        (c->lists[b.big + b.nbig - 1] >> 31) && so;
         }
     }
@@ -605,24 +620,26 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
     (void)scratch;
     uint32_t result = node_index;
     if (ok) {
-        cc_bitint_result_store(c, &v, out, n, to, ice);
-        result = cc_node_new(c, AST_NODE_BITINT_NUMBER, to, x->loc);
+        cc::bitint_result_store(c, &v, out, n, to, ice);
+        result = cc::node_new(c, cc::AST_NODE_BITINT_NUMBER, to, x->loc);
         AST_NODE(result)->a = v.big;
         AST_NODE(result)->b = v.nbig;
-        AST_NODE(result)->aux = (!ice ? AST_NUMBER_NOT_ICE : 0) |
-                                (!grammar ? AST_NUMBER_NOT_CONSTEXPR : 0);
+        AST_NODE(result)->aux = (!ice ? cc::AST_NUMBER_NOT_ICE : 0) |
+                                (!grammar ? cc::AST_NUMBER_NOT_CONSTEXPR : 0);
         if (overflow) {
-            AST_NODE(result)->flags |= AST_NODE_FLAG_OVERFLOW_REPORTED;
+            AST_NODE(result)->flags |= cc::AST_NODE_FLAG_OVERFLOW_REPORTED;
             if (!c->dead && !c->unevaluated &&
-                !(AST_NODE(x->a)->flags & AST_NODE_FLAG_OVERFLOW_REPORTED) &&
-                (x->op != AST_NODE_BINARY ||
-                 !(AST_NODE(x->b)->flags & AST_NODE_FLAG_OVERFLOW_REPORTED))) {
-                char *value = cc_bitint_value_format(c, &v, to);
-                cc_report_warning(
+                !(AST_NODE(x->a)->flags &
+                  cc::AST_NODE_FLAG_OVERFLOW_REPORTED) &&
+                (x->op != cc::AST_NODE_BINARY ||
+                 !(AST_NODE(x->b)->flags &
+                   cc::AST_NODE_FLAG_OVERFLOW_REPORTED))) {
+                char *value = cc::bitint_value_format(c, &v, to);
+                cc::report_warning(
                     c, "integer-overflow", true, nullptr, x->loc, nullptr, 0,
                     nullptr, 0,
                     "overflow in expression; result is %s with type '%s'",
-                    value ? value : "<wide integer>", tyname(c, to));
+                    value ? value : "<wide integer>", cc::tyname(c, to));
                 free(value);
             }
         }
@@ -630,3 +647,5 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
     free(buf);
     return result;
 }
+
+} // namespace cc

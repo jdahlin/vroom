@@ -13,17 +13,18 @@
  */
 #include "codegen-internal.h"
 
-VPRIV i128 codegen_integer_truncate(cc *c, i128 v, ast_qualified_type t)
+VPRIV i128 codegen_integer_truncate(cc::Context *c, i128 v,
+                                    cc::ast_qualified_type t)
 {
     int k = KIND(c, t);
     unsigned bits;
 
-    if (k == AST_TYPE_BOOL)
+    if (k == cc::AST_TYPE_BOOL)
         return v != 0;
-    if (k == AST_TYPE_POINTER)
+    if (k == cc::AST_TYPE_POINTER)
         return static_cast<i128>(static_cast<uint64_t>(v));
     bits = codegen_type_is_integer(c, t) && T(c, t)->n &&
-                   !(T(c, t)->flags & AST_TYPE_FLAG_ATOMIC)
+                   !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)
                ? T(c, t)->n
                : static_cast<unsigned>(codegen_type_size(c, t)) * 8;
     if (bits >= 128)
@@ -63,23 +64,24 @@ static const char *const codegen_fixed_function_names[] = {
     "fabsf",         "__main",
 };
 
-VPRIV uint32_t codegen_symbol_canonical(cc *c, uint32_t s)
+VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s)
 {
     while (c->syms[s].next && c->syms[s].depth > 0)
         s = c->syms[s].next;
     return s;
 }
 
-VPRIV const attrs *codegen_symbol_attributes(cc *c, uint32_t s)
+VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
 {
     static const attrs none = {0};
 
     return c->syms[s].attrs ? &c->attr[c->syms[s].attrs] : &none;
 }
 
-VPRIV void codegen_symbol_name_append(cc *c, common::tbuf *b, uint32_t s)
+VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
+                                      uint32_t s)
 {
-    const sym *y;
+    const cc::sym *y;
     const attrs *a;
 
     s = codegen_symbol_canonical(c, s);
@@ -115,8 +117,8 @@ VPRIV void codegen_symbol_name_append(cc *c, common::tbuf *b, uint32_t s)
         common::vtext_char_append(b, '"');
         common::vtext_append(b, common::intern_ents[y->name].s,
                              common::intern_ents[y->name].len);
-        if (y->depth > 0 && y->kind == AST_SYMBOL_VARIABLE &&
-            y->sc == AST_STORAGE_STATIC) {
+        if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
+            y->sc == cc::AST_STORAGE_STATIC) {
             common::vtext_char_append(b, '.');
             common::vtext_unsigned_append(b, s);
         }
@@ -125,17 +127,17 @@ VPRIV void codegen_symbol_name_append(cc *c, common::tbuf *b, uint32_t s)
     }
     common::vtext_append(b, common::intern_ents[y->name].s,
                          common::intern_ents[y->name].len);
-    if (y->depth > 0 && y->kind == AST_SYMBOL_VARIABLE &&
-        y->sc == AST_STORAGE_STATIC) {
+    if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
+        y->sc == cc::AST_STORAGE_STATIC) {
         common::vtext_char_append(b, '.');
         common::vtext_unsigned_append(b, s);
     }
 }
 
 /* wasm/x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
-VPRIV bool codegen_symbol_name_is_quoted(cc *c, uint32_t s)
+VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
-    const sym *y;
+    const cc::sym *y;
 
     s = codegen_symbol_canonical(c, s);
     y = &c->syms[s];
@@ -148,7 +150,8 @@ VPRIV bool codegen_symbol_name_is_quoted(cc *c, uint32_t s)
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc *c, common::tbuf *b, uint32_t r)
+VPRIV void codegen_reference_name_append(cc::Context *c, common::tbuf *b,
+                                         uint32_t r)
 {
     uint32_t i = CODEGEN_REFERENCE_INDEX(r);
 
@@ -175,7 +178,7 @@ VPRIV void codegen_reference_name_append(cc *c, common::tbuf *b, uint32_t r)
             common::vtext_string_append(
                 b, codegen_fixed_function_names[i - 0x8000000u]);
         } else {
-            const char *n = cc_builtin_name_get(i);
+            const char *n = cc::builtin_name_get(i);
 
             if (!strncmp(n, "__builtin_", 10))
                 n += 10;
@@ -185,8 +188,8 @@ VPRIV void codegen_reference_name_append(cc *c, common::tbuf *b, uint32_t r)
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc *c, common::tbuf *b, uint32_t r,
-                                           int64_t off)
+VPRIV void codegen_reference_offset_append(cc::Context *c, common::tbuf *b,
+                                           uint32_t r, int64_t off)
 {
     codegen_reference_name_append(c, b, r);
     if (off > 0) {

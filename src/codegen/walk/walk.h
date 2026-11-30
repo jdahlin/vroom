@@ -70,7 +70,7 @@ struct walk_array_element {
 struct walk_inline_call {
     walk_inline_call *outer;
     uint32_t function, end_label, instance, call;
-    ast_qualified_type return_type;
+    cc::ast_qualified_type return_type;
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
     int cleanup_base; /* the cleanups live at the call */
@@ -128,7 +128,7 @@ struct walk_state {
     walk_case *cases;
     uint32_t case_count;
     uint32_t return_label;
-    ast_qualified_type return_type;
+    cc::ast_qualified_type return_type;
     walk_argument return_record; /* a record result: as the ABI returns it */
     uint32_t function_symbol;
     uint32_t *
@@ -201,10 +201,10 @@ struct walk_state {
    WALK_LOWER(params), WALK_LOWER(va_start) or WALK_LOWER(va_arg) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
-static inline void em_abi(codegen_context *e, ast_qualified_type fty)
+static inline void em_abi(codegen_context *e, cc::ast_qualified_type fty)
 {
     e->msabi = CODEGEN_IS_X64(e->compile_context) &&
-               (fty ? cc_func_abi(e->compile_context, fty) == CC_FNABI_MS
+               (fty ? cc::func_abi(e->compile_context, fty) == cc::CC_FNABI_MS
                     : CODEGEN_IS_WIN64(e->compile_context));
 }
 

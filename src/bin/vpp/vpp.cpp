@@ -192,16 +192,16 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         printf("%s\n", hs);
         driver::declaration_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
-        cc_lazy_body_statistics(hs, sizeof(hs));
+        cc::lazy_body_statistics(hs, sizeof(hs));
         printf("%s\n", hs);
-        cc_replay_coverage_statistics(hs, sizeof(hs));
+        cc::replay_coverage_statistics(hs, sizeof(hs));
         if (*hs)
             printf("%s\n", hs);
     }
     {
         char ds[2048];
 
-        cc_replay_statistics(ds, sizeof(ds));
+        cc::replay_statistics(ds, sizeof(ds));
         if (*ds)
             printf("%s\n", ds);
     }

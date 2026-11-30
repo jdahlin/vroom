@@ -18,7 +18,7 @@ VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(codegen_context *e,
 VPRIV void codegen_musttail_check(codegen_context *e, uint32_t call,
                                   uint32_t function)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t callee = N(call)->a;
 
     e->current_location = N(call)->loc; /* (the errors' place) */
@@ -32,9 +32,9 @@ VPRIV void codegen_musttail_check(codegen_context *e, uint32_t call,
         !(codegen_symbol_attributes(c, function) &&
           codegen_symbol_attributes(c, function)->noinstr))
         codegen_musttail_refuse(e, "-finstrument-functions");
-    while (N(callee)->op == AST_NODE_CAST)
+    while (N(callee)->op == cc::AST_NODE_CAST)
         callee = N(callee)->a;
-    if (N(callee)->op == AST_NODE_VARIABLE &&
-        c->syms[N(callee)->a].kind == AST_SYMBOL_BUILTIN)
+    if (N(callee)->op == cc::AST_NODE_VARIABLE &&
+        c->syms[N(callee)->a].kind == cc::AST_SYMBOL_BUILTIN)
         codegen_musttail_refuse(e, "a builtin function");
 }

@@ -165,7 +165,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                 if (i >= e)
                     return "invalid macro parameter list";
                 if (vt[i].kind == lex::LEX_TOKEN_ELLIPSIS) {
-                    params[np++] = KW_VA_ARGS;
+                    params[np++] = cc::KW_VA_ARGS;
                     va = true;
                     i++;
                 } else if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
@@ -200,7 +200,8 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     for (uint32_t j = i; j < e; j++) {
         if (vt[j].kind == lex::LEX_TOKEN_HASH_HASH)
             m->flags |= pp::PP_MACRO_FLAG_PASTE;
-        if (vt[j].kind == lex::LEX_TOKEN_IDENTIFIER && vt[j].id == KW_VA_OPT)
+        if (vt[j].kind == lex::LEX_TOKEN_IDENTIFIER &&
+            vt[j].id == cc::KW_VA_OPT)
             m->flags |= pp::PP_MACRO_FLAG_VA_OPT;
         if (vt[j].kind == lex::LEX_TOKEN_HASH)
             m->flags |= pp::PP_MACRO_FLAG_HAS_HASH;
@@ -231,7 +232,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                 !(j + 1 < m->body_count && pidx && pidx[j + 1]) &&
                 !(j + 1 < m->body_count &&
                   m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  m->body[j + 1].id == KW_VA_OPT)) {
+                  m->body[j + 1].id == cc::KW_VA_OPT)) {
                 m->flags |= pp::PP_MACRO_FLAG_BAD_HASH;
                 *eoff = i + j;
                 break;

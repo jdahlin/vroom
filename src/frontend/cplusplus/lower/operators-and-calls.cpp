@@ -86,27 +86,27 @@ bool is_comparison(int op)
    object, the vector rvalue's bits in a temporary (AST_CAST_VECTOR_ADDRESS) */
 uint32_t c_lowering::vector_lane(const semantic_node &n)
 {
-    ast_qualified_type vector = type(node(n.a).type, n.at);
-    ast_qualified_type lane_pointer = pointer_to(type(n.type, n.at));
+    cc::ast_qualified_type vector = type(node(n.a).type, n.at);
+    cc::ast_qualified_type lane_pointer = pointer_to(type(n.type, n.at));
     uint32_t first = 0;
     if (is_glvalue(node(n.a))) {
         uint32_t object_node = object(n.a);
         if (!object_node)
             return 0;
         first = cast(address_of(object_node, pointer_to(vector)), lane_pointer,
-                     AST_CAST_POINTER_TO_POINTER);
+                     cc::AST_CAST_POINTER_TO_POINTER);
     } else {
         uint32_t value = expression(n.a);
         if (!value)
             return 0;
-        first = cast(value, lane_pointer, AST_CAST_VECTOR_ADDRESS);
+        first = cast(value, lane_pointer, cc::AST_CAST_VECTOR_ADDRESS);
     }
     uint32_t index = expression(n.b);
     if (!first || !index)
         return 0;
     uint8_t flags = 0;
     if (is_glvalue(node(n.a)))
-        flags = AST_NODE_FLAG_LVALUE;
+        flags = cc::AST_NODE_FLAG_LVALUE;
     /* (the vector's type with the index, as C's parser has it; aux 1: a
        vector of bool, whose lanes are bits) */
     uint16_t bits = 0;
@@ -115,8 +115,8 @@ uint32_t c_lowering::vector_lane(const semantic_node &n)
     if (lane.kind == type_kind::fundamental &&
         lane.fundamental == fundamental_type::bool_)
         bits = 1;
-    return make(AST_NODE_INDEX, type(n.type, n.at), first, to_ptrdiff(index),
-                ast_unqualified_type(vector), bits, flags);
+    return make(cc::AST_NODE_INDEX, type(n.type, n.at), first,
+                to_ptrdiff(index), ast_unqualified_type(vector), bits, flags);
 }
 
 /*
@@ -139,8 +139,9 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
     const entity &x = analysis.entity_table[category];
     entity_index member = analysis.class_members[x.first_member];
     class_type(category, n.at);
-    ast_qualified_type integer = ast_builder_type_basic(AST_TYPE_INT);
-    ast_qualified_type t = ast_unqualified_type(type(node(n.a).type, n.at));
+    cc::ast_qualified_type integer =
+        cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+    cc::ast_qualified_type t = ast_unqualified_type(type(node(n.a).type, n.at));
     uint32_t p = expression(n.a), q = expression(n.b);
     if (!p || !q)
         return 0;
@@ -149,37 +150,38 @@ uint32_t c_lowering::spaceship(const semantic_node &n)
     auto left = [&] { return c_variable(c, held_p, t); };
     auto right = [&] { return c_variable(c, held_q, t); };
     auto compare = [&](preprocessing_op_or_punc op) {
-        return make(AST_NODE_BINARY, integer, left(), right(), 0,
+        return make(cc::AST_NODE_BINARY, integer, left(), right(), 0,
                     static_cast<uint16_t>(c_operator(op)), 0);
     };
     auto constant_int = [&](int64_t v) {
-        return ast_builder_integer(c, integer, v);
+        return cc::ast_builder_integer(c, integer, v);
     };
     uint32_t chosen = constant_int(values[3]);
-    chosen = make(AST_NODE_CONDITIONAL, integer,
+    chosen = make(cc::AST_NODE_CONDITIONAL, integer,
                   compare(preprocessing_op_or_punc::GREATER),
                   constant_int(values[2]), chosen, 0, 0);
-    chosen = make(AST_NODE_CONDITIONAL, integer,
+    chosen = make(cc::AST_NODE_CONDITIONAL, integer,
                   compare(preprocessing_op_or_punc::EQUAL_EQUAL),
                   constant_int(values[1]), chosen, 0, 0);
-    chosen = make(AST_NODE_CONDITIONAL, integer,
+    chosen = make(cc::AST_NODE_CONDITIONAL, integer,
                   compare(preprocessing_op_or_punc::LESS),
                   constant_int(values[0]), chosen, 0, 0);
-    ast_qualified_type field = type(analysis.entity_table[member].type, n.at);
-    chosen = cast(chosen, ast_unqualified_type(field), AST_CAST_INTEGER);
+    cc::ast_qualified_type field =
+        type(analysis.entity_table[member].type, n.at);
+    chosen = cast(chosen, ast_unqualified_type(field), cc::AST_CAST_INTEGER);
     owned_array<uint32_t> values_list;
     while (values_list.size() < c_fields[member])
         values_list.append(0);
     values_list.append(chosen);
     uint32_t value_count = static_cast<uint32_t>(values_list.size());
     uint32_t initializer =
-        make(AST_NODE_INITIALIZER, type(n.type, n.at), 0,
-             ast_builder_list(c, values_list.data(), value_count), value_count,
-             0, 0);
+        make(cc::AST_NODE_INITIALIZER, type(n.type, n.at), 0,
+             cc::ast_builder_list(c, values_list.data(), value_count),
+             value_count, 0, 0);
     uint32_t object = compound_literal_of(initializer, type(n.type, n.at));
     uint32_t stored_p = assign(t, left(), p);
     uint32_t stored_q = assign(t, right(), q);
-    ast_qualified_type result = type(n.type, n.at);
+    cc::ast_qualified_type result = type(n.type, n.at);
     return comma(ast_unqualified_type(result), comma(t, stored_p, stored_q),
                  object);
 }
@@ -200,8 +202,8 @@ uint32_t c_lowering::binary(const semantic_node &n)
          op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) &&
         ((nonnull_address(n.a) && null_pointer(n.b)) ||
          (null_pointer(n.a) && nonnull_address(n.b))))
-        return to_bool(ast_builder_integer(
-            c, ast_builder_type_basic(AST_TYPE_INT),
+        return to_bool(cc::ast_builder_integer(
+            c, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
             static_cast<int64_t>(op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)));
     if (record(node(n.a).type).kind == type_kind::pointer_to_member)
         return member_pointer_equality(n, op);
@@ -210,13 +212,13 @@ uint32_t c_lowering::binary(const semantic_node &n)
         return 0;
     if (is_comparison(op) && is_vector_kind(record(n.type).kind))
         /* [ext:gnu_vector_size] lane by lane: a signed integer vector */
-        return make(AST_NODE_BINARY, type(n.type, n.at), a, b, 0,
+        return make(cc::AST_NODE_BINARY, type(n.type, n.at), a, b, 0,
                     static_cast<uint16_t>(op), 0);
     if (is_comparison(op))
-        return to_bool(make(AST_NODE_BINARY,
-                            ast_builder_type_basic(AST_TYPE_INT), a, b, 0,
-                            static_cast<uint16_t>(op), 0));
-    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+        return to_bool(make(cc::AST_NODE_BINARY,
+                            cc::ast_builder_type_basic(cc::AST_TYPE_INT), a, b,
+                            0, static_cast<uint16_t>(op), 0));
+    cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     /* [expr.add]/4: a pointer and an integer; C has the pointer first and
        the integer as a ptrdiff_t */
     bool a_pointer = record(node(n.a).type).kind == type_kind::pointer;
@@ -228,7 +230,7 @@ uint32_t c_lowering::binary(const semantic_node &n)
         a = b;
         b = to_ptrdiff(integer);
     }
-    return make(AST_NODE_BINARY, t, a, b, 0, static_cast<uint16_t>(op), 0);
+    return make(cc::AST_NODE_BINARY, t, a, b, 0, static_cast<uint16_t>(op), 0);
 }
 
 /*
@@ -246,9 +248,9 @@ uint32_t c_lowering::data_size_assignment(const semantic_node &n, uint32_t a,
                     "statement",
                     n.at);
     const entity &x = analysis.entity_table[record(n.type).entity];
-    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
-    ast_qualified_type pointer = pointer_to(t);
-    if (!(ast_builder_ast(c)->nodes[b].flags & AST_NODE_FLAG_LVALUE)) {
+    cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+    cc::ast_qualified_type pointer = pointer_to(t);
+    if (!(cc::ast_builder_ast(c)->nodes[b].flags & cc::AST_NODE_FLAG_LVALUE)) {
         /* [basic.lval]/7: materialize the source before copying its data. */
         uint32_t held = full_expression_temporary(t);
         uint32_t variable = c_variable(c, held, t);
@@ -256,30 +258,32 @@ uint32_t c_lowering::data_size_assignment(const semantic_node &n, uint32_t a,
         b = dereference(comma(pointer, stored, address_of(variable, pointer)),
                         t);
     }
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type view = ast_builder_type_record(c, "", 0, false);
-    ast_qualified_type data =
-        ast_builder_type_array(c, byte, x.details().data_size, true);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type view = cc::ast_builder_type_record(c, "", 0, false);
+    cc::ast_qualified_type data =
+        cc::ast_builder_type_array(c, byte, x.details().data_size, true);
     const char *field_name = "d";
     size_t field_length = 1;
     uint32_t no_alignment = 0;
     uint8_t not_packed = 0;
     int32_t no_width = -1;
-    ast_builder_type_record_complete(c, view, &data, &field_name, &field_length,
-                                     &no_alignment, &not_packed, &no_width, 1);
-    ast_qualified_type view_pointer = pointer_to(view);
+    cc::ast_builder_type_record_complete(c, view, &data, &field_name,
+                                         &field_length, &no_alignment,
+                                         &not_packed, &no_width, 1);
+    cc::ast_qualified_type view_pointer = pointer_to(view);
     uint32_t temporary = c_local(c, pointer);
     temporaries.append(c_declare(c, temporary));
     auto p = [&] { return c_variable(c, temporary, pointer); };
     auto as_view = [&](uint32_t address) {
         return dereference(
-            cast(address, view_pointer, AST_CAST_POINTER_TO_POINTER), view);
+            cast(address, view_pointer, cc::AST_CAST_POINTER_TO_POINTER), view);
     };
     uint32_t stored = assign(pointer, p(), address_of(a, pointer));
     uint32_t copied =
         assign(view, as_view(p()), as_view(address_of(b, pointer)));
-    uint32_t sequence = comma(
-        pointer, stored, make(AST_NODE_COMMA, pointer, copied, p(), 0, 0, 0));
+    uint32_t sequence =
+        comma(pointer, stored,
+              make(cc::AST_NODE_COMMA, pointer, copied, p(), 0, 0, 0));
     return dereference(sequence, t);
 }
 
@@ -293,11 +297,11 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         piecewise_initializer(n.b)) {
         /* [class.base.init]/9: the member built where it is, its
            constructed elements never copied; the value, the object */
-        ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+        cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
         uint32_t made = initialize_list_into(a, n.type, t, n.b);
         if (!made)
             return 0;
-        ast_qualified_type pointer = pointer_to(t);
+        cc::ast_qualified_type pointer = pointer_to(t);
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
     const semantic_node &right = node(n.b);
@@ -325,29 +329,29 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         b = expression(n.b);
     if (!a || !b)
         return 0;
-    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+    cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     if (preprocessing_op_or_punc_primary(static_cast<preprocessing_op_or_punc>(
             n.op)) == preprocessing_op_or_punc::EQUAL) {
         const struct type &r = record(n.type);
         if (empty_object(n.type) && side_effect_free(a)) {
             /* nothing is stored; the assignment's value, the object */
-            ast_qualified_type at = pointer_to(t);
-            return dereference(
-                comma(at, cast(b, void_type, AST_CAST_VOID), address_of(a, at)),
-                t);
+            cc::ast_qualified_type at = pointer_to(t);
+            return dereference(comma(at, cast(b, void_type, cc::AST_CAST_VOID),
+                                     address_of(a, at)),
+                               t);
         }
         if (r.kind == type_kind::class_type &&
             analysis.entity_table[r.entity].details().data_size <
                 analysis.entity_table[r.entity].details().size)
             return data_size_assignment(n, a, b);
-        if (nontrivial_object(n.type) && ast_builder_node_is_call(c, b) &&
+        if (nontrivial_object(n.type) && cc::ast_builder_node_is_call(c, b) &&
             side_effect_free(a)) {
             /* (a member's initialization: the call's result built there;
                the assignment's value, the object) */
             uint32_t into = store(t, n.type, a, b);
             if (!into)
                 return 0;
-            ast_qualified_type at = pointer_to(t);
+            cc::ast_qualified_type at = pointer_to(t);
             return dereference(comma(at, into, address_of(a, at)), t);
         }
         return assign(t, a, b);
@@ -355,13 +359,13 @@ uint32_t c_lowering::assignment(const semantic_node &n)
     int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
     if (!op)
         return fail("an assignment operator", n.at);
-    ast_qualified_type computation = 0;
+    cc::ast_qualified_type computation = 0;
     if (record(node(n.a).type).kind == type_kind::pointer) {
         computation = t;
         b = to_ptrdiff(b);
     } else
         computation = ast_unqualified_type(type(n.computation, n.at));
-    return make(AST_NODE_ASSIGN, t, a, b, computation,
+    return make(cc::AST_NODE_ASSIGN, t, a, b, computation,
                 static_cast<uint16_t>(op), 0);
 }
 
@@ -388,7 +392,7 @@ uint32_t c_lowering::assignment(const semantic_node &n)
  *     bitreverse           __builtin_bitreverseW(x)
  * (~x and x - 1 in unsigned long long, converted back to x's type)
  */
-uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
+uint32_t c_lowering::stdc_bits(const semantic_node &n, cc::ast_qualified_type t,
                                uint32_t argument)
 {
     uint32_t callee = n.a;
@@ -398,36 +402,39 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
         gnu_builtin_at(analysis.entity_table[node(callee).entity_a()]
                            .details()
                            .gnu_builtin_row);
-    ast_qualified_type x_type = ast_unqualified_type(type_of(argument));
-    uint64_t bytes = ast_builder_type_size(c, x_type);
+    cc::ast_qualified_type x_type = ast_unqualified_type(type_of(argument));
+    uint64_t bytes = cc::ast_builder_type_size(c, x_type);
     if (bytes > 8)
         return fail("a C23 bit function (__builtin_stdc_*, "
                     "__builtin_bitreverseg) of a 128-bit integer outside a "
                     "constant expression",
                     n.at);
     int64_t width = static_cast<int64_t>(bytes * 8);
-    ast_qualified_type integer = ast_builder_type_basic(AST_TYPE_INT);
-    ast_qualified_type wide =
-        ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
+    cc::ast_qualified_type integer =
+        cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+    cc::ast_qualified_type wide =
+        cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
     uint32_t held = full_expression_temporary(x_type);
     uint32_t stored = assign(x_type, c_variable(c, held, x_type), argument);
     auto x = [&] { return c_variable(c, held, x_type); };
-    auto binary = [&](uint32_t l, uint32_t r, int op, ast_qualified_type u) {
-        return make(AST_NODE_BINARY, u, l, r, 0, static_cast<uint16_t>(op), 0);
+    auto binary = [&](uint32_t l, uint32_t r, int op,
+                      cc::ast_qualified_type u) {
+        return make(cc::AST_NODE_BINARY, u, l, r, 0, static_cast<uint16_t>(op),
+                    0);
     };
-    auto number = [&](ast_qualified_type u, int64_t value) {
-        return ast_builder_integer(c, u, value);
+    auto number = [&](cc::ast_qualified_type u, int64_t value) {
+        return cc::ast_builder_integer(c, u, value);
     };
     /* ~x and x - 1 of x's type */
     auto inverse = [&] {
-        return cast(binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, -1),
-                           lex::LEX_TOKEN_CARET, wide),
-                    x_type, AST_CAST_INTEGER);
+        return cast(binary(cast(x(), wide, cc::AST_CAST_INTEGER),
+                           number(wide, -1), lex::LEX_TOKEN_CARET, wide),
+                    x_type, cc::AST_CAST_INTEGER);
     };
     auto count = [&](const char *name, uint32_t value, int64_t fallback) {
         uint32_t operands[2] = {value, number(integer, fallback)};
-        return ast_builder_builtin_call(c, name, strlen(name), integer,
-                                        operands, 2);
+        return cc::ast_builder_builtin_call(c, name, strlen(name), integer,
+                                            operands, 2);
     };
     auto plus_one = [&](uint32_t value) {
         return binary(value, number(integer, 1), lex::LEX_TOKEN_PLUS, integer);
@@ -460,8 +467,8 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
         break;
     case builtin_stdc_op::count_zeros: {
         uint32_t ones = x();
-        ones = ast_builder_builtin_call(c, "__builtin_popcountg", 19, integer,
-                                        &ones, 1);
+        ones = cc::ast_builder_builtin_call(c, "__builtin_popcountg", 19,
+                                            integer, &ones, 1);
         r = binary(number(integer, width), ones, lex::LEX_TOKEN_MINUS, integer);
         break;
     }
@@ -471,8 +478,8 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
         break;
     case builtin_stdc_op::has_single_bit: {
         uint32_t ones = x();
-        ones = ast_builder_builtin_call(c, "__builtin_popcountg", 19, integer,
-                                        &ones, 1);
+        ones = cc::ast_builder_builtin_call(c, "__builtin_popcountg", 19,
+                                            integer, &ones, 1);
         r = to_bool(binary(ones, number(integer, 1), lex::LEX_TOKEN_EQUAL_EQUAL,
                            integer));
         return comma(t, stored, r);
@@ -483,29 +490,29 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
                    lex::LEX_TOKEN_MINUS, integer);
         uint32_t zero =
             binary(x(), number(x_type, 0), lex::LEX_TOKEN_EQUAL_EQUAL, integer);
-        r = make(AST_NODE_CONDITIONAL, wide, zero, number(wide, 0),
+        r = make(cc::AST_NODE_CONDITIONAL, wide, zero, number(wide, 0),
                  power(shift), 0, 0);
         break;
     }
     case builtin_stdc_op::bit_ceil: {
         auto shift = [&] {
             uint32_t less =
-                cast(binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, 1),
-                            lex::LEX_TOKEN_MINUS, wide),
-                     x_type, AST_CAST_INTEGER);
+                cast(binary(cast(x(), wide, cc::AST_CAST_INTEGER),
+                            number(wide, 1), lex::LEX_TOKEN_MINUS, wide),
+                     x_type, cc::AST_CAST_INTEGER);
             return binary(number(integer, width),
                           count("__builtin_clzg", less, 0),
                           lex::LEX_TOKEN_MINUS, integer);
         };
         uint32_t fits = binary(shift(), number(integer, width),
                                lex::LEX_TOKEN_LESS, integer);
-        uint32_t above = make(AST_NODE_CONDITIONAL, wide, fits, power(shift()),
-                              number(wide, 0), 0, 0);
+        uint32_t above = make(cc::AST_NODE_CONDITIONAL, wide, fits,
+                              power(shift()), number(wide, 0), 0, 0);
         uint32_t small =
-            binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, 1),
+            binary(cast(x(), wide, cc::AST_CAST_INTEGER), number(wide, 1),
                    lex::LEX_TOKEN_LESS_EQUAL, integer);
-        r = make(AST_NODE_CONDITIONAL, wide, small, number(wide, 1), above, 0,
-                 0);
+        r = make(cc::AST_NODE_CONDITIONAL, wide, small, number(wide, 1), above,
+                 0, 0);
         break;
     }
     case builtin_stdc_op::bitreverse: {
@@ -516,19 +523,20 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
             break;
         }
         const char *name = "__builtin_bitreverse8";
-        ast_qualified_type u = ast_builder_type_basic(AST_TYPE_UNSIGNED_CHAR);
+        cc::ast_qualified_type u =
+            cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
         if (bytes == 2) {
             name = "__builtin_bitreverse16";
-            u = ast_builder_type_basic(AST_TYPE_UNSIGNED_SHORT);
+            u = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
         } else if (bytes == 4) {
             name = "__builtin_bitreverse32";
-            u = ast_builder_type_basic(AST_TYPE_UNSIGNED_INT);
+            u = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
         } else if (bytes == 8) {
             name = "__builtin_bitreverse64";
             u = wide;
         }
-        uint32_t value = cast(x(), u, AST_CAST_INTEGER);
-        r = ast_builder_builtin_call(c, name, strlen(name), u, &value, 1);
+        uint32_t value = cast(x(), u, cc::AST_CAST_INTEGER);
+        r = cc::ast_builder_builtin_call(c, name, strlen(name), u, &value, 1);
         break;
     }
     default:
@@ -537,7 +545,7 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
     if (!r)
         return fail("a C23 bit function the C front end has no builtin for",
                     n.at);
-    r = cast(r, t, AST_CAST_INTEGER);
+    r = cast(r, t, cc::AST_CAST_INTEGER);
     return comma(t, stored, r);
 }
 
@@ -558,8 +566,9 @@ uint32_t c_lowering::x86_header_call(uint32_t function,
         return 0;
     size_t length = 0;
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
-    return ast_builder_x86_header_call(c, name, length, arguments.data(),
-                                       static_cast<uint32_t>(arguments.size()));
+    return cc::ast_builder_x86_header_call(
+        c, name, length, arguments.data(),
+        static_cast<uint32_t>(arguments.size()));
 }
 
 /* [ext:gnu_library_builtins] the name of the library function the callee is:
@@ -599,11 +608,11 @@ uint32_t c_lowering::abs_call(uint32_t function,
     const char *name = library_name(function, length, builtin);
     if (!name || arguments.size() != 1)
         return 0;
-    return ast_builder_abs_call(c, name, length, arguments[0], builtin);
+    return cc::ast_builder_abs_call(c, name, length, arguments[0], builtin);
 }
 
 uint32_t c_lowering::forwarded_call(uint32_t function,
-                                    ast_qualified_type result,
+                                    cc::ast_qualified_type result,
                                     const owned_array<uint32_t> &arguments)
 {
     size_t length = 0;
@@ -611,9 +620,9 @@ uint32_t c_lowering::forwarded_call(uint32_t function,
     const char *name = library_name(function, length, builtin);
     if (!name || builtin)
         return 0;
-    return ast_builder_library_forward(c, name, length, result,
-                                       arguments.data(),
-                                       static_cast<uint32_t>(arguments.size()));
+    return cc::ast_builder_library_forward(
+        c, name, length, result, arguments.data(),
+        static_cast<uint32_t>(arguments.size()));
 }
 
 uint32_t c_lowering::math_call(uint32_t function, uint32_t call)
@@ -623,12 +632,12 @@ uint32_t c_lowering::math_call(uint32_t function, uint32_t call)
     const char *name = library_name(function, length, builtin);
     if (!name)
         return 0;
-    return ast_builder_math_call(c, name, length, call, builtin);
+    return cc::ast_builder_math_call(c, name, length, call, builtin);
 }
 
 uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                                      const semantic_node &n,
-                                     ast_qualified_type t,
+                                     cc::ast_qualified_type t,
                                      const owned_array<uint32_t> &arguments)
 {
     uint32_t count = static_cast<uint32_t>(arguments.size());
@@ -638,53 +647,55 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
     case builtin_lowering::discard: {
         uint32_t all = 0;
         for (uint32_t i = 0; i < count; i++) {
-            uint32_t one = cast(arguments[i], void_type, AST_CAST_VOID);
+            uint32_t one = cast(arguments[i], void_type, cc::AST_CAST_VOID);
             if (all)
                 all = comma(void_type, all, one);
             else
                 all = one;
         }
         if (!all)
-            all = cast(
-                ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0),
-                void_type, AST_CAST_VOID);
+            all = cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                       void_type, cc::AST_CAST_VOID);
         return all;
     }
     case builtin_lowering::trap:
-        return ast_builder_builtin_call(c, "__builtin_trap", 14, t, nullptr, 0);
+        return cc::ast_builder_builtin_call(c, "__builtin_trap", 14, t, nullptr,
+                                            0);
     case builtin_lowering::bswap: {
         /* the argument as the unsigned integer of its width, swapped, and
            the result as the argument's type */
-        uint64_t bytes = ast_builder_type_size(c, type_of(arguments[0]));
+        uint64_t bytes = cc::ast_builder_type_size(c, type_of(arguments[0]));
         if (bytes == 1)
             return arguments[0];
         const char *name = "__builtin_bswap16";
-        ast_qualified_type u = ast_builder_type_basic(AST_TYPE_UNSIGNED_SHORT);
+        cc::ast_qualified_type u =
+            cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
         if (bytes == 4) {
             name = "__builtin_bswap32";
-            u = ast_builder_type_basic(AST_TYPE_UNSIGNED_INT);
+            u = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
         } else if (bytes == 8) {
             name = "__builtin_bswap64";
-            u = ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
+            u = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
         }
-        uint32_t x = cast(arguments[0], u, AST_CAST_INTEGER);
+        uint32_t x = cast(arguments[0], u, cc::AST_CAST_INTEGER);
         uint32_t swapped =
-            ast_builder_builtin_call(c, name, strlen(name), u, &x, 1);
-        return cast(swapped, t, AST_CAST_INTEGER);
+            cc::ast_builder_builtin_call(c, name, strlen(name), u, &x, 1);
+        return cast(swapped, t, cc::AST_CAST_INTEGER);
     }
     case builtin_lowering::clear_padding: {
         /* [ext:clang_builtin_functions] zero every byte of the pointee object
            that no base or non-static data member occupies */
         if (!n.count)
-            return cast(
-                ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0),
-                void_type, AST_CAST_VOID);
+            return cast(cc::ast_builder_integer(
+                            c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                        void_type, cc::AST_CAST_VOID);
         uint32_t arg_node = analysis.semantics.items(n.first)[0];
         qualified_type ptr_type = node(arg_node).type;
         qualified_type pointee = record(ptr_type).operand;
-        uint64_t total = ast_builder_type_size(c, type(pointee, n.at));
+        uint64_t total = cc::ast_builder_type_size(c, type(pointee, n.at));
         if (!total || record(pointee).kind != type_kind::class_type)
-            return cast(arguments[0], void_type, AST_CAST_VOID);
+            return cast(arguments[0], void_type, cc::AST_CAST_VOID);
         owned_array<uint8_t> covered;
         covered.resize(static_cast<size_t>(total));
         for (size_t i = 0; i < covered.size(); i++)
@@ -694,7 +705,7 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
             const struct type &rt = record(qt);
             if (rt.kind == type_kind::array && rt.bound_known) {
                 uint64_t elem_size =
-                    ast_builder_type_size(c, type(rt.operand, n.at));
+                    cc::ast_builder_type_size(c, type(rt.operand, n.at));
                 for (uint64_t i = 0; i < rt.bound; i++)
                     self(self, rt.operand, base_off + i * elem_size);
                 return;
@@ -729,31 +740,33 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                 }
                 return;
             }
-            uint64_t sz = ast_builder_type_size(c, type(qt, n.at));
+            uint64_t sz = cc::ast_builder_type_size(c, type(qt, n.at));
             for (uint64_t b = 0; b < sz && base_off + b < total; b++)
                 covered[static_cast<size_t>(base_off + b)] = 1;
         };
         mark_type(mark_type, pointee, 0);
-        ast_qualified_type u8 = ast_builder_type_basic(AST_TYPE_UNSIGNED_CHAR);
-        ast_qualified_type u8p = pointer_to(u8);
-        ast_qualified_type sz_t = ast_builder_type_basic(AST_TYPE_LONG);
+        cc::ast_qualified_type u8 =
+            cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
+        cc::ast_qualified_type u8p = pointer_to(u8);
+        cc::ast_qualified_type sz_t =
+            cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
         uint32_t base_ptr =
-            cast(arguments[0], u8p, AST_CAST_POINTER_TO_POINTER);
+            cast(arguments[0], u8p, cc::AST_CAST_POINTER_TO_POINTER);
         uint32_t tmp = c_local(c, u8p);
         owned_array<uint32_t> stmts;
         stmts.append(c_declare(c, tmp));
         stmts.append(
             c_statement(c, assign(u8p, c_variable(c, tmp, u8p), base_ptr)));
-        uint32_t zero = ast_builder_integer(c, u8, 0);
+        uint32_t zero = cc::ast_builder_integer(c, u8, 0);
         for (uint64_t off = 0; off < total; off++) {
             if (covered[static_cast<size_t>(off)])
                 continue;
             uint32_t ptr = c_variable(c, tmp, u8p);
             if (off)
                 ptr = make(
-                    AST_NODE_BINARY, u8p, ptr,
-                    ast_builder_integer(c, sz_t, static_cast<int64_t>(off)), 0,
-                    lex::LEX_TOKEN_PLUS, 0);
+                    cc::AST_NODE_BINARY, u8p, ptr,
+                    cc::ast_builder_integer(c, sz_t, static_cast<int64_t>(off)),
+                    0, lex::LEX_TOKEN_PLUS, 0);
             stmts.append(
                 c_statement(c, assign(u8, dereference(ptr, u8), zero)));
         }
@@ -768,9 +781,9 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
     case builtin_lowering::vtable_pointer: {
         /* the virtual table pointer is the first word of the object
            ([abi:vtable]): loaded through a pointer to a const void * */
-        ast_qualified_type word = t;
-        uint32_t slot =
-            cast(arguments[0], pointer_to(word), AST_CAST_POINTER_TO_POINTER);
+        cc::ast_qualified_type word = t;
+        uint32_t slot = cast(arguments[0], pointer_to(word),
+                             cc::AST_CAST_POINTER_TO_POINTER);
         return dereference(slot, word);
     }
     case builtin_lowering::align: {
@@ -790,12 +803,13 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
         uint32_t alignment = items[1];
         while (node(alignment).kind == semantic_kind::conversion)
             alignment = node(alignment).a;
-        ast_qualified_type wide =
-            ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
-        ast_qualified_type narrow = ast_builder_type_basic(AST_TYPE_INT);
+        cc::ast_qualified_type wide =
+            cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
+        cc::ast_qualified_type narrow =
+            cc::ast_builder_type_basic(cc::AST_TYPE_INT);
         auto binary = [&](uint32_t l, uint32_t r, int op,
-                          ast_qualified_type type_) {
-            return make(AST_NODE_BINARY, type_, l, r, 0,
+                          cc::ast_qualified_type type_) {
+            return make(cc::AST_NODE_BINARY, type_, l, r, 0,
                         static_cast<uint16_t>(op), 0);
         };
         /* a - 1 and ~(a - 1) */
@@ -805,43 +819,44 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
         bool constant = node(alignment).kind == semantic_kind::constant;
         uint32_t x = arguments[0];
         if (pointer)
-            x = cast(x, wide, AST_CAST_POINTER_TO_INTEGER);
+            x = cast(x, wide, cc::AST_CAST_POINTER_TO_INTEGER);
         else
-            x = cast(x, wide, AST_CAST_INTEGER);
+            x = cast(x, wide, cc::AST_CAST_INTEGER);
         if (!constant) {
             /* (the operand first, as the arguments are evaluated) */
             uint32_t operand = full_expression_temporary(wide);
             held = full_expression_temporary(wide);
-            stored = comma(wide, assign(wide, c_variable(c, operand, wide), x),
-                           assign(wide, c_variable(c, held, wide),
-                                  cast(arguments[1], wide, AST_CAST_INTEGER)));
+            stored =
+                comma(wide, assign(wide, c_variable(c, operand, wide), x),
+                      assign(wide, c_variable(c, held, wide),
+                             cast(arguments[1], wide, cc::AST_CAST_INTEGER)));
             x = c_variable(c, operand, wide);
         }
         auto low = [&] {
             if (constant)
-                return ast_builder_integer(c, wide,
-                                           static_cast<int64_t>(av - 1));
+                return cc::ast_builder_integer(c, wide,
+                                               static_cast<int64_t>(av - 1));
             return binary(c_variable(c, held, wide),
-                          ast_builder_integer(c, wide, 1), lex::LEX_TOKEN_MINUS,
-                          wide);
+                          cc::ast_builder_integer(c, wide, 1),
+                          lex::LEX_TOKEN_MINUS, wide);
         };
         auto high = [&] {
-            return binary(low(), ast_builder_integer(c, wide, -1),
+            return binary(low(), cc::ast_builder_integer(c, wide, -1),
                           lex::LEX_TOKEN_CARET, wide);
         };
         uint32_t r = 0;
         if (row.which == 2) {
             uint32_t rest = binary(x, low(), lex::LEX_TOKEN_AMPERSAND, wide);
-            r = to_bool(binary(rest, ast_builder_integer(c, wide, 0),
+            r = to_bool(binary(rest, cc::ast_builder_integer(c, wide, 0),
                                lex::LEX_TOKEN_EQUAL_EQUAL, narrow));
         } else {
             if (row.which == 0)
                 x = binary(x, low(), lex::LEX_TOKEN_PLUS, wide);
             x = binary(x, high(), lex::LEX_TOKEN_AMPERSAND, wide);
             if (pointer)
-                r = cast(x, t, AST_CAST_INTEGER_TO_POINTER);
+                r = cast(x, t, cc::AST_CAST_INTEGER_TO_POINTER);
             else
-                r = cast(x, t, AST_CAST_INTEGER);
+                r = cast(x, t, cc::AST_CAST_INTEGER);
         }
         if (stored)
             return comma(t, stored, r);
@@ -893,27 +908,27 @@ uint32_t c_lowering::trivial_assignment_call(const semantic_node &n)
     uint32_t source = expression(analysis.semantics.items(n.first)[0]);
     if (!source)
         return 0;
-    ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
-    ast_qualified_type pointer = pointer_to(t);
+    cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+    cc::ast_qualified_type pointer = pointer_to(t);
     uint32_t held = c_local(c, pointer);
     temporaries.append(c_declare(c, held));
     auto p = [&] { return c_variable(c, held, pointer); };
     uint32_t stored = assign(
-        pointer, p(), cast(object, pointer, AST_CAST_POINTER_TO_POINTER));
+        pointer, p(), cast(object, pointer, cc::AST_CAST_POINTER_TO_POINTER));
     uint32_t from =
-        dereference(cast(source, pointer, AST_CAST_POINTER_TO_POINTER), t);
+        dereference(cast(source, pointer, cc::AST_CAST_POINTER_TO_POINTER), t);
     const entity &x = analysis.entity_table[record(n.type).entity];
     uint32_t copied = 0;
     if (empty_object(n.type))
         /* nothing is stored */
-        copied = cast(address_of(from, pointer), void_type, AST_CAST_VOID);
+        copied = cast(address_of(from, pointer), void_type, cc::AST_CAST_VOID);
     else if (x.details().data_size < x.details().size)
         copied = data_size_assignment(n, dereference(p(), t), from);
     else
         copied = assign(t, dereference(p(), t), from);
     if (!copied)
         return 0;
-    uint32_t then = make(AST_NODE_COMMA, pointer, copied, p(), 0, 0, 0);
+    uint32_t then = make(cc::AST_NODE_COMMA, pointer, copied, p(), 0, 0, 0);
     return dereference(comma(pointer, stored, then), t);
 }
 
@@ -923,7 +938,8 @@ uint32_t c_lowering::call(const semantic_node &n)
        evaluated: one that would make temporaries with destructors (Catch's
        CHECK) answers false, nothing of it lowered into the program */
     if (unevaluated_temporaries(n))
-        return ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0);
+        return cc::ast_builder_integer(
+            c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
     qualified_type function_type = node(n.a).type;
     if (n.b && !n.c && n.count == 1 &&
         node(n.a).kind == semantic_kind::entity &&
@@ -989,7 +1005,7 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (node(named).kind == semantic_kind::entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
              gnu_is_constant_evaluated))
-            return ast_builder_integer(
+            return cc::ast_builder_integer(
                 c,
                 ast_unqualified_type(type(record(function_type).operand, n.at)),
                 0);
@@ -1007,48 +1023,51 @@ uint32_t c_lowering::call(const semantic_node &n)
                 if (i == 0)
                     first_arg = a;
                 if (seq)
-                    seq = make(AST_NODE_COMMA, type_of(a), seq, a, 0, 0, 0);
+                    seq = make(cc::AST_NODE_COMMA, type_of(a), seq, a, 0, 0, 0);
                 else
                     seq = a;
             }
-            ast_qualified_type rtype = ast_unqualified_type(type(n.type, n.at));
+            cc::ast_qualified_type rtype =
+                ast_unqualified_type(type(n.type, n.at));
             const struct type &rt = analysis.type_table[n.type.unqualified()];
             if (rt.kind == type_kind::fundamental &&
                 rt.fundamental == fundamental_type::void_) {
                 if (seq)
-                    return cast(seq, rtype, AST_CAST_VOID);
-                return cast(ast_builder_integer(
-                                c, ast_builder_type_basic(AST_TYPE_INT), 0),
-                            rtype, AST_CAST_VOID);
+                    return cast(seq, rtype, cc::AST_CAST_VOID);
+                return cast(
+                    cc::ast_builder_integer(
+                        c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                    rtype, cc::AST_CAST_VOID);
             }
             uint32_t result = 0;
             if (n.count == 0 && rt.kind == type_kind::pointer) {
                 if (!noop_coro_symbol) {
                     static const char nm[] = "__NoopCoro_ResumeDestroy";
                     noop_coro_symbol = local_function(nm, sizeof nm - 1);
-                    ast_builder_symbol_body(
+                    cc::ast_builder_symbol_body(
                         c, noop_coro_symbol,
-                        make(AST_NODE_BLOCK, 0, 0, 0, 0, 0, 0));
-                    ast_builder_symbol_flags_add(c, noop_coro_symbol,
-                                                 AST_SYMBOL_FLAG_DEFINED);
+                        make(cc::AST_NODE_BLOCK, 0, 0, 0, 0, 0, 0));
+                    cc::ast_builder_symbol_flags_add(
+                        c, noop_coro_symbol, cc::AST_SYMBOL_FLAG_DEFINED);
                 }
-                ast_qualified_type fn_t =
-                    ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                cc::ast_qualified_type fn_t =
+                    cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
                 uint32_t fn_ref = c_variable(c, noop_coro_symbol, fn_t);
                 result = cast(address_of(fn_ref, pointer_to(fn_t)), rtype,
-                              AST_CAST_POINTER_TO_POINTER);
+                              cc::AST_CAST_POINTER_TO_POINTER);
             } else if (n.count == 3 && first_arg) {
                 result = first_arg;
             } else {
-                int ck = AST_CAST_INTEGER;
+                int ck = cc::AST_CAST_INTEGER;
                 if (rt.kind == type_kind::pointer)
-                    ck = AST_CAST_INTEGER_TO_POINTER;
-                result = cast(ast_builder_integer(
-                                  c, ast_builder_type_basic(AST_TYPE_INT), 0),
-                              rtype, ck);
+                    ck = cc::AST_CAST_INTEGER_TO_POINTER;
+                result = cast(
+                    cc::ast_builder_integer(
+                        c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                    rtype, ck);
             }
             if (seq && result != first_arg)
-                return make(AST_NODE_COMMA, rtype, seq, result, 0, 0, 0);
+                return make(cc::AST_NODE_COMMA, rtype, seq, result, 0, 0, 0);
             return result;
         }
         /* [impl.clang] std::move, std::forward, std::addressof and the
@@ -1061,13 +1080,13 @@ uint32_t c_lowering::call(const semantic_node &n)
             uint32_t arg = expression(items[0]);
             if (!arg)
                 return 0;
-            ast_qualified_type rtype = type(n.type, n.at);
-            ast_qualified_type want = pointer_to(rtype);
+            cc::ast_qualified_type rtype = type(n.type, n.at);
+            cc::ast_qualified_type want = pointer_to(rtype);
             /* (addressof: the address is the value) */
             if (n.category == value_category::prvalue)
                 want = rtype;
             if (type_of(arg) != want)
-                arg = cast(arg, want, AST_CAST_POINTER_TO_POINTER);
+                arg = cast(arg, want, cc::AST_CAST_POINTER_TO_POINTER);
             if (n.category == value_category::prvalue)
                 return arg;
             return dereference(arg, rtype);
@@ -1116,7 +1135,7 @@ uint32_t c_lowering::call(const semantic_node &n)
                             owned_buffer out;
                             common::buffer_format_append(out.get(), "%.21Lg",
                                                          v);
-                            return ast_builder_floating_literal(
+                            return cc::ast_builder_floating_literal(
                                 c, type(n.type, n.at), out.data(), out.size());
                         }
                     }
@@ -1157,7 +1176,7 @@ uint32_t c_lowering::call(const semantic_node &n)
                 function_type = record(function_type).operand;
             else
                 callee = cast(callee, pointer_to(type_of(callee)),
-                              AST_CAST_FUNCTION_DECAY);
+                              cc::AST_CAST_FUNCTION_DECAY);
         }
         if (n.b) {
             /* the implicit object argument: the object's address, the
@@ -1193,8 +1212,9 @@ uint32_t c_lowering::call(const semantic_node &n)
                      fundamental_type::int_)
             /* a builtin's immediate operand may be a constexpr variable,
                no constant to C: its value */
-            a = ast_builder_integer(c, type(node(items[i]).type, n.at),
-                                    static_cast<int64_t>(node(items[i]).value));
+            a = cc::ast_builder_integer(
+                c, type(node(items[i]).type, n.at),
+                static_cast<int64_t>(node(items[i]).value));
         else
             a = expression(items[i]);
         if (!a)
@@ -1205,7 +1225,7 @@ uint32_t c_lowering::call(const semantic_node &n)
     /* an atomic builtin's type is by its arguments: the call's */
     if (untyped_builtin)
         result = n.type;
-    ast_qualified_type t = ast_unqualified_type(type(result, n.at));
+    cc::ast_qualified_type t = ast_unqualified_type(type(result, n.at));
     uint32_t count = static_cast<uint32_t>(arguments.size());
     uint32_t made = 0;
     if (builtin && lowering != builtin_lowering::node) {
@@ -1216,8 +1236,8 @@ uint32_t c_lowering::call(const semantic_node &n)
         size_t length = 0;
         const char *spelling =
             tokens.pp.identifier_spelling(builtin - 1, &length);
-        made = ast_builder_builtin_call(c, spelling, length, t,
-                                        arguments.data(), count);
+        made = cc::ast_builder_builtin_call(c, spelling, length, t,
+                                            arguments.data(), count);
     } else {
         made = x86_header_call(n.a, arguments);
         if (!made)
@@ -1227,9 +1247,9 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (!made) {
             if (!record(function_type).non_throwing)
                 body_may_throw = true;
-            made =
-                make(AST_NODE_CALL, t, callee,
-                     ast_builder_list(c, arguments.data(), count), count, 0, 0);
+            made = make(cc::AST_NODE_CALL, t, callee,
+                        cc::ast_builder_list(c, arguments.data(), count), count,
+                        0, 0);
             psabi_call(n, made);
             if (uint32_t computed = math_call(n.a, made))
                 made = computed;
@@ -1239,8 +1259,8 @@ uint32_t c_lowering::call(const semantic_node &n)
         for (size_t i = through.size(); i; i--)
             made = comma(t, through[i - 1], made);
     } else if (member_pointer_call) {
-        through.append(
-            ast_builder_node(c, AST_NODE_EXPRESSION, t, made, 0, 0, 0, 0));
+        through.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t, made,
+                                            0, 0, 0, 0));
         made = statement_expression(t, block(through));
     }
     if (before_call)
@@ -1255,20 +1275,20 @@ uint32_t c_lowering::call(const semantic_node &n)
    form (no second operand); a glvalue's address is held while its value is
    tested */
 uint32_t c_lowering::conditional_omitted(const semantic_node &n,
-                                         ast_qualified_type t)
+                                         cc::ast_qualified_type t)
 {
     if (!is_glvalue(n)) {
         uint32_t value = expression(n.d), otherwise = expression(n.c);
         if (!value || !otherwise)
             return 0;
-        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), value, 0,
+        return make(cc::AST_NODE_CONDITIONAL, ast_unqualified_type(t), value, 0,
                     otherwise, 0, 0);
     }
     if (!in_function)
         return fail("a conditional with an omitted operand and an lvalue "
                     "result outside a function",
                     n.at);
-    ast_qualified_type pointer = pointer_to(t);
+    cc::ast_qualified_type pointer = pointer_to(t);
     uint32_t first = object(n.d), second = object(n.c);
     if (!first || !second)
         return 0;
@@ -1280,17 +1300,17 @@ uint32_t c_lowering::conditional_omitted(const semantic_node &n,
         c_statement(c, assign(pointer, held(), address_of(first, pointer)));
     /* the first operand where it is nonzero, else the other's address */
     uint32_t selected =
-        make(AST_NODE_CONDITIONAL, pointer, dereference(held(), t), held(),
+        make(cc::AST_NODE_CONDITIONAL, pointer, dereference(held(), t), held(),
              address_of(second, pointer), 0, 0);
-    items[2] =
-        ast_builder_node(c, AST_NODE_EXPRESSION, pointer, selected, 0, 0, 0, 0);
+    items[2] = cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, pointer,
+                                    selected, 0, 0, 0, 0);
     return dereference(statement_expression(pointer, block(items, 3)), t);
 }
 
 /* [expr.cond] */
 uint32_t c_lowering::conditional(const semantic_node &n)
 {
-    ast_qualified_type t = type(n.type, n.at);
+    cc::ast_qualified_type t = type(n.type, n.at);
     if (!n.b)
         return conditional_omitted(n, t);
     if (!is_glvalue(n)) {
@@ -1304,16 +1324,16 @@ uint32_t c_lowering::conditional(const semantic_node &n)
         if (initializes)
             result_object = n.c;
         uint32_t third = expression(n.c);
-        return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), condition,
-                    second, third, 0, 0);
+        return make(cc::AST_NODE_CONDITIONAL, ast_unqualified_type(t),
+                    condition, second, third, 0, 0);
     }
     /* the object one of the operands is: its address selected */
-    ast_qualified_type pointer = pointer_to(t);
+    cc::ast_qualified_type pointer = pointer_to(t);
     uint32_t b = object(n.b), c_ = object(n.c);
     if (!b || !c_)
         return 0;
     uint32_t selected =
-        make(AST_NODE_CONDITIONAL, pointer, truth(expression(n.a)),
+        make(cc::AST_NODE_CONDITIONAL, pointer, truth(expression(n.a)),
              address_of(b, pointer), address_of(c_, pointer), 0, 0);
     return dereference(selected, t);
 }

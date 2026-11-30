@@ -93,10 +93,10 @@ VPRIV void a64w_slot(codegen_context *e, int64_t off, uint64_t size,
         e->frame_offset = e->frame_maximum = -off;
 }
 
-VPRIV void a64w_classify(codegen_context *e, ast_qualified_type t,
+VPRIV void a64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (!(codegen_type_is_integer(c, t) || codegen_type_is_pointer(c, t)) ||
         codegen_type_size(c, t) > 8)
@@ -122,9 +122,9 @@ VPRIV void a64w_params(codegen_context *e, walk_argument *a, int n,
 VPRIV codegen_value a64w_call(codegen_context *e, uint32_t ref,
                               codegen_value *fn, const walk_argument *a, int n,
                               bool variadic, const walk_argument *r,
-                              ast_qualified_type rt)
+                              cc::ast_qualified_type rt)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (r || n > 8 || (variadic && CODEGEN_IS_DARWIN(c)))
         a64w_bail(e, "call: record result or stack arguments");
@@ -159,10 +159,10 @@ VPRIV codegen_value a64w_call(codegen_context *e, uint32_t ref,
     return codegen_value_register(result);
 }
 
-VPRIV void a64w_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
-                    uint32_t lbl)
+VPRIV void a64w_ret(codegen_context *e, codegen_value *v,
+                    cc::ast_qualified_type t, uint32_t lbl)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (v) {
         if (codegen_type_is_float(c, t) || codegen_type_size(c, t) > 8)
@@ -458,28 +458,29 @@ VPRIV codegen_value a64w_wbitint(codegen_context *e, codegen_value v,
     a64w_bail(e, "wbitint");
 }
 
-VPRIV codegen_value a64w_bigconst(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_bigconst(codegen_context *e, cc::ast_qualified_type t,
                                   const uint32_t *words, i128 small)
 {
     a64w_bail(e, "bigconst");
 }
 
 VPRIV codegen_value a64w_bigbin(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     a64w_bail(e, "bigbin");
 }
 
 VPRIV codegen_value a64w_bigcmp(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     a64w_bail(e, "bigcmp");
 }
 
 VPRIV codegen_value a64w_bigcvt(codegen_context *e, codegen_value v,
-                                ast_qualified_type from, ast_qualified_type to)
+                                cc::ast_qualified_type from,
+                                cc::ast_qualified_type to)
 {
     a64w_bail(e, "bigcvt");
 }
@@ -502,7 +503,8 @@ VPRIV codegen_value a64w_wcmp(codegen_context *e, int op, bool sgn,
 }
 
 VPRIV codegen_value a64w_wcvt(codegen_context *e, codegen_value v,
-                              ast_qualified_type from, ast_qualified_type to)
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to)
 {
     a64w_bail(e, "wcvt");
 }
@@ -530,7 +532,7 @@ VPRIV bool a64w_vector_shuffle(codegen_context *e, const int *bytes, int ra,
 }
 
 VPRIV bool a64w_vector_operation(codegen_context *e, int op,
-                                 ast_qualified_type vt, bool a_vector,
+                                 cc::ast_qualified_type vt, bool a_vector,
                                  bool b_vector, int ra, int rb,
                                  const codegen_lvalue *d, bool unary)
 {
@@ -542,19 +544,20 @@ VPRIV codegen_value a64w_fconst(codegen_context *e, uint64_t bits, int size)
     a64w_bail(e, "fconst");
 }
 
-VPRIV codegen_value a64w_fbin(codegen_context *e, int op, ast_qualified_type t,
-                              codegen_value a, codegen_value b)
+VPRIV codegen_value a64w_fbin(codegen_context *e, int op,
+                              cc::ast_qualified_type t, codegen_value a,
+                              codegen_value b)
 {
     a64w_bail(e, "fbin");
 }
 
-VPRIV codegen_value a64w_fneg(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_fneg(codegen_context *e, cc::ast_qualified_type t,
                               codegen_value a)
 {
     a64w_bail(e, "fneg");
 }
 
-VPRIV codegen_value a64w_fsqrt(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                                codegen_value a)
 {
     a64w_bail(e, "fsqrt");
@@ -565,14 +568,16 @@ VPRIV codegen_value a64w_root4(codegen_context *e, codegen_value a)
     a64w_bail(e, "root4");
 }
 
-VPRIV codegen_value a64w_fcmp(codegen_context *e, int op, ast_qualified_type t,
-                              codegen_value a, codegen_value b)
+VPRIV codegen_value a64w_fcmp(codegen_context *e, int op,
+                              cc::ast_qualified_type t, codegen_value a,
+                              codegen_value b)
 {
     a64w_bail(e, "fcmp");
 }
 
 VPRIV codegen_value a64w_cvt(codegen_context *e, codegen_value v,
-                             ast_qualified_type from, ast_qualified_type to)
+                             cc::ast_qualified_type from,
+                             cc::ast_qualified_type to)
 {
     a64w_bail(e, "cvt");
 }
@@ -666,7 +671,7 @@ __attribute__((noreturn)) VPRIV void a64w_va_start(codegen_context *e, int rap)
     a64w_bail(e, "va_start");
 }
 
-VPRIV int a64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
+VPRIV int a64w_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
 {
     a64w_bail(e, "va_arg");
 }

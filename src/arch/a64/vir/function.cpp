@@ -325,8 +325,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     vir::Function *f = &V->f;
     vir::TargetRegisters regs;
     a64_vir_context L = {nullptr};
-    cc *c = e->compile_context;
-    const ctype *ft = T(c, c->syms[s].ty);
+    cc::Context *c = e->compile_context;
+    const cc::ctype *ft = T(c, c->syms[s].ty);
 
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
@@ -370,11 +370,12 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                 a64_vir_thread_state_instance.needs_fallthrough,
                 &a64_vir_thread_state_instance.fallthrough_capacity,
                 f->insn_count + 1, 1));
-        L.ret32 = KIND(c, ft->base) != AST_TYPE_VOID &&
+        L.ret32 = KIND(c, ft->base) != cc::AST_TYPE_VOID &&
                   codegen_type_is_integer(c, ft->base) &&
                   codegen_type_size(c, ft->base) == 4;
         L.tail =
-            !(ft->flags & AST_TYPE_FLAG_VARIADIC) && em_tail_caller_ok(e, s) &&
+            !(ft->flags & cc::AST_TYPE_FLAG_VARIADIC) &&
+            em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
                 static_cast<uint8_t *>(memset(
@@ -499,10 +500,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &L.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
-    L.ret32 = KIND(c, ft->base) != AST_TYPE_VOID &&
+    L.ret32 = KIND(c, ft->base) != cc::AST_TYPE_VOID &&
               codegen_type_is_integer(c, ft->base) &&
               codegen_type_size(c, ft->base) == 4;
-    L.tail = !(ft->flags & AST_TYPE_FLAG_VARIADIC) && em_tail_caller_ok(e, s) &&
+    L.tail = !(ft->flags & cc::AST_TYPE_FLAG_VARIADIC) &&
+             em_tail_caller_ok(e, s) &&
              !virbuild_tail_call_reason(
                  e, f,
                  static_cast<uint8_t *>(
@@ -542,7 +544,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->top_symbol = s;
     e->asm_statement_count = 0;
     e->inline_depth = 0;
-    e->is_variadic = (ft->flags & AST_TYPE_FLAG_VARIADIC) != 0;
+    e->is_variadic = (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) != 0;
     e->local_register_candidate_count = 0;
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;

@@ -227,18 +227,21 @@ static inline uint32_t a64_word_fmov_high_from_vector(int r, int vr)
 }
 
 /* Address-valued arbitrary-width integers, canonical little-endian limbs. */
-VPRIV codegen_value a64_bigconst(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64_bigconst(codegen_context *e, cc::ast_qualified_type t,
                                  const uint32_t *words, i128 small);
-VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b);
-VPRIV codegen_value a64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
-                               codegen_value a, codegen_value b);
+VPRIV codegen_value a64_bigbin(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b);
+VPRIV codegen_value a64_bigcmp(codegen_context *e, int op,
+                               cc::ast_qualified_type t, codegen_value a,
+                               codegen_value b);
 VPRIV codegen_value a64_bigcvt(codegen_context *e, codegen_value v,
-                               ast_qualified_type from, ast_qualified_type to);
+                               cc::ast_qualified_type from,
+                               cc::ast_qualified_type to);
 VPRIV codegen_value a64_bigbool(codegen_context *e, codegen_value v,
-                                ast_qualified_type t);
+                                cc::ast_qualified_type t);
 VPRIV codegen_value a64_bigcopy(codegen_context *e, codegen_value v,
-                                ast_qualified_type t);
+                                cc::ast_qualified_type t);
 
 /*
  * VCC_REC_STATS: what each record clean-up pass of a64_function_finish does, per TU, for the

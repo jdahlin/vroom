@@ -41,7 +41,7 @@ uint32_t c_lowering::expression(uint32_t index)
         bool is_void = rt.kind == type_kind::fundamental &&
                        rt.fundamental == fundamental_type::void_;
         if (n.b && !is_void) {
-            ast_qualified_type t = type(n.type, n.at);
+            cc::ast_qualified_type t = type(n.type, n.at);
             uint32_t val = expression(n.b);
             if (!val)
                 return 0;
@@ -52,12 +52,12 @@ uint32_t c_lowering::expression(uint32_t index)
                     c_statement(c, assign(t, c_variable(c, tmp, t), val)));
                 destroy(mark, items, n.at);
                 live.resize(mark);
-                items.append(ast_builder_node(c, AST_NODE_EXPRESSION, t,
-                                              c_variable(c, tmp, t), 0, 0, 0,
-                                              0));
+                items.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                                                  c_variable(c, tmp, t), 0, 0,
+                                                  0, 0));
             } else {
-                items.append(ast_builder_node(c, AST_NODE_EXPRESSION, t, val, 0,
-                                              0, 0, 0));
+                items.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                                                  val, 0, 0, 0, 0));
             }
             return statement_expression(t, block(items));
         }
@@ -76,16 +76,17 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t s = symbol(e, n.at);
         if (!s)
             return 0;
-        ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
         if (x.kind == entity_kind::function)
-            return make(AST_NODE_VARIABLE, type(x.type, n.at), s, 0, 0, 0, 0);
+            return make(cc::AST_NODE_VARIABLE, type(x.type, n.at), s, 0, 0, 0,
+                        0);
         if (e == named_return && named_return)
             return result_node(type(x.type, n.at));
         if (indirect_parameter(e))
             /* the object at the address the caller passed */
             return dereference(c_variable(c, s, parameter_type(x.type, n.at)),
                                type(x.type, n.at));
-        ast_qualified_type t = type(x.type, n.at);
+        cc::ast_qualified_type t = type(x.type, n.at);
         uint32_t var = 0;
         if (needs_thread_wrapper(e)) {
             uint32_t address = thread_wrapper(e, n.at);
@@ -98,10 +99,10 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!is_reference(x.type))
             return var;
         /* [dcl.ref]: a name of a reference is the object it refers to */
-        uint8_t flags = AST_NODE_FLAG_LVALUE;
+        uint8_t flags = cc::AST_NODE_FLAG_LVALUE;
         if (record(n.type).kind == type_kind::function)
             flags = 0;
-        return make(AST_NODE_DEREFERENCE, type(n.type, n.at), var, 0, 0, 0,
+        return make(cc::AST_NODE_DEREFERENCE, type(n.type, n.at), var, 0, 0, 0,
                     flags);
     }
     case semantic_kind::conversion:
@@ -112,13 +113,14 @@ uint32_t c_lowering::expression(uint32_t index)
             return 0;
         int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
         if (op == lex::LEX_TOKEN_EXCLAMATION)
-            return to_bool(make(AST_NODE_UNARY,
-                                ast_builder_type_basic(AST_TYPE_INT), truth(a),
-                                0, 0, lex::LEX_TOKEN_EXCLAMATION, 0));
+            return to_bool(make(cc::AST_NODE_UNARY,
+                                cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+                                truth(a), 0, 0, lex::LEX_TOKEN_EXCLAMATION, 0));
         if (!op)
             return fail("a unary operator", n.at);
-        return make(AST_NODE_UNARY, ast_unqualified_type(type(n.type, n.at)), a,
-                    0, 0, static_cast<uint16_t>(op), 0);
+        return make(cc::AST_NODE_UNARY,
+                    ast_unqualified_type(type(n.type, n.at)), a, 0, 0,
+                    static_cast<uint16_t>(op), 0);
     }
     case semantic_kind::address: {
         if (!is_glvalue(node(n.a)))
@@ -134,29 +136,29 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t a = expression(n.a);
         if (!a)
             return 0;
-        uint8_t flags = AST_NODE_FLAG_LVALUE;
+        uint8_t flags = cc::AST_NODE_FLAG_LVALUE;
         if (record(n.type).kind == type_kind::function)
             flags = 0;
-        return make(AST_NODE_DEREFERENCE, type(n.type, n.at), a, 0, 0, 0,
+        return make(cc::AST_NODE_DEREFERENCE, type(n.type, n.at), a, 0, 0, 0,
                     flags);
     }
     case semantic_kind::increment: {
         uint32_t a = object(n.a);
         if (!a)
             return 0;
-        int op = AST_NODE_PRE_INCREMENT;
+        int op = cc::AST_NODE_PRE_INCREMENT;
         switch (static_cast<increment_kind>(n.op)) {
         case increment_kind::pre_increment:
-            op = AST_NODE_PRE_INCREMENT;
+            op = cc::AST_NODE_PRE_INCREMENT;
             break;
         case increment_kind::pre_decrement:
-            op = AST_NODE_PRE_DECREMENT;
+            op = cc::AST_NODE_PRE_DECREMENT;
             break;
         case increment_kind::post_increment:
-            op = AST_NODE_POST_INCREMENT;
+            op = cc::AST_NODE_POST_INCREMENT;
             break;
         case increment_kind::post_decrement:
-            op = AST_NODE_POST_DECREMENT;
+            op = cc::AST_NODE_POST_DECREMENT;
             break;
         }
         return make(op, ast_unqualified_type(type_of(a)), a, 0, 0, 0, 0);
@@ -171,11 +173,11 @@ uint32_t c_lowering::expression(uint32_t index)
         conditional_depth--;
         if (!a || !b)
             return 0;
-        int op = AST_NODE_LOGICAL_AND;
+        int op = cc::AST_NODE_LOGICAL_AND;
         if (n.kind == semantic_kind::logical_or)
-            op = AST_NODE_LOGICAL_OR;
-        return to_bool(make(op, ast_builder_type_basic(AST_TYPE_INT), truth(a),
-                            truth(b), 0, 0, 0));
+            op = cc::AST_NODE_LOGICAL_OR;
+        return to_bool(make(op, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+                            truth(a), truth(b), 0, 0, 0));
     }
     case semantic_kind::assignment:
         return assignment(n);
@@ -186,7 +188,7 @@ uint32_t c_lowering::expression(uint32_t index)
         return lowered;
     }
     case semantic_kind::comma: {
-        ast_qualified_type t = type(n.type, n.at);
+        cc::ast_qualified_type t = type(n.type, n.at);
         /* [expr.comma]/1, [class.copy.elision]/1: a prvalue's result object
            is the right operand's: it is no temporary of its own */
         bool initializes = at_result_object;
@@ -196,7 +198,7 @@ uint32_t c_lowering::expression(uint32_t index)
                 result_object = n.b;
             return comma(ast_unqualified_type(t), a, expression(n.b));
         }
-        ast_qualified_type pointer = pointer_to(t);
+        cc::ast_qualified_type pointer = pointer_to(t);
         uint32_t b = object(n.b);
         if (!b)
             return 0;
@@ -222,8 +224,8 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t a = expression(n.a), b = expression(n.b);
         if (!a || !b)
             return 0;
-        return make(AST_NODE_INDEX, type(n.type, n.at), a, to_ptrdiff(b), 0, 0,
-                    AST_NODE_FLAG_LVALUE);
+        return make(cc::AST_NODE_INDEX, type(n.type, n.at), a, to_ptrdiff(b), 0,
+                    0, cc::AST_NODE_FLAG_LVALUE);
     }
     case semantic_kind::member: {
         /* [expr.ref]/6.2: the member subobject; of a glvalue, the object
@@ -251,7 +253,7 @@ uint32_t c_lowering::expression(uint32_t index)
             return fail("a zero-initialized object with a pointer to data "
                         "member in it",
                         n.at);
-        return make(AST_NODE_ZERO, type(n.type, n.at), 0, 0, 0, 0, 0);
+        return make(cc::AST_NODE_ZERO, type(n.type, n.at), 0, 0, 0, 0, 0);
     case semantic_kind::initializer_list:
         return initializer_list(n);
     case semantic_kind::compound_literal: {
@@ -279,7 +281,7 @@ uint32_t c_lowering::expression(uint32_t index)
                 if (!values[i])
                     return 0;
             }
-            return ast_builder_x86_generic(
+            return cc::ast_builder_x86_generic(
                 c, semantic_analysis::x86_generic_builtin(n.op), values,
                 n.count);
         }
@@ -287,21 +289,21 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!a)
             return 0;
         if (n.op >= 9)
-            return ast_builder_vector_reduce(c, n.op - 9, a);
+            return cc::ast_builder_vector_reduce(c, n.op - 9, a);
         if (n.op == 8)
-            return ast_builder_vector_abs(c, a);
+            return cc::ast_builder_vector_abs(c, a);
         uint32_t b = expression(n.b);
         if (!b)
             return 0;
         if (n.op >= 4)
-            return ast_builder_vector_saturate(c, n.op == 5, a, b);
+            return cc::ast_builder_vector_saturate(c, n.op == 5, a, b);
         if (n.op)
-            return ast_builder_vector_minmax(c, n.op == 3, a, b);
+            return cc::ast_builder_vector_minmax(c, n.op == 3, a, b);
         checked_span<const uint32_t> items = analysis.semantics.items(n.first);
         int32_t indices[64];
         for (uint32_t i = 0; i < n.count && i < 64; i++)
             indices[i] = static_cast<int32_t>(node(items[i]).value);
-        return ast_builder_shuffle_vector(
+        return cc::ast_builder_shuffle_vector(
             c, ast_unqualified_type(type(n.type, n.at)), a, b, indices,
             n.count);
     }
@@ -310,14 +312,14 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t im = expression(n.b);
         if (!re || !im)
             return 0;
-        return ast_builder_complex(c, ast_unqualified_type(type(n.type, n.at)),
-                                   re, im);
+        return cc::ast_builder_complex(
+            c, ast_unqualified_type(type(n.type, n.at)), re, im);
     }
     case semantic_kind::complex_part: {
         uint32_t v = expression(n.a);
         if (!v)
             return 0;
-        return ast_builder_complex_part(c, v, n.op);
+        return cc::ast_builder_complex_part(c, v, n.op);
     }
     case semantic_kind::bind_reference:
         return bind_reference(n);
@@ -334,7 +336,7 @@ uint32_t c_lowering::expression(uint32_t index)
         return array_size(n);
     case semantic_kind::variable_size:
         /* [ext:clang_vla] */
-        return ast_builder_sizeof_vla(c, type(n.computation, n.at));
+        return cc::ast_builder_sizeof_vla(c, type(n.computation, n.at));
     case semantic_kind::delete_object:
         return delete_object(n);
     case semantic_kind::throw_exception:
@@ -349,7 +351,7 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!array_index_symbol)
             return fail("an array index outside an array loop", n.at);
         return c_variable(c, array_index_symbol,
-                          ast_builder_type_basic(AST_TYPE_LONG));
+                          cc::ast_builder_type_basic(cc::AST_TYPE_LONG));
     case semantic_kind::allocated:
         if (!allocated_symbol)
             return fail("an allocated pointer outside new or delete", n.at);
@@ -358,13 +360,13 @@ uint32_t c_lowering::expression(uint32_t index)
         uint32_t list = expression(n.a);
         if (!list)
             return 0;
-        return ast_builder_node(c, AST_NODE_VA_ARG,
-                                ast_unqualified_type(type(n.type, n.at)), list,
-                                0, 0, 0, 0);
+        return cc::ast_builder_node(c, cc::AST_NODE_VA_ARG,
+                                    ast_unqualified_type(type(n.type, n.at)),
+                                    list, 0, 0, 0, 0);
     }
     case semantic_kind::label_address:
-        return ast_builder_label_address(c,
-                                         label(static_cast<uint32_t>(n.value)));
+        return cc::ast_builder_label_address(
+            c, label(static_cast<uint32_t>(n.value)));
     case semantic_kind::vtable_pointer_store:
         return vtable_pointer_stores(n);
     case semantic_kind::destroy: {

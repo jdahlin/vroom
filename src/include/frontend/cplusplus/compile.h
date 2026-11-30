@@ -52,7 +52,7 @@ struct cplusplus_compile_options {
    is taken only as far as they need, and code is generated only when -S or
    -c asks for it too */
 int cplusplus_compile(const struct cplusplus_compile_options *o, pp::Context *p,
-                      const cc_options *co);
+                      const cc::Options *co);
 
 /* the text of a file that the front end reads in place of the file's on
    disk, or NULL to read it: vpp --rename-symbol's edited files, read by

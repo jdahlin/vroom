@@ -56,8 +56,8 @@ VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
     return true;
 }
 
-VPRIV bool em_udivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                        em_udivconst_recipe *r)
+VPRIV bool em_udivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
+                        i128 rhs, em_udivconst_recipe *r)
 {
     if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_signed(c, ty) ||

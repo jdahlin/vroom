@@ -146,7 +146,7 @@ VPRIV void x64_label_name_append(common::tbuf *b, uint32_t s, uint32_t l)
 static void x64_memory_operand_append(codegen_context *e, common::tbuf *b,
                                       const record *i)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int base = i->registers[1];
     int64_t off = i->offset;
     if (base == X64_REGISTER_FRAME) {
@@ -200,7 +200,7 @@ static void x64_immediate_append(common::tbuf *b, int64_t v)
 /* the stack protector's guard into r11: %fs:40 (glibc's TCB), or as -mstack-protector-guard-* say */
 static void x64_stack_guard_append(codegen_context *e, common::tbuf *b)
 {
-    const cc_options *o = e->unit->options;
+    const cc::Options *o = e->unit->options;
 
     if (CODEGEN_IS_WIN64(e->compile_context) && !o->sp_sym && !o->sp_gs) {
         /* MinGW: libssp's variable, extern data through its .refptr. pointer as clang */
@@ -359,7 +359,7 @@ static int64_t x64w_area(uint64_t saves)
 static void x64w_prologue(codegen_context *e, common::tbuf *b, uint32_t s,
                           uint64_t saves, int64_t frame, uint32_t A)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool win = CODEGEN_IS_WIN64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
     int64_t S = e->x64_context->wsave, off = 0;
@@ -494,7 +494,7 @@ static void x64w_tables(codegen_context *e, common::tbuf *b, uint32_t s)
 static void x64w_indirect(codegen_context *e, common::tbuf *b,
                           uint32_t reference)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s =
         codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
 
@@ -619,7 +619,7 @@ static void x64_tail_call_append(codegen_context *e, common::tbuf *b,
                                  const record *i, uint32_t s, int64_t frame,
                                  bool cfi)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
@@ -644,7 +644,7 @@ static void x64_tail_call_append(codegen_context *e, common::tbuf *b,
 
 VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
     static const char *const alu[] = {
         [X64_OP_ADD] = "add",  [X64_OP_SUB] = "sub",  [X64_OP_AND] = "and",
@@ -657,7 +657,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
-    bool uintr = x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_UINTR);
+    bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
         !X->winframe; /* unwind tables: .cfi_* as clang writes them (Windows: .seh_*) */
@@ -831,7 +831,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
             }
         }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
-    bool vex = x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_AVX);
+    bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
     size_t printed = SIZE_MAX; /* where the last record's text begins */
 

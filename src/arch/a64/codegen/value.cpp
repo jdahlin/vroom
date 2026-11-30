@@ -51,7 +51,7 @@ VPRIV void val_free(codegen_context *e, const codegen_value *v)
         tfree(e, v->register_number), tfree(e, v->register_high);
 }
 
-VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref);
+VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref);
 
 /* value into a (new) register; constants are materialised */
 VPRIV int toreg(codegen_context *e, codegen_value *v)

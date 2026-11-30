@@ -57,7 +57,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
 {
     uint32_t pre = kpro != UINT32_MAX ? kpro : 0,
              rest = kpro != UINT32_MAX ? kpro + 1 : 0;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     common::tbuf *b = &e->out;
     size_t start, h;
     codegen_code_header *ch;
@@ -486,7 +486,7 @@ static void a64_tail_expand(codegen_context *e, const int *cs, int ncs,
 
 VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     common::tbuf *b = &e->out;
     size_t start = b->n;
     int cs[24], ncs = 0;
@@ -972,11 +972,11 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
 static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
 {
     em_switch_values_reset(e);
-    cc *c = e->compile_context;
-    const sym *y = &c->syms[s];
-    const node *body = N(y->body);
-    const ctype *ft = T(c, y->ty);
-    ast_qualified_type rty = ft->base;
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
+    const cc::node *body = N(y->body);
+    const cc::ctype *ft = T(c, y->ty);
+    cc::ast_qualified_type rty = ft->base;
     codegen_function_instance F;
     int ngrn = 0, nsaa = 0;
 
@@ -1006,7 +1006,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     e->top_symbol = s;
     e->asm_statement_count = 0;
     e->inline_depth = 0;
-    e->is_variadic = (ft->flags & AST_TYPE_FLAG_VARIADIC) != 0;
+    e->is_variadic = (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) != 0;
     a64_local_registers_choose(e, s, nlreg);
     memset(&F, 0, sizeof(F));
     F.function = s;
@@ -1033,18 +1033,19 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     e->next_vector_register = 0;
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];
-        ast_qualified_type pt = c->syms[p].ty;
+        cc::ast_qualified_type pt = c->syms[p].ty;
         a64_abi_argument ab;
         codegen_binding *bd = codegen_symbol_binding_get(e, p);
         uint64_t sz = codegen_type_size(c, pt);
 
         /* a K&R definition without a prototype gets a float as a double (default promotions) */
-        bool kfl = (T(c, c->syms[s].ty)->flags & AST_TYPE_FLAG_NO_PROTOTYPE) &&
-                   KIND(c, pt) == AST_TYPE_FLOAT;
+        bool kfl =
+            (T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
+            KIND(c, pt) == cc::AST_TYPE_FLOAT;
 
         a64_abi_argument_classify(
-            e, kfl ? codegen_type_primitive(AST_TYPE_DOUBLE) : pt, &ngrn, &nsaa,
-            &ab);
+            e, kfl ? codegen_type_primitive(cc::AST_TYPE_DOUBLE) : pt, &ngrn,
+            &nsaa, &ab);
         if (kfl && ab.kind == A64_ABI_ARGUMENT_VECTOR_REGISTER) {
             a64_record_emit_word(
                 e, 0x1e624000u |
@@ -1177,7 +1178,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         }
     }
     for (uint32_t i = 0; i < body->aux; i++) { /* int (*a)[n]: n as on entry */
-        ast_qualified_type pt = c->syms[c->lists[body->a + i]].ty;
+        cc::ast_qualified_type pt = c->syms[c->lists[body->a + i]].ty;
 
         if (unlikely(codegen_type_is_variably_modified(c, pt)))
             vla_fix(e, pt, true);

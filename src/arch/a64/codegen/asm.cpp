@@ -16,7 +16,7 @@ struct a64_asm_operand {
     uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;
     codegen_value value; /* A64_ASM_OPERAND_IMMEDIATE: the constant / address */
     codegen_lvalue lvalue; /* outputs: where the result goes */
-    ast_qualified_type type;
+    cc::ast_qualified_type type;
     uint32_t name;
 };
 
@@ -65,7 +65,8 @@ static void a64_asm_vector_access_emit(codegen_context *e, const char *opn,
 }
 
 /* the register name's letter of a vector operand's load and store */
-static int a64_asm_vector_register_letter(cc *c, ast_qualified_type t)
+static int a64_asm_vector_register_letter(cc::Context *c,
+                                          cc::ast_qualified_type t)
 {
     return codegen_type_is_sve_predicate(c, t) ? 'p'
            : codegen_type_is_sve(c, t)         ? 'z'
@@ -75,7 +76,7 @@ static int a64_asm_vector_register_letter(cc *c, ast_qualified_type t)
 
 /* the register of a vector operand: v16+ (z16+), an SVE predicate p0+ (a governing predicate must be p0-p7) */
 static uint8_t a64_asm_sve_operand_register(codegen_context *e, uint32_t loc,
-                                            ast_qualified_type t, int *nv,
+                                            cc::ast_qualified_type t, int *nv,
                                             int *np)
 {
     if (codegen_type_is_sve_predicate(e->compile_context, t)) {
@@ -90,8 +91,8 @@ static uint8_t a64_asm_sve_operand_register(codegen_context *e, uint32_t loc,
 
 VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     const ast_asm_statement *a = &c->asms[x->a];
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
@@ -176,7 +177,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         }
         o->kind = A64_ASM_OPERAND_REGISTER;
         o->lvalue = gen_lval(e, en);
-        if (N(en)->op == AST_NODE_VARIABLE &&
+        if (N(en)->op == cc::AST_NODE_VARIABLE &&
             codegen_symbol_is_local_variable(c, N(en)->a) &&
             codegen_symbol_binding_get(e, N(en)->a)->register_number != 0xff &&
             codegen_symbol_binding_get(e, N(en)->a)->kind ==
@@ -238,8 +239,8 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNZ")) {
             codegen_lvalue l;
 
-            if (N(en)->op == AST_NODE_CAST &&
-                N(en)->aux == AST_CAST_ARRAY_DECAY)
+            if (N(en)->op == cc::AST_NODE_CAST &&
+                N(en)->aux == cc::AST_CAST_ARRAY_DECAY)
                 en =
                     N(en)
                         ->a; /* an array as a memory operand: the array itself */
@@ -326,7 +327,7 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
             else
                 toreg(e, &v);
             o->value = v;
-            if (N(en)->op == AST_NODE_VARIABLE &&
+            if (N(en)->op == cc::AST_NODE_VARIABLE &&
                 codegen_symbol_is_local_variable(c, N(en)->a) &&
                 codegen_symbol_binding_get(e, N(en)->a)->register_number !=
                     0xff &&

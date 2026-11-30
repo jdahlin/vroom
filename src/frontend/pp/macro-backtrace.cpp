@@ -109,7 +109,7 @@ static void expansion_note_scan(pp::Context *p, pp::diag_record *top,
             uint32_t b = k + 1, pb = 0, pe = 0, hit = 0, first = 0;
 
             if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  q[k].id == m->name && q[k - 1].id == KW_define &&
+                  q[k].id == m->name && q[k - 1].id == cc::KW_define &&
                   q[k - 2].kind == lex::LEX_TOKEN_HASH &&
                   (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
                   (p->files[i].location_base + q[k].off < before ||
@@ -203,7 +203,7 @@ static void macro_definition_index_update(pp::Context *p)
             const lex::Token *q = f->tok;
 
             if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  q[k - 1].id == KW_define &&
+                  q[k - 1].id == cc::KW_define &&
                   q[k - 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
                   q[k - 2].kind == lex::LEX_TOKEN_HASH &&
                   (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START)))

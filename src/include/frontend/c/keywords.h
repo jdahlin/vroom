@@ -38,6 +38,9 @@
 	X(__DATE__) X(__TIME__) X(__BASE_FILE__) X(__FILE_NAME__) \
 	X(__INCLUDE_LEVEL__) X(__TIMESTAMP__) X(once)
 
+namespace cc
+{
+
 enum {
     KW_NONE,
 #define X(k) KW_##k,
@@ -47,6 +50,7 @@ enum {
     KW_VA_OPT,      /* __VA_OPT__ */
     KW_END
 };
-#define KW_COUNT (KW_END - 1)
+#define KW_COUNT (cc::KW_END - 1)
 
+} // namespace cc
 #endif

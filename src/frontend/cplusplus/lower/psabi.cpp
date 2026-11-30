@@ -62,12 +62,12 @@ void c_lowering::psabi_definition(entity_index e, uint32_t s,
                                   const semantic_node &body,
                                   const owned_array<uint32_t> &parameters)
 {
-    const struct ast *a = ast_builder_ast(c);
-    ast_qualified_type result =
+    const struct ast *a = cc::ast_builder_ast(c);
+    cc::ast_qualified_type result =
         a->ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
-    bool wanted = ast_builder_psabi_wanted(c, result);
+    bool wanted = cc::ast_builder_psabi_wanted(c, result);
     for (uint32_t p : parameters)
-        wanted |= ast_builder_psabi_wanted(c, a->syms[p].ty);
+        wanted |= cc::ast_builder_psabi_wanted(c, a->syms[p].ty);
     if (!wanted || analysis.token_in_system_header(body.at))
         return;
 
@@ -103,24 +103,24 @@ void c_lowering::psabi_definition(entity_index e, uint32_t s,
     } else
         first = body.at;
 
-    ast_builder_psabi_site(c, AST_BUILDER_PSABI_RESULT, s,
-                           tokens.location(result_at));
+    cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_RESULT, s,
+                               tokens.location(result_at));
     checked_span<const uint32_t> items = analysis.semantics.items(body.first);
     for (uint32_t i = 0; i < body.count && i < parameters.size(); i++) {
         token_index at = parameter_token(entity_index_in(items[i]), first, end);
-        ast_builder_psabi_site(c, AST_BUILDER_PSABI_PARAMETER, parameters[i],
-                               tokens.location(at));
+        cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_PARAMETER,
+                                   parameters[i], tokens.location(at));
     }
 }
 
 bool c_lowering::psabi_call_wanted(uint32_t call) const
 {
-    const struct ast *a = ast_builder_ast(c);
-    const struct node &made = a->nodes[call];
-    bool wanted = ast_builder_psabi_wanted(c, made.ty);
+    const struct ast *a = cc::ast_builder_ast(c);
+    const struct cc::node &made = a->nodes[call];
+    bool wanted = cc::ast_builder_psabi_wanted(c, made.ty);
     for (uint32_t i = 0; i < made.c; i++)
         wanted |=
-            ast_builder_psabi_wanted(c, a->nodes[a->lists[made.b + i]].ty);
+            cc::ast_builder_psabi_wanted(c, a->nodes[a->lists[made.b + i]].ty);
     return wanted;
 }
 
@@ -137,8 +137,8 @@ token_index c_lowering::name_before(token_index at) const
 void c_lowering::psabi_constructor_call(token_index at, uint32_t call)
 {
     if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
-        ast_builder_psabi_site(c, AST_BUILDER_PSABI_CALL, call,
-                               tokens.location(name_before(at)));
+        cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_CALL, call,
+                                   tokens.location(name_before(at)));
 }
 
 /* [impl.clang] at the member's name in a member access, else where the
@@ -175,8 +175,8 @@ void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
         while (at.index() > 2 && spelled(at - 1, "::"))
             at -= 2;
     }
-    ast_builder_psabi_site(c, AST_BUILDER_PSABI_CALL, call,
-                           tokens.location(at));
+    cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_CALL, call,
+                               tokens.location(at));
 }
 
 } // namespace cplusplus::lowering

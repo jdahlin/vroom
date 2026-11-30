@@ -17,7 +17,7 @@
 /* a function's state, at its start (emit_function1, and again on a retry) */
 VPRIV void a64_eh_function_begin(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
     e->eh_cleanup_limit = INT32_MAX;
@@ -32,16 +32,16 @@ VPRIV void a64_eh_function_begin(codegen_context *e)
 }
 
 /* the variable runs a cleanup function an exception must run too (not a VLA's stack restore) */
-static bool a64_eh_cleanup_variable(cc *c, uint32_t s)
+static bool a64_eh_cleanup_variable(cc::Context *c, uint32_t s)
 {
-    return !(T(c, c->syms[s].ty)->flags & AST_TYPE_FLAG_VLA) &&
+    return !(T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA) &&
            codegen_symbol_attributes(c, s)->cleanup;
 }
 
 /* the node of the cleanups live now (0: none) */
 static uint32_t a64_eh_node_current(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t node = 0;
     int n = e->cleanup_count;
 
@@ -153,7 +153,7 @@ VPRIV int a64_eh_cleanup_limit_set(codegen_context *e, int k)
 static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
                              bool noreturn)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     a64_call_argument a;
     int n = 0;
 
@@ -164,13 +164,13 @@ static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, A64_REGISTER_FRAME,
                                e->eh_slot);
         a.value = codegen_value_register(r);
-        a.type = codegen_type_primitive(AST_TYPE_LONG);
+        a.type = codegen_type_primitive(cc::AST_TYPE_LONG);
         a.slot = 1;
         n = 1;
     }
     codegen_value v = do_call(
         e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), nullptr, &a, n,
-        codegen_type_primitive(AST_TYPE_VOID), noreturn, -1);
+        codegen_type_primitive(cc::AST_TYPE_VOID), noreturn, -1);
 
     val_free(e, &v);
     (void)c;
@@ -180,7 +180,7 @@ static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
    handlers in order, the selector against the type table; falls out of it when none matches */
 static void a64_eh_dispatch(codegen_context *e, uint32_t scope)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, scope, &n);
     codegen_lvalue var = local_lval(
@@ -213,7 +213,7 @@ static void a64_eh_dispatch(codegen_context *e, uint32_t scope)
 /* the landing pads, at the end of the body (in front of the return label, jumped over) */
 VPRIV void a64_eh_pads(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = e->eh_node_count, resume;
     bool any = false;
 
@@ -332,7 +332,7 @@ VPRIV bool a64_eh_wanted(const codegen_context *e)
 /* the function's exception table, after its code: .cfi_lsda named it */
 VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
     uint32_t *action = static_cast<uint32_t *>(

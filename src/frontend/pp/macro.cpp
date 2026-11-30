@@ -154,7 +154,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                  "macro name must be an identifier");
         return;
     }
-    if (vt[b].id == KW_defined) {
+    if (vt[b].id == cc::KW_defined) {
         PP_ERROR(p, c->location + vt[b].off,
                  "'defined' cannot be used as a macro name");
         return;
@@ -221,7 +221,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                    m->parameter_indices[j + 1]) &&
                  !(j + 1 < m->body_count &&
                    m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                   m->body[j + 1].id == KW_VA_OPT)))
+                   m->body[j + 1].id == cc::KW_VA_OPT)))
             j++;
         PP_ERROR(p,
                  c->location + (j < m->body_count ? m->body[j].off : vt[b].off),

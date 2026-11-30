@@ -45,7 +45,7 @@ VPRIV void virbuild_slot_uses_compute(codegen_context *e)
 VPRIV bool virbuild_function_to_vir(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
 
@@ -57,7 +57,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
         CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                e->walk_state->function_symbol),
         (T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
-         AST_TYPE_FLAG_VARIADIC)
+         cc::AST_TYPE_FLAG_VARIADIC)
             ? vir::VIR_FUNCTION_FLAG_VARIADIC
             : 0);
     if (V->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */

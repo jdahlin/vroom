@@ -773,7 +773,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         else if (!strcmp(a, "-fno-data-sections"))
             job->function_data_sections &= ~2;
         else if (!strncmp(a, "-ftls-model=", 12)) {
-            if (!(job->tls_model = cc_tls_model_parse(a + 12))) {
+            if (!(job->tls_model = cc::tls_model_parse(a + 12))) {
                 fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
                         a + 12, a);
                 return 2; /* (Q-drv-07: the one exit that skips the job's cleanup) */
@@ -809,7 +809,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         else if (!strcmp(a, "-fjump-tables"))
             job->no_jump_tables = 0;
         else if (!strncmp(a, "-fno-builtin-", 13))
-            cc_builtin_disable(job->disabled_builtins, a + 13);
+            cc::builtin_disable(job->disabled_builtins, a + 13);
         else if (!strcmp(a, "-mllvm") && i + 1 < argc) {
             /* emcc -sSUPPORT_LONGJMP=wasm: setjmp/longjmp through wasm exceptions */
             if (!strcmp(argv[++i], "-wasm-enable-sjlj"))

@@ -9,13 +9,13 @@ namespace cplusplus::lowering
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-ast_qualified_type c_lowering::vtable_type(entity_index k)
+cc::ast_qualified_type c_lowering::vtable_type(entity_index k)
 {
     table_spec t;
     t.k = k;
     t.layout = k;
-    return ast_builder_type_array(c, pointer_to(void_type), table_length(t),
-                                  true);
+    return cc::ast_builder_type_array(c, pointer_to(void_type), table_length(t),
+                                      true);
 }
 
 /* [temp.explicit]/11, [abi:vague-vtable] [impl.clang]: the virtual table,
@@ -68,24 +68,24 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
         key = 0;
     bool elsewhere = tables_elsewhere(k);
     bool here = !elsewhere && (!key || analysis.entity_table[key].defined);
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     if (!key && !elsewhere)
-        flags |= AST_SYMBOL_FLAG_LINKONCE | AST_SYMBOL_FLAG_WEAK |
-                 AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
+                 cc::AST_SYMBOL_FLAG_COMDAT;
     if (class_internal(k)) {
-        storage = AST_STORAGE_STATIC;
-        flags = AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AST_STORAGE_STATIC;
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     }
     if (!here)
-        storage = AST_STORAGE_EXTERN;
-    ast_qualified_type array = vtable_type(k);
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
-                                    name.size(), array, storage, flags, 0);
+        storage = cc::AST_STORAGE_EXTERN;
+    cc::ast_qualified_type array = vtable_type(k);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                        name.size(), array, storage, flags, 0);
     vtables[k] = s;
     if (!class_internal(k))
         class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
-    ast_builder_toplevel(c, s);
+    cc::ast_builder_toplevel(c, s);
     if (here) {
         table_spec t;
         t.k = k;
@@ -343,30 +343,30 @@ uint32_t c_lowering::table_length(const table_spec &t) const
 
 /* an array variable s of type array defined by its (index, index, value)
    runs */
-void c_lowering::define_array(uint32_t s, ast_qualified_type array,
+void c_lowering::define_array(uint32_t s, cc::ast_qualified_type array,
                               const owned_array<uint32_t> &runs)
 {
     uint32_t count = static_cast<uint32_t>(runs.size());
-    ast_builder_symbol_body(c, s,
-                            make(AST_NODE_INITIALIZER, array, 0,
-                                 ast_builder_list(c, runs.data(), count),
-                                 count / 3, 1, 0));
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(
+        c, s,
+        make(cc::AST_NODE_INITIALIZER, array, 0,
+             cc::ast_builder_list(c, runs.data(), count), count / 3, 1, 0));
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
 }
 
-uint32_t c_lowering::element_address(uint32_t s, ast_qualified_type array,
+uint32_t c_lowering::element_address(uint32_t s, cc::ast_qualified_type array,
                                      uint32_t index)
 {
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type vpp = pointer_to(vp);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vpp = pointer_to(vp);
     uint32_t table = c_variable(c, s, array);
     address_taken(table);
     uint32_t element =
-        make(AST_NODE_INDEX, vp, cast(table, vpp, AST_CAST_ARRAY_DECAY),
-             to_ptrdiff(ast_builder_integer(
-                 c, ast_builder_type_basic(AST_TYPE_INT), index)),
-             0, 0, AST_NODE_FLAG_LVALUE);
+        make(cc::AST_NODE_INDEX, vp, cast(table, vpp, cc::AST_CAST_ARRAY_DECAY),
+             to_ptrdiff(cc::ast_builder_integer(
+                 c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), index)),
+             0, 0, cc::AST_NODE_FLAG_LVALUE);
     return address_of(element, vpp);
 }
 
@@ -528,7 +528,7 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
     shape sh;
     table_shape(t, sh);
     owned_array<uint32_t> runs;
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     auto entry = [&](uint32_t index, uint32_t value) {
         runs.append(index);
         runs.append(index);
@@ -537,10 +537,10 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
     auto integer = [&](uint32_t index, int64_t value) {
         if (value)
             entry(index,
-                  cast(ast_builder_integer(
-                           c, ast_builder_type_ptrdiff(c),
+                  cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_ptrdiff(c),
                            static_cast<int64_t>(static_cast<uint64_t>(value))),
-                       vp, AST_CAST_INTEGER_TO_POINTER));
+                       vp, cc::AST_CAST_INTEGER_TO_POINTER));
     };
     for (uint32_t g = 0; g < d->group_count; g++) {
         uint32_t point = sh.points[g];
@@ -580,27 +580,29 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                 analysis.entity_table[f].special == special_member::destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
-            ast_qualified_type ft = entity_type(f, at);
+            cc::ast_qualified_type ft = entity_type(f, at);
             uint32_t target = 0;
             if (destructor && analysis.entity_table[f].deleted) {
                 /* [abi:pure-virtual]: a deleted virtual function's slot
                    points at __cxa_deleted_virtual, as for a destructor
                    defined as deleted ([class.dtor]/6) */
-                ft = ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
                 if (!deleted_virtual) {
-                    deleted_virtual = ast_builder_symbol(
-                        c, AST_SYMBOL_FUNCTION, "__cxa_deleted_virtual", 21, ft,
-                        AST_STORAGE_NONE, AST_SYMBOL_FLAG_GLOBAL, 0);
-                    ast_builder_toplevel(c, deleted_virtual);
+                    deleted_virtual = cc::ast_builder_symbol(
+                        c, cc::AST_SYMBOL_FUNCTION, "__cxa_deleted_virtual", 21,
+                        ft, cc::AST_STORAGE_NONE, cc::AST_SYMBOL_FLAG_GLOBAL,
+                        0);
+                    cc::ast_builder_toplevel(c, deleted_virtual);
                 }
                 target = deleted_virtual;
             } else if (analysis.entity_table[f].pure && !destructor) {
-                ft = ast_builder_type_function(c, void_type, nullptr, 0, 0);
+                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
                 if (!pure_virtual) {
-                    pure_virtual = ast_builder_symbol(
-                        c, AST_SYMBOL_FUNCTION, "__cxa_pure_virtual", 18, ft,
-                        AST_STORAGE_NONE, AST_SYMBOL_FLAG_GLOBAL, 0);
-                    ast_builder_toplevel(c, pure_virtual);
+                    pure_virtual = cc::ast_builder_symbol(
+                        c, cc::AST_SYMBOL_FUNCTION, "__cxa_pure_virtual", 18,
+                        ft, cc::AST_STORAGE_NONE, cc::AST_SYMBOL_FLAG_GLOBAL,
+                        0);
+                    cc::ast_builder_toplevel(c, pure_virtual);
                 }
                 target = pure_virtual;
             } else if (deleting && !deleting_destructor(f, at, false)) {
@@ -619,20 +621,21 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
             }
             if (!target)
                 return false;
-            ast_builder_symbol_flags_add(c, target,
-                                         AST_SYMBOL_FLAG_USED |
-                                             AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+            cc::ast_builder_symbol_flags_add(
+                c, target,
+                cc::AST_SYMBOL_FLAG_USED | cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
             uint32_t function =
-                cast(make(AST_NODE_VARIABLE, ft, target, 0, 0, 0, 0),
-                     pointer_to(ft), AST_CAST_FUNCTION_DECAY);
-            entry(point + i, cast(function, vp, AST_CAST_POINTER_TO_POINTER));
+                cast(make(cc::AST_NODE_VARIABLE, ft, target, 0, 0, 0, 0),
+                     pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
+            entry(point + i,
+                  cast(function, vp, cc::AST_CAST_POINTER_TO_POINTER));
         }
     }
     if (vcall_unknown)
         return fail("a vcall offset whose final overrider's subobject is not "
                     "found once",
                     at);
-    define_array(s, ast_builder_type_array(c, vp, sh.length, true), runs);
+    define_array(s, cc::ast_builder_type_array(c, vp, sh.length, true), runs);
     return true;
 }
 
@@ -648,7 +651,7 @@ uint32_t c_lowering::vtt(entity_index k, token_index at)
         return 0;
     if (!vtts[k])
         return fail("a VTT not made with its virtual table", at);
-    ast_builder_symbol_flags_add(c, vtts[k], AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, vtts[k], cc::AST_SYMBOL_FLAG_USED);
     return vtts[k];
 }
 
@@ -660,22 +663,22 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
         return fail("a VTT whose symbol is not mangled", at);
     vtt_layout layout;
     vtt_of(k, layout);
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type array =
-        ast_builder_type_array(c, vp, layout.entries.size(), true);
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
-                                    name.size(), array, storage, flags, 0);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type array =
+        cc::ast_builder_type_array(c, vp, layout.entries.size(), true);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                        name.size(), array, storage, flags, 0);
     vtts[k] = s;
-    if (storage != AST_STORAGE_STATIC)
+    if (storage != cc::AST_STORAGE_STATIC)
         class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
-    ast_builder_toplevel(c, s);
-    if (storage == AST_STORAGE_EXTERN)
+    cc::ast_builder_toplevel(c, s);
+    if (storage == cc::AST_STORAGE_EXTERN)
         return s;
     /* [impl.clang]: emitted with the virtual table, used or not */
-    ast_builder_symbol_keep(c, s);
+    cc::ast_builder_symbol_keep(c, s);
     /* the tables, then the entries */
     owned_array<uint32_t> symbols_of;
-    owned_array<ast_qualified_type> types_of;
+    owned_array<cc::ast_qualified_type> types_of;
     for (const table_spec &t : layout.tables) {
         if (!t.construction) {
             symbols_of.append(table);
@@ -688,14 +691,15 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
             return fail("a construction virtual table whose symbol is not "
                         "mangled yet",
                         at);
-        ast_qualified_type ta =
-            ast_builder_type_array(c, vp, table_length(t), true);
-        uint32_t ts = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, name.data(),
-                                         name.size(), ta, storage, flags, 0);
-        if (storage != AST_STORAGE_STATIC)
+        cc::ast_qualified_type ta =
+            cc::ast_builder_type_array(c, vp, table_length(t), true);
+        uint32_t ts =
+            cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+                                   name.size(), ta, storage, flags, 0);
+        if (storage != cc::AST_STORAGE_STATIC)
             class_symbol_visibility(analysis.entity_table[k].type.unqualified(),
                                     ts);
-        ast_builder_toplevel(c, ts);
+        cc::ast_builder_toplevel(c, ts);
         if (!table_definition(t, ts, at))
             return 0;
         symbols_of.append(ts);
@@ -711,7 +715,7 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
         runs.append(i);
         runs.append(
             cast(element_address(symbols_of[e.table], types_of[e.table], point),
-                 vp, AST_CAST_POINTER_TO_POINTER));
+                 vp, cc::AST_CAST_POINTER_TO_POINTER));
     }
     define_array(s, array, runs);
     return s;
