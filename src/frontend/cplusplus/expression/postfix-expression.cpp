@@ -1517,14 +1517,32 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 candidates[chosen].template_index) {
                 const function_template &guide =
                     function_templates[candidates[chosen].template_index];
-                if (guide.explicit_guide)
-                    return not_supported_because(
-                        n, "over.match.class.deduct",
-                        "copy-initialization deducing through an explicit "
-                        "deduction guide");
+                bool explicit_chosen = guide.explicit_guide;
+                bool conditional = guide.explicit_conditional;
                 SyntaxElement first = guide.declarator[0];
                 if (first.is_token() &&
-                    first.keyword() == standard_keyword::explicit_)
+                    first.keyword() == standard_keyword::explicit_) {
+                    explicit_chosen = true;
+                    SyntaxElement next = guide.declarator[1];
+                    if (next.is_token() &&
+                        next.is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                        conditional = true;
+                }
+                if (conditional)
+                    return not_supported_because(
+                        n, "over.match.class.deduct",
+                        "copy-initialization deducing through a deduction "
+                        "guide with a conditional explicit-specifier");
+                /* [over.match.class.deduct]/4: the notional constructor has
+                   the guide's explicit-specifier; [over.match.list]/1: in
+                   copy-list-initialization choosing it is ill-formed */
+                if (explicit_chosen && parts.braced_list())
+                    return ill_formed(n,
+                                      "an explicit deduction guide or "
+                                      "constructor is selected in "
+                                      "copy-list-initialization",
+                                      "over.match.list");
+                if (explicit_chosen)
                     return not_supported_because(
                         n, "over.match.class.deduct",
                         "copy-initialization deducing through an explicit "

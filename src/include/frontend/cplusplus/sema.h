@@ -6812,8 +6812,11 @@ class semantic_analysis
         /* an implicit deduction guide ([over.match.class.deduct]/1.1) made
            from a constructor of the class template: its declarator is the
            constructor's parameters-and-qualifiers; explicit_guide: the
-           constructor is explicit (or conditionally so) */
+           constructor is explicit (or conditionally so);
+           explicit_conditional: its explicit-specifier has a
+           constant-expression ([dcl.fct.spec]/3), not evaluated here */
         bool implicit_guide = false, explicit_guide = false;
+        bool explicit_conditional = false;
         /* ... of a constructor template */
         bool guide_of_template = false;
         /* the constructor's member-declaration (or template-declaration),
