@@ -14,6 +14,21 @@ namespace cplusplus
  *
  * Parentheses are not mangled.  Anything else: not mangled yet.
  */
+namespace
+{
+
+/* e.name or e->name, name an identifier ([expr.ref]) */
+bool member_access_written(SyntaxElement e)
+{
+    return e.is_node() && e.is(syntax_kind::postfix_expression) &&
+           e.size() == 3 &&
+           (e[1].is(preprocessing_op_or_punc::DOT) ||
+            e[1].is(preprocessing_op_or_punc::ARROW)) &&
+           e[2].is_identifier();
+}
+
+} // namespace
+
 bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
 {
     if (c.is_token()) {
@@ -111,6 +126,17 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
                expression_of_constraint(t, c[2]);
     }
     case syntax_kind::postfix_expression:
+        /* [abi:expressions] e.name, e->name: dt <expression>
+           <unresolved-name>, pt <expression> <unresolved-name>
+           (V8's requires(kTagRange.Size() == 1)) */
+        if (member_access_written(c)) {
+            if (c[1].is(preprocessing_op_or_punc::DOT))
+                enc.write(terminal::dt_member_access);
+            else
+                enc.write(itanium_operator::pt_arrow);
+            return expression_of_constraint(t, c[0]) &&
+                   source_name(analysis.token_identifier(c[2].token()));
+        }
         if (c.size() == 4 &&
             punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
             return call_of_constraint(t, c);
@@ -121,7 +147,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             !punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
             return false;
         enc.write(itanium_operator::cl_call);
-        if (c[0].is(syntax_kind::qualified_id)) {
+        if (c[0].is(syntax_kind::qualified_id) || member_access_written(c[0])) {
             if (!expression_of_constraint(t, c[0]))
                 return false;
         } else if (!function_id_of_constraint(t, c[0])) {
