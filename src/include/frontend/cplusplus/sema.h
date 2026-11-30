@@ -4947,6 +4947,8 @@ class semantic_analysis
        initializes: its construction needs no destructor */
     uint32_t new_object_made = 0;
     owned_array<deferred_need> deferred_needs;
+    /* ... by needed */
+    mutable record_chains deferred_needs_by_needed;
     void mark_needed(entity_index function);
     bool pass_deferred_needs();
     bool emitted_functions_needed();

@@ -469,10 +469,14 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
        needs wait as theirs do (not an implicit member's, whose errors
        clang reports) */
     entity_index spec = instantiations.at_index(index).specialization;
-    if (!entity_table[spec].member_definition_needed)
-        for (const deferred_need &d : deferred_needs)
-            if (d.needed == spec && !entity_table[d.by].implicit)
+    if (!entity_table[spec].member_definition_needed) {
+        deferred_needs_by_needed.update(
+            deferred_needs, [](const deferred_need &d) { return d.needed; });
+        for (uint32_t i = deferred_needs_by_needed.first(spec); i;
+             i = deferred_needs_by_needed.after(i))
+            if (!entity_table[deferred_needs[i - 1].by].implicit)
                 quiet = true;
+    }
     diagnostics_suppressed_if hush(diagnostics, quiet);
     /* (what a quiet definition wants is as quiet) */
     quiet_member_bodies += quiet;
