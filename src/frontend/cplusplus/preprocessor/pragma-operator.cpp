@@ -61,6 +61,7 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
     }
     source_files::entry &e =
         files.add_text("<scratch space>", text.data(), text.size(), true);
+    unit_record_scratch(e);
     owned_array<preprocessing_token> tokens;
     source_location expansion = name.location;
     if (name.expansion)
@@ -71,12 +72,17 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
         tokens.append(p);
     }
     pragma_end = t[2].location;
+    unit_pragma_ok = false;
     execute_pragma(tokens.data(), tokens.size(), name.location);
+    /* a header unit records the pragma's tokens (header-units.cpp) */
+    if (!unit_pragma_ok)
+        unit_record_pragma_tokens(tokens.data(), tokens.size(), name.location);
     /* [impl.clang] the pragma is a line of its own: the next token starts
        a line */
     pending_flags = true;
     pending_start_of_line = true;
     pending_white_space = false;
+    unit_note_pending();
     return true;
 }
 

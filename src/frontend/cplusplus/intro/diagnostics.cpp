@@ -315,6 +315,7 @@ diagnostic_message &diagnostic_consumer::issue_as(diagnostic_id id,
                                                   source_location location,
                                                   diagnostic_severity severity)
 {
+    attempts++;
     /* clang: after a fatal error no diagnostic is issued */
     if (suppressed || severity == diagnostic_severity::ignored || fatal_count) {
         discarded = diagnostic_message{};

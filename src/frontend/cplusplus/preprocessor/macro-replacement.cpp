@@ -40,7 +40,7 @@ uint32_t hash_spelling(const char *s, size_t n)
     return h;
 }
 
-uint32_t preprocessor::identifier(const char *s, size_t n)
+uint32_t preprocessor::identifier_lookup(const char *s, size_t n)
 {
     uint32_t h = hash_spelling(s, n);
     if (identifier_slots.size() < 2 * identifiers.size() + 16) {
@@ -161,6 +161,36 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
 /* [lex.charset]/2: a universal-character-name designates the character
    whose code point it gives, so ü and the character itself spell one
    identifier: the table keys on its UTF-8 */
+/* the identifier's number, made if new; a header unit being recorded
+   notes the lookup (header-units.cpp: replay looks up in the same order).
+   Out of line: the analysis calls it from deep recursions */
+uint32_t preprocessor::identifier(const char *s, size_t n)
+{
+    uint32_t id = identifier_lookup(s, n);
+    if (!unit_frames.empty())
+        unit_note_identifier(id);
+    return id;
+}
+
+/* the identifier spelled so, or UINT32_MAX: none is made (header units
+   test names without numbering them) */
+uint32_t preprocessor::find_identifier(const char *s, size_t n) const
+{
+    if (identifier_slots.empty())
+        return UINT32_MAX;
+    uint32_t h = hash_spelling(s, n);
+    size_t mask = identifier_slots.size() - 1;
+    for (size_t k = h & mask;; k = (k + 1) & mask) {
+        uint32_t slot = identifier_slots[k];
+        if (!slot)
+            return UINT32_MAX;
+        const identifier_entry &e = identifiers[slot - 1];
+        if (e.hash == h && e.length == n &&
+            !memcmp(identifier_spellings.data() + e.spelling_offset, s, n))
+            return slot - 1;
+    }
+}
+
 uint32_t preprocessor::identifier(const preprocessing_token &t)
 {
     if (t.identifier)
@@ -547,9 +577,11 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                               old.location);
         }
     }
+    note_macro_read(m.name, previous); /* (a header unit's input) */
     if (previous >= 0)
         warn_unused_macro(previous);
     int32_t index = add_definition(m);
+    unit_record_define(index);
     /* clang's -Wunused-macros: a macro of the main file, as the severity is
        where it is defined */
     if (inclusions.size() == 1 && !m.predefined &&
@@ -695,6 +727,8 @@ void preprocessor::directive_undef(const preprocessing_token &directive)
     }
     uint32_t id = identifier(name);
     int32_t m = identifiers[id].macro;
+    note_macro_read(id, m); /* (a header unit's input) */
+    unit_record_undef(id);
     if (m >= 0) {
         /* [impl.clang] not in "<built-in>" itself: a driver's predefines
            undefine what an option turns off (-fno-exceptions:

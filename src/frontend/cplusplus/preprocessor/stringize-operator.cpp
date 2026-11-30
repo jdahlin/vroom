@@ -85,6 +85,7 @@ bool preprocessor::spelled(const char *text, size_t length,
 {
     source_files::entry &e =
         files.add_text("<scratch space>", text, length, true);
+    unit_record_scratch(e);
     diagnostics_suppressed quiet(diagnostics);
     *out = files.next(e);
     out->at_start_of_line = false;

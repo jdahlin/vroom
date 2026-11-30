@@ -61,6 +61,9 @@ int cplusplus_compile(const struct cplusplus_compile_options *o, pp *p,
    until the hook is unset */
 typedef const char *(*cplusplus_source_overlay)(void *context, const char *path,
                                                 size_t *length);
+/* -fcxx-header-units' counters of the process, as one line
+   (doc/PLAN-header-units.md HU1) */
+void cplusplus_header_unit_stats(char *out, size_t size);
 void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context);
 
 #ifdef __cplusplus

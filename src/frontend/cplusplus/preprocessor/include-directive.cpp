@@ -231,6 +231,20 @@ void preprocessor::directive_include(const preprocessing_token &name,
             .text(header.data() + 1, header.size() - 2);
         return;
     }
+    unit_record_include(header.data() + 1, header.size() - 2, angled, kind,
+                        name.location);
+    include_found(path.data(), directory, system, kind, name.location, at,
+                  header.data() + 1, header.size() - 2);
+}
+
+/* the rest of an #include once its header is found: also what a header
+   unit's replay does for the #include it recorded */
+void preprocessor::include_found(const char *path, int32_t directory,
+                                 bool system, directive_kind kind,
+                                 source_location name_location,
+                                 source_location at, const char *spelled,
+                                 size_t spelled_length)
+{
     /* [cpp.include]/6: "up to an implementation-defined nesting limit" */
     if (include_limit_reached)
         return;
@@ -243,9 +257,9 @@ void preprocessor::directive_include(const preprocessing_token &name,
     }
     struct stat st;
     /* OPTIMIZATION: the guard only for a file stat identifies */
-    bool identified = stat_file(path.data(), &st) == 0;
+    bool identified = stat_file(path, &st) == 0;
     /* before a skip below: a file included again is still depended on */
-    note_dependency(path.data(), system);
+    note_dependency(path, system);
     for (const included_once &o : once_files)
         if (o.device == static_cast<uint64_t>(st.st_dev) &&
             o.inode == static_cast<uint64_t>(st.st_ino))
@@ -267,19 +281,24 @@ void preprocessor::directive_include(const preprocessing_token &name,
                                static_cast<uint64_t>(st.st_ino)});
         return;
     }
-    source_files::entry *file = files.open(path.data());
+    source_files::entry *file = files.open(path);
     if (!file) {
         diagnostics.issue(diagnostic_id::err_pp_file_not_found, at)
-            .text(header.data() + 1, header.size() - 2);
+            .text(spelled, spelled_length);
         return;
     }
     if (kind == directive_kind::import) /* [ext.clang]: included once */
         once_files.append({static_cast<uint64_t>(st.st_dev),
                            static_cast<uint64_t>(st.st_ino)});
     file->system_header = system;
+    file->identified = identified;
+    file->device = static_cast<uint64_t>(st.st_dev);
+    file->inode = static_cast<uint64_t>(st.st_ino);
+    if (identified && options.header_units)
+        identified_add(*file);
     inclusions.append({file, directory,
                        static_cast<uint32_t>(conditionals.size()),
-                       name.location, system, false, preprocessing_token()});
+                       name_location, system, false, preprocessing_token()});
     inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;
@@ -287,6 +306,8 @@ void preprocessor::directive_include(const preprocessing_token &name,
     entered.inode = static_cast<uint64_t>(st.st_ino);
     entered.macros_at_entry = static_cast<uint32_t>(macros.size());
     entered.inputs_begin = static_cast<uint32_t>(header_input_reads.size());
+    if (options.header_units && identified)
+        unit_begin(entered);
 }
 
 /*
@@ -343,6 +364,7 @@ void preprocessor::include_once()
     if (stat_file(inclusions.back().file->name.c_str(), &st) == 0)
         once_files.append({static_cast<uint64_t>(st.st_dev),
                            static_cast<uint64_t>(st.st_ino)});
+    unit_record_pragma(unit_pragma_kind::once);
 }
 
 } // namespace cplusplus

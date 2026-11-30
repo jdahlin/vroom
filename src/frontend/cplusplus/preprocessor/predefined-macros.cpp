@@ -361,16 +361,26 @@ void preprocessor::record_macro_read(uint32_t identifier, int32_t macro)
     const inclusion &in = inclusions.back();
     if (macro >= 0 && static_cast<uint32_t>(macro) >= in.macros_at_entry)
         return; /* defined inside this header: not an input */
+    if (macro >= 0 && !unit_frames.empty()) {
+        /* what a header unit cannot replay (header-units.h) */
+        dynamic_macro kind = macros[static_cast<size_t>(macro)].dynamic;
+        /* (__has_include answers by the search path and the files: the
+           options are in the key, the files do not change in a build) */
+        if (kind == dynamic_macro::counter ||
+            kind == dynamic_macro::base_file ||
+            kind == dynamic_macro::timestamp)
+            unit_invalidate_because(4);
+    }
     header_input_reads.append({identifier, macro});
 }
 
 void preprocessor::header_inputs_end_of_file()
 {
-    if (!header_inputs || inclusions.size() < 2)
+    if (inclusions.size() < 2)
         return;
     const inclusion &in = inclusions.back();
     size_t end = header_input_reads.size();
-    if (in.file && in.file->name.c_str()[0] != '<') {
+    if (header_inputs && in.file && in.file->name.c_str()[0] != '<') {
         vbuffer_format_append(header_inputs, "%s\t", in.file->name.c_str());
         owned_buffer definition;
         for (size_t i = in.inputs_begin; i < end; i++) {

@@ -30,6 +30,9 @@
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
 #include "driver/options-help.h"
+#ifdef __cplusplus
+#include "frontend/cplusplus/compile.h"
+#endif
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
 #include <fcntl.h>
@@ -84,6 +87,17 @@ static void vpp_job_run(void *arg, size_t k)
     driver_environment e = {.cwd = vpp_batch_directory,
                             .outfd = vpp_null_fd,
                             .errfd = getenv("VPP_BATCH_ERR") ? 2 : vpp_null_fd};
+    /* VPP_BATCH_OUT=DIR: each job's stdout in DIR/K.out (the harnesses
+       compare a batch's outputs, bench/build/header-units.py) */
+    const char *out_dir = getenv("VPP_BATCH_OUT");
+    int out_fd = -1;
+    if (out_dir) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%zu.out", out_dir, k);
+        out_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (out_fd >= 0)
+            e.outfd = out_fd;
+    }
     vperf v0, ph0[DRIVER_PHASE_COUNT];
     double t0;
 
@@ -93,6 +107,8 @@ static void vpp_job_run(void *arg, size_t k)
     t0 = vpp_clock_seconds();
     v0 = vperformance_now();
     j->status = driver_job_run(j->argc, j->argv, &e);
+    if (out_fd >= 0)
+        close(out_fd);
     j->total_counters = vperformance_subtract(vperformance_now(), v0);
     j->milliseconds = (vpp_clock_seconds() - t0) * 1e3;
     for (int i = 0; i < DRIVER_PHASE_COUNT; i++)
@@ -392,6 +408,44 @@ static int vpp_fork_batch_run(int argc, char **argv)
     return status;
 }
 
+/* one job on a thread with a stack of its own: the C++ analysis nests as
+   deep as the templates it instantiates ([implimits]: 1024 levels), which a
+   default 8 MB main stack reaches with no margin
+   (src/test/cxx/run/instantiation-depth-1000.cpp) */
+enum { VPP_JOB_STACK = 64 << 20 };
+
+struct vpp_single_job {
+    int argc;
+    char **argv;
+    driver_environment *env;
+    int status;
+};
+
+static void *vpp_single_job_main(void *arg)
+{
+    struct vpp_single_job *j = (struct vpp_single_job *)arg;
+
+    j->status = driver_job_run(j->argc, j->argv, j->env);
+    return NULL;
+}
+
+static int vpp_job_run_large_stack(int argc, char **argv, driver_environment *e)
+{
+    struct vpp_single_job j = {argc, argv, e, 1};
+    pthread_attr_t at;
+    pthread_t t;
+
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, VPP_JOB_STACK);
+    if (pthread_create(&t, &at, vpp_single_job_main, &j)) {
+        pthread_attr_destroy(&at);
+        return driver_job_run(argc, argv, e);
+    }
+    pthread_attr_destroy(&at);
+    pthread_join(t, NULL);
+    return j.status;
+}
+
 int main(int argc, char **argv)
 {
     if (cmdlib_wants_help(argc, argv)) {
@@ -440,7 +494,15 @@ int main(int argc, char **argv)
             else if (option == OPT_STATS)
                 statsf = argv[++i];
         }
-        return vpp_batch_run(argv[2], nthr, statsf);
+        int status = vpp_batch_run(argv[2], nthr, statsf);
+#ifdef __cplusplus
+        if (getenv("VPP_UNIT_STATS")) {
+            char line[512];
+            cplusplus_header_unit_stats(line, sizeof line);
+            fprintf(stderr, "%s\n", line);
+        }
+#endif
+        return status;
     }
 
     for (int r = w ? atoi(w) : 0; r > 0; r--) {
@@ -457,5 +519,5 @@ int main(int argc, char **argv)
     }
     if (driver_mingw_link_wanted(argc, argv))
         return driver_mingw_link_run(argc, argv, &e, vpp_vlink_spawn, NULL);
-    return driver_job_run(argc, argv, &e);
+    return vpp_job_run_large_stack(argc, argv, &e);
 }

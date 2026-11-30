@@ -223,6 +223,12 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
     for (;;) {
         inclusion &in = inclusions.back();
         preprocessing_token t;
+        if (in.replay) {
+            /* a header unit is replayed here (a nested header it entered
+               has ended): next() takes its tokens, never this file's text */
+            t.kind = preprocessing_token_kind::placemarker;
+            return t;
+        }
         if (in.has_lookahead) {
             t = in.lookahead;
             in.has_lookahead = false;
@@ -291,6 +297,7 @@ void preprocessor::leave_file()
         conditionals.resize(conditionals.size() - 1);
     }
     guard_end_of_file(); /* OPTIMIZATION: the multiple-include guard */
+    unit_end_of_file();
     header_inputs_end_of_file();
     inclusions.resize(inclusions.size() - 1);
 }
@@ -363,6 +370,7 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
     if (name.kind == preprocessing_token_kind::pp_number &&
         behavior.has(extension::gnu_line_marker)) {
         guard_directive(directive_kind::line); /* OPTIMIZATION: the guard */
+        unit_invalidate();
         gnu_line_marker(name);
         return;
     }
@@ -398,10 +406,12 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
         directive_undef(name);
         return;
     case directive_kind::line:
+        unit_invalidate();
         directive_line(name);
         return;
     case directive_kind::error:
     case directive_kind::warning:
+        unit_invalidate();
         directive_error(name, kind == directive_kind::warning);
         return;
     case directive_kind::pragma:
@@ -422,15 +432,18 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
         directive_endif(name);
         return;
     case directive_kind::ident: /* [ext.gnu] */
+        unit_invalidate();
         gnu_ident_directive(name);
         return;
     case directive_kind::embed: /* [ext.clang] */
+        unit_invalidate();
         clang_embed_directive(name);
         return;
     default:
         /* [cpp.pre]/2: "A conditionally-supported-directive is
            conditionally-supported with implementation-defined semantics":
            [impl.clang] none is supported, as in clang */
+        unit_invalidate();
         diagnostics.issue(diagnostic_id::err_pp_invalid_directive,
                           name.location)
             << 0;
@@ -444,7 +457,24 @@ preprocessing_token preprocessor::next()
 {
     preprocessing_token t;
     for (;;) {
+        /* a header unit replayed (header-units.cpp): its tokens are phase
+           4's already */
+        if (contexts.empty() && !inclusions.empty() &&
+            inclusions.back().replay) {
+            if (unit_replay_step(t)) {
+                read_from_file = true;
+                if (!unit_frames.empty())
+                    unit_record_token(t);
+                return t;
+            }
+            continue;
+        }
         read_unexpanded(t);
+        if (t.kind == preprocessing_token_kind::placemarker &&
+            !inclusions.empty() && inclusions.back().replay)
+            continue;
+        if (!unit_frames.empty())
+            unit_note_read(t);
         if (embed_continues_line && read_from_file) {
             t.at_start_of_line = false;
             embed_continues_line = false;
@@ -473,11 +503,20 @@ preprocessing_token preprocessor::next()
             int32_t m = identifiers[id].macro;
             if (m >= 0)
                 note_macro_read(id, m);
-            if (m >= 0 && replace_macro(t, m))
-                continue;
+            else
+                unit_note_not_macro(id);
+            if (m >= 0) {
+                replacing++;
+                bool replaced = replace_macro(t, m);
+                replacing--;
+                if (replaced)
+                    continue;
+            }
         }
         break;
     }
+    if (!unit_frames.empty())
+        unit_record_token(t);
     return t;
 }
 

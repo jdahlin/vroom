@@ -50,6 +50,7 @@ void preprocessor::pop_context()
     if (c.trailing_space && !c.barrier) {
         pending_flags = true;
         pending_white_space = true;
+        unit_note_pending();
     }
     context_tokens.resize(c.begin);
     contexts.resize(contexts.size() - 1);
@@ -76,6 +77,12 @@ bool preprocessor::read_unexpanded(preprocessing_token &t)
         pop_context();
     }
     t = read_file_token();
+    /* a header unit's replay resumes (header-units.cpp): next() reads it */
+    if (t.kind == preprocessing_token_kind::placemarker &&
+        !inclusions.empty() && inclusions.back().replay) {
+        read_from_file = true;
+        return true;
+    }
     if (t.kind == preprocessing_token_kind::placemarker)
         return read_unexpanded(t); /* a directive made tokens to read */
     read_from_file = true;
@@ -92,8 +99,15 @@ bool preprocessor::read_expanded(preprocessing_token &t)
             int32_t m = identifiers[identifier(t)].macro;
             if (m >= 0)
                 note_macro_read(identifier(t), m);
-            if (m >= 0 && replace_macro(t, m))
-                continue;
+            else
+                unit_note_not_macro(identifier(t));
+            if (m >= 0) {
+                replacing++;
+                bool replaced = replace_macro(t, m);
+                replacing--;
+                if (replaced)
+                    continue;
+            }
         }
         return true;
     }
@@ -196,6 +210,7 @@ void preprocessor::finish_replacement(const preprocessing_token &name,
         pending_flags = true;
         pending_start_of_line = name.at_start_of_line;
         pending_white_space = name.after_white_space || trailing_space;
+        unit_note_pending();
     }
 }
 

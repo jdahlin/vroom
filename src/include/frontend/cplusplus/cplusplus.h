@@ -293,6 +293,13 @@ class diagnostic_consumer
     source_location location_base = 0;
     owned_array<diagnostic_message> messages;
     size_t error_count = 0, warning_count = 0, fatal_count = 0;
+    /* every issue, ignored or not (a header unit with one is not one) */
+    size_t attempts = 0;
+    /* a #pragma diagnostic is in effect */
+    bool has_mappings() const
+    {
+        return mappings.size() != 0;
+    }
     /* while positive, issue() discards: the lexer looks ahead without consuming */
     unsigned suppressed = 0;
 
@@ -702,6 +709,12 @@ class source_files
         /* found in a system directory, or #pragma GCC system_header: clang
            issues no warnings there */
         bool system_header = false;
+        /* the file's identity, when an #include found it by stat
+           (doc/PLAN-header-units.md: a replay finds files by it) */
+        bool identified = false;
+        uint64_t device = 0, inode = 0;
+        /* a hash of the text, 0 until asked (header units) */
+        uint64_t text_hash = 0;
     };
 
     source_files(const implementation_defined_behavior &behavior,
@@ -837,6 +850,12 @@ struct preprocessor_options {
     void *probe_context = nullptr;
     /* for clang's -dM: keep definitions in the order made */
     bool keep_definition_order = false;
+    /* -fcxx-header-units (doc/PLAN-header-units.md HU1): headers'
+       preprocessing recorded and replayed across the translation units of
+       the process; header_unit_key: a hash of everything besides the files
+       that the preprocessing depends on (options, predefines, search path) */
+    bool header_units = false;
+    uint64_t header_unit_key = 0;
 };
 
 /* the macros an implementation defines whose replacement is computed where
@@ -933,6 +952,9 @@ enum class directive_kind : uint8_t {
     embed, /* C23, an extension in C++ */
 };
 
+/* the pragmas a header unit records (header-units.h) */
+enum class unit_pragma_kind : uint8_t { once, system_header };
+
 class preprocessor
 {
   public:
@@ -968,9 +990,82 @@ class preprocessor
     /* inline: one test of a null pointer when nobody asked */
     void note_macro_read(uint32_t identifier, int32_t macro)
     {
-        if (header_inputs)
+        if (header_inputs || !unit_frames.empty())
             record_macro_read(identifier, macro);
     }
+
+    /* ---- header units (doc/PLAN-header-units.md HU1, header-units.cpp) */
+    struct unit_frame {
+        uint32_t depth;
+        struct header_unit *unit;
+        size_t diagnostics_at_entry;
+        bool valid;
+        unsigned why;
+        size_t pushed_at_entry;
+        /* the next token read is the first after the start (1) or after
+           a nested #include (2): recorded as neutral or not */
+        uint8_t boundary;
+    };
+    /* the inclusions being recorded, outermost first */
+    owned_array<unit_frame> unit_frames;
+    owned_array<uint32_t> unit_replay_identifiers;
+    owned_array<source_location> unit_replay_files;
+    /* a #pragma that a unit may contain was executed (once, GCC
+       system_header) */
+    bool unit_pragma_ok = false;
+    /* a macro is being replaced: its arguments may be read past a file's
+       end */
+    unsigned replacing = 0;
+    /* #pragma GCC poison was used: no unit is replayed */
+    bool any_poisoned = false;
+    owned_array<uint64_t> macro_hashes;
+    /* the files an #include opened, by identity: slots hold the source
+       file's index plus one (open addressing, half full at most) */
+    owned_array<uint32_t> identified_slots;
+    size_t identified_count = 0;
+    void identified_add(const source_files::entry &e);
+    const source_files::entry *identified_find(uint64_t device, uint64_t inode,
+                                               uint32_t size);
+    /* an #include whose header was found: entered (or skipped by its guard
+       or #pragma once), recorded or replayed as a unit */
+    void include_found(const char *path, int32_t directory, bool system,
+                       directive_kind kind, source_location name_location,
+                       source_location at, const char *spelled,
+                       size_t spelled_length);
+    struct inclusion;
+    void unit_begin(inclusion &entered);
+    void unit_end_of_file();
+    void unit_invalidate();
+    void unit_invalidate_because(unsigned why);
+    void unit_note_identifier(uint32_t id);
+    void unit_note_not_macro(uint32_t id)
+    {
+        if (!unit_frames.empty())
+            unit_record_not_macro(id);
+    }
+    void unit_record_not_macro(uint32_t id);
+    void unit_record_token(const preprocessing_token &t);
+    void unit_note_read(const preprocessing_token &t);
+    void unit_note_pending()
+    {
+        if (!unit_frames.empty())
+            unit_record_pending();
+    }
+    void unit_record_pending();
+    void unit_record_define(int32_t index);
+    void unit_record_undef(uint32_t id);
+    void unit_record_include(const char *header, size_t length, bool angled,
+                             directive_kind kind, source_location at);
+    void unit_record_pragma(unit_pragma_kind kind);
+    void unit_record_scratch(const source_files::entry &e);
+    void unit_record_pragma_tokens(const preprocessing_token *t, size_t count,
+                                   source_location at);
+    void unit_record_push_pop(bool push, uint32_t id);
+    size_t unit_diagnostics_now() const;
+    bool unit_replay_step(preprocessing_token &t);
+    uint32_t find_identifier(const char *spelling, size_t length) const;
+    uint32_t identifier_lookup(const char *spelling, size_t length);
+    uint64_t macro_hash(int32_t index);
     void record_macro_read(uint32_t identifier, int32_t macro);
     void header_inputs_end_of_file();
 
@@ -1018,6 +1113,17 @@ class preprocessor
            header_input_reads */
         uint32_t macros_at_entry = 0;
         uint32_t inputs_begin = 0;
+        /* a header unit replayed here instead of the file's text
+           (doc/PLAN-header-units.md HU1), and where the replay is: the
+           next token and event, the next identifier to look up, and its
+           tables in unit_replay_identifiers and unit_replay_files */
+        struct header_unit *replay = nullptr;
+        uint32_t replay_token = 0, replay_event = 0, replay_identifier = 0;
+        uint32_t replay_identifiers = 0, replay_files = 0;
+        /* the next token is the first read after the start or a nested
+           #include, and was read from the file at a line's start: a
+           pending flag is dropped there (next()'s rule) */
+        bool replay_neutral = false;
     };
     owned_array<inclusion> inclusions;
     source_files::entry *main_file = nullptr;

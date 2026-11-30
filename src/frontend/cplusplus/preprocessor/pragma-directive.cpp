@@ -257,7 +257,13 @@ void preprocessor::directive_pragma(const preprocessing_token &name)
             at++;
         pragma_end = e->base + at;
     }
+    unit_pragma_ok = false;
     execute_pragma(tokens.data(), tokens.size(), name.location);
+    /* a header unit records the pragma's tokens, to execute it again
+       (once, GCC system_header, push_macro and pop_macro are events of
+       their own) */
+    if (!unit_pragma_ok)
+        unit_record_pragma_tokens(tokens.data(), tokens.size(), name.location);
 }
 
 } // namespace cplusplus

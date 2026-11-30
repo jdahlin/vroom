@@ -102,9 +102,14 @@ bool preprocessor::gnu_pragma(const preprocessing_token *t, size_t count)
             return true;
         uint32_t id = identifier(name.data(), name.size());
         if (spelled_as(files, t[0], "push_macro")) {
+            note_macro_read(id, identifiers[id].macro); /* (an input) */
+            unit_record_push_pop(true, id);
+            unit_pragma_ok = true;
             pushed_macros.append({id, identifiers[id].macro});
             return true;
         }
+        unit_record_push_pop(false, id);
+        unit_pragma_ok = true;
         for (size_t i = pushed_macros.size(); i-- > 0;)
             if (pushed_macros[i].name == id) {
                 identifiers[id].macro = pushed_macros[i].macro;
@@ -145,6 +150,7 @@ bool preprocessor::gnu_pragma(const preprocessing_token *t, size_t count)
                 diagnostics.issue(diagnostic_id::pp_poisoning_existing_macro,
                                   t[i].location);
             identifiers[id].poisoned = true;
+            any_poisoned = true;
         }
         return true;
     }
@@ -185,8 +191,10 @@ bool preprocessor::gnu_pragma(const preprocessing_token *t, size_t count)
         if (inclusions.size() <= 1)
             diagnostics.issue(diagnostic_id::pp_pragma_sysheader_in_main_file,
                               t[1].location);
-        else
+        else {
             inclusions.back().file->system_header = true;
+            unit_record_pragma(unit_pragma_kind::system_header);
+        }
         return true;
     }
     if (gcc && (spelled_as(files, t[1], "warning") ||

@@ -361,6 +361,10 @@ static bool compile_arguments(const cplusplus_compile_options *o,
             }
         } else if (!strncmp(a, "-fcxx-prefix=", 13))
             prefix = a + 13;
+        else if (!strcmp(a, "-fcxx-header-units"))
+            r.header_units = true;
+        else if (!strcmp(a, "-fno-cxx-header-units"))
+            r.header_units = false;
         else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
             r.phase4_diagnostics_only = true;
         else if (!strcmp(a, "-fcxx-dump-sections"))
@@ -499,6 +503,37 @@ static int compile(const cplusplus_compile_options *o, pp *p,
         options.probe_context = o->probe_context;
     }
     compile_search_path(o->search, options);
+    if (request.header_units && !prefix) {
+        /* doc/PLAN-header-units.md HU1: the key of everything but the
+           files that preprocessing depends on */
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&h](const void *data, size_t n) {
+            const unsigned char *bytes =
+                static_cast<const unsigned char *>(data);
+            for (size_t i = 0; i < n; i++) {
+                h ^= bytes[i];
+                h *= 1099511628211ull;
+            }
+            h ^= 0xff;
+            h *= 1099511628211ull;
+        };
+        for (auto argument : vspan(o->arguments, o->argument_count))
+            mix(argument, strlen(argument));
+        mix(options.built_in.data(), options.built_in.size());
+        mix(options.command_line.data(), options.command_line.size());
+        for (const preprocessor_options::include_directory &d :
+             options.include_directories) {
+            mix(d.path, strlen(d.path));
+            mix(&d.search, sizeof d.search);
+        }
+        mix(&co->target, sizeof co->target);
+        int fixed[3] = {o->edition, o->gnu, o->preprocessed_input};
+        mix(fixed, sizeof fixed);
+        if (o->directory)
+            mix(o->directory, strlen(o->directory));
+        options.header_units = true;
+        options.header_unit_key = h;
+    }
     for (auto &embed_directory :
          vspan(o->embed_directories, o->embed_directory_count))
         options.embed_directories.append(embed_directory);

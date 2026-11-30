@@ -104,6 +104,9 @@ struct dump_request {
     /* -fcxx-debug-fallbacks: the parser reports each declaration it keeps
        as tokens */
     bool debug_fallbacks = false;
+    /* -fcxx-header-units: headers' preprocessing shared by the translation
+       units of the process (doc/PLAN-header-units.md HU1) */
+    bool header_units = false;
     /* -fcxx-speculation-limit=N: the parser's tentative parses per
        declaration (0: its default), to test the limit */
     uint32_t speculation_limit = 0;
