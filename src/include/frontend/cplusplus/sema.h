@@ -8853,8 +8853,8 @@ class semantic_analysis
            it converts to std::initializer_list<X> */
         bool from_list = false;
         bool to_initializer_list = false;
-        /* [over.ics.list]/6: a list to an array, whose bound /3.1 (C++20,
-           CWG1307) ranks: not compared here */
+        /* [over.ics.list]/6: a list to an array, whose bound /3.1.2 (C++20,
+           CWG1307) ranks: the array type and the list's element count */
         bool to_array = false;
         /* [diff.lex]/3: a string literal to char* (clang's extension since
            C++11): a function that needs one is worse than any viable
@@ -8891,6 +8891,8 @@ class semantic_analysis
         /* a user-defined conversion sequence: the converting constructor
            ([over.ics.user]/1) */
         entity_index function = 0;
+        qualified_type list_array;
+        uint32_t list_elements = 0;
     };
     /* [over.match.funcs]: a candidate function, or (function 0) the
        implicitly-declared copy constructor of the class constructed,

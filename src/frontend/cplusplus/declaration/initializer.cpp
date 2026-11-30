@@ -1797,11 +1797,34 @@ analysis_result semantic_analysis::reference_list_initialization(
     qualified_type type, bool direct, initialized_value &result)
 {
     qualified_type referenced = type_table[type.unqualified()].operand;
-    const struct type x = type_table[referenced.unqualified()];
-    if (x.kind == type_kind::array && !x.bound_known)
-        return not_supported_because(
-            list, "dcl.init.list",
-            "a reference to an array of unknown bound from a list");
+    struct type x = type_table[referenced.unqualified()];
+    if (x.kind == type_kind::array && !x.bound_known) {
+        /* (3.10): "unless T is "reference to array of unknown bound of
+           U", in which case the type of the temporary is the type of x in
+           the declaration U x[] H": of scalar elements, one per clause
+           (brace elision for class or array elements is not counted) */
+        if (clauses.empty() ||
+            tokens.files.behavior.edition < standard_edition::cplusplus_20)
+            return not_supported_because(
+                list, "dcl.init.list",
+                "a reference to an array of unknown bound from an empty list "
+                "or before C++20");
+        if (!scalar_type(x.operand.unqualified()))
+            return not_supported_because(
+                list, "dcl.init.list",
+                "a reference to an array of unknown bound of non-scalar "
+                "elements from a list");
+        for (SyntaxElement c : clauses)
+            if (c.is(syntax_kind::braced_init_list) ||
+                c.is(syntax_kind::designated_initializer_clause))
+                return not_supported_because(
+                    list, "dcl.init.list",
+                    "a reference to an array of unknown bound from a list "
+                    "with braced or designated elements");
+        referenced = qualified_type::make(
+            type_table.array_of(x.operand, clauses.size()), referenced.cv());
+        x = type_table[referenced.unqualified()];
+    }
     qualified_type prvalue_type =
         qualified_type::make(referenced.unqualified(), cv_none);
     expression_meaning m;
