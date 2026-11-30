@@ -144,8 +144,13 @@ On Stockfish and Skia, with clang and with vcc (`vpp`) per TU:
 - `ninja` + clang cold build time and peak memory: the baseline.
 Then the same numbers for a sample of V8 TUs, to extrapolate the memory design
 to V8 and Chromium scale.
+Also: how much preprocessing and parsing two TUs have in common, and how
+much of that can be shared with certainty (`bench/build/tu-overlap.py`,
+below).
 **Validation:** a report in this file (Measurements); the scripts in
-`bench/build/`.  **Status:** not started.
+`bench/build/`.  **Status:** started 2026-11-30: the overlap tool, the
+baseline cold build of Stockfish, peak memory per edge (`-d report=`);
+first numbers below.  Snapshot sizes and V8's per-TU memory not yet.
 
 ### B1: Stockfish's build.ninja and the manifest reader
 - `bench/stockfish/gen-ninja.py`: build.ninja from Stockfish's sources and
@@ -154,7 +159,10 @@ to V8 and Chromium scale.
   output), builds the graph and prints what it understood (`-t graph`-like
   dump); a survey of which constructs the three use.
 **Validation:** the parsed graph equals `ninja -t commands` / `-t query` on
-the three manifests.  **Status:** not started.
+the three manifests.  **Status:** prototype 2026-11-30: `gen-ninja.py`
+written; `src/bin/vbuild/` reads Stockfish's, OpenTTD's (CMake) and V8's
+(GN) manifests; `-t classify` sorts the edges.  Not yet compared with
+`ninja -t commands` mechanically.
 
 ### B2: run any graph correctly
 Execute the graph with every edge as a subprocess, Ninja's semantics: dirty
@@ -163,7 +171,14 @@ codes and output as Ninja's.
 **Validation:** Stockfish, Skia (and OpenTTD's CMake build) built by vbuild
 produce the same outputs as by `ninja`; no-op rebuild runs nothing; Ninja's
 behaviour on small manifests (a test directory of edge cases) matches.
-**Status:** not started.
+**Status:** prototype 2026-11-30: subprocess executor with ninja's dirty
+rules (mtime, command hash in `.vbuild/log`, depfiles, `deps = gcc`),
+pools, console, regeneration of the manifest, critical-path order from the
+log's durations, `-C -f -j -k -n -v -d explain -d report=FILE -t
+commands|compdb|targets|classify`.  Builds Stockfish to the same binary as
+ninja; a touched header rebuilds the same 10 TUs; a second run does
+nothing.  Not yet: `dyndep`, validations' scheduling, the edge-case
+suite, ninja's terminal status line.
 
 ### B3: compiles and links in-process
 Compile edges become vcc jobs, links vlink, archives and known tools inline;
@@ -194,8 +209,74 @@ Reuse across runs (the store kept between builds, measured apart from the
 cold number); a persistent daemon; incremental linking; in-place replacement;
 a shared store between machines.
 
+## The prototype (2026-11-30)
+
+`make -C src vbuild` builds `build/linux/src/vbuild` (hosted C++20 with the
+standard library, apart from the `vcc` target until B3 links it to the
+compiler): `manifest.cpp` the reader, `build.cpp` the log, classification
+and executor, `main.cpp` ninja's command line.  `-d report=FILE` writes
+each edge's kind, wall and CPU time and peak RSS (`wait4`).
+
+## Measuring what TUs share: `bench/build/tu-overlap.py`
+
+Each TU is preprocessed with `-E -dD` (clang, or `--pp vpp`): the output
+has every token the parser sees, every `#define`/`#undef` in order and the
+line markers of each `#include`, so two TUs whose outputs agree up to a
+point are two compilers in the same state at that point.  The flags that
+change parsing or code but not the text (`-O`, `-f`, `-m`, `-std`) head the
+stream, and the main file's name is one name for all TUs (it only reaches
+`__FILE__` and diagnostics).  Work is counted in tokens.  Per TU:
+
+| Measure | What | Sharing |
+|---|---|---|
+| prefix | the longest prefix equal to another TU's | **certain**: a snapshot after it is the state the TU needs |
+| instance | an `#include` whose whole expansion (macros too) another TU had, past the prefix | **possible**: same text, other context; needs a check that the header does not depend on what came before |
+| file | lines of a header another TU included with other text (guards, macros) | **wrong**: what a cache by file name would share |
+| unique | the rest | none |
+
+`--pair A B` shows where two TUs diverge; `--causes N` the most common
+divergence points (what breaks sharing, by place); `--sample N`/`--match`
+for big builds.
+
 ## Measurements
-None yet (B0).
+
+**Stockfish, ninja + clang -O2, cold, `-j 6` (2026-11-30):** 2.96 s,
+largest job 210 MB (`search.o`, 1.3 s).  vbuild running the same edges as
+subprocesses: 2.99 s, same binary.
+
+**Overlap (tokens of `-E -dD`, clang's preprocessor):**
+
+| | TUs | tokens | prefix (certain) | instance (possible) | file (wrong) | unique |
+|---|---|---|---|---|---|---|
+| Stockfish | 23 | 13.0 M | 0.4% | 72.7% | 21.2% | 5.8% |
+| V8 (60 TUs sampled from `src/`) | 60 | 121.5 M | 17.9% | 64.3% | 13.6% | 4.2% |
+
+What it says:
+- **Prefix sharing alone (vccd's prefix snapshots) is nearly worthless for
+  C++ projects that include their own header first** (Stockfish: every TU
+  diverges at `foo.h`); V8 gets 1.22x from it.
+- **The work that is possibly shared is 3.6x (Stockfish) to 5.6x (V8) of
+  all.**  Getting it needs header-level reuse that is proven safe per
+  header: the next measurement is which instances are context-independent
+  (the header's expansion refers to no declaration it does not itself
+  bring in), which turns "possible" into "certain" for that share.
+- An average V8 TU is 2 M tokens of preprocessed text, 96% of it shared
+  with some other TU in some form.
+- vpp's `-E -dD` gives the same picture (Stockfish: 72.5% instance, 5.8%
+  unique); it does not print the predefined macros, so its prefix counts
+  are smaller by those.
+
+**Manifests read by vbuild (`-t classify all`):**
+
+| | compile | link | archive | tool | shell |
+|---|---|---|---|---|---|
+| Stockfish (generated) | 23 | 1 | | | |
+| OpenTTD (CMake) | 525 | 3 | | 48 | 313 |
+| V8 (GN, `out/clang`) | 4316 | 43 | | 25 | 115 |
+
+OpenTTD's shell edges are mostly its language files (`cd DIR && cmake -E
+... && strgen ...`) and CMake's own steps; V8's are torque, code
+generators and `gn` itself.
 
 ## Harness and CI
 `bench/build/`: cold build of a project by `ninja` + clang and by vbuild,

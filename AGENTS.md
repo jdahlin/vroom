@@ -470,6 +470,9 @@ src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has
 bench/vcc-x86intrinsics.py [-j N] [-O 02] [--cxx] [--stride N] [PAT]   # every builtin of the x86 instruction and stencil tables, vpp's result vs clang's (x86-64 host; ~2 min; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `make -C src vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
+make -C src vbuild                  # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
+bench/stockfish/gen-ninja.py DIR [--cxx clang|vpp]   # a build.ninja for Stockfish (ninja + clang is the baseline)
+bench/build/tu-overlap.py BUILD_DIR [--pp vpp] [--pair A B] [--sample N]   # what TUs preprocess/parse in common: certain (prefix), possible (header instance), wrong (same file, other text)
 bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out

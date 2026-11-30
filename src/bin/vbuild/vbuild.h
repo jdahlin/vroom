@@ -1,0 +1,162 @@
+// vbuild: a drop-in ninja (doc/PLAN-build.md).  Prototype: the manifest
+// reader, the graph and an executor that runs every edge as a subprocess
+// with ninja's semantics (B1, B2), and classifies each edge by what it runs
+// (the input to B3's in-process compiles and links).
+//
+// The prototype is hosted C++20 with the standard library, built with the
+// host compiler like the clang-builtin reader (make -C src vbuild); it moves
+// onto common/ and port/ when it links the compiler (B3).
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace vbuild
+{
+
+// A string with $-references, as read from the manifest: literal pieces and
+// variable names alternate.
+struct EvalString {
+    struct Piece {
+        std::string text;
+        bool is_variable = false;
+    };
+    std::vector<Piece> pieces;
+    void add_text(const std::string &s);
+    void add_variable(const std::string &name);
+    std::string unparsed() const;
+};
+
+struct Scope;
+
+struct Rule {
+    std::string name;
+    std::map<std::string, EvalString> bindings;
+};
+
+struct Pool {
+    std::string name;
+    int depth = 0;
+    int running = 0;
+};
+
+// A variable scope: the file's (and a subninja's child of it) or an edge's.
+struct Scope {
+    Scope *parent = nullptr;
+    std::unordered_map<std::string, std::string> vars;
+    std::unordered_map<std::string, std::unique_ptr<Rule>> rules;
+    std::string lookup(const std::string &name) const;
+    Rule *lookup_rule(const std::string &name);
+};
+
+struct Edge;
+
+struct Node {
+    std::string path;
+    Edge *in_edge = nullptr;
+    std::vector<Edge *> out_edges;
+    // mtime in nanoseconds; -1 unknown, 0 missing
+    int64_t mtime = -1;
+    bool dirty = false;
+};
+
+enum class EdgeKind {
+    phony,
+    compile,
+    link,
+    archive,
+    tool,
+    shell,
+};
+
+const char *edge_kind_name(EdgeKind k);
+
+struct Edge {
+    Rule *rule = nullptr;
+    Pool *pool = nullptr;
+    Scope *env = nullptr; // the scope the edge was declared in
+    std::map<std::string, std::string> bindings; // the edge's own, evaluated
+    std::vector<Node *> inputs;  // explicit, then implicit, then order-only
+    std::vector<Node *> outputs; // explicit, then implicit
+    size_t explicit_ins = 0;
+    size_t implicit_ins = 0;
+    size_t order_only_ins = 0;
+    size_t explicit_outs = 0;
+    std::vector<Node *> validations;
+    // State while building
+    int pending = 0; // inputs not yet ready
+    bool wanted = false;
+    bool done = false;
+    bool queued = false;
+    bool ran = false;   // ran a command (outputs may have changed)
+    int64_t weight = 1; // expected cost (from the log), for the critical path
+    int64_t path_weight = 0; // longest weight from here to a wanted output
+
+    std::string get(const std::string &var) const; // edge, rule, scope
+    std::string command() const
+    {
+        return get("command");
+    }
+    bool is_phony() const;
+    EdgeKind kind() const;
+};
+
+struct State {
+    Scope root;
+    std::vector<std::unique_ptr<Scope>> scopes;
+    std::vector<std::unique_ptr<Edge>> edges;
+    std::unordered_map<std::string, std::unique_ptr<Node>> nodes;
+    std::map<std::string, std::unique_ptr<Pool>> pools;
+    std::vector<Node *> defaults;
+    Rule phony;
+    Pool console;
+
+    State();
+    Node *node(const std::string &path);
+    Node *find(const std::string &path) const;
+    std::vector<Node *> roots() const;
+};
+
+// Reads FILE (and its include/subninja files) into state; false with *err.
+bool load_manifest(State &state, const std::string &file, std::string *err);
+
+std::string canonicalize_path(const std::string &path);
+
+// Per output: the last command's hash and time and peak memory, and the
+// dependencies its depfile named (deps = gcc), in .vbuild/log.
+struct LogEntry {
+    uint64_t command_hash = 0;
+    int64_t mtime = 0;
+    int64_t duration_ms = 0;
+    int64_t peak_rss_kb = 0;
+    std::vector<std::string> deps;
+};
+
+struct BuildLog {
+    std::unordered_map<std::string, LogEntry> entries;
+    std::string path;
+    bool load(const std::string &dir, std::string *err);
+    bool save(std::string *err) const;
+};
+
+struct Options {
+    int jobs = 0;
+    int keep_going = 1; // failures allowed before stopping (-k N; 0 = all)
+    bool dry_run = false;
+    bool verbose = false;
+    bool explain = false;
+    bool silent_no_work = false; // the manifest's own update
+    std::string report;          // -d report: per-edge time and memory, as TSV
+};
+
+// Builds targets; returns the exit status.
+int build(State &state, BuildLog &log, const std::vector<Node *> &targets,
+          const Options &opts);
+
+uint64_t hash_command(const std::string &s);
+
+} // namespace vbuild
