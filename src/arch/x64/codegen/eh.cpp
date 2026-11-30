@@ -23,7 +23,7 @@ VPRIV uint32_t x64_eh_site_new(walk_state *W)
 static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
                             int64_t selector)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     walk_state *W = e->walk_state;
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, scope, &n);
@@ -51,7 +51,7 @@ static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
 
         r = x64_treg(e);
         x64_load(e, r, &sl, 4, false);
-        x64_cmpbr(e, LEX_TOKEN_EQUAL_EQUAL, 4, false,
+        x64_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, 4, false,
                   VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                               .register_number = (uint8_t)r),
                   codegen_value_constant(idx), target);
@@ -62,21 +62,21 @@ static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
 VPRIV void x64_eh_pads(codegen_context *e)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = W->cleanup_node_count, *run, resume;
     uint8_t *need;
     bool any = false, catches = false;
 
     if (!W->eh_fn || !c->eh_resume_sym)
         return;
-    need = (uint8_t *)calloc(n + 1, 1),
-    run = (uint32_t *)calloc(n + 1, sizeof *run);
-    for (const auto &eh_site : vspan(W->eh_sites, W->eh_nsites))
+    need = static_cast<uint8_t *>(calloc(n + 1, 1)),
+    run = static_cast<uint32_t *>(calloc(n + 1, sizeof *run));
+    for (const auto &eh_site : common::vspan(W->eh_sites, W->eh_nsites))
         for (uint32_t m = eh_site.node; m && m <= n && !need[m];
              m = W->cleanup_nodes[m].parent)
             need[m] = 1, any = true;
-    W->eh_pad = (uint32_t *)vvector_reserve(W->eh_pad, &W->eh_pad_capacity,
-                                            n + 1, sizeof *W->eh_pad);
+    W->eh_pad = static_cast<uint32_t *>(common::vector_reserve(
+        W->eh_pad, &W->eh_pad_capacity, n + 1, sizeof *W->eh_pad));
     memset(W->eh_pad, 0, (n + 1) * sizeof *W->eh_pad);
     if (!any) {
         free(need), free(run);
@@ -133,7 +133,13 @@ VPRIV void x64_eh_pads(codegen_context *e)
             walk_cleanup_call(e, W->cleanup_nodes[m].symbol);
             W->eh_in_pads = 1;
         }
-        x64_jump(e, p && p <= n && need[p] ? run[p] : resume);
+        uint32_t selected;
+        if (p && p <= n && need[p]) {
+            selected = run[p];
+        } else {
+            selected = resume;
+        }
+        x64_jump(e, selected);
     }
     walk_label_place(e, resume);
     walk_call_slot_argument(e, c->eh_resume_sym, slot);
@@ -159,8 +165,8 @@ VPRIV void x64_eh_pads(codegen_context *e)
             r = x64_call(e,
                          CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                                 c->eh_terminate_sym),
-                         NULL, NULL, 0, false, NULL,
-                         codegen_type_primitive(AST_TYPE_VOID));
+                         nullptr, nullptr, 0, false, nullptr,
+                         codegen_type_primitive(cc::AST_TYPE_VOID));
             walk_value_free(e, &r);
         }
         x64_record_emit(e, X64_OP_UD2);
@@ -177,7 +183,7 @@ VPRIV bool x64_eh_wanted(codegen_context *e)
 
     if (!W || !W->eh_fn)
         return false;
-    for (const auto &eh_site : vspan(W->eh_sites, W->eh_nsites)) {
+    for (const auto &eh_site : common::vspan(W->eh_sites, W->eh_nsites)) {
         uint32_t m = eh_site.node;
 
         if (m ==
@@ -194,7 +200,7 @@ VPRIV bool x64_eh_wanted(codegen_context *e)
 static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_eh_chain k;
 
     memset(&k, 0, sizeof k);
@@ -209,18 +215,23 @@ static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
     return codegen_eh_action(e, &W->eh_lsda, &k);
 }
 
-VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
+VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
 {
     walk_state *W = e->walk_state;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t f = W->function_symbol;
-    uint32_t *action =
-        (uint32_t *)calloc(2 * (size_t)W->eh_nsites + 1, sizeof *action);
-    uint32_t *pads = action ? action + W->eh_nsites : NULL;
+    uint32_t *action = static_cast<uint32_t *>(
+        calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof *action));
+    uint32_t *pads;
+    if (action) {
+        pads = action + W->eh_nsites;
+    } else {
+        pads = nullptr;
+    }
     bool term = W->eh_term && W->eh_seen && W->eh_seen[W->eh_term];
 
     if (!action)
-        vout_of_memory();
+        common::out_of_memory();
 
     for (uint32_t k = 0; k < W->eh_nsites; k++) {
         uint32_t m = W->eh_sites[k].node, pad = m == UINT32_MAX
@@ -235,7 +246,11 @@ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
         if (pad && !W->eh_seen[pad])
             pad = 0;
         pads[k] = pad;
-        action[k] = pad ? x64_eh_site_action(e, m) : 0;
+        if (pad) {
+            action[k] = x64_eh_site_action(e, m);
+        } else {
+            action[k] = 0;
+        }
     }
     codegen_eh_table_begin(b, &W->eh_lsda, f);
     /* every address of the function is in the table: C++'s personality
@@ -245,22 +260,23 @@ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
     uint32_t after = 0;
     auto gap = [&](uint32_t until) {
         if (after)
-            vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f, after);
+            common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                        after);
         else
-            vtext_string_append(b, "\t.uleb128 0\n\t.uleb128 ");
+            common::vtext_string_append(b, "\t.uleb128 0\n\t.uleb128 ");
         if (after) {
             codegen_symbol_name_append(c, b, s);
-            vtext_string_append(b, "\n\t.uleb128 ");
+            common::vtext_string_append(b, "\n\t.uleb128 ");
         }
         if (until)
-            vtext_format_append(b, ".Lvcceh%u_%u-", f, until);
+            common::vtext_format_append(b, ".Lvcceh%u_%u-", f, until);
         else
-            vtext_format_append(b, ".Lfunc_end%u-", s);
+            common::vtext_format_append(b, ".Lfunc_end%u-", s);
         if (after)
-            vtext_format_append(b, ".Lvcceh%u_%u", f, after);
+            common::vtext_format_append(b, ".Lvcceh%u_%u", f, after);
         else
             codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
+        common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
     };
     for (uint32_t k = 0; k < W->eh_nsites; k++) {
         /* (a call a later pass removed: not a call site) */
@@ -269,18 +285,20 @@ VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
             continue;
         gap(W->eh_sites[k].begin);
         after = W->eh_sites[k].end;
-        vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
-                            W->eh_sites[k].begin);
+        common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                    W->eh_sites[k].begin);
         codegen_symbol_name_append(c, b, s);
-        vtext_format_append(b, "\n\t.uleb128 .Lvcceh%u_%u-.Lvcceh%u_%u\n", f,
-                            W->eh_sites[k].end, f, W->eh_sites[k].begin);
+        common::vtext_format_append(
+            b, "\n\t.uleb128 .Lvcceh%u_%u-.Lvcceh%u_%u\n", f,
+            W->eh_sites[k].end, f, W->eh_sites[k].begin);
         if (pads[k]) {
-            vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f, pads[k]);
+            common::vtext_format_append(b, "\t.uleb128 .Lvcceh%u_%u-", f,
+                                        pads[k]);
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         } else
-            vtext_string_append(b, "\t.byte\t0\n");
-        vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+            common::vtext_string_append(b, "\t.byte\t0\n");
+        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
     }
     gap(0);
     codegen_eh_table_end(b, c, &W->eh_lsda, f);

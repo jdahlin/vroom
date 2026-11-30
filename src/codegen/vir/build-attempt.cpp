@@ -55,13 +55,23 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
     if (k <
         0) { /* a diagnostic of the shared walker or emitter: its format (a literal) is the detail */
         k = other;
-        detail = why ? why : "";
+        if (why) {
+            detail = why;
+        } else {
+            detail = "";
+        }
     }
     pthread_mutex_lock(&E->diagnostic_mutex);
     if (!E->vir_failures[k].count++) {
         E->vir_failures[k].sym = s;
+        const char *selected;
+        if (detail) {
+            selected = detail;
+        } else {
+            selected = "";
+        }
         snprintf(E->vir_failures[k].detail, sizeof E->vir_failures[k].detail,
-                 "%s", detail ? detail : "");
+                 "%s", selected);
     }
     pthread_mutex_unlock(&E->diagnostic_mutex);
 }
@@ -94,7 +104,8 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             "vcc vir: attempted=%llu lowered=%llu built=%llu fallback=%llu\n",
             (unsigned long long)E->vir_attempted,
             (unsigned long long)E->vir_lowered,
-            (unsigned long long)E->vir_built, (unsigned long long)fell);
+            (unsigned long long)E->vir_built,
+            static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
             "lower_failed=%llu\n",
@@ -102,17 +113,17 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             (unsigned long long)E->vir_cost_lower_ok,
             (unsigned long long)E->vir_cost_build_failed,
             (unsigned long long)E->vir_cost_lower_failed);
-    for (auto entry : vspan(ord, n)) {
+    for (auto entry : common::vspan(ord, n)) {
         int k = entry;
-        const vident *id =
-            &vintern_ents[E->compile_context->syms[E->vir_failures[k].sym]
-                              .name];
+        const common::vident *id =
+            &common::intern_ents
+                [E->compile_context->syms[E->vir_failures[k].sym].name];
 
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
                 virbuild_failure_table[k].name,
-                (unsigned)E->vir_failures[k].count, (int)id->len, id->s,
-                E->vir_failures[k].detail);
+                (unsigned)E->vir_failures[k].count, static_cast<int>(id->len),
+                id->s, E->vir_failures[k].detail);
     }
     virbuild_pass_stats_print(E);
 }
@@ -126,9 +137,9 @@ enum {
     VIRBUILD_MODE_LOWER = 16,
 };
 
-static int virbuild_mode_get(const cc_options *o)
+static int virbuild_mode_get(const cc::Options *o)
 {
-    const cc_vir_aids *v = &o->vir_aid;
+    const cc::VirAids *v = &o->vir_aid;
 
     if (!o->optimize.vir)
         return 0;
@@ -141,9 +152,10 @@ static int virbuild_mode_get(const cc_options *o)
 static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
                                        size_t n)
 {
-    const vident *id = &vintern_ents[e->compile_context->syms[s].name];
+    const common::vident *id =
+        &common::intern_ents[e->compile_context->syms[s].name];
 
-    snprintf(o, n, "%.*s", (int)id->len, id->s);
+    snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
 
 /* -fvir-functions=FILE, read once per TU (tu.c): the names between newlines; a file that cannot be
@@ -155,15 +167,16 @@ VPRIV void virbuild_function_list_read(codegen_unit *E, const char *path)
     char *list;
 
     if (!fp)
-        vjob_fail_errno(path);
-    list = (char *)malloc(cap + 2);
+        common::job_fail_errno(path);
+    list = static_cast<char *>(malloc(cap + 2));
     if (!list)
-        vout_of_memory();
+        common::out_of_memory();
     list[n++] = '\n';
     while ((k = fread(list + n, 1, cap - n, fp)) > 0) {
         n += k;
-        if (n == cap && !(list = (char *)(realloc(list, (cap *= 2) + 2))))
-            vout_of_memory();
+        if (n == cap &&
+            !(list = static_cast<char *>(realloc(list, (cap *= 2) + 2))))
+            common::out_of_memory();
     }
     fclose(fp);
     list[n++] = '\n';
@@ -181,10 +194,10 @@ static bool virbuild_function_is_listed(codegen_context *e, uint32_t s)
     nm[0] = '\n';
     virbuild_function_name_get(e, s, nm + 1, sizeof nm - 2);
     strcat(nm, "\n");
-    return strstr(e->unit->vir_function_list, nm) != NULL;
+    return strstr(e->unit->vir_function_list, nm) != nullptr;
 }
 
-VPRIV bool virbuild_is_enabled(const cc_options *o)
+VPRIV bool virbuild_is_enabled(const cc::Options *o)
 {
     return (virbuild_mode_get(o) & VIRBUILD_MODE_LOWER) != 0;
 }
@@ -196,21 +209,21 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     bool
         timed; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
     uint32_t npass;
-    vperf t0 = {0, 0};
+    port::Perf t0 = {0, 0};
 
     if (!m || WASM(e->compile_context))
         return false;
     e->vir_try = true;
-    e->vir_failure_reason = NULL;
+    e->vir_failure_reason = nullptr;
     if (e->unit->vir_statistics)
         e->unit->vir_attempted++;
     timed = e->unit->vir_statistics && e->unit->vir_pass_switch.time;
     virbuild_pass_list(&npass);
-    vperf c0 = e->unit->vir_statistics ? vperformance_now()
-                                       : VCC_LITERAL(vperf, 0, 0),
-          c1;
+    port::Perf c0 = e->unit->vir_statistics ? port::performance_now()
+                                            : VCC_LITERAL(port::Perf, 0, 0),
+               c1;
     if (timed)
-        t0 = vperformance_now();
+        t0 = port::performance_now();
     {
         int novtag =
             e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
@@ -220,43 +233,55 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         e->volatile_untag_depth = novtag;
     }
     if (timed)
-        virbuild_pass_note(e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
-                           vperformance_subtract(vperformance_now(), t0).ins);
+        virbuild_pass_note(
+            e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
+            port::performance_subtract(port::performance_now(), t0).ins);
     e->vir_try = false;
     if (m & (VIRBUILD_MODE_REPORT | VIRBUILD_MODE_DUMP))
         virbuild_function_name_get(e, s, nm, sizeof nm);
-    c1 =
-        e->unit->vir_statistics ? vperformance_now() : VCC_LITERAL(vperf, 0, 0);
+    c1 = e->unit->vir_statistics ? port::performance_now()
+                                 : VCC_LITERAL(port::Perf, 0, 0);
     if (e->vir_failure_reason) {
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
-                              VIRBUILD_FAILURE_emitter_error, NULL);
+                              VIRBUILD_FAILURE_emitter_error, nullptr);
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: no: %s (%llu instructions)\n", nm,
                     e->vir_failure_reason,
-                    (unsigned long long)(e->unit->vir_statistics
-                                             ? c1.ins - c0.ins
-                                             : 0));
+                    static_cast<unsigned long long>(
+                        e->unit->vir_statistics ? c1.ins - c0.ins : 0));
         return false;
     }
     {
         virbuild_context *V = e->vir_builder;
-        vbuffer b = {0};
+        common::Buffer b = {nullptr};
         uint32_t nerr = 0;
 
         if (m & VIRBUILD_MODE_VERIFY) {
-            nerr = vir_verify(&V->f, NULL, &b, 10);
+            nerr = vir::verify(&V->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
-                        nm[0] ? nm : "?", nerr, (int)b.n,
-                        b.p ? (char *)b.p : "");
+                        nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
+                        b.p ? static_cast<char *>(b.p) : "");
             b.n = 0;
         }
         if (m & VIRBUILD_MODE_DUMP) {
-            vir_print_function(&b, NULL, &V->f);
-            fprintf(stderr, "; %s\n%.*s", nm[0] ? nm : "?", (int)b.n,
-                    b.p ? (char *)b.p : "");
+            vir::print_function(&b, nullptr, &V->f);
+            const char *selected;
+            if (nm[0]) {
+                selected = nm;
+            } else {
+                selected = "?";
+            }
+            const char *selected_2;
+            if (b.p) {
+                selected_2 = static_cast<char *>(b.p);
+            } else {
+                selected_2 = "";
+            }
+            fprintf(stderr, "; %s\n%.*s", selected, static_cast<int>(b.n),
+                    selected_2);
         }
         if (m & VIRBUILD_MODE_REPORT)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",
@@ -280,7 +305,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
 
             V->failure_detail[0] = 0;
             if (timed)
-                t0 = vperformance_now();
+                t0 = port::performance_now();
             if (CODEGEN_IS_X64(e->compile_context))
                 ok = x64_vir_function_lower(e, s, &why);
             else
@@ -288,9 +313,10 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             if (timed)
                 virbuild_pass_note(
                     e->unit, VIRBUILD_PASS_ROW_LOWER(npass),
-                    vperformance_subtract(vperformance_now(), t0).ins);
+                    port::performance_subtract(port::performance_now(), t0)
+                        .ins);
             if (e->unit->vir_statistics) {
-                vperf c2 = vperformance_now();
+                port::Perf c2 = port::performance_now();
 
                 if (ok)
                     e->unit->vir_cost_build_ok += c1.ins - c0.ins,

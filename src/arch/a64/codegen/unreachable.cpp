@@ -1,14 +1,14 @@
 /* arm64 flow classification and debug adapter for shared unreachable-record cleanup. */
 #include "../../../codegen/codegen-internal.h"
 
-typedef struct a64_unreachable_debug {
+struct a64_unreachable_debug {
     codegen_context *context;
     uint32_t cursor;
-} a64_unreachable_debug;
+};
 
 static void a64_unreachable_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    a64_unreachable_debug *d = (a64_unreachable_debug *)ctx;
+    a64_unreachable_debug *d = static_cast<a64_unreachable_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -103,8 +103,13 @@ VPRIV void a64_unreachable_remove(codegen_context *e)
 #undef A64_NEXT
     a64_unreachable_debug d = {e, 0};
 
+    void (*remap)(void *, uint32_t, uint32_t);
+    if (e->debug_row_count) {
+        remap = a64_unreachable_remap;
+    } else {
+        remap = nullptr;
+    }
     e->record_count = record_unreachable_remove(
         e->records, e->record_count, sizeof(a64_record),
-        offsetof(a64_record, opcode), flow, sizeof(flow),
-        e->debug_row_count ? a64_unreachable_remap : NULL, &d);
+        offsetof(a64_record, opcode), flow, sizeof(flow), remap, &d);
 }

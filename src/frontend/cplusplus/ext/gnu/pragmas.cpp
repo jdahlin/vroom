@@ -64,7 +64,7 @@ void preprocessor::pragma_message(const preprocessing_token *t, size_t count,
     for (; i < count && is_string_literal(t[i]); i++, strings++) {
         if (!string_contents(t[i], piece))
             break;
-        vbuffer_append(message.get(), piece.data(), piece.size());
+        common::buffer_append(message.get(), piece.data(), piece.size());
     }
     if (!strings ||
         (parenthesized &&
@@ -158,12 +158,12 @@ bool preprocessor::gnu_pragma(const preprocessing_token *t, size_t count)
         else if (count > 2 &&
                  is_operator(t[2], preprocessing_op_or_punc::LESS)) {
             size_t i = 3;
-            vbuffer_append(header.get(), "<", 1);
+            common::buffer_append(header.get(), "<", 1);
             for (; i < count &&
                    !is_operator(t[i], preprocessing_op_or_punc::GREATER);
                  i++)
                 files.spelling(t[i], header.get());
-            vbuffer_append(header.get(), ">", 1);
+            common::buffer_append(header.get(), ">", 1);
         } else {
             diagnostics.issue(diagnostic_id::err_pp_expects_filename,
                               location_of(t, count, 2, directive_end));

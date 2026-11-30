@@ -55,7 +55,7 @@ unsigned __int128 round_to_format(const char *s, size_t n,
                                   const floating_point_format &f)
 {
     unsigned __int128 wide =
-        vsoftfloat_parse_with_precision(s, n, f.fraction_bits);
+        common::softfloat_parse_with_precision(s, n, f.fraction_bits);
     if (f.fraction_bits == 112)
         return wide;
     int exponent =
@@ -64,12 +64,13 @@ unsigned __int128 round_to_format(const char *s, size_t n,
     if (wide && exponent < minimum_exponent) {
         int subnormal_bits = f.fraction_bits - (minimum_exponent - exponent);
         if (subnormal_bits >= 0)
-            wide = vsoftfloat_parse_with_precision(s, n, subnormal_bits);
+            wide = common::softfloat_parse_with_precision(s, n, subnormal_bits);
         else if (subnormal_bits == -1) {
             /* about half the smallest subnormal 2^k (the coarse parse may
                have rounded up to it): the nearest is 2^k above 2^(k-1), 0 at
                or below it (exactly 2^(k-1) is a tie, to the even 0) */
-            unsigned __int128 full = vsoftfloat_parse_with_precision(s, n, 112);
+            unsigned __int128 full =
+                common::softfloat_parse_with_precision(s, n, 112);
             int full_exponent =
                 static_cast<int>((full >> 112) & 0x7FFF) - 16383;
             bool above_half =
@@ -83,8 +84,8 @@ unsigned __int128 round_to_format(const char *s, size_t n,
         } else
             return 0;
     }
-    return vsoftfloat_truncate(wide, f.fraction_bits, f.maximum_exponent,
-                               f.bias);
+    return common::softfloat_truncate(wide, f.fraction_bits, f.maximum_exponent,
+                                      f.bias);
 }
 
 } // namespace
@@ -179,8 +180,8 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
                             format_of(behavior, fundamental_type::double_)));
         double d;
         memcpy(&d, &narrow, sizeof d);
-        if (vsoftfloat_of_double(d) ==
-            vsoftfloat_parse_with_precision(
+        if (common::softfloat_of_double(d) ==
+            common::softfloat_parse_with_precision(
                 significand_and_exponent, n,
                 behavior.long_double_fraction_bits)) {
             v.long_double_bits = narrow;

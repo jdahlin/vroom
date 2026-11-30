@@ -4,29 +4,36 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
-VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
+namespace ld
 {
-    ld_thread_count = ld_parallel_default_width();
-    ld_arguments_parse(ctx, argc, argv);
+
+VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
+{
+    ld::thread_count = ld::parallel_default_width();
+    ld::arguments_parse(ctx, argc, argv);
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget
 	   (inside vccd the server's budget stays, and nthreads only caps the width) */
-    if (ld_standalone && ld_thread_count > vtask_budget())
-        vtask_budget_set(ld_thread_count);
-    double t0 = ld_clock_now();
+    if (ld::standalone && ld::thread_count > port::task_budget())
+        port::task_budget_set(ld::thread_count);
+    double t0 = ld::clock_now();
     ctx->timing.start_time = t0;
-    ctx->timing.start_counters = vperformance_now();
-    ctx->timing.start_faults = ctx->timing.enabled ? ld_minor_fault_count() : 0;
+    ctx->timing.start_counters = port::performance_now();
+    if (ctx->timing.enabled) {
+        ctx->timing.start_faults = ld::minor_fault_count();
+    } else {
+        ctx->timing.start_faults = 0;
+    }
     ctx->relocations.pic = ctx->options.shared || ctx->options.pie;
 
-    ld_inputs_load(ctx);
-    ld_phase_time_report(ctx, "map+parse inputs");
+    ld::inputs_load(ctx);
+    ld::phase_time_report(ctx, "map+parse inputs");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
     if (!ctx->inputs.x86 && ctx->inputs.objects.n &&
         (ctx->options.pie || ctx->dso.dsos.n)) {
-        ld_error_report(
+        ld::error_report(
             ctx, "-pie and shared objects are supported for x86-64 only");
         return 1;
     }
@@ -36,153 +43,167 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
          (ctx->options.pie && !ctx->options.static_libraries_only));
     ctx->dyn.deflayout = ctx->inputs.x86 && !ctx->options.script &&
                          !ctx->options.relocatable && !ctx->options.shared;
-    ctx->dyn.image_base = ctx->options.pie ? 0 : 0x200000;
-    ld_global_table_init(ctx);
+    if (ctx->options.pie) {
+        ctx->dyn.image_base = 0;
+    } else {
+        ctx->dyn.image_base = 0x200000;
+    }
+    ld::global_table_init(ctx);
     if (ctx->options.script) {
         size_t n;
-        uint8_t *b = ld_file_map(ctx, ctx->options.script, &n);
+        uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
         if (!b)
             return 1;
-        ld_script_parse(ctx, (const char *)b, n);
+        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
         if (atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
-    ld_input_sections_alloc(ctx, 0);
-    ld_parallel_for(ctx->inputs.objects.n, ld_input_sections_fill, ctx);
-    ld_comdat_groups_deduplicate(ctx);
-    ld_gnu_property_drop(ctx);
-    ld_parallel_for(ctx->inputs.objects.n, ld_object_symbols_resolve, ctx);
-    ld_parallel_for(ctx->inputs.objects.n, ld_duplicate_symbols_check, ctx);
-    ld_phase_time_report(ctx, "resolve symbols");
+    ld::input_sections_alloc(ctx, 0);
+    ld::parallel_for(ctx->inputs.objects.n, ld::input_sections_fill, ctx);
+    ld::comdat_groups_deduplicate(ctx);
+    ld::gnu_property_drop(ctx);
+    ld::parallel_for(ctx->inputs.objects.n, ld::object_symbols_resolve, ctx);
+    ld::parallel_for(ctx->inputs.objects.n, ld::duplicate_symbols_check, ctx);
+    ld::phase_time_report(ctx, "resolve symbols");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
     if (ctx->options.relocatable)
-        return ld_relocatable_link(ctx);
+        return ld::relocatable_link(ctx);
 
     if (ctx->options.stubs) {
-        ld_stubs_collect(ctx);
+        ld::stubs_collect(ctx);
         if (ctx->symbols.stub_count) {
-            ld_object *o = ld_stub_object_create(ctx, ctx->symbols.stub_names,
-                                                 ctx->symbols.stub_count);
+            ld::Object *o = ld::stub_object_create(ctx, ctx->symbols.stub_names,
+                                                   ctx->symbols.stub_count);
             o->index = ctx->inputs.objects.n;
-            VVEC_PUSH(ctx->inputs.objects, o, ld_region_alloc);
-            ld_input_sections_alloc(ctx, o->index);
-            ld_input_sections_fill(ctx, o->index);
-            ld_object_symbols_resolve(ctx, o->index);
-            ld_stub_list_write(ctx);
+            VVEC_PUSH(ctx->inputs.objects, o, ld::region_alloc);
+            ld::input_sections_alloc(ctx, o->index);
+            ld::input_sections_fill(ctx, o->index);
+            ld::object_symbols_resolve(ctx, o->index);
+            ld::stub_list_write(ctx);
         }
     }
     ctx->inputs.real_object_count = ctx->inputs.objects.n;
-    ld_script_symbols_declare(ctx);
-    ld_global_order_build(ctx);
-    ld_parallel_for(ctx->symbols.order.n, ld_global_symbol_finish_task, ctx);
-    ld_symbol_versions_assign(ctx);
-    ld_phase_time_report(ctx, "script symbols, order");
+    ld::script_symbols_declare(ctx);
+    ld::global_order_build(ctx);
+    ld::parallel_for(ctx->symbols.order.n, ld::global_symbol_finish_task, ctx);
+    ld::symbol_versions_assign(ctx);
+    ld::phase_time_report(ctx, "script symbols, order");
 
     if (ctx->options.garbage_collect_sections && !ctx->options.relocatable)
-        ld_sections_garbage_collect(ctx, ctx->options.entry ? ctx->options.entry
-                                         : ctx->script.entry ? ctx->script.entry
-                                                             : "_start");
-    ld_common_symbols_replace(ctx);
-    ld_synthetic_sections_add(ctx);
-    ld_input_sections_assign(ctx);
+        ld::sections_garbage_collect(ctx,
+                                     ctx->options.entry  ? ctx->options.entry
+                                     : ctx->script.entry ? ctx->script.entry
+                                                         : "_start");
+    ld::common_symbols_replace(ctx);
+    ld::synthetic_sections_add(ctx);
+    ld::input_sections_assign(ctx);
     /* commit sections into their output sections, in order */
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
             continue;
-        ld_output_section *os =
+        ld::OutputSection *os =
             &ctx->script.sections.v[ctx->script.commands.v[c].index];
         for (uint32_t k = 0; k < os->commands.n; k++)
             if (os->commands.v[k].kind ==
-                LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
-                ld_input_section_description *d =
+                ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
+                ld::InputSectionDescription *d =
                     &ctx->script.input_descriptions.v[os->commands.v[k].index];
                 for (auto section : d->sections)
-                    ld_section_commit(ctx, os,
-                                      &ctx->inputs.sections.v[section]);
+                    ld::section_commit(ctx, os,
+                                       &ctx->inputs.sections.v[section]);
             }
     }
-    ld_dynamic_symbol_define(ctx);
-    define_reserved(ctx);
-    ld_start_stop_symbols_define(ctx);
-    ld_parallel_for(ctx->symbols.order.n, ld_symbols_demote, ctx);
-    ld_undefined_symbols_report(ctx);
-    ld_phase_time_report(ctx, "assign sections");
-    ld_merges_finalize(ctx);
-    ld_phase_time_report(ctx, "merge sections");
+    ld::dynamic_symbol_define(ctx);
+    ld::define_reserved(ctx);
+    ld::start_stop_symbols_define(ctx);
+    ld::parallel_for(ctx->symbols.order.n, ld::symbols_demote, ctx);
+    ld::undefined_symbols_report(ctx);
+    ld::phase_time_report(ctx, "assign sections");
+    ld::merges_finalize(ctx);
+    ld::phase_time_report(ctx, "merge sections");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
-    ld_symbol_assignments_process(ctx);
-    ld_output_sections_adjust(ctx);
+    ld::symbol_assignments_process(ctx);
+    ld::output_sections_adjust(ctx);
     if (ctx->output.got_section != LD_NONE)
         for (auto object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
-                object->local_needs_got =
-                    (_Atomic(uint8_t) *)calloc(object->first_global_index, 1);
-    ld_parallel_for(
-        ctx->inputs.sections.n,
-        ctx->inputs.x86 ? x64_ld_relocation_scan : a64_ld_relocation_scan, ctx);
-    dyn_localize(ctx);
+                object->local_needs_got = static_cast<_Atomic(uint8_t) *>(
+                    calloc(object->first_global_index, 1));
+    void (*selected)(void *, size_t);
+    if (ctx->inputs.x86) {
+        selected = ld::x64_ld_relocation_scan;
+    } else {
+        selected = ld::a64_ld_relocation_scan;
+    }
+    ld::parallel_for(ctx->inputs.sections.n, selected, ctx);
+    ld::dyn_localize(ctx);
     /* .got: one slot per symbol, globals in symbol id order, then the locals by
 	 * file (lld postScanRelocations) */
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         uint32_t g = ctx->symbols.order.v[i];
         if (atomic_load(&ctx->symbols.globals[g].needs_got)) {
             ctx->symbols.globals[g].got_index = ctx->output.got_symbols.n;
-            VVEC_PUSH(ctx->output.got_symbols, g, ld_region_alloc);
+            VVEC_PUSH(ctx->output.got_symbols, g, ld::region_alloc);
             if (ctx->relocations.pic && ctx->output.got_section != LD_NONE &&
-                !ld_global_symbol_is_absolute(ctx, g) &&
-                ctx->symbols.globals[g].state != LD_SYMBOL_STATE_UNDEFINED &&
+                !ld::global_symbol_is_absolute(ctx, g) &&
+                ctx->symbols.globals[g].state !=
+                    ld::LD_SYMBOL_STATE_UNDEFINED &&
                 !ctx->symbols.globals[g].demoted)
                 ctx->inputs.sections.v[ctx->output.got_section]
                     .dynamic_relocation_count++;
             else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
-                     ctx->symbols.globals[g].state == LD_SYMBOL_STATE_UNDEFINED)
+                     ctx->symbols.globals[g].state ==
+                         ld::LD_SYMBOL_STATE_UNDEFINED)
                 ctx->inputs.sections.v[ctx->output.got_section]
                     .dynamic_relocation_count++;
         }
     }
     for (uint32_t i = 0;
          ctx->output.got_section != LD_NONE && i < ctx->inputs.objects.n; i++) {
-        ld_object *o = ctx->inputs.objects.v[i];
+        ld::Object *o = ctx->inputs.objects.v[i];
 
         for (uint32_t k = 0; o->local_needs_got && k < o->first_global_index;
              k++)
             if (o->local_needs_got[k]) {
                 if (!o->local_got_index)
-                    o->local_got_index = (uint32_t *)(ld_region_alloc(
-                        o->first_global_index * sizeof(uint32_t)));
+                    o->local_got_index =
+                        static_cast<uint32_t *>(ld::region_alloc(
+                            o->first_global_index * sizeof(uint32_t)));
                 o->local_got_index[k] =
                     ctx->output.got_symbols.n + ctx->output.got_locals.n;
                 VVEC_PUSH(ctx->output.got_locals,
-                          (VCC_LITERAL(ld_got_location, i, k)),
-                          ld_region_alloc);
-                if (ctx->relocations.pic && o->symbols[k].st_shndx != SHN_ABS)
+                          (VCC_LITERAL(ld::GotLocation, i, k)),
+                          ld::region_alloc);
+                if (ctx->relocations.pic &&
+                    o->symbols[k].st_shndx != ld::SHN_ABS)
                     ctx->inputs.sections.v[ctx->output.got_section]
                         .dynamic_relocation_count++;
             }
     }
     if (ctx->output.got_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.got_section].size =
-            (uint64_t)(ctx->output.got_symbols.n + ctx->output.got_locals.n) *
+            static_cast<uint64_t>(ctx->output.got_symbols.n +
+                                  ctx->output.got_locals.n) *
             8;
     if (ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
         ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size = 24;
-    dyn_after_scan(ctx);
+    ld::dyn_after_scan(ctx);
     if (ctx->dyn.dynexe)
-        ld_output_sections_adjust(ctx);
+        ld::output_sections_adjust(ctx);
     ctx->output.relative_count = 0;
     for (const auto &section : ctx->inputs.sections)
         ctx->output.relative_count += section.dynamic_relocation_count;
     if (ctx->output.rela_dyn_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].size =
-            ctx->output.relative_count * sizeof(elf_rela);
+            ctx->output.relative_count * sizeof(ld::elf_rela);
     if (ctx->output.rela_dyn_section != LD_NONE &&
         !ctx->output.relative_count &&
-        ld_input_section_is_live(ctx, ctx->output.rela_dyn_section)) {
+        ld::input_section_is_live(ctx, ctx->output.rela_dyn_section)) {
         /* lld drops an empty .rela.dyn (RelocationSection::isNeeded) */
-        ld_input_section_description *d =
+        ld::InputSectionDescription *d =
             &ctx->script.input_descriptions
                  .v[ctx->inputs.sections.v[ctx->output.rela_dyn_section]
                         .input_description];
@@ -193,56 +214,56 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
         d->sections.n = w;
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].output_section =
             LD_NONE;
-        ld_output_sections_adjust(ctx);
+        ld::output_sections_adjust(ctx);
     }
-    ld_dynamic_sections_build(ctx);
-    ld_phase_time_report(ctx, "scan relocations");
+    ld::dynamic_sections_build(ctx);
+    ld::phase_time_report(ctx, "scan relocations");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
     /* room for thunk sections without moving isecs */
     if (ctx->inputs.sections.cap < ctx->inputs.sections.n + 4096) {
-        ld_input_section *nv = (ld_input_section *)(ld_region_alloc(
-            (size_t)(ctx->inputs.sections.n + 4096) *
-            sizeof(ld_input_section)));
+        ld::InputSection *nv = static_cast<ld::InputSection *>(ld::region_alloc(
+            static_cast<size_t>(ctx->inputs.sections.n + 4096) *
+            sizeof(ld::InputSection)));
         memcpy(nv, ctx->inputs.sections.v,
-               ctx->inputs.sections.n * sizeof(ld_input_section));
+               ctx->inputs.sections.n * sizeof(ld::InputSection));
         ctx->inputs.sections.v = nv;
         ctx->inputs.sections.cap = ctx->inputs.sections.n + 4096;
     }
     /* output sections in header order (live ones, script order) */
     ctx->layout.output_sections.n = 0;
     for (uint32_t c = 0; c < ctx->script.commands.n; c++)
-        if (ctx->script.commands.v[c].kind == LD_COMMAND_OUTPUT_SECTION &&
+        if (ctx->script.commands.v[c].kind == ld::LD_COMMAND_OUTPUT_SECTION &&
             ctx->script.sections.v[ctx->script.commands.v[c].index].live) {
             VVEC_PUSH(ctx->layout.output_sections,
-                      ctx->script.commands.v[c].index, ld_region_alloc);
+                      ctx->script.commands.v[c].index, ld::region_alloc);
             ctx->script.sections.v[ctx->script.commands.v[c].index]
                 .section_header_index = ctx->layout.output_sections.n;
         }
     /* e_shnum and st_shndx are 16 bits below SHN_LORESERVE; more needs
        extended numbering (sh_size of section 0, SHT_SYMTAB_SHNDX) */
-    if (ctx->layout.output_sections.n + 1 >= SHN_LORESERVE) {
-        ld_error_report(ctx, "too many output sections (%u)",
-                        ctx->layout.output_sections.n + 1);
+    if (ctx->layout.output_sections.n + 1 >= ld::SHN_LORESERVE) {
+        ld::error_report(ctx, "too many output sections (%u)",
+                         ctx->layout.output_sections.n + 1);
         return 1;
     }
 
-    ld_addresses_assign(ctx);
+    ld::addresses_assign(ctx);
     int pass = 0;
     for (;;) {
-        bool changed = a64_ld_thunks_create(ctx, pass);
+        bool changed = ld::a64_ld_thunks_create(ctx, pass);
         pass++;
         if (changed && pass >= 30) {
-            ld_error_report(ctx, "address assignment did not converge");
+            ld::error_report(ctx, "address assignment did not converge");
             break;
         }
-        bool chg2 = ld_addresses_assign(ctx);
+        bool chg2 = ld::addresses_assign(ctx);
         if (!changed && !chg2)
             break;
     }
     ctx->layout.in_layout = true;
-    ld_addresses_assign(ctx);
+    ld::addresses_assign(ctx);
     ctx->layout.in_layout = false;
     for (auto stop_symbol : ctx->symbols.stop_symbols)
         ctx->symbols.globals[stop_symbol].expression_value.value =
@@ -250,72 +271,73 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
                 .v[ctx->symbols.globals[stop_symbol].expression_value.index]
                 .size;
     for (uint32_t i = 0; i < ctx->script.address_errors.n; i++)
-        ld_error_report(ctx, "%s", ctx->script.address_errors.v[i]);
+        ld::error_report(ctx, "%s", ctx->script.address_errors.v[i]);
     for (uint32_t i = 0; i < ctx->script.assert_failures.n; i++)
-        ld_error_report(ctx, "%s", ctx->script.assert_failures.v[i]);
-    ld_phase_time_report(ctx, "layout");
+        ld::error_report(ctx, "%s", ctx->script.assert_failures.v[i]);
+    ld::phase_time_report(ctx, "layout");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
     /* drop empty thunk sections (none are kept by construction) */
     if (ctx->script.has_phdrs) {
-        ld_script_program_headers_create(ctx);
+        ld::script_program_headers_create(ctx);
     } else {
-        ld_program_headers_create(ctx);
-        ld_program_headers_finish(ctx);
+        ld::program_headers_create(ctx);
+        ld::program_headers_finish(ctx);
         for (int it = 0;
              ctx->dyn.deflayout &&
              ctx->layout.program_headers.n != ctx->dyn.def_nph && it < 4;
              it++) {
             ctx->dyn.def_nph = ctx->layout.program_headers.n;
             ctx->layout.in_layout = true;
-            ld_addresses_assign(ctx);
+            ld::addresses_assign(ctx);
             ctx->layout.in_layout = false;
-            ld_program_headers_create(ctx);
-            ld_program_headers_finish(ctx);
+            ld::program_headers_create(ctx);
+            ld::program_headers_finish(ctx);
         }
     }
-    patch_reserved(ctx);
+    ld::patch_reserved(ctx);
     /* symtab and shstrtab sizes are needed before file offsets */
-    ld_section_name_table_build(ctx);
-    ld_symbol_table_build(ctx);
-    ld_dynamic_section_links_set(ctx);
-    dyn_shdrs(ctx);
+    ld::section_name_table_build(ctx);
+    ld::symbol_table_build(ctx);
+    ld::dynamic_section_links_set(ctx);
+    ld::dyn_shdrs(ctx);
     {
-        ld_output_section *os =
-            &ctx->script.sections.v[ld_input_section_output_section(
+        ld::OutputSection *os =
+            &ctx->script.sections.v[ld::input_section_output_section(
                 ctx, ctx->output.symtab_section)];
         os->link = ctx->script.sections
-                       .v[ld_input_section_output_section(
+                       .v[ld::input_section_output_section(
                            ctx, ctx->output.strtab_section)]
                        .section_header_index;
         os->info = ctx->symbol_table.local_count;
-        os->entry_size = sizeof(elf_symbol);
+        os->entry_size = sizeof(ld::elf_symbol);
     }
     /* sizes of the non-alloc synthetic sections changed: re-run layout of them */
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
-        ld_output_section *os =
+        ld::OutputSection *os =
             &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
-        if (os->flags & SHF_ALLOC)
+        if (os->flags & ld::SHF_ALLOC)
             continue;
         bool dummy = false;
         uint64_t d = ctx->layout.dot;
         ctx->layout.dot = 0;
-        ld_output_section_offsets_assign(ctx, ctx->layout.output_sections.v[i],
-                                         &dummy);
+        ld::output_section_offsets_assign(ctx, ctx->layout.output_sections.v[i],
+                                          &dummy);
         ctx->layout.dot = d;
     }
-    ld_file_offsets_assign(ctx);
-    ld_phase_time_report(ctx, "phdrs, symtab sizes, offsets");
+    ld::file_offsets_assign(ctx);
+    ld::phase_time_report(ctx, "phdrs, symtab sizes, offsets");
 
-    ctx->output.image = (uint8_t *)ld_region_large_alloc(ctx->layout.file_size);
+    ctx->output.image =
+        static_cast<uint8_t *>(ld::region_large_alloc(ctx->layout.file_size));
     /* RELATIVE relocations: per section, in address order */
     if (ctx->output.rela_dyn_section != LD_NONE && ctx->output.relative_count) {
-        VVEC(uint32_t) dl = {0};
+        VVEC(uint32_t) dl = {nullptr};
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
             if (ctx->inputs.sections.v[i].dynamic_relocation_count)
-                VVEC_PUSH(dl, i, ld_region_alloc);
-        ld_section_ids_sort(ctx, dl.v, dl.n, LD_SECTION_ORDER_ADDRESS);
+                VVEC_PUSH(dl, i, ld::region_alloc);
+        ld::section_ids_sort(ctx, dl.v, dl.n, ld::LD_SECTION_ORDER_ADDRESS);
         uint32_t at = 0;
         for (auto entry : dl) {
             ctx->inputs.sections.v[entry].first_dynamic_relocation = at;
@@ -323,63 +345,68 @@ VPRIV int ld_link_run(struct ld_context *ctx, int argc, char **argv)
         }
         /* built in place in the output image */
         ctx->relocations.rela_dyn_buffer =
-            (elf_rela *)(void *)(ctx->output.image +
-                                 ctx->script.sections
-                                     .v[ld_input_section_output_section(
-                                         ctx, ctx->output.rela_dyn_section)]
-                                     .offset +
-                                 ctx->inputs.sections
-                                     .v[ctx->output.rela_dyn_section]
-                                     .offset);
+            static_cast<ld::elf_rela *>(static_cast<void *>(
+                ctx->output.image +
+                ctx->script.sections
+                    .v[ld::input_section_output_section(
+                        ctx, ctx->output.rela_dyn_section)]
+                    .offset +
+                ctx->inputs.sections.v[ctx->output.rela_dyn_section].offset));
     }
     ctx->output.write_jobs.n = 0;
     for (const auto &command : ctx->script.commands) {
-        if (command.kind != LD_COMMAND_OUTPUT_SECTION ||
+        if (command.kind != ld::LD_COMMAND_OUTPUT_SECTION ||
             !ctx->script.sections.v[command.index].live)
             continue;
-        ld_output_section *os = &ctx->script.sections.v[command.index];
+        ld::OutputSection *os = &ctx->script.sections.v[command.index];
         for (const auto &entry : os->commands)
-            if (entry.kind == LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
-                ld_input_section_description *d =
+            if (entry.kind == ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
+                ld::InputSectionDescription *d =
                     &ctx->script.input_descriptions.v[entry.index];
                 for (uint32_t s = 0; s < d->sections.n; s++)
                     VVEC_PUSH(ctx->output.write_jobs, d->sections.v[s],
-                              ld_region_alloc);
+                              ld::region_alloc);
             }
     }
-    ld_final_addresses_compute(ctx);
-    ld_gap_fills_write(ctx);
-    ld_parallel_for(ctx->output.write_jobs.n, ld_input_section_write, ctx);
-    ld_dynamic_sections_write(ctx);
-    dyn_write(ctx);
-    ld_eh_frame_header_write(ctx);
-    ld_phase_time_report(ctx, "copy + relocate");
-    ld_symbol_table_fill(ctx);
-    ld_synthetic_sections_write(ctx);
-    ld_headers_write(ctx);
-    ld_phase_time_report(ctx, "symtab, headers");
+    ld::final_addresses_compute(ctx);
+    ld::gap_fills_write(ctx);
+    ld::parallel_for(ctx->output.write_jobs.n, ld::input_section_write, ctx);
+    ld::dynamic_sections_write(ctx);
+    ld::dyn_write(ctx);
+    ld::eh_frame_header_write(ctx);
+    ld::phase_time_report(ctx, "copy + relocate");
+    ld::symbol_table_fill(ctx);
+    ld::synthetic_sections_write(ctx);
+    ld::headers_write(ctx);
+    ld::phase_time_report(ctx, "symtab, headers");
     if (atomic_load(&ctx->diagnostics.error_count))
         return 1;
-    ld_build_id_write(ctx);
-    ld_phase_time_report(ctx, "build id");
-    int rc = ld_output_file_write(ctx);
-    ld_phase_time_report(ctx, "write");
+    ld::build_id_write(ctx);
+    ld::phase_time_report(ctx, "build id");
+    int rc = ld::output_file_write(ctx);
+    ld::phase_time_report(ctx, "write");
     if (ctx->timing.enabled)
         fprintf(ctx->diagnostics.error_stream,
                 "  %-28s %7.2f ms (%u objects, %u sections, %u globals, %llu "
                 "MB out, %d threads)\n",
-                "total", (ld_clock_now() - t0) * 1e3, ctx->inputs.objects.n,
+                "total", (ld::clock_now() - t0) * 1e3, ctx->inputs.objects.n,
                 ctx->inputs.sections.n, ctx->symbols.order.n,
-                (unsigned long long)(ctx->layout.file_size >> 20),
-                ld_thread_count);
-    ld_region_unmap(ctx->output.image, ctx->layout.file_size);
+                static_cast<unsigned long long>(ctx->layout.file_size >> 20),
+                ld::thread_count);
+    ld::region_unmap(ctx->output.image, ctx->layout.file_size);
     for (auto object : ctx->inputs.objects)
-        ld_object_unmap(object);
+        ld::object_unmap(object);
     for (auto dso : ctx->dso.dsos)
         for (const auto &input : ctx->options.inputs)
             if (input.buf == dso->buf)
-                ld_region_unmap(dso->buf, dso->size);
-    ld_global_table_free(ctx);
-    vstring_index_free(&ctx->dyn.xstr_index);
-    return rc || atomic_load(&ctx->diagnostics.error_count) ? 1 : 0;
+                ld::region_unmap(dso->buf, dso->size);
+    ld::global_table_free(ctx);
+    common::string_index_free(&ctx->dyn.xstr_index);
+    if (rc || atomic_load(&ctx->diagnostics.error_count)) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
+
+} // namespace ld

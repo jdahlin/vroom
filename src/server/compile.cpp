@@ -13,89 +13,110 @@
  */
 #include "vccd-internal.h"
 
+namespace vccd
+{
+
 /* a -c job vcc compiles itself.  Its diagnostics go to a scratch file and to the
    client only if it succeeds: a TU vcc fails on goes to clang (or PROG), which
    reports.  final: there is no fallback (no backend), so a failure's
    diagnostics go to the client too.  Its records replace the TU's in the
    build's store (diagnostics-store.c).  src[0..len): the input `-` when vccd has read it
    already (NULL: fd 0). */
-static _Thread_local int vccd_compile_capture_fd = -1;
+static _Thread_local int compile_capture_fd = -1;
 
-VPRIV int vccd_compile_in_process(const struct vccd_request *r, const char *src,
-                                  size_t len, bool final)
+VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
+                             size_t len, bool final)
 {
-    const char *dd = vccd_request_environment_get(r, "VCC_DIAG_DEDUP");
-    vccd_diagnostics_job j;
-    driver_environment e = {.cwd = r->cwd,
-                            .outfd = r->fds[1],
-                            .errfd = -1,
-                            .envp = r->envp,
-                            .diagnostic_sink = &j.sink,
-                            .error_is_terminal = isatty(r->fds[2]),
-                            .infd = r->fds[0],
-                            .input_text = src,
-                            .input_length = len};
+    const char *dd = vccd::request_environment_get(r, "VCC_DIAG_DEDUP");
+    vccd::DiagnosticsJob j;
+    driver::Environment e = {.cwd = r->cwd,
+                             .outfd = r->fds[1],
+                             .errfd = -1,
+                             .envp = r->envp,
+                             .diagnostic_sink = &j.sink,
+                             .error_is_terminal = isatty(r->fds[2]),
+                             .infd = r->fds[0],
+                             .input_text = src,
+                             .input_length = len};
     int st, to;
     off_t n;
 
-    if (vccd_compile_capture_fd < 0) {
+    if (vccd::compile_capture_fd < 0) {
         FILE *f = tmpfile(); /* already unlinked */
 
-        vccd_compile_capture_fd = f ? fcntl(fileno(f), F_DUPFD_CLOEXEC, 3) : -1;
+        if (f) {
+            vccd::compile_capture_fd = fcntl(fileno(f), F_DUPFD_CLOEXEC, 3);
+        } else {
+            vccd::compile_capture_fd = -1;
+        }
         if (f)
             fclose(f);
     }
-    e.errfd = vccd_compile_capture_fd >= 0 ? vccd_compile_capture_fd
-              : vccd_log_requests          ? 2
-                                           : -1;
-    vccd_diagnostics_job_begin(&j, r->cwd, r->argv[r->argc - 1],
-                               dd && *dd && strcmp(dd, "0"));
-    st = vccd_cxx_prefix_compile(r->argc, r->argv, &e);
+    if (vccd::compile_capture_fd >= 0) {
+        e.errfd = vccd::compile_capture_fd;
+    } else if (vccd::log_requests) {
+        e.errfd = 2;
+    } else {
+        e.errfd = -1;
+    }
+    vccd::diagnostics_job_begin(&j, r->cwd, r->argv[r->argc - 1],
+                                dd && *dd && strcmp(dd, "0"));
+    st = vccd::cxx_prefix_compile(r->argc, r->argv, &e);
     if (st < 0)
-        st = driver_job_run(r->argc, r->argv, &e);
-    vccd_diagnostics_job_end(&j, st == 0 || final);
-    if (vccd_compile_capture_fd >= 0 &&
-        (n = lseek(vccd_compile_capture_fd, 0, SEEK_CUR)) > 0) {
+        st = driver::job_run(r->argc, r->argv, &e);
+    vccd::diagnostics_job_end(&j, st == 0 || final);
+    if (vccd::compile_capture_fd >= 0 &&
+        (n = lseek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
         char buf[1 << 14];
 
-        to = st == 0 || final ? r->fds[2] : vccd_log_requests ? 2 : -1;
+        if (st == 0 || final) {
+            to = r->fds[2];
+        } else if (vccd::log_requests) {
+            to = 2;
+        } else {
+            to = -1;
+        }
         for (off_t o = 0; to >= 0 && o < n;) {
-            ssize_t k = pread(
-                vccd_compile_capture_fd, buf,
-                (size_t)(n - o < (off_t)sizeof buf ? n - o : (off_t)sizeof buf),
-                o);
+            size_t selected;
+            if (n - o < static_cast<off_t>(sizeof buf)) {
+                selected = static_cast<size_t>(n - o);
+            } else {
+                selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
+            }
+            ssize_t k = pread(vccd::compile_capture_fd, buf,
+                              static_cast<size_t>(selected), o);
 
-            if (k <= 0 || !vccd_fd_write_full(to, buf, (size_t)k))
+            if (k <= 0 || !vccd::fd_write_full(to, buf, static_cast<size_t>(k)))
                 break;
             o += k;
         }
-        if (ftruncate(vccd_compile_capture_fd, 0) ||
-            lseek(vccd_compile_capture_fd, 0, SEEK_SET))
-            close(vccd_compile_capture_fd), vccd_compile_capture_fd = -1;
+        if (ftruncate(vccd::compile_capture_fd, 0) ||
+            lseek(vccd::compile_capture_fd, 0, SEEK_SET))
+            close(vccd::compile_capture_fd), vccd::compile_capture_fd = -1;
     }
     return st;
 }
 
-VPRIV int vccd_compile_delegate(const struct vccd_request *r, const char *prog,
-                                const char **kind)
+VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
+                           const char **kind)
 {
-    if (vccd_request_is_delegated_compile(
-            r, vccd_request_environment_get(r, "VCC_DELEGATE_SKIP"))) {
-        if (vccd_compile_in_process(r, NULL, 0, false) == 0) {
+    if (vccd::request_is_delegated_compile(
+            r, vccd::request_environment_get(r, "VCC_DELEGATE_SKIP"))) {
+        if (vccd::compile_in_process(r, nullptr, 0, false) == 0) {
             *kind = "cc-own";
-            atomic_fetch_add(&vccd_compile_count, 1);
+            atomic_fetch_add(&vccd::compile_count, 1);
             return 0;
         }
-        atomic_fetch_add(&vccd_fallback_count, 1);
-        if (vccd_log_requests)
+        atomic_fetch_add(&vccd::fallback_count, 1);
+        if (vccd::log_requests)
             fprintf(stderr, "vccd fallback to %s: %s\n", prog,
                     r->argv[r->argc - 1]);
         *kind = "dg-fallbk";
     } else {
         *kind = "dg";
     }
-    atomic_fetch_add(&vccd_spawn_count, 1);
-    return vccd_program_spawn(r, prog);
+    atomic_fetch_add(&vccd::spawn_count, 1);
+    return vccd::program_spawn(r, prog);
 }
 /*
  * Kbuild's cmd_and_fixdep done here (patches/0008): a compile whose request
@@ -103,19 +124,22 @@ VPRIV int vccd_compile_delegate(const struct vccd_request *r, const char *prog,
  * line) gets fixdep's .cmd written and its dep file removed once it has
  * succeeded, so the recipe runs no fixdep and no rm.
  */
-VPRIV int vccd_compile_fixdep_after(const struct vccd_request *r, int status)
+VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status)
 {
-    const char *d = vccd_request_environment_get(r, "VCC_FIXDEP_D"), *t, *o, *c;
+    const char *d = vccd::request_environment_get(r, "VCC_FIXDEP_D"), *t, *o,
+               *c;
 
     if (status || !d)
         return status;
-    t = vccd_request_environment_get(r, "VCC_FIXDEP_T");
-    o = vccd_request_environment_get(r, "VCC_FIXDEP_O");
-    c = vccd_request_environment_get(r, "VCC_FIXDEP_CMD");
+    t = vccd::request_environment_get(r, "VCC_FIXDEP_T");
+    o = vccd::request_environment_get(r, "VCC_FIXDEP_O");
+    c = vccd::request_environment_get(r, "VCC_FIXDEP_CMD");
     if (!t || !o || !c) {
-        vccd_request_message_write(r, "vccd: %s without VCC_FIXDEP_T/O/CMD\n",
-                                   "VCC_FIXDEP_D");
+        vccd::request_message_write(r, "vccd: %s without VCC_FIXDEP_T/O/CMD\n",
+                                    "VCC_FIXDEP_D");
         return 2;
     }
-    return fixdep_run(r->cwd, d, t, c, o, r->fds[2]);
+    return utils::fixdep_run(r->cwd, d, t, c, o, r->fds[2]);
 }
+
+} // namespace vccd

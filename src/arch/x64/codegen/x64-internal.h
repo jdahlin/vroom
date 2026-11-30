@@ -49,7 +49,7 @@ enum {
 /* xmm16-xmm31 (zmm16-zmm31): records 48-63.  Only VIR gives them out, to
  * 512-bit values, which only EVEX instructions touch.  No effects mask has
  * their bits (bit 63 is the flags'): a record writing one is never dead. */
-#define X64_VECTOR_HIGH 48
+inline constexpr auto X64_VECTOR_HIGH = 48;
 #define X64_REGISTER_IS_HIGH_VECTOR(r)                                         \
     ((r) >= X64_VECTOR_HIGH && (r) < X64_VECTOR_HIGH + 16)
 #define X64_REGISTER_IS_XMM(r)                                                 \
@@ -201,7 +201,7 @@ enum {
     X64_CONDITION_G
 };
 
-typedef struct x64_lowering_context {
+struct x64_lowering_context {
     record *records; /* the function's records */
     uint32_t record_count, record_capacity;
     record *two_address_records; /* twoaddr.c's output */
@@ -241,7 +241,7 @@ typedef struct x64_lowering_context {
     uint32_t vector_save_bytes;
     uint64_t csmask;
     int64_t wsave;
-} x64_lowering_context;
+};
 
 /* in an X64_OP_RAW text: the next number is a local's frame displacement, which print.c moves below the
    Windows frame's save area */
@@ -265,7 +265,7 @@ VPRIV uint32_t x64_save(codegen_context *e, const uint8_t *regs, int n, int k0,
 VPRIV void x64_restore(codegen_context *e, uint32_t sv);
 VPRIV int x64_ftreg(codegen_context *e);
 VPRIV uint32_t x64_abi_result_registers(codegen_context *e,
-                                        ast_qualified_type t);
+                                        cc::ast_qualified_type t);
 VPRIV void x64_callee_save_use(
     codegen_context *e,
     int r); /* a callee-saved register used: the prologue saves it */
@@ -295,20 +295,20 @@ VPRIV const uint8_t *x64_flow_table(void);
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
 VPRIV __attribute__((unused)) record_effects
 x64_record_effects(const codegen_context *e, const record *i);
-VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s);
+VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64_RAW_USER = 1 };
-VPRIV void x64_vex_rewrite(tbuf *b, size_t from);
+VPRIV void x64_vex_rewrite(common::tbuf *b, size_t from);
 VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 VPRIV void x64_x87ld(codegen_context *e, const codegen_lvalue *l);
 VPRIV void x64_x87st(codegen_context *e, const codegen_lvalue *l);
 
-VPRIV void x64_label_name_append(tbuf *b, uint32_t s, uint32_t l);
-VPRIV void x64_register_name_append(tbuf *b, int r, int sz);
+VPRIV void x64_label_name_append(common::tbuf *b, uint32_t s, uint32_t l);
+VPRIV void x64_register_name_append(common::tbuf *b, int r, int sz);
 VPRIV int x64_tlsaddr(codegen_context *e, uint32_t ref, int model);
 VPRIV bool codegen_symbol_needs_got(
-    cc *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
+    cc::Context *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
 VPRIV int x64_memory_base_register(codegen_context *e, const codegen_lvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(codegen_context *e);
@@ -321,10 +321,11 @@ enum {
 };
 VPRIV const char *x64_x86_code_mnemonic(uint32_t code);
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
-                                  ast_qualified_type vt, uint32_t *code,
+                                  cc::ast_qualified_type vt, uint32_t *code,
                                   bool *swapped);
-VPRIV bool x64_x86_shift_code(codegen_context *e, int op, ast_qualified_type vt,
-                              int64_t count, uint32_t *code);
+VPRIV bool x64_x86_shift_code(codegen_context *e, int op,
+                              cc::ast_qualified_type vt, int64_t count,
+                              uint32_t *code);
 VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
                                 x64_x86_shuffle *shuffle);
 VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code);
@@ -338,7 +339,7 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_shuffle_exists(codegen_context *e, const int *bytes);
 VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
-                                       ast_qualified_type vt, bool a_vector,
+                                       cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary);
 VPRIV void x64_nofp(codegen_context *e);
 VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz);
@@ -353,26 +354,26 @@ VPRIV void x64_temporaries_restore(codegen_context *e, uint32_t saved,
                                    uint32_t fsaved);
 VPRIV void x64_call_park(
     codegen_context *e,
-    ast_qualified_type
+    cc::ast_qualified_type
         rt); /* abi.c, both conventions: a call's integer result to r11 */
 VPRIV codegen_value x64_call_value(
-    codegen_context *e, codegen_value *fn, ast_qualified_type rt,
+    codegen_context *e, codegen_value *fn, cc::ast_qualified_type rt,
     const walk_argument *r); /* ... and its value as the walker takes it */
 /* abi-win64.c: the Microsoft x64 convention */
 VPRIV int x64w_argreg(int i);
-VPRIV void x64w_classify(codegen_context *e, ast_qualified_type t,
+VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed);
 VPRIV codegen_value x64w_call(codegen_context *e, uint32_t ref,
                               codegen_value *fn, const walk_argument *a, int n,
                               bool variadic, const walk_argument *r,
-                              ast_qualified_type rt);
+                              cc::ast_qualified_type rt);
 VPRIV void x64w_params(codegen_context *e, walk_argument *a, int n,
                        const walk_argument *r, bool variadic);
 VPRIV void x64w_va_start(codegen_context *e, int rap);
-VPRIV int x64w_va_arg(codegen_context *e, int rap, ast_qualified_type t);
+VPRIV int x64w_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t);
 VPRIV void x64w_helper(codegen_context *e, int fn, const int64_t *in,
-                       const ast_qualified_type *types, int n, int64_t res,
-                       ast_qualified_type rt);
+                       const cc::ast_qualified_type *types, int n, int64_t res,
+                       cc::ast_qualified_type rt);
 VPRIV void x64w_xmm_part(codegen_context *e, int op, int64_t off, int size);
 /* the current function's helper calls (__divti3, __addtf3, ...) follow Microsoft's convention */
 static inline bool x64w_helpers(const codegen_context *e)
@@ -383,7 +384,7 @@ static inline bool x64w_helpers(const codegen_context *e)
 /* eh.cpp: C++ exceptions' landing pads and table */
 VPRIV uint32_t x64_eh_site_new(walk_state *W);
 VPRIV bool x64_eh_wanted(codegen_context *e);
-VPRIV void x64_eh_table(codegen_context *e, tbuf *b, uint32_t s);
+VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s);
 
 /* the registers' names by size (print.cpp and the VIR lowering print them) */
 inline constexpr const char *const x64_register_names_64[] = {

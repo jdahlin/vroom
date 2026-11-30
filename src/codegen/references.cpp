@@ -21,7 +21,7 @@ VPRIV void codegen_reference_note(codegen_context *e, uint32_t ref)
 VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
 {
     codegen_unit *E = e->unit;
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     codegen_log_append(e, CODEGEN_LOG_REFERENCE, ref);
     if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_STRING) {
@@ -36,13 +36,13 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
         return;
     {
         uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
-        const sym *y = &c->syms[s];
+        const cc::sym *y = &c->syms[s];
 
         /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
            marks the undefined symbol so; a definition's header says it otherwise) */
-        if (!(y->flags & AST_SYMBOL_FLAG_DEFINED) &&
-            ((y->flags & AST_SYMBOL_FLAG_WEAK) ||
-             (!(y->flags & AST_SYMBOL_FLAG_TENTATIVE) &&
+        if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) &&
+            ((y->flags & cc::AST_SYMBOL_FLAG_WEAK) ||
+             (!(y->flags & cc::AST_SYMBOL_FLAG_TENTATIVE) &&
               codegen_symbol_attributes(c, s)->visibility)) &&
             !atomic_load_explicit(&E->symbol_referenced[s],
                                   memory_order_relaxed) &&
@@ -50,27 +50,27 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
             e->weak_references[e->weak_reference_count++] = s;
         if (atomic_load_explicit(&E->claimed[s], memory_order_relaxed))
             return;
-        if (y->kind == AST_SYMBOL_FUNCTION) {
-            if (unlikely(y->flags & AST_SYMBOL_FLAG_LAZY))
+        if (y->kind == cc::AST_SYMBOL_FUNCTION) {
+            if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_LAZY))
                 codegen_fatal_report(e, y->loc,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
-                                     vintern_ents[y->name].s);
-            if (!(y->flags & AST_SYMBOL_FLAG_DEFINED) || !y->body ||
-                (y->sc != AST_STORAGE_STATIC &&
-                 !(y->flags & AST_SYMBOL_FLAG_LINKONCE) &&
+                                     common::intern_ents[y->name].s);
+            if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body ||
+                (y->sc != cc::AST_STORAGE_STATIC &&
+                 !(y->flags & cc::AST_SYMBOL_FLAG_LINKONCE) &&
                  !(WASM(c) && codegen_symbol_is_inline_only(y))))
                 return;
-        } else if (y->kind == AST_SYMBOL_VARIABLE) {
-            bool local_static = y->depth > 0 && y->sc == AST_STORAGE_STATIC;
+        } else if (y->kind == cc::AST_SYMBOL_VARIABLE) {
+            bool local_static = y->depth > 0 && y->sc == cc::AST_STORAGE_STATIC;
             bool file_static =
-                y->depth == 0 && (y->sc == AST_STORAGE_STATIC ||
-                                  (y->flags & AST_SYMBOL_FLAG_LINKONCE));
+                y->depth == 0 && (y->sc == cc::AST_STORAGE_STATIC ||
+                                  (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE));
 
             if (!(local_static || file_static || !y->name))
                 return;
-            if (!(y->flags &
-                  (AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_TENTATIVE)) &&
+            if (!(y->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
+                              cc::AST_SYMBOL_FLAG_TENTATIVE)) &&
                 !local_static && y->name)
                 return;
         } else {

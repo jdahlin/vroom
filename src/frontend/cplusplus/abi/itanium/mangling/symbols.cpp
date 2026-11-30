@@ -280,33 +280,33 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
 }
 
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e, vbuffer *out,
-                         int variant)
+                         const preprocessor &pp, entity_index e,
+                         common::Buffer *out, int variant)
 {
     itanium_mangler m(analysis, pp, out, variant);
     return m.mangled_name(e);
 }
 
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e, vbuffer *out,
-                         int variant, vbuffer *why)
+                         const preprocessor &pp, entity_index e,
+                         common::Buffer *out, int variant, common::Buffer *why)
 {
     itanium_mangler m(analysis, pp, out, variant);
     if (m.mangled_name(e))
         return true;
     if (!m.refused) {
-        vbuffer_string_append(why, "a construct it has no rule for");
+        common::buffer_string_append(why, "a construct it has no rule for");
         return false;
     }
-    vbuffer_string_append(why, m.refused);
-    vbuffer_string_append(why, " in ");
-    vbuffer_string_append(why, m.refused_in);
+    common::buffer_string_append(why, m.refused);
+    common::buffer_string_append(why, " in ");
+    common::buffer_string_append(why, m.refused_in);
     return false;
 }
 
 bool itanium_reference_temporary_name(const semantic_analysis &analysis,
                                       const preprocessor &pp, entity_index e,
-                                      uint32_t index, vbuffer *out)
+                                      uint32_t index, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.reference_temporary_name(e, index);
@@ -314,21 +314,22 @@ bool itanium_reference_temporary_name(const semantic_analysis &analysis,
 
 bool itanium_typeinfo_name(const semantic_analysis &analysis,
                            const preprocessor &pp, type_index t, int what,
-                           vbuffer *out)
+                           common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.typeinfo_name(t, what);
 }
 
 bool itanium_vtable_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index c, vbuffer *out)
+                         const preprocessor &pp, entity_index c,
+                         common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.vtable_name(c);
 }
 
 bool itanium_vtt_name(const semantic_analysis &analysis, const preprocessor &pp,
-                      entity_index c, vbuffer *out)
+                      entity_index c, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.vtt_name(c);
@@ -337,7 +338,7 @@ bool itanium_vtt_name(const semantic_analysis &analysis, const preprocessor &pp,
 bool itanium_construction_vtable_name(const semantic_analysis &analysis,
                                       const preprocessor &pp, entity_index c,
                                       uint64_t offset, entity_index base,
-                                      vbuffer *out)
+                                      common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.construction_vtable_name(c, offset, base);
@@ -345,7 +346,7 @@ bool itanium_construction_vtable_name(const semantic_analysis &analysis,
 
 bool itanium_guard_variable_name(const semantic_analysis &analysis,
                                  const preprocessor &pp, entity_index e,
-                                 vbuffer *out)
+                                 common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 0);
     return m.guard_variable_name(e);
@@ -353,7 +354,7 @@ bool itanium_guard_variable_name(const semantic_analysis &analysis,
 
 bool itanium_thunk_name(const semantic_analysis &analysis,
                         const preprocessor &pp, entity_index f, int variant,
-                        int64_t adjustment, int64_t vcall, vbuffer *out)
+                        int64_t adjustment, int64_t vcall, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, variant);
     return m.thunk_name(f, adjustment, vcall);
@@ -361,7 +362,7 @@ bool itanium_thunk_name(const semantic_analysis &analysis,
 
 void itanium_runtime_vtable_name(const semantic_analysis &analysis,
                                  const preprocessor &pp, const char *name,
-                                 vbuffer *out)
+                                 common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     m.runtime_vtable_name(name);

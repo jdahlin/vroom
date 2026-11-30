@@ -8,18 +8,21 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-int pp_option_error_limit(const pp *p)
+namespace pp
+{
+
+int option_error_limit(const pp::Context *p)
 {
     return p->options->error_limit;
 }
-int pp_option_spell_limit(const pp *p)
+int option_spell_limit(const pp::Context *p)
 {
     return p->options->spell_limit;
 }
 
-uint32_t pp_main_file_end(const pp *p)
+uint32_t main_file_end(const pp::Context *p)
 {
-    const pp_file_entry *e = &p->files[0];
+    const pp::FileEntry *e = &p->files[0];
     uint32_t n = e->lex_file->size;
 
     return e->location_base +
@@ -67,46 +70,48 @@ void pp_refactor_binding(const pp *p, int fd, char role, uint32_t loc,
 }
 #endif
 
-void pp_macro_text_keep(pp *p)
+void macro_text_keep(pp::Context *p)
 {
     p->keep_macro_text = true;
 }
 
 /* pp_token_spelling_find (pp.h): the file whose text holds the token's bytes, by pointer */
-int pp_token_spelling_find(const pp *p, const ptok *t, const lex_file **file,
-                           uint32_t *offset)
+int token_spelling_find(const pp::Context *p, const pp::ptok *t,
+                        const lex::File **file, uint32_t *offset)
 {
-    const pp_file_entry *e;
-    const lex_file *f = NULL;
+    const pp::FileEntry *e;
+    const lex::File *f = nullptr;
 
-    if (t->flags & LEX_TOKEN_FLAG_SPLICED)
-        return PP_SPELLING_DIRTY;
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
+        return pp::PP_SPELLING_DIRTY;
     for (uint32_t i = p->file_count;
          i-- > 0 && !f;) { /* (the newest file first: uses cluster) */
-        const lex_file *g = p->files[i].lex_file;
+        const lex::File *g = p->files[i].lex_file;
 
         if (g && t->s >= g->src && t->s < g->src + g->size)
             f = g;
     }
     if (!f)
-        return PP_SPELLING_NONE;
+        return pp::PP_SPELLING_NONE;
     *file = f;
-    *offset = (uint32_t)(t->s - f->src);
-    return pp_location_is_valid(p, t->loc, &e) && e->lex_file == f &&
-                   t->loc - e->location_base == *offset
-               ? PP_SPELLING_FILE
-               : PP_SPELLING_MACRO;
+    *offset = static_cast<uint32_t>(t->s - f->src);
+    if (pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
+        t->loc - e->location_base == *offset) {
+        return pp::PP_SPELLING_FILE;
+    } else {
+        return pp::PP_SPELLING_MACRO;
+    }
 }
 
 /* where an #include for a diagnostic at loc goes: the start of the line after the last
    #include before loc in loc's file, else the file's first line; UINT32_MAX: not in a file */
-uint32_t pp_include_point_find(const pp *p, uint32_t loc)
+uint32_t include_point_find(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
     const char *s;
     uint32_t end, at = 0, i = 0;
 
-    if (!pp_location_is_valid(p, loc, &e))
+    if (!pp::location_is_valid(p, loc, &e))
         return UINT32_MAX;
     s = e->lex_file->src;
     end = loc - e->location_base;
@@ -120,37 +125,41 @@ uint32_t pp_include_point_find(const pp *p, uint32_t loc)
             while (j < end && (s[j] == ' ' || s[j] == '\t'))
                 j++;
             if (end - j > 7 && !memcmp(s + j, "include", 7)) {
-                const char *nl = (const char *)memchr(s + j, '\n', end - j);
+                const char *nl =
+                    static_cast<const char *>(memchr(s + j, '\n', end - j));
 
                 if (!nl)
                     break;
-                at = (uint32_t)(nl - s) + 1;
+                at = static_cast<uint32_t>(nl - s) + 1;
             }
         }
         {
-            const char *nl = (const char *)memchr(s + i, '\n', end - i);
+            const char *nl =
+                static_cast<const char *>(memchr(s + i, '\n', end - i));
 
             if (!nl)
                 break;
-            i = (uint32_t)(nl - s) + 1;
+            i = static_cast<uint32_t>(nl - s) + 1;
         }
     }
     return e->location_base + at;
 }
 
-const char *pp_source_text(const pp *p, uint32_t b, uint32_t e, size_t *len)
+const char *source_text(const pp::Context *p, uint32_t b, uint32_t e,
+                        size_t *len)
 {
-    const pp_file_entry *f;
+    const pp::FileEntry *f;
 
-    if (e < b || !pp_location_is_valid(p, b, &f) ||
+    if (e < b || !pp::location_is_valid(p, b, &f) ||
         e - f->location_base > f->lex_file->size)
-        return NULL;
+        return nullptr;
     *len = e - b;
     return f->lex_file->src + (b - f->location_base);
 }
 
 /* -Winvalid-pp-token: an unknown token that is an unterminated character constant or string */
-void pp_token_invalid_report(pp *p, const char *s, uint32_t len, uint32_t loc)
+void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
+                          uint32_t loc)
 {
     uint32_t i = 0;
 
@@ -161,54 +170,61 @@ void pp_token_invalid_report(pp *p, const char *s, uint32_t len, uint32_t loc)
     if (i >= len || (s[i] != '\'' && s[i] != '"'))
         return;
     {
-        diag_info d = {"warning", loc + i, NULL, 0, NULL, 0, NULL, 0};
+        pp::diag_info d = {"warning", loc + i, nullptr, 0,
+                           nullptr,   0,       nullptr, 0};
 
-        diag_warning_report(p, "invalid-pp-token", true, NULL, &d,
-                            "missing terminating %s character",
-                            s[i] == '"' ? "'\"'" : "'");
+        const char *selected;
+        if (s[i] == '"') {
+            selected = "'\"'";
+        } else {
+            selected = "'";
+        }
+        pp::diag_warning_report(p, "invalid-pp-token", true, nullptr, &d,
+                                "missing terminating %s character", selected);
     }
 }
 
 /* the source at loc spells s[0, n) as a whole token (not a macro's expansion of it) */
-int pp_location_spells(const pp *p, uint32_t loc, const char *s, uint32_t n)
+int location_spells(const pp::Context *p, uint32_t loc, const char *s,
+                    uint32_t n)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
 
-    if (!pp_location_is_valid(p, loc, &e) ||
+    if (!pp::location_is_valid(p, loc, &e) ||
         loc - e->location_base + n > e->lex_file->size ||
         memcmp(e->lex_file->src + (loc - e->location_base), s, n))
         return 0;
-    return pp_token_end_find(p, loc) == loc + n;
+    return pp::token_end_find(p, loc) == loc + n;
 }
 
 /* the source character at loc, -1 if none */
-int pp_location_char(const pp *p, uint32_t loc)
+int location_char(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
 
-    if (!pp_location_is_valid(p, loc, &e) ||
+    if (!pp::location_is_valid(p, loc, &e) ||
         loc - e->location_base >= e->lex_file->size)
         return -1;
-    return (unsigned char)e->lex_file->src[loc - e->location_base];
+    return static_cast<unsigned char>(e->lex_file->src[loc - e->location_base]);
 }
 
-const char *pp_source_rest(const pp *p, uint32_t b, size_t *len)
+const char *source_rest(const pp::Context *p, uint32_t b, size_t *len)
 {
-    const pp_file_entry *f;
+    const pp::FileEntry *f;
 
-    if (!pp_location_is_valid(p, b, &f))
-        return NULL;
+    if (!pp::location_is_valid(p, b, &f))
+        return nullptr;
     *len = f->lex_file->size - (b - f->location_base);
     return f->lex_file->src + (b - f->location_base);
 }
 
-uint32_t pp_token_end_find(const pp *p, uint32_t loc)
+uint32_t token_end_find(const pp::Context *p, uint32_t loc)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
     const char *s, *end;
     uint32_t off;
 
-    if (!pp_location_is_valid(p, loc, &e))
+    if (!pp::location_is_valid(p, loc, &e))
         return loc + 1;
     s = e->lex_file->src, off = loc - e->location_base,
     end = s + e->lex_file->size;
@@ -216,7 +232,7 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
         return loc + 1;
     {
         const char *q = s + off;
-        unsigned char ch = (unsigned char)*q;
+        unsigned char ch = static_cast<unsigned char>(*q);
 
         if (ch == '_' || ch == '$' || ch >= 0x80 || (ch | 0x20) - 'a' < 26u ||
             ch - '0' < 10u) {
@@ -224,7 +240,7 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
             bool num = ch - '0' < 10u;
 
             for (q++; q < end; q++) {
-                unsigned char d = (unsigned char)*q;
+                unsigned char d = static_cast<unsigned char>(*q);
 
                 if (d == '_' || d == '$' || d >= 0x80 ||
                     (d | 0x20) - 'a' < 26u || d - '0' < 10u ||
@@ -234,13 +250,13 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
                     continue;
                 break;
             }
-            return loc + (uint32_t)(q - (s + off));
+            return loc + static_cast<uint32_t>(q - (s + off));
         }
         if (ch == '"' || ch == '\'') {
-            for (q++; q < end && *q != (char)ch && *q != '\n'; q++)
+            for (q++; q < end && *q != static_cast<char>(ch) && *q != '\n'; q++)
                 if (*q == '\\')
                     q++;
-            return loc + (uint32_t)(q + 1 - (s + off));
+            return loc + static_cast<uint32_t>(q + 1 - (s + off));
         }
         {
             static const char *const ops[] = {
@@ -251,15 +267,17 @@ uint32_t pp_token_end_find(const pp *p, uint32_t loc)
             for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
                 size_t l = strlen(ops[i]);
 
-                if ((size_t)(end - q) >= l && !memcmp(q, ops[i], l))
-                    return loc + (uint32_t)l;
+                if (static_cast<size_t>(end - q) >= l && !memcmp(q, ops[i], l))
+                    return loc + static_cast<uint32_t>(l);
             }
         }
     }
     return loc + 1;
 }
 
-int pp_macro_id_is_defined(pp *p, uint32_t id)
+int macro_id_is_defined(pp::Context *p, uint32_t id)
 {
-    return pp_macro_is_defined(p, id);
+    return pp::macro_is_defined(p, id);
 }
+
+} // namespace pp

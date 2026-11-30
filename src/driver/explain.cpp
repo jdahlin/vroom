@@ -9,25 +9,37 @@
  */
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* vcc --explain [ID]: the page of a diagnostic id (doc/diag, compiled in), or the
    list of ids; -1 when the command line has no --explain */
 static const struct {
     const char *id, *text;
-} driver_explain_pages[] = {
+} explain_pages[] = {
 #include "explain.inc"
 };
 
 VPRIV __attribute__((noinline, cold)) int
-driver_explain_run(int argc, char **argv, const driver_environment *env)
+explain_run(int argc, char **argv, const driver::Environment *env)
 {
-    const char *id = NULL;
+    const char *id = nullptr;
     bool any = false;
-    int outfd = env->outfd >= 0 ? env->outfd : 1;
+    int outfd;
+    if (env->outfd >= 0) {
+        outfd = env->outfd;
+    } else {
+        outfd = 1;
+    }
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--explain")) {
             any = true;
-            id = i + 1 < argc ? argv[i + 1] : NULL;
+            if (i + 1 < argc) {
+                id = argv[i + 1];
+            } else {
+                id = nullptr;
+            }
         } else if (!strncmp(argv[i], "--explain=", 10)) {
             any = true;
             id = argv[i] + 10;
@@ -36,17 +48,21 @@ driver_explain_run(int argc, char **argv, const driver_environment *env)
         return -1;
     if (id && id[0] == '[') /* as -fdiagnostics-show-id prints it: [id] */
         id++;
-    for (size_t i = 0; id && i < sizeof(driver_explain_pages) /
-                                     sizeof(driver_explain_pages[0]);
+    for (size_t i = 0; id && i < sizeof(driver::explain_pages) /
+                                     sizeof(driver::explain_pages[0]);
          i++) {
-        size_t l = strlen(driver_explain_pages[i].id);
+        size_t l = strlen(driver::explain_pages[i].id);
 
-        if (!strncmp(id, driver_explain_pages[i].id, l) &&
-            (!id[l] || id[l] == ']'))
-            return driver_output_write_all(outfd, driver_explain_pages[i].text,
-                                           strlen(driver_explain_pages[i].text))
-                       ? 1
-                       : 0;
+        if (!strncmp(id, driver::explain_pages[i].id, l) &&
+            (!id[l] || id[l] == ']')) {
+            if (driver::output_write_all(
+                    outfd, driver::explain_pages[i].text,
+                    strlen(driver::explain_pages[i].text))) {
+                return 1;
+            } else {
+                return 0;
+            }
+        }
     }
     if (id)
         dprintf(env->errfd >= 0 ? env->errfd : 2,
@@ -54,7 +70,13 @@ driver_explain_run(int argc, char **argv, const driver_environment *env)
                 "ids)\n",
                 id);
     else
-        for (auto driver_explain_page : driver_explain_pages)
+        for (auto driver_explain_page : driver::explain_pages)
             dprintf(outfd, "%s\n", driver_explain_page.id);
-    return id ? 1 : 0;
+    if (id) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
+
+} // namespace driver

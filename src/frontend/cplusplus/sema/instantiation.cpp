@@ -442,7 +442,7 @@ semantic_analysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
  */
 bool semantic_analysis::instantiations_too_deep() const
 {
-    return instantiation_depth >= 1024 || vstack_guard_low();
+    return instantiation_depth >= 1024 || port::stack_guard_low();
 }
 
 analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
@@ -750,7 +750,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     bool incomplete_argument = false;
     bool defining_argument = false;
     if (!require_complete_class) {
-        for (auto &argument : vspan(arguments, count)) {
+        for (auto &argument : common::vspan(arguments, count)) {
             if (argument.kind != template_argument::kind_t::type)
                 continue;
             const struct type &arg = type_table[argument.type.unqualified()];
@@ -885,7 +885,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     record.pattern = pattern;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (auto &argument : vspan(arguments, count))
+    for (auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
     record.first_deduced = static_cast<uint32_t>(template_arguments.size());
     for (const template_argument &a : deduced)

@@ -39,19 +39,20 @@ static char *viralloc_file_read(const char *path, size_t *n)
     long sz;
 
     if (!fp)
-        return NULL;
+        return nullptr;
     fseek(fp, 0, SEEK_END);
     sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    b = (char *)(malloc((size_t)sz + 1));
-    if (!b || (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz)) {
+    b = static_cast<char *>(malloc(static_cast<size_t>(sz) + 1));
+    if (!b || (sz > 0 && fread(b, 1, static_cast<size_t>(sz), fp) !=
+                             static_cast<size_t>(sz))) {
         fclose(fp);
         free(b);
-        return NULL;
+        return nullptr;
     }
     fclose(fp);
     b[sz] = 0;
-    *n = (size_t)sz;
+    *n = static_cast<size_t>(sz);
     return b;
 }
 
@@ -76,53 +77,53 @@ static bool viralloc_registers_parse(const char *s, uint32_t r[4])
 
 static double viralloc_clock_seconds(void)
 {
-    struct timespec t;
+    timespec t;
 
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
 /* allocate and check one function with one configuration; 0 ok */
-static uint32_t viralloc_function_allocate(vir_function *f, const vir_unit *u,
-                                           const vir_loops *lp, uint32_t r[4],
+static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
+                                           const vir::Loops *lp, uint32_t r[4],
                                            bool x86, uint64_t pool,
-                                           vbuffer *out, bool print)
+                                           common::Buffer *out, bool print)
 {
-    vir_synthetic_target t;
-    vir_alloc_out o;
-    vir_alloc_options opt = {pool};
+    vir::SyntheticTarget t;
+    vir::AllocOut o;
+    vir::AllocOptions opt = {pool};
     char err[200];
     uint32_t nbad;
 
-    if (!vir_synth_init(&t, r[0], r[1], r[2], r[3], x86, err, sizeof(err))) {
-        vbuffer_format_append(out, "viralloc: %s\n", err);
+    if (!vir::synth_init(&t, r[0], r[1], r[2], r[3], x86, err, sizeof(err))) {
+        common::buffer_format_append(out, "viralloc: %s\n", err);
         return 1;
     }
-    if (!vir_alloc(f, lp, &t.registers, &opt, &o)) {
-        vbuffer_format_append(out,
-                              "; alloc @%s regs %u,%u,%u,%u%s: failed: %s\n",
-                              vir_function_name(u, f), r[0], r[1], r[2], r[3],
-                              x86 ? " x86" : "", o.error_message);
+    if (!vir::alloc(f, lp, &t.registers, &opt, &o)) {
+        common::buffer_format_append(
+            out, "; alloc @%s regs %u,%u,%u,%u%s: failed: %s\n",
+            vir::function_name(u, f), r[0], r[1], r[2], r[3], x86 ? " x86" : "",
+            o.error_message);
         return 1;
     }
     if (print) {
-        vbuffer_format_append(out, "; alloc @%s regs %u,%u,%u,%u%s\n",
-                              vir_function_name(u, f), r[0], r[1], r[2], r[3],
-                              x86 ? " x86" : "");
-        vir_alloc_print(out, u, f, lp, &o);
+        common::buffer_format_append(out, "; alloc @%s regs %u,%u,%u,%u%s\n",
+                                     vir::function_name(u, f), r[0], r[1], r[2],
+                                     r[3], x86 ? " x86" : "");
+        vir::alloc_print(out, u, f, lp, &o);
     }
     {
-        vbuffer m = {0};
+        common::Buffer m = {nullptr};
 
-        nbad = vir_alloc_check(f, &t.registers, &o, &m);
+        nbad = vir::alloc_check(f, &t.registers, &o, &m);
         if (nbad) {
             if (!print) {
-                vbuffer_format_append(
+                common::buffer_format_append(
                     out, "; check @%s regs %u,%u,%u,%u%s pool %llu:\n",
-                    vir_function_name(u, f), r[0], r[1], r[2], r[3],
-                    x86 ? " x86" : "", (unsigned long long)pool);
+                    vir::function_name(u, f), r[0], r[1], r[2], r[3],
+                    x86 ? " x86" : "", static_cast<unsigned long long>(pool));
             }
-            vbuffer_append(out, m.p, m.n);
+            common::buffer_append(out, m.p, m.n);
         }
         free(m.p);
     }
@@ -139,37 +140,39 @@ enum {
     OPT_MUTATE,
     OPT_TIME
 };
-static const cmdlib_option viralloc_options[] = {
+static const common::cmdlib_option viralloc_options[] = {
     {OPT_REGS, "--regs", "N,M[,C,D]", "Set register counts.", false},
-    {OPT_X86, "--x86", NULL, "Use the x86 register set.", false},
-    {OPT_SWEEP, "--sweep", NULL, "Check each register count.", false},
-    {OPT_BLESS, "--bless", NULL, "Update the expected dump.", false},
-    {OPT_QUIET, "--quiet", NULL, "Suppress the allocation dump.", false},
+    {OPT_X86, "--x86", nullptr, "Use the x86 register set.", false},
+    {OPT_SWEEP, "--sweep", nullptr, "Check each register count.", false},
+    {OPT_BLESS, "--bless", nullptr, "Update the expected dump.", false},
+    {OPT_QUIET, "--quiet", nullptr, "Suppress the allocation dump.", false},
     {OPT_POOL, "--pool", "W", "Set the allocation pool size.", false},
     {OPT_MUTATE, "--mutate", "N", "Run checker mutations.", false},
     {OPT_TIME, "--time", "N", "Time repeated allocations.", false},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 int main(int argc, char **argv)
 {
-    if (cmdlib_wants_help(argc, argv)) {
-        cmdlib_print_help("Usage: viralloc [OPTIONS] FILE", viralloc_options);
+    if (common::cmdlib_wants_help(argc, argv)) {
+        common::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
+                                  viralloc_options);
         return 0;
     }
 
     uint32_t regs[4] = {6, 4, 2, 1}, nbad = 0, rep = 0, mut = 0;
     bool x86 = false, sweep = false, bless = false, quiet = false;
     uint64_t pool = 0;
-    const char *path = NULL;
+    const char *path = nullptr;
     char *src;
     size_t n, sep;
-    vir_unit u;
-    vir_parse_error perr;
-    vbuffer out = {0};
+    vir::Unit u;
+    vir::ParseError perr;
+    common::Buffer out = {nullptr};
     int rc = 1;
 
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(viralloc_options, argc - i, argv + i, NULL);
+        int option =
+            common::cmdlib_match(viralloc_options, argc - i, argv + i, nullptr);
         if (option == OPT_REGS) {
             if (!viralloc_registers_parse(argv[++i], regs))
                 goto usage;
@@ -182,11 +185,11 @@ int main(int argc, char **argv)
         } else if (option == OPT_QUIET) {
             quiet = true;
         } else if (option == OPT_POOL) {
-            pool = strtoull(argv[++i], NULL, 0);
+            pool = strtoull(argv[++i], nullptr, 0);
         } else if (option == OPT_MUTATE) {
-            mut = (uint32_t)atoi(argv[++i]);
+            mut = static_cast<uint32_t>(atoi(argv[++i]));
         } else if (option == OPT_TIME) {
-            rep = (uint32_t)atoi(argv[++i]);
+            rep = static_cast<uint32_t>(atoi(argv[++i]));
         } else if (argv[i][0] == '-' || path) {
             goto usage;
         } else {
@@ -215,36 +218,36 @@ int main(int argc, char **argv)
         else if (!strncmp(src + i, "; SWEEP: yes", 12))
             sweep = true;
         else if (!strncmp(src + i, "; POOL:", 7))
-            pool = strtoull(src + i + 7, NULL, 0);
+            pool = strtoull(src + i + 7, nullptr, 0);
         i = e + 1;
     }
-    vir_unit_init(&u);
-    if (!vir_parse(&u, src, sep, &perr)) {
-        vbuffer_format_append(&out, "%s:%u:%u: %s\n", path, perr.line, perr.col,
-                              perr.message);
+    vir::unit_init(&u);
+    if (!vir::parse(&u, src, sep, &perr)) {
+        common::buffer_format_append(&out, "%s:%u:%u: %s\n", path, perr.line,
+                                     perr.col, perr.message);
         goto done;
     }
     for (uint32_t fi = 0; fi < u.function_count; fi++) {
-        vir_function f;
-        vir_loops lp;
-        vbuffer ver = {0};
+        vir::Function f;
+        vir::Loops lp;
+        common::Buffer ver = {nullptr};
 
-        vir_function_load(&f, &u, fi);
-        if (!vir_canon(&f)) {
-            vbuffer_format_append(&out, "@%s: no canonical form\n",
-                                  vir_function_name(&u, &f));
+        vir::function_load(&f, &u, fi);
+        if (!vir::canon(&f)) {
+            common::buffer_format_append(&out, "@%s: no canonical form\n",
+                                         vir::function_name(&u, &f));
             nbad++;
             continue;
         }
-        if (vir_verify(&f, &u, &ver, 10)) {
-            vbuffer_append(&out, ver.p, ver.n);
+        if (vir::verify(&f, &u, &ver, 10)) {
+            common::buffer_append(&out, ver.p, ver.n);
             free(ver.p);
             nbad++;
             continue;
         }
-        if (!vir_loops_build(&f, &lp)) {
-            vbuffer_format_append(&out, "@%s: no loops\n",
-                                  vir_function_name(&u, &f));
+        if (!vir::loops_build(&f, &lp)) {
+            common::buffer_format_append(&out, "@%s: no loops\n",
+                                         vir::function_name(&u, &f));
             nbad++;
             continue;
         }
@@ -278,25 +281,25 @@ int main(int argc, char **argv)
                             }
                         }
             if (!quiet || fails)
-                vbuffer_format_append(
+                common::buffer_format_append(
                     &out, "; sweep @%s: %u configurations, %u failed\n",
-                    vir_function_name(&u, &f), cnt, fails);
+                    vir::function_name(&u, &f), cnt, fails);
             nbad += fails;
         }
         if (mut) {
-            vir_synthetic_target t;
-            vir_alloc_out o;
-            vir_alloc_options opt = {pool};
+            vir::SyntheticTarget t;
+            vir::AllocOut o;
+            vir::AllocOptions opt = {pool};
             char err[200];
             uint32_t caught = 0, tried = 0, seed = 12345;
 
-            vir_synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
-                           sizeof(err));
+            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
+                            sizeof(err));
             for (uint32_t k = 0; k < mut; k++) {
-                vbuffer m = {0};
+                common::Buffer m = {nullptr};
                 uint32_t what;
 
-                if (!vir_alloc(&f, &lp, &t.registers, &opt, &o))
+                if (!vir::alloc(&f, &lp, &t.registers, &opt, &o))
                     break;
 #define VIRALLOC_RANDOM() (seed = seed * 1103515245u + 12345u, seed >> 8)
                 what = VIRALLOC_RANDOM() % 4;
@@ -304,7 +307,7 @@ int main(int argc, char **argv)
                     uint32_t x = VIRALLOC_RANDOM() % o.operand_register_count;
                     uint8_t r = o.operand_registers[x];
 
-                    if (r == VIR_REGISTER_NONE || r >= 128)
+                    if (r == vir::VIR_REGISTER_NONE || r >= 128)
                         continue;
                     o.operand_registers[x] = VIR_REGISTER_MAKE(
                         VIR_REGISTER_CLASS(r),
@@ -313,12 +316,13 @@ int main(int argc, char **argv)
                     if (o.operand_registers[x] == r)
                         continue;
                 } else if (what == 1 && o.edit_count) {
-                    vir_edit *e = &o.edit[VIRALLOC_RANDOM() % o.edit_count];
+                    vir::Edit *e = &o.edit[VIRALLOC_RANDOM() % o.edit_count];
 
-                    if (e->kind == VIR_EDIT_SWAP)
+                    if (e->kind == vir::VIR_EDIT_SWAP)
                         continue;
                     if (e->kind ==
-                        VIR_EDIT_STORE) /* (its dst is unused: the register it stores from) */
+                        vir::
+                            VIR_EDIT_STORE) /* (its dst is unused: the register it stores from) */
                         e->src = VIR_REGISTER_MAKE(
                             VIR_REGISTER_CLASS(e->src),
                             (VIR_REGISTER_NUMBER(e->src) + 1) %
@@ -331,7 +335,7 @@ int main(int argc, char **argv)
                                 (VIR_REGISTER_CLASS(e->dst) ? regs[1]
                                                             : regs[0]));
                 } else if (what == 2 && o.move_count) {
-                    vir_edge_move *e =
+                    vir::EdgeMove *e =
                         &o.move[VIRALLOC_RANDOM() % o.move_count];
 
                     if (e->dst & VIR_LOCATION_SLOT || e->dst >= 128)
@@ -353,30 +357,30 @@ int main(int argc, char **argv)
                 }
 #undef VIRALLOC_RANDOM
                 tried++;
-                if (vir_alloc_check(&f, &t.registers, &o, &m))
+                if (vir::alloc_check(&f, &t.registers, &o, &m))
                     caught++;
                 free(m.p);
             }
-            vbuffer_format_append(&out,
-                                  "; mutate @%s: %u mutations, %u caught\n",
-                                  vir_function_name(&u, &f), tried, caught);
+            common::buffer_format_append(
+                &out, "; mutate @%s: %u mutations, %u caught\n",
+                vir::function_name(&u, &f), tried, caught);
         }
         if (rep) {
-            vir_synthetic_target t;
-            vir_alloc_out o;
-            vir_alloc_options opt = {pool};
+            vir::SyntheticTarget t;
+            vir::AllocOut o;
+            vir::AllocOptions opt = {pool};
             char err[200];
             double t0, best = 1e30, bestl = 1e30;
             uint32_t nb = 0;
 
-            vir_synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
-                           sizeof(err));
+            vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86, err,
+                            sizeof(err));
             for (uint32_t k = 0; k < rep; k++) {
                 t0 = viralloc_clock_seconds();
-                vir_loops_build(&f, &lp);
+                vir::loops_build(&f, &lp);
                 double t1 = viralloc_clock_seconds();
 
-                vir_alloc(&f, &lp, &t.registers, &opt, &o);
+                vir::alloc(&f, &lp, &t.registers, &opt, &o);
                 double t2 = viralloc_clock_seconds();
 
                 if (t2 - t1 < best)
@@ -389,12 +393,16 @@ int main(int argc, char **argv)
             fprintf(stderr,
                     "@%s: %u instructions, %u blocks, %u loops: alloc %.1f "
                     "ns/ins (%.3f ms), loops %.1f ns/ins%s\n",
-                    vir_function_name(&u, &f), nb, f.block_count, lp.count,
+                    vir::function_name(&u, &f), nb, f.block_count, lp.count,
                     best * 1e9 / nb, best * 1e3, bestl * 1e9 / nb,
                     o.statistics.linear ? " (linear)" : "");
         }
     }
-    rc = nbad ? 1 : 0;
+    if (nbad) {
+        rc = 1;
+    } else {
+        rc = 0;
+    }
 done:
     if (!quiet || rc)
         fwrite(out.p, 1, out.n, stdout);
@@ -425,7 +433,7 @@ done:
             fclose(fp);
         }
     }
-    vir_unit_free(&u);
+    vir::unit_free(&u);
     free(out.p);
     free(src);
     return rc;

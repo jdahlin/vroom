@@ -3,12 +3,12 @@
 
 /* ---------------- bindings ---------------- */
 
-VPRIV int regvar_reg(cc *c, uint32_t s)
+VPRIV int regvar_reg(cc::Context *c, uint32_t s)
 {
     const attrs *a = codegen_symbol_attributes(c, s);
     const char *n;
 
-    if (c->syms[s].sc != AST_STORAGE_REGISTER || !a->asmname)
+    if (c->syms[s].sc != cc::AST_STORAGE_REGISTER || !a->asmname)
         return -1;
     n = c->strs[a->asmname - 1].s;
     if (!strcmp(n, "sp"))
@@ -20,9 +20,9 @@ VPRIV int regvar_reg(cc *c, uint32_t s)
 
 VPRIV int64_t bind_slot(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_binding *b = codegen_symbol_binding_get(e, s);
-    ast_qualified_type t = c->syms[s].ty;
+    cc::ast_qualified_type t = c->syms[s].ty;
     uint32_t al = codegen_type_alignment(c, t);
 
     if (c->syms[s].align > al)
@@ -31,11 +31,11 @@ VPRIV int64_t bind_slot(codegen_context *e, uint32_t s)
     b->kind = CODEGEN_BINDING_SLOT;
     b->known_value_index = 0;
     b->register_number = 0xff;
-    if (c->syms[s].sc == AST_STORAGE_REGISTER) {
+    if (c->syms[s].sc == cc::AST_STORAGE_REGISTER) {
         int rr = regvar_reg(c, s);
 
         if (rr >= 0)
-            b->register_number = (uint8_t)rr;
+            b->register_number = static_cast<uint8_t>(rr);
     }
     b->slot = a64_frame_slot_allocate(
         e, codegen_type_size(c, t) ? codegen_type_size(c, t) : 1, al);
@@ -72,10 +72,10 @@ VPRIV codegen_lvalue bind_lreg(codegen_context *e, uint32_t s)
 /* the lvalue of a local (auto/param/register) variable */
 VPRIV codegen_lvalue local_lval(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     codegen_binding *b = codegen_symbol_binding_get(e, s);
     codegen_lvalue l = {0};
-    ast_qualified_type t = c->syms[s].ty;
+    cc::ast_qualified_type t = c->syms[s].ty;
 
     l.align = codegen_type_alignment(c, t);
     if (b->kind == CODEGEN_BINDING_LOCAL_REGISTER && b->instance) {
@@ -121,7 +121,7 @@ VPRIV codegen_lvalue local_lval(codegen_context *e, uint32_t s)
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, A64_REGISTER_FRAME,
                                b->slot);
         l.kind = CODEGEN_LVALUE_REGISTER;
-        l.register_number = (uint8_t)r;
+        l.register_number = static_cast<uint8_t>(r);
         return l;
     }
     l.kind = CODEGEN_LVALUE_FRAME;

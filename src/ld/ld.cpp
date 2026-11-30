@@ -93,3 +93,8 @@
 #include "macho-probe.cpp"
 #include "link-entry.cpp"
 #include "vlink-main.cpp"
+
+namespace ld
+{
+
+} // namespace ld

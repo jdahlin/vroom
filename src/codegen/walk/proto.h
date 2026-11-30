@@ -10,7 +10,7 @@ VPRIV walk_state *walk_state_get(codegen_context *e);
 VPRIV void walk_label_place(codegen_context *e, uint32_t label);
 VPRIV bool walk_expression_is_constant(codegen_context *e, uint32_t n);
 VPRIV int walk_condition_fold(codegen_context *e, uint32_t n);
-VPRIV bool walk_branch_entry_check(cc *c, uint32_t n);
+VPRIV bool walk_branch_entry_check(cc::Context *c, uint32_t n);
 VPRIV bool
 walk_symbol_constant_get(codegen_context *e, uint32_t s,
                          codegen_value *v); /* s is bound to the constant *v */
@@ -21,11 +21,11 @@ __attribute__((unused)) VPRIV bool walk_parameter_constant_get(
     codegen_context *e, uint32_t s,
     codegen_value *v); /* a provisional constant of parameter s (wkst.pk) */
 VPRIV bool walk_symbol_address_may_be_zero(
-    cc *c,
+    cc::Context *c,
     codegen_value v); /* the address of a weak undefined symbol (may be 0) */
 VPRIV codegen_value walk_value_convert(codegen_context *e, codegen_value v,
-                                       ast_qualified_type from,
-                                       ast_qualified_type to);
+                                       cc::ast_qualified_type from,
+                                       cc::ast_qualified_type to);
 VPRIV codegen_value walk_call_inline(
     codegen_context *e, uint32_t n,
     uint32_t s); /* the call n to s, inlined (walk_call_can_inline) */
@@ -63,41 +63,42 @@ VPRIV void walk_condition_emit(codegen_context *e, uint32_t n, bool jump_if,
                                uint32_t lbl);
 VPRIV void walk_statement_emit(codegen_context *e, uint32_t n);
 VPRIV void walk_initializer_emit(codegen_context *e, const codegen_lvalue *dst,
-                                 ast_qualified_type t, uint32_t init);
+                                 cc::ast_qualified_type t, uint32_t init);
 VPRIV void walk_bitfield_initialize(codegen_context *e, const codegen_lvalue *l,
-                                    ast_qualified_type t, uint32_t init);
+                                    cc::ast_qualified_type t, uint32_t init);
 /* a bit-field initialized */ /* an object initialized by init (0: none) */
-VPRIV bool walk_type_is_wide(cc *c, ast_qualified_type t);
-VPRIV int walk_type_size(cc *c, ast_qualified_type t);
+VPRIV bool walk_type_is_wide(cc::Context *c, cc::ast_qualified_type t);
+VPRIV int walk_type_size(cc::Context *c, cc::ast_qualified_type t);
 VPRIV bool walk_type_is_in_memory(
     codegen_context *e,
-    ast_qualified_type
+    cc::ast_qualified_type
         t); /* values of t are held by address (records, arrays, x87 long double) */
 VPRIV codegen_value walk_value_convert(codegen_context *e, codegen_value v,
-                                       ast_qualified_type from,
-                                       ast_qualified_type to);
+                                       cc::ast_qualified_type from,
+                                       cc::ast_qualified_type to);
 VPRIV void walk_lvalue_store(codegen_context *e, const codegen_lvalue *l,
-                             ast_qualified_type t, codegen_value *v);
+                             cc::ast_qualified_type t, codegen_value *v);
 VPRIV codegen_value walk_lvalue_reload(
     codegen_context *e, const codegen_lvalue *l,
-    ast_qualified_type t); /* l's value again (a new register or address) */
+    cc::ast_qualified_type t); /* l's value again (a new register or address) */
 VPRIV codegen_value walk_lvalue_store_memory(
-    codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
+    codegen_context *e, codegen_lvalue *l, cc::ast_qualified_type t,
     codegen_value v); /* v's bytes (held by address) into l: l's address */
 VPRIV void codegen_constructor_entry_append(
-    cc *c, tbuf *b, uint32_t s,
+    cc::Context *c, common::tbuf *b, uint32_t s,
     bool fini); /* arch/a64/codegen/func.cpp (shared) */
-VPRIV bool walk_type_is_signed(cc *c, ast_qualified_type t);
+VPRIV bool walk_type_is_signed(cc::Context *c, cc::ast_qualified_type t);
 VPRIV void walk_vla_sizes_evaluate(
-    codegen_context *e, ast_qualified_type t,
+    codegen_context *e, cc::ast_qualified_type t,
     bool pure); /* the VLA sizes in t evaluated now, into slots */
-VPRIV codegen_value walk_vla_bytes(
-    codegen_context *e, ast_qualified_type t); /* sizeof t (a VLA: computed) */
+VPRIV codegen_value
+walk_vla_bytes(codegen_context *e,
+               cc::ast_qualified_type t); /* sizeof t (a VLA: computed) */
 VPRIV void walk_vla_declare(codegen_context *e, uint32_t s,
                             bool zero); /* a VLA's storage below sp */
 VPRIV void walk_lvalue_store_register(codegen_context *e,
                                       const codegen_lvalue *l,
-                                      ast_qualified_type t, int r);
+                                      cc::ast_qualified_type t, int r);
 VPRIV void walk_goto_emit(codegen_context *e, uint32_t label);
 VPRIV void walk_cleanups_run(
     codegen_context *e,
@@ -121,18 +122,19 @@ VPRIV int64_t virbuild_walk_local_slot(codegen_context *e, uint32_t s);
 VPRIV codegen_lvalue virbuild_walk_lvalue_emit(codegen_context *e, uint32_t n);
 VPRIV codegen_value virbuild_walk_lvalue_reload(codegen_context *e,
                                                 const codegen_lvalue *l,
-                                                ast_qualified_type t);
+                                                cc::ast_qualified_type t);
 VPRIV void virbuild_walk_lvalue_store_register(codegen_context *e,
                                                const codegen_lvalue *l,
-                                               ast_qualified_type t, int r);
+                                               cc::ast_qualified_type t, int r);
 VPRIV int64_t virbuild_walk_slot_permanent(codegen_context *e, uint64_t size,
                                            uint32_t align);
 VPRIV int64_t virbuild_walk_slot_temporary(codegen_context *e, uint64_t size,
                                            uint32_t align);
 VPRIV bool virbuild_walk_type_is_in_memory(codegen_context *e,
-                                           ast_qualified_type t);
-VPRIV bool virbuild_walk_type_is_signed(cc *c, ast_qualified_type t);
-VPRIV int virbuild_walk_type_size(cc *c, ast_qualified_type t);
+                                           cc::ast_qualified_type t);
+VPRIV bool virbuild_walk_type_is_signed(cc::Context *c,
+                                        cc::ast_qualified_type t);
+VPRIV int virbuild_walk_type_size(cc::Context *c, cc::ast_qualified_type t);
 VPRIV uint32_t virbuild_walk_user_label_find(codegen_context *e, uint32_t l);
 VPRIV codegen_value virbuild_walk_value_emit(codegen_context *e, uint32_t n);
 VPRIV int virbuild_walk_value_to_register(codegen_context *e, codegen_value *v);

@@ -183,7 +183,7 @@ constexpr uint32_t lex_vector_bytes = 32;
 #define LEX_LOAD(p) _mm256_loadu_si256(reinterpret_cast<const __m256i *>(p))
 #define LEX_MASK(m) static_cast<uint32_t>(_mm256_movemask_epi8(m))
 #else
-typedef __m128i lex_vector;
+using lex_vector = __m128i;
 constexpr uint32_t lex_vector_bytes = 16;
 #define LEX_SET1(c) _mm_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm_cmpeq_epi8(a, b)

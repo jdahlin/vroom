@@ -14,15 +14,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-static inline bool vchecked_range(uint64_t off, uint64_t n, uint64_t size)
+namespace common
 {
-	uint64_t end;
 
-	return !__builtin_add_overflow(off, n, &end) && end <= size;
+static inline bool checked_range(uint64_t off, uint64_t n, uint64_t size)
+{
+    uint64_t end;
+
+    return !__builtin_add_overflow(off, n, &end) && end <= size;
 }
 
 /* the sums and products: true when the result is exact */
 #define vchecked_add(a, b, r) (!__builtin_add_overflow((a), (b), (r)))
 #define vchecked_multiply(a, b, r) (!__builtin_mul_overflow((a), (b), (r)))
 
+} // namespace common
 #endif

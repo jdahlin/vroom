@@ -10,39 +10,47 @@
 #include "common/attributes.h"
 #include "vccd-internal.h"
 
-/* argv[0] plus extra, then argv[1..]: a NULL-terminated copy (free it) */
-static char **vccd_argv_with_extra(const struct vccd_request *r,
-                                   const char *extra)
+namespace vccd
 {
-    char **av = (char **)(malloc(((size_t)r->argc + 2) * sizeof(char *)));
+
+/* argv[0] plus extra, then argv[1..]: a NULL-terminated copy (free it) */
+static char **argv_with_extra(const struct vccd::Request *r, const char *extra)
+{
+    char **av = static_cast<char **>(
+        malloc((static_cast<size_t>(r->argc) + 2) * sizeof(char *)));
     int n = 0;
 
     if (!av)
-        return NULL;
+        return nullptr;
     av[n++] = r->argv[0];
     if (extra)
         av[n++] = VUNCONST(char *, extra);
     for (int i = 1; i < r->argc; i++)
         av[n++] = r->argv[i];
-    av[n] = NULL;
+    av[n] = nullptr;
     return av;
 }
 
 /* ld_main (ELF, or Mach-O by the first input) with the request's cwd and stderr */
-VPRIV int vccd_linker_run_in_process(const struct vccd_request *r, int argc,
-                                     char **argv)
+VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
+                                char **argv)
 {
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), status = 1;
-    FILE *err = efd >= 0 ? fdopen(efd, "w") : NULL;
+    FILE *err;
+    if (efd >= 0) {
+        err = fdopen(efd, "w");
+    } else {
+        err = nullptr;
+    }
 
     if (dfd < 0 || !err) {
-        vccd_request_message_write(r, "%s: error: %s\n",
-                                   "cannot set up the link");
+        vccd::request_message_write(r, "%s: error: %s\n",
+                                    "cannot set up the link");
         if (efd >= 0 && !err)
             close(efd);
     } else {
-        status = ld_main(argc, argv, dfd, err);
+        status = ld::ld_main(argc, argv, dfd, err);
     }
     if (err)
         fclose(err);
@@ -57,7 +65,7 @@ VPRIV int vccd_linker_run_in_process(const struct vccd_request *r, int argc,
  * exist; vld defines them as trapping stubs (listed in OUT.vroom-stubs).
  * A clean link has none.  -v/--version without inputs: the version line.
  */
-VPRIV int vccd_linker_run(const struct vccd_request *r)
+VPRIV int linker_run(const struct vccd::Request *r)
 {
     bool version = false, input = false;
     char **av;
@@ -74,50 +82,59 @@ VPRIV int vccd_linker_run(const struct vccd_request *r)
     if (version && !input) {
         static const char pre[] = "vld (vroom) ";
 
-        return vccd_fd_write_full(r->fds[1], pre, sizeof pre - 1) &&
-                       vccd_fd_write_full(
-                           r->fds[1], vccd_capabilities_ld_version_text,
-                           strlen(vccd_capabilities_ld_version_text))
-                   ? 0
-                   : 1;
+        if (vccd::fd_write_full(r->fds[1], pre, sizeof pre - 1) &&
+            vccd::fd_write_full(r->fds[1], vccd::capabilities_ld_version_text,
+                                strlen(vccd::capabilities_ld_version_text))) {
+            return 0;
+        } else {
+            return 1;
+        }
     }
-    if (!(av = vccd_argv_with_extra(r, "--vroom-stubs"))) {
-        vccd_request_message_write(r, "%s: error: %s\n", "out of memory");
+    if (!(av = vccd::argv_with_extra(r, "--vroom-stubs"))) {
+        vccd::request_message_write(r, "%s: error: %s\n", "out of memory");
         return 1;
     }
-    status = vccd_linker_run_in_process(r, r->argc + 1, av);
+    status = vccd::linker_run_in_process(r, r->argc + 1, av);
     free(av);
     return status;
 }
 
 /* vcc-nm / vcc-objcopy: ld/objcopy.cpp keeps per-run state in globals, so one at a time */
-VPRIV int vccd_objcopy_run(const struct vccd_request *r, bool nm)
+VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), ofd = nm ? dup(r->fds[1]) : -1;
-    FILE *err = efd >= 0 ? fdopen(efd, "w") : NULL,
-         *out = ofd >= 0 ? fdopen(ofd, "w") : NULL;
+    FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
+         *out = ofd >= 0 ? fdopen(ofd, "w") : nullptr;
     int status = 1;
 
     if (dfd < 0 || !err || (nm && !out)) {
-        vccd_request_message_write(r, "%s: error: %s\n",
-                                   "cannot set up nm/objcopy");
+        vccd::request_message_write(r, "%s: error: %s\n",
+                                    "cannot set up nm/objcopy");
         if (efd >= 0 && !err)
             close(efd);
         if (ofd >= 0 && !out)
             close(ofd);
     } else {
-        vtask_mutex_lock(&lock);
-        status = nm ? nm_main(r->argc, r->argv, dfd, out, err)
-                    : objcopy_main(r->argc, r->argv, dfd, err);
+        port::task_mutex_lock(&lock);
+        if (nm) {
+            status = ld::nm_main(r->argc, r->argv, dfd, out, err);
+        } else {
+            status = ld::objcopy_main(r->argc, r->argv, dfd, err);
+        }
         pthread_mutex_unlock(&lock);
     }
-    if (out && fclose(out))
-        status = status ? status : 1;
+    if (out && fclose(out)) {
+        if (!(status)) {
+            status = 1;
+        }
+    }
     if (err)
         fclose(err);
     if (dfd >= 0)
         close(dfd);
     return status;
 }
+
+} // namespace vccd

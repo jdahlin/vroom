@@ -86,17 +86,17 @@ VPRIV codegen_value WALK_LOWER(wbitint)(codegen_context *e, codegen_value v,
                                         unsigned bits, bool sgn);
 /* Integer objects wider than 128 bits, canonical little-endian limbs. */
 VPRIV codegen_value WALK_LOWER(bigconst)(codegen_context *e,
-                                         ast_qualified_type t,
+                                         cc::ast_qualified_type t,
                                          const uint32_t *words, i128 small);
 VPRIV codegen_value WALK_LOWER(bigbin)(codegen_context *e, int op,
-                                       ast_qualified_type t, codegen_value a,
-                                       codegen_value b);
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
 VPRIV codegen_value WALK_LOWER(bigcmp)(codegen_context *e, int op,
-                                       ast_qualified_type t, codegen_value a,
-                                       codegen_value b);
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
 VPRIV codegen_value WALK_LOWER(bigcvt)(codegen_context *e, codegen_value v,
-                                       ast_qualified_type from,
-                                       ast_qualified_type to);
+                                       cc::ast_qualified_type from,
+                                       cc::ast_qualified_type to);
 VPRIV codegen_value WALK_LOWER(wbin)(codegen_context *e, int op, bool sgn,
                                      codegen_value a,
                                      codegen_value b); /* b an int for << >> */
@@ -106,8 +106,8 @@ VPRIV codegen_value
 VPRIV codegen_value WALK_LOWER(wcmp)(codegen_context *e, int op, bool sgn,
                                      codegen_value a, codegen_value b);
 VPRIV codegen_value WALK_LOWER(wcvt)(
-    codegen_context *e, codegen_value v, ast_qualified_type from,
-    ast_qualified_type to);                      /* __int128 on either side */
+    codegen_context *e, codegen_value v, cc::ast_qualified_type from,
+    cc::ast_qualified_type to);                  /* __int128 on either side */
 VPRIV int WALK_LOWER(ftreg)(codegen_context *e); /* a free float temporary */
 VPRIV codegen_value WALK_LOWER(x86_instruction)(codegen_context *e, uint32_t n);
 VPRIV void WALK_LOWER(prefetch)(codegen_context *e, int r, int kind);
@@ -119,26 +119,28 @@ VPRIV bool WALK_LOWER(vector_shuffle)(codegen_context *e, const int *bytes,
    none, the caller does it lane by lane.  ra, rb: a vector operand's address,
    a scalar operand's value */
 VPRIV bool WALK_LOWER(vector_operation)(codegen_context *e, int op,
-                                        ast_qualified_type vt, bool a_vector,
-                                        bool b_vector, int ra, int rb,
-                                        const codegen_lvalue *d, bool unary);
+                                        cc::ast_qualified_type vt,
+                                        bool a_vector, bool b_vector, int ra,
+                                        int rb, const codegen_lvalue *d,
+                                        bool unary);
 VPRIV codegen_value
     WALK_LOWER(fconst)(codegen_context *e, uint64_t bits,
                        int size); /* a float (4) or double (8) constant */
 VPRIV codegen_value WALK_LOWER(fbin)(codegen_context *e, int op,
-                                     ast_qualified_type t, codegen_value a,
+                                     cc::ast_qualified_type t, codegen_value a,
                                      codegen_value b); /* + - * / */
-VPRIV codegen_value WALK_LOWER(fneg)(codegen_context *e, ast_qualified_type t,
-                                     codegen_value a);
-VPRIV codegen_value WALK_LOWER(fsqrt)(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value WALK_LOWER(fneg)(codegen_context *e,
+                                     cc::ast_qualified_type t, codegen_value a);
+VPRIV codegen_value WALK_LOWER(fsqrt)(codegen_context *e,
+                                      cc::ast_qualified_type t,
                                       codegen_value a);
 VPRIV codegen_value WALK_LOWER(root4)(codegen_context *e, codegen_value a);
 VPRIV codegen_value WALK_LOWER(fcmp)(
-    codegen_context *e, int op, ast_qualified_type t, codegen_value a,
+    codegen_context *e, int op, cc::ast_qualified_type t, codegen_value a,
     codegen_value b); /* 0 or 1, false when unordered (but !=) */
 VPRIV codegen_value WALK_LOWER(cvt)(
-    codegen_context *e, codegen_value v, ast_qualified_type from,
-    ast_qualified_type to); /* a float on either side (to may be _Bool) */
+    codegen_context *e, codegen_value v, cc::ast_qualified_type from,
+    cc::ast_qualified_type to); /* a float on either side (to may be _Bool) */
 /* builtins the CPU does */
 VPRIV void WALK_LOWER(trap)(
     codegen_context *e); /* __builtin_trap, __builtin_unreachable */
@@ -185,21 +187,21 @@ VPRIV void WALK_LOWER(named)(
     uint32_t
         ref); /* a label with a symbol name here (ref: CODEGEN_REFERENCE_LABEL, an address taken) */
 /* calls: the arguments are in frame slots (8 bytes each, extended); ref: a direct callee, else fn */
-VPRIV void WALK_LOWER(classify)(codegen_context *e, ast_qualified_type t,
+VPRIV void WALK_LOWER(classify)(codegen_context *e, cc::ast_qualified_type t,
                                 walk_argument *a, bool unnamed);
 /* r: a record result (its slot receives it), NULL otherwise; retsize/retsgn: a scalar result */
 VPRIV codegen_value WALK_LOWER(call)(codegen_context *e, uint32_t ref,
                                      codegen_value *fn, const walk_argument *a,
                                      int n, bool variadic,
                                      const walk_argument *r,
-                                     ast_qualified_type rt);
+                                     cc::ast_qualified_type rt);
 /* Incoming arguments to their slots or selected register homes; a parameter
    left on the stack keeps the caller's location as its slot. */
 VPRIV void WALK_LOWER(params)(codegen_context *e, walk_argument *a, int n,
                               const walk_argument *r, bool variadic);
 VPRIV bool WALK_LOWER(tail_return)(codegen_context *e, uint32_t expr);
 VPRIV void WALK_LOWER(ret)(
-    codegen_context *e, codegen_value *v, ast_qualified_type t,
+    codegen_context *e, codegen_value *v, cc::ast_qualified_type t,
     uint32_t lbl); /* a scalar result of type t (v may be NULL), then to lbl */
 VPRIV void WALK_LOWER(retrec)(
     codegen_context *e, int raddr, const walk_argument *r,
@@ -207,9 +209,9 @@ VPRIV void WALK_LOWER(retrec)(
 VPRIV codegen_value WALK_LOWER(pcmpstr)(codegen_context *e, uint32_t n);
 VPRIV void WALK_LOWER(va_start)(codegen_context *e,
                                 int rap); /* the va_list at rap */
-VPRIV int
-    WALK_LOWER(va_arg)(codegen_context *e, int rap,
-                       ast_qualified_type t); /* the next argument's address */
+VPRIV int WALK_LOWER(va_arg)(
+    codegen_context *e, int rap,
+    cc::ast_qualified_type t); /* the next argument's address */
 /* the function: before its body, and once it is generated (frame, prologue, output) */
 VPRIV void WALK_LOWER(begin)(codegen_context *e, uint32_t s);
 VPRIV void WALK_LOWER(locals_begin)(codegen_context *e, uint32_t s);

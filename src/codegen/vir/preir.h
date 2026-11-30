@@ -39,16 +39,16 @@
 #include "vir/register-allocation.h"
 #include "common/span.h"
 
-typedef struct
+struct
     virbuild_preir_insn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
-    vir_insn insn;
+    vir::Insn insn;
     uint32_t block;         /* its block; VIRBUILD_BLOCK_NONE for a constant */
     uint32_t next;          /* the next one in the block's list (0: last) */
     uint32_t location;      /* source location */
     uint32_t slot_plus_one; /* load, store: its frame slot + 1, 0 none */
-} virbuild_preir_insn;
+};
 
-typedef struct virbuild_preir_block {
+struct virbuild_preir_block {
     uint32_t first_insn, last_insn;           /* instructions, in order */
     uint32_t first_parameter, last_parameter; /* parameters (Braun's phis) */
     uint32_t terminator;                      /* terminator (0: open) */
@@ -59,14 +59,14 @@ typedef struct virbuild_preir_block {
     uint8_t
         has_definition; /* a variable is written in it: not empty, whatever its instructions */
     uint8_t is_landing_pad; /* VIR_BLOCK_FLAG_LPAD (exceptions.cpp) */
-} virbuild_preir_block;
+};
 
-typedef struct virbuild_variable_entry {
+struct virbuild_variable_entry {
     uint64_t key;
     uint32_t value, generation;
-} virbuild_variable_entry; /* (block, variable) -> current definition */
+}; /* (block, variable) -> current definition */
 
-typedef struct virbuild_preir_slot {
+struct virbuild_preir_slot {
     int64_t off; /* the walker's frame offset */
     uint64_t size;
     uint32_t align;
@@ -81,23 +81,23 @@ typedef struct virbuild_preir_slot {
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
     uint8_t is_pinned; /* -O0's named local: stays in memory as written */
-} virbuild_preir_slot;
+};
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
     0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
-typedef struct virbuild_store_entry {
+struct virbuild_store_entry {
     uint32_t slot;
     int64_t offset;
     int size;
     uint32_t v;
-} virbuild_store_entry; /* store table */
-typedef struct virbuild_location {
+}; /* store table */
+struct virbuild_location {
     uint32_t symbol, instance;
-} virbuild_location;
+};
 
-#define VIRBUILD_EH_NODES 1025 /* WALK_CLEANUP_MAX + 1 */
+inline constexpr auto VIRBUILD_EH_NODES = 1025; /* WALK_CLEANUP_MAX + 1 */
 
-typedef struct virbuild_context {
+struct virbuild_context {
     virbuild_preir_insn *insns;
     uint32_t insn_count, insn_capacity;
     virbuild_preir_block *blocks;
@@ -140,7 +140,8 @@ typedef struct virbuild_context {
         block_order_capacity; /* blocks in emission order */
     uint32_t *block_map;
     uint32_t block_map_capacity; /* scratch */
-    vscratch pass_scratch; /* reused by sequential passes on this worker */
+    common::vscratch
+        pass_scratch; /* reused by sequential passes on this worker */
     uint64_t live_names[3], live_float_names; /* names in use */
     uint32_t float_products
         [64]; /* per float name: the product (or its negation) the expression in hand just made, 0 none */
@@ -161,7 +162,7 @@ typedef struct virbuild_context {
     const char *failure_reason;
     char failure_detail
         [96]; /* what a failure reason leaves out (an opcode, the allocator's message): -fvir-stats */
-    vir_function
+    vir::Function
         f; /* the function built (valid until the thread's next vir_function_begin) */
     int64_t *lowering_slots, *lowering_spills;
     uint8_t *lowering_uses;
@@ -170,8 +171,8 @@ typedef struct virbuild_context {
     uint32_t *lowering_layout, lowering_layout_capacity;
     uint32_t *lowering_labels, lowering_slot_capacity, lowering_spill_capacity,
         lowering_label_capacity; /* x86 lowering buffers, reused per codegen_context */
-    vir_loops loops;
-    vir_alloc_out allocation;
+    vir::Loops loops;
+    vir::AllocOut allocation;
     /* exceptions (exceptions.cpp): per walker cleanup node its landing pad and the slot of its
        variable (+1; 0 none yet), the terminate pad; eh_used: entries to clear for the next function */
     uint32_t eh_pad_blocks[VIRBUILD_EH_NODES], eh_node_slots[VIRBUILD_EH_NODES];
@@ -181,27 +182,28 @@ typedef struct virbuild_context {
     /* the block_order_count elements at block_order */
     auto block_order_range() const
     {
-        return vspan(block_order, block_order_count);
+        return common::vspan(block_order, block_order_count);
     }
 
     /* the block_count elements at blocks */
     auto blocks_range() const
     {
-        return vspan(blocks, block_count);
+        return common::vspan(blocks, block_count);
     }
-} virbuild_context;
+};
 
-#define VIRBUILD_REGISTER_NONE 255
+inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \
     256 /* a landing pad's exception, to its _Unwind_Resume */
-#define VIRBUILD_FLOAT_REGISTER_FIRST 192 /* float names 192..254 */
-#define VIRBUILD_RESULT_VARIABLE 255      /* the result variable */
-#define VIRBUILD_JUMP_VARIABLE 257
+inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
+    192;                                              /* float names 192..254 */
+inline constexpr auto VIRBUILD_RESULT_VARIABLE = 255; /* the result variable */
+inline constexpr auto VIRBUILD_JUMP_VARIABLE = 257;
 #define VIRBUILD_SELECTOR_VARIABLE                                             \
     258 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     259 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
-#define VIRBUILD_BLOCK_NONE 0xffffffffu
+inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
     do {                                                                       \
@@ -217,14 +219,14 @@ typedef struct virbuild_context {
         }                                                                      \
     } while (0)
 
-#define VIRBUILD_VARIABLE_TABLE_INITIAL 1024
+inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
     do {                                                                       \
         virbuild_preir_insn *x_ = &(V_)->insns[X_];                            \
-        const vir_opcode_info *oi_ = &vir_opcode_table[x_->insn.op];           \
-        if (x_->insn.op == VIR_OP_BPARAM) {                                    \
+        const vir::OpcodeInfo *oi_ = &vir::opcode_table[x_->insn.op];          \
+        if (x_->insn.op == vir::VIR_OP_BPARAM) {                               \
             if (x_->insn.b != VIRBUILD_BLOCK_NONE)                             \
                 for (uint32_t j_ = 0;                                          \
                      j_ < (V_)->blocks[x_->block].predecessor_count; j_++) {   \
@@ -235,12 +237,13 @@ typedef struct virbuild_context {
         }                                                                      \
         for (int k_ = 0; k_ < 3; k_++)                                         \
             if (virbuild_operand_kind_is_value(oi_->operand_kinds[k_]) &&      \
-                !(x_->insn.op == VIR_OP_BRIF && k_ > 0)) {                     \
+                !(x_->insn.op == vir::VIR_OP_BRIF && k_ > 0)) {                \
                 uint32_t *O_ = &(&x_->insn.a)[k_];                             \
                 BODY_;                                                         \
             }                                                                  \
-        if (x_->insn.op == VIR_OP_CALL || x_->insn.op == VIR_OP_RET ||         \
-            x_->insn.op == VIR_OP_INVOKE)                                      \
+        if (x_->insn.op == vir::VIR_OP_CALL ||                                 \
+            x_->insn.op == vir::VIR_OP_RET ||                                  \
+            x_->insn.op == vir::VIR_OP_INVOKE)                                 \
             for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
                 uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
                 BODY_;                                                         \
@@ -249,9 +252,11 @@ typedef struct virbuild_context {
 
 static inline bool virbuild_operand_kind_is_value(uint8_t k)
 {
-    return k >= VIR_OPERAND_KIND_T && k <= VIR_OPERAND_KIND_BITC
-               ? true
-               : k == VIR_OPERAND_KIND_CONSTV;
+    if (k >= vir::VIR_OPERAND_KIND_T && k <= vir::VIR_OPERAND_KIND_BITC) {
+        return true;
+    } else {
+        return k == vir::VIR_OPERAND_KIND_CONSTV;
+    }
 }
 
 static inline uint32_t virbuild_value_type(codegen_context *e, uint32_t v)
@@ -277,13 +282,13 @@ static inline uint32_t virbuild_value_resolve(virbuild_context *V, uint32_t v)
 /* the bytes a load or store touches: its width, but all of a vector (whose
    width field is the lane's, SPEC-vir 7.5.1) */
 static inline uint32_t virbuild_access_bytes(const virbuild_context *V,
-                                             const vir_insn *in)
+                                             const vir::Insn *in)
 {
     uint32_t type = in->type;
-    if (in->op == VIR_OP_STORE)
+    if (in->op == vir::VIR_OP_STORE)
         type = V->insns[in->b].insn.type;
-    if (vir_type_is_vector(type))
-        return vir_type_size(type);
+    if (vir::type_is_vector(type))
+        return vir::type_size(type);
     return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
 }
 
@@ -309,11 +314,10 @@ VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
                                          int64_t v);
 VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
                                        uint32_t hi);
-VPRIV codegen_value virbuild_wide_helper_call(codegen_context *e, int helper,
-                                              ast_qualified_type result_type,
-                                              ast_qualified_type operand_type,
-                                              unsigned nargs,
-                                              const uint32_t *values);
+VPRIV codegen_value virbuild_wide_helper_call(
+    codegen_context *e, int helper, cc::ast_qualified_type result_type,
+    cc::ast_qualified_type operand_type, unsigned nargs,
+    const uint32_t *values);
 VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
                                      uint32_t n);
 VPRIV uint32_t virbuild_block_new(codegen_context *e);
@@ -341,7 +345,7 @@ VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
                                       uint32_t b, uint32_t ty);
 
 /* ssa-dominators.cpp: a function of this many blocks or more */
-#define VIRBUILD_DOMINATOR_SSA_BLOCKS 1024
+inline constexpr auto VIRBUILD_DOMINATOR_SSA_BLOCKS = 1024;
 VPRIV void virbuild_dominator_ssa_begin(codegen_context *e);
 VPRIV void virbuild_dominator_ssa_end(codegen_context *e);
 VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
@@ -363,7 +367,8 @@ VPRIV uint32_t virbuild_walker_value_get(codegen_context *e,
 VPRIV int virbuild_result_register_pick(codegen_context *e,
                                         const codegen_value *a,
                                         const codegen_value *b);
-VPRIV uint32_t virbuild_float_type(codegen_context *e, ast_qualified_type t);
+VPRIV uint32_t virbuild_float_type(codegen_context *e,
+                                   cc::ast_qualified_type t);
 
 /* lower-memory.c */
 VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
@@ -371,8 +376,8 @@ VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
 VPRIV uint32_t virbuild_slot_address(codegen_context *e, uint32_t s,
                                      int64_t rel);
 VPRIV void virbuild_store_table_clear(codegen_context *e, bool exposed_only);
-VPRIV uint32_t virbuild_vector_type(codegen_context *e, ast_qualified_type vt,
-                                    int *lane);
+VPRIV uint32_t virbuild_vector_type(codegen_context *e,
+                                    cc::ast_qualified_type vt, int *lane);
 VPRIV void virbuild_vector_scalar(codegen_context *e, uint32_t op,
                                   uint32_t code, uint32_t vt, int lane, int ra,
                                   int rs, unsigned size, bool splat,
@@ -417,7 +422,7 @@ VPRIV bool virbuild_promote_store_is_dead(const virbuild_context *V,
 VPRIV bool virbuild_slots_promote(codegen_context *e);
 VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e);
 VPRIV uint32_t virbuild_preir_insn_insert(codegen_context *e, uint32_t b,
-                                          uint32_t *prev, vir_insn in);
+                                          uint32_t *prev, vir::Insn in);
 /* vector-from-elements.c */
 VPRIV bool virbuild_vectors_from_elements(codegen_context *e);
 /* unroll.c */

@@ -25,7 +25,7 @@
 #include "preir.h"
 #include "pass-table.h"
 
-typedef struct virbuild_preir_checker {
+struct virbuild_preir_checker {
     virbuild_context *context;
     uint8_t *
         is_live; /* per value: a live instruction or parameter of a block in V->order */
@@ -33,7 +33,7 @@ typedef struct virbuild_preir_checker {
     char *buf;
     size_t count;
     const char *bad;
-} virbuild_preir_checker;
+};
 
 static void virbuild_preir_check_fail(virbuild_preir_checker *k,
                                       const char *fmt, ...)
@@ -72,16 +72,22 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
     uint32_t r;
 
     if (o == 0 || o >= V->insn_count) {
+        const char *selected;
+        if (o) {
+            selected = "past the last value";
+        } else {
+            selected = "which is none";
+        }
         virbuild_preir_check_fail(k, "v%u (%s) has the operand v%u, %s", q,
-                                  vir_opcode_table[V->insns[q].insn.op].name, o,
-                                  o ? "past the last value" : "which is none");
+                                  vir::opcode_table[V->insns[q].insn.op].name,
+                                  o, selected);
         return;
     }
     r = virbuild_preir_check_value_find(V, o);
     if (!r) {
         virbuild_preir_check_fail(
             k, "v%u (%s): its operand v%u forwards in a cycle or out of range",
-            q, vir_opcode_table[V->insns[q].insn.op].name, o);
+            q, vir::opcode_table[V->insns[q].insn.op].name, o);
         return;
     }
     if (V->insns[r].block != VIRBUILD_BLOCK_NONE && !k->is_live[r])
@@ -89,8 +95,8 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
             k,
             "v%u (%s) reads v%u (forwarded from v%u, %s in b%u), which is not "
             "live",
-            q, vir_opcode_table[V->insns[q].insn.op].name, r, o,
-            vir_opcode_table[V->insns[r].insn.op].name, V->insns[r].block);
+            q, vir::opcode_table[V->insns[q].insn.op].name, r, o,
+            vir::opcode_table[V->insns[r].insn.op].name, V->insns[r].block);
 }
 
 /* the operands of live instruction q (VIRBUILD_FOR_EACH_OPERAND's: a parameter's need the predecessors) */
@@ -98,9 +104,9 @@ static void virbuild_preir_check_operands(virbuild_preir_checker *k, uint32_t q)
 {
     virbuild_context *V = k->context;
 
-    if (V->insns[q].insn.op == VIR_OP_BPARAM &&
+    if (V->insns[q].insn.op == vir::VIR_OP_BPARAM &&
         V->insns[q].insn.b != VIRBUILD_BLOCK_NONE &&
-        (uint64_t)V->insns[q].insn.b +
+        static_cast<uint64_t>(V->insns[q].insn.b) +
                 V->blocks[V->insns[q].block].predecessor_count >
             V->extra_count) {
         virbuild_preir_check_fail(k,
@@ -124,9 +130,15 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
         for (uint32_t q = list ? B->first_parameter : B->first_insn;
              q && !k->bad; q = V->insns[q].next) {
             if (q >= V->insn_count) {
+                const char *selected;
+                if (list) {
+                    selected = "parameter";
+                } else {
+                    selected = "instruction";
+                }
                 virbuild_preir_check_fail(
                     k, "b%u: its %s list holds v%u, past the last value", b,
-                    list ? "parameter" : "instruction", q);
+                    selected, q);
                 return;
             }
             if (seen[q]++ || ++steps > V->insn_count) {
@@ -139,17 +151,17 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
                     k,
                     "b%u: its %s list holds v%u (%s), which says it is in %s%u",
                     b, list ? "parameter" : "instruction", q,
-                    vir_opcode_table[V->insns[q].insn.op].name,
+                    vir::opcode_table[V->insns[q].insn.op].name,
                     V->insns[q].block == VIRBUILD_BLOCK_NONE
                         ? "no block, a constant,"
                         : "b",
                     V->insns[q].block == VIRBUILD_BLOCK_NONE
                         ? 0
                         : V->insns[q].block);
-            else if ((V->insns[q].insn.op == VIR_OP_BPARAM) != (list == 1))
+            else if ((V->insns[q].insn.op == vir::VIR_OP_BPARAM) != (list == 1))
                 virbuild_preir_check_fail(
                     k, "b%u: v%u (%s) is in its %s list", b, q,
-                    vir_opcode_table[V->insns[q].insn.op].name,
+                    vir::opcode_table[V->insns[q].insn.op].name,
                     list ? "parameter" : "instruction");
         }
     if (B->terminator && !k->bad) {
@@ -158,10 +170,10 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
                 k, "b%u: its terminator v%u is past the last value", b,
                 B->terminator);
         else if (V->insns[B->terminator].block != b ||
-                 !vir_opcode_is_terminator(V->insns[B->terminator].insn.op))
+                 !vir::opcode_is_terminator(V->insns[B->terminator].insn.op))
             virbuild_preir_check_fail(
                 k, "b%u: its terminator v%u is %s in b%u", b, B->terminator,
-                vir_opcode_table[V->insns[B->terminator].insn.op].name,
+                vir::opcode_table[V->insns[B->terminator].insn.op].name,
                 V->insns[B->terminator].block);
     }
 }
@@ -185,9 +197,10 @@ static bool virbuild_preir_check_successors_are_ok(virbuild_preir_checker *k,
 static void virbuild_preir_check_order(virbuild_preir_checker *k)
 {
     virbuild_context *V = k->context;
-    uint8_t *reach = (uint8_t *)(calloc((size_t)V->block_count + 1, 1));
-    uint32_t *stk = (uint32_t *)(malloc(((size_t)V->block_count + 1) *
-                                        sizeof *stk)),
+    uint8_t *reach = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->block_count) + 1, 1));
+    uint32_t *stk = static_cast<uint32_t *>(malloc(
+                 (static_cast<size_t>(V->block_count) + 1) * sizeof *stk)),
              sp = 0;
 
     if (!reach || !stk) {
@@ -239,7 +252,7 @@ static void virbuild_preir_check_predecessors(virbuild_preir_checker *k)
         uint32_t b = V->block_order[i];
         const virbuild_preir_block *B = &V->blocks[b];
 
-        if ((uint64_t)B->predecessor_first + B->predecessor_count >
+        if (static_cast<uint64_t>(B->predecessor_first) + B->predecessor_count >
             V->predecessor_capacity) {
             virbuild_preir_check_fail(
                 k, "b%u: its predecessor list lies outside V->pr", b);
@@ -354,19 +367,22 @@ VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
         snprintf(buf, n, "no values (value 0, none, is missing)");
         return buf;
     }
-    k.is_live = (uint8_t *)(calloc((size_t)V->insn_count + 1, 1));
-    k.in_order = (uint8_t *)(calloc((size_t)V->block_count + 1, 1));
-    seen = (uint8_t *)(calloc((size_t)V->insn_count + 1, 1));
+    k.is_live = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->insn_count) + 1, 1));
+    k.in_order = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->block_count) + 1, 1));
+    seen = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(V->insn_count) + 1, 1));
     if (!k.is_live || !k.in_order || !seen) {
         virbuild_preir_check_fail(&k, "out of memory in the check");
         goto out;
     }
     for (uint32_t i = 1; i < V->insn_count && !k.bad; i++)
-        if (vir_opcode_is_constant(V->insns[i].insn.op) &&
+        if (vir::opcode_is_constant(V->insns[i].insn.op) &&
             V->insns[i].block != VIRBUILD_BLOCK_NONE)
             virbuild_preir_check_fail(
                 &k, "constant v%u (%s) says it is in b%u", i,
-                vir_opcode_table[V->insns[i].insn.op].name, V->insns[i].block);
+                vir::opcode_table[V->insns[i].insn.op].name, V->insns[i].block);
     if (valid & VIRBUILD_FACT_ORDER) {
         virbuild_preir_check_order(&k);
         for (uint32_t i = 0; i < V->block_order_count && !k.bad; i++)

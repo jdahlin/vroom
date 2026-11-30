@@ -3,11 +3,14 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+namespace ld
+{
+
 /* ---------------- glob matching ---------------- */
 
-VPRIV bool ld_glob_match(const char *p, const char *s)
+VPRIV bool glob_match(const char *p, const char *s)
 {
-    const char *star_p = NULL, *star_s = NULL;
+    const char *star_p = nullptr, *star_s = nullptr;
     while (*s) {
         if (*p == '*') {
             star_p = ++p;
@@ -24,8 +27,10 @@ VPRIV bool ld_glob_match(const char *p, const char *s)
             const char *start = q;
             while (*q && (*q != ']' || q == start)) {
                 if (q[1] == '-' && q[2] && q[2] != ']') {
-                    if ((unsigned char)*s >= (unsigned char)q[0] &&
-                        (unsigned char)*s <= (unsigned char)q[2])
+                    if (static_cast<unsigned char>(*s) >=
+                            static_cast<unsigned char>(q[0]) &&
+                        static_cast<unsigned char>(*s) <=
+                            static_cast<unsigned char>(q[2]))
                         ok = true;
                     q += 3;
                 } else {
@@ -56,10 +61,12 @@ VPRIV bool ld_glob_match(const char *p, const char *s)
     return !*p;
 }
 
-VPRIV bool ld_pattern_match(const ld_pattern *p, const char *name)
+VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
 {
-    for (auto glob : vspan(p->globs, p->glob_count))
-        if (ld_glob_match(glob, name))
+    for (auto glob : common::vspan(p->globs, p->glob_count))
+        if (ld::glob_match(glob, name))
             return true;
     return false;
 }
+
+} // namespace ld

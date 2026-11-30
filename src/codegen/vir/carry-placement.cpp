@@ -34,14 +34,14 @@ enum {
 static bool virbuild_compare_is_carry_of(virbuild_context *V, uint32_t q,
                                          uint32_t p)
 {
-    const vir_insn *k = &V->insns[q].insn, *m = &V->insns[p].insn;
+    const vir::Insn *k = &V->insns[q].insn, *m = &V->insns[p].insn;
     uint32_t a = virbuild_value_resolve(V, k->a),
              b = virbuild_value_resolve(V, k->b),
              x = virbuild_value_resolve(V, m->a),
              y = virbuild_value_resolve(V, m->b);
 
-    return vir_carry_compare_kind(m->op, p, x, y, k->flags & 15, a, b) !=
-           VIR_CARRY_NONE;
+    return vir::carry_compare_kind(m->op, p, x, y, k->flags & 15, a, b) !=
+           vir::VIR_CARRY_NONE;
 }
 
 /* the instruction behind q reads q as its condition: the lowering fuses the two already */
@@ -49,7 +49,7 @@ static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
                                         uint32_t q)
 {
     uint32_t n = V->insns[q].next;
-    const vir_insn *in;
+    const vir::Insn *in;
 
     if (!n)
         n = V->blocks[b].terminator;
@@ -57,16 +57,16 @@ static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
         return false;
     in = &V->insns[n].insn;
     switch (in->op) {
-    case VIR_OP_BRIF:
-    case VIR_OP_SELECT:
+    case vir::VIR_OP_BRIF:
+    case vir::VIR_OP_SELECT:
         return virbuild_value_resolve(V, in->a) == q;
-    case VIR_OP_AND:
-    case VIR_OP_OR:
+    case vir::VIR_OP_AND:
+    case vir::VIR_OP_OR:
         /* (condition-merge's chains: icmp, icmp, and/or ...) */
-        return in->type == VIR_TYPE_I32 &&
+        return in->type == vir::VIR_TYPE_I32 &&
                virbuild_value_resolve(V, in->b) == q &&
                V->insns[virbuild_value_resolve(V, in->a)].insn.op ==
-                   VIR_OP_ICMP;
+                   vir::VIR_OP_ICMP;
     default:
         return false;
     }
@@ -83,17 +83,18 @@ VPRIV bool virbuild_carries_place(codegen_context *e)
         uint32_t b = V->block_order[i];
 
         for (uint32_t p = V->blocks[b].first_insn; p; p = V->insns[p].next) {
-            const vir_insn *m = &V->insns[p].insn;
+            const vir::Insn *m = &V->insns[p].insn;
             uint32_t prev = p, q;
 
-            if ((m->op != VIR_OP_ADD && m->op != VIR_OP_SUB) ||
-                (m->type != VIR_TYPE_I32 && m->type != VIR_TYPE_I64) ||
+            if ((m->op != vir::VIR_OP_ADD && m->op != vir::VIR_OP_SUB) ||
+                (m->type != vir::VIR_TYPE_I32 &&
+                 m->type != vir::VIR_TYPE_I64) ||
                 virbuild_value_resolve(V, p) != p)
                 continue;
             q = V->insns[p].next;
             for (int n = 0; q && n < CARRY_WINDOW;
                  n++, prev = q, q = V->insns[q].next) {
-                if (V->insns[q].insn.op != VIR_OP_ICMP ||
+                if (V->insns[q].insn.op != vir::VIR_OP_ICMP ||
                     virbuild_value_resolve(V, q) != q ||
                     !virbuild_compare_is_carry_of(V, q, p))
                     continue;

@@ -99,7 +99,7 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         return 1;
     }
     if (m.dynamic == dynamic_macro::flt_eval_method) {
-        vbuffer_append(text.get(), "0", 1);
+        common::buffer_append(text.get(), "0", 1);
         return 1;
     }
     owned_buffer operand, scope;
@@ -117,9 +117,9 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         if (scope.size()) {
             /* clang: a scoped name is asked as [[scope::name]] */
             owned_buffer full;
-            vbuffer_format_append(full.get(), "%.*s::%.*s",
-                                  static_cast<int>(scope.size()), scope.data(),
-                                  static_cast<int>(n), o);
+            common::buffer_format_append(full.get(), "%.*s::%.*s",
+                                         static_cast<int>(scope.size()),
+                                         scope.data(), static_cast<int>(n), o);
             value = clang_cpp_attribute_value(behavior, full.data(),
                                               full.size(), false) != 0;
         } else
@@ -128,10 +128,10 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
     case dynamic_macro::has_c_attribute: {
         owned_buffer full;
         if (scope.size())
-            vbuffer_format_append(full.get(),
-                                  "%.*s::", static_cast<int>(scope.size()),
-                                  scope.data());
-        vbuffer_append(full.get(), o, n);
+            common::buffer_format_append(
+                full.get(), "%.*s::", static_cast<int>(scope.size()),
+                scope.data());
+        common::buffer_append(full.get(), o, n);
         value =
             clang_cpp_attribute_value(behavior, full.data(), full.size(), true);
         break;
@@ -198,7 +198,8 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
     default:
         break;
     }
-    vbuffer_format_append(text.get(), "%lld", static_cast<long long>(value));
+    common::buffer_format_append(text.get(), "%lld",
+                                 static_cast<long long>(value));
     return 1;
 }
 
@@ -372,12 +373,12 @@ static bool builtin_is_implemented(const char *name, size_t length)
     uint16_t row = 0;
     const char *signature = nullptr, *symbol = nullptr;
     bool clang_encoding = false;
-    if (ast_builder_builtin_signature(name, length) ||
+    if (cc::ast_builder_builtin_signature(name, length) ||
         gnu_builtin_find(name, length, &row))
         return true;
     if (length > 10 && !memcmp(name, "__builtin_", 10))
-        return ast_builder_library_builtin(name + 10, length - 10, &signature,
-                                           &clang_encoding, &symbol);
+        return cc::ast_builder_library_builtin(
+            name + 10, length - 10, &signature, &clang_encoding, &symbol);
     return false;
 }
 

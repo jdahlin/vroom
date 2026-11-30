@@ -93,10 +93,10 @@ VPRIV void a64w_slot(codegen_context *e, int64_t off, uint64_t size,
         e->frame_offset = e->frame_maximum = -off;
 }
 
-VPRIV void a64w_classify(codegen_context *e, ast_qualified_type t,
+VPRIV void a64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (!(codegen_type_is_integer(c, t) || codegen_type_is_pointer(c, t)) ||
         codegen_type_size(c, t) > 8)
@@ -122,9 +122,9 @@ VPRIV void a64w_params(codegen_context *e, walk_argument *a, int n,
 VPRIV codegen_value a64w_call(codegen_context *e, uint32_t ref,
                               codegen_value *fn, const walk_argument *a, int n,
                               bool variadic, const walk_argument *r,
-                              ast_qualified_type rt)
+                              cc::ast_qualified_type rt)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (r || n > 8 || (variadic && CODEGEN_IS_DARWIN(c)))
         a64w_bail(e, "call: record result or stack arguments");
@@ -154,22 +154,22 @@ VPRIV codegen_value a64w_call(codegen_context *e, uint32_t ref,
     int result = treg(e);
     a64_record_emit_move(e, 1, result, 0);
     if (codegen_type_size(c, rt) < 8)
-        extend(e, result, result, (int)codegen_type_size(c, rt),
+        extend(e, result, result, static_cast<int>(codegen_type_size(c, rt)),
                codegen_type_is_signed(c, rt));
     return codegen_value_register(result);
 }
 
-VPRIV void a64w_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
-                    uint32_t lbl)
+VPRIV void a64w_ret(codegen_context *e, codegen_value *v,
+                    cc::ast_qualified_type t, uint32_t lbl)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (v) {
         if (codegen_type_is_float(c, t) || codegen_type_size(c, t) > 8)
             a64w_bail(e, "return: not an integer scalar");
         int r = toreg(e, v);
         if (codegen_type_size(c, t) < 8)
-            extend(e, r, r, (int)codegen_type_size(c, t),
+            extend(e, r, r, static_cast<int>(codegen_type_size(c, t)),
                    codegen_type_is_signed(c, t));
         a64_record_emit_move(e, 1, 0, r);
         tfree(e, r);
@@ -179,7 +179,7 @@ VPRIV void a64w_ret(codegen_context *e, codegen_value *v, ast_qualified_type t,
 
 VPRIV void a64w_finish(codegen_context *e, uint32_t s)
 {
-    e->function_instance = NULL;
+    e->function_instance = nullptr;
     a64_function_finish(e, s);
     a64w_finished = true;
 }
@@ -315,31 +315,31 @@ VPRIV codegen_value a64w_bin(codegen_context *e, int op, int size, bool sgn,
     int ra = toreg(e, &a), rb = toreg(e, &b), x = size == 8, code;
 
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         code = A64_OP_ADD;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         code = A64_OP_SUB;
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         code = A64_OP_AND;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         code = A64_OP_ORR;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         code = A64_OP_EOR;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         a64_record_emit_four_registers(e, A64_OP_MADD, x, ra, ra, rb, ZR);
         tfree(e, rb);
         return a;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         code = A64_OP_UDIV;
         if (sgn)
             code = A64_OP_SDIV;
         break;
-    case LEX_TOKEN_PERCENT: {
+    case lex::LEX_TOKEN_PERCENT: {
         int quotient = treg(e), divide = A64_OP_UDIV;
 
         if (sgn)
@@ -349,10 +349,10 @@ VPRIV codegen_value a64w_bin(codegen_context *e, int op, int size, bool sgn,
         tfree(e, quotient), tfree(e, rb);
         return a;
     }
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         code = A64_OP_LSLV;
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         code = A64_OP_LSRV;
         if (sgn)
             code = A64_OP_ASRV;
@@ -370,9 +370,9 @@ VPRIV codegen_value a64w_un(codegen_context *e, int op, int size,
 {
     int r = toreg(e, &a), code = A64_OP_ORN;
 
-    if (op == LEX_TOKEN_MINUS)
+    if (op == lex::LEX_TOKEN_MINUS)
         code = A64_OP_SUB;
-    else if (op != LEX_TOKEN_TILDE)
+    else if (op != lex::LEX_TOKEN_TILDE)
         a64w_bail(e, "un: operator");
     a64_record_emit_three_registers(e, code, size == 8, r, ZR, r);
     return a;
@@ -420,7 +420,7 @@ VPRIV void a64w_barrier(codegen_context *e)
 {
     a64_record *i = a64_record_emit(e, A64_OP_RAW);
 
-    i->offset = (int32_t)e->raw.n;
+    i->offset = static_cast<int32_t>(e->raw.n);
     i->reference = 0;
     i->condition = 1;
 }
@@ -458,28 +458,29 @@ VPRIV codegen_value a64w_wbitint(codegen_context *e, codegen_value v,
     a64w_bail(e, "wbitint");
 }
 
-VPRIV codegen_value a64w_bigconst(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_bigconst(codegen_context *e, cc::ast_qualified_type t,
                                   const uint32_t *words, i128 small)
 {
     a64w_bail(e, "bigconst");
 }
 
 VPRIV codegen_value a64w_bigbin(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     a64w_bail(e, "bigbin");
 }
 
 VPRIV codegen_value a64w_bigcmp(codegen_context *e, int op,
-                                ast_qualified_type t, codegen_value a,
+                                cc::ast_qualified_type t, codegen_value a,
                                 codegen_value b)
 {
     a64w_bail(e, "bigcmp");
 }
 
 VPRIV codegen_value a64w_bigcvt(codegen_context *e, codegen_value v,
-                                ast_qualified_type from, ast_qualified_type to)
+                                cc::ast_qualified_type from,
+                                cc::ast_qualified_type to)
 {
     a64w_bail(e, "bigcvt");
 }
@@ -502,7 +503,8 @@ VPRIV codegen_value a64w_wcmp(codegen_context *e, int op, bool sgn,
 }
 
 VPRIV codegen_value a64w_wcvt(codegen_context *e, codegen_value v,
-                              ast_qualified_type from, ast_qualified_type to)
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to)
 {
     a64w_bail(e, "wcvt");
 }
@@ -530,7 +532,7 @@ VPRIV bool a64w_vector_shuffle(codegen_context *e, const int *bytes, int ra,
 }
 
 VPRIV bool a64w_vector_operation(codegen_context *e, int op,
-                                 ast_qualified_type vt, bool a_vector,
+                                 cc::ast_qualified_type vt, bool a_vector,
                                  bool b_vector, int ra, int rb,
                                  const codegen_lvalue *d, bool unary)
 {
@@ -542,19 +544,20 @@ VPRIV codegen_value a64w_fconst(codegen_context *e, uint64_t bits, int size)
     a64w_bail(e, "fconst");
 }
 
-VPRIV codegen_value a64w_fbin(codegen_context *e, int op, ast_qualified_type t,
-                              codegen_value a, codegen_value b)
+VPRIV codegen_value a64w_fbin(codegen_context *e, int op,
+                              cc::ast_qualified_type t, codegen_value a,
+                              codegen_value b)
 {
     a64w_bail(e, "fbin");
 }
 
-VPRIV codegen_value a64w_fneg(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_fneg(codegen_context *e, cc::ast_qualified_type t,
                               codegen_value a)
 {
     a64w_bail(e, "fneg");
 }
 
-VPRIV codegen_value a64w_fsqrt(codegen_context *e, ast_qualified_type t,
+VPRIV codegen_value a64w_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                                codegen_value a)
 {
     a64w_bail(e, "fsqrt");
@@ -565,14 +568,16 @@ VPRIV codegen_value a64w_root4(codegen_context *e, codegen_value a)
     a64w_bail(e, "root4");
 }
 
-VPRIV codegen_value a64w_fcmp(codegen_context *e, int op, ast_qualified_type t,
-                              codegen_value a, codegen_value b)
+VPRIV codegen_value a64w_fcmp(codegen_context *e, int op,
+                              cc::ast_qualified_type t, codegen_value a,
+                              codegen_value b)
 {
     a64w_bail(e, "fcmp");
 }
 
 VPRIV codegen_value a64w_cvt(codegen_context *e, codegen_value v,
-                             ast_qualified_type from, ast_qualified_type to)
+                             cc::ast_qualified_type from,
+                             cc::ast_qualified_type to)
 {
     a64w_bail(e, "cvt");
 }
@@ -666,7 +671,7 @@ __attribute__((noreturn)) VPRIV void a64w_va_start(codegen_context *e, int rap)
     a64w_bail(e, "va_start");
 }
 
-VPRIV int a64w_va_arg(codegen_context *e, int rap, ast_qualified_type t)
+VPRIV int a64w_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
 {
     a64w_bail(e, "va_arg");
 }
@@ -681,12 +686,12 @@ VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
     int untag = e->volatile_untag_depth;
 
     e->vir_try = true; /* a failure is recorded, not reported */
-    e->vir_failure_reason = NULL;
+    e->vir_failure_reason = nullptr;
     a64w_finished = false;
     a64w_walk_function_emit(e, s);
     e->vir_try = false;
     e->volatile_untag_depth = untag;
-    e->function_instance = NULL;
+    e->function_instance = nullptr;
     e->temporaries_reserved = 0;
     if (e->unit->options->vir_aid.report) {
         const char *result = "ok";
@@ -696,8 +701,10 @@ VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
         if (!result)
             result = "out of registers";
         fprintf(stderr, "a64-walker: %.*s: %s\n",
-                (int)vintern_ents[e->compile_context->syms[s].name].len,
-                vintern_ents[e->compile_context->syms[s].name].s, result);
+                static_cast<int>(
+                    common::intern_ents[e->compile_context->syms[s].name].len),
+                common::intern_ents[e->compile_context->syms[s].name].s,
+                result);
     }
     return a64w_finished;
 }

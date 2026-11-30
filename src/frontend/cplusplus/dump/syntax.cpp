@@ -15,10 +15,10 @@ namespace cplusplus
 
 #include "declarator-claims.h"
 
-static bool parsing_check(vbuffer *out, bool condition, const char *what)
+static bool parsing_check(common::Buffer *out, bool condition, const char *what)
 {
     if (!condition)
-        vbuffer_format_append(out, "selftest: FAILED: %s\n", what);
+        common::buffer_format_append(out, "selftest: FAILED: %s\n", what);
     return condition;
 }
 
@@ -26,7 +26,7 @@ static bool parsing_check(vbuffer *out, bool condition, const char *what)
  * declared_names and the tree's truncation have no grammar that uses them
  * before step P1: what they promise is checked here.
  */
-bool dump_parsing_selftest(vbuffer *out)
+bool dump_parsing_selftest(common::Buffer *out)
 {
     bool ok = true;
     {
@@ -42,7 +42,7 @@ bool dump_parsing_selftest(vbuffer *out)
         bool same = true;
         for (int round = 0; round < 20000 && same; round++) {
             uint32_t n = random() % 260;
-            for (auto &entry : vspan(text, n))
+            for (auto &entry : common::vspan(text, n))
                 entry = static_cast<unsigned char>(
                     alphabet[random() % (sizeof alphabet - 1)]);
             memset(text + n, 0, 64);
@@ -158,11 +158,11 @@ bool dump_parsing_selftest(vbuffer *out)
 
 /* the tokens [first, end) as they are spelled, a space after each */
 static void dump_spelled_tokens(token_stream &tokens, token_index first,
-                                token_index end, vbuffer *out)
+                                token_index end, common::Buffer *out)
 {
     for (token_index t = first; t < end; t++) {
         tokens.spelling(t, out);
-        vbuffer_append(out, " ", 1);
+        common::buffer_append(out, " ", 1);
     }
 }
 
@@ -181,7 +181,7 @@ static void dump_spelled_tokens(token_stream &tokens, token_index first,
  * their own parentheses would say nothing.
  */
 static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
-                               node_index root, vbuffer *out)
+                               node_index root, common::Buffer *out)
 {
     /* the nodes being written, outermost first (a chain of a thousand
        additions is a thousand nodes deep: no recursion) */
@@ -214,7 +214,7 @@ static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
                 parentheses = false;
         }
         if (parentheses)
-            vbuffer_append(out, "( ", 2);
+            common::buffer_append(out, "( ", 2);
         path.append({n, 0, parentheses});
     };
     enter(root);
@@ -223,7 +223,7 @@ static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
         const syntax_node &s = tree[top.node];
         if (top.next_child == s.child_count) {
             if (top.parentheses)
-                vbuffer_append(out, ") ", 2);
+                common::buffer_append(out, ") ", 2);
             path.resize(path.size() - 1);
             continue;
         }
@@ -231,13 +231,14 @@ static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
         if (c.is_token() && tree.is_split(token_index{c.index()})) {
             /* a split '>>': its first '>', then the rest */
             if (split_written != token_index{c.index()}) {
-                vbuffer_append(out, "> ", 2);
+                common::buffer_append(out, "> ", 2);
                 split_written = token_index{c.index()};
             } else {
                 owned_buffer spelling;
                 tokens.spelling(token_index{c.index()}, spelling.get());
-                vbuffer_append(out, spelling.data() + 1, spelling.size() - 1);
-                vbuffer_append(out, " ", 1);
+                common::buffer_append(out, spelling.data() + 1,
+                                      spelling.size() - 1);
+                common::buffer_append(out, " ", 1);
                 split_written = token_index{UINT32_MAX};
             }
         } else if (c.is_token())
@@ -263,7 +264,7 @@ static void dump_parenthesized(const syntax_tree &tree, token_stream &tokens,
 static void dump_expression_claims(const syntax_tree &tree,
                                    token_stream &tokens, node_index n,
                                    node_index declaration, bool in_sequence,
-                                   vbuffer *out)
+                                   common::Buffer *out)
 {
     const syntax_node &s = tree[n];
     if (in_sequence) {
@@ -283,12 +284,12 @@ static void dump_expression_claims(const syntax_tree &tree,
         if (written.size() == parenthesized.size() &&
             !memcmp(written.data(), parenthesized.data(), written.size()))
             return;
-        vbuffer_format_append(out, "%s\t%u:%u\t", end.file_name, end.line,
-                              end.column + extent);
-        vbuffer_append(out, written.data(), written.size());
-        vbuffer_append(out, "\t", 1);
-        vbuffer_append(out, parenthesized.data(), parenthesized.size());
-        vbuffer_append(out, "\n", 1);
+        common::buffer_format_append(out, "%s\t%u:%u\t", end.file_name,
+                                     end.line, end.column + extent);
+        common::buffer_append(out, written.data(), written.size());
+        common::buffer_append(out, "\t", 1);
+        common::buffer_append(out, parenthesized.data(), parenthesized.size());
+        common::buffer_append(out, "\n", 1);
         return;
     }
     for (uint32_t i = 0; i < s.child_count; i++) {
@@ -308,7 +309,7 @@ static void dump_expression_claims(const syntax_tree &tree,
    list's range takes its children as the elements) */
 static void dump_syntax_conformance(const syntax_tree &tree,
                                     token_stream &tokens, const parser &p,
-                                    vbuffer *out)
+                                    common::Buffer *out)
 {
     SyntaxContext context(tree, tokens, p);
     SyntaxScope scope(context);
@@ -322,9 +323,9 @@ static void dump_syntax_conformance(const syntax_tree &tree,
         /* a node no alternative view of its kind reads */
         if (!syntax_alternative_matches(SyntaxRef(n))) {
             source_position at = tokens.position(tree[n].first_token);
-            vbuffer_format_append(out, "no-alternative %s - %s:%u:%u\n",
-                                  syntax_kind_name(parent), at.file_name,
-                                  at.line, at.column);
+            common::buffer_format_append(out, "no-alternative %s - %s:%u:%u\n",
+                                         syntax_kind_name(parent), at.file_name,
+                                         at.line, at.column);
         }
         const uint64_t *allowed =
             syntax_allowed_children[static_cast<uint32_t>(parent)];
@@ -341,7 +342,7 @@ static void dump_syntax_conformance(const syntax_tree &tree,
             if (*why) {
                 source_position at =
                     tokens.position(tree[c.node()].first_token);
-                vbuffer_format_append(
+                common::buffer_format_append(
                     out, "%s %s %s %s:%u:%u\n", why, syntax_kind_name(parent),
                     syntax_kind_name(kind), at.file_name, at.line, at.column);
             }
@@ -351,7 +352,7 @@ static void dump_syntax_conformance(const syntax_tree &tree,
 }
 
 void dump_parsing(const dump_request &r, const syntax_tree &tree,
-                  token_stream &tokens, parser &p, vbuffer *out)
+                  token_stream &tokens, parser &p, common::Buffer *out)
 {
     if (r.has(dump_output::syntax))
         tree.dump(tree.root, tokens, out);
@@ -395,10 +396,10 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
                         uint32_t extent =
                             tokens[x.end_token - 1].preprocessing.extent;
                         if (opaque.size())
-                            vbuffer_string_append(opaque.get(), ",");
-                        vbuffer_format_append(opaque.get(), "%u:%u-%u:%u",
-                                              a.line, a.column, b.line,
-                                              b.column + extent);
+                            common::buffer_string_append(opaque.get(), ",");
+                        common::buffer_format_append(
+                            opaque.get(), "%u:%u-%u:%u", a.line, a.column,
+                            b.line, b.column + extent);
                     }
                     for (uint32_t k = 0; k < x.child_count; k++) {
                         syntax_child y = tree.children(n)[k];
@@ -412,24 +413,24 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
                     }
                 }
                 source_position first = tokens.position(d.first_token);
-                vbuffer_format_append(out, "%s %s:%u:%u",
-                                      syntax_kind_name(d.kind), first.file_name,
-                                      first.line, first.column);
+                common::buffer_format_append(
+                    out, "%s %s:%u:%u", syntax_kind_name(d.kind),
+                    first.file_name, first.line, first.column);
                 token_index last = d.first_token;
                 if (d.end_token > d.first_token)
                     last = d.end_token - 1;
                 source_position end = tokens.position(last);
-                vbuffer_format_append(out, " %s:%u:%u", end.file_name, end.line,
-                                      end.column);
+                common::buffer_format_append(out, " %s:%u:%u", end.file_name,
+                                             end.line, end.column);
                 if (erroneous)
-                    vbuffer_string_append(out, " erroneous");
+                    common::buffer_string_append(out, " erroneous");
                 if (fallback)
-                    vbuffer_string_append(out, " fallback");
+                    common::buffer_string_append(out, " fallback");
                 if (opaque.size()) {
-                    vbuffer_string_append(out, " opaque=");
-                    vbuffer_append(out, opaque.data(), opaque.size());
+                    common::buffer_string_append(out, " opaque=");
+                    common::buffer_append(out, opaque.data(), opaque.size());
                 }
-                vbuffer_string_append(out, "\n");
+                common::buffer_string_append(out, "\n");
             }
         }
     }
@@ -437,7 +438,7 @@ void dump_parsing(const dump_request &r, const syntax_tree &tree,
         dump_syntax_conformance(tree, tokens, p, out);
     if (r.has(dump_output::parser_stats)) {
         parser_statistics s = p.statistics();
-        vbuffer_format_append(
+        common::buffer_format_append(
             out,
             "tokens %llu\nnodes %llu\ntentative-parses %llu\nrewinds %llu\n"
             "rewound-tokens %llu\nlookups %llu\nunparsed %llu\n"

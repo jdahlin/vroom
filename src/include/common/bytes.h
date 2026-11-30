@@ -24,33 +24,42 @@
 #define VBYTES_BIG_HOST_ 0
 #endif
 
-static inline uint16_t vbytes_swap_u16_(uint16_t v) { return __builtin_bswap16(v); }
-static inline uint32_t vbytes_swap_u32_(uint32_t v) { return __builtin_bswap32(v); }
-static inline uint64_t vbytes_swap_u64_(uint64_t v) { return __builtin_bswap64(v); }
-
-#define VBYTES_ACCESS_(bits) \
-static inline uint##bits##_t vbytes_load_u##bits(const void *p) \
-{ \
-	uint##bits##_t v; \
-	memcpy(&v, p, sizeof v); \
-	return VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v; \
-} \
-static inline uint##bits##_t vbytes_load_u##bits##_be(const void *p) \
-{ \
-	uint##bits##_t v; \
-	memcpy(&v, p, sizeof v); \
-	return VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v); \
-} \
-static inline void vbytes_store_u##bits(void *p, uint##bits##_t v) \
-{ \
-	v = VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v; \
-	memcpy(p, &v, sizeof v); \
-} \
-static inline void vbytes_store_u##bits##_be(void *p, uint##bits##_t v) \
-{ \
-	v = VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v); \
-	memcpy(p, &v, sizeof v); \
+static inline uint16_t vbytes_swap_u16_(uint16_t v)
+{
+    return __builtin_bswap16(v);
 }
+static inline uint32_t vbytes_swap_u32_(uint32_t v)
+{
+    return __builtin_bswap32(v);
+}
+static inline uint64_t vbytes_swap_u64_(uint64_t v)
+{
+    return __builtin_bswap64(v);
+}
+
+#define VBYTES_ACCESS_(bits)                                                   \
+    static inline uint##bits##_t vbytes_load_u##bits(const void *p)            \
+    {                                                                          \
+        uint##bits##_t v;                                                      \
+        memcpy(&v, p, sizeof v);                                               \
+        return VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v;               \
+    }                                                                          \
+    static inline uint##bits##_t vbytes_load_u##bits##_be(const void *p)       \
+    {                                                                          \
+        uint##bits##_t v;                                                      \
+        memcpy(&v, p, sizeof v);                                               \
+        return VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v);               \
+    }                                                                          \
+    static inline void vbytes_store_u##bits(void *p, uint##bits##_t v)         \
+    {                                                                          \
+        v = VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v;                  \
+        memcpy(p, &v, sizeof v);                                               \
+    }                                                                          \
+    static inline void vbytes_store_u##bits##_be(void *p, uint##bits##_t v)    \
+    {                                                                          \
+        v = VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v);                  \
+        memcpy(p, &v, sizeof v);                                               \
+    }
 
 VBYTES_ACCESS_(16)
 VBYTES_ACCESS_(32)
@@ -59,15 +68,19 @@ VBYTES_ACCESS_(64)
 
 static inline uint64_t valign_up(uint64_t v, uint64_t a)
 {
-	return a <= 1 ? v : (v + a - 1) / a * a;
+    if (a <= 1) {
+        return v;
+    } else {
+        return (v + a - 1) / a * a;
+    }
 }
 
 static inline uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)
 {
-	if (a <= 1)
-		return v;
-	skew %= a;
-	return (v + a - 1 - skew) / a * a + skew;
+    if (a <= 1)
+        return v;
+    skew %= a;
+    return (v + a - 1 - skew) / a * a + skew;
 }
 
 #endif

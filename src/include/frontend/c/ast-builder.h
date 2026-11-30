@@ -31,15 +31,18 @@
 
 #include "frontend/ast.h"
 
+namespace cc
+{
+
 /* a translation unit's AST, its tables made as C's are for o's target; p
    receives codegen's diagnostics and gives -g's lines */
-cc *ast_builder_open(pp *p, const cc_options *o);
+cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o);
 /* the AST to read (the first member of cc) */
-struct ast *ast_builder_ast(cc *c);
+ast *ast_builder_ast(cc::Context *c);
 /* generate code for the symbols added with ast_builder_toplevel (as
    o->emit says); the number of errors */
-int ast_builder_emit(cc *c);
-void ast_builder_close(cc *c);
+int ast_builder_emit(cc::Context *c);
+void ast_builder_close(cc::Context *c);
 
 /* -Wpsabi (codegen/psabi-warnings.cpp).  The AST has no source locations, so
    the other front end notes one, in its own terms, for each site whose type
@@ -53,9 +56,10 @@ enum {
     AST_BUILDER_PSABI_PARAMETER,
     AST_BUILDER_PSABI_CALL
 };
-bool ast_builder_psabi_wanted(cc *c, ast_qualified_type t);
-void ast_builder_psabi_site(cc *c, int kind, uint32_t key, uint32_t location);
-void ast_builder_psabi_reporter(cc *c,
+bool ast_builder_psabi_wanted(cc::Context *c, cc::ast_qualified_type t);
+void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
+                            uint32_t location);
+void ast_builder_psabi_reporter(cc::Context *c,
                                 bool (*report)(void *context, uint32_t location,
                                                const char *text),
                                 void *context);
@@ -64,164 +68,184 @@ void ast_builder_psabi_reporter(cc *c,
    hold them for codegen's line table, and how codegen reads one (false:
    none).  Without a describer the two setters below do nothing. */
 void ast_builder_location_describer(
-    cc *c,
+    cc::Context *c,
     bool (*describe)(void *context, uint32_t location, const char **name,
                      uint32_t *line, uint32_t *column),
     void *context);
 /* the location the nodes ast_builder_node makes from now on get; returns the
    one before */
-uint32_t ast_builder_location(cc *c, uint32_t location);
+uint32_t ast_builder_location(cc::Context *c, uint32_t location);
 /* whether there is a describer: the debug setters do something */
-bool ast_builder_debugging(cc *c);
+bool ast_builder_debugging(cc::Context *c);
 /* one node's */
-void ast_builder_node_location(cc *c, uint32_t n, uint32_t location);
+void ast_builder_node_location(cc::Context *c, uint32_t n, uint32_t location);
 /* the source's identifier of a symbol named by its linkage name, for the
    function's debug entry */
-void ast_builder_symbol_debug_kind(cc *c, uint32_t s, int kind);
+void ast_builder_symbol_debug_kind(cc::Context *c, uint32_t s, int kind);
 /* a static local of the function whose symbol is function */
-void ast_builder_symbol_debug_owner(cc *c, uint32_t s, uint32_t function);
+void ast_builder_symbol_debug_owner(cc::Context *c, uint32_t s,
+                                    uint32_t function);
 /* a member function or static data member of the class whose struct is record */
-void ast_builder_symbol_debug_class(cc *c, uint32_t s,
-                                    ast_qualified_type record);
+void ast_builder_symbol_debug_class(cc::Context *c, uint32_t s,
+                                    cc::ast_qualified_type record);
 /* -g, where C's type of a declaration lost what C++'s says (an enumeration
    lowered to its underlying type): the type a debugger is told instead, of a
    variable, a function's result or a field */
-void ast_builder_symbol_debug_type(cc *c, uint32_t s, ast_qualified_type t);
-void ast_builder_type_record_debug_type(cc *c, ast_qualified_type record,
-                                        uint32_t field, ast_qualified_type t);
+void ast_builder_symbol_debug_type(cc::Context *c, uint32_t s,
+                                   cc::ast_qualified_type t);
+void ast_builder_type_record_debug_type(cc::Context *c,
+                                        cc::ast_qualified_type record,
+                                        uint32_t field,
+                                        cc::ast_qualified_type t);
 /* an enumeration for -g alone, its enumerators made with
    ast_builder_debug_enumerator; scoped: enum class */
-ast_qualified_type ast_builder_type_debug_enum(cc *c, const char *name,
-                                               size_t length, const char *scope,
-                                               size_t scope_length,
-                                               ast_qualified_type underlying,
-                                               const uint32_t *enumerators,
-                                               uint32_t count, bool scoped);
-uint32_t ast_builder_debug_enumerator(cc *c, const char *name, size_t length,
-                                      int64_t value);
+cc::ast_qualified_type ast_builder_type_debug_enum(
+    cc::Context *c, const char *name, size_t length, const char *scope,
+    size_t scope_length, cc::ast_qualified_type underlying,
+    const uint32_t *enumerators, uint32_t count, bool scoped);
+uint32_t ast_builder_debug_enumerator(cc::Context *c, const char *name,
+                                      size_t length, int64_t value);
 /* the namespaces a symbol is in, outermost first, "a::b"; an unnamed one is
    "?" */
-void ast_builder_symbol_debug_scope(cc *c, uint32_t s, const char *scope,
-                                    size_t length);
+void ast_builder_symbol_debug_scope(cc::Context *c, uint32_t s,
+                                    const char *scope, size_t length);
 /* a class's direct virtual bases: count pairs of (the base's struct, the
    bytes below the virtual table's address point where its offset is) */
-void ast_builder_type_record_debug_virtual_bases(cc *c,
-                                                 ast_qualified_type record,
+void ast_builder_type_record_debug_virtual_bases(cc::Context *c,
+                                                 cc::ast_qualified_type record,
                                                  const uint32_t *pairs,
                                                  uint32_t count);
 /* a class's name with its template arguments, and its namespaces */
-void ast_builder_type_record_debug_name(cc *c, ast_qualified_type record,
+void ast_builder_type_record_debug_name(cc::Context *c,
+                                        cc::ast_qualified_type record,
                                         const char *name, size_t length,
                                         const char *scope, size_t scope_length);
-void ast_builder_type_record_debug_kind(cc *c, ast_qualified_type record,
+void ast_builder_type_record_debug_kind(cc::Context *c,
+                                        cc::ast_qualified_type record,
                                         uint32_t field, int kind,
-                                        ast_qualified_type base);
-void ast_builder_symbol_debug_name(cc *c, uint32_t s, const char *name,
+                                        cc::ast_qualified_type base);
+void ast_builder_symbol_debug_name(cc::Context *c, uint32_t s, const char *name,
                                    size_t length);
 
 /* ---- types ---- */
-ast_qualified_type ast_builder_type_basic(int kind); /* AST_TYPE_VOID .. */
-ast_qualified_type ast_builder_type_qualified(cc *c, ast_qualified_type t,
-                                              int qualifiers);
-ast_qualified_type ast_builder_type_pointer(cc *c, ast_qualified_type to);
+cc::ast_qualified_type ast_builder_type_basic(int kind); /* AST_TYPE_VOID .. */
+cc::ast_qualified_type ast_builder_type_qualified(cc::Context *c,
+                                                  cc::ast_qualified_type t,
+                                                  int qualifiers);
+cc::ast_qualified_type ast_builder_type_pointer(cc::Context *c,
+                                                cc::ast_qualified_type to);
 /* _Atomic(value), with C11's layout */
-ast_qualified_type ast_builder_type_atomic(cc *c, ast_qualified_type value);
+cc::ast_qualified_type ast_builder_type_atomic(cc::Context *c,
+                                               cc::ast_qualified_type value);
 /* _Complex of a floating-point element */
-ast_qualified_type ast_builder_type_complex(cc *c, ast_qualified_type element);
+cc::ast_qualified_type ast_builder_type_complex(cc::Context *c,
+                                                cc::ast_qualified_type element);
 /* clang's ext_vector_type(count) of element (bool: a bit per element) */
-ast_qualified_type
-ast_builder_type_ext_vector(cc *c, ast_qualified_type element, uint64_t count);
+cc::ast_qualified_type
+ast_builder_type_ext_vector(cc::Context *c, cc::ast_qualified_type element,
+                            uint64_t count);
 /* GNU vector_size of count elements of element (an arithmetic type, not bool) */
-ast_qualified_type ast_builder_type_vector(cc *c, ast_qualified_type element,
-                                           uint64_t count);
+cc::ast_qualified_type ast_builder_type_vector(cc::Context *c,
+                                               cc::ast_qualified_type element,
+                                               uint64_t count);
 /* known false: an array of unknown bound */
-ast_qualified_type ast_builder_type_array(cc *c, ast_qualified_type element,
-                                          uint64_t count, bool known);
+cc::ast_qualified_type ast_builder_type_array(cc::Context *c,
+                                              cc::ast_qualified_type element,
+                                              uint64_t count, bool known);
 /* GNU C's variable length array of element: its bound is the expression
    size (a node of integer type, evaluated where the array's variable is
    declared and converted to size_t); the type is one per call, and sizes
    are captured once per declaration */
-ast_qualified_type ast_builder_type_vla(cc *c, ast_qualified_type element,
-                                        uint32_t size);
+cc::ast_qualified_type ast_builder_type_vla(cc::Context *c,
+                                            cc::ast_qualified_type element,
+                                            uint32_t size);
 /* sizeof of the variable length array type t: a size_t read at run time */
-uint32_t ast_builder_sizeof_vla(cc *c, ast_qualified_type t);
-ast_qualified_type
-ast_builder_type_function(cc *c, ast_qualified_type result,
-                          const ast_qualified_type *parameters, uint32_t count,
-                          bool variadic);
-ast_qualified_type ast_builder_type_ptrdiff(cc *c);
+uint32_t ast_builder_sizeof_vla(cc::Context *c, cc::ast_qualified_type t);
+cc::ast_qualified_type
+ast_builder_type_function(cc::Context *c, cc::ast_qualified_type result,
+                          const cc::ast_qualified_type *parameters,
+                          uint32_t count, bool variadic);
+cc::ast_qualified_type ast_builder_type_ptrdiff(cc::Context *c);
 /* the target's __builtin_va_list */
-ast_qualified_type ast_builder_type_va_list(cc *c);
+cc::ast_qualified_type ast_builder_type_va_list(cc::Context *c);
 /* x86-64 System V: the element of the array that is __builtin_va_list */
-ast_qualified_type ast_builder_type_va_list_tag(cc *c);
+cc::ast_qualified_type ast_builder_type_va_list_tag(cc::Context *c);
 /* the target's size of t in bytes */
-uint64_t ast_builder_type_size(cc *c, ast_qualified_type t);
+uint64_t ast_builder_type_size(cc::Context *c, cc::ast_qualified_type t);
 /* a struct (a union if is_union) named name, incomplete until
    ast_builder_type_record_complete gives its fields (so that a field can
    point to it) */
-ast_qualified_type ast_builder_type_record(cc *c, const char *name,
-                                           size_t length, bool is_union);
+cc::ast_qualified_type ast_builder_type_record(cc::Context *c, const char *name,
+                                               size_t length, bool is_union);
 /* the record's fields in order, laid out by C's rules; names[i] and
    lengths[i] name field i, aligned[i] is its aligned attribute's
    alignment in bytes (0: none), packed[i] whether it has the packed
    attribute, widths[i] its width if it is a bit-field (-1: it is not) */
 /* a C++ class non-trivial for the purposes of calls: returned through the
    result address (x8 on AArch64, memory on x86-64) whatever its size */
-void ast_builder_type_record_in_memory(cc *c, ast_qualified_type record);
+void ast_builder_type_record_in_memory(cc::Context *c,
+                                       cc::ast_qualified_type record);
 /* a C++ empty class, one byte of C's layout without a value: x86-64 passes
    and returns it in nothing, as C's empty struct */
-void ast_builder_type_record_no_data(cc *c, ast_qualified_type record);
+void ast_builder_type_record_no_data(cc::Context *c,
+                                     cc::ast_qualified_type record);
 void ast_builder_type_record_complete(
-    cc *c, ast_qualified_type record, const ast_qualified_type *fields,
-    const char *const *names, const size_t *lengths, const uint32_t *aligned,
-    const uint8_t *packed, const int32_t *widths, uint32_t count);
+    cc::Context *c, cc::ast_qualified_type record,
+    const cc::ast_qualified_type *fields, const char *const *names,
+    const size_t *lengths, const uint32_t *aligned, const uint8_t *packed,
+    const int32_t *widths, uint32_t count);
 /* the offset of field i of a complete record, in bytes */
-uint64_t ast_builder_type_record_offset(cc *c, ast_qualified_type record,
+uint64_t ast_builder_type_record_offset(cc::Context *c,
+                                        cc::ast_qualified_type record,
                                         uint32_t field);
 /* ... in bits (a bit-field's first bit) */
-uint64_t ast_builder_type_record_bit_offset(cc *c, ast_qualified_type record,
+uint64_t ast_builder_type_record_bit_offset(cc::Context *c,
+                                            cc::ast_qualified_type record,
                                             uint32_t field);
-void ast_builder_type_record_set_offset(cc *c, ast_qualified_type record,
+void ast_builder_type_record_set_offset(cc::Context *c,
+                                        cc::ast_qualified_type record,
                                         uint32_t field, uint64_t bit_offset);
-void ast_builder_type_record_set_size(cc *c, ast_qualified_type record,
+void ast_builder_type_record_set_size(cc::Context *c,
+                                      cc::ast_qualified_type record,
                                       uint64_t size, uint32_t align);
 
 /* ---- symbols ---- */
 /* kind AST_SYMBOL_*, storage AST_STORAGE_*, flags AST_SYMBOL_FLAG_*; depth
    0 for file scope */
-uint32_t ast_builder_symbol(cc *c, int kind, const char *name, size_t length,
-                            ast_qualified_type t, int storage, uint32_t flags,
-                            uint32_t depth);
-void ast_builder_symbol_assembler_name(cc *c, uint32_t s, const char *name,
-                                       size_t length);
+uint32_t ast_builder_symbol(cc::Context *c, int kind, const char *name,
+                            size_t length, cc::ast_qualified_type t,
+                            int storage, uint32_t flags, uint32_t depth);
+void ast_builder_symbol_assembler_name(cc::Context *c, uint32_t s,
+                                       const char *name, size_t length);
 /* emitted though nothing refers to it (attribute used); a static local
    is then a top-level symbol too */
-void ast_builder_symbol_keep(cc *c, uint32_t s);
+void ast_builder_symbol_keep(cc::Context *c, uint32_t s);
 /* a function the program's start runs (.init_array; the default
    priority): GNU C's __attribute__((constructor)) */
-void ast_builder_symbol_constructor(cc *c, uint32_t s);
+void ast_builder_symbol_constructor(cc::Context *c, uint32_t s);
 /* ... or after main returns (.fini_array): __attribute__((destructor)) */
-void ast_builder_symbol_destructor(cc *c, uint32_t s);
+void ast_builder_symbol_destructor(cc::Context *c, uint32_t s);
 /* the priority of a constructor or destructor (0: the default; a smaller
    number runs first, a destructor's last) */
-void ast_builder_symbol_priority(cc *c, uint32_t s, uint32_t priority);
+void ast_builder_symbol_priority(cc::Context *c, uint32_t s, uint32_t priority);
 /* GNU C's __attribute__((cleanup(function))) on a local variable: the
    function is called with the variable's address when its scope ends */
-void ast_builder_symbol_cleanup(cc *c, uint32_t s, uint32_t function);
-void ast_builder_symbol_flags_add(cc *c, uint32_t s, uint32_t flags);
+void ast_builder_symbol_cleanup(cc::Context *c, uint32_t s, uint32_t function);
+void ast_builder_symbol_flags_add(cc::Context *c, uint32_t s, uint32_t flags);
 /* clang's preserve_most or preserve_all on a function */
-void ast_builder_symbol_preserve(cc *c, uint32_t s, ast_preserve preserve);
+void ast_builder_symbol_preserve(cc::Context *c, uint32_t s,
+                                 ast_preserve preserve);
 /* With options->eh: the run-time symbols the landing pads of cleanup variables call (_Unwind_Resume;
    C++: __cxa_begin_catch and std::terminate, C: abort, for a cleanup that throws) and the personality
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
-void ast_builder_exceptions_ready(cc *c, bool cxx);
+void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
-typedef struct ast_builder_catch {
+struct ast_builder_catch {
     uint32_t type; /* _ZTI symbol, 0: catch (...) */
     uint32_t body; /* the handler's statement */
-} ast_builder_catch;
+};
 /* A try statement: body, then the handlers.  `exception` is a void * local the builder declares in the
    statement's own block (the caller does not): when a handler is entered it holds the pointer the
    unwinder delivered, the operand of __cxa_begin_catch.  The statement the handler runs to its end
@@ -231,66 +255,70 @@ typedef struct ast_builder_catch {
    body calls __cxa_begin_catch(exception) itself and keeps __cxa_end_catch on every exit by a
    cleanup variable whose function is ast_builder_end_catch_function (the call [except.handle]
    describes).  Returns the statement. */
-uint32_t ast_builder_try(cc *c, uint32_t body, uint32_t exception,
-                         const ast_builder_catch *handlers, uint32_t count);
+uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
+                         const cc::ast_builder_catch *handlers, uint32_t count);
 /* whether the translation unit has exceptions (landing pads are made) */
-bool ast_builder_exceptions_enabled(cc *c);
+bool ast_builder_exceptions_enabled(cc::Context *c);
 /* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */
-uint32_t ast_builder_end_catch_function(cc *c);
+uint32_t ast_builder_end_catch_function(cc::Context *c);
 /* GNU C's __attribute__((section(name))): the section the symbol is
    placed in */
-void ast_builder_symbol_section(cc *c, uint32_t s, const char *name,
+void ast_builder_symbol_section(cc::Context *c, uint32_t s, const char *name,
                                 size_t length);
 /* GNU C's __attribute__((target(features))) on a function (x86-64): the
    instructions its code may use */
-void ast_builder_symbol_target(cc *c, uint32_t s, const char *features,
+void ast_builder_symbol_target(cc::Context *c, uint32_t s, const char *features,
                                size_t length);
 /* GNU C's __attribute__((visibility(name))): "hidden", "protected" */
-void ast_builder_symbol_visibility(cc *c, uint32_t s, const char *name,
+void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
                                    size_t length);
 /* GNU C's __attribute__((aligned(alignment))) on a variable: its least
    alignment in bytes */
-void ast_builder_symbol_align(cc *c, uint32_t s, uint32_t alignment);
+void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
 /* a function's body block, or a variable's initializer */
-void ast_builder_symbol_body(cc *c, uint32_t s, uint32_t node);
+void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node);
 /* the next definition or declaration of file scope, in order */
-void ast_builder_toplevel(cc *c, uint32_t s);
+void ast_builder_toplevel(cc::Context *c, uint32_t s);
 
 /* ---- nodes ---- */
-uint32_t ast_builder_node(cc *c, int op, ast_qualified_type t, uint32_t a,
-                          uint32_t b, uint32_t c_, uint16_t aux, uint8_t flags);
-uint32_t ast_builder_list(cc *c, const uint32_t *items, uint32_t count);
+uint32_t ast_builder_node(cc::Context *c, int op, cc::ast_qualified_type t,
+                          uint32_t a, uint32_t b, uint32_t c_, uint16_t aux,
+                          uint8_t flags);
+uint32_t ast_builder_list(cc::Context *c, const uint32_t *items,
+                          uint32_t count);
 /* musttail.cpp: mark the call a return statement's operand is (false: none) */
-bool ast_builder_musttail(cc *c, uint32_t value);
+bool ast_builder_musttail(cc::Context *c, uint32_t value);
 
 /* whether node n is a call (what AST_NODE_CALL_INTO takes) */
-bool ast_builder_node_is_call(cc *c, uint32_t n);
+bool ast_builder_node_is_call(cc::Context *c, uint32_t n);
 /* a builtin of the C front end's table named so (name[0..length)): its
    signature in the table's letters (the result, then the parameters), or
    NULL; ast_builder_builtin_call is its call of type t, the arguments
    converted to the parameters' types (0 if there is no such builtin) */
 const char *ast_builder_builtin_signature(const char *name, size_t length);
-uint32_t ast_builder_builtin_call(cc *c, const char *name, size_t length,
-                                  ast_qualified_type t, const uint32_t *args,
-                                  uint32_t count);
+uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
+                                  size_t length, cc::ast_qualified_type t,
+                                  const uint32_t *args, uint32_t count);
 /* x86-64: the instruction a call of the header-declared function
    name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
    ...); 0 if it is not one */
-uint32_t ast_builder_x86_header_call(cc *c, const char *name, size_t length,
-                                     const uint32_t *args, uint32_t n);
+uint32_t ast_builder_x86_header_call(cc::Context *c, const char *name,
+                                     size_t length, const uint32_t *args,
+                                     uint32_t n);
 /* abs, labs or llabs (name[0..length)) of an argument of its type, as an
    expression; 0 if it is not one, and with -fno-builtin unless `builtin`
    (the __builtin_ name was called) */
-uint32_t ast_builder_abs_call(cc *c, const char *name, size_t length,
+uint32_t ast_builder_abs_call(cc::Context *c, const char *name, size_t length,
                               uint32_t arg, bool builtin);
 /* the call `call` of sqrt, fmin or fmax computed in place; 0 as for
    ast_builder_abs_call */
-uint32_t ast_builder_math_call(cc *c, const char *name, size_t length,
+uint32_t ast_builder_math_call(cc::Context *c, const char *name, size_t length,
                                uint32_t call, bool builtin);
 /* a library call written as what the front end computes (creal, bzero,
    strlen of a literal, ...); 0 as for ast_builder_abs_call */
-uint32_t ast_builder_library_forward(cc *c, const char *name, size_t length,
-                                     ast_qualified_type result,
+uint32_t ast_builder_library_forward(cc::Context *c, const char *name,
+                                     size_t length,
+                                     cc::ast_qualified_type result,
                                      const uint32_t *args, uint32_t n);
 /* the C library function the builtin __builtin_NAME (name[0..length) is
    NAME) declares implicitly, as clang does: its prototype in the front
@@ -309,73 +337,80 @@ bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
 /* __builtin_convertvector(vector, t): each element of vector converted
    to the element type of t, a vector type of as many elements */
 /* __builtin_shufflevector(a, b, indices...): lanes of a then b, -1 any */
-uint32_t ast_builder_shuffle_vector(cc *c, ast_qualified_type t, uint32_t a,
-                                    uint32_t b, const int32_t *indices,
-                                    uint32_t count);
+uint32_t ast_builder_shuffle_vector(cc::Context *c, cc::ast_qualified_type t,
+                                    uint32_t a, uint32_t b,
+                                    const int32_t *indices, uint32_t count);
 /* __builtin_elementwise_min / _max of two vectors of one integer type */
 /* ... _add_sat / _sub_sat */
-uint32_t ast_builder_vector_saturate(cc *c, bool sub, uint32_t a, uint32_t b);
-uint32_t ast_builder_vector_minmax(cc *c, bool max, uint32_t a, uint32_t b);
-uint32_t ast_builder_vector_abs(cc *c, uint32_t a);
-uint32_t ast_builder_vector_reduce(cc *c, int op, uint32_t a);
-uint32_t ast_builder_x86_generic(cc *c, const char *name,
+uint32_t ast_builder_vector_saturate(cc::Context *c, bool sub, uint32_t a,
+                                     uint32_t b);
+uint32_t ast_builder_vector_minmax(cc::Context *c, bool max, uint32_t a,
+                                   uint32_t b);
+uint32_t ast_builder_vector_abs(cc::Context *c, uint32_t a);
+uint32_t ast_builder_vector_reduce(cc::Context *c, int op, uint32_t a);
+uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
                                  const uint32_t *values, uint32_t n);
-uint32_t ast_builder_complex(cc *c, ast_qualified_type t, uint32_t re,
-                             uint32_t im);
-uint32_t ast_builder_complex_part(cc *c, uint32_t v, int op);
-uint32_t ast_builder_convert_vector(cc *c, ast_qualified_type t,
+uint32_t ast_builder_complex(cc::Context *c, cc::ast_qualified_type t,
+                             uint32_t re, uint32_t im);
+uint32_t ast_builder_complex_part(cc::Context *c, uint32_t v, int op);
+uint32_t ast_builder_convert_vector(cc::Context *c, cc::ast_qualified_type t,
                                     uint32_t vector);
 /* __atomic_load_n(pointer, order): a load of type t, pointer a node of
    type t * */
-uint32_t ast_builder_atomic_load(cc *c, ast_qualified_type t, uint32_t pointer,
-                                 uint32_t order);
+uint32_t ast_builder_atomic_load(cc::Context *c, cc::ast_qualified_type t,
+                                 uint32_t pointer, uint32_t order);
 /* field `field` of object, a node of record type: an lvalue if object is
    one */
-uint32_t ast_builder_member(cc *c, uint32_t object, uint32_t field,
-                            ast_qualified_type t);
+uint32_t ast_builder_member(cc::Context *c, uint32_t object, uint32_t field,
+                            cc::ast_qualified_type t);
 /* value: the constant's 64 bits, sign-extended for a signed type and
    zero-extended for an unsigned one (unsigned __int128 included) */
-uint32_t ast_builder_integer(cc *c, ast_qualified_type t, int64_t value);
-uint32_t ast_builder_floating(cc *c, ast_qualified_type t, double value);
-uint32_t ast_builder_floating_literal(cc *c, ast_qualified_type t,
+uint32_t ast_builder_integer(cc::Context *c, cc::ast_qualified_type t,
+                             int64_t value);
+uint32_t ast_builder_floating(cc::Context *c, cc::ast_qualified_type t,
+                              double value);
+uint32_t ast_builder_floating_literal(cc::Context *c, cc::ast_qualified_type t,
                                       const char *spelling, size_t length);
 /* a string literal of count elements of size bytes each, terminator
    included (bytes has them all); kind LEX_TOKEN_STRING .. */
-uint32_t ast_builder_string(cc *c, ast_qualified_type element,
+uint32_t ast_builder_string(cc::Context *c, cc::ast_qualified_type element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
-uint32_t ast_builder_label(cc *c, const char *name, size_t length);
-uint32_t ast_builder_label_define(cc *c, uint32_t label, uint32_t statement);
+uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);
+uint32_t ast_builder_label_define(cc::Context *c, uint32_t label,
+                                  uint32_t statement);
 /* &&label (GNU): an AST_NODE_LABEL_ADDRESS of type void *; the label's
    address is taken, so a computed goto may reach it */
-uint32_t ast_builder_label_address(cc *c, uint32_t label);
+uint32_t ast_builder_label_address(cc::Context *c, uint32_t label);
 /* goto *address; (GNU): address a void * node */
-uint32_t ast_builder_goto_indirect(cc *c, uint32_t address);
+uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address);
 /* AST_NODE_CASE for value (or GNU case range lo ... hi), its statement s */
-uint32_t ast_builder_case(cc *c, int64_t value, uint32_t s);
-uint32_t ast_builder_case_range(cc *c, int64_t lo, int64_t hi, uint32_t s);
+uint32_t ast_builder_case(cc::Context *c, int64_t value, uint32_t s);
+uint32_t ast_builder_case_range(cc::Context *c, int64_t lo, int64_t hi,
+                                uint32_t s);
 
 /* GNU asm: a string (the template, a constraint, a clobber) after its
    escape sequences, text[0..length) */
-typedef struct ast_builder_asm_text {
+struct ast_builder_asm_text {
     const char *text;
     size_t length;
-} ast_builder_asm_text;
+};
 /* one operand: its [symbolic name] (text NULL: none), its constraint and
    the expression's node (an lvalue for an output) */
-typedef struct ast_builder_asm_operand {
-    ast_builder_asm_text name, constraint;
+struct ast_builder_asm_operand {
+    cc::ast_builder_asm_text name, constraint;
     uint32_t expr;
-} ast_builder_asm_operand;
+};
 /* AST_NODE_ASM of an asm statement: operands[0 .. outputs) are the
    outputs, the rest inputs; extended is false for basic asm (no colon) */
-uint32_t ast_builder_asm(cc *c, ast_builder_asm_text tmpl, bool is_volatile,
-                         bool is_inline, bool extended,
-                         const ast_builder_asm_operand *operands,
+uint32_t ast_builder_asm(cc::Context *c, cc::ast_builder_asm_text tmpl,
+                         bool is_volatile, bool is_inline, bool extended,
+                         const cc::ast_builder_asm_operand *operands,
                          uint32_t outputs, uint32_t count,
-                         const ast_builder_asm_text *clobbers,
+                         const cc::ast_builder_asm_text *clobbers,
                          uint32_t clobber_count);
 
+} // namespace cc
 #endif

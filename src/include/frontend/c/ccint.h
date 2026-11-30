@@ -16,9 +16,12 @@
 
 /* ---------------- per-TU state ---------------- */
 
-#define CC_DIRECTORY_BITS 11
+inline constexpr auto CC_DIRECTORY_BITS = 11;
 #define CC_DIRECTORY_PAGE (1u << CC_DIRECTORY_BITS)
 #define CC_DIRECTORY_COUNT ((1u << VINTERN_ID_BITS) >> CC_DIRECTORY_BITS)
+
+namespace cc
+{
 
 /*
  * Lazy function bodies: a static function defined in a header keeps its
@@ -26,16 +29,16 @@
  * after the TU only if something names it (AST_SYMBOL_FLAG_REFERENCED), like clang's deferred
  * emission one step earlier.  Most of a kernel TU's tokens are such bodies.
  */
-typedef struct cc_lazy_token {
+struct LazyToken {
     uint32_t loc;
     uint32_t
         v; /* LEX_TOKEN_IDENTIFIER: interned id; otherwise: offset of the spelling in lzs */
     uint32_t len;
     uint8_t kind, flags;
     uint16_t _pad;
-} cc_lazy_token;
+};
 
-typedef struct cc_lazy_function {
+struct LazyFunction {
     uint32_t sym;
     uint32_t tk, ntk; /* its tokens in lzt, '{' to '}' */
     uint32_t
@@ -44,20 +47,20 @@ typedef struct cc_lazy_function {
         ple; /* the declarator, for cc_function_definition_parse */
     uint8_t done;
     uint8_t hc; /* the tokens are z's, in a header cache entry (ntk 0) */
-    pp_lazy z;
+    pp::Lazy z;
     uint32_t
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
-} cc_lazy_function;
+};
 
 struct pweak {
     uint32_t key, alias, loc, sym;
 };
 
-struct cc_node_parentheses {
+struct NodeParentheses {
     uint16_t l, r;
 };
 
-struct cc_switch_case {
+struct SwitchCase {
     i128 lo, hi;
     uint32_t loc;
 };
@@ -65,12 +68,23 @@ struct cc_switch_case {
 /* -Wpsabi: where a site with a vector over 16 bytes is written.  C notes a
    definition's result; C++'s lowering, whose AST has no locations, notes
    every site (frontend/c/ast-builder.h). */
-struct cc_psabi_site {
+struct PsabiSite {
     uint32_t kind, key, loc;
-    struct cc_psabi_site *next;
+    cc::PsabiSite *next;
 };
 
-struct cc {
+} // namespace cc
+namespace driver
+{
+struct DeclarationCacheState;
+}
+namespace cc
+{
+struct DeclaratorOperation;
+struct FieldUses;
+struct RecoveryPoint;
+struct TypeName;
+struct Context {
     /* the AST code generation reads (frontend/ast.h), first: its per-node tables stay in reach of
 	   a scaled load and of ldp (doc/quality/MEASURE-ast-split.md); c->syms and c->ast.syms are
 	   the same field */
@@ -80,7 +94,7 @@ struct cc {
             AST_FIELDS
         };
     };
-    struct cc_type_name *
+    struct TypeName *
         tyb; /* tyname/tyname_sugar: 8 buffers in rotation (allocated at the first) */
     unsigned tyk;
     uint32_t
@@ -92,7 +106,7 @@ struct cc {
     uint32_t eh_personality_sym; /* ... as a symbol (VIR's personality) */
     jmp_buf bail;
     int errors;
-    struct cc_recovery_point *
+    struct RecoveryPoint *
         rec; /* the innermost parser recovery point (diag.c), NULL: errors end the TU */
     bool
         for_head; /* parsing a for (...;...;...) header: clang's form of "expected ';'" */
@@ -103,13 +117,13 @@ struct cc {
     uint32_t
         ntypo; /* typo corrections tried (clang's -fspell-checking-limit) */
     uint32_t miss_loc; /* where the last "expected ')'" was: one per place */
-    struct cc_field_uses
+    struct FieldUses
         *field_uses; /* VCC_FIELD_USES (field-uses.c): NULL when off */
     uint32_t decl_name, decl_loc,
         decl_depth; /* the last declarator's name, where, at which scope depth */
 
     /* tokens: tk[0] is the current one */
-    ptok tk[4];
+    pp::ptok tk[4];
     int ntk;
     /* the previous token's loc, kind, flags (PP_TOKEN_FLAG_FROM_MACRO: diagnostics), as ptok lays
 	   them out: next() copies the 8 bytes with one load and one store */
@@ -128,7 +142,7 @@ struct cc {
     uint8_t ndefer;
     struct {
         uint32_t loc;
-        diag_span r;
+        pp::diag_span r;
         uint8_t rem;
     } defer[8];
     uint32_t unk_loc; /* the last unknown token given -Winvalid-pp-token */
@@ -146,7 +160,7 @@ struct cc {
     bool
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
-    struct cc_psabi_site *psabi_sites;
+    cc::PsabiSite *psabi_sites;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -180,17 +194,17 @@ struct cc {
         ptr_lo; /* ptrc entries below are not used (1; a recorded region: its first type) */
 
     uint32_t cplx
-        [AST_TYPE_KIND_COUNT]; /* _Complex <kind>: its record type (0: not made yet) */
-    diag_span *
+        [cc::AST_TYPE_KIND_COUNT]; /* _Complex <kind>: its record type (0: not made yet) */
+    pp::diag_span *
         span; /* per node: first and last token (start locations), 0: unknown */
-    struct cc_node_parentheses *
+    cc::NodeParentheses *
         paren; /* per node: its outermost parentheses, bytes before span.b / after span.e (0: none) */
 
     char *heap, *hp, *hend; /* bump allocator for everything else */
 #if VCC_ASAN
     char *heap_poisoned; /* [hp, heap_poisoned) is poisoned (common/asan.h) */
 #endif
-    struct cc_declarator_operation
+    struct DeclaratorOperation
         *dops; /* declarator op stack (frontend/c/declarator.cpp) */
     uint32_t ndops, capdops;
 
@@ -208,11 +222,11 @@ struct cc {
     uint32_t *
         switch_cases; /* AST_NODE_CASE/AST_NODE_DEFAULT nodes of the innermost switch */
     int in_loop, in_switch, in_stmtexpr;
-    int in_body;     /* parsing a builtin's C body (builtin-body.cpp) */
-    bool sw_default; /* the innermost switch has a default label */
-    struct cc_switch_case *cases; /* the open switches' case labels */
+    int in_body;           /* parsing a builtin's C body (builtin-body.cpp) */
+    bool sw_default;       /* the innermost switch has a default label */
+    cc::SwitchCase *cases; /* the open switches' case labels */
     uint32_t ncase, capcase, case_base;
-    ast_qualified_type switch_ty;
+    cc::ast_qualified_type switch_ty;
     int unevaluated; /* sizeof / typeof / _Alignof operand */
     int cexpr;
     uint32_t *utd,
@@ -221,7 +235,7 @@ struct cc {
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
     int fnerr; /* errors when the function's body began: none since, its unused-variable warnings */
-    diag_record **
+    pp::diag_record **
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     uint32_t nrtq, rtqcap;
     bool has_depr_tag;
@@ -232,7 +246,7 @@ struct cc {
     uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
-    diag_fixit
+    pp::diag_fixit
         dfx; /* ... and a fix-it for it (s != NULL; machine-applicable), as dms */
     int8_t
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */
@@ -254,7 +268,7 @@ struct cc {
     int nvis;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
-    struct pweak *pweak;
+    struct cc::pweak *pweak;
     uint32_t npweak,
         cpweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
 
@@ -266,13 +280,13 @@ struct cc {
         id_null[4]; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */
     uint32_t func_name_sym;
     uint32_t ndiag; /* diagnostics reported */
-    struct driver_declaration_cache_state
+    struct driver::DeclarationCacheState
         *dc; /* declaration cache (declaration-cache.c), NULL: off */
 
     /* lazy bodies */
-    cc_lazy_token *lzt;
+    cc::LazyToken *lzt;
     uint32_t nlzt;
-    cc_lazy_function *lzf;
+    cc::LazyFunction *lzf;
     uint32_t nlzf;
     char *lzs;
     uint32_t nlzs;
@@ -280,7 +294,7 @@ struct cc {
         lz_on; /* tokens come from lzt[lzc, lze) or lzz (lz_hc), then LEX_TOKEN_EOF */
     bool lz_hc;
     uint32_t lzc, lze;
-    pp_lazy lzz;
+    pp::Lazy lzz;
     uint32_t
         lz_wm; /* parsing a lazy body: file-scope syms from here on are hidden (0: none) */
 
@@ -293,9 +307,9 @@ struct cc {
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
-_Static_assert(offsetof(struct cc, ast) == 0,
+_Static_assert(offsetof(struct cc::Context, ast) == 0,
                "struct ast is struct cc's first member");
-_Static_assert(sizeof(struct ast) < 504, "struct ast stays within ldp's reach");
+_Static_assert(sizeof(ast) < 504, "struct ast stays within ldp's reach");
 
 enum {
     CC_BUILTIN_NONE,
@@ -499,7 +513,7 @@ enum {
     CC_VALUE_BITINT
 };
 
-typedef struct cc_value {
+struct Value {
     int kind;
     uint32_t big,
         nbig; /* CC_VALUE_BITINT: immutable LE32 storage words in lists */
@@ -513,22 +527,24 @@ typedef struct cc_value {
     uint32_t label;    /* CC_VALUE_ADDRESS base: &&label */
     uint32_t
         sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
-} cc_value;
+};
 
 #define AST_TYPE_OF(c, t) (&(c)->ty[AST_QUALIFIED_TYPE_INDEX(t)])
 #define AST_TYPE_KIND_OF(c, t) ((c)->ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
 #define AST_NODE_OF(c, i) (&(c)->nodes[i])
 
-bool cc_eval(cc *c, uint32_t n, cc_value *v);
-bool cc_initializer_subobject_find(cc *c, uint32_t n, uint32_t *init);
+bool eval(cc::Context *c, uint32_t n, cc::Value *v);
+bool initializer_subobject_find(cc::Context *c, uint32_t n, uint32_t *init);
 /* Constant object representation, little-endian bytes plus a known-bit mask. */
-bool cc_bit_cast_object_read(cc *c, uint32_t n, uint64_t off, unsigned len,
-                             unsigned char *data, unsigned char *known);
-bool cc_builtin_object_size(cc *c, uint32_t pointer, unsigned mode, i128 *size);
-void cc_replay_restored(cc *c);
-bool cc_is_signed(cc *c, ast_qualified_type t);
+bool bit_cast_object_read(cc::Context *c, uint32_t n, uint64_t off,
+                          unsigned len, unsigned char *data,
+                          unsigned char *known);
+bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
+                         i128 *size);
+void replay_restored(cc::Context *c);
+bool cc_is_signed(cc::Context *c, cc::ast_qualified_type t);
 /* t as clang spells it in diagnostics (a buffer in rotation) */
-const char *cc_type_diagnostic_name(cc *c, ast_qualified_type t);
+const char *type_diagnostic_name(cc::Context *c, cc::ast_qualified_type t);
 /* Kinds for library builtins that the emitter treats specially. Other
  * builtins retain their normal call path. */
 enum {
@@ -540,16 +556,16 @@ enum {
     CC_LIBRARY_KIND_FABSL,
     CC_LIBRARY_KIND_CHECKED
 };
-int cc_builtin_library_kind(int64_t i);
-int64_t cc_builtin_unchecked(int64_t i);
-int64_t cc_builtin_checked_simplify(int64_t bi, int na, bool osz_const,
-                                    uint64_t osz, bool len_const, uint64_t len);
-const char *cc_builtin_name_get(int64_t i);
-const char *cc_builtin_library_signature(const char *name, int *clang_enc);
-uint32_t cc_symbol_global_find(cc *c, const char *s);
+int builtin_library_kind(int64_t i);
+int64_t builtin_unchecked(int64_t i);
+int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
+                                 uint64_t osz, bool len_const, uint64_t len);
+const char *builtin_name_get(int64_t i);
+const char *builtin_library_signature(const char *name, int *clang_enc);
+uint32_t symbol_global_find(cc::Context *c, const char *s);
 
 /* A declaration's target state overrides the translation-unit default. */
-static inline x86_features cc_x86_features_get(const cc *c, uint32_t fn)
+static inline x86_features x86_features_get(const cc::Context *c, uint32_t fn)
 {
     if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
         return c->attr[c->syms[fn].attrs].x86_features;
@@ -565,32 +581,37 @@ static inline x86_features cc_x86_features_get(const cc *c, uint32_t fn)
  * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
  * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
  */
-static inline int cc_func_abi(const cc *c, ast_qualified_type t)
+static inline int func_abi(const cc::Context *c, cc::ast_qualified_type t)
 {
-    const ctype *f = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::ctype *f = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
-    if (f->kind == AST_TYPE_POINTER)
+    if (f->kind == cc::AST_TYPE_POINTER)
         f = &c->ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
     if (!PP_IS_X86_64(c->o->target))
-        return CC_FNABI_DEFAULT;
-    if (f->kind == AST_TYPE_FUNCTION && f->ext)
+        return cc::CC_FNABI_DEFAULT;
+    if (f->kind == cc::AST_TYPE_FUNCTION && f->ext)
         return f->ext;
-    return c->o->target == PP_WIN64 ? CC_FNABI_MS : CC_FNABI_SYSV;
+    if (c->o->target == pp::PP_WIN64) {
+        return cc::CC_FNABI_MS;
+    } else {
+        return cc::CC_FNABI_SYSV;
+    }
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
-static inline bool cc_valist_is_ms(const cc *c, ast_qualified_type t)
+static inline bool valist_is_ms(const cc::Context *c, cc::ast_qualified_type t)
 {
-    const ctype *p = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::ctype *p = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
     if (!PP_IS_X86_64(c->o->target))
         return false;
     if (p->kind ==
-        AST_TYPE_ARRAY) /* (System V's struct __va_list_tag[1], not decayed) */
+        cc::AST_TYPE_ARRAY) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
-    return p->kind == AST_TYPE_POINTER &&
-           c->ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind != AST_TYPE_STRUCT;
+    return p->kind == cc::AST_TYPE_POINTER &&
+           c->ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind != cc::AST_TYPE_STRUCT;
 }
 
+} // namespace cc
 #endif

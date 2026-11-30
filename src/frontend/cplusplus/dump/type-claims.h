@@ -38,10 +38,10 @@
  * the token, not the type).
  */
 static bool write_type_claim(const types &table, qualified_type t,
-                             vbuffer *out);
+                             common::Buffer *out);
 
 static bool write_type_claim_unqualified(const types &table, type_index t,
-                                         vbuffer *out)
+                                         common::Buffer *out)
 {
     const type &record = table[t];
     switch (record.kind) {
@@ -50,28 +50,30 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
             record.fundamental == fundamental_type::unsigned_bit_precise_int ||
             record.fundamental == fundamental_type::none)
             return false;
-        vbuffer_string_append(out, fundamental_type_name(record.fundamental));
+        common::buffer_string_append(out,
+                                     fundamental_type_name(record.fundamental));
         return true;
     case type_kind::pointer:
-        vbuffer_string_append(out, "::vcc_claim::pointer_to<");
+        common::buffer_string_append(out, "::vcc_claim::pointer_to<");
         break;
     case type_kind::lvalue_reference:
-        vbuffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
+        common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
         break;
     case type_kind::rvalue_reference:
-        vbuffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
+        common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
         break;
     case type_kind::array:
         /* [ext:clang_vla] a run-time bound is no claim clang can check */
         if (record.variable_bound)
             return false;
         if (record.bound_known)
-            vbuffer_string_append(out, "::vcc_claim::array_of<");
+            common::buffer_string_append(out, "::vcc_claim::array_of<");
         else
-            vbuffer_string_append(out, "::vcc_claim::array_of_unknown_bound<");
+            common::buffer_string_append(
+                out, "::vcc_claim::array_of_unknown_bound<");
         break;
     case type_kind::function:
-        vbuffer_string_append(out, "::vcc_claim::function<");
+        common::buffer_string_append(out, "::vcc_claim::function<");
         break;
     case type_kind::none:
     case type_kind::class_type:
@@ -92,50 +94,51 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
     if (!write_type_claim(table, record.operand, out))
         return false;
     if (record.kind == type_kind::array && record.bound_known)
-        vbuffer_format_append(out, ", (%llu)",
-                              static_cast<unsigned long long>(record.bound));
+        common::buffer_format_append(
+            out, ", (%llu)", static_cast<unsigned long long>(record.bound));
     if (record.kind == type_kind::function) {
-        vbuffer_string_append(out, "(");
+        common::buffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {
             if (i)
-                vbuffer_string_append(out, ", ");
+                common::buffer_string_append(out, ", ");
             if (!write_type_claim(table, table.parameters(t)[i], out))
                 return false;
         }
         if (record.variadic && record.parameter_count)
-            vbuffer_string_append(out, ", ...");
+            common::buffer_string_append(out, ", ...");
         else if (record.variadic)
-            vbuffer_string_append(out, "...");
-        vbuffer_string_append(out, ")");
+            common::buffer_string_append(out, "...");
+        common::buffer_string_append(out, ")");
         if (record.function_cv & cv_const)
-            vbuffer_string_append(out, " const");
+            common::buffer_string_append(out, " const");
         if (record.function_cv & cv_volatile)
-            vbuffer_string_append(out, " volatile");
+            common::buffer_string_append(out, " volatile");
         if (record.function_ref == 1)
-            vbuffer_string_append(out, " &");
+            common::buffer_string_append(out, " &");
         if (record.function_ref == 2)
-            vbuffer_string_append(out, " &&");
+            common::buffer_string_append(out, " &&");
         if (record.non_throwing)
-            vbuffer_string_append(out, " noexcept");
+            common::buffer_string_append(out, " noexcept");
     }
-    vbuffer_string_append(out, ">");
+    common::buffer_string_append(out, ">");
     return true;
 }
 
-static bool write_type_claim(const types &table, qualified_type t, vbuffer *out)
+static bool write_type_claim(const types &table, qualified_type t,
+                             common::Buffer *out)
 {
     size_t size = out->n;
     unsigned wrappers = 0;
     if (t.cv() & cv_const) {
-        vbuffer_string_append(out, "::vcc_claim::const_<");
+        common::buffer_string_append(out, "::vcc_claim::const_<");
         wrappers++;
     }
     if (t.cv() & cv_volatile) {
-        vbuffer_string_append(out, "::vcc_claim::volatile_<");
+        common::buffer_string_append(out, "::vcc_claim::volatile_<");
         wrappers++;
     }
     if (t.cv() & cv_restrict) {
-        vbuffer_string_append(out, "::vcc_claim::restrict_<");
+        common::buffer_string_append(out, "::vcc_claim::restrict_<");
         wrappers++;
     }
     if (!write_type_claim_unqualified(table, t.unqualified(), out)) {
@@ -143,26 +146,26 @@ static bool write_type_claim(const types &table, qualified_type t, vbuffer *out)
         return false;
     }
     for (unsigned i = 0; i < wrappers; i++)
-        vbuffer_string_append(out, ">");
+        common::buffer_string_append(out, ">");
     return true;
 }
 
 /* the claim for an expression of type t and category c: what
    decltype((E)) is ([dcl.type.decltype]/1.5) */
 static bool write_expression_claim(const types &table, qualified_type t,
-                                   value_category c, vbuffer *out)
+                                   value_category c, common::Buffer *out)
 {
     size_t size = out->n;
     if (c == value_category::lvalue)
-        vbuffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
+        common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
     else if (c == value_category::xvalue)
-        vbuffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
+        common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
     if (!write_type_claim(table, t, out)) {
         out->n = size;
         return false;
     }
     if (c != value_category::prvalue)
-        vbuffer_string_append(out, ">");
+        common::buffer_string_append(out, ">");
     return true;
 }
 

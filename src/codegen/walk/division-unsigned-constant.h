@@ -30,7 +30,7 @@ static bool walker_divide_unsigned_constant_check(codegen_context *e,
  * the high half, including preservation of any implicit machine registers. */
 template <class Target>
 static codegen_value
-walker_divide_unsigned_constant(codegen_context *e, ast_qualified_type ty,
+walker_divide_unsigned_constant(codegen_context *e, cc::ast_qualified_type ty,
                                 codegen_value a, const em_udivconst_recipe *r)
 {
     int size = r->bits / 8, input = walk_value_to_register_t<Target>(e, &a),
@@ -43,21 +43,21 @@ walker_divide_unsigned_constant(codegen_context *e, ast_qualified_type ty,
     }
     codegen_value q;
     if (r->compare) {
-        q = Target::op_cmp(e, LEX_TOKEN_GREATER_EQUAL, size, false, a,
+        q = Target::op_cmp(e, lex::LEX_TOKEN_GREATER_EQUAL, size, false, a,
                            codegen_value_constant(r->divisor));
     } else {
         if (r->bits == 64) {
             q = Target::op_umulhi(e, a, codegen_value_constant(r->magic));
             if (!r->add && r->shift)
-                q = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false, q,
-                                   codegen_value_constant(r->shift));
+                q = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false,
+                                   q, codegen_value_constant(r->shift));
         } else {
-            q = Target::op_bin(e, LEX_TOKEN_STAR, 8, false, a,
+            q = Target::op_bin(e, lex::LEX_TOKEN_STAR, 8, false, a,
                                codegen_value_constant(r->magic));
             int high = 32 + r->shift;
             if (r->add)
                 high = 32;
-            q = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false, q,
+            q = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false, q,
                                codegen_value_constant(high));
         }
         if (r->add) {
@@ -67,21 +67,22 @@ walker_divide_unsigned_constant(codegen_context *e, ast_qualified_type ty,
                 Target::op_mov(e, correction, saved);
             }
             codegen_value n = {.kind = CODEGEN_VALUE_REGISTER,
-                               .register_number = (uint8_t)correction};
+                               .register_number =
+                                   static_cast<uint8_t>(correction)};
             int qr = q.register_number;
-            n = Target::op_bin(e, LEX_TOKEN_MINUS, size, false, n, q);
+            n = Target::op_bin(e, lex::LEX_TOKEN_MINUS, size, false, n, q);
             Target::op_tkeep(e, qr);
-            n = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, size, false, n,
-                               codegen_value_constant(1));
-            q = Target::op_bin(e, LEX_TOKEN_PLUS, size, false, n, q);
-            q = Target::op_bin(e, LEX_TOKEN_GREATER_GREATER, size, false, q,
-                               codegen_value_constant(r->shift));
+            n = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, false,
+                               n, codegen_value_constant(1));
+            q = Target::op_bin(e, lex::LEX_TOKEN_PLUS, size, false, n, q);
+            q = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, false,
+                               q, codegen_value_constant(r->shift));
         }
     }
     if (r->remainder) {
-        q = Target::op_bin(e, LEX_TOKEN_STAR, size, false, q,
+        q = Target::op_bin(e, lex::LEX_TOKEN_STAR, size, false, q,
                            codegen_value_constant(r->divisor));
-        q = Target::op_bin(e, LEX_TOKEN_MINUS, size, false,
+        q = Target::op_bin(e, lex::LEX_TOKEN_MINUS, size, false,
                            VCC_LITERAL(codegen_value,
                                        .kind = CODEGEN_VALUE_REGISTER,
                                        .register_number = (uint8_t)saved),

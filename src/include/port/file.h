@@ -33,85 +33,89 @@
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
 
-typedef struct vfile_mapping {
+namespace port
+{
+
+struct FileMapping {
     const unsigned char *p;
     size_t n;
-} vfile_mapping;
+};
 
 /* map an open file (st is its fstat): as vfile_map, for a caller that opens the file itself */
-static inline bool vfile_map_fd(int fd, vfile_mapping *m, struct stat *st)
+static inline bool file_map_fd(int fd, port::FileMapping *m, struct stat *st)
 {
     void *p;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fstat(fd, st))
         return false;
     if (st->st_size) {
-        p = mmap(NULL, (size_t)st->st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+        p = mmap(nullptr, static_cast<size_t>(st->st_size), PROT_READ,
+                 MAP_PRIVATE, fd, 0);
         if (p == MAP_FAILED)
             return false;
-        m->p = (const unsigned char *)p;
-        m->n = (size_t)st->st_size;
+        m->p = static_cast<const unsigned char *>(p);
+        m->n = static_cast<size_t>(st->st_size);
     }
     return true;
 }
 
 static inline VUSE VNONNULL_ALL bool
-vfile_map(const char *abs, vfile_mapping *m, struct stat *st)
+file_map(const char *abs, port::FileMapping *m, struct stat *st)
 {
     int fd = open(abs, O_RDONLY);
     bool ok;
     int saved;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fd < 0)
         return false;
-    ok = vfile_map_fd(fd, m, st);
+    ok = port::file_map_fd(fd, m, st);
     saved = errno;
     close(fd);
     errno = saved;
     return ok;
 }
 
-static inline VUSE VNONNULL_ALL bool vfile_map_at(int dirfd, const char *path,
-                                                  vfile_mapping *m)
+static inline VUSE VNONNULL_ALL bool file_map_at(int dirfd, const char *path,
+                                                 port::FileMapping *m)
 {
     struct stat st;
     int fd = openat(dirfd, path, O_RDONLY);
     bool ok;
     int saved;
 
-    m->p = NULL;
+    m->p = nullptr;
     m->n = 0;
     if (fd < 0)
         return false;
-    ok = vfile_map_fd(fd, m, &st);
+    ok = port::file_map_fd(fd, m, &st);
     saved = errno;
     close(fd);
     errno = saved;
     return ok;
 }
 
-static inline VNONNULL_ALL void vfile_unmap(vfile_mapping *m)
+static inline VNONNULL_ALL void file_unmap(port::FileMapping *m)
 {
     if (m->p)
-        munmap((void *)m->p, m->n);
+        munmap(const_cast<void *>(static_cast<const void *>(m->p)), m->n);
 }
 
-static inline void vdefer_unmap(vfile_mapping *m)
+static inline void vdefer_unmap(port::FileMapping *m)
 {
-    vfile_unmap(m);
-    m->p = NULL;
+    port::file_unmap(m);
+    m->p = nullptr;
     m->n = 0;
 }
 #define VAUTOUNMAP                                                             \
     VCLEANUP(                                                                  \
         vdefer_unmap) /* VAUTOUNMAP vfile_mapping m; unmaps at the end of the block */
 
-static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
-                                                 size_t *n)
+static inline VUSE VNONNULL_ALL void *file_read(int dirfd, const char *path,
+                                                size_t *n)
 {
     int fd = openat(dirfd, path, O_RDONLY);
     struct stat st;
@@ -120,22 +124,22 @@ static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
 
     *n = 0;
     if (fd < 0)
-        return NULL;
+        return nullptr;
     if (fstat(fd, &st)) {
         int saved = errno;
 
         close(fd);
         errno = saved;
-        return NULL;
+        return nullptr;
     }
-    data = (char *)(malloc((size_t)st.st_size + 1));
+    data = static_cast<char *>(malloc(static_cast<size_t>(st.st_size) + 1));
     if (!data) {
         close(fd);
         errno = ENOMEM;
-        return NULL;
+        return nullptr;
     }
-    while (got < (size_t)st.st_size) {
-        ssize_t r = read(fd, data + got, (size_t)st.st_size - got);
+    while (got < static_cast<size_t>(st.st_size)) {
+        ssize_t r = read(fd, data + got, static_cast<size_t>(st.st_size) - got);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -145,11 +149,11 @@ static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
             free(data);
             close(fd);
             errno = saved;
-            return NULL;
+            return nullptr;
         }
         if (r == 0)
             break; /* (a file that shrank: the bytes there were) */
-        got += (size_t)r;
+        got += static_cast<size_t>(r);
     }
     close(fd);
     data[got] = 0;
@@ -157,11 +161,11 @@ static inline VUSE VNONNULL_ALL void *vfile_read(int dirfd, const char *path,
     return data;
 }
 
-static inline VNONNULL(2) bool vfile_write_all(int fd, const void *p, size_t n)
+static inline VNONNULL(2) bool file_write_all(int fd, const void *p, size_t n)
 {
-    const char *c = (const char *)p;
+    const char *c = static_cast<const char *>(p);
 
-    vaddress_touch(p, n);
+    port::vaddress_touch(p, n);
     while (n) {
         ssize_t w = write(fd, c, n);
 
@@ -173,7 +177,7 @@ static inline VNONNULL(2) bool vfile_write_all(int fd, const void *p, size_t n)
             return false;
         }
         c += w;
-        n -= (size_t)w;
+        n -= static_cast<size_t>(w);
     }
     return true;
 }
@@ -199,4 +203,6 @@ static inline VNONNULL_ALL bool vpath_join(const char *dir, const char *path,
     return true;
 }
 
+} // namespace port
+using port::vdefer_unmap; // cleanup() takes a plain identifier
 #endif

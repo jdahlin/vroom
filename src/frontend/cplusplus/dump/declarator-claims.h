@@ -44,7 +44,7 @@ class declarator_claims
 {
   public:
     declarator_claims(const syntax_tree &tree, token_stream &tokens,
-                      const parser &p, vbuffer *out)
+                      const parser &p, common::Buffer *out)
         : tree(tree), tokens(tokens), p(p), out(out)
     {
     }
@@ -59,7 +59,7 @@ class declarator_claims
     const syntax_tree &tree;
     token_stream &tokens;
     const parser &p;
-    vbuffer *out;
+    common::Buffer *out;
     SyntaxContext syntax_cx{tree, tokens, p};
     SyntaxScope syntax_scope{syntax_cx};
 
@@ -132,19 +132,19 @@ class declarator_claims
     static void wrap(owned_buffer &type, const char *before, const char *after)
     {
         owned_buffer made;
-        vbuffer_string_append(made.get(), before);
-        vbuffer_append(made.get(), type.data(), type.size());
-        vbuffer_string_append(made.get(), after);
+        common::buffer_string_append(made.get(), before);
+        common::buffer_append(made.get(), type.data(), type.size());
+        common::buffer_string_append(made.get(), after);
         type.clear();
-        vbuffer_append(type.get(), made.data(), made.size());
+        common::buffer_append(type.get(), made.data(), made.size());
     }
 
     /* the tokens [first, end) as written, and the identifiers among them */
-    void verbatim(token_index first, token_index end, vbuffer *to)
+    void verbatim(token_index first, token_index end, common::Buffer *to)
     {
         for (token_index t = first; t < end; t++) {
             if (t > first)
-                vbuffer_append(to, " ", 1);
+                common::buffer_append(to, " ", 1);
             tokens.spelling(t, to);
             if (tokens[t].kind == token_kind::identifier)
                 mentioned_names.append(tokens.identifier(t));
@@ -284,7 +284,7 @@ class declarator_claims
         }
         if (s.placeholder) {
             type.clear();
-            vbuffer_string_append(type.get(), "auto");
+            common::buffer_string_append(type.get(), "auto");
         } else if (!named) {
             const char *sign = "";
             if (unsigned_)
@@ -292,20 +292,20 @@ class declarator_claims
             if (char_) {
                 if (signed_)
                     sign = "signed ";
-                vbuffer_format_append(type.get(), "%schar", sign);
+                common::buffer_format_append(type.get(), "%schar", sign);
             } else if (double_) {
                 if (long_)
-                    vbuffer_string_append(type.get(), "long double");
+                    common::buffer_string_append(type.get(), "long double");
                 else
-                    vbuffer_string_append(type.get(), "double");
+                    common::buffer_string_append(type.get(), "double");
             } else if (short_) {
-                vbuffer_format_append(type.get(), "%sshort", sign);
+                common::buffer_format_append(type.get(), "%sshort", sign);
             } else if (long_ == 2) {
-                vbuffer_format_append(type.get(), "%slong long", sign);
+                common::buffer_format_append(type.get(), "%slong long", sign);
             } else if (long_ == 1) {
-                vbuffer_format_append(type.get(), "%slong", sign);
+                common::buffer_format_append(type.get(), "%slong", sign);
             } else if (int_ || signed_ || unsigned_) {
-                vbuffer_format_append(type.get(), "%sint", sign);
+                common::buffer_format_append(type.get(), "%sint", sign);
             } else {
                 return false; /* no type specifier */
             }
@@ -370,7 +370,7 @@ class declarator_claims
                 auto name = c;
                 wrap(type, "::vcc_claim::pointer_to_member_of<", ", ");
                 verbatim(name.first_token(), name.end_token() - 1, type.get());
-                vbuffer_string_append(type.get(), ">");
+                common::buffer_string_append(type.get(), ">");
                 d.last = outermost::member_pointer;
                 i++; /* its * */
             } else if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
@@ -447,29 +447,29 @@ class declarator_claims
             }
             if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
                 auto seq = c;
-                vbuffer_append(qualifiers.get(), " ", 1);
+                common::buffer_append(qualifiers.get(), " ", 1);
                 verbatim(seq.first_token(), seq.end_token(), qualifiers.get());
             } else if (is_kind(c, syntax_kind::noexcept_specifier)) {
                 auto spec = c;
                 if (tokens.files.behavior.edition >=
                     standard_edition::cplusplus_17) {
-                    vbuffer_append(qualifiers.get(), " ", 1);
+                    common::buffer_append(qualifiers.get(), " ", 1);
                     verbatim(spec.first_token(), spec.end_token(),
                              qualifiers.get());
                 }
             } else if (c.is_token()) {
                 /* const, volatile, & or && */
-                vbuffer_append(qualifiers.get(), " ", 1);
+                common::buffer_append(qualifiers.get(), " ", 1);
                 tokens.spelling(c.token(), qualifiers.get());
             } else {
                 return false;
             }
         }
         wrap(type, "::vcc_claim::function<", "(");
-        vbuffer_append(type.get(), list.data(), list.size());
-        vbuffer_string_append(type.get(), ")");
-        vbuffer_append(type.get(), qualifiers.data(), qualifiers.size());
-        vbuffer_string_append(type.get(), ">");
+        common::buffer_append(type.get(), list.data(), list.size());
+        common::buffer_string_append(type.get(), ")");
+        common::buffer_append(type.get(), qualifiers.data(), qualifiers.size());
+        common::buffer_string_append(type.get(), ">");
         d.last = outermost::function;
         return true;
     }
@@ -483,8 +483,8 @@ class declarator_claims
             return true;
         if (is_operator_token(c, preprocessing_op_or_punc::ELLIPSIS)) {
             if (count)
-                vbuffer_string_append(list.get(), ", ");
-            vbuffer_string_append(list.get(), "...");
+                common::buffer_string_append(list.get(), ", ");
+            common::buffer_string_append(list.get(), "...");
             count++;
             return true;
         }
@@ -523,8 +523,8 @@ class declarator_claims
         if (d.has_id && d.id_end == d.id_first + 1)
             parameter_names.append(tokens.identifier(d.id_first));
         if (count)
-            vbuffer_string_append(list.get(), ", ");
-        vbuffer_append(list.get(), type.data(), type.size());
+            common::buffer_string_append(list.get(), ", ");
+        common::buffer_append(list.get(), type.data(), type.size());
         count++;
         return true;
     }
@@ -548,7 +548,7 @@ class declarator_claims
         } else {
             verbatim(bound.first_token(), bound.end_token(), type.get());
         }
-        vbuffer_string_append(type.get(), ")>");
+        common::buffer_string_append(type.get(), ")>");
         d.last = outermost::array;
     }
 
@@ -724,10 +724,10 @@ class declarator_claims
         auto a = anchor;
         source_position end = tokens.position(a.end_token() - 1);
         uint32_t extent = tokens[a.end_token() - 1].preprocessing.extent;
-        vbuffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
-                              tokens.position(d.first_token()).line,
-                              tokens.position(last).line, end.line,
-                              end.column + extent);
+        common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
+                                     tokens.position(d.first_token()).line,
+                                     tokens.position(last).line, end.line,
+                                     end.column + extent);
     }
 
     /* whether the declaration has an attribute-scoped-token or an
@@ -787,19 +787,19 @@ class declarator_claims
             wrap(type, "::vcc_claim::const_<", ">");
         write_place(anchor, declaration);
         if (s.typedef_)
-            vbuffer_string_append(out, "type");
+            common::buffer_string_append(out, "type");
         else if (d.last == outermost::function)
-            vbuffer_string_append(out, "function");
+            common::buffer_string_append(out, "function");
         else
-            vbuffer_string_append(out, "object");
+            common::buffer_string_append(out, "object");
         if (d.last == outermost::array_of_unknown_bound)
-            vbuffer_string_append(out, "[]");
-        vbuffer_append(out, "\t", 1);
+            common::buffer_string_append(out, "[]");
+        common::buffer_append(out, "\t", 1);
         for (token_index t = d.id_first; t < d.id_end; t++)
             tokens.spelling(t, out);
-        vbuffer_append(out, "\t", 1);
-        vbuffer_append(out, type.data(), type.size());
-        vbuffer_append(out, "\n", 1);
+        common::buffer_append(out, "\t", 1);
+        common::buffer_append(out, type.data(), type.size());
+        common::buffer_append(out, "\n", 1);
     }
 
     /* simple-declaration and function-definition: the decl-specifier-seq,
@@ -870,14 +870,14 @@ class declarator_claims
             if (s.placeholder || names_a_parameter())
                 return;
             write_place(anchor, declaration);
-            vbuffer_string_append(out, "type");
+            common::buffer_string_append(out, "type");
             if (d.last == outermost::array_of_unknown_bound)
-                vbuffer_string_append(out, "[]");
-            vbuffer_append(out, "\t", 1);
+                common::buffer_string_append(out, "[]");
+            common::buffer_append(out, "\t", 1);
             tokens.spelling(node[1].token(), out);
-            vbuffer_append(out, "\t", 1);
-            vbuffer_append(out, type.data(), type.size());
-            vbuffer_append(out, "\n", 1);
+            common::buffer_append(out, "\t", 1);
+            common::buffer_append(out, type.data(), type.size());
+            common::buffer_append(out, "\n", 1);
             return;
         }
     }

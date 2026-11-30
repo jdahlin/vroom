@@ -10,37 +10,40 @@
 
 #include "common/fail.h"
 
-_Thread_local jmp_buf *vjob_jb;
-_Thread_local int vjob_fail_fd = 2;
-_Atomic int vtables_full;
-
-void vjob_fail(const char *message)
+namespace common
 {
-    dprintf(vjob_fail_fd, "vcc: error: %s\n", message);
-    if (vjob_fail_fd != 2) /* (the server's log too) */
+
+_Thread_local jmp_buf *job_jb;
+_Thread_local int job_fail_fd = 2;
+_Atomic int tables_full;
+
+void job_fail(const char *message)
+{
+    dprintf(common::job_fail_fd, "vcc: error: %s\n", message);
+    if (common::job_fail_fd != 2) /* (the server's log too) */
         fprintf(stderr, "vcc: error: %s\n", message);
-    if (vjob_jb)
-        longjmp(*vjob_jb, 1);
+    if (common::job_jb)
+        longjmp(*common::job_jb, 1);
     exit(1);
 }
 
-void vjob_fail_errno(const char *what)
+void job_fail_errno(const char *what)
 {
     char message[256];
 
     snprintf(message, sizeof(message), "%s: %s", what, strerror(errno));
-    vjob_fail(message);
+    common::job_fail(message);
 }
 
-void vjob_fail_table_full(const char *message)
+void job_fail_table_full(const char *message)
 {
-    atomic_store(&vtables_full, 1);
-    vjob_fail(message);
+    atomic_store(&common::tables_full, 1);
+    common::job_fail(message);
 }
 
-void vout_of_memory(void)
+void out_of_memory(void)
 {
-    vjob_fail("out of memory");
+    common::job_fail("out of memory");
 }
 
 void vbug(const char *file, int line, const char *message)
@@ -48,3 +51,5 @@ void vbug(const char *file, int line, const char *message)
     fprintf(stderr, "vcc: internal error: %s:%d: %s\n", file, line, message);
     abort();
 }
+
+} // namespace common

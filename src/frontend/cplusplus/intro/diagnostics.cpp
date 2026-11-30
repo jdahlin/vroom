@@ -346,7 +346,7 @@ namespace
 
 /* the n-th '|'-separated alternative of a %select{...} body */
 void append_alternative(const char *body, size_t length, int64_t n,
-                        vbuffer *out)
+                        common::Buffer *out)
 {
     size_t i = 0, start = 0;
     int depth = 0;
@@ -358,7 +358,7 @@ void append_alternative(const char *body, size_t length, int64_t n,
             depth--;
         else if (i == length || (body[i] == '|' && depth == 0)) {
             if (k++ == n) {
-                vbuffer_append(out, body + start, i - start);
+                common::buffer_append(out, body + start, i - start);
                 return;
             }
             start = i + 1;
@@ -366,12 +366,13 @@ void append_alternative(const char *body, size_t length, int64_t n,
     }
 }
 
-void append_argument(const diagnostic_argument &a, vbuffer *out)
+void append_argument(const diagnostic_argument &a, common::Buffer *out)
 {
     if (a.is_integer)
-        vbuffer_format_append(out, "%lld", static_cast<long long>(a.integer));
+        common::buffer_format_append(out, "%lld",
+                                     static_cast<long long>(a.integer));
     else
-        vbuffer_append(out, a.text, a.length);
+        common::buffer_append(out, a.text, a.length);
 }
 
 } // namespace
@@ -381,16 +382,16 @@ void append_argument(const diagnostic_argument &a, vbuffer *out)
 /* the format [f, end) with the arguments substituted; an alternative of a
    %select is itself a format (%1 inside %select{in %1|...}0) */
 static void format_into(const diagnostic_message &message, const char *f,
-                        const char *end, vbuffer *out)
+                        const char *end, common::Buffer *out)
 {
     while (f < end && *f) {
         if (*f != '%') {
-            vbuffer_append(out, f++, 1);
+            common::buffer_append(out, f++, 1);
             continue;
         }
         f++;
         if (*f == '%') {
-            vbuffer_append(out, f++, 1);
+            common::buffer_append(out, f++, 1);
             continue;
         }
         const char *name = f;
@@ -424,7 +425,7 @@ static void format_into(const diagnostic_message &message, const char *f,
                         alternative.data() + alternative.size(), out);
         } else if (name_length == 1 && *name == 's') {
             if (a.integer != 1)
-                vbuffer_append(out, "s", 1);
+                common::buffer_append(out, "s", 1);
         } else if (name_length == 6 && !memcmp(name, "plural", 6)) {
             /* {1:one|:other} */
             const char *colon =
@@ -434,10 +435,10 @@ static void format_into(const diagnostic_message &message, const char *f,
             const char *bar =
                 static_cast<const char *>(memchr(body, '|', body_length));
             if (one && bar)
-                vbuffer_append(out, colon + 1,
-                               static_cast<size_t>(bar - colon - 1));
+                common::buffer_append(out, colon + 1,
+                                      static_cast<size_t>(bar - colon - 1));
             else if (bar)
-                vbuffer_append(
+                common::buffer_append(
                     out, bar + 2,
                     static_cast<size_t>(body + body_length - bar - 2));
         } else
@@ -445,14 +446,14 @@ static void format_into(const diagnostic_message &message, const char *f,
     }
 }
 
-void diagnostic_text(const diagnostic_message &message, vbuffer *out)
+void diagnostic_text(const diagnostic_message &message, common::Buffer *out)
 {
     const char *f = descriptions[static_cast<int>(message.id)].format;
     format_into(message, f, f + strlen(f), out);
 }
 
 void diagnostic_consumer::render(const diagnostic_message &message,
-                                 vbuffer *out) const
+                                 common::Buffer *out) const
 {
     static constexpr const char *severities[] = {
         "ignored", "note", "remark", "warning", "error", "fatal error"};
@@ -461,13 +462,14 @@ void diagnostic_consumer::render(const diagnostic_message &message,
         p = files->position(message.location);
     else
         p = file->position(message.location);
-    vbuffer_format_append(out, "%s:%u:%u: %s: ", p.file_name, p.line, p.column,
-                          severities[static_cast<int>(message.severity)]);
+    common::buffer_format_append(
+        out, "%s:%u:%u: %s: ", p.file_name, p.line, p.column,
+        severities[static_cast<int>(message.severity)]);
     diagnostic_text(message, out);
     const char *group = diagnostic_group(message.id);
     if (*group)
-        vbuffer_format_append(out, " [-W%s]", group);
-    vbuffer_append(out, "\n", 1);
+        common::buffer_format_append(out, " [-W%s]", group);
+    common::buffer_append(out, "\n", 1);
 }
 
 } // namespace cplusplus

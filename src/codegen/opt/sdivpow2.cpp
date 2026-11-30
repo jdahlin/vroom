@@ -5,25 +5,32 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
-VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                       em_sdivpow2_recipe *r)
+VPRIV bool em_sdivpow2(cc::Context *c, cc::ast_qualified_type ty, int op,
+                       i128 rhs, em_sdivpow2_recipe *r)
 {
     i128 d;
     uint64_t mag;
 
-    if ((op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty) || !codegen_type_size(c, ty) ||
         codegen_type_size(c, ty) > 8)
         return false;
     d = codegen_integer_truncate(c, rhs, ty);
     /* i128 contains every supported dividend/divisor, including INT64_MIN. */
-    mag = (uint64_t)(d < 0 ? -d : d);
+    uint64_t selected;
+    if (d < 0) {
+        selected = static_cast<uint64_t>(-d);
+    } else {
+        selected = static_cast<uint64_t>(d);
+    }
+    mag = static_cast<uint64_t>(selected);
     if (!mag || (mag & (mag - 1)))
         return false;
-    *r = VCC_LITERAL(em_sdivpow2_recipe,
-                     .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
-                     .shift = (uint8_t)(__builtin_ctzll(mag)),
-                     .negative = d < 0, .remainder = op == LEX_TOKEN_PERCENT);
+    *r =
+        VCC_LITERAL(em_sdivpow2_recipe,
+                    .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
+                    .shift = (uint8_t)(__builtin_ctzll(mag)), .negative = d < 0,
+                    .remainder = op == lex::LEX_TOKEN_PERCENT);
     return true;
 }

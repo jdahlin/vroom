@@ -5,6 +5,15 @@
 # what it fixed stays fixed and what it left is counted.
 Checks: >
   -*,
+  custom-no-conditional-operator,
+  cppcoreguidelines-macro-usage,
+  readability-identifier-naming,
+  custom-module-namespace-type,
+  custom-module-namespace-function,
+  cppcoreguidelines-pro-type-reinterpret-cast,
+  cppcoreguidelines-pro-type-cstyle-cast,
+  modernize-use-using,
+  modernize-use-nullptr,
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase

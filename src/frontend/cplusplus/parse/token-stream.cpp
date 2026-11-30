@@ -204,7 +204,7 @@ source_position token_stream::position(token_index i)
     return files.position(location(i));
 }
 
-size_t token_stream::spelling(token_index i, vbuffer *out)
+size_t token_stream::spelling(token_index i, common::Buffer *out)
 {
     size_t count, written = 0;
     const preprocessing_token *piece = pieces(i, &count);
@@ -212,7 +212,7 @@ size_t token_stream::spelling(token_index i, vbuffer *out)
         if (piece[k].kind == preprocessing_token_kind::end_of_file)
             break;
         if (k) {
-            vbuffer_append(out, " ", 1);
+            common::buffer_append(out, " ", 1);
             written++;
         }
         written += files.spelling(piece[k], out);

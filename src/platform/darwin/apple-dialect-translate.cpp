@@ -13,16 +13,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
+namespace as
+{
+
+struct DBuf {
     char *p;
     size_t n, cap;
-} DBuf;
+};
 
 static void db_put(DBuf *b, const char *s, size_t n)
 {
     if (b->n + n + 64 > b->cap) {
         b->cap = (b->n + n + 64) * 2;
-        b->p = (char *)realloc(b->p, b->cap);
+        b->p = static_cast<char *>(realloc(b->p, b->cap));
     }
     memcpy(b->p + b->n, s, n);
     b->n += n;
@@ -34,14 +37,15 @@ static void db_s(DBuf *b, const char *s)
 
 static bool dt_id(char c)
 {
-    return isalnum((unsigned char)c) || c == '_' || c == '.' || c == '$';
+    return isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' ||
+           c == '$';
 }
 
 static bool dt_word(const char *p, const char *e, const char *w)
 {
     size_t n = strlen(w);
 
-    return (size_t)(e - p) >= n && !memcmp(p, w, n) &&
+    return static_cast<size_t>(e - p) >= n && !memcmp(p, w, n) &&
            (p + n == e || !dt_id(p[n]));
 }
 
@@ -72,8 +76,8 @@ static void dt_section(DBuf *b, const char *p, const char *e)
     while (q < e && !(*q == ',' && ++commas == 2) && *q != ' ' && *q != '\t')
         q++;
     for (auto entry : t)
-        if ((size_t)(q - p) == strlen(entry.m) &&
-            !memcmp(p, entry.m, (size_t)(q - p))) {
+        if (static_cast<size_t>(q - p) == strlen(entry.m) &&
+            !memcmp(p, entry.m, static_cast<size_t>(q - p))) {
             db_s(b, entry.elf);
             return;
         }
@@ -85,20 +89,28 @@ static void dt_section(DBuf *b, const char *p, const char *e)
 
         while (te < e && *te != '\n')
             te++;
-        bool code =
-            memmem(q, (size_t)(te - q), "pure_instructions", 17) != NULL;
-        bool zero = memmem(q, (size_t)(te - q), "zerofill", 8) != NULL;
+        bool code = memmem(q, static_cast<size_t>(te - q), "pure_instructions",
+                           17) != nullptr;
+        bool zero =
+            memmem(q, static_cast<size_t>(te - q), "zerofill", 8) != nullptr;
 
         /* the whole spec (seg,sect[,type[,attrs]]): the writer makes it its own section */
         const char *se = te;
         while (se > p && (se[-1] == ' ' || se[-1] == '\t' || se[-1] == '\r'))
             se--;
         db_s(b, "\t.section\t\"");
-        db_put(b, p, (size_t)(se - p));
-        db_s(b, code   ? "\",\"ax\",@progbits\n"
-                : zero ? "\",\"aw\",@nobits\n"
-                : text ? "\",\"a\",@progbits\n"
-                       : "\",\"aw\",@progbits\n");
+        db_put(b, p, static_cast<size_t>(se - p));
+        const char *selected;
+        if (code) {
+            selected = "\",\"ax\",@progbits\n";
+        } else if (zero) {
+            selected = "\",\"aw\",@nobits\n";
+        } else if (text) {
+            selected = "\",\"a\",@progbits\n";
+        } else {
+            selected = "\",\"aw\",@progbits\n";
+        }
+        db_s(b, selected);
     }
 }
 
@@ -125,7 +137,8 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
             db_put(b, p++, 1);
             continue;
         }
-        if (quote || !dt_id(*p) || *p == '.' || isdigit((unsigned char)*p)) {
+        if (quote || !dt_id(*p) || *p == '.' ||
+            isdigit(static_cast<unsigned char>(*p))) {
             if (*p == '\\' && quote && p + 1 < e)
                 db_put(b, p++, 1);
             db_put(b, p++, 1);
@@ -135,7 +148,7 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
 
         while (p < e && dt_id(*p))
             p++;
-        const char *mod = NULL;
+        const char *mod = nullptr;
         const char *after = p;
 
         if (p < e && *p == '@')
@@ -147,10 +160,10 @@ static void dt_operands(DBuf *b, const char *p, const char *e)
                 }
         if (mod)
             db_s(b, mod);
-        if (s[0] == 'L' && !((size_t)(p - s) == 2 && s[1] == 'R') &&
+        if (s[0] == 'L' && !(static_cast<size_t>(p - s) == 2 && s[1] == 'R') &&
             !(s > p0 && s[-1] == '.'))
             db_s(b, "."); /* Mach-O's assembler-local Lname is ELF's .Lname */
-        db_put(b, s, (size_t)(p - s));
+        db_put(b, s, static_cast<size_t>(p - s));
         p = after;
     }
 }
@@ -173,7 +186,11 @@ static int dt_fields(const char *a, const char *c, const char **f,
         while (r > a && (r[-1] == ' ' || r[-1] == '\t'))
             r--;
         f[n] = a, fe[n] = r, n++;
-        a = q < c ? q + 1 : c;
+        if (q < c) {
+            a = q + 1;
+        } else {
+            a = c;
+        }
     }
     return n;
 }
@@ -201,7 +218,13 @@ static void dt_zero(DBuf *b, const char *sec, const char *y, const char *ye,
         dt_operands(b, y, ye);
         db_s(b, ":");
     }
-    snprintf(t, sizeof t, "\n\t.zero\t%ld\n\t.popsection", size ? size : 1);
+    long selected;
+    if (size) {
+        selected = size;
+    } else {
+        selected = 1;
+    }
+    snprintf(t, sizeof t, "\n\t.zero\t%ld\n\t.popsection", selected);
     db_s(b, t);
 }
 
@@ -212,9 +235,10 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
     while (m < c && *m != ' ' && *m != '\t')
         m++;
-    if (!isalpha((unsigned char)*s) || memchr(s, ':', (size_t)(m - s)))
+    if (!isalpha(static_cast<unsigned char>(*s)) ||
+        memchr(s, ':', static_cast<size_t>(m - s)))
         return false; /* a label */
-    d = (const char *)(memchr(s, '.', (size_t)(m - s)));
+    d = static_cast<const char *>(memchr(s, '.', static_cast<size_t>(m - s)));
     if (!d) {
         /* "mov d0, v1[1]": the lane size from the scalar register */
         static const char *const lane[] = {".b", ".h", ".s", ".d"};
@@ -222,22 +246,24 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
         while (r < c && (*r == ' ' || *r == '\t'))
             r++;
-        lb = (const char *)(memchr(r, '[', (size_t)(c - r)));
+        lb = static_cast<const char *>(
+            memchr(r, '[', static_cast<size_t>(c - r)));
         if (!lb || r + 1 >= c || !strchr("bhsd", *r) ||
-            !isdigit((unsigned char)r[1]) || memchr(r, '.', (size_t)(c - r)))
+            !isdigit(static_cast<unsigned char>(r[1])) ||
+            memchr(r, '.', static_cast<size_t>(c - r)))
             return false;
         const char *v = lb;
 
-        while (v > r && isdigit((unsigned char)v[-1]))
+        while (v > r && isdigit(static_cast<unsigned char>(v[-1])))
             v--;
         if (v == lb || v == r || (v[-1] != 'v' && v[-1] != 'V'))
             return false;
-        DBuf t = {0};
+        DBuf t = {nullptr};
 
         db_put(&t, "\t", 1);
-        db_put(&t, s, (size_t)(lb - s));
+        db_put(&t, s, static_cast<size_t>(lb - s));
         db_s(&t, lane[strchr("bhsd", *r) - "bhsd"]);
-        db_put(&t, lb, (size_t)(c - lb));
+        db_put(&t, lb, static_cast<size_t>(c - lb));
         dt_operands(b, t.p, t.p + t.n);
         free(t.p);
         return true;
@@ -246,7 +272,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         (!(d[1] >= '0' && d[1] <= '9') &&
          !(m - d == 2 && strchr("bhsdq", d[1]))))
         return false;
-    DBuf t = {0};
+    DBuf t = {nullptr};
     /* operands after the first: widening and narrowing ops name the destination's arrangement */
     static const struct {
         const char *op, *t, *src;
@@ -276,33 +302,35 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
         {"xtn", ".2s", ".2d"},     {"xtn2", ".16b", ".8h"},
         {"xtn2", ".8h", ".4s"},    {"xtn2", ".4s", ".2d"},
     };
-    const char *src = NULL;
+    const char *src = nullptr;
     int nv = 0;
 
     for (const auto &entry : wide)
-        if (strlen(entry.op) == (size_t)(d - s) &&
-            !memcmp(entry.op, s, (size_t)(d - s)) &&
-            strlen(entry.t) == (size_t)(m - d) &&
-            !memcmp(entry.t, d, (size_t)(m - d)))
+        if (strlen(entry.op) == static_cast<size_t>(d - s) &&
+            !memcmp(entry.op, s, static_cast<size_t>(d - s)) &&
+            strlen(entry.t) == static_cast<size_t>(m - d) &&
+            !memcmp(entry.t, d, static_cast<size_t>(m - d)))
             src = entry.src;
     db_put(&t, "\t", 1);
-    db_put(&t, s, (size_t)(d - s));
+    db_put(&t, s, static_cast<size_t>(d - s));
     for (const char *q = m; q < c; q++) {
         db_put(&t, q, 1);
         if ((*q == 'v' || *q == 'V') &&
-            (q == m || (!isalnum((unsigned char)q[-1]) && q[-1] != '_')) &&
-            q + 1 < c && isdigit((unsigned char)q[1])) {
+            (q == m ||
+             (!isalnum(static_cast<unsigned char>(q[-1])) && q[-1] != '_')) &&
+            q + 1 < c && isdigit(static_cast<unsigned char>(q[1]))) {
             const char *r = q + 1;
 
-            while (r < c && isdigit((unsigned char)r[0]))
+            while (r < c && isdigit(static_cast<unsigned char>(r[0])))
                 r++;
-            if (r < c && (isalnum((unsigned char)*r) || *r == '_' || *r == '.'))
+            if (r < c && (isalnum(static_cast<unsigned char>(*r)) ||
+                          *r == '_' || *r == '.'))
                 continue;
-            db_put(&t, q + 1, (size_t)(r - q - 1));
+            db_put(&t, q + 1, static_cast<size_t>(r - q - 1));
             if (src && nv++)
                 db_s(&t, src);
             else
-                db_put(&t, d, (size_t)(m - d));
+                db_put(&t, d, static_cast<size_t>(m - d));
             q = r - 1;
         }
     }
@@ -313,7 +341,7 @@ static bool dt_neon(DBuf *b, const char *s, const char *c)
 
 char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 {
-    DBuf b = {0};
+    DBuf b = {nullptr};
     static const char *const drop[] = {
         ".build_version",
         ".macosx_version_min",
@@ -327,8 +355,14 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
     };
 
     for (const char *p = t, *e = t + n; p < e;) {
-        const char *nl = (const char *)(memchr(p, '\n', (size_t)(e - p)));
-        const char *le = nl ? nl : e;
+        const char *nl = static_cast<const char *>(
+            memchr(p, '\n', static_cast<size_t>(e - p)));
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
         const char *c = p;
         bool quote = false;
 
@@ -429,3 +463,5 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
     memset(b.p + b.n, 0, 64);
     return b.p;
 }
+
+} // namespace as

@@ -10,14 +10,18 @@ int a64_svepat(const char *s, size_t n)
 		{ "vl128", 12 }, { "vl256", 13 }, { "mul4", 29 }, { "mul3", 30 }, { "all", 31 },
 	};
 	if (n < 3 || n > 5) return -1;
-	char c0 = (char)(s[0] | 32);
+	char c0 = static_cast<char>(s[0] | 32);
 	if (c0 != 'v' && c0 != 'p' && c0 != 'm' && c0 != 'a') return -1;
 	for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
 		if (strlen(t[i].n) == n && !strncasecmp(s, t[i].n, n)) return t[i].v;
 	return -1;
 }
 
-static int sz_(const A64Op *o) { return o->arr >= A64_ELB && o->arr <= A64_ELQ ? (int)(o->arr - A64_ELB) : -1; }
+static int sz_(const A64Op *o) { if (o->arr >= A64_ELB && o->arr <= A64_ELQ) {
+return static_cast<int>(o->arr - A64_ELB);
+} else {
+return -1;
+} }
 static int isz(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_Z && o->arr; }	/* Zn.T */
 static int iszb(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_Z && !o->arr; }	/* Zn */
 static int isp(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_P && o->arr; }	/* Pn.T */
@@ -29,7 +33,13 @@ static int sh7(int esz, int64_t sh, int right, unsigned *v)
 {
 	int es = 8 << esz;
 	if (right ? (sh < 1 || sh > es) : (sh < 0 || sh >= es)) return -1;
-	*v = (unsigned)(right ? 2 * es - sh : es + sh);
+	unsigned int selected;
+if (right) {
+selected = static_cast<unsigned int>(2 * es - sh);
+} else {
+selected = static_cast<unsigned int>(es + sh);
+}
+*v = static_cast<unsigned>(selected);
 	return 0;
 }
 
@@ -37,7 +47,7 @@ static int sh7(int esz, int64_t sh, int right, unsigned *v)
 static int sve_logimm(int esz, int64_t v)
 {
 	int es = 8 << esz;
-	uint64_t x = (uint64_t)v;
+	uint64_t x = static_cast<uint64_t>(v);
 	if (es < 64) {
 		uint64_t m = (1ull << es) - 1, hi = x & ~m;
 		if (hi && hi != (~0ull & ~m)) return -1;	/* must fit the element (or be its sign extension) */
@@ -54,16 +64,28 @@ static int sve_dupimm(int esz, int64_t v, const A64Op *shop)
 	if (shop) {
 		if (shop->shift != A64_LSL || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
 		if (v < -128 || v > 255) return -1;
-		return (int)(shop->imm ? 0x100 : 0) | (int)(v & 0xff);
+		int selected;
+if (shop->imm) {
+selected = 0x100;
+} else {
+selected = 0;
+}
+return static_cast<int>(selected) | static_cast<int>(v & 0xff);
 	}
 	if (es < 64) {
 		int64_t lim = 1ll << es;
 		if (v >= lim || v < -lim / 2) return -1;
 		if (v >= lim / 2) v -= lim;
 	}
-	if (esz == 0) return v >= -128 && v <= 255 ? (int)(v & 0xff) : -1;
-	if (v >= -128 && v <= 127) return (int)(v & 0xff);
-	if (!(v & 0xff) && v >= -32768 && v <= 32512) return 0x100 | (int)((v >> 8) & 0xff);
+	if (esz == 0) {
+if (v >= -128 && v <= 255) {
+return static_cast<int>(v & 0xff);
+} else {
+return -1;
+}
+}
+	if (v >= -128 && v <= 127) return static_cast<int>(v & 0xff);
+	if (!(v & 0xff) && v >= -32768 && v <= 32512) return 0x100 | static_cast<int>((v >> 8) & 0xff);
 	return -1;
 }
 
@@ -73,21 +95,27 @@ static int sve_addimm(int esz, int64_t v, const A64Op *shop)
 	if (shop) {
 		if (shop->shift != A64_LSL || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
 		if (v < 0 || v > 255) return -1;
-		return (int)(shop->imm ? 0x100 : 0) | (int)v;
+		int selected;
+if (shop->imm) {
+selected = 0x100;
+} else {
+selected = 0;
+}
+return static_cast<int>(selected) | static_cast<int>(v);
 	}
-	if (v >= 0 && v <= 255) return (int)v;
-	if (esz && !(v & 0xff) && v > 0 && v <= 65280) return 0x100 | (int)(v >> 8);
+	if (v >= 0 && v <= 255) return static_cast<int>(v);
+	if (esz && !(v & 0xff) && v > 0 && v <= 65280) return 0x100 | static_cast<int>(v >> 8);
 	return -1;
 }
 
 static int fimmv(const A64Op *o, double *d)
 {
 	if (o->kind == A64O_FIMM) { *d = o->fimm; return 1; }
-	if (o->kind == A64O_IMM && !o->hassym && !o->mod) { *d = (double)o->imm; return 1; }
+	if (o->kind == A64O_IMM && !o->hassym && !o->mod) { *d = static_cast<double>(o->imm); return 1; }
 	return 0;
 }
 
-typedef struct { const char *n; uint32_t b; } SveOp;
+struct SveOp { const char *n; uint32_t b; };
 static int sveop(const SveOp *t, size_t nt, const char *mn, size_t n, uint32_t *b)
 {
 	for (size_t i = 0; i < nt; i++) if (strlen(t[i].n) == n && !memcmp(t[i].n, mn, n)) { *b = t[i].b; return 1; }
@@ -102,7 +130,11 @@ static int ld_dtype(int msz, int esz, int sgn)
 	static const int8_t s[3][4] = { { -1, 14, 13, 12 }, { -1, -1, 9, 8 }, { -1, -1, -1, 4 } };
 	if (esz < 0 || esz > 3) return -1;
 	if (!sgn) return u[msz][esz];
-	return msz < 3 ? s[msz][esz] : -1;
+	if (msz < 3) {
+return s[msz][esz];
+} else {
+return -1;
+}
 }
 
 static int sve_ldst(Ctx *c, const char *mn, size_t n)
@@ -129,24 +161,24 @@ static int sve_ldst(Ctx *c, const char *mn, size_t n)
 		if (rep) {
 			int dt = ld_dtype(msz, esz, sgn);
 			if (dt < 0 || mm->mulvl || im % (1 << msz) || im < 0 || im / (1 << msz) > 63) BADOPS;
-			*c->out = 0x84408000u | (unsigned)(dt >> 2) << 23 | (unsigned)(im >> msz) << 16 | (unsigned)(dt & 3) << 13 | pg << 10 | rn << 5 | zt;
+			*c->out = 0x84408000u | static_cast<unsigned>(dt >> 2) << 23 | static_cast<unsigned>(im >> msz) << 16 | static_cast<unsigned>(dt & 3) << 13 | pg << 10 | rn << 5 | zt;
 			return 0;
 		}
 		if (im && !mm->mulvl) BADOPS;
 		if (im % nr || im / nr < -8 || im / nr > 7) BADOPS;
-		unsigned i4 = (unsigned)(im / nr) & 15;
+		unsigned i4 = static_cast<unsigned>(im / nr) & 15;
 		if (nr == 1) {
 			if (load) {
 				int dt = ld_dtype(msz, esz, sgn);
 				if (dt < 0) BADOPS;
-				*c->out = 0xa400a000u | (unsigned)dt << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
+				*c->out = 0xa400a000u | static_cast<unsigned>(dt) << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
 			} else {
 				if (esz < msz || esz > 3) BADOPS;
-				*c->out = 0xe400e000u | (unsigned)msz << 23 | (unsigned)esz << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
+				*c->out = 0xe400e000u | static_cast<unsigned>(msz) << 23 | static_cast<unsigned>(esz) << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
 			}
 		} else {
 			if (esz != msz || sgn) BADOPS;
-			*c->out = (load ? 0xa400e000u : 0xe410e000u) | (unsigned)msz << 23 | (unsigned)(nr - 1) << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
+			*c->out = (load ? 0xa400e000u : 0xe410e000u) | static_cast<unsigned>(msz) << 23 | static_cast<unsigned>(nr - 1) << 21 | i4 << 16 | pg << 10 | rn << 5 | zt;
 		}
 		return 0;
 	}
@@ -157,14 +189,14 @@ static int sve_ldst(Ctx *c, const char *mn, size_t n)
 		if (load) {
 			int dt = ld_dtype(msz, esz, sgn);
 			if (dt < 0) BADOPS;
-			*c->out = 0xa4004000u | (unsigned)dt << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
+			*c->out = 0xa4004000u | static_cast<unsigned>(dt) << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
 		} else {
 			if (esz < msz || esz > 3) BADOPS;
-			*c->out = 0xe4004000u | (unsigned)msz << 23 | (unsigned)esz << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
+			*c->out = 0xe4004000u | static_cast<unsigned>(msz) << 23 | static_cast<unsigned>(esz) << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
 		}
 	} else {
 		if (esz != msz || sgn) BADOPS;
-		*c->out = (load ? 0xa400c000u : 0xe4006000u) | (unsigned)msz << 23 | (unsigned)(nr - 1) << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
+		*c->out = (load ? 0xa400c000u : 0xe4006000u) | static_cast<unsigned>(msz) << 23 | static_cast<unsigned>(nr - 1) << 21 | rm << 16 | pg << 10 | rn << 5 | zt;
 	}
 	return 0;
 }
@@ -178,16 +210,26 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 	int load, ff = 0, nf = 0, nt = 0, rq = 0, sgn = 0, msz;
 	const char *p = mn;
 	if (n >= 4 && !memcmp(mn, "prf", 3)) {
-		msz = mn[3] == 'b' ? 0 : mn[3] == 'h' ? 1 : mn[3] == 'w' ? 2 : mn[3] == 'd' ? 3 : -1;
+		if (mn[3] == 'b') {
+msz = 0;
+} else if (mn[3] == 'h') {
+msz = 1;
+} else if (mn[3] == 'w') {
+msz = 2;
+} else if (mn[3] == 'd') {
+msz = 3;
+} else {
+msz = -1;
+}
 		if (n != 4 || msz < 0) return 1;
 		if (c->n != 3 || o[0].kind != A64O_NAME || !ispg(&o[1], 0) || o[2].kind != A64O_MEM || o[2].cls == A64_Z) BADOPS;
-		static const char *const ops[] = { "pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm", "pldl3keep", "pldl3strm", 0, 0,
+		static const char *const ops[] = { "pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm", "pldl3keep", "pldl3strm", nullptr, nullptr,
 						   "pstl1keep", "pstl1strm", "pstl2keep", "pstl2strm", "pstl3keep", "pstl3strm" };
 		unsigned op = 16;
 		for (unsigned i = 0; i < 14; i++) if (ops[i] && strlen(ops[i]) == o[0].nlen && !strncasecmp(ops[i], o[0].name, o[0].nlen)) op = i;
 		if (op == 16) BADOPS;
 		const A64Op *mm = &o[2];
-		unsigned f = R(&o[1]) << 10 | (unsigned)mm->reg << 5 | op;
+		unsigned f = R(&o[1]) << 10 | static_cast<unsigned>(mm->reg) << 5 | op;
 		if (mm->mode == A64M_OFF) {
 			if (mm->hassym || mm->mod || (mm->imm && !mm->mulvl) || mm->imm < -32 || mm->imm > 31) BADOPS;
 			OUT2(0x85c00000u | ((unsigned)mm->imm & 0x3f) << 16 | (unsigned)msz << 13 | f);
@@ -213,7 +255,7 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 	if (!gather && !ff && !nf && !nt && !rq) return 1;	/* plain contiguous: sve_ldst */
 	if (load ? !ispg(&o[1], 1) : !ispg(&o[1], 0)) BADOPS;
 	int esz = sz_(&o[0]);
-	unsigned f = R(&o[1]) << 10 | (unsigned)mm->reg << 5 | R(&o[0]);
+	unsigned f = R(&o[1]) << 10 | static_cast<unsigned>(mm->reg) << 5 | R(&o[0]);
 	if (gather) {
 		if (nf || nt || rq) BADOPS;	/* SVE2 ldnt1 gathers: not yet */
 		if (esz != 2 && esz != 3) BADOPS;
@@ -223,13 +265,13 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 			if (mm->arr != o[0].arr || mm->mode != A64M_OFF || mm->hassym || mm->mod || mm->mulvl) BADOPS;
 			int64_t im = mm->imm;
 			if (im < 0 || im % (1 << msz) || (im >> msz) > 31) BADOPS;
-			unsigned i5 = (unsigned)(im >> msz) << 16;
+			unsigned i5 = static_cast<unsigned>(im >> msz) << 16;
 			if (load) OUT2((d ? 0xc4208000u : 0x84208000u) | (unsigned)msz << 23 | i5 | u << 14 | (unsigned)ff << 13 | f);
 			OUT2((d ? 0xe440a000u : 0xe460a000u) | (unsigned)msz << 23 | i5 | f);
 		}
 		/* [Xn, Zm.T{, uxtw|sxtw|lsl #msz}] */
 		if (mm->idx != o[0].arr) BADOPS;
-		unsigned zm = (unsigned)mm->index << 16, sc = 0, xs = 0, ext = 0;
+		unsigned zm = static_cast<unsigned>(mm->index) << 16, sc = 0, xs = 0, ext = 0;
 		if (mm->hasamt >= 2) {
 			if (mm->shift == A64_UXTW || mm->shift == A64_SXTW) { ext = 1; xs = mm->shift == A64_SXTW; }
 			else if (mm->shift != A64_LSL || !d) BADOPS;
@@ -238,15 +280,34 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 		}
 		if (!d && !ext) BADOPS;
 		if (load) {
-			uint32_t b = !d ? 0x84000000u : ext ? 0xc4000000u : 0xc4408000u;
+			uint32_t b;
+if (!d) {
+b = 0x84000000u;
+} else if (ext) {
+b = 0xc4000000u;
+} else {
+b = 0xc4408000u;
+}
 			OUT2(b | (unsigned)msz << 23 | (d && !ext ? 0 : xs << 22) | sc << 21 | zm | u << 14 | (unsigned)ff << 13 | f);
 		}
-		uint32_t b = !d ? 0xe4408000u : ext ? 0xe4008000u : 0xe400a000u;
+		uint32_t b;
+if (!d) {
+b = 0xe4408000u;
+} else if (ext) {
+b = 0xe4008000u;
+} else {
+b = 0xe400a000u;
+}
 		OUT2(b | (unsigned)msz << 23 | sc << 21 | zm | (ext ? xs << 14 : 0) | f);
 	}
 	/* contiguous variants */
 	if (mm->cls == A64_Z) BADOPS;
-	int dt = sgn || (!nt && !rq) ? ld_dtype(msz, esz, sgn) : -1;
+	int dt;
+if (sgn || (!nt && !rq)) {
+dt = ld_dtype(msz, esz, sgn);
+} else {
+dt = -1;
+}
 	if ((nt || rq) && esz != msz) BADOPS;
 	if (!nt && !rq && dt < 0) BADOPS;
 	if (mm->mode == A64M_OFF) {
@@ -257,7 +318,7 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 			OUT2(0xa4002000u | (unsigned)msz << 23 | ((unsigned)(im / 16) & 15) << 16 | f);
 		}
 		if ((im && !mm->mulvl) || im < -8 || im > 7) BADOPS;
-		unsigned i4 = ((unsigned)im & 15) << 16;
+		unsigned i4 = (static_cast<unsigned>(im) & 15) << 16;
 		if (nf) OUT2(0xa410a000u | (unsigned)dt << 21 | i4 | f);
 		if (nt) OUT2((load ? 0xa400e000u : 0xe410e000u) | (unsigned)msz << 23 | i4 | f);
 		if (ff) {	/* ldff1 [Xn] is [Xn, xzr] */
@@ -268,7 +329,7 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
 	}
 	if (nf || mm->mode != A64M_REG || mm->idxcls != A64_X || (mm->index == 31 && !ff)) BADOPS;
 	if (msz ? !(mm->hasamt == 3 && mm->shift == A64_LSL && mm->imm == msz) : mm->hasamt != 0) BADOPS;
-	unsigned rm = (unsigned)mm->index << 16;
+	unsigned rm = static_cast<unsigned>(mm->index) << 16;
 	if (rq) OUT2(0xa4000000u | (unsigned)msz << 23 | rm | f);
 	if (nt) OUT2((load ? 0xa400c000u : 0xe4006000u) | (unsigned)msz << 23 | rm | f);
 	OUT2(0xa4006000u | (unsigned)dt << 21 | rm | f);	/* ldff1 */
@@ -290,13 +351,22 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 
 	/* element counts: cnt[bhwd] / inc / dec (scalar or vector), pattern, mul #imm */
 	if (n == 4 && (!memcmp(mn, "cnt", 3) || !memcmp(mn, "inc", 3) || !memcmp(mn, "dec", 3)) && strchr("bhwd", mn[3])) {
-		int es = mn[3] == 'b' ? 0 : mn[3] == 'h' ? 1 : mn[3] == 'w' ? 2 : 3;
+		int es;
+if (mn[3] == 'b') {
+es = 0;
+} else if (mn[3] == 'h') {
+es = 1;
+} else if (mn[3] == 'w') {
+es = 2;
+} else {
+es = 3;
+}
 		int pat = 31, mul = 1, i = 1;
 		if (k < 1 || k > 3) BADOPS;
 		if (i < k && o[i].kind == A64O_NAME) { if ((pat = a64_svepat(o[i].name, o[i].nlen)) < 0) BADOPS; i++; }
-		if (i < k && o[i].kind == A64O_SHIFT && o[i].shift == A64_MUL) { mul = (int)o[i].imm; i++; }
+		if (i < k && o[i].kind == A64O_SHIFT && o[i].shift == A64_MUL) { mul = static_cast<int>(o[i].imm); i++; }
 		if (i != k || mul < 1 || mul > 16) BADOPS;
-		unsigned f = (unsigned)es << 22 | (unsigned)(mul - 1) << 16 | (unsigned)pat << 5 | R(&o[0]);
+		unsigned f = static_cast<unsigned>(es) << 22 | static_cast<unsigned>(mul - 1) << 16 | static_cast<unsigned>(pat) << 5 | R(&o[0]);
 		if (isx(&o[0]) && !o[0].sp) {
 			if (mn[0] == 'c') OUT(0x0420e000u | f);
 			OUT((mn[0] == 'i' ? 0x0430e000u : 0x0430e400u) | f);
@@ -327,14 +397,19 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	if (MN("index")) {
 		if (k != 3 || !isz(&o[0]) || sz_(&o[0]) > 3) BADOPS;
 		int es = sz_(&o[0]);
-		unsigned f = (unsigned)es << 22 | R(&o[0]);
-		int rc = es == 3 ? A64_X : A64_W;
+		unsigned f = static_cast<unsigned>(es) << 22 | R(&o[0]);
+		int rc;
+if (es == 3) {
+rc = A64_X;
+} else {
+rc = A64_W;
+}
 		int i1 = iscimm(&o[1]), i2 = iscimm(&o[2]);
 		if (i1 && (o[1].imm < -16 || o[1].imm > 15)) BADOPS;
 		if (i2 && (o[2].imm < -16 || o[2].imm > 15)) BADOPS;
 		if (!i1 && !(gpr_nosp(&o[1]) && o[1].cls == rc)) BADOPS;
 		if (!i2 && !(gpr_nosp(&o[2]) && o[2].cls == rc)) BADOPS;
-		unsigned a = i1 ? (unsigned)o[1].imm & 31 : R(&o[1]), bb = i2 ? (unsigned)o[2].imm & 31 : R(&o[2]);
+		unsigned a = i1 ? static_cast<unsigned>(o[1].imm) & 31 : R(&o[1]), bb = i2 ? static_cast<unsigned>(o[2].imm) & 31 : R(&o[2]);
 		OUT((i1 ? (i2 ? 0x04204000u : 0x04204800u) : (i2 ? 0x04204400u : 0x04204c00u)) | f | bb << 16 | a << 5);
 	}
 	if (MN("cntp") && k == 3 && isx(&o[0]) && !o[0].sp && ispg(&o[1], 0) && isp(&o[2]) && sz_(&o[2]) <= 3)
@@ -426,7 +501,12 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 		if (es == 0 && k == 4 && ispg(&o[1], 1) && isp(&o[2]) && isp(&o[3]) && !sz_(&o[2]) && !sz_(&o[3]) && SVEOP(brkp))
 			OUT(b | R(&o[3]) << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 		if (MN("mov") || MN("movs") || MN("not") || MN("nots")) {
-			int s = mn[n - 1] == 's' ? 0x400000 : 0;
+			int s;
+if (mn[n - 1] == 's') {
+s = 0x400000;
+} else {
+s = 0;
+}
 			if (es) BADOPS;
 			if (MN("mov") && k == 2 && isp(&o[1]) && !sz_(&o[1]))	/* orr Pd, Pn/z, Pn, Pn */
 				OUT(0x25804000u | R(&o[1]) << 16 | R(&o[1]) << 10 | R(&o[1]) << 5 | R(&o[0]));
@@ -472,7 +552,16 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 		if (MN("lasta") || MN("lastb")) {
 			if (gpr_nosp(&o[0]) && o[0].cls == (es == 3 ? A64_X : A64_W))
 				OUT((MN("lasta") ? 0x0520a000u : 0x0521a000u) | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
-			int want = es == 0 ? A64_B : es == 1 ? A64_H : es == 2 ? A64_S : A64_D;
+			int want;
+if (es == 0) {
+want = A64_B;
+} else if (es == 1) {
+want = A64_H;
+} else if (es == 2) {
+want = A64_S;
+} else {
+want = A64_D;
+}
 			if (isreg(&o[0]) && o[0].cls == want)
 				OUT((MN("lasta") ? 0x05228000u : 0x05238000u) | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 			BADOPS;
@@ -515,7 +604,30 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 				OUT(b | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[3]) << 5 | zd);
 			if (R(&o[2]) == zd && fimmv(&o[3], &d) && SVEOP(fpi)) {
 				int mul = MN("fmul"), mm = mn[1] == 'm' && !mul;	/* fmax/fmin(nm): 0.0/1.0 */
-				int i1 = mul ? (d == 2.0 ? 1 : d == 0.5 ? 0 : -1) : mm ? (d == 1.0 ? 1 : d == 0.0 ? 0 : -1) : (d == 1.0 ? 1 : d == 0.5 ? 0 : -1);
+				int i1;
+if (mul) {
+if (d == 2.0) {
+i1 = 1;
+} else if (d == 0.5) {
+i1 = 0;
+} else {
+i1 = -1;
+}
+} else if (mm) {
+if (d == 1.0) {
+i1 = 1;
+} else if (d == 0.0) {
+i1 = 0;
+} else {
+i1 = -1;
+}
+} else if (d == 1.0) {
+i1 = 1;
+} else if (d == 0.5) {
+i1 = 0;
+} else {
+i1 = -1;
+}
 				if (i1 < 0) BADOPS;
 				OUT(b | (unsigned)es << 22 | R(&o[1]) << 10 | (unsigned)i1 << 5 | zd);
 			}
@@ -568,7 +680,12 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	if ((MN("mov") || MN("dup")) && k == 2 && es <= 4 &&
 	    ((isreg(&o[1]) && o[1].cls == (es == 0 ? A64_B : es == 1 ? A64_H : es == 2 ? A64_S : es == 3 ? A64_D : A64_Q) && MN("mov")) ||
 	     (o[1].kind == A64O_REG && o[1].cls == A64_Z && o[1].hasidx && o[1].arr == o[0].arr))) {
-		unsigned i = o[1].hasidx ? o[1].idx : 0;
+		unsigned i;
+if (o[1].hasidx) {
+i = o[1].idx;
+} else {
+i = 0;
+}
 		if (i >= (64u >> es)) BADOPS;
 		unsigned v = (i << (es + 1) | 1u << es) & 0x7f;
 		OUT(0x05202000u | (v >> 5) << 22 | (v & 31) << 16 | R(&o[1]) << 5 | zd);
@@ -663,7 +780,12 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	static const SveOp mmi[] = { { "smax", 0x2528c000 }, { "umax", 0x2529c000 }, { "smin", 0x252ac000 }, { "umin", 0x252bc000 } };
 	static const SveOp logi[] = { { "orr", 0x05000000 }, { "eor", 0x05400000 }, { "and", 0x05800000 } };
 	if ((k == 3 || k == 4) && isz(&o[1]) && zsame(&o[0], &o[1]) && iscimm(&o[2]) && es <= 3) {
-		const A64Op *shop = k == 4 ? &o[3] : 0;
+		const A64Op *shop;
+if (k == 4) {
+shop = &o[3];
+} else {
+shop = nullptr;
+}
 		if (shop && shop->kind != A64O_SHIFT) BADOPS;
 		int64_t v = o[2].imm;
 		unsigned sv;
@@ -699,7 +821,12 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 		if (k == 2 && isgpr(&o[1]) && o[1].cls == (es == 3 ? A64_X : A64_W))	/* dup Zd, Rn|SP */
 			OUT(0x05203800u | (unsigned)es << 22 | R(&o[1]) << 5 | zd);
 		if ((k == 2 || k == 3) && iscimm(&o[1])) {
-			const A64Op *shop = k == 3 ? &o[2] : 0;
+			const A64Op *shop;
+if (k == 3) {
+shop = &o[2];
+} else {
+shop = nullptr;
+}
 			if (shop && shop->kind != A64O_SHIFT) BADOPS;
 			int e = sve_dupimm(es, o[1].imm, shop);
 			if (e >= 0) OUT(0x2538c000u | (unsigned)es << 22 | (unsigned)(e >> 8) << 13 | (unsigned)(e & 0xff) << 5 | zd);
@@ -714,7 +841,12 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 			if (isgpr(&o[2]) && o[1].pq == 2 && k == 3 && o[2].cls == (es == 3 ? A64_X : A64_W))	/* cpy Zd, Pg/m, Rn|SP */
 				OUT(0x0528a000u | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
 			if (iscimm(&o[2])) {	/* cpy Zd, Pg/zm, #imm */
-				const A64Op *shop = k == 4 ? &o[3] : 0;
+				const A64Op *shop;
+if (k == 4) {
+shop = &o[3];
+} else {
+shop = nullptr;
+}
 				if (shop && shop->kind != A64O_SHIFT) BADOPS;
 				int e = sve_dupimm(es, o[2].imm, shop);
 				if (e < 0) BADOPS;

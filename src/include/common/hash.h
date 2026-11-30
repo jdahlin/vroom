@@ -12,9 +12,12 @@
 #include <stdint.h>
 #include <string.h>
 
+namespace common
+{
+
 /* the tail from whole loads (no byte-wise read past the end); every bit mixed, so `& mask`
    is a bucket */
-static inline uint32_t vhash_bytes(const char *s, size_t n)
+static inline uint32_t hash_bytes(const char *s, size_t n)
 {
     uint64_t h = 0x9e3779b97f4a7c15ull ^ n, w;
     const char *e = s + n;
@@ -35,22 +38,24 @@ static inline uint32_t vhash_bytes(const char *s, size_t n)
         uint32_t x, y;
         memcpy(&x, s, 4);
         memcpy(&y, e - 4, 4);
-        w = x | (uint64_t)y << (8 * (r - 4));
+        w = x | static_cast<uint64_t>(y) << (8 * (r - 4));
     } else if (r)
-        w = (uint64_t)(uint8_t)s[0] |
-            (uint64_t)(uint8_t)s[r / 2] << (8 * (r / 2)) |
-            (uint64_t)(uint8_t)e[-1] << (8 * (r - 1));
+        w = static_cast<uint64_t>(static_cast<uint8_t>(s[0])) |
+            static_cast<uint64_t>(static_cast<uint8_t>(s[r / 2]))
+                << (8 * (r / 2)) |
+            static_cast<uint64_t>(static_cast<uint8_t>(e[-1])) << (8 * (r - 1));
     else
         w = 0;
     h = (h ^ w) * 0xc4ceb9fe1a85ec53ull;
     h ^= h >> 29;
-    return (uint32_t)h;
+    return static_cast<uint32_t>(h);
 }
 
 /* vhash_bytes, never 0 (0 marks an empty entry in the tables that store it) */
-static inline uint32_t vhash_string(const char *s, uint32_t n)
+static inline uint32_t hash_string(const char *s, uint32_t n)
 {
-    return vhash_bytes(s, n) | 1;
+    return common::hash_bytes(s, n) | 1;
 }
 
+} // namespace common
 #endif

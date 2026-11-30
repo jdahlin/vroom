@@ -13,11 +13,11 @@
 #include <pthread.h>
 #include "common/span.h"
 
-typedef struct {
+struct SysReg {
     const char *name;
     uint16_t enc;
     uint8_t rw;
-} SysReg;
+};
 static const SysReg sysregs[] = {
 #include "../a64sysreg.inc"
 };
@@ -25,14 +25,23 @@ static const SysReg sysregs[] = {
 static int lc_cmp(const char *a, size_t n, const char *b)
 {
     for (size_t i = 0; i < n; i++) {
-        int ca = a[i] >= 'A' && a[i] <= 'Z' ? a[i] + 32 : a[i];
-        int cb = (unsigned char)b[i];
+        int ca;
+        if (a[i] >= 'A' && a[i] <= 'Z') {
+            ca = a[i] + 32;
+        } else {
+            ca = a[i];
+        }
+        int cb = static_cast<unsigned char>(b[i]);
         if (!cb)
             return 1;
         if (ca != cb)
             return ca - cb;
     }
-    return b[n] ? -1 : 0;
+    if (b[n]) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 static int cinum(const char *s, size_t n, int max)
@@ -40,24 +49,28 @@ static int cinum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (auto entry : vspan(s, n)) {
+    for (auto entry : common::vspan(s, n)) {
         if (entry < '0' || entry > '9')
             return -1;
         v = v * 10 + entry - '0';
     }
-    return v <= max ? v : -1;
+    if (v <= max) {
+        return v;
+    } else {
+        return -1;
+    }
 }
 
 /* case-insensitive FNV-1a, for the lookup tables built once below */
 static uint32_t lc_hash(const char *s, size_t n)
 {
     uint32_t h = 2166136261u;
-    for (auto entry : vspan(s, n))
-        h = (h ^ ((uint8_t)entry | 32)) * 16777619u;
+    for (auto entry : common::vspan(s, n))
+        h = (h ^ (static_cast<uint8_t>(entry) | 32)) * 16777619u;
     return h ^ h >> 15;
 }
 
-#define SRH 4096
+constexpr auto SRH = 4096;
 static uint16_t srh[SRH]; /* sysregs index + 1, 0 = empty */
 static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
 
@@ -68,7 +81,7 @@ static void srh_build(void)
             lc_hash(sysregs[i].name, strlen(sysregs[i].name)) & (SRH - 1);
         while (srh[j])
             j = (j + 1) & (SRH - 1);
-        srh[j] = (uint16_t)(i + 1);
+        srh[j] = static_cast<uint16_t>(i + 1);
     }
 }
 
@@ -95,7 +108,7 @@ int a64_sysreg(const char *name, size_t len, int write)
             const char *s = p;
             while (p < e && *p != '_')
                 p++;
-            f[k] = cinum(s, (size_t)(p - s), 15);
+            f[k] = cinum(s, static_cast<size_t>(p - s), 15);
             if (f[k] < 0)
                 return -1;
             k++;
@@ -116,7 +129,7 @@ int a64_cond(const char *s, size_t n)
 {
     if (n != 2)
         return -1;
-    char a = (char)(s[0] | 32), b = (char)(s[1] | 32);
+    char a = static_cast<char>(s[0] | 32), b = static_cast<char>(s[1] | 32);
     for (int i = 0; i < 16; i++)
         if (conds[i][0] == a && conds[i][1] == b)
             return i;
@@ -135,7 +148,12 @@ static int shifted_mask(uint64_t v)
 
 int a64_logimm(uint64_t imm, int is64)
 {
-    unsigned regsize = is64 ? 64 : 32;
+    unsigned regsize;
+    if (is64) {
+        regsize = 64;
+    } else {
+        regsize = 32;
+    }
     if (imm == 0 || imm == ~0ull ||
         (regsize != 64 && (imm >> regsize || imm == (~0ull >> (64 - regsize)))))
         return -1;
@@ -152,33 +170,33 @@ int a64_logimm(uint64_t imm, int is64)
     unsigned cto, i;
     imm &= mask;
     if (shifted_mask(imm)) {
-        i = (unsigned)__builtin_ctzll(imm);
-        cto = (unsigned)__builtin_ctzll(~(imm >> i));
+        i = static_cast<unsigned>(__builtin_ctzll(imm));
+        cto = static_cast<unsigned>(__builtin_ctzll(~(imm >> i)));
     } else {
         imm |= ~mask;
         if (!shifted_mask(~imm))
             return -1;
-        unsigned clo = (unsigned)__builtin_clzll(~imm);
+        unsigned clo = static_cast<unsigned>(__builtin_clzll(~imm));
         i = 64 - clo;
-        cto = clo + (unsigned)__builtin_ctzll(~imm) - (64 - size);
+        cto = clo + static_cast<unsigned>(__builtin_ctzll(~imm)) - (64 - size);
     }
     unsigned immr = (size - i) & (size - 1);
-    uint64_t nimms = ~(uint64_t)(size - 1) << 1;
+    uint64_t nimms = ~static_cast<uint64_t>(size - 1) << 1;
     nimms |= cto - 1;
     unsigned n = ((nimms >> 6) & 1) ^ 1;
-    return (int)(n << 12 | immr << 6 | (nimms & 0x3f));
+    return static_cast<int>(n << 12 | immr << 6 | (nimms & 0x3f));
 }
 
 /* ---------------------------------------------------------------- helpers */
 
-typedef struct {
+struct Ctx {
     const A64Op *op;
     int n;
     uint32_t *out;
     A64Fix *fix;
     const char **err;
     const char *mn;
-} Ctx;
+};
 
 #define FAIL(msg)                                                              \
     do {                                                                       \
@@ -269,7 +287,11 @@ static int arr_size(unsigned arr)
 }
 static int arr_bits(unsigned arr)
 {
-    return arr_q(arr) ? 128 : 64;
+    if (arr_q(arr)) {
+        return 128;
+    } else {
+        return 64;
+    }
 }
 
 /* ---------------------------------------------------------------- classes */
@@ -355,12 +377,12 @@ enum {
     K_FP,
 };
 
-typedef struct {
+struct Mn {
     const char *name;
     uint8_t k;
     uint32_t base;
     uint32_t x;
-} Mn;
+};
 
 /* sorted by name */
 static const Mn mns[] = {
@@ -798,7 +820,7 @@ static const Mn mns[] = {
 };
 
 /* case-insensitive hash table over mns (built once) */
-#define MNH 1024
+constexpr auto MNH = 1024;
 static uint16_t mnh[MNH]; /* index + 1, 0 = empty */
 static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
 
@@ -810,7 +832,7 @@ static void mnh_build(void)
         uint32_t j = mn_hash(mns[i].name, strlen(mns[i].name)) & (MNH - 1);
         while (mnh[j])
             j = (j + 1) & (MNH - 1);
-        mnh[j] = (uint16_t)(i + 1);
+        mnh[j] = static_cast<uint16_t>(i + 1);
     }
 }
 
@@ -823,7 +845,7 @@ static const Mn *lookup(const char *s, size_t n)
         if (!lc_cmp(s, n, m->name))
             return m;
     }
-    return 0;
+    return nullptr;
 }
 
 /* ---------------------------------------------------------------- integer data processing */
@@ -885,7 +907,8 @@ static int addsub_imm(Ctx *c, int sf, int op, int s, unsigned rd, unsigned rn,
     if (v < 0 || v > 0xfff)
         FAIL("expected compatible register, symbol or integer in range [0, "
              "4095]");
-    *c->out = a64_addsub_imm(sf, op, s, rd, rn, (unsigned)v, lsl12);
+    *c->out =
+        a64_addsub_imm(sf, op, s, rd, rn, static_cast<unsigned>(v), lsl12);
     return 0;
 }
 
@@ -894,14 +917,24 @@ static int ext_option(const A64Op *sh, int sf, unsigned *opt, unsigned *amt,
 {
     unsigned o, a = 0;
     if (!sh) {
-        o = rm_w ? 2 : (sf ? 3 : 2);
+        if (rm_w) {
+            o = 2;
+        } else if (sf) {
+            o = 3;
+        } else {
+            o = 2;
+        }
     } else if (sh->kind != A64O_SHIFT)
         return -1;
     else {
         switch (sh->shift) {
-        case A64_LSL:
-            o = sf ? 3 : 2;
-            break;
+        case A64_LSL: {
+            if (sf) {
+                o = 3;
+            } else {
+                o = 2;
+            }
+        } break;
         case A64_UXTB:
             o = 0;
             break;
@@ -929,7 +962,11 @@ static int ext_option(const A64Op *sh, int sf, unsigned *opt, unsigned *amt,
         default:
             return -1;
         }
-        a = sh->hasamt ? (unsigned)sh->imm : 0;
+        if (sh->hasamt) {
+            a = static_cast<unsigned>(sh->imm);
+        } else {
+            a = 0;
+        }
         if (a > 4)
             return -1;
     }
@@ -947,9 +984,10 @@ static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
         unsigned opt, amt;
         if (ext_option(sh, sf, &opt, &amt, isw(m)))
             BADOPS;
-        *c->out = 0x0b200000u | (uint32_t)sf << 31 | (uint32_t)op << 30 |
-                  (uint32_t)s << 29 | R(m) << 16 | opt << 13 | amt << 10 |
-                  R(n) << 5 | R(d);
+        *c->out = 0x0b200000u | static_cast<uint32_t>(sf) << 31 |
+                  static_cast<uint32_t>(op) << 30 |
+                  static_cast<uint32_t>(s) << 29 | R(m) << 16 | opt << 13 |
+                  amt << 10 | R(n) << 5 | R(d);
         return 0;
     }
     unsigned st = 0, amt = 0;
@@ -957,8 +995,14 @@ static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
         if (sh->kind != A64O_SHIFT || sh->shift > A64_ASR)
             BADOPS;
         st = sh->shift;
-        amt = (unsigned)sh->imm;
-        if (amt >= (sf ? 64u : 32u))
+        amt = static_cast<unsigned>(sh->imm);
+        unsigned int selected;
+        if (sf) {
+            selected = 64u;
+        } else {
+            selected = 32u;
+        }
+        if (amt >= selected)
             BADOPS;
     }
     *c->out = a64_addsub_reg(sf, op, s, R(d), R(n), R(m), st, amt);
@@ -974,17 +1018,25 @@ static int vec3(Ctx *c, uint32_t base, int sized)
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 3)
         BADOPS;
-    *c->out = base | arr_q(o[0].arr) << 30 | (sized ? (uint32_t)sz << 22 : 0) |
-              R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
+    *c->out = base | arr_q(o[0].arr) << 30 |
+              (sized ? static_cast<uint32_t>(sz) << 22 : 0) | R(&o[2]) << 16 |
+              R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
 static int k_addsub(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    int op = (int)(m->base >> 1), s = (int)(m->base & 1);
-    if (c->n == 3 && o[0].kind == A64O_VREG)
-        return vec3(c, op ? 0x2e208400 : 0x0e208400, 1);
+    int op = static_cast<int>(m->base >> 1), s = static_cast<int>(m->base & 1);
+    if (c->n == 3 && o[0].kind == A64O_VREG) {
+        uint32_t base_2;
+        if (op) {
+            base_2 = 0x2e208400;
+        } else {
+            base_2 = 0x0e208400;
+        }
+        return vec3(c, base_2, 1);
+    }
     if (c->n == 3 && isreg(&o[0]) && o[0].cls == A64_D) {
         *c->out = (op ? 0x7ee08400u : 0x5ee08400u) | R(&o[2]) << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
@@ -999,11 +1051,17 @@ static int k_addsub(Ctx *c, const Mn *m)
         if ((s && issp(&o[0])) || (!s && iszr(&o[0])) || iszr(&o[1]))
             BADOPS;
         return addsub_imm(c, sf, op, s, R(&o[0]), R(&o[1]), &o[2],
-                          c->n == 4 ? &o[3] : 0);
+                          c->n == 4 ? &o[3] : nullptr);
     }
     if (!isgpr(&o[2]))
         BADOPS;
-    return addsub_reg(c, sf, op, s, &o[0], &o[1], &o[2], c->n == 4 ? &o[3] : 0);
+    const A64Op *selected;
+    if (c->n == 4) {
+        selected = &o[3];
+    } else {
+        selected = nullptr;
+    }
+    return addsub_reg(c, sf, op, s, &o[0], &o[1], &o[2], selected);
 }
 
 static int k_cmp(Ctx *c, const Mn *m)
@@ -1018,10 +1076,16 @@ static int k_cmp(Ctx *c, const Mn *m)
     zr.sp = 0;
     if (isimm(&o[1]))
         return addsub_imm(c, sf, op, 1, 31, R(&o[0]), &o[1],
-                          c->n == 3 ? &o[2] : 0);
+                          c->n == 3 ? &o[2] : nullptr);
     if (!isgpr(&o[1]))
         BADOPS;
-    return addsub_reg(c, sf, op, 1, &zr, &o[0], &o[1], c->n == 3 ? &o[2] : 0);
+    const A64Op *selected;
+    if (c->n == 3) {
+        selected = &o[2];
+    } else {
+        selected = nullptr;
+    }
+    return addsub_reg(c, sf, op, 1, &zr, &o[0], &o[1], selected);
 }
 
 static int k_vnot(Ctx *c, const Mn *m);
@@ -1042,10 +1106,10 @@ static int k_neg(Ctx *c, const Mn *m)
         if (o[2].kind != A64O_SHIFT || o[2].shift > (m->x ? A64_ROR : A64_ASR))
             BADOPS;
         st = o[2].shift;
-        amt = (unsigned)o[2].imm;
+        amt = static_cast<unsigned>(o[2].imm);
     }
-    *c->out = m->base | (uint32_t)sf << 31 | st << 22 | R(&o[1]) << 16 |
-              amt << 10 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(sf) << 31 | st << 22 |
+              R(&o[1]) << 16 | amt << 10 | R(&o[0]);
     return 0;
 }
 
@@ -1057,8 +1121,14 @@ static int logic_reg(Ctx *c, int sf, unsigned opc, int n, unsigned rd,
         if (sh->kind != A64O_SHIFT || sh->shift > A64_ROR)
             BADOPS;
         st = sh->shift;
-        amt = (unsigned)sh->imm;
-        if (amt >= (sf ? 64u : 32u))
+        amt = static_cast<unsigned>(sh->imm);
+        unsigned int selected;
+        if (sf) {
+            selected = 64u;
+        } else {
+            selected = 32u;
+        }
+        if (amt >= selected)
             BADOPS;
     }
     *c->out = a64_logic_reg(sf, opc, n, rd, rn, R(rm), st, amt);
@@ -1069,17 +1139,17 @@ static int k_logic(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     unsigned opc = m->base;
-    int inv = (int)m->x;
+    int inv = static_cast<int>(m->x);
     if (o[0].kind == A64O_VREG && c->n >= 2 && iscimm(&o[1]) &&
         (opc == 1 && !inv ? 1 : opc == 0 && inv)) {
         /* orr/bic Vd.T, #imm8{, lsl #n}: modified immediate */
         int sz = arr_size(o[0].arr);
         unsigned sh = 0, cmode;
-        uint64_t v = (uint64_t)o[1].imm;
+        uint64_t v = static_cast<uint64_t>(o[1].imm);
         if (c->n == 3) {
             if (o[2].kind != A64O_SHIFT || o[2].shift != A64_LSL)
                 BADOPS;
-            sh = (unsigned)o[2].imm;
+            sh = static_cast<unsigned>(o[2].imm);
         } else if (c->n != 2)
             BADOPS;
         if (v > 0xff)
@@ -1094,9 +1164,10 @@ static int k_logic(Ctx *c, const Mn *m)
             cmode = 1 | (sh / 8) << 1;
         } else
             BADOPS;
-        *c->out = 0x0f000400u | arr_q(o[0].arr) << 30 | (unsigned)inv << 29 |
-                  (unsigned)(v >> 5 & 7) << 16 | cmode << 12 |
-                  (unsigned)(v & 31) << 5 | R(&o[0]);
+        *c->out = 0x0f000400u | arr_q(o[0].arr) << 30 |
+                  static_cast<unsigned>(inv) << 29 |
+                  static_cast<unsigned>(v >> 5 & 7) << 16 | cmode << 12 |
+                  static_cast<unsigned>(v & 31) << 5 | R(&o[0]);
         return 0;
     }
     if (c->n == 3 && o[0].kind == A64O_VREG) {
@@ -1121,7 +1192,7 @@ static int k_logic(Ctx *c, const Mn *m)
             BADOPS;
         if (opc == 3 ? issp(&o[0]) : iszr(&o[0]))
             BADOPS;
-        uint64_t v = (uint64_t)o[2].imm;
+        uint64_t v = static_cast<uint64_t>(o[2].imm);
         if (inv)
             v = ~v;
         if (!sf)
@@ -1129,13 +1200,14 @@ static int k_logic(Ctx *c, const Mn *m)
         int e = a64_logimm(v, sf);
         if (e < 0)
             FAIL("expected compatible register or logical immediate");
-        *c->out = a64_logic_imm(sf, opc, R(&o[0]), R(&o[1]), (unsigned)e);
+        *c->out = a64_logic_imm(sf, opc, R(&o[0]), R(&o[1]),
+                                static_cast<unsigned>(e));
         return 0;
     }
     if (!gpr_nosp(&o[0]) || !gpr_nosp(&o[2]))
         BADOPS;
     return logic_reg(c, sf, opc, inv, R(&o[0]), R(&o[1]), &o[2],
-                     c->n == 4 ? &o[3] : 0);
+                     c->n == 4 ? &o[3] : nullptr);
 }
 
 static int k_tst(Ctx *c, const Mn *m)
@@ -1148,23 +1220,24 @@ static int k_tst(Ctx *c, const Mn *m)
     if (isimm(&o[1])) {
         if (!iscimm(&o[1]))
             BADOPS;
-        uint64_t v = (uint64_t)o[1].imm;
+        uint64_t v = static_cast<uint64_t>(o[1].imm);
         if (!sf)
             v &= 0xffffffffu;
         int e = a64_logimm(v, sf);
         if (e < 0)
             FAIL("expected compatible register or logical immediate");
-        *c->out = a64_logic_imm(sf, 3, 31, R(&o[0]), (unsigned)e);
+        *c->out = a64_logic_imm(sf, 3, 31, R(&o[0]), static_cast<unsigned>(e));
         return 0;
     }
-    return logic_reg(c, sf, 3, 0, 31, R(&o[0]), &o[1], c->n == 3 ? &o[2] : 0);
+    return logic_reg(c, sf, 3, 0, 31, R(&o[0]), &o[1],
+                     c->n == 3 ? &o[2] : nullptr);
 }
 
 static int movz_fits(uint64_t v, int sf, unsigned *imm, unsigned *hw)
 {
     for (unsigned s = 0; s < (sf ? 4u : 2u); s++)
         if (!(v & ~(0xffffull << 16 * s))) {
-            *imm = (unsigned)(v >> 16 * s) & 0xffff;
+            *imm = static_cast<unsigned>(v >> 16 * s) & 0xffff;
             *hw = s;
             return 1;
         }
@@ -1173,7 +1246,7 @@ static int movz_fits(uint64_t v, int sf, unsigned *imm, unsigned *hw)
 
 static int mov_imm(Ctx *c, int sf, unsigned rd, int64_t val, int rd_sp)
 {
-    uint64_t v = (uint64_t)val, mask = sf ? ~0ull : 0xffffffffull;
+    uint64_t v = static_cast<uint64_t>(val), mask = sf ? ~0ull : 0xffffffffull;
     if (!sf) {
         if ((v >> 32) && (v >> 32) != 0xffffffffu)
             FAIL("expected compatible register or logical immediate");
@@ -1194,7 +1267,7 @@ static int mov_imm(Ctx *c, int sf, unsigned rd, int64_t val, int rd_sp)
     int e = a64_logimm(v, sf);
     if (e < 0)
         FAIL("expected compatible register or logical immediate");
-    *c->out = a64_logic_imm(sf, 1, rd, 31, (unsigned)e);
+    *c->out = a64_logic_imm(sf, 1, rd, 31, static_cast<unsigned>(e));
     return 0;
 }
 
@@ -1203,7 +1276,7 @@ static int velem_imm5(const A64Op *o, unsigned *imm5)
     int sz = arr_size(o->arr);
     if (sz < 0 || sz > 3)
         return -1;
-    *imm5 = ((unsigned)o->idx << (sz + 1) | 1u << sz) & 31;
+    *imm5 = (static_cast<unsigned>(o->idx) << (sz + 1) | 1u << sz) & 31;
     return sz;
 }
 
@@ -1217,7 +1290,7 @@ static int k_umov(Ctx *c, const Mn *m)
     int sz = velem_imm5(&o[1], &imm5);
     if (sz < 0)
         BADOPS;
-    *c->out = 0x0e003c00u | (uint32_t)(sz == 3) << 30 | imm5 << 16 |
+    *c->out = 0x0e003c00u | static_cast<uint32_t>(sz == 3) << 30 | imm5 << 16 |
               R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
@@ -1242,7 +1315,7 @@ static int k_mov(Ctx *c, const Mn *m)
             return 0;
         }
         if (o[1].kind == A64O_VELEM) {
-            unsigned imm4 = ((unsigned)o[1].idx << sz) & 15;
+            unsigned imm4 = (static_cast<unsigned>(o[1].idx) << sz) & 15;
             *c->out = 0x6e000400u | imm5 << 16 | imm4 << 11 | R(&o[1]) << 5 |
                       R(&o[0]);
             return 0;
@@ -1295,9 +1368,9 @@ static int k_movw(Ctx *c, const Mn *m)
         if (o[2].kind != A64O_SHIFT || o[2].shift != A64_LSL ||
             (o[2].imm & 15) || o[2].imm > (sf ? 48 : 16))
             BADOPS;
-        hw = (unsigned)o[2].imm / 16;
+        hw = static_cast<unsigned>(o[2].imm) / 16;
     }
-    uint32_t base = m->base | (uint32_t)sf << 31;
+    uint32_t base = m->base | static_cast<uint32_t>(sf) << 31;
     if (o[1].mod) {
         static const struct {
             uint8_t hw;
@@ -1345,7 +1418,10 @@ static int k_movw(Ctx *c, const Mn *m)
                 v = ~v;
                 base &= ~(1u << 30);
             }
-            *c->out = base | (uint32_t)((uint64_t)v >> 16 * hw & 0xffff) << 5 |
+            *c->out = base |
+                      static_cast<uint32_t>(
+                          static_cast<uint64_t>(v) >> 16 * hw & 0xffff)
+                          << 5 |
                       R(&o[0]);
             return 0;
         }
@@ -1372,15 +1448,15 @@ static int k_movw(Ctx *c, const Mn *m)
         /* movz Rd, #imm with an implied shift */
         unsigned imm, h;
         if (c->n == 2 &&
-            movz_fits((uint64_t)v & (sf ? ~0ull : 0xffffffffull), sf, &imm,
-                      &h) &&
+            movz_fits(static_cast<uint64_t>(v) & (sf ? ~0ull : 0xffffffffull),
+                      sf, &imm, &h) &&
             m->base != 0x72800000) {
             *c->out = base | h << 21 | imm << 5 | R(&o[0]);
             return 0;
         }
         FAIL("immediate out of range");
     }
-    *c->out = base | hw << 21 | (uint32_t)v << 5 | R(&o[0]);
+    *c->out = base | hw << 21 | static_cast<uint32_t>(v) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -1390,14 +1466,19 @@ static int k_shift(Ctx *c, const Mn *m)
     if (c->n != 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]))
         BADOPS;
     int sf = isx(&o[0]);
-    unsigned size = sf ? 64 : 32;
+    unsigned size;
+    if (sf) {
+        size = 64;
+    } else {
+        size = 32;
+    }
     if (isgpr(&o[2])) {
         *c->out = a64_dp2(sf, 8 + m->base, R(&o[0]), R(&o[1]), R(&o[2]));
         return 0;
     }
     if (!iscimm(&o[2]))
         BADOPS;
-    unsigned s = (unsigned)o[2].imm;
+    unsigned s = static_cast<unsigned>(o[2].imm);
     if (s >= size)
         FAIL("immediate out of range");
     switch (m->base) {
@@ -1412,8 +1493,9 @@ static int k_shift(Ctx *c, const Mn *m)
         *c->out = a64_bfm(sf, 0, R(&o[0]), R(&o[1]), s, size - 1);
         return 0;
     default:
-        *c->out = 0x13800000u | (uint32_t)sf << 31 | (uint32_t)sf << 22 |
-                  R(&o[1]) << 16 | s << 10 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = 0x13800000u | static_cast<uint32_t>(sf) << 31 |
+                  static_cast<uint32_t>(sf) << 22 | R(&o[1]) << 16 | s << 10 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
 }
@@ -1425,8 +1507,8 @@ static int bf_ops(Ctx *c, int *sf, unsigned *a, unsigned *b)
         !iscimm(&o[3]))
         return -1;
     *sf = isx(&o[0]);
-    *a = (unsigned)o[2].imm;
-    *b = (unsigned)o[3].imm;
+    *a = static_cast<unsigned>(o[2].imm);
+    *b = static_cast<unsigned>(o[3].imm);
     return 0;
 }
 
@@ -1446,7 +1528,12 @@ static int k_bfx(Ctx *c, const Mn *m)
     unsigned lsb, w;
     if (bf_ops(c, &sf, &lsb, &w))
         BADOPS;
-    unsigned size = sf ? 64 : 32;
+    unsigned size;
+    if (sf) {
+        size = 64;
+    } else {
+        size = 32;
+    }
     if (!w || lsb + w > size)
         FAIL("requested extract overflows register");
     *c->out =
@@ -1460,7 +1547,12 @@ static int k_bfi(Ctx *c, const Mn *m)
     unsigned lsb, w;
     if (bf_ops(c, &sf, &lsb, &w))
         BADOPS;
-    unsigned size = sf ? 64 : 32;
+    unsigned size;
+    if (sf) {
+        size = 64;
+    } else {
+        size = 32;
+    }
     if (!w || lsb + w > size)
         FAIL("requested insert overflows register");
     *c->out = a64_bfm(sf, m->base, R(&c->op[0]), R(&c->op[1]),
@@ -1475,9 +1567,9 @@ static int k_extr(Ctx *c, const Mn *m)
         !iscimm(&o[3]))
         BADOPS;
     int sf = isx(&o[0]);
-    *c->out = m->base | (uint32_t)sf << 31 | (uint32_t)sf << 22 |
-              R(&o[2]) << 16 | (unsigned)o[3].imm << 10 | R(&o[1]) << 5 |
-              R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(sf) << 31 |
+              static_cast<uint32_t>(sf) << 22 | R(&o[2]) << 16 |
+              static_cast<unsigned>(o[3].imm) << 10 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -1494,7 +1586,7 @@ static int k_dp1(Ctx *c, const Mn *m)
     if (c->n != 2 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]))
         BADOPS;
     int sf = isx(&o[0]);
-    uint32_t b = m->base | (uint32_t)sf << 31;
+    uint32_t b = m->base | static_cast<uint32_t>(sf) << 31;
     if (m->x && sf)
         b |= 0x400; /* rev: X form is opc 11 */
     *c->out = b | R(&o[1]) << 5 | R(&o[0]);
@@ -1508,15 +1600,20 @@ static int k_dp2(Ctx *c, const Mn *m)
         BADOPS;
     if (m->x && (!isx(&o[0]) || !isx(&o[1]) || !isx(&o[2])))
         BADOPS;
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[2]) << 16 |
-              R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
 static int k_mul(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    int n = m->x == 1 || m->x == 3 ? 4 : 3;
+    int n;
+    if (m->x == 1 || m->x == 3) {
+        n = 4;
+    } else {
+        n = 3;
+    }
     if (c->n != n)
         BADOPS;
     for (int i = 0; i < n; i++)
@@ -1530,8 +1627,9 @@ static int k_mul(Ctx *c, const Mn *m)
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[2]) << 16 |
-              (n == 4 ? R(&o[3]) << 10 : 0) | R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              R(&o[2]) << 16 | (n == 4 ? R(&o[3]) << 10 : 0) | R(&o[1]) << 5 |
+              R(&o[0]);
     return 0;
 }
 
@@ -1539,7 +1637,7 @@ static int k_crc(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     if (c->n != 3 || !isw(&o[0]) || !isw(&o[1]) || !gpr_nosp(&o[2]) ||
-        isx(&o[2]) != (int)m->x)
+        isx(&o[2]) != static_cast<int>(m->x))
         BADOPS;
     *c->out = m->base | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
@@ -1560,8 +1658,9 @@ static int k_csel(Ctx *c, const Mn *m)
     int cc = getcond(&o[3]);
     if (cc < 0)
         FAIL("expected AArch64 condition code");
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[2]) << 16 |
-              (unsigned)cc << 12 | R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              R(&o[2]) << 16 | static_cast<unsigned>(cc) << 12 | R(&o[1]) << 5 |
+              R(&o[0]);
     return 0;
 }
 
@@ -1573,8 +1672,8 @@ static int k_cset(Ctx *c, const Mn *m)
     int cc = getcond(&o[1]);
     if (cc < 0 || cc >= 14)
         FAIL("expected AArch64 condition code");
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | (unsigned)(cc ^ 1) << 12 |
-              R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              static_cast<unsigned>(cc ^ 1) << 12 | R(&o[0]);
     return 0;
 }
 
@@ -1586,8 +1685,9 @@ static int k_cneg(Ctx *c, const Mn *m)
     int cc = getcond(&o[2]);
     if (cc < 0 || cc >= 14)
         FAIL("expected AArch64 condition code");
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[1]) << 16 |
-              (unsigned)(cc ^ 1) << 12 | R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              R(&o[1]) << 16 | static_cast<unsigned>(cc ^ 1) << 12 |
+              R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -1599,8 +1699,9 @@ static int k_ccmp(Ctx *c, const Mn *m)
     int cc = getcond(&o[3]);
     if (cc < 0)
         FAIL("expected AArch64 condition code");
-    uint32_t w = m->base | (uint32_t)isx(&o[0]) << 31 | (unsigned)cc << 12 |
-                 R(&o[0]) << 5 | ((unsigned)o[2].imm & 15);
+    uint32_t w = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+                 static_cast<unsigned>(cc) << 12 | R(&o[0]) << 5 |
+                 (static_cast<unsigned>(o[2].imm) & 15);
     if (iscimm(&o[1])) {
         int64_t v = o[1].imm;
         if (v < 0 && v >= -31) {
@@ -1609,7 +1710,7 @@ static int k_ccmp(Ctx *c, const Mn *m)
         } /* ccmp #-n -> ccmn #n */
         if (v < 0 || v > 31)
             FAIL("immediate out of range");
-        w |= 0x800 | (unsigned)v << 16;
+        w |= 0x800 | static_cast<unsigned>(v) << 16;
     } else if (gpr_nosp(&o[1]))
         w |= R(&o[1]) << 16;
     else
@@ -1637,8 +1738,8 @@ static int k_adr(Ctx *c, const Mn *m)
         }
         if (v < -(1 << 20) || v >= (1 << 20))
             FAIL("fixup value out of range");
-        *c->out |= (uint32_t)(v & 3) << 29 | (uint32_t)((v >> 2) & 0x7ffff)
-                                                 << 5;
+        *c->out |= static_cast<uint32_t>(v & 3) << 29 |
+                   static_cast<uint32_t>((v >> 2) & 0x7ffff) << 5;
         return 0;
     }
     if (m->x) {
@@ -1675,7 +1776,7 @@ static int bcond(Ctx *c, int cc)
     const A64Op *o = c->op;
     if (c->n != 1 || !isimm(&o[0]) || o[0].mod)
         BADOPS;
-    *c->out = 0x54000000u | (unsigned)cc;
+    *c->out = 0x54000000u | static_cast<unsigned>(cc);
     return setfix(c, R_AARCH64_CONDBR19, &o[0]);
 }
 
@@ -1684,7 +1785,7 @@ static int k_cbz(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     if (c->n != 2 || !gpr_nosp(&o[0]) || !isimm(&o[1]))
         BADOPS;
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 | R(&o[0]);
     return setfix(c, R_AARCH64_CONDBR19, &o[1]);
 }
 
@@ -1693,7 +1794,7 @@ static int k_tbz(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     if (c->n != 3 || !gpr_nosp(&o[0]) || !iscimm(&o[1]) || !isimm(&o[2]))
         BADOPS;
-    unsigned bit = (unsigned)o[1].imm;
+    unsigned bit = static_cast<unsigned>(o[1].imm);
     if (bit >= (isx(&o[0]) ? 64u : 32u))
         FAIL("immediate out of range");
     *c->out = m->base | (bit >> 5) << 31 | (bit & 31) << 19 | R(&o[0]);
@@ -1730,7 +1831,7 @@ static int ldst_reg(const A64Op *r, int load, unsigned *size, unsigned *v,
     if (!isreg(r) || (isgpr(r) && r->sp))
         return -1;
     *v = 0;
-    *opc = (unsigned)load;
+    *opc = static_cast<unsigned>(load);
     switch (r->cls) {
     case A64_X:
         *size = 3;
@@ -1757,12 +1858,12 @@ static int ldst_reg(const A64Op *r, int load, unsigned *size, unsigned *v,
     case A64_Q:
         *size = 0;
         *v = 1;
-        *opc = 2 | (unsigned)load;
+        *opc = 2 | static_cast<unsigned>(load);
         return 4;
     default:
         return -1;
     }
-    return (int)*size;
+    return static_cast<int>(*size);
 }
 
 static const uint32_t lo12_reloc[] = {
@@ -1784,7 +1885,8 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
             *c->err = "index must be an integer in range [-256, 255].";
             return -2;
         }
-        *c->out = a64_ldst_imm9(size, (int)v, opc, 1, rt, rn, (int)off);
+        *c->out = a64_ldst_imm9(size, static_cast<int>(v), opc, 1, rt, rn,
+                                static_cast<int>(off));
         return 0;
     }
     if (mem->mode == A64M_REG) {
@@ -1826,17 +1928,19 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                 s = 0;
         }
         *c->out = 0x38200800u | size << 30 | v << 26 | opc << 22 |
-                  (unsigned)mem->index << 16 | option << 13 | s << 12 |
-                  rn << 5 | rt;
+                  static_cast<unsigned>(mem->index) << 16 | option << 13 |
+                  s << 12 | rn << 5 | rt;
         return 0;
     }
     if ((mem->mod == A64_MOD_GOT_LO12 || mem->mod == A64_MOD_TLVP_LO12) &&
         scale == 3 && opc == 1 && !v && mem->mode == A64M_OFF &&
         !unscaled_only) {
         *c->out = a64_ldst_uoff(size, 0, opc, rt, rn, 0);
-        c->fix->type = mem->mod == A64_MOD_TLVP_LO12
-                           ? R_VCC_TLVP_PAGEOFF12
-                           : R_AARCH64_LD64_GOT_LO12_NC;
+        if (mem->mod == A64_MOD_TLVP_LO12) {
+            c->fix->type = R_VCC_TLVP_PAGEOFF12;
+        } else {
+            c->fix->type = R_AARCH64_LD64_GOT_LO12_NC;
+        }
         c->fix->v = mem->v;
         return 0;
     }
@@ -1845,9 +1949,11 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
         scale == 3 && opc == 1 && !v && mem->mode == A64M_OFF &&
         !unscaled_only) {
         *c->out = a64_ldst_uoff(size, 0, opc, rt, rn, 0);
-        c->fix->type = mem->mod == A64_MOD_TLSDESC_LO12
-                           ? R_AARCH64_TLSDESC_LD64_LO12
-                           : R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC;
+        if (mem->mod == A64_MOD_TLSDESC_LO12) {
+            c->fix->type = R_AARCH64_TLSDESC_LD64_LO12;
+        } else {
+            c->fix->type = R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC;
+        }
         c->fix->v = mem->v;
         return 0;
     }
@@ -1862,19 +1968,27 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                  mem->mod == A64_MOD_DTPREL_LO12_NC;
         int tp =
             mem->mod == A64_MOD_TPREL_LO12 || mem->mod == A64_MOD_TPREL_LO12_NC;
-        uint32_t r = scale == 4 ? (tp ? 570u : 572u)
-                                : (tp ? R_AARCH64_TLSLE_LDST8_TPREL_LO12
-                                      : R_AARCH64_TLSLD_LDST8_DTPREL_LO12) +
-                                      2u * (unsigned)scale;
-        *c->out = a64_ldst_uoff(size, (int)v, opc, rt, rn, 0);
-        c->fix->type = r + (unsigned)nc;
+        uint32_t r;
+        if (scale == 4) {
+            if (tp) {
+                r = 570u;
+            } else {
+                r = 572u;
+            }
+        } else {
+            r = (tp ? R_AARCH64_TLSLE_LDST8_TPREL_LO12
+                    : R_AARCH64_TLSLD_LDST8_DTPREL_LO12) +
+                2u * static_cast<unsigned>(scale);
+        }
+        *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn, 0);
+        c->fix->type = r + static_cast<unsigned>(nc);
         c->fix->v = mem->v;
         return 0;
     }
     if (mem->hassym || mem->mod) {
         if (mem->mod != A64_MOD_LO12 || mem->mode != A64M_OFF || unscaled_only)
             return -1;
-        *c->out = a64_ldst_uoff(size, (int)v, opc, rt, rn, 0);
+        *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn, 0);
         c->fix->type = lo12_reloc[scale];
         c->fix->v = mem->v;
         return 0;
@@ -1885,18 +1999,20 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
             *c->err = "index must be an integer in range [-256, 255].";
             return -2;
         }
-        *c->out = a64_ldst_imm9(size, (int)v, opc, 3, rt, rn, (int)off);
+        *c->out = a64_ldst_imm9(size, static_cast<int>(v), opc, 3, rt, rn,
+                                static_cast<int>(off));
         return 0;
     }
-    int64_t unit = (int64_t)1 << scale;
+    int64_t unit = static_cast<int64_t>(1) << scale;
     if (!unscaled_only && off >= 0 && !(off & (unit - 1)) &&
         off / unit < 4096) {
-        *c->out =
-            a64_ldst_uoff(size, (int)v, opc, rt, rn, (unsigned)(off / unit));
+        *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn,
+                                static_cast<unsigned>(off / unit));
         return 0;
     }
     if (off >= -256 && off <= 255) {
-        *c->out = a64_ldst_imm9(size, (int)v, opc, 0, rt, rn, (int)off);
+        *c->out = a64_ldst_imm9(size, static_cast<int>(v), opc, 0, rt, rn,
+                                static_cast<int>(off));
         return 0;
     }
     *c->err = "index must be a multiple of the access size in range";
@@ -1906,7 +2022,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
 static int k_ldst(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    int load = (int)(m->base & 1), sgn = m->base == 2;
+    int load = static_cast<int>(m->base & 1), sgn = m->base == 2;
     unsigned size, v, opc;
     int scale;
     if (c->n < 2 || c->n > 3)
@@ -1919,10 +2035,11 @@ static int k_ldst(Ctx *c, const Mn *m)
             mm->hassym || mm->mod || (mm->imm && !mm->mulvl) ||
             mm->imm < -256 || mm->imm > 255)
             BADOPS;
-        uint32_t i9 = (uint32_t)mm->imm & 0x1ff;
+        uint32_t i9 = static_cast<uint32_t>(mm->imm) & 0x1ff;
         *c->out = (load ? 0x85800000u : 0xe5800000u) |
                   (o[0].cls == A64_Z ? 0x4000u : 0) | (i9 >> 3) << 16 |
-                  (i9 & 7) << 10 | (unsigned)mm->reg << 5 | R(&o[0]);
+                  (i9 & 7) << 10 | static_cast<unsigned>(mm->reg) << 5 |
+                  R(&o[0]);
         return 0;
     }
     if (m->x == 0xff) {
@@ -1955,7 +2072,7 @@ static int k_ldst(Ctx *c, const Mn *m)
                 int64_t v2 = o[1].imm;
                 if (o[1].mod || (v2 & 3) || v2 < -(1 << 20) || v2 >= (1 << 20))
                     FAIL("fixup value out of range");
-                *c->out |= (uint32_t)((v2 >> 2) & 0x7ffff) << 5;
+                *c->out |= static_cast<uint32_t>((v2 >> 2) & 0x7ffff) << 5;
                 return 0;
             }
             if (o[1].mod == A64_MOD_GOT)
@@ -1976,30 +2093,38 @@ static int k_ldst(Ctx *c, const Mn *m)
             BADOPS;
         size = m->x;
         v = 0;
-        scale = (int)size;
+        scale = static_cast<int>(size);
         if (sgn) {
-            opc = isx(&o[0]) ? 2 : 3;
+            if (isx(&o[0])) {
+                opc = 2;
+            } else {
+                opc = 3;
+            }
             if (m->x == 2 && !isx(&o[0]))
                 BADOPS;
         } else {
             if (!isw(&o[0]))
                 BADOPS;
-            opc = (unsigned)load;
+            opc = static_cast<unsigned>(load);
         }
     }
     if (o[1].kind != A64O_MEM)
         BADOPS;
     int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1],
-                        c->n == 3 ? &o[2] : 0, 0);
+                        c->n == 3 ? &o[2] : nullptr, 0);
     if (r == -1)
         BADOPS;
-    return r < 0 ? -1 : 0;
+    if (r < 0) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 static int k_ldstu(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    int load = (int)(m->base & 1);
+    int load = static_cast<int>(m->base & 1);
     unsigned size, v, opc;
     int scale;
     if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF)
@@ -2013,20 +2138,28 @@ static int k_ldstu(Ctx *c, const Mn *m)
             BADOPS;
         size = m->x;
         v = 0;
-        opc = isx(&o[0]) ? 2 : 3;
-        scale = (int)size;
+        if (isx(&o[0])) {
+            opc = 2;
+        } else {
+            opc = 3;
+        }
+        scale = static_cast<int>(size);
     } else {
         if (!isw(&o[0]))
             BADOPS;
         size = m->x;
         v = 0;
-        opc = (unsigned)load;
-        scale = (int)size;
+        opc = static_cast<unsigned>(load);
+        scale = static_cast<int>(size);
     }
-    int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1], 0, 1);
+    int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1], nullptr, 1);
     if (r == -1)
         BADOPS;
-    return r < 0 ? -1 : 0;
+    if (r < 0) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 static int k_ldstt(Ctx *c, const Mn *m)
@@ -2036,9 +2169,13 @@ static int k_ldstt(Ctx *c, const Mn *m)
     if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF ||
         o[1].hassym || !gpr_nosp(&o[0]))
         BADOPS;
-    if (m->x == 0xff)
-        size = isx(&o[0]) ? 3 : 2;
-    else {
+    if (m->x == 0xff) {
+        if (isx(&o[0])) {
+            size = 3;
+        } else {
+            size = 2;
+        }
+    } else {
         if (!isw(&o[0]))
             BADOPS;
         size = m->x;
@@ -2047,8 +2184,8 @@ static int k_ldstt(Ctx *c, const Mn *m)
     if (off < -256 || off > 255)
         FAIL("index must be an integer in range [-256, 255].");
     *c->out = 0x38000800u | size << 30 | (m->base & 1) << 22 |
-              ((uint32_t)off & 0x1ff) << 12 | (unsigned)o[1].reg << 5 |
-              R(&o[0]);
+              (static_cast<uint32_t>(off) & 0x1ff) << 12 |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -2106,18 +2243,22 @@ static int k_ldp(Ctx *c, const Mn *m)
     } else {
         if (mem->mode == A64M_REG || mem->hassym)
             BADOPS;
-        mode = mem->mode == A64M_PRE ? 3 : 2;
+        if (mem->mode == A64M_PRE) {
+            mode = 3;
+        } else {
+            mode = 2;
+        }
         if (nt && mode != 2)
             BADOPS;
         off = mem->imm;
     }
     if (nt)
         mode = 0;
-    int64_t unit = (int64_t)1 << scale;
+    int64_t unit = static_cast<int64_t>(1) << scale;
     if (off & (unit - 1) || off / unit < -64 || off / unit > 63)
         FAIL("index must be a multiple of the register size in range");
-    *c->out = a64_ldstp(opc, (int)v, mode, load, R(&o[0]), R(&o[1]), mem->reg,
-                        (int)(off / unit));
+    *c->out = a64_ldstp(opc, static_cast<int>(v), mode, load, R(&o[0]),
+                        R(&o[1]), mem->reg, static_cast<int>(off / unit));
     return 0;
 }
 
@@ -2128,7 +2269,7 @@ static int k_ldx(Ctx *c, const Mn *m)
         o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
         BADOPS;
     *c->out = m->base | (isx(&o[0]) ? 0xc0000000u : 0x80000000u) |
-              (unsigned)o[1].reg << 5 | R(&o[0]);
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -2139,7 +2280,7 @@ static int k_stx(Ctx *c, const Mn *m)
         o[2].kind != A64O_MEM || o[2].mode != A64M_OFF || o[2].imm)
         BADOPS;
     *c->out = m->base | (isx(&o[1]) ? 0xc0000000u : 0x80000000u) |
-              R(&o[0]) << 16 | (unsigned)o[2].reg << 5 | R(&o[1]);
+              R(&o[0]) << 16 | static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
     return 0;
 }
 
@@ -2177,16 +2318,21 @@ static int k_prfm(Ctx *c, const Mn *m)
     if (o[0].kind == A64O_NAME)
         op = prfop(o[0].name, o[0].nlen);
     else if (iscimm(&o[0]))
-        op = (int)o[0].imm;
+        op = static_cast<int>(o[0].imm);
     else
         BADOPS;
     if (op < 0 || op > 31)
         FAIL("prefetch hint expected");
     /* prfm = ldr x-sized with opc 2 */
-    int r = ldst_common(c, 3, 0, 2, 3, (unsigned)op, &o[1], 0, 0);
+    int r = ldst_common(c, 3, 0, 2, 3, static_cast<unsigned>(op), &o[1],
+                        nullptr, 0);
     if (r == -1)
         BADOPS;
-    return r < 0 ? -1 : 0;
+    if (r < 0) {
+        return -1;
+    } else {
+        return 0;
+    }
 }
 
 /* ld1/st1 (multiple structures) */
@@ -2240,12 +2386,13 @@ static int k_vld1(Ctx *c, const Mn *m)
         if (ns == 3 || ns == 4)
             op3 |= 1;
         w = 0x0d000000u | (m->base & 0x00400000u) | (qs >> 1) << 30 |
-            (uint32_t)(ns == 2 || ns == 4) << 21 | op3 << 13 | (qs & 1) << 12 |
-            sb << 10 | (unsigned)o[1].reg << 5 | R(&o[0]);
+            static_cast<uint32_t>(ns == 2 || ns == 4) << 21 | op3 << 13 |
+            (qs & 1) << 12 | sb << 10 | static_cast<unsigned>(o[1].reg) << 5 |
+            R(&o[0]);
         if (c->n == 3) {
             w |= 0x00800000;
             if (iscimm(&o[2])) {
-                if (o[2].imm != (int64_t)ns << sz)
+                if (o[2].imm != static_cast<int64_t>(ns) << sz)
                     FAIL("invalid post-increment");
                 w |= 31u << 16;
             } else if (gpr_nosp(&o[2]) && isx(&o[2]) && o[2].reg != 31)
@@ -2260,11 +2407,12 @@ static int k_vld1(Ctx *c, const Mn *m)
         BADOPS;
     static const uint32_t sop[5] = {0, 0, 0x8000, 0x4000, 0x0000};
     w = m->base | arr_q(o[0].arr) << 30 | (m->x ? sop[nr] : opcode[nr]) |
-        (unsigned)sz << 10 | (unsigned)o[1].reg << 5 | R(&o[0]);
+        static_cast<unsigned>(sz) << 10 | static_cast<unsigned>(o[1].reg) << 5 |
+        R(&o[0]);
     if (c->n == 3) {
         w |= 0x00800000;
         if (iscimm(&o[2])) {
-            if (o[2].imm != (int64_t)nr * arr_bits(o[0].arr) / 8)
+            if (o[2].imm != static_cast<int64_t>(nr) * arr_bits(o[0].arr) / 8)
                 FAIL("invalid post-increment");
             w |= 31u << 16;
         } else if (gpr_nosp(&o[2]) && isx(&o[2]) && o[2].reg != 31)
@@ -2291,7 +2439,7 @@ static int k_hint(Ctx *c, const Mn *m)
     if (c->n != 1 || !iscimm(&c->op[0]) || c->op[0].imm < 0 ||
         c->op[0].imm > 127)
         BADOPS;
-    *c->out = m->base | (unsigned)c->op[0].imm << 5;
+    *c->out = m->base | static_cast<unsigned>(c->op[0].imm) << 5;
     return 0;
 }
 
@@ -2322,7 +2470,7 @@ static int k_exc(Ctx *c, const Mn *m)
     if (c->n == 1) {
         if (!iscimm(&c->op[0]) || c->op[0].imm < 0 || c->op[0].imm > 0xffff)
             BADOPS;
-        v = (unsigned)c->op[0].imm;
+        v = static_cast<unsigned>(c->op[0].imm);
     } else if (c->n)
         BADOPS;
     *c->out = m->base | v << 5;
@@ -2332,8 +2480,8 @@ static int k_exc(Ctx *c, const Mn *m)
 static int barrier_opt(const A64Op *o)
 {
     static const char *t[16] = {
-        0, "oshld", "oshst", "osh", 0, "nshld", "nshst", "nsh",
-        0, "ishld", "ishst", "ish", 0, "ld",    "st",    "sy"};
+        nullptr, "oshld", "oshst", "osh", nullptr, "nshld", "nshst", "nsh",
+        nullptr, "ishld", "ishst", "ish", nullptr, "ld",    "st",    "sy"};
     if (o->kind == A64O_NAME) {
         for (int i = 0; i < 16; i++)
             if (t[i] && strlen(t[i]) == o->nlen &&
@@ -2342,7 +2490,7 @@ static int barrier_opt(const A64Op *o)
         return -1;
     }
     if (iscimm(o) && o->imm >= 0 && o->imm < 16)
-        return (int)o->imm;
+        return static_cast<int>(o->imm);
     return -1;
 }
 
@@ -2357,7 +2505,7 @@ static int k_barrier(Ctx *c, const Mn *m)
             FAIL("'sy' or #imm operand expected");
     } else if (c->n || !m->x)
         BADOPS;
-    *c->out = (m->base & ~0xf00u) | (unsigned)op << 8;
+    *c->out = (m->base & ~0xf00u) | static_cast<unsigned>(op) << 8;
     return 0;
 }
 
@@ -2384,8 +2532,9 @@ static int k_msr(Ctx *c, const Mn *m)
             int64_t v = o[1].imm;
             if (v < 0 || v > 15)
                 FAIL("immediate must be an integer in range [0, 15].");
-            *c->out = 0xd500401fu | (unsigned)entry.op1 << 16 |
-                      (unsigned)v << 8 | (unsigned)entry.op2 << 5;
+            *c->out = 0xd500401fu | static_cast<unsigned>(entry.op1) << 16 |
+                      static_cast<unsigned>(v) << 8 |
+                      static_cast<unsigned>(entry.op2) << 5;
             return 0;
         }
         FAIL("expected writable system register or pstate");
@@ -2395,7 +2544,8 @@ static int k_msr(Ctx *c, const Mn *m)
     int r = a64_sysreg(o[0].name, o[0].nlen, 1);
     if (r < 0)
         FAIL("expected writable system register or pstate");
-    *c->out = (m->base & 0xffe7ffffu) | ((unsigned)r & 0xffff) << 5 | R(&o[1]);
+    *c->out = (m->base & 0xffe7ffffu) |
+              (static_cast<unsigned>(r) & 0xffff) << 5 | R(&o[1]);
     return 0;
 }
 
@@ -2407,14 +2557,15 @@ static int k_mrs(Ctx *c, const Mn *m)
     int r = a64_sysreg(o[1].name, o[1].nlen, 0);
     if (r < 0)
         FAIL("expected readable system register");
-    *c->out = (m->base & 0xffe7ffffu) | ((unsigned)r & 0xffff) << 5 | R(&o[0]);
+    *c->out = (m->base & 0xffe7ffffu) |
+              (static_cast<unsigned>(r) & 0xffff) << 5 | R(&o[0]);
     return 0;
 }
 
-typedef struct {
+struct SysOp {
     const char *n;
     uint8_t op1, crn, crm, op2, needreg;
-} SysOp;
+};
 
 static const SysOp dcops[] = {
     {"zva", 3, 7, 4, 1, 1},    {"ivac", 0, 7, 6, 1, 1},
@@ -2461,7 +2612,7 @@ static const SysOp tlbiops[] = {
     {"rvaale1os", 0, 8, 5, 7, 1},
 };
 
-static int sysop(Ctx *c, vspan_range<const SysOp> t)
+static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
 {
     const A64Op *o = c->op;
     if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
@@ -2477,9 +2628,10 @@ static int sysop(Ctx *c, vspan_range<const SysOp> t)
             rt = R(&o[1]);
         } else if (c->n != 1)
             FAIL("specified op does not use a register");
-        *c->out = 0xd5080000u | (unsigned)entry.op1 << 16 |
-                  (unsigned)entry.crn << 12 | (unsigned)entry.crm << 8 |
-                  (unsigned)entry.op2 << 5 | rt;
+        *c->out = 0xd5080000u | static_cast<unsigned>(entry.op1) << 16 |
+                  static_cast<unsigned>(entry.crn) << 12 |
+                  static_cast<unsigned>(entry.crm) << 8 |
+                  static_cast<unsigned>(entry.op2) << 5 | rt;
         return 0;
     }
     FAIL("invalid operand for system instruction");
@@ -2504,7 +2656,8 @@ static int k_rdvl(Ctx *c, const Mn *m)
     if (c->n != 2 || !isx(&o[0]) || o[0].sp || !iscimm(&o[1]) ||
         o[1].imm < -32 || o[1].imm > 31)
         BADOPS;
-    *c->out = m->base | ((unsigned)o[1].imm & 0x3f) << 5 | R(&o[0]);
+    *c->out =
+        m->base | (static_cast<unsigned>(o[1].imm) & 0x3f) << 5 | R(&o[0]);
     return 0;
 }
 /* SVE predicate ops with one Pn.b operand: x = bit position of the register */
@@ -2554,8 +2707,10 @@ static int k_sys(Ctx *c, const Mn *m)
             BADOPS;
         rt = R(&o[4]);
     }
-    *c->out = m->base | (unsigned)o[0].imm << 16 | (unsigned)crn << 12 |
-              (unsigned)crm << 8 | (unsigned)o[3].imm << 5 | rt;
+    *c->out = m->base | static_cast<unsigned>(o[0].imm) << 16 |
+              static_cast<unsigned>(crn) << 12 |
+              static_cast<unsigned>(crm) << 8 |
+              static_cast<unsigned>(o[3].imm) << 5 | rt;
     return 0;
 }
 
@@ -2597,7 +2752,7 @@ static int k_vrev(Ctx *c, const Mn *m)
         if ((b == 0xdac00800 || b == 0xdac00c00) && !isx(&o[0]))
             BADOPS;
         if (b == 0x5ac00400)
-            b |= (uint32_t)isx(&o[0]) << 31;
+            b |= static_cast<uint32_t>(isx(&o[0])) << 31;
         *c->out = b | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
@@ -2606,8 +2761,8 @@ static int k_vrev(Ctx *c, const Mn *m)
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 2)
         BADOPS;
-    *c->out = m->base | arr_q(o[0].arr) << 30 | (unsigned)sz << 22 |
-              R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | arr_q(o[0].arr) << 30 |
+              static_cast<unsigned>(sz) << 22 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -2642,7 +2797,8 @@ static int k_ext(Ctx *c, const Mn *m)
         o[2].kind != A64O_VREG || !iscimm(&o[3]))
         BADOPS;
     *c->out = m->base | arr_q(o[0].arr) << 30 | R(&o[2]) << 16 |
-              ((unsigned)o[3].imm & 15) << 11 | R(&o[1]) << 5 | R(&o[0]);
+              (static_cast<unsigned>(o[3].imm) & 15) << 11 | R(&o[1]) << 5 |
+              R(&o[0]);
     return 0;
 }
 
@@ -2681,7 +2837,7 @@ static int k_vshift(Ctx *c, const Mn *m)
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 3)
         BADOPS;
-    unsigned esize = 8u << sz, sh = (unsigned)o[2].imm, immhb;
+    unsigned esize = 8u << sz, sh = static_cast<unsigned>(o[2].imm), immhb;
     if (m->x) { /* right shifts: 1..esize */
         if (sh < 1 || sh > esize)
             FAIL("immediate out of range");
@@ -2701,23 +2857,23 @@ static int k_movi(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     if (!m->x && c->n == 2 && isreg(&o[0]) && o[0].cls == A64_D &&
         iscimm(&o[1])) { /* movi Dd, #bytemask */
-        uint64_t v = (uint64_t)o[1].imm, abc = 0;
+        uint64_t v = static_cast<uint64_t>(o[1].imm), abc = 0;
         for (int i = 0; i < 8; i++) {
-            unsigned b = (unsigned)(v >> 8 * i) & 0xff;
+            unsigned b = static_cast<unsigned>(v >> 8 * i) & 0xff;
             if (b == 0xff)
                 abc |= 1u << i;
             else if (b)
                 FAIL("invalid immediate");
         }
-        *c->out = 0x2f00e400u | (unsigned)(abc >> 5 & 7) << 16 |
-                  (unsigned)(abc & 31) << 5 | R(&o[0]);
+        *c->out = 0x2f00e400u | static_cast<unsigned>(abc >> 5 & 7) << 16 |
+                  static_cast<unsigned>(abc & 31) << 5 | R(&o[0]);
         return 0;
     }
     if (c->n < 2 || c->n > 3 || o[0].kind != A64O_VREG || !iscimm(&o[1]))
         BADOPS;
     if (m->x && (o[0].arr == A64_2D || arr_size(o[0].arr) == 0))
         BADOPS; /* mvni: H and S */
-    uint64_t v = (uint64_t)o[1].imm;
+    uint64_t v = static_cast<uint64_t>(o[1].imm);
     unsigned q = arr_q(o[0].arr), op = m->x, cmode;
     uint64_t abc;
     int sz = arr_size(o[0].arr);
@@ -2725,7 +2881,7 @@ static int k_movi(Ctx *c, const Mn *m)
         /* each byte 0x00 or 0xff */
         abc = 0;
         for (int i = 0; i < 8; i++) {
-            unsigned b = (unsigned)(v >> 8 * i) & 0xff;
+            unsigned b = static_cast<unsigned>(v >> 8 * i) & 0xff;
             if (b == 0xff)
                 abc |= 1u << i;
             else if (b)
@@ -2744,7 +2900,7 @@ static int k_movi(Ctx *c, const Mn *m)
             if (o[2].kind != A64O_SHIFT ||
                 (o[2].shift != A64_LSL && o[2].shift != A64_MSL))
                 BADOPS;
-            sh = (unsigned)o[2].imm;
+            sh = static_cast<unsigned>(o[2].imm);
             msl = o[2].shift == A64_MSL;
         }
         if (v > 0xff)
@@ -2768,8 +2924,8 @@ static int k_movi(Ctx *c, const Mn *m)
             BADOPS;
     }
     *c->out = 0x0f000400u | q << 30 | op << 29 |
-              (unsigned)(abc >> 5 & 7) << 16 | cmode << 12 |
-              (unsigned)(abc & 31) << 5 | R(&o[0]);
+              static_cast<unsigned>(abc >> 5 & 7) << 16 | cmode << 12 |
+              static_cast<unsigned>(abc & 31) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -2778,7 +2934,15 @@ static int ftype(const A64Op *o)
 {
     if (!isreg(o))
         return -1;
-    return o->cls == A64_S ? 0 : o->cls == A64_D ? 1 : o->cls == A64_H ? 3 : -1;
+    if (o->cls == A64_S) {
+        return 0;
+    } else if (o->cls == A64_D) {
+        return 1;
+    } else if (o->cls == A64_H) {
+        return 3;
+    } else {
+        return -1;
+    }
 }
 
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */
@@ -2789,12 +2953,14 @@ static int fp_imm8(double v, unsigned *imm8)
         v = -v;
     for (int e = -3; e <= 4; e++)
         for (int f = 16; f < 32; f++)
-            if ((double)f / 16 *
-                    (e >= 0 ? (double)(1 << e) : 1.0 / (double)(1 << -e)) ==
+            if (static_cast<double>(f) / 16 *
+                    (e >= 0 ? static_cast<double>(1 << e)
+                            : 1.0 / static_cast<double>(1 << -e)) ==
                 v) {
-                unsigned ex = (unsigned)(e + 3) ^
+                unsigned ex = static_cast<unsigned>(e + 3) ^
                               4; /* exponent bits b:cd with b = NOT(e7) */
-                *imm8 = sgn << 7 | (ex & 7) << 4 | (unsigned)(f - 16);
+                *imm8 =
+                    sgn << 7 | (ex & 7) << 4 | static_cast<unsigned>(f - 16);
                 return 0;
             }
     return -1;
@@ -2803,38 +2969,45 @@ static int fp_imm8(double v, unsigned *imm8)
 static int k_fp(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    int t = c->n ? ftype(&o[0]) : -1;
+    int t;
+    if (c->n) {
+        t = ftype(&o[0]);
+    } else {
+        t = -1;
+    }
     uint32_t w;
     switch (m->x) {
     case 1: /* fadd d, d, d */
         if (c->n != 3 || t < 0 || ftype(&o[1]) != t || ftype(&o[2]) != t)
             BADOPS;
-        *c->out = m->base | (uint32_t)t << 22 | R(&o[2]) << 16 | R(&o[1]) << 5 |
-                  R(&o[0]);
+        *c->out = m->base | static_cast<uint32_t>(t) << 22 | R(&o[2]) << 16 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     case 2: /* fneg d, d */
         if (c->n != 2 || t < 0 || ftype(&o[1]) != t)
             BADOPS;
-        *c->out = m->base | (uint32_t)t << 22 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out =
+            m->base | static_cast<uint32_t>(t) << 22 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     case 3: /* fmadd d, d, d, d */
         if (c->n != 4 || t < 0 || ftype(&o[1]) != t || ftype(&o[2]) != t ||
             ftype(&o[3]) != t)
             BADOPS;
-        *c->out = m->base | (uint32_t)t << 22 | R(&o[2]) << 16 |
+        *c->out = m->base | static_cast<uint32_t>(t) << 22 | R(&o[2]) << 16 |
                   R(&o[3]) << 10 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     case 4: /* fcmp d, d | #0.0 */
         if (c->n != 2 || t < 0)
             BADOPS;
         if (ftype(&o[1]) == t) {
-            *c->out =
-                m->base | (uint32_t)t << 22 | R(&o[1]) << 16 | R(&o[0]) << 5;
+            *c->out = m->base | static_cast<uint32_t>(t) << 22 |
+                      R(&o[1]) << 16 | R(&o[0]) << 5;
             return 0;
         }
         if ((o[1].kind == A64O_FIMM && o[1].fimm == 0) ||
             (isimm(&o[1]) && !o[1].hassym && !o[1].imm)) {
-            *c->out = m->base | 8 | (uint32_t)t << 22 | R(&o[0]) << 5;
+            *c->out =
+                m->base | 8 | static_cast<uint32_t>(t) << 22 | R(&o[0]) << 5;
             return 0;
         }
         FAIL("expected floating-point constant #0.0");
@@ -2848,13 +3021,15 @@ static int k_fp(Ctx *c, const Mn *m)
         if (m->x == 5) {
             if (!isimm(&o[2]) || o[2].hassym || o[2].imm < 0 || o[2].imm > 15)
                 BADOPS;
-            *c->out = m->base | (uint32_t)t << 22 | R(&o[1]) << 16 |
-                      (unsigned)cc << 12 | R(&o[0]) << 5 | (uint32_t)o[2].imm;
+            *c->out = m->base | static_cast<uint32_t>(t) << 22 |
+                      R(&o[1]) << 16 | static_cast<unsigned>(cc) << 12 |
+                      R(&o[0]) << 5 | static_cast<uint32_t>(o[2].imm);
         } else {
             if (ftype(&o[2]) != t)
                 BADOPS;
-            *c->out = m->base | (uint32_t)t << 22 | R(&o[2]) << 16 |
-                      (unsigned)cc << 12 | R(&o[1]) << 5 | R(&o[0]);
+            *c->out = m->base | static_cast<uint32_t>(t) << 22 |
+                      R(&o[2]) << 16 | static_cast<unsigned>(cc) << 12 |
+                      R(&o[1]) << 5 | R(&o[0]);
         }
         return 0;
     }
@@ -2875,8 +3050,8 @@ static int k_fp(Ctx *c, const Mn *m)
             };
             for (auto entry : sm)
                 if (entry.fp == m->base) {
-                    *c->out = entry.simd | (uint32_t)t << 22 | R(&o[1]) << 5 |
-                              R(&o[0]);
+                    *c->out = entry.simd | static_cast<uint32_t>(t) << 22 |
+                              R(&o[1]) << 5 | R(&o[0]);
                     return 0;
                 }
             BADOPS;
@@ -2886,29 +3061,47 @@ static int k_fp(Ctx *c, const Mn *m)
         int ft = ftype(f);
         if (ft < 0)
             BADOPS;
-        w = m->base | (uint32_t)isx(g) << 31 | (uint32_t)ft << 22 |
-            R(&o[1]) << 5 | R(&o[0]);
+        w = m->base | static_cast<uint32_t>(isx(g)) << 31 |
+            static_cast<uint32_t>(ft) << 22 | R(&o[1]) << 5 | R(&o[0]);
         if (c->n == 3) { /* fixed point: bit 21 clear, scale = 64 - fbits */
             int64_t fb = o[2].imm;
             if (!isimm(&o[2]) || o[2].hassym || fb < 1 ||
                 fb > (isx(g) ? 64 : 32))
                 FAIL("invalid fixed-point scale");
-            if ((m->base >> 19 & 3) != (m->x == 7 ? 3u : 0u))
+            unsigned int selected;
+            if (m->x == 7) {
+                selected = 3u;
+            } else {
+                selected = 0u;
+            }
+            if ((m->base >> 19 & 3) != selected)
                 BADOPS;
             w &= ~(1u << 21);
             w = (w & ~(3u << 19)) | (m->x == 7 ? 3u << 19 : 0);
-            w |= (uint32_t)(64 - fb) << 10;
+            w |= static_cast<uint32_t>(64 - fb) << 10;
         }
         *c->out = w;
         return 0;
     }
     case 9: { /* fcvt s|d|h, s|d|h */
-        int st = c->n == 2 ? ftype(&o[1]) : -1;
+        int st;
+        if (c->n == 2) {
+            st = ftype(&o[1]);
+        } else {
+            st = -1;
+        }
         if (c->n != 2 || t < 0 || st < 0 || st == t)
             BADOPS;
-        unsigned opc = t == 0 ? 0 : t == 1 ? 1 : 3;
-        *c->out = 0x1e224000u | (uint32_t)st << 22 | opc << 15 | R(&o[1]) << 5 |
-                  R(&o[0]);
+        unsigned opc;
+        if (t == 0) {
+            opc = 0;
+        } else if (t == 1) {
+            opc = 1;
+        } else {
+            opc = 3;
+        }
+        *c->out = 0x1e224000u | static_cast<uint32_t>(st) << 22 | opc << 15 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     }
@@ -2921,24 +3114,29 @@ static int k_fmov(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     if (c->n == 2 && ftype(&o[0]) >= 0 &&
         (o[1].kind == A64O_FIMM || (isimm(&o[1]) && !o[1].hassym))) {
-        double v = o[1].kind == A64O_FIMM ? o[1].fimm : (double)o[1].imm;
+        double v;
+        if (o[1].kind == A64O_FIMM) {
+            v = o[1].fimm;
+        } else {
+            v = static_cast<double>(o[1].imm);
+        }
         unsigned imm8;
         if (fp_imm8(v, &imm8))
             FAIL("expected compatible register or floating-point constant");
-        *c->out =
-            0x1e201000u | (uint32_t)ftype(&o[0]) << 22 | imm8 << 13 | R(&o[0]);
+        *c->out = 0x1e201000u | static_cast<uint32_t>(ftype(&o[0])) << 22 |
+                  imm8 << 13 | R(&o[0]);
         return 0;
     }
     if (c->n != 2 || !isreg(&o[0]) || !isreg(&o[1]))
         BADOPS;
     if (o[0].cls == A64_H && (isw(&o[1]) || isx(&o[1]))) {
-        *c->out =
-            0x1ee70000u | (uint32_t)isx(&o[1]) << 31 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = 0x1ee70000u | static_cast<uint32_t>(isx(&o[1])) << 31 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     if ((isw(&o[0]) || isx(&o[0])) && o[1].cls == A64_H) {
-        *c->out =
-            0x1ee60000u | (uint32_t)isx(&o[0]) << 31 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = 0x1ee60000u | static_cast<uint32_t>(isx(&o[0])) << 31 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     if (o[0].cls == A64_H && o[1].cls == A64_H) {
@@ -3091,7 +3289,11 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
         }
         if (opc == 8)
             return 0;
-        cls = st ? 2 : 1;
+        if (st) {
+            cls = 2;
+        } else {
+            cls = 1;
+        }
     } else
         return 0;
     if (cls <= 3 || cls == 11) {
@@ -3115,31 +3317,42 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
     case 3: /* Rs, Rt, [Xn] */
         if (c->n != 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) || !mem0(&o[2]))
             return 1;
-        if (sz < 0)
-            sz = isx(&o[1]) ? 3 : 2;
-        else if (!isw(&o[0]) || !isw(&o[1]))
+        if (sz < 0) {
+            if (isx(&o[1])) {
+                sz = 3;
+            } else {
+                sz = 2;
+            }
+        } else if (!isw(&o[0]) || !isw(&o[1]))
             return 1;
         if (isx(&o[0]) != isx(&o[1]))
             return 1;
         if (cls == 0)
-            *c->out = 0x08a07c00u | (uint32_t)sz << 30 | (uint32_t)a << 22 |
-                      R(&o[0]) << 16 | (uint32_t)l << 15 |
-                      (unsigned)o[2].reg << 5 | R(&o[1]);
+            *c->out = 0x08a07c00u | static_cast<uint32_t>(sz) << 30 |
+                      static_cast<uint32_t>(a) << 22 | R(&o[0]) << 16 |
+                      static_cast<uint32_t>(l) << 15 |
+                      static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
         else
-            *c->out = 0x38200000u | (uint32_t)sz << 30 | (uint32_t)a << 23 |
-                      (uint32_t)l << 22 | R(&o[0]) << 16 |
+            *c->out = 0x38200000u | static_cast<uint32_t>(sz) << 30 |
+                      static_cast<uint32_t>(a) << 23 |
+                      static_cast<uint32_t>(l) << 22 | R(&o[0]) << 16 |
                       (cls == 3 ? 0x8000u : opc << 12) |
-                      (unsigned)o[2].reg << 5 | R(&o[1]);
+                      static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
         break;
     case 2: /* st<op>: Rs, [Xn] = ld<op> with Rt = zr */
         if (c->n != 2 || !gpr_nosp(&o[0]) || !mem0(&o[1]))
             return 1;
-        if (sz < 0)
-            sz = isx(&o[0]) ? 3 : 2;
-        else if (!isw(&o[0]))
+        if (sz < 0) {
+            if (isx(&o[0])) {
+                sz = 3;
+            } else {
+                sz = 2;
+            }
+        } else if (!isw(&o[0]))
             return 1;
-        *c->out = 0x3820001fu | (uint32_t)sz << 30 | (uint32_t)l << 22 |
-                  R(&o[0]) << 16 | opc << 12 | (unsigned)o[1].reg << 5;
+        *c->out = 0x3820001fu | static_cast<uint32_t>(sz) << 30 |
+                  static_cast<uint32_t>(l) << 22 | R(&o[0]) << 16 | opc << 12 |
+                  static_cast<unsigned>(o[1].reg) << 5;
         break;
     case 4:
     case 5:
@@ -3151,57 +3364,67 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
                                         0x38bfc000, 0x085f7c00, 0x085ffc00};
         if (c->n != 2 || !gpr_nosp(&o[0]) || !mem0(&o[1]))
             return 1;
-        if (sz < 0)
-            sz = isx(&o[0]) ? 3 : 2;
-        else if (!isw(&o[0]))
+        if (sz < 0) {
+            if (isx(&o[0])) {
+                sz = 3;
+            } else {
+                sz = 2;
+            }
+        } else if (!isw(&o[0]))
             return 1;
-        *c->out =
-            base[cls] | (uint32_t)sz << 30 | (unsigned)o[1].reg << 5 | R(&o[0]);
+        *c->out = base[cls] | static_cast<uint32_t>(sz) << 30 |
+                  static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
         break;
     }
     case 11: /* casp: Rs, Rs+1, Rt, Rt+1, [Xn] */
         if (sz >= 0 || c->n != 5 || !mem0(&o[4]))
             return 1;
-        for (auto &a64op : vspan(o, 4))
+        for (auto &a64op : common::vspan(o, 4))
             if (!gpr_nosp(&a64op) || isx(&a64op) != isx(&o[0]))
                 return 1;
         if ((R(&o[0]) & 1) || R(&o[1]) != R(&o[0]) + 1 || (R(&o[2]) & 1) ||
             R(&o[3]) != R(&o[2]) + 1)
             return 1;
-        *c->out = 0x08207c00u | (uint32_t)isx(&o[0]) << 30 | (uint32_t)a << 22 |
-                  R(&o[0]) << 16 | (uint32_t)l << 15 | (unsigned)o[4].reg << 5 |
-                  R(&o[2]);
+        *c->out = 0x08207c00u | static_cast<uint32_t>(isx(&o[0])) << 30 |
+                  static_cast<uint32_t>(a) << 22 | R(&o[0]) << 16 |
+                  static_cast<uint32_t>(l) << 15 |
+                  static_cast<unsigned>(o[4].reg) << 5 | R(&o[2]);
         break;
     case 12:
     case 13: /* ldxp Rt, Rt2, [Xn] */
         if (sz >= 0 || c->n != 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) ||
             isx(&o[0]) != isx(&o[1]) || !mem0(&o[2]))
             return 1;
-        *c->out = 0x887f0000u | (uint32_t)isx(&o[0]) << 30 |
+        *c->out = 0x887f0000u | static_cast<uint32_t>(isx(&o[0])) << 30 |
                   (cls == 12 ? 0x8000u : 0) | R(&o[1]) << 10 |
-                  (unsigned)o[2].reg << 5 | R(&o[0]);
+                  static_cast<unsigned>(o[2].reg) << 5 | R(&o[0]);
         break;
     case 14:
     case 15: /* stxp Ws, Rt, Rt2, [Xn] */
         if (sz >= 0 || c->n != 4 || !isw(&o[0]) || !gpr_nosp(&o[1]) ||
             !gpr_nosp(&o[2]) || isx(&o[1]) != isx(&o[2]) || !mem0(&o[3]))
             return 1;
-        *c->out = 0x88200000u | (uint32_t)isx(&o[1]) << 30 | R(&o[0]) << 16 |
-                  (cls == 14 ? 0x8000u : 0) | R(&o[2]) << 10 |
-                  (unsigned)o[3].reg << 5 | R(&o[1]);
+        *c->out = 0x88200000u | static_cast<uint32_t>(isx(&o[1])) << 30 |
+                  R(&o[0]) << 16 | (cls == 14 ? 0x8000u : 0) | R(&o[2]) << 10 |
+                  static_cast<unsigned>(o[3].reg) << 5 | R(&o[1]);
         break;
     default: /* stxr/stlxr: Ws, Rt, [Xn] */
         if (c->n != 3 || !isw(&o[0]) || !gpr_nosp(&o[1]) || !mem0(&o[2]))
             return 1;
-        if (sz < 0)
-            sz = isx(&o[1]) ? 3 : 2;
-        else if (!isw(&o[1]))
+        if (sz < 0) {
+            if (isx(&o[1])) {
+                sz = 3;
+            } else {
+                sz = 2;
+            }
+        } else if (!isw(&o[1]))
             return 1;
-        *c->out = (cls == 10 ? 0x0800fc00u : 0x08007c00u) | (uint32_t)sz << 30 |
-                  R(&o[0]) << 16 | (unsigned)o[2].reg << 5 | R(&o[1]);
+        *c->out = (cls == 10 ? 0x0800fc00u : 0x08007c00u) |
+                  static_cast<uint32_t>(sz) << 30 | R(&o[0]) << 16 |
+                  static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
         break;
     }
-    *c->err = 0;
+    *c->err = nullptr;
     *r = 0;
     return 1;
 }
@@ -3216,7 +3439,7 @@ static int k_smov(Ctx *c, const Mn *m)
     int sz = velem_imm5(&o[1], &imm5);
     if (sz < 0 || sz > 2 || (sz == 2 && !isx(&o[0])))
         BADOPS;
-    *c->out = m->base | (uint32_t)isx(&o[0]) << 30 | imm5 << 16 |
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 30 | imm5 << 16 |
               R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
@@ -3233,8 +3456,8 @@ static int k_across(Ctx *c, const Mn *m)
     if (sz < 0 || sz > 2 || (sz == 2 && !arr_q(o[1].arr)) ||
         o[0].cls != (m->x ? cls_long : cls_of)[sz])
         BADOPS;
-    *c->out = m->base | arr_q(o[1].arr) << 30 | (uint32_t)sz << 22 |
-              R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | arr_q(o[1].arr) << 30 |
+              static_cast<uint32_t>(sz) << 22 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -3255,8 +3478,8 @@ static int k_vmisc(Ctx *c, const Mn *m)
                arr_q(o[0].arr) != arr_q(o[1].arr)) {
         BADOPS;
     }
-    *c->out = m->base | arr_q(o[1].arr) << 30 | (uint32_t)sz << 22 |
-              R(&o[1]) << 5 | R(&o[0]);
+    *c->out = m->base | arr_q(o[1].arr) << 30 |
+              static_cast<uint32_t>(sz) << 22 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 /* pointer authentication, hints with operands, RCpc unscaled, MTE tags:
@@ -3315,10 +3538,10 @@ static int k_pac(Ctx *c, const Mn *m)
         int64_t v = o[1].imm;
         if (v & 7 || v < -4096 || v > 4088)
             FAIL("index must be a multiple of 8 in range [-4096, 4088].");
-        unsigned u = (unsigned)(v / 8) & 0x3ff;
+        unsigned u = static_cast<unsigned>(v / 8) & 0x3ff;
         *c->out = b | (u >> 9) << 22 | (u & 0x1ff) << 12 |
-                  (unsigned)((o[1].mode == A64M_PRE) << 11) |
-                  (unsigned)o[1].reg << 5 | R(&o[0]);
+                  static_cast<unsigned>((o[1].mode == A64M_PRE) << 11) |
+                  static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
         return 0;
     }
     case 7: /* psb/tsb csync */
@@ -3339,8 +3562,10 @@ static int k_pac(Ctx *c, const Mn *m)
         if (crn < 0 || crm < 0 || o[1].imm < 0 || o[1].imm > 7 ||
             o[4].imm < 0 || o[4].imm > 7)
             BADOPS;
-        *c->out = b | (unsigned)o[1].imm << 16 | (unsigned)crn << 12 |
-                  (unsigned)crm << 8 | (unsigned)o[4].imm << 5 | R(&o[0]);
+        *c->out = b | static_cast<unsigned>(o[1].imm) << 16 |
+                  static_cast<unsigned>(crn) << 12 |
+                  static_cast<unsigned>(crm) << 8 |
+                  static_cast<unsigned>(o[4].imm) << 5 | R(&o[0]);
         return 0;
     }
     case 11:
@@ -3359,8 +3584,8 @@ static int k_pac(Ctx *c, const Mn *m)
             BADOPS;
         if (r < 0)
             return -1;
-        *c->out = b | ((unsigned)o[1].imm & 0x1ff) << 12 |
-                  (unsigned)o[1].reg << 5 | R(&o[0]);
+        *c->out = b | (static_cast<unsigned>(o[1].imm) & 0x1ff) << 12 |
+                  static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
         return 0;
     case 15: { /* prfum op, [Xn|sp{, #simm9}] */
         int op;
@@ -3369,7 +3594,7 @@ static int k_pac(Ctx *c, const Mn *m)
         if (o[0].kind == A64O_NAME)
             op = prfop(o[0].name, o[0].nlen);
         else if (iscimm(&o[0]))
-            op = (int)o[0].imm;
+            op = static_cast<int>(o[0].imm);
         else
             BADOPS;
         if (op < 0 || op > 31)
@@ -3378,8 +3603,9 @@ static int k_pac(Ctx *c, const Mn *m)
             BADOPS;
         if (r < 0)
             return -1;
-        *c->out = b | ((unsigned)o[1].imm & 0x1ff) << 12 |
-                  (unsigned)o[1].reg << 5 | (unsigned)op;
+        *c->out = b | (static_cast<unsigned>(o[1].imm) & 0x1ff) << 12 |
+                  static_cast<unsigned>(o[1].reg) << 5 |
+                  static_cast<unsigned>(op);
         return 0;
     }
     case 16: /* irg Xd|sp, Xn|sp{, Xm} */
@@ -3397,8 +3623,9 @@ static int k_pac(Ctx *c, const Mn *m)
             FAIL("index must be a multiple of 16 in range [0, 1008].");
         if (o[3].imm < 0 || o[3].imm > 15)
             FAIL("immediate must be an integer in range [0, 15].");
-        *c->out = b | (unsigned)(o[2].imm / 16) << 16 |
-                  (unsigned)o[3].imm << 10 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = b | static_cast<unsigned>(o[2].imm / 16) << 16 |
+                  static_cast<unsigned>(o[3].imm) << 10 | R(&o[1]) << 5 |
+                  R(&o[0]);
         return 0;
     }
     case 20: /* cmpp Xn|sp, Xm|sp */
@@ -3422,8 +3649,9 @@ static int k_pac(Ctx *c, const Mn *m)
             BADOPS;
         if (v & 15 || v < -1024 || v > 1008)
             FAIL("index must be a multiple of 16 in range [-1024, 1008].");
-        *c->out = 0x68000000 | mode | ((unsigned)(v / 16) & 0x7f) << 15 |
-                  R(&o[1]) << 10 | (unsigned)o[2].reg << 5 | R(&o[0]);
+        *c->out =
+            0x68000000 | mode | (static_cast<unsigned>(v / 16) & 0x7f) << 15 |
+            R(&o[1]) << 10 | static_cast<unsigned>(o[2].reg) << 5 | R(&o[0]);
         return 0;
     }
     }
@@ -3464,15 +3692,15 @@ static int k_ialias(Ctx *c, const Mn *m)
         if (c->n != 2 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) ||
             isx(&o[0]) != isx(&o[1]))
             BADOPS;
-        *c->out =
-            m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[1]) << 16 | R(&o[0]);
+        *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+                  R(&o[1]) << 16 | R(&o[0]);
         return 0;
     case 3:
         if (c->n != 2 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) ||
             isx(&o[0]) != isx(&o[1]))
             BADOPS;
-        *c->out =
-            m->base | (uint32_t)isx(&o[0]) << 31 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     case 4: {
         if (c->n != 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]))
@@ -3486,14 +3714,15 @@ static int k_ialias(Ctx *c, const Mn *m)
             int64_t v = o[2].imm;
             if (u ? v < 0 || v > 255 : v < -128 || v > 127)
                 FAIL("immediate must be an integer in range");
-            *c->out = 0x11c00000 | (uint32_t)sf << 31 |
-                      ((m->base >> 10) & 3) << 18 | ((uint32_t)v & 255) << 10 |
-                      R(&o[1]) << 5 | R(&o[0]);
+            *c->out = 0x11c00000 | static_cast<uint32_t>(sf) << 31 |
+                      ((m->base >> 10) & 3) << 18 |
+                      (static_cast<uint32_t>(v) & 255) << 10 | R(&o[1]) << 5 |
+                      R(&o[0]);
             return 0;
         }
         if (!gpr_nosp(&o[2]) || isx(&o[2]) != sf)
             BADOPS;
-        *c->out = m->base | (uint32_t)sf << 31 | R(&o[2]) << 16 |
+        *c->out = m->base | static_cast<uint32_t>(sf) << 31 | R(&o[2]) << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
@@ -3501,8 +3730,8 @@ static int k_ialias(Ctx *c, const Mn *m)
         if (c->n != 3 || !gpr_nosp(&o[0]) || !iscimm(&o[1]) || !iscimm(&o[2]))
             BADOPS;
         int sf = isx(&o[0]);
-        unsigned size = sf ? 64 : 32, lsb = (unsigned)o[1].imm,
-                 w = (unsigned)o[2].imm;
+        unsigned size = sf ? 64 : 32, lsb = static_cast<unsigned>(o[1].imm),
+                 w = static_cast<unsigned>(o[2].imm);
         if (lsb >= size || !w || lsb + w > size)
             FAIL("requested insert overflows register");
         *c->out =
@@ -3578,8 +3807,8 @@ static int k_tbl(Ctx *c, const Mn *m)
     if (o[1].nregs < 1 || o[1].nregs > 4)
         BADOPS;
     *c->out = m->base | arr_q(o[0].arr) << 30 | R(&o[2]) << 16 |
-              (unsigned)(o[1].nregs - 1) << 13 | (unsigned)o[1].reg << 5 |
-              R(&o[0]);
+              static_cast<unsigned>(o[1].nregs - 1) << 13 |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -3629,12 +3858,13 @@ static int k_ldr_rep(Ctx *c, const Mn *m)
     int sz = arr_size(o[0].arr);
     if (nr != m->x || sz < 0 || sz > 3)
         BADOPS;
-    uint32_t w = m->base | arr_q(o[0].arr) << 30 | (unsigned)sz << 10 |
-                 (unsigned)o[1].reg << 5 | R(&o[0]);
+    uint32_t w = m->base | arr_q(o[0].arr) << 30 |
+                 static_cast<unsigned>(sz) << 10 |
+                 static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     if (c->n == 3) {
         w |= 0x00800000;
         if (iscimm(&o[2])) {
-            if (o[2].imm != (int64_t)nr << sz)
+            if (o[2].imm != static_cast<int64_t>(nr) << sz)
                 FAIL("invalid post-increment");
             w |= 31u << 16;
         } else if (gpr_nosp(&o[2]) && isx(&o[2]) && o[2].reg != 31)
@@ -3673,8 +3903,9 @@ static int k_mte(Ctx *c, const Mn *m)
         FAIL("index must be a multiple of 16 in range [-4096, 4080]");
     if (m->x == 1 && mode != 2)
         BADOPS; /* ldg: offset form only */
-    *c->out = m->base | ((unsigned)(off / 16) & 0x1ff) << 12 |
-              (m->x == 1 ? 0 : mode << 10) | (unsigned)o[1].reg << 5 | R(&o[0]);
+    *c->out = m->base | (static_cast<unsigned>(off / 16) & 0x1ff) << 12 |
+              (m->x == 1 ? 0 : mode << 10) |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -3685,14 +3916,14 @@ static int k_mtem(Ctx *c, const Mn *m)
     if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64O_MEM ||
         o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
         BADOPS;
-    *c->out = m->base | (unsigned)o[1].reg << 5 | R(&o[0]);
+    *c->out = m->base | static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
 }
 
 /* FEAT_LSUI: cas{a}{l}t, swp{a}{l}t, ldt<add|clr|set>{a}{l}, stt<add|clr|set>{l} */
 static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
 {
-    static const char *const ops[] = {"add", "clr", 0, "set"};
+    static const char *const ops[] = {"add", "clr", nullptr, "set"};
     const A64Op *o = c->op;
     size_t k = 0;
     int cls = -1, a = 0, l = 0;
@@ -3703,7 +3934,11 @@ static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
     else if (pre(mn, n, &k, "swpt"))
         cls = 1; /* swpt{a}{l}: the t comes first */
     else if (pre(mn, n, &k, "ldt") || pre(mn, n, &k, "stt")) {
-        cls = (mn[0] | 32) == 's' ? 3 : 2;
+        if ((mn[0] | 32) == 's') {
+            cls = 3;
+        } else {
+            cls = 2;
+        }
         for (opc = 0; opc < 4; opc++) {
             size_t k2 = k;
             if (ops[opc] && pre(mn, n, &k2, ops[opc])) {
@@ -3733,23 +3968,26 @@ static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
     if (cls == 3) { /* stt<op> Rs, [Xn] = ldt<op> with Rt = zr */
         if (c->n != 2 || !gpr_nosp(&o[0]) || !mem0(&o[1]))
             return 1;
-        *c->out = 0x1920041fu | (uint32_t)isx(&o[0]) << 30 | (uint32_t)l << 22 |
-                  R(&o[0]) << 16 | opc << 12 | (unsigned)o[1].reg << 5;
+        *c->out = 0x1920041fu | static_cast<uint32_t>(isx(&o[0])) << 30 |
+                  static_cast<uint32_t>(l) << 22 | R(&o[0]) << 16 | opc << 12 |
+                  static_cast<unsigned>(o[1].reg) << 5;
     } else {
         if (c->n != 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) ||
             isx(&o[0]) != isx(&o[1]) || !mem0(&o[2]))
             return 1;
         if (cls == 0)
-            *c->out = 0x89807c00u | (uint32_t)isx(&o[0]) << 30 |
-                      (uint32_t)a << 22 | R(&o[0]) << 16 | (uint32_t)l << 15 |
-                      (unsigned)o[2].reg << 5 | R(&o[1]);
+            *c->out = 0x89807c00u | static_cast<uint32_t>(isx(&o[0])) << 30 |
+                      static_cast<uint32_t>(a) << 22 | R(&o[0]) << 16 |
+                      static_cast<uint32_t>(l) << 15 |
+                      static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
         else
             *c->out = (cls == 1 ? 0x19208400u : 0x19200400u | opc << 12) |
-                      (uint32_t)isx(&o[0]) << 30 | (uint32_t)a << 23 |
-                      (uint32_t)l << 22 | R(&o[0]) << 16 |
-                      (unsigned)o[2].reg << 5 | R(&o[1]);
+                      static_cast<uint32_t>(isx(&o[0])) << 30 |
+                      static_cast<uint32_t>(a) << 23 |
+                      static_cast<uint32_t>(l) << 22 | R(&o[0]) << 16 |
+                      static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
     }
-    *c->err = 0;
+    *c->err = nullptr;
     *r = 0;
     return 1;
 }
@@ -3770,11 +4008,11 @@ enum {
     VS_SHRN,
     VS_FMOV
 };
-typedef struct {
+struct Vf {
     const char *name;
     uint8_t sub, fl;
     uint32_t base, b2, b3;
-} Vf;
+};
 enum { VF_NO2D = 1, VF_NOB = 2, VF_WIDE = 4, VF_BHS = 8 };
 static const Vf vtab[] = {
     /* sorted by name */
@@ -3909,7 +4147,7 @@ static const Vf *vlookup(const char *mn, size_t n)
         else
             hi = mid;
     }
-    return 0;
+    return nullptr;
 }
 
 static int isvec(const A64Op *o)
@@ -3963,15 +4201,16 @@ static int k_simd(Ctx *c, const Vf *v)
                 *c->out = v->b2 | (i >> 1) << 11 | (i & 1) << 21;
             } else
                 BADOPS;
-            *c->out |= arr_q(o[0].arr) << 30 | (uint32_t)sz << 22 | r << 16 |
-                       R(&o[1]) << 5 | R(&o[0]);
+            *c->out |= arr_q(o[0].arr) << 30 | static_cast<uint32_t>(sz) << 22 |
+                       r << 16 | R(&o[1]) << 5 | R(&o[0]);
             return 0;
         }
         if (!isvec(&o[2]) || o[2].arr != o[0].arr || sz < 0 ||
             ((v->fl & VF_NO2D) && sz == 3))
             return 1;
-        *c->out = v->base | arr_q(o[0].arr) << 30 | (uint32_t)sz << 22 |
-                  R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | arr_q(o[0].arr) << 30 |
+                  static_cast<uint32_t>(sz) << 22 | R(&o[2]) << 16 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     case VS_FSAME: {
@@ -4018,8 +4257,8 @@ static int k_simd(Ctx *c, const Vf *v)
         int sz = arr_size(o[0].arr);
         if (sz == 3 && !arr_q(o[0].arr))
             BADOPS;
-        *c->out = v->base | arr_q(o[0].arr) << 30 | (uint32_t)sz << 22 |
-                  R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | arr_q(o[0].arr) << 30 |
+                  static_cast<uint32_t>(sz) << 22 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     case VS_FMISC: {
@@ -4033,8 +4272,9 @@ static int k_simd(Ctx *c, const Vf *v)
         }
         if (a != A64_2S && a != A64_4S && a != A64_2D)
             BADOPS;
-        *c->out = v->base | arr_q(a) << 30 | (uint32_t)(a == A64_2D) << 22 |
-                  R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | arr_q(a) << 30 |
+                  static_cast<uint32_t>(a == A64_2D) << 22 | R(&o[1]) << 5 |
+                  R(&o[0]);
         return 0;
     }
     case VS_LONG: { /* Vd wide; Vn narrow (wide for the w forms), Vm narrow */
@@ -4043,7 +4283,8 @@ static int k_simd(Ctx *c, const Vf *v)
             /* by element (smull Vd.2d, Vn.2s, Vm.s[i]): H (v0-v15) or S lanes */
             unsigned na = o[1].arr, i = o[2].idx, r = o[2].reg;
             int sz = arr_size(na);
-            if (arr_q(na) != (unsigned)q2 || arr_wide(na) != (int)o[0].arr ||
+            if (arr_q(na) != static_cast<unsigned>(q2) ||
+                arr_wide(na) != static_cast<int>(o[0].arr) ||
                 o[2].arr != A64_ELB + sz)
                 BADOPS;
             if (sz == 1) {
@@ -4056,18 +4297,20 @@ static int k_simd(Ctx *c, const Vf *v)
                 *c->out = v->b2 | (i >> 1) << 11 | (i & 1) << 21;
             } else
                 BADOPS;
-            *c->out |= (uint32_t)sz << 22 | r << 16 | R(&o[1]) << 5 | R(&o[0]);
+            *c->out |= static_cast<uint32_t>(sz) << 22 | r << 16 |
+                       R(&o[1]) << 5 | R(&o[0]);
             return 0;
         }
         if (c->n != 3 || !isvec(&o[0]) || !isvec(&o[1]) || !isvec(&o[2]))
             return 1;
         unsigned na = o[2].arr;
-        if (arr_q(na) != (unsigned)q2 || arr_wide(na) != (int)o[0].arr)
+        if (arr_q(na) != static_cast<unsigned>(q2) ||
+            arr_wide(na) != static_cast<int>(o[0].arr))
             BADOPS;
         if ((v->fl & VF_WIDE) ? o[1].arr != o[0].arr : o[1].arr != na)
             BADOPS;
-        *c->out = v->base | (uint32_t)arr_size(na) << 22 | R(&o[2]) << 16 |
-                  R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | static_cast<uint32_t>(arr_size(na)) << 22 |
+                  R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     case VS_SHLL: { /* sshll Vd.wide, Vn.narrow, #sh ; sxtl = #0 */
@@ -4075,7 +4318,8 @@ static int k_simd(Ctx *c, const Vf *v)
         if (c->n != (ext ? 2 : 3) || !isvec(&o[0]) || !isvec(&o[1]))
             return 1;
         unsigned na = o[1].arr;
-        if (arr_q(na) != (unsigned)q2 || arr_wide(na) != (int)o[0].arr)
+        if (arr_q(na) != static_cast<unsigned>(q2) ||
+            arr_wide(na) != static_cast<int>(o[0].arr))
             BADOPS;
         int64_t sh = 0;
         if (!ext) {
@@ -4084,10 +4328,10 @@ static int k_simd(Ctx *c, const Vf *v)
             sh = o[2].imm;
         }
         unsigned es = 8u << arr_size(na);
-        if (sh < 0 || sh >= (int64_t)es)
+        if (sh < 0 || sh >= static_cast<int64_t>(es))
             FAIL("immediate out of range");
-        *c->out =
-            v->base | (es + (unsigned)sh) << 16 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | (es + static_cast<unsigned>(sh)) << 16 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     case VS_XTN:
@@ -4096,21 +4340,22 @@ static int k_simd(Ctx *c, const Vf *v)
             !isvec(&o[1]))
             return 1;
         unsigned na = o[0].arr;
-        if (arr_q(na) != (unsigned)q2 || arr_wide(na) != (int)o[1].arr)
+        if (arr_q(na) != static_cast<unsigned>(q2) ||
+            arr_wide(na) != static_cast<int>(o[1].arr))
             BADOPS;
         if (v->sub == VS_XTN) {
-            *c->out = v->base | (uint32_t)arr_size(na) << 22 | R(&o[1]) << 5 |
-                      R(&o[0]);
+            *c->out = v->base | static_cast<uint32_t>(arr_size(na)) << 22 |
+                      R(&o[1]) << 5 | R(&o[0]);
             return 0;
         }
         if (!iscimm(&o[2]))
             BADOPS;
         unsigned es = 8u << arr_size(na);
         int64_t sh = o[2].imm;
-        if (sh < 1 || sh > (int64_t)es)
+        if (sh < 1 || sh > static_cast<int64_t>(es))
             FAIL("immediate out of range");
-        *c->out =
-            v->base | (2 * es - (unsigned)sh) << 16 | R(&o[1]) << 5 | R(&o[0]);
+        *c->out = v->base | (2 * es - static_cast<unsigned>(sh)) << 16 |
+                  R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
     case VS_FMOV: { /* fmov Vd.2s|4s|2d, #imm */
@@ -4120,11 +4365,17 @@ static int k_simd(Ctx *c, const Vf *v)
         unsigned a = o[0].arr, imm8;
         if (a != A64_2S && a != A64_4S && a != A64_2D)
             BADOPS;
-        double d = o[1].kind == A64O_FIMM ? o[1].fimm : (double)o[1].imm;
+        double d;
+        if (o[1].kind == A64O_FIMM) {
+            d = o[1].fimm;
+        } else {
+            d = static_cast<double>(o[1].imm);
+        }
         if (fp_imm8(d, &imm8))
             FAIL("expected compatible register or floating-point constant");
-        *c->out = v->base | arr_q(a) << 30 | (uint32_t)(a == A64_2D) << 29 |
-                  (imm8 >> 5) << 16 | (imm8 & 31) << 5 | R(&o[0]);
+        *c->out = v->base | arr_q(a) << 30 |
+                  static_cast<uint32_t>(a == A64_2D) << 29 | (imm8 >> 5) << 16 |
+                  (imm8 & 31) << 5 | R(&o[0]);
         return 0;
     }
     }
@@ -4140,7 +4391,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
 {
     Ctx c = {op, nop, out, fix, err, mn};
     fix->type = 0;
-    *err = 0;
+    *err = nullptr;
     const Mn *m = lookup(mn, n);
     /* none of the table's names is a b.cond, an LSUI form or an atomic,
 	 * except the exclusives, which k_atomic encodes */
@@ -4170,7 +4421,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         n >= 5 && mn[0] == 'f' && mn[1] == 'c' && mn[2] == 'v' &&
         mn[3] == 't') {
         /* fcvtn{2} / fcvtxn{2} (narrow), fcvtl{2} (long) */
-        int two = mn[n - 1] == '2', len = (int)n - two;
+        int two = mn[n - 1] == '2', len = static_cast<int>(n) - two;
         int nar = (len == 5 && mn[4] == 'n') ||
                   (len == 6 && mn[4] == 'x' && mn[5] == 'n'),
             lng = len == 5 && mn[4] == 'l';
@@ -4178,18 +4429,41 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             unsigned w = nar ? op[0].arr : op[1].arr,
                      d = nar ? op[1].arr
                              : op[0].arr; /* narrow side, wide side */
-            int sz = d == A64_2D ? 1 : d == A64_4S ? 0 : -1;
-            unsigned want =
-                sz ? (two ? A64_4S : A64_2S) : (two ? A64_8H : A64_4H);
+            int sz;
+            if (d == A64_2D) {
+                sz = 1;
+            } else if (d == A64_4S) {
+                sz = 0;
+            } else {
+                sz = -1;
+            }
+            unsigned want;
+            if (sz) {
+                if (two) {
+                    want = A64_4S;
+                } else {
+                    want = A64_2S;
+                }
+            } else if (two) {
+                want = A64_8H;
+            } else {
+                want = A64_4H;
+            }
             if (sz < 0 || w != want || (len == 6 && !sz)) {
                 *err = "invalid operand for instruction";
                 return -1;
             }
-            uint32_t b = len == 6 ? 0x2e216800u
-                         : nar    ? 0x0e216800u
-                                  : 0x0e217800u;
-            *out = b | (uint32_t)two << 30 | (uint32_t)sz << 22 |
-                   (uint32_t)op[1].reg << 5 | op[0].reg;
+            uint32_t b;
+            if (len == 6) {
+                b = 0x2e216800u;
+            } else if (nar) {
+                b = 0x0e216800u;
+            } else {
+                b = 0x0e217800u;
+            }
+            *out = b | static_cast<uint32_t>(two) << 30 |
+                   static_cast<uint32_t>(sz) << 22 |
+                   static_cast<uint32_t>(op[1].reg) << 5 | op[0].reg;
             return 0;
         }
     }
@@ -4216,7 +4490,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                     *err = "invalid operand for instruction";
                     return -1;
                 }
-                *out = b | (uint32_t)op[1].reg << 5 | op[0].reg;
+                *out = b | static_cast<uint32_t>(op[1].reg) << 5 | op[0].reg;
                 return 0;
             }
     }
@@ -4224,11 +4498,18 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         n >= 4 && mn[0] == 'f' && (op[0].cls == A64_S || op[0].cls == A64_D) &&
         op[1].kind == A64O_REG && op[1].cls == op[0].cls) {
         /* fmul/fmla/fmls/fmulx Sd|Dd, Sn|Dn, Vm.T[i] */
-        uint32_t b = n == 4 && !memcmp(mn, "fmul", 4)    ? 0x5f809000u
-                     : n == 4 && !memcmp(mn, "fmla", 4)  ? 0x5f801000u
-                     : n == 4 && !memcmp(mn, "fmls", 4)  ? 0x5f805000u
-                     : n == 5 && !memcmp(mn, "fmulx", 5) ? 0x7f809000u
-                                                         : 0;
+        uint32_t b;
+        if (n == 4 && !memcmp(mn, "fmul", 4)) {
+            b = 0x5f809000u;
+        } else if (n == 4 && !memcmp(mn, "fmla", 4)) {
+            b = 0x5f801000u;
+        } else if (n == 4 && !memcmp(mn, "fmls", 4)) {
+            b = 0x5f805000u;
+        } else if (n == 5 && !memcmp(mn, "fmulx", 5)) {
+            b = 0x7f809000u;
+        } else {
+            b = 0;
+        }
         if (b) {
             int d = op[0].cls == A64_D;
             unsigned i = op[2].idx;
@@ -4236,10 +4517,10 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                 *err = "invalid operand for instruction";
                 return -1;
             }
-            *out = b | (uint32_t)d << 22 |
+            *out = b | static_cast<uint32_t>(d) << 22 |
                    (d ? i << 11 : (i >> 1) << 11 | (i & 1) << 21) |
-                   (uint32_t)op[2].reg << 16 | (uint32_t)op[1].reg << 5 |
-                   op[0].reg;
+                   static_cast<uint32_t>(op[2].reg) << 16 |
+                   static_cast<uint32_t>(op[1].reg) << 5 | op[0].reg;
             return 0;
         }
     }
@@ -4255,11 +4536,17 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             *err = "invalid operand for instruction";
             return -1;
         }
-        uint32_t b = n == 5         ? 0x0e809c00u
-                     : mn[0] == 'u' ? 0x2e809400u
-                                    : 0x0e809400u;
-        *out = b | (uint32_t)q << 30 | (uint32_t)op[2].reg << 16 |
-               (uint32_t)op[1].reg << 5 | op[0].reg;
+        uint32_t b;
+        if (n == 5) {
+            b = 0x0e809c00u;
+        } else if (mn[0] == 'u') {
+            b = 0x2e809400u;
+        } else {
+            b = 0x0e809400u;
+        }
+        *out = b | static_cast<uint32_t>(q) << 30 |
+               static_cast<uint32_t>(op[2].reg) << 16 |
+               static_cast<uint32_t>(op[1].reg) << 5 | op[0].reg;
         return 0;
     }
     if (nop && op[0].kind == A64O_VREG) {

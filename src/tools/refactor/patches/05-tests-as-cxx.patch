@@ -1,4 +1,4 @@
-From c31fdeccb22ff936f672604d5d33d02bfd751f91 Mon Sep 17 00:00:00 2001
+From 607a360c0d864f402dd2b2eb8943ac06739e27f2 Mon Sep 17 00:00:00 2001
 From: Johan Dahlin <jdahlin@gmail.com>
 Date: Sun, 29 Nov 2026 00:53:17 +0100
 Subject: [PATCH] test: compile the common unit tests and fuzz targets as C++
@@ -21,11 +21,11 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  8 files changed, 34 insertions(+), 25 deletions(-)
 
 diff --git a/bench/common-test.py b/bench/common-test.py
-index 127bee1a7..586837979 100755
+index 2427fe5df..9a1695d15 100755
 --- a/bench/common-test.py
 +++ b/bench/common-test.py
-@@ -9,12 +9,13 @@ else cc) against -Isrc/include and common/fail.cpp, under ASan and UBSan when
- that compiler has them, with warnings as errors, and run.  Needs only the
+@@ -10,12 +10,13 @@ that compiler has them (unless the test says "common-test: no-sanitize"),
+ with warnings as errors, and run.  Needs only the
  checkout (no build of vcc), so it is part of ci/premerge.sh.
  """
 +import shutil
@@ -36,13 +36,13 @@ index 127bee1a7..586837979 100755
  OUT = f'{R}/build/common-test'
 -CC = os.environ.get('CC', 'cc')
 +CC = os.environ.get('CXX') or shutil.which('clang++-23') or 'clang++'  # vcc builds as C++, and so do its unit tests
- SOURCES = [f'{R}/src/common/fail.cpp']
+ SOURCES = [f'{R}/src/common/fail.cpp', f'{R}/src/port/reserve.cpp']
  
  
-@@ -27,7 +28,10 @@ def sanitizer_flags():
- 
- def run_one(name, flags):
-     exe = f'{OUT}/{name}'
+@@ -31,7 +32,10 @@ def run_one(name, flags):
+     # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
+     if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
+         flags = []
 -    cmd = [CC, '-x', 'c', '-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread', f'-I{R}/src/include', f'-I{T}',
 +    cmd = [CC, '-x', 'c++', '-std=gnu++20', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
 +           # the tests initialize aggregates C's way
@@ -52,10 +52,10 @@ index 127bee1a7..586837979 100755
      p = subprocess.run(cmd, capture_output=True, text=True)
      if p.returncode:
 diff --git a/src/Makefile b/src/Makefile
-index 92fc1e13a..485b8310c 100644
+index fca261599..c47cadc97 100644
 --- a/src/Makefile
 +++ b/src/Makefile
-@@ -391,11 +391,11 @@ $(CPLUSPLUS_CHECK): check-cplusplus/%: %
+@@ -394,11 +394,11 @@ $(CPLUSPLUS_CHECK): check-cplusplus/%: %
  # On Linux: the distro clang's libFuzzer and the host's CPU flags.
  FUZZ_LIBFUZZER := $(wildcard $(LLVM)/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a $(LLVM)/lib/clang/*/lib/linux/libclang_rt.fuzzer-$(shell uname -m).a)
  ifneq ($(FUZZ_LIBFUZZER),)
@@ -69,7 +69,7 @@ index 92fc1e13a..485b8310c 100644
  FUZZ_ENGINE =
  FUZZ_DRIVER = test/fuzz/driver.c
  endif
-@@ -410,14 +410,17 @@ fuzz: $(FUZZ_OUT)/fuzz-lex $(FUZZ_OUT)/fuzz-pp $(FUZZ_OUT)/fuzz-diag
+@@ -413,14 +413,17 @@ fuzz: $(FUZZ_OUT)/fuzz-lex $(FUZZ_OUT)/fuzz-pp $(FUZZ_OUT)/fuzz-diag
  $(FUZZ_OUT):
  	mkdir -p $@
  

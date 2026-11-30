@@ -13,32 +13,36 @@
 #include "vir-internal.h"
 #include "vir/pass.h"
 
-static bool vir_compact_run(vir_function *f, vir_pass_context *ctx)
+namespace vir
 {
-    uint32_t n = vir_function_compact(f);
+
+static bool compact_run(vir::Function *f, vir::PassContext *ctx)
+{
+    uint32_t n = vir::function_compact(f);
 
     ctx->changes += n;
     return n != 0;
 }
 
-static const vir_pass_info vir_passes[] = {
+static const vir::PassInfo passes[] = {
     /* name       run              needs  keeps                              flags */
-    {"compact", vir_compact_run, 0, VIR_VALID_CFG | VIR_VALID_DOM, 0},
+    {"compact", vir::compact_run, 0, vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
+     0},
 };
-#define VIR_NPASS ((uint32_t)(sizeof vir_passes / sizeof *vir_passes))
+#define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
 
-const vir_pass_info *vir_pass_list(uint32_t *n)
+const vir::PassInfo *pass_list(uint32_t *n)
 {
     *n = VIR_NPASS;
-    return vir_passes;
+    return vir::passes;
 }
 
-const vir_pass_info *vir_pass_find(const char *name, size_t n)
+const vir::PassInfo *pass_find(const char *name, size_t n)
 {
-    for (const auto &pass : vir_passes)
+    for (const auto &pass : vir::passes)
         if (strlen(pass.name) == n && !memcmp(pass.name, name, n))
             return &pass;
-    return NULL;
+    return nullptr;
 }
 
 /* ---------------- the check of `keeps` ---------------- */
@@ -46,37 +50,45 @@ const vir_pass_info *vir_pass_find(const char *name, size_t n)
 /* The analyses of `keeps` still marked valid in f are computed again and compared.  Debug runs only: it
  * copies what it compares (malloc), puts f back as it found it, and returns the name of the first stale
  * analysis or NULL. */
-static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
+static const char *analyses_check(vir::Function *f, uint8_t keeps)
 {
-    vir_context *x = vir_context_get();
+    vir::Context *x = vir::context_get();
     uint32_t was = f->valid, vir_alloc_checker = was & keeps,
              nextra = f->extra_count, mark = x->cfg_mark, end = x->cfg_end,
              nb = f->block_count;
-    vir_block *snap;
-    uint32_t *lists = NULL, nl = 0;
-    const char *vir_alloc_check_failure_add = NULL;
+    vir::Block *snap;
+    uint32_t *lists = nullptr, nl = 0;
+    const char *vir_alloc_check_failure_add = nullptr;
 
     if (!vir_alloc_checker || !nb)
-        return NULL;
-    snap = (vir_block *)(malloc((size_t)nb * sizeof *snap));
+        return nullptr;
+    snap = static_cast<vir::Block *>(
+        malloc(static_cast<size_t>(nb) * sizeof *snap));
     if (!snap)
-        return NULL;
-    memcpy(snap, f->blocks, (size_t)nb * sizeof *snap);
-    if ((vir_alloc_checker & VIR_VALID_CFG) && end >= mark &&
+        return nullptr;
+    memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
+    if ((vir_alloc_checker & vir::VIR_VALID_CFG) && end >= mark &&
         end <= f->extra_count) {
         nl = end - mark;
-        lists = (uint32_t *)(malloc((size_t)(nl ? nl : 1) * 4));
+        size_t selected;
+        if (nl) {
+            selected = nl;
+        } else {
+            selected = 1;
+        }
+        lists =
+            static_cast<uint32_t *>(malloc(static_cast<size_t>(selected) * 4));
         if (!lists) {
             free(snap);
-            return NULL;
+            return nullptr;
         }
-        memcpy(lists, f->extra + mark, (size_t)nl * 4);
+        memcpy(lists, f->extra + mark, static_cast<size_t>(nl) * 4);
     }
     f->valid = 0;
-    if (!vir_cfg_build(f)) {
+    if (!vir::cfg_build(f)) {
         vir_alloc_check_failure_add = "cfg";
     } else {
-        if (vir_alloc_checker & VIR_VALID_CFG) {
+        if (vir_alloc_checker & vir::VIR_VALID_CFG) {
             for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++) {
                 if (f->blocks[b].predecessor_count !=
                         snap[b].predecessor_count ||
@@ -90,8 +102,8 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
             }
         }
         if (!vir_alloc_check_failure_add &&
-            (vir_alloc_checker & VIR_VALID_DOM)) {
-            if (!vir_dominators_build(f))
+            (vir_alloc_checker & vir::VIR_VALID_DOM)) {
+            if (!vir::dominators_build(f))
                 vir_alloc_check_failure_add = "dom";
             for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++)
                 if (f->blocks[b].immediate_dominator !=
@@ -101,9 +113,9 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
                     vir_alloc_check_failure_add = "dom";
         }
     }
-    memcpy(f->blocks, snap, (size_t)nb * sizeof *snap);
+    memcpy(f->blocks, snap, static_cast<size_t>(nb) * sizeof *snap);
     if (lists)
-        memcpy(f->extra + mark, lists, (size_t)nl * 4);
+        memcpy(f->extra + mark, lists, static_cast<size_t>(nl) * 4);
     f->extra_count = nextra;
     x->cfg_mark = mark;
     x->cfg_end = end;
@@ -113,8 +125,8 @@ static const char *vir_analyses_check(vir_function *f, uint8_t keeps)
     return vir_alloc_check_failure_add;
 }
 
-bool vir_pass_run(vir_function *f, const vir_pass_info *p,
-                  vir_pass_context *ctx, char *err, size_t n)
+bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
+              char *err, size_t n)
 {
     bool changed = p->run(f, ctx);
 
@@ -122,7 +134,7 @@ bool vir_pass_run(vir_function *f, const vir_pass_info *p,
         *err = 0;
     if (n && (ctx->checked || ctx->check_analyses)) {
         const char *vir_alloc_check_failure_add =
-            vir_analyses_check(f, p->keeps);
+            vir::analyses_check(f, p->keeps);
 
         if (vir_alloc_check_failure_add)
             snprintf(err, n,
@@ -132,3 +144,5 @@ bool vir_pass_run(vir_function *f, const vir_pass_info *p,
     }
     return changed;
 }
+
+} // namespace vir

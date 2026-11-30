@@ -7,8 +7,8 @@
 VPRIV virbuild_context *virbuild_context_get(codegen_context *e)
 {
     if (!e->vir_builder)
-        e->vir_builder =
-            (struct virbuild_context *)(calloc(1, sizeof(virbuild_context)));
+        e->vir_builder = static_cast<virbuild_context *>(
+            calloc(1, sizeof(virbuild_context)));
     return e->vir_builder;
 }
 
@@ -23,9 +23,13 @@ VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
 /* Each request invalidates earlier views into this worker's scratch storage. */
 VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes)
 {
-    void *buf = bytes <= SIZE_MAX
-                    ? vscratch_get(&e->vir_builder->pass_scratch, (size_t)bytes)
-                    : NULL;
+    void *buf;
+    if (bytes <= SIZE_MAX) {
+        buf = common::vscratch_get(&e->vir_builder->pass_scratch,
+                                   static_cast<size_t>(bytes));
+    } else {
+        buf = nullptr;
+    }
     if (!buf)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     return buf;
@@ -69,7 +73,7 @@ VPRIV uint32_t virbuild_block_insn_append(codegen_context *e, uint32_t b,
 
 /* a new instruction of block b after *prev (0: first), or at b's end (prev NULL) */
 VPRIV uint32_t virbuild_preir_insn_insert(codegen_context *e, uint32_t b,
-                                          uint32_t *prev, vir_insn in)
+                                          uint32_t *prev, vir::Insn in)
 {
     virbuild_context *V = e->vir_builder;
 
@@ -110,11 +114,12 @@ VPRIV uint32_t virbuild_constant_make(codegen_context *e, uint32_t op,
 VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
                                          int64_t v)
 {
-    if (ty == VIR_TYPE_I32)
-        return virbuild_constant_make(e, VIR_OP_ICONST, VIR_TYPE_I32, 0,
-                                      (uint32_t)v, 0);
-    return virbuild_constant_make(e, VIR_OP_ICONST, ty, 0, (uint32_t)v,
-                                  (uint32_t)((uint64_t)v >> 32));
+    if (ty == vir::VIR_TYPE_I32)
+        return virbuild_constant_make(e, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32,
+                                      0, static_cast<uint32_t>(v), 0);
+    return virbuild_constant_make(
+        e, vir::VIR_OP_ICONST, ty, 0, static_cast<uint32_t>(v),
+        static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32));
 }
 
 VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
@@ -147,11 +152,17 @@ VPRIV uint32_t virbuild_label_block(codegen_context *e, uint32_t l)
     virbuild_context *V = e->vir_builder;
 
     if (l >= V->label_capacity) {
-        uint32_t nc = V->label_capacity ? V->label_capacity : 256;
+        uint32_t nc;
+        if (V->label_capacity) {
+            nc = V->label_capacity;
+        } else {
+            nc = 256;
+        }
 
         while (nc <= l)
             nc *= 2;
-        V->labels = (uint32_t *)realloc(V->labels, nc * sizeof *V->labels);
+        V->labels =
+            static_cast<uint32_t *>(realloc(V->labels, nc * sizeof *V->labels));
         if (!V->labels)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
         memset(V->labels + V->label_capacity, 0xff,
@@ -172,12 +183,12 @@ VPRIV void virbuild_block_terminate(codegen_context *e, uint32_t op, uint32_t a,
     virbuild_context *V = e->vir_builder;
 
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
-        e, op, VIR_TYPE_VOID, fl, a, b, c, V->current_block);
+        e, op, vir::VIR_TYPE_VOID, fl, a, b, c, V->current_block);
     V->current_block = virbuild_block_new(e);
     V->store_count = 0;
 }
 
 VPRIV void virbuild_branch_emit(codegen_context *e, uint32_t blk)
 {
-    virbuild_block_terminate(e, VIR_OP_BR, blk, 0, 0, 0);
+    virbuild_block_terminate(e, vir::VIR_OP_BR, blk, 0, 0, 0);
 }

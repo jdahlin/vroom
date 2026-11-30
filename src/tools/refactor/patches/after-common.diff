@@ -1,0 +1,302 @@
+diff --git a/src/arch/a64/as/enc.cpp b/src/arch/a64/as/enc.cpp
+index a5ae43364..a13a32a9b 100644
+--- a/src/arch/a64/as/enc.cpp
++++ b/src/arch/a64/as/enc.cpp
+@@ -2487,7 +2487,7 @@ static const SysOp tlbiops[] = {
+     {"rvaale1os", 0, 8, 5, 7, 1},
+ };
+ 
+-static int sysop(Ctx *c, vspan_range<const SysOp> t)
++static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
+ {
+     const A64Op *o = c->op;
+     if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
+diff --git a/src/arch/a64/codegen/obj.cpp b/src/arch/a64/codegen/obj.cpp
+index 2dbe88dc5..3d4f2ddf6 100644
+--- a/src/arch/a64/codegen/obj.cpp
++++ b/src/arch/a64/codegen/obj.cpp
+@@ -725,7 +725,7 @@ static uint32_t a64_commit_patch_lower_bound(const codegen_commit_patch *pt,
+  * are spread out, and labels (loff) and records (pt) move with them.
+  * Returns the number of words added.
+  */
+-static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
++static uint32_t a64_commit_relax(common::vspan_range<const a64_record> in, uint32_t *wb,
+                                  uint32_t at, uint32_t *loff,
+                                  codegen_commit_patch *pt, uint32_t npt)
+ {
+diff --git a/src/arch/a64/vir/calling-convention.cpp b/src/arch/a64/vir/calling-convention.cpp
+index 9a9db0ffd..bc45785b8 100644
+--- a/src/arch/a64/vir/calling-convention.cpp
++++ b/src/arch/a64/vir/calling-convention.cpp
+@@ -7,7 +7,7 @@
+ /* where each argument of signature w goes (AAPCS64; Apple: unnamed on the stack, named
+  * packed); returns the count, *stk the bytes of stack arguments */
+ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+-                                        vspan_range<a64_vir_argument> out,
++                                        common::vspan_range<a64_vir_argument> out,
+                                         int32_t *stk)
+ {
+     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0;
+diff --git a/src/arch/a64/vir/lowering-internal.h b/src/arch/a64/vir/lowering-internal.h
+index f5a41b241..73b0e5eaa 100644
+--- a/src/arch/a64/vir/lowering-internal.h
++++ b/src/arch/a64/vir/lowering-internal.h
+@@ -250,7 +250,7 @@ VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
+                                                         const char *why);
+ #include "common/vector.h"
+ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+-                                        vspan_range<a64_vir_argument> out,
++                                        common::vspan_range<a64_vir_argument> out,
+                                         int32_t *stk);
+ VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
+                                       const vir::Insn *in);
+diff --git a/src/arch/x64/as/asm.cpp b/src/arch/x64/as/asm.cpp
+index 7ffe435e5..9afcb8089 100644
+--- a/src/arch/x64/as/asm.cpp
++++ b/src/arch/x64/as/asm.cpp
+@@ -1212,7 +1212,7 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
+ }
+ 
+ /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
+-static bool x64_needs_evex(const char *mn, vspan_range<const as::XOp> o)
++static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
+ {
+     static const char *const evex_only[] = {
+         "vpternlogd",      "vpternlogq",      "vpandd",
+diff --git a/src/as/macro.cpp b/src/as/macro.cpp
+index cdcf78f3e..5b3f6e53a 100644
+--- a/src/as/macro.cpp
++++ b/src/as/macro.cpp
+@@ -288,7 +288,7 @@ static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
+  * compiled once into pieces (r is the region for them), then each
+  * expansion is copies. */
+ static as::Template template_compile(as::Context *a, common::Region *r, as::Text body,
+-                                     vspan_range<const as::MacroParameter> ps,
++                                     common::vspan_range<const as::MacroParameter> ps,
+                                      int at)
+ {
+     const char *b = body.text;
+@@ -348,7 +348,7 @@ static as::Template template_compile(as::Context *a, common::Region *r, as::Text
+  * identifier, with or without the backslash */
+ static as::Template
+ template_compile_altmacro(common::Region *r, as::Text body,
+-                          vspan_range<const as::MacroParameter> ps)
++                          common::vspan_range<const as::MacroParameter> ps)
+ {
+     const char *b = body.text;
+     size_t n = body.length;
+@@ -471,7 +471,7 @@ static size_t template_expand(as::Context *a, char *o, const char *b,
+ }
+ 
+ static size_t template_expand_bound(as::Text body,
+-                                    vspan_range<const as::Text> args)
++                                    common::vspan_range<const as::Text> args)
+ {
+     size_t m = 0;
+     for (auto &arg : args)
+diff --git a/src/codegen/codegen-internal.h b/src/codegen/codegen-internal.h
+index 4f6cd10b5..c7ea539bc 100644
+--- a/src/codegen/codegen-internal.h
++++ b/src/codegen/codegen-internal.h
+@@ -1166,7 +1166,7 @@ VPRIV uint32_t a64_tail_ref(const codegen_context *e);
+ VPRIV bool em_local_eligible(codegen_context *e, uint32_t s);
+ VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type ty);
+ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
+-                                vspan_range<uint32_t> cand,
++                                common::vspan_range<uint32_t> cand,
+                                 bool (*target_ok)(cc *, ast_qualified_type));
+ /* rec/fallthrough.c: opaque records; no shared struct layout is assumed. */
+ struct record_layout {
+diff --git a/src/codegen/opt/locals.cpp b/src/codegen/opt/locals.cpp
+index a0a71f58f..4646590b2 100644
+--- a/src/codegen/opt/locals.cpp
++++ b/src/codegen/opt/locals.cpp
+@@ -39,7 +39,7 @@ VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type t)
+ /* Reuse the prepass's weighted references and symbol span. Equal weights retain
+  * symbol order, including when the bounded list is full. The caller owns cand. */
+ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
+-                                vspan_range<uint32_t> cand,
++                                common::vspan_range<uint32_t> cand,
+                                 bool (*target_ok)(cc *, ast_qualified_type))
+ {
+     codegen_unit *E = e->unit;
+diff --git a/src/codegen/unit-emit.cpp b/src/codegen/unit-emit.cpp
+index 5fd494a7d..600eb98b4 100644
+--- a/src/codegen/unit-emit.cpp
++++ b/src/codegen/unit-emit.cpp
+@@ -393,7 +393,7 @@ static vjob_region_pool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
+ 
+ static int codegen_chunks_commit(cc *c, const cc_options *o, const char *hp,
+                                  size_t hn, const char *tp, size_t tn,
+-                                 vspan_range<const codegen_chunk> ch)
++                                 common::vspan_range<const codegen_chunk> ch)
+ {
+     /* per function, written before read: reserved once per thread */
+     static _Thread_local uint32_t *wb, *lsym, *lser, ser;
+diff --git a/src/codegen/vir/condition-merge.cpp b/src/codegen/vir/condition-merge.cpp
+index dda57aead..7c8d681f8 100644
+--- a/src/codegen/vir/condition-merge.cpp
++++ b/src/codegen/vir/condition-merge.cpp
+@@ -32,7 +32,7 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
+ /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
+  * condition and a compare; all in block b, each read once */
+ static bool virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
+-                                            vspan_range<const uint32_t> cnt)
++                                            common::vspan_range<const uint32_t> cnt)
+ {
+     for (;;) {
+         const virbuild_preir_insn *x = &V->insns[v];
+diff --git a/src/frontend/c/ast-builder.cpp b/src/frontend/c/ast-builder.cpp
+index 919735b07..858060693 100644
+--- a/src/frontend/c/ast-builder.cpp
++++ b/src/frontend/c/ast-builder.cpp
+@@ -783,7 +783,7 @@ uint32_t ast_builder_math_call(cc *c, const char *name, size_t length,
+ }
+ 
+ CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
+-                                          vspan_range<const uint32_t> args,
++                                          common::vspan_range<const uint32_t> args,
+                                           uint32_t loc)
+ {
+     const cc_builtin *b = cc_builtin_table_get();
+diff --git a/src/frontend/c/builtins-vector.cpp b/src/frontend/c/builtins-vector.cpp
+index 811648ead..c237c44e2 100644
+--- a/src/frontend/c/builtins-vector.cpp
++++ b/src/frontend/c/builtins-vector.cpp
+@@ -539,7 +539,7 @@ static uint32_t cc_vector_op(cc *c, int op, ast_qualified_type t, uint32_t l,
+ 
+ /* a vector's lanes picked from a and b by indices (a, then b), of type rt */
+ static uint32_t cc_vector_pick(cc *c, ast_qualified_type rt, uint32_t a,
+-                               uint32_t b, vspan_range<const int> indices,
++                               uint32_t b, common::vspan_range<const int> indices,
+                                uint32_t loc)
+ {
+     cc_id_list list;
+diff --git a/src/frontend/c/cc-internal.h b/src/frontend/c/cc-internal.h
+index cdbfd6fd2..b7e854f4e 100644
+--- a/src/frontend/c/cc-internal.h
++++ b/src/frontend/c/cc-internal.h
+@@ -606,7 +606,7 @@ CC_PRIVATE uint32_t cc_literal_number_parse(cc *c, const pp::ptok *t);
+ CC_PRIVATE bool cc_token_kind_is_string(int k);
+ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c);
+ CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
+-                                            vspan_range<const pp::ptok> tokens,
++                                            common::vspan_range<const pp::ptok> tokens,
+                                             uint32_t loc);
+ CC_PRIVATE uint32_t cc_literal_character_build(cc *c);
+ CC_PRIVATE i128 cc_literal_character_value(cc *c, const pp::ptok *t,
+@@ -739,7 +739,7 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
+ /* a call of the library function the builtin `name` names, with its
+    arguments converted to the parameters' types */
+ CC_PRIVATE uint32_t cc_library_call_build(cc *c, const char *name,
+-                                          vspan_range<const uint32_t> args,
++                                          common::vspan_range<const uint32_t> args,
+                                           uint32_t loc);
+ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
+                                              size_t length,
+@@ -962,7 +962,7 @@ CC_PRIVATE bool cc_lazy_body_eligible(cc *c, uint32_t s,
+                                       const cc_declarator *d);
+ CC_PRIVATE void cc_lazy_body_token_append(cc *c, const pp::ptok *t);
+ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d);
+-CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L);
++CC_PRIVATE void cc_lazy_body_replayed(common::vspan_range<const cc_lazy_function> L);
+ CC_PRIVATE void cc_lazy_body_closure(cc *c);
+ /* func.c */
+ CC_PRIVATE void cc_function_definition_parse(cc *c, uint32_t s,
+diff --git a/src/frontend/c/lazy-body.cpp b/src/frontend/c/lazy-body.cpp
+index 188fd79ca..709067b72 100644
+--- a/src/frontend/c/lazy-body.cpp
++++ b/src/frontend/c/lazy-body.cpp
+@@ -25,7 +25,7 @@ void cc_lazy_body_statistics(char *buf, size_t n)
+ }
+ 
+ /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
+-CC_PRIVATE void cc_lazy_body_replayed(vspan_range<const cc_lazy_function> L)
++CC_PRIVATE void cc_lazy_body_replayed(common::vspan_range<const cc_lazy_function> L)
+ {
+     for (auto &function : L) {
+         atomic_fetch_add_explicit(&cc_lazy_body_kept_functions, 1,
+diff --git a/src/frontend/c/literal.cpp b/src/frontend/c/literal.cpp
+index 5c98fc8f6..590791ee9 100644
+--- a/src/frontend/c/literal.cpp
++++ b/src/frontend/c/literal.cpp
+@@ -565,7 +565,7 @@ CC_PRIVATE uint32_t cc_literal_string_parse(cc *c)
+ /* the string literal of these pieces, concatenated (the last prefix the kind of every piece): a
+    STRING node, an lvalue of its array type; a raw piece (R"delim(...)delim") is taken as written */
+ CC_PRIVATE uint32_t cc_literal_string_build(cc *c,
+-                                            vspan_range<const pp::ptok> tokens,
++                                            common::vspan_range<const pp::ptok> tokens,
+                                             uint32_t loc)
+ {
+     int kind = lex::LEX_TOKEN_STRING;
+diff --git a/src/frontend/c/replay.cpp b/src/frontend/c/replay.cpp
+index 32f8324bd..69cc20e26 100644
+--- a/src/frontend/c/replay.cpp
++++ b/src/frontend/c/replay.cpp
+@@ -1102,7 +1102,7 @@ static void w_list(cc *c, uint32_t l, uint32_t n)
+ }
+ 
+ /* the refs of an older record */
+-static void w_refs(cc *c, const void *rec, vspan_range<const fd> f)
++static void w_refs(cc *c, const void *rec, common::vspan_range<const fd> f)
+ {
+     for (auto &entry : f) {
+         uint64_t v = rd(rec, entry);
+@@ -1684,7 +1684,7 @@ static uint64_t tr(trx *x, int k, uint64_t v64)
+ }
+ 
+ /* a record's refs, in place */
+-static void tr_rec(trx *x, void *rec, vspan_range<const fd> f, uint32_t self)
++static void tr_rec(trx *x, void *rec, common::vspan_range<const fd> f, uint32_t self)
+ {
+     for (auto &entry : f) {
+         if (entry.kind == K_IMM)
+@@ -1904,7 +1904,7 @@ rel_one(const drent *e, relset *rl, uint32_t off, fd f, uint64_t v64)
+ }
+ 
+ static inline bool rel_rec(const drent *e, relset *rl, uint32_t off,
+-                           const void *rec, vspan_range<const fd> f)
++                           const void *rec, common::vspan_range<const fd> f)
+ {
+     bool ok = true;
+ 
+@@ -2920,7 +2920,7 @@ static bool pair(un *u, int k, uint64_t a64, uint64_t b64);
+ 
+ /* pair a record's references that tc_intern did not take as values (types not builtin, refs not 0) */
+ static bool refs_rest(un *u, const void *a, const void *b,
+-                      vspan_range<const fd> f)
++                      common::vspan_range<const fd> f)
+ {
+     for (auto &entry : f) {
+         int k = entry.kind;
+@@ -3096,7 +3096,7 @@ static int ty_vx(const ctype *t)
+            (t->flags & AST_TYPE_FLAG_ALIGNED ? 16 : 0);
+ }
+ 
+-static void vm_build(vspan_range<const fd> f, uint64_t *m)
++static void vm_build(common::vspan_range<const fd> f, uint64_t *m)
+ {
+     for (auto &entry : f)
+         if (entry.kind == K_IMM)
+@@ -3197,7 +3197,7 @@ static bool un_ty(un *u, const ctype *a, const ctype *b)
+     return true;
+ }
+ 
+-static bool un_rec(un *u, const void *a, const void *b, vspan_range<const fd> f)
++static bool un_rec(un *u, const void *a, const void *b, common::vspan_range<const fd> f)
+ {
+     for (auto &entry : f) {
+         if (!pair(u, entry.kind, rd(a, entry), rd(b, entry))) {
+diff --git a/src/ld/objcopy.cpp b/src/ld/objcopy.cpp
+index 60e00a98f..24f3fcefb 100644
+--- a/src/ld/objcopy.cpp
++++ b/src/ld/objcopy.cpp
+@@ -531,7 +531,7 @@ static struct objcopy_option_set {
+     uint32_t dump_count;
+ } objcopy_options;
+ 
+-static bool objcopy_name_list_match(vspan_range<const char *> v,
++static bool objcopy_name_list_match(common::vspan_range<const char *> v,
+                                     const char *name)
+ {
+     for (auto entry : v) {

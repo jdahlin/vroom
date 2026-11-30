@@ -4,12 +4,12 @@
 
 VPRIV bool x64_tail_return(codegen_context *e, uint32_t expr)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     walk_state *W = e->walk_state;
     uint32_t callee;
     int64_t slots[6];
     codegen_value values[6];
-    const node *call;
+    const cc::node *call;
 
     bool ms = e->x64_context->msfn;
 
@@ -19,7 +19,7 @@ VPRIV bool x64_tail_return(codegen_context *e, uint32_t expr)
         !em_tail_candidate(e, W->function_symbol, expr, ms ? 4 : 6, &callee))
         return false;
     /* the same convention on both sides; Windows: not through __imp_ or .refptr. */
-    if ((cc_func_abi(c, c->syms[callee].ty) == CC_FNABI_MS) != ms ||
+    if ((cc::func_abi(c, c->syms[callee].ty) == cc::CC_FNABI_MS) != ms ||
         (CODEGEN_IS_WIN64(c) &&
          codegen_symbol_needs_got(
              c, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, callee))))
@@ -44,21 +44,23 @@ VPRIV bool x64_tail_return(codegen_context *e, uint32_t expr)
         }
     }
     for (uint32_t i = 0; i < call->c; i++) {
-        ast_qualified_type ty = N(c->lists[call->b + i])->ty;
+        cc::ast_qualified_type ty = N(c->lists[call->b + i])->ty;
         if (slots[i]) {
             codegen_lvalue from = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = slots[i]};
 
             x64_load(e,
-                     ms ? x64w_argreg((int)i) : x64_argument_register((int)i),
+                     ms ? x64w_argreg(static_cast<int>(i))
+                        : x64_argument_register(static_cast<int>(i)),
                      &from, walk_type_size(c, ty), walk_type_is_signed(c, ty));
         } else {
             x64_record_emit_three_registers(
                 e, X64_OP_MOVI, walk_type_size(c, ty),
-                ms ? x64w_argreg((int)i) : x64_argument_register((int)i),
+                ms ? x64w_argreg(static_cast<int>(i))
+                   : x64_argument_register(static_cast<int>(i)),
                 X64_REGISTER_NONE, X64_REGISTER_NONE)
-                ->immediate =
-                (int64_t)codegen_integer_truncate(c, values[i].integer, ty);
+                ->immediate = static_cast<int64_t>(
+                codegen_integer_truncate(c, values[i].integer, ty));
         }
     }
     codegen_reference_note(
@@ -74,8 +76,12 @@ VPRIV uint32_t x64_tail_ref(const codegen_context *e)
 
     /* Only the common return label may follow this slice's terminal marker. */
     for (uint32_t k = X->record_count; k-- > 0;)
-        if (X->records[k].opcode != X64_OP_LABEL)
-            return X->records[k].opcode == X64_OP_TAIL ? X->records[k].reference
-                                                       : 0;
+        if (X->records[k].opcode != X64_OP_LABEL) {
+            if (X->records[k].opcode == X64_OP_TAIL) {
+                return X->records[k].reference;
+            } else {
+                return 0;
+            }
+        }
     return 0;
 }

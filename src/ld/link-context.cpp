@@ -2,22 +2,25 @@
 
 #include "ld-internal.h"
 
+namespace ld
+{
+
 /* a new context for one link: every field starts at zero but these; NULL
    when out of memory */
-VPRIV struct ld_context *ld_context_create(FILE *error_stream, int directory_fd)
+VPRIV ld::Context *context_create(FILE *error_stream, int directory_fd)
 {
-    struct ld_context *ctx = (struct ld_context *)calloc(1, sizeof *ctx);
+    ld::Context *ctx = static_cast<ld::Context *>(calloc(1, sizeof *ctx));
 
     if (!ctx)
-        return NULL;
+        return nullptr;
     ctx->options.directory_fd = directory_fd;
     ctx->diagnostics.error_stream = error_stream;
     ctx->diagnostics.program = "vld";
     ctx->diagnostics.error_limit = 20;
     ctx->diagnostics.limit_is_announced = true;
     ctx->diagnostics.blank_line_after_multiline = true;
-    ctx->timing.enabled = getenv("VLD_TIME") != NULL;
-    struct ld_output *o = &ctx->output;
+    ctx->timing.enabled = getenv("VLD_TIME") != nullptr;
+    ld::Output *o = &ctx->output;
     o->rela_dyn_section = o->build_id_section = o->comment_section =
         o->got_section = LD_NONE;
     o->eh_frame_header_section = o->symtab_section = o->strtab_section =
@@ -34,8 +37,10 @@ VPRIV struct ld_context *ld_context_create(FILE *error_stream, int directory_fd)
 
 /* the end of a link: the context's own memory (the rest of the link's memory
    is in the regions, which ld_regions_free unmaps) */
-VPRIV void ld_context_destroy(struct ld_context *ctx)
+VPRIV void context_destroy(ld::Context *ctx)
 {
     free(ctx->inputs.lazy_symbols.v); /* the one malloc'ed field */
     free(ctx);
 }
+
+} // namespace ld

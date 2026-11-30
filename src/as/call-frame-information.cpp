@@ -11,6 +11,9 @@
 #include "as-internal.h"
 #include "common/span.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- CFI */
 
 enum {
@@ -32,7 +35,7 @@ enum {
 
 /* a DWARF register: x0-x30/w0-w30, sp/wsp, fp, lr, v/b/h/s/d/q 0-31 (64+), or a number */
 /* x86-64's DWARF register numbers (the SysV psABI's) */
-static int as_cfi_register_x64_parse(const char *s, size_t n)
+static int cfi_register_x64_parse(const char *s, size_t n)
 {
     static const char *const nm[17] = {"rax", "rdx", "rcx", "rbx", "rsi", "rdi",
                                        "rbp", "rsp", "r8",  "r9",  "r10", "r11",
@@ -42,55 +45,57 @@ static int as_cfi_register_x64_parse(const char *s, size_t n)
     if (n >= sizeof b)
         return -1;
     for (size_t i = 0; i < n; i++)
-        b[i] = (char)as_char_to_lower((unsigned char)s[i]);
+        b[i] = static_cast<char>(
+            as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
     for (int i = 0; i < 17; i++)
         if (!strcmp(b, nm[i]))
             return i;
-    if (!strncmp(b, "xmm", 3) && as_char_is_digit((unsigned char)b[3]) &&
-        atoi(b + 3) < 16)
+    if (!strncmp(b, "xmm", 3) &&
+        as::char_is_digit(static_cast<unsigned char>(b[3])) && atoi(b + 3) < 16)
         return 17 + atoi(b + 3);
     return -1;
 }
 
-static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
-                                 uint32_t *r)
+static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
+                              uint32_t *r)
 {
-    const char *p = as_whitespace_skip(*pp, e), *s = p;
-    if (a->object->machine == EM_X86_64 && p < e && *p == '%') {
+    const char *p = as::whitespace_skip(*pp, e), *s = p;
+    if (a->object->machine == obj::EM_X86_64 && p < e && *p == '%') {
         int k;
         s = ++p;
-        while (p < e && (as_char_is_identifier((unsigned char)*p) ||
-                         as_char_is_digit((unsigned char)*p)))
+        while (p < e &&
+               (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
+                as::char_is_digit(static_cast<unsigned char>(*p))))
             p++;
-        if ((k = as_cfi_register_x64_parse(s, (size_t)(p - s))) < 0)
-            return as_error_report(a, "invalid register name");
+        if ((k = as::cfi_register_x64_parse(s, static_cast<size_t>(p - s))) < 0)
+            return as::error_report(a, "invalid register name");
         *pp = p;
-        *r = (uint32_t)k;
+        *r = static_cast<uint32_t>(k);
         return 0;
     }
-    while (p < e && as_char_is_identifier((unsigned char)*p))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    size_t n = (size_t)(p - s);
+    size_t n = static_cast<size_t>(p - s);
     if (!n)
-        return as_error_report(a, "expected register");
+        return as::error_report(a, "expected register");
     *pp = p;
     /* x86-64: a register's name may come without its % */
-    if (a->object->machine == EM_X86_64 &&
-        !as_char_is_digit((unsigned char)s[0])) {
-        int k = as_cfi_register_x64_parse(s, n);
+    if (a->object->machine == obj::EM_X86_64 &&
+        !as::char_is_digit(static_cast<unsigned char>(s[0]))) {
+        int k = as::cfi_register_x64_parse(s, n);
 
         if (k < 0)
-            return as_error_report(a, "invalid register name");
-        *r = (uint32_t)k;
+            return as::error_report(a, "invalid register name");
+        *r = static_cast<uint32_t>(k);
         return 0;
     }
-    if (as_char_is_digit((unsigned char)s[0])) {
+    if (as::char_is_digit(static_cast<unsigned char>(s[0]))) {
         uint32_t v = 0;
-        for (auto entry : vspan(s, n)) {
-            if (!as_char_is_digit((unsigned char)entry))
-                return as_error_report(a, "invalid register number");
-            v = v * 10 + (uint32_t)(entry - '0');
+        for (auto entry : common::vspan(s, n)) {
+            if (!as::char_is_digit(static_cast<unsigned char>(entry)))
+                return as::error_report(a, "invalid register number");
+            v = v * 10 + static_cast<uint32_t>(entry - '0');
         }
         *r = v;
         return 0;
@@ -108,110 +113,122 @@ static int as_cfi_register_parse(as_context *a, const char **pp, const char *e,
         *r = 30;
         return 0;
     }
-    char c = (char)(s[0] | 0x20);
+    char c = static_cast<char>(s[0] | 0x20);
     if (n >= 2 && n <= 3 && strchr("xwvbhsdq", c) &&
-        as_char_is_digit((unsigned char)s[1]) &&
-        (n == 2 || as_char_is_digit((unsigned char)s[2]))) {
-        uint32_t v = (uint32_t)(s[1] - '0');
+        as::char_is_digit(static_cast<unsigned char>(s[1])) &&
+        (n == 2 || as::char_is_digit(static_cast<unsigned char>(s[2])))) {
+        uint32_t v = static_cast<uint32_t>(s[1] - '0');
         if (n == 3)
-            v = v * 10 + (uint32_t)(s[2] - '0');
+            v = v * 10 + static_cast<uint32_t>(s[2] - '0');
         if ((c == 'x' || c == 'w') ? v > 30 : v > 31)
-            return as_error_report(a, "invalid register name");
-        *r = (c == 'x' || c == 'w') ? v : 64 + v;
+            return as::error_report(a, "invalid register name");
+        if ((c == 'x' || c == 'w')) {
+            *r = v;
+        } else {
+            *r = 64 + v;
+        }
         return 0;
     }
-    return as_error_report(a, "invalid register name");
+    return as::error_report(a, "invalid register name");
 }
 
-static struct as_cfi_instruction *as_cfi_instruction_push(as_context *a,
-                                                          uint8_t op)
+static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
 {
     if (a->cfi_instruction_count == a->cfi_instruction_capacity) {
-        uint32_t nc =
-            a->cfi_instruction_capacity ? a->cfi_instruction_capacity * 2 : 256;
-        struct as_cfi_instruction *t =
-            (struct as_cfi_instruction *)as_region_alloc(&a->definitions,
-                                                         sizeof *t * nc);
+        uint32_t nc;
+        if (a->cfi_instruction_capacity) {
+            nc = a->cfi_instruction_capacity * 2;
+        } else {
+            nc = 256;
+        }
+        as::CfiInstruction *t = static_cast<as::CfiInstruction *>(
+            as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->cfi_instruction_count)
             memcpy(t, a->cfi_instructions,
                    sizeof *t * a->cfi_instruction_count);
         a->cfi_instructions = t;
         a->cfi_instruction_capacity = nc;
     }
-    struct as_cfi_instruction *c =
-        &a->cfi_instructions[a->cfi_instruction_count++];
+    as::CfiInstruction *c = &a->cfi_instructions[a->cfi_instruction_count++];
     memset(c, 0, sizeof *c);
     c->operation = op;
-    c->label = as_label_temporary_define(a);
+    c->label = as::label_temporary_define(a);
     a->frame_descriptions[a->frame_description_count - 1].instruction_count++;
     return c;
 }
 
-VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
-                           const char *e)
+VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
+                        const char *e)
 {
 #define AS_CFI_DIRECTIVE_IS(lit)                                               \
     (w.length == sizeof(lit) - 1 && !memcmp(w.text, lit, w.length))
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (AS_CFI_DIRECTIVE_IS("cfi_sections")) {
         int eh = 0, dbg = 0;
         while (p < e) {
             const char *s = p;
             while (p < e && *p != ',' && *p != ' ' && *p != '\t')
                 p++;
-            as_text t = {s, (uint32_t)(p - s)};
-            if (as_text_equals(t, ".eh_frame"))
+            as::Text t = {s, static_cast<uint32_t>(p - s)};
+            if (as::text_equals(t, ".eh_frame"))
                 eh = 1;
-            else if (as_text_equals(t, ".debug_frame"))
+            else if (as::text_equals(t, ".debug_frame"))
                 dbg = 1;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',')
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
         }
         if (dbg)
-            return as_error_report(a, ".debug_frame is not supported");
+            return as::error_report(a, ".debug_frame is not supported");
         a->cfi_eh_frame_selected = !eh;
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_startproc")) {
         if (a->in_frame_description)
-            return as_error_report(
+            return as::error_report(
                 a, "starting new .cfi frame before finishing the previous one");
         if (a->frame_description_count == a->frame_description_capacity) {
-            uint32_t nc = a->frame_description_capacity
-                              ? a->frame_description_capacity * 2
-                              : 64;
-            struct as_frame_description *t =
-                (struct as_frame_description *)as_region_alloc(&a->definitions,
-                                                               sizeof *t * nc);
+            uint32_t nc;
+            if (a->frame_description_capacity) {
+                nc = a->frame_description_capacity * 2;
+            } else {
+                nc = 64;
+            }
+            as::FrameDescription *t = static_cast<as::FrameDescription *>(
+                as::region_alloc(&a->definitions, sizeof *t * nc));
             if (a->frame_description_count)
                 memcpy(t, a->frame_descriptions,
                        sizeof *t * a->frame_description_count);
             a->frame_descriptions = t;
             a->frame_description_capacity = nc;
         }
-        struct as_frame_description *f =
+        as::FrameDescription *f =
             &a->frame_descriptions[a->frame_description_count++];
         memset(f, 0, sizeof *f);
-        as_text t = as_text_trim(p, e);
+        as::Text t = as::text_trim(p, e);
         if (t.length) {
-            if (!as_text_equals(t, "simple"))
-                return as_error_report(a, "unexpected token");
+            if (!as::text_equals(t, "simple"))
+                return as::error_report(a, "unexpected token");
             f->is_simple = 1;
         }
-        f->start = as_label_temporary_define(a);
+        f->start = as::label_temporary_define(a);
         f->first_instruction = a->cfi_instruction_count;
-        f->return_register = a->object->machine == EM_X86_64 ? 16 : 30;
+        if (a->object->machine == obj::EM_X86_64) {
+            f->return_register = 16;
+        } else {
+            f->return_register = 30;
+        }
         a->in_frame_description = 1;
         return 0;
     }
     if (!a->in_frame_description)
-        return as_error_report(a, "this directive must appear between "
-                                  ".cfi_startproc and .cfi_endproc directives");
-    struct as_frame_description *f =
+        return as::error_report(a,
+                                "this directive must appear between "
+                                ".cfi_startproc and .cfi_endproc directives");
+    as::FrameDescription *f =
         &a->frame_descriptions[a->frame_description_count - 1];
     if (AS_CFI_DIRECTIVE_IS("cfi_endproc")) {
-        f->end = as_label_temporary_define(a);
+        f->end = as::label_temporary_define(a);
         a->in_frame_description = 0;
         return 0;
     }
@@ -225,22 +242,24 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
 		   personality indirect too (0x9b) */
         int is_lsda = AS_CFI_DIRECTIVE_IS("cfi_lsda");
         int64_t enc;
-        as_value v;
-        if (as_expression_absolute_parse(a, &p, e, &enc))
+        as::Value v;
+        if (as::expression_absolute_parse(a, &p, e, &enc))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e || *p != ',')
-            return as_error_report(a, "expected a comma");
-        p = as_whitespace_skip(p + 1, e);
-        if (as_expression_value_parse(a, &p, e, &v))
+            return as::error_report(a, "expected a comma");
+        p = as::whitespace_skip(p + 1, e);
+        if (as::expression_value_parse(a, &p, e, &v))
             return -1;
         if ((enc & 0x7f) != 0x1b)
-            return as_error_report(
+            return as::error_report(
                 a, "unsupported pointer encoding (only pc-relative sdata4)");
         if (is_lsda)
-            f->has_lsda = 1, f->lsda_encoding = (uint8_t)enc, f->lsda = v;
+            f->has_lsda = 1, f->lsda_encoding = static_cast<uint8_t>(enc),
+            f->lsda = v;
         else
-            f->has_personality = 1, f->personality_encoding = (uint8_t)enc,
+            f->has_personality = 1,
+            f->personality_encoding = static_cast<uint8_t>(enc),
             f->personality = v;
         return 0;
     }
@@ -249,35 +268,34 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_return_column"))
-        return as_cfi_register_parse(a, &p, e, &f->return_register);
+        return as::cfi_register_parse(a, &p, e, &f->return_register);
     if (AS_CFI_DIRECTIVE_IS("cfi_remember_state")) {
-        as_cfi_instruction_push(a, AS_CFI_REMEMBER);
+        as::cfi_instruction_push(a, as::AS_CFI_REMEMBER);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_restore_state")) {
-        as_cfi_instruction_push(a, AS_CFI_RESTORE_STATE);
+        as::cfi_instruction_push(a, as::AS_CFI_RESTORE_STATE);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_negate_ra_state") ||
         AS_CFI_DIRECTIVE_IS("cfi_window_save")) {
-        as_cfi_instruction_push(a, AS_CFI_NEGATE_RA);
+        as::cfi_instruction_push(a, as::AS_CFI_NEGATE_RA);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
-        uint8_t *b =
-            (uint8_t *)(as_region_alloc(&a->definitions, (size_t)(e - p) + 1));
+        uint8_t *b = static_cast<uint8_t *>(
+            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
         uint32_t n = 0;
         while (p < e) {
             int64_t v;
-            if (as_expression_absolute_parse(a, &p, e, &v))
+            if (as::expression_absolute_parse(a, &p, e, &v))
                 return -1;
-            b[n++] = (uint8_t)v;
-            p = as_whitespace_skip(p, e);
+            b[n++] = static_cast<uint8_t>(v);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',')
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
         }
-        struct as_cfi_instruction *c =
-            as_cfi_instruction_push(a, AS_CFI_ESCAPE);
+        as::CfiInstruction *c = as::cfi_instruction_push(a, as::AS_CFI_ESCAPE);
         c->escape_bytes = b;
         c->offset = n;
         return 0;
@@ -287,47 +305,47 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
     uint8_t op;
     if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_offset") ||
         AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")) {
-        if (as_expression_absolute_parse(a, &p, e, &off))
+        if (as::expression_absolute_parse(a, &p, e, &off))
             return -1;
         op = AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")
-                 ? AS_CFI_ADJUST
-                 : AS_CFI_DEF_CFA_OFFSET;
+                 ? as::AS_CFI_ADJUST
+                 : as::AS_CFI_DEF_CFA_OFFSET;
     } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register") ||
                AS_CFI_DIRECTIVE_IS("cfi_restore") ||
                AS_CFI_DIRECTIVE_IS("cfi_undefined") ||
                AS_CFI_DIRECTIVE_IS("cfi_same_value")) {
-        if (as_cfi_register_parse(a, &p, e, &r1))
+        if (as::cfi_register_parse(a, &p, e, &r1))
             return -1;
         op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register")
-                 ? AS_CFI_DEF_CFA_REGISTER
-             : AS_CFI_DIRECTIVE_IS("cfi_restore")   ? AS_CFI_RESTORE
-             : AS_CFI_DIRECTIVE_IS("cfi_undefined") ? AS_CFI_UNDEFINED
-                                                    : AS_CFI_SAME;
+                 ? as::AS_CFI_DEF_CFA_REGISTER
+             : AS_CFI_DIRECTIVE_IS("cfi_restore")   ? as::AS_CFI_RESTORE
+             : AS_CFI_DIRECTIVE_IS("cfi_undefined") ? as::AS_CFI_UNDEFINED
+                                                    : as::AS_CFI_SAME;
     } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa") ||
                AS_CFI_DIRECTIVE_IS("cfi_offset") ||
                AS_CFI_DIRECTIVE_IS("cfi_rel_offset") ||
                AS_CFI_DIRECTIVE_IS("cfi_register")) {
-        if (as_cfi_register_parse(a, &p, e, &r1))
+        if (as::cfi_register_parse(a, &p, e, &r1))
             return -1;
-        p = as_whitespace_skip(p, e);
+        p = as::whitespace_skip(p, e);
         if (p >= e || *p != ',')
-            return as_error_report(a, "expected comma");
+            return as::error_report(a, "expected comma");
         p++;
         if (AS_CFI_DIRECTIVE_IS("cfi_register")) {
-            if (as_cfi_register_parse(a, &p, e, &r2))
+            if (as::cfi_register_parse(a, &p, e, &r2))
                 return -1;
-            op = AS_CFI_REGISTER;
+            op = as::AS_CFI_REGISTER;
         } else {
-            if (as_expression_absolute_parse(a, &p, e, &off))
+            if (as::expression_absolute_parse(a, &p, e, &off))
                 return -1;
-            op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa")  ? AS_CFI_DEF_CFA
-                 : AS_CFI_DIRECTIVE_IS("cfi_offset") ? AS_CFI_OFFSET
-                                                     : AS_CFI_REL_OFFSET;
+            op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa")  ? as::AS_CFI_DEF_CFA
+                 : AS_CFI_DIRECTIVE_IS("cfi_offset") ? as::AS_CFI_OFFSET
+                                                     : as::AS_CFI_REL_OFFSET;
         }
     } else
-        return as_error_report(a, "unknown directive '.%.*s'", (int)w.length,
-                               w.text);
-    struct as_cfi_instruction *c = as_cfi_instruction_push(a, op);
+        return as::error_report(a, "unknown directive '.%.*s'",
+                                static_cast<int>(w.length), w.text);
+    as::CfiInstruction *c = as::cfi_instruction_push(a, op);
     c->register_first = r1;
     c->register_second = r2;
     c->offset = off;
@@ -337,30 +355,39 @@ VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
 
 /* .eh_frame as MC's FrameEmitterImpl writes it: per FDE, its CIE first when
  * it is new; entries padded to 4 with DW_CFA_nop */
-VPRIV void as_cfi_frame_emit(as_context *a)
+VPRIV void cfi_frame_emit(as::Context *a)
 {
-    ElfObj *o = a->object;
+    obj::ElfObj *o = a->object;
     if (a->in_frame_description) {
-        as_error_report(a, "unfinished frame");
+        as::error_report(a, "unfinished frame");
         return;
     }
     if (!a->frame_description_count || a->cfi_eh_frame_selected)
         return;
-    int x86 = o->machine == EM_X86_64, coff = o->format == OBJ_COFF;
+    int x86 = o->machine == obj::EM_X86_64, coff = o->format == obj::OBJ_COFF;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
-    int daf = x86 && !coff ? -8 : -4;
-    uint32_t sec =
-        coff ? coff_section(o, ".eh_frame", 9,
-                            COFF_SCN_INIT_DATA | COFF_SCN_READ, 0, 0)
-             : elf_section(
-                   o, ".eh_frame", 9,
-                   x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : SHT_PROGBITS,
-                   SHF_ALLOC, 0, 0);
+    int daf;
+    if (x86 && !coff) {
+        daf = -8;
+    } else {
+        daf = -4;
+    }
+    uint32_t sec;
+    if (coff) {
+        sec = obj::coff_section(o, ".eh_frame", 9,
+                                obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ, 0,
+                                0);
+    } else {
+        sec = obj::elf_section(
+            o, ".eh_frame", 9,
+            x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::SHT_PROGBITS,
+            obj::SHF_ALLOC, 0, 0);
+    }
     uint32_t fr = sec;
-    if (elf_sec(o, sec)->align < 3)
-        elf_sec(o, sec)->align = 3;
-    elf_data(o, fr);
-    as_fragment_offsets_cache(o);
+    if (obj::elf_sec(o, sec)->align < 3)
+        obj::elf_sec(o, sec)->align = 3;
+    obj::elf_data(o, fr);
+    as::fragment_offsets_cache(o);
     struct {
         uint32_t key, off, personality;
         uint8_t has_personality, has_lsda;
@@ -368,40 +395,43 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     uint32_t ncie = 0;
     struct {
         size_t off;
-        as_value v;
-    } *ptrs = (__typeof__(ptrs))as_region_alloc(
+        as::Value v;
+    } *ptrs = static_cast<__typeof__(ptrs)>(as::region_alloc(
         &a->definitions,
-        sizeof *ptrs * (2 * (size_t)a->frame_description_count + 8));
+        sizeof *ptrs *
+            (2 * static_cast<size_t>(a->frame_description_count) + 8)));
     uint32_t nptrs = 0;
     size_t cap = 64;
     for (uint32_t i = 0; i < a->frame_description_count; i++) {
-        cap += 80 + 16 * (size_t)a->frame_descriptions[i].instruction_count;
+        cap += 80 + 16 * static_cast<size_t>(
+                             a->frame_descriptions[i].instruction_count);
         if (coff && (a->frame_descriptions[i].has_personality ||
                      a->frame_descriptions[i].has_lsda)) {
-            as_error_report(
+            as::error_report(
                 a, ".cfi_personality and .cfi_lsda are not supported for COFF");
             return;
         }
     }
     for (const auto &cfi_instruction :
-         vspan(a->cfi_instructions, a->cfi_instruction_count))
-        if (cfi_instruction.operation == AS_CFI_ESCAPE)
-            cap += (size_t)cfi_instruction.offset;
-    as_byte_span b = {(uint8_t *)as_region_alloc(&a->definitions, cap), 0};
-    size_t *pcbs = (size_t *)(as_region_alloc(
+         common::vspan(a->cfi_instructions, a->cfi_instruction_count))
+        if (cfi_instruction.operation == as::AS_CFI_ESCAPE)
+            cap += static_cast<size_t>(cfi_instruction.offset);
+    as::ByteSpan b = {
+        static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)), 0};
+    size_t *pcbs = static_cast<size_t *>(as::region_alloc(
         &a->definitions, sizeof(size_t) * a->frame_description_count));
     /* MC stable-sorts the FDEs by CIE key: personality (none first), its
        encoding, the LSDA's encoding, signal frame, simple, RA column, B key.
        MC orders two personalities by symbol address; here they keep the
        order they first appear in */
-    uint32_t *ord = (uint32_t *)(as_region_alloc(
+    uint32_t *ord = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions, sizeof(uint32_t) * a->frame_description_count));
-    uint64_t *rank = (uint64_t *)(as_region_alloc(
+    uint64_t *rank = static_cast<uint64_t *>(as::region_alloc(
         &a->definitions, sizeof(uint64_t) * a->frame_description_count));
     __typeof__(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
     for (uint32_t i = 0; i < a->frame_description_count; i++) {
-        struct as_frame_description *f = &a->frame_descriptions[i];
+        as::FrameDescription *f = &a->frame_descriptions[i];
         /* 0 none, else 1 + the personality's index among the distinct ones
            (at most 8: one CIE each) */
         uint64_t personality = 0;
@@ -411,16 +441,16 @@ VPRIV void as_cfi_frame_emit(as_context *a)
                 j++;
             if (j == npersonalities && npersonalities < 8)
                 personalities[npersonalities++] = f->personality.add;
-            personality = (uint64_t)j + 1;
+            personality = static_cast<uint64_t>(j) + 1;
         }
         uint64_t encodings = 0;
         if (f->has_personality)
-            encodings |= (uint64_t)f->personality_encoding << 8;
+            encodings |= static_cast<uint64_t>(f->personality_encoding) << 8;
         if (f->has_lsda)
             encodings |= f->lsda_encoding;
-        uint32_t key = (uint32_t)f->is_signal << 30 |
-                       (uint32_t)f->is_simple << 29 | f->return_register << 1 |
-                       f->uses_b_key;
+        uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
+                       static_cast<uint32_t>(f->is_simple) << 29 |
+                       f->return_register << 1 | f->uses_b_key;
         rank[i] = personality << 47 | encodings << 31 | key;
         uint32_t k = i;
         while (k > 0 && rank[ord[k - 1]] > rank[i]) {
@@ -431,10 +461,10 @@ VPRIV void as_cfi_frame_emit(as_context *a)
     }
     for (uint32_t oi = 0; oi < a->frame_description_count; oi++) {
         uint32_t i = ord[oi];
-        struct as_frame_description *f = &a->frame_descriptions[i];
-        uint32_t key = (uint32_t)f->is_signal << 30 |
-                       (uint32_t)f->is_simple << 29 | f->return_register << 1 |
-                       f->uses_b_key;
+        as::FrameDescription *f = &a->frame_descriptions[i];
+        uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
+                       static_cast<uint32_t>(f->is_simple) << 29 |
+                       f->return_register << 1 | f->uses_b_key;
         uint32_t ci;
         for (ci = 0; ci < ncie; ci++)
             if (cies[ci].key == key &&
@@ -445,15 +475,18 @@ VPRIV void as_cfi_frame_emit(as_context *a)
                 break;
         if (ci == ncie) {
             if (ncie == 8) {
-                as_error_report(a, "too many distinct CIEs");
+                as::error_report(a, "too many distinct CIEs");
                 return;
             }
             cies[ncie].key = key;
-            cies[ncie].off = (uint32_t)b.n;
+            cies[ncie].off = static_cast<uint32_t>(b.n);
             cies[ncie].has_personality = f->has_personality;
             cies[ncie].has_lsda = f->has_lsda;
-            cies[ncie].personality =
-                f->has_personality ? f->personality.add : 0;
+            if (f->has_personality) {
+                cies[ncie].personality = f->personality.add;
+            } else {
+                cies[ncie].personality = 0;
+            }
             ncie++;
             size_t st = b.n;
             b.n += 4;
@@ -471,11 +504,11 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             if (f->uses_b_key)
                 b.p[b.n++] = 'B';
             b.p[b.n++] = 0;
-            as_leb128_unsigned_append(&b, 1);
-            as_leb128_signed_append(&b, daf);
-            b.p[b.n++] = (uint8_t)f->return_register;
-            as_leb128_unsigned_append(&b, 1u + (f->has_personality ? 5 : 0) +
-                                              (f->has_lsda ? 1 : 0));
+            as::leb128_unsigned_append(&b, 1);
+            as::leb128_signed_append(&b, daf);
+            b.p[b.n++] = static_cast<uint8_t>(f->return_register);
+            as::leb128_unsigned_append(&b, 1u + (f->has_personality ? 5 : 0) +
+                                               (f->has_lsda ? 1 : 0));
             if (f->has_personality) { /* P: its encoding, then the pointer */
                 b.p[b.n++] = f->personality_encoding;
                 ptrs[nptrs].off = b.n;
@@ -485,151 +518,182 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             }
             if (f->has_lsda)
                 b.p[b.n++] = f->lsda_encoding; /* L */
-            b.p[b.n++] = coff ? 0 : 0x1b;      /* R: absptr / pcrel sdata4 */
+            if (coff) {
+                b.p[b.n++] = 0;
+            } else {
+                b.p[b.n++] = 0x1b;
+            } /* R: absptr / pcrel sdata4 */
             if (!f->is_simple &&
                 x86) { /* cfa = rsp + 8, the return address at cfa - 8 */
                 b.p[b.n++] = 0x0c;
-                as_leb128_unsigned_append(&b, 7);
-                as_leb128_unsigned_append(&b, 8);
+                as::leb128_unsigned_append(&b, 7);
+                as::leb128_unsigned_append(&b, 8);
                 b.p[b.n++] = 0x80 | 16;
-                as_leb128_unsigned_append(&b, (uint64_t)(8 / -daf));
+                as::leb128_unsigned_append(&b, static_cast<uint64_t>(8 / -daf));
             } else if (!f->is_simple) {
                 b.p[b.n++] = 0x0c;
-                as_leb128_unsigned_append(&b, 31);
-                as_leb128_unsigned_append(&b, 0);
+                as::leb128_unsigned_append(&b, 31);
+                as::leb128_unsigned_append(&b, 0);
             }
             while ((b.n - st) & 3)
                 b.p[b.n++] = 0;
-            uint32_t len = (uint32_t)(b.n - st - 4);
+            uint32_t len = static_cast<uint32_t>(b.n - st - 4);
             memcpy(b.p + st, &len, 4);
         }
         size_t st = b.n;
         b.n += 4;
-        uint32_t cptr = (uint32_t)(b.n - cies[ci].off);
+        uint32_t cptr = static_cast<uint32_t>(b.n - cies[ci].off);
         memcpy(b.p + b.n, &cptr, 4);
         b.n += 4;
         size_t pcb = b.n;
-        memset(b.p + b.n, 0, coff ? 16 : 8);
-        b.n += coff ? 16 : 8; /* pc_begin, pc_range: fixups */
-        as_leb128_unsigned_append(&b, f->has_lsda ? 4 : 0);
+        size_t selected;
+        if (coff) {
+            selected = 16;
+        } else {
+            selected = 8;
+        }
+        memset(b.p + b.n, 0, selected);
+        if (coff) {
+            b.n += 16;
+        } else {
+            b.n += 8;
+        } /* pc_begin, pc_range: fixups */
+        uint64_t selected_2;
+        if (f->has_lsda) {
+            selected_2 = 4;
+        } else {
+            selected_2 = 0;
+        }
+        as::leb128_unsigned_append(&b, selected_2);
         if (f->has_lsda) { /* the augmentation data: the LSDA's address */
             ptrs[nptrs].off = b.n;
             ptrs[nptrs++].v = f->lsda;
             memset(b.p + b.n, 0, 4);
             b.n += 4;
         }
-        int64_t cfa =
-            x86 && !f->is_simple
-                ? 8
-                : 0; /* the CIE's rsp + 8 (MC tracks the CFA offset from it) */
+        int64_t cfa;
+        if (x86 && !f->is_simple) {
+            cfa = 8;
+        } else {
+            cfa = 0;
+        } /* the CIE's rsp + 8 (MC tracks the CFA offset from it) */
         uint32_t base = f->start;
         for (uint32_t k = f->first_instruction;
              k < f->first_instruction + f->instruction_count; k++) {
-            struct as_cfi_instruction *c = &a->cfi_instructions[k];
-            ElfSym *x = elf_symp(o, base), *y = elf_symp(o, c->label);
+            as::CfiInstruction *c = &a->cfi_instructions[k];
+            obj::ElfSym *x = obj::elf_symp(o, base),
+                        *y = obj::elf_symp(o, c->label);
             uint64_t d;
             if (x->frag == y->frag)
                 d = y->value - x->value;
-            else if (elf_frag(o, x->frag)->sec ==
-                     elf_frag(o, y->frag)
+            else if (obj::elf_frag(o, x->frag)->sec ==
+                     obj::elf_frag(o, y->frag)
                          ->sec) /* split by .prefalign/alignment */
-                d = elf_frag(o, y->frag)->base + y->value -
-                    elf_frag(o, x->frag)->base - x->value;
+                d = obj::elf_frag(o, y->frag)->base + y->value -
+                    obj::elf_frag(o, x->frag)->base - x->value;
             else {
-                as_error_report(a, "CFI across sections is not supported");
+                as::error_report(a, "CFI across sections is not supported");
                 return;
             }
             if (d) {
                 if (d < 0x40)
-                    b.p[b.n++] = (uint8_t)(0x40 | d);
+                    b.p[b.n++] = static_cast<uint8_t>(0x40 | d);
                 else if (d <= 0xff) {
                     b.p[b.n++] = 2;
-                    b.p[b.n++] = (uint8_t)d;
+                    b.p[b.n++] = static_cast<uint8_t>(d);
                 } else if (d <= 0xffff) {
                     b.p[b.n++] = 3;
-                    b.p[b.n++] = (uint8_t)d;
-                    b.p[b.n++] = (uint8_t)(d >> 8);
+                    b.p[b.n++] = static_cast<uint8_t>(d);
+                    b.p[b.n++] = static_cast<uint8_t>(d >> 8);
                 } else {
                     b.p[b.n++] = 4;
-                    uint32_t d4 = (uint32_t)d;
+                    uint32_t d4 = static_cast<uint32_t>(d);
                     memcpy(b.p + b.n, &d4, 4);
                     b.n += 4;
                 }
                 base = c->label;
             }
             switch (c->operation) {
-            case AS_CFI_DEF_CFA:
+            case as::AS_CFI_DEF_CFA:
                 b.p[b.n++] = 0x0c;
-                as_leb128_unsigned_append(&b, c->register_first);
+                as::leb128_unsigned_append(&b, c->register_first);
                 cfa = c->offset;
-                as_leb128_unsigned_append(&b, (uint64_t)cfa);
+                as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
-            case AS_CFI_DEF_CFA_OFFSET:
-            case AS_CFI_ADJUST:
-                cfa = c->operation == AS_CFI_ADJUST
-                          ? (int64_t)((uint64_t)cfa + (uint64_t)c->offset)
-                          : c->offset;
+            case as::AS_CFI_DEF_CFA_OFFSET:
+            case as::AS_CFI_ADJUST: {
+                if (c->operation == as::AS_CFI_ADJUST) {
+                    cfa =
+                        static_cast<int64_t>(static_cast<uint64_t>(cfa) +
+                                             static_cast<uint64_t>(c->offset));
+                } else {
+                    cfa = c->offset;
+                }
+            }
                 b.p[b.n++] = 0x0e;
-                as_leb128_unsigned_append(&b, (uint64_t)cfa);
+                as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
-            case AS_CFI_DEF_CFA_REGISTER:
+            case as::AS_CFI_DEF_CFA_REGISTER:
                 b.p[b.n++] = 0x0d;
-                as_leb128_unsigned_append(&b, c->register_first);
+                as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case AS_CFI_OFFSET:
-            case AS_CFI_REL_OFFSET: {
+            case as::AS_CFI_OFFSET:
+            case as::AS_CFI_REL_OFFSET: {
                 int64_t v = c->offset;
-                if (c->operation == AS_CFI_REL_OFFSET)
-                    v = (int64_t)((uint64_t)v -
-                                  (uint64_t)cfa); /* (wraps on absurd input) */
+                if (c->operation == as::AS_CFI_REL_OFFSET)
+                    v = static_cast<int64_t>(
+                        static_cast<uint64_t>(v) -
+                        static_cast<uint64_t>(
+                            cfa)); /* (wraps on absurd input) */
                 v /= daf;
                 if (v < 0) {
                     b.p[b.n++] = 0x11;
-                    as_leb128_unsigned_append(&b, c->register_first);
-                    as_leb128_signed_append(&b, v);
+                    as::leb128_unsigned_append(&b, c->register_first);
+                    as::leb128_signed_append(&b, v);
                 } else if (c->register_first < 64) {
-                    b.p[b.n++] = (uint8_t)(0x80 | c->register_first);
-                    as_leb128_unsigned_append(&b, (uint64_t)v);
+                    b.p[b.n++] = static_cast<uint8_t>(0x80 | c->register_first);
+                    as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
                 } else {
                     b.p[b.n++] = 0x05;
-                    as_leb128_unsigned_append(&b, c->register_first);
-                    as_leb128_unsigned_append(&b, (uint64_t)v);
+                    as::leb128_unsigned_append(&b, c->register_first);
+                    as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
                 }
                 break;
             }
-            case AS_CFI_RESTORE:
+            case as::AS_CFI_RESTORE:
                 if (c->register_first < 64)
-                    b.p[b.n++] = (uint8_t)(0xc0 | c->register_first);
+                    b.p[b.n++] = static_cast<uint8_t>(0xc0 | c->register_first);
                 else {
                     b.p[b.n++] = 0x06;
-                    as_leb128_unsigned_append(&b, c->register_first);
+                    as::leb128_unsigned_append(&b, c->register_first);
                 }
                 break;
-            case AS_CFI_UNDEFINED:
+            case as::AS_CFI_UNDEFINED:
                 b.p[b.n++] = 0x07;
-                as_leb128_unsigned_append(&b, c->register_first);
+                as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case AS_CFI_SAME:
+            case as::AS_CFI_SAME:
                 b.p[b.n++] = 0x08;
-                as_leb128_unsigned_append(&b, c->register_first);
+                as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case AS_CFI_REGISTER:
+            case as::AS_CFI_REGISTER:
                 b.p[b.n++] = 0x09;
-                as_leb128_unsigned_append(&b, c->register_first);
-                as_leb128_unsigned_append(&b, c->register_second);
+                as::leb128_unsigned_append(&b, c->register_first);
+                as::leb128_unsigned_append(&b, c->register_second);
                 break;
-            case AS_CFI_REMEMBER:
+            case as::AS_CFI_REMEMBER:
                 b.p[b.n++] = 0x0a;
                 break;
-            case AS_CFI_RESTORE_STATE:
+            case as::AS_CFI_RESTORE_STATE:
                 b.p[b.n++] = 0x0b;
                 break;
-            case AS_CFI_NEGATE_RA:
+            case as::AS_CFI_NEGATE_RA:
                 b.p[b.n++] = 0x2d;
                 break;
-            case AS_CFI_ESCAPE:
-                memcpy(b.p + b.n, c->escape_bytes, (size_t)c->offset);
-                b.n += (size_t)c->offset;
+            case as::AS_CFI_ESCAPE:
+                memcpy(b.p + b.n, c->escape_bytes,
+                       static_cast<size_t>(c->offset));
+                b.n += static_cast<size_t>(c->offset);
                 break;
             }
         }
@@ -638,21 +702,22 @@ VPRIV void as_cfi_frame_emit(as_context *a)
         if (oi == a->frame_description_count - 1)
             while (b.n & 7)
                 b.p[b.n++] = 0; /* the section ends 8-aligned (MC) */
-        uint32_t len = (uint32_t)(b.n - st - 4);
+        uint32_t len = static_cast<uint32_t>(b.n - st - 4);
         memcpy(b.p + st, &len, 4);
         pcbs[i] = pcb;
     }
-    uint64_t at = elf_frag(o, fr)->size;
-    uint8_t *q = elf_grow(o, fr, b.n);
+    uint64_t at = obj::elf_frag(o, fr)->size;
+    uint8_t *q = obj::elf_grow(o, fr, b.n);
     memcpy(q, b.p, b.n);
     if (coff) {
-        for (auto entry : vspan(ord, a->frame_description_count)) {
+        for (auto entry : common::vspan(ord, a->frame_description_count)) {
             uint32_t i = entry;
-            struct as_frame_description *f = &a->frame_descriptions[i];
-            elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
-                      VCC_LITERAL(as_value, f->start, 0, 0));
-            elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, R_X86_64_64,
-                      VCC_LITERAL(as_value, f->end, f->start, 0));
+            as::FrameDescription *f = &a->frame_descriptions[i];
+            obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
+                           VCC_LITERAL(as::Value, f->start, 0, 0));
+            obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8,
+                           R_X86_64_64,
+                           VCC_LITERAL(as::Value, f->end, f->start, 0));
         }
         return;
     }
@@ -663,21 +728,21 @@ VPRIV void as_cfi_frame_emit(as_context *a)
         struct {
             size_t off;
             uint32_t type;
-            as_value v;
-        } *fix = (__typeof__(fix))as_region_alloc(&a->definitions,
-                                                  sizeof *fix * (nfix + 1)),
+            as::Value v;
+        } *fix = static_cast<__typeof__(fix)>(
+              as::region_alloc(&a->definitions, sizeof *fix * (nfix + 1))),
           t;
 
         for (uint32_t i = 0; i < a->frame_description_count; i++) {
-            struct as_frame_description *f = &a->frame_descriptions[i];
+            as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
             fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
-            fix[n++].v = VCC_LITERAL(as_value, f->start, 0, 0);
+            fix[n++].v = VCC_LITERAL(as::Value, f->start, 0, 0);
             fix[n].off = pcbs[i] + 4,
             fix[n].type = x86 ? R_X86_64_32 : R_AARCH64_ABS32,
-            fix[n++].v = VCC_LITERAL(as_value, f->end, f->start, 0);
+            fix[n++].v = VCC_LITERAL(as::Value, f->end, f->start, 0);
         }
-        for (const auto &ptr : vspan(ptrs, nptrs))
+        for (const auto &ptr : common::vspan(ptrs, nptrs))
             fix[n].off = ptr.off,
             fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
             fix[n++].v = ptr.v;
@@ -690,8 +755,10 @@ VPRIV void as_cfi_frame_emit(as_context *a)
             }
             fix[k] = t;
         }
-        for (const auto &entry : vspan(fix, n))
-            elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
-                      entry.v);
+        for (const auto &entry : common::vspan(fix, n))
+            obj::elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
+                           entry.v);
     }
 }
+
+} // namespace as

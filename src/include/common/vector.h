@@ -34,8 +34,11 @@
 
 #include "common/fail.h"
 
+namespace common
+{
+
 /* the next capacity (8, then doubling) that holds `need` elements of `size` bytes, or 0 when the byte count overflows */
-static inline size_t vvector_capacity(size_t cap, size_t need, size_t size)
+static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
 {
     size_t bytes;
 
@@ -53,17 +56,17 @@ static inline size_t vvector_capacity(size_t cap, size_t need, size_t size)
 
 /* p (realloc'ed) holding at least `need` elements of `size` bytes, *cap updated: VVECTOR_NEED as a
    function, for arrays reused from one job to the next (the lowerings' per-function tables) */
-static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
-                                    size_t size)
+static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
+                                   size_t size)
 {
     size_t c;
 
     if (need <= *cap)
         return p;
-    c = vvector_capacity(*cap, need, size);
+    c = common::vector_capacity(*cap, need, size);
     if (!c || c > UINT32_MAX || !(p = realloc(p, c * size)))
-        vout_of_memory();
-    *cap = (uint32_t)c;
+        common::out_of_memory();
+    *cap = static_cast<uint32_t>(c);
     return p;
 }
 
@@ -75,16 +78,16 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
     do {                                                                       \
         size_t vv_need_ = (size_t)(n) + (size_t)(k);                           \
         if (vv_need_ < (size_t)(n))                                            \
-            vout_of_memory();                                                  \
+            common::out_of_memory();                                           \
         if (vv_need_ > (size_t)(cap)) {                                        \
-            size_t vv_cap_ =                                                   \
-                vvector_capacity((size_t)(cap), vv_need_, sizeof(*(v)));       \
+            size_t vv_cap_ = common::vector_capacity((size_t)(cap), vv_need_,  \
+                                                     sizeof(*(v)));            \
             void *vv_p_;                                                       \
             if (!vv_cap_ || !VVECTOR_CAPACITY_(cap, vv_cap_))                  \
-                vout_of_memory();                                              \
+                common::out_of_memory();                                       \
             vv_p_ = realloc((v), vv_cap_ * sizeof(*(v)));                      \
             if (!vv_p_)                                                        \
-                vout_of_memory();                                              \
+                common::out_of_memory();                                       \
             (v) = (__typeof__(v))vv_p_;                                        \
             (cap) = (__typeof__(cap))vv_cap_;                                  \
         }                                                                      \
@@ -100,13 +103,13 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
     do {                                                                       \
         size_t vv_need_ = (size_t)(n) + (size_t)(k);                           \
         if (vv_need_ < (size_t)(n))                                            \
-            vout_of_memory();                                                  \
+            common::out_of_memory();                                           \
         if (vv_need_ > (size_t)(cap)) {                                        \
-            size_t vv_cap_ =                                                   \
-                vvector_capacity((size_t)(cap), vv_need_, sizeof(*(v)));       \
+            size_t vv_cap_ = common::vector_capacity((size_t)(cap), vv_need_,  \
+                                                     sizeof(*(v)));            \
             void *vv_p_;                                                       \
             if (!vv_cap_ || !VVECTOR_CAPACITY_(cap, vv_cap_))                  \
-                vout_of_memory();                                              \
+                common::out_of_memory();                                       \
             vv_p_ = alloc(vv_cap_ * sizeof(*(v)));                             \
             if ((n))                                                           \
                 memcpy(vv_p_, (v), (size_t)(n) * sizeof(*(v)));                \
@@ -124,7 +127,7 @@ static inline void *vvector_reserve(void *p, uint32_t *cap, size_t need,
 #ifdef __cplusplus
 /* in C++ the struct is one type per element type, with begin() and end() for
    a range-based for over its n elements: for (auto &x : vec) */
-template <class T> struct vvector {
+template <class T> struct Vector {
     T *v;
     uint32_t n, cap;
 
@@ -138,9 +141,9 @@ template <class T> struct vvector {
         return v + n;
     }
 };
-#define VVECTOR(T) vvector<T>
+#define VVECTOR(T) common::Vector<T>
 /* the arena-only form of the linker (see above) */
-#define VVEC(T) vvector<T>
+#define VVEC(T) common::Vector<T>
 #else
 #define VVECTOR(T)                                                             \
     struct {                                                                   \
@@ -168,4 +171,5 @@ template <class T> struct vvector {
         (a).v[(a).n++] = (x);                                                  \
     } while (0)
 
+} // namespace common
 #endif

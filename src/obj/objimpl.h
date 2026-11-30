@@ -32,59 +32,64 @@
 #endif
 #endif
 
+namespace obj
+{
+
 static inline void *reserve(size_t n)
 {
-    return vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
+    return port::vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
 }
-static inline void *rpush(vregion *r, size_t n, size_t al)
+static inline void *rpush(common::Region *r, size_t n, size_t al)
 {
     size_t u = (r->used + al - 1) & ~(al - 1);
     if (u + n > r->cap || u + n < u)
-        vjob_fail("object too large (an output section or table is full)");
-    return vregion_take(r, u, n);
+        common::job_fail(
+            "object too large (an output section or table is full)");
+    return common::region_take(r, u, n);
 }
 
-static inline uint64_t symoff(ElfObj *o, ElfSym *y)
+static inline uint64_t symoff(obj::ElfObj *o, obj::ElfSym *y)
 {
-    return elf_frag(o, y->frag)->base + y->value;
+    return obj::elf_frag(o, y->frag)->base + y->value;
 }
-static inline uint32_t symsec(ElfObj *o, ElfSym *y)
+static inline uint32_t symsec(obj::ElfObj *o, obj::ElfSym *y)
 {
-    return elf_frag(o, y->frag)->sec;
+    return obj::elf_frag(o, y->frag)->sec;
 }
-static inline int insec(ElfSym *y)
+static inline int insec(obj::ElfSym *y)
 {
-    return (y->flags & (ESYM_DEFINED | ESYM_ABS)) == ESYM_DEFINED;
+    return (y->flags & (obj::ESYM_DEFINED | obj::ESYM_ABS)) ==
+           obj::ESYM_DEFINED;
 }
 static inline void put(uint8_t *p, uint64_t v, int n)
 {
     for (int i = 0; i < n; i++)
-        p[i] = (uint8_t)(v >> 8 * i);
+        p[i] = static_cast<uint8_t>(v >> 8 * i);
 }
 
 /* the object file writer's relocation output (platform/linux/elf.cpp) */
-typedef struct Out Out;
+struct Out;
 
 /* arch/<cpu>/obj/fixup.c: a fixup resolved in place or turned into a relocation */
-VPRIV void elf_resolve(ElfObj *o, Out *w, ElfFix *x);
+VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x);
 /* arch/x64/obj/fixup.cpp */
-VPRIV void x64_resolve(ElfObj *o, Out *w, ElfFix *x);
-VPRIV void x64_patch(ElfObj *o, ElfFix *x, int64_t v);
+VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x);
+VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v);
 VPRIV int x64_keepsym(uint32_t t, int *tls);
 /* platform/linux/elf.cpp: a relocation record for fixup x */
-VPRIV void elf_reloc(ElfObj *o, Out *w, ElfFix *x, uint64_t P, uint32_t type,
-                     ElfSym *a, uint32_t aid, int64_t add);
+VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
+                     uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add);
 VPRIV int x64_pcrel(uint32_t t);
 
 /* COFF (platform/win): what an object keeps besides the model, created on first use in the arena
  * (so elf_reset drops it): the .file names, the .drectve section, and the SEH frames with their unwind
  * codes in order (a frame's codes are contiguous: frames do not nest). */
-typedef struct {
+struct CoffSehCode {
     uint8_t op, reg;
     uint32_t label;
     uint64_t offset;
-} CoffSehCode;
-typedef struct {
+};
+struct CoffSehFrame {
     uint32_t function, begin, end,
         prolog_end;   /* the .seh_proc symbol and the labels */
     uint32_t section; /* the function's section */
@@ -93,29 +98,30 @@ typedef struct {
     uint32_t first, count; /* its codes */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
-} CoffSehFrame;
-typedef struct CoffState {
+};
+struct CoffState {
     struct {
         const char *name;
         uint32_t length;
     } *files;
     uint32_t file_count, file_capacity;
-    CoffSehFrame *frames;
+    obj::CoffSehFrame *frames;
     uint32_t frame_count, frame_capacity;
-    CoffSehCode *codes;
+    obj::CoffSehCode *codes;
     uint32_t code_count, code_capacity;
     int32_t current; /* the open frame, -1 none */
     uint32_t late_sections[8],
         late_count; /* written after the sections coff_finish creates (coff_section_late) */
     char message[320]; /* a message with a name in it (coff_seh_*) */
-} CoffState;
+};
 /* platform/win/coff.cpp */
-VPRIV CoffState *coff_state(ElfObj *o);
-VPRIV void *coff_grow(ElfObj *o, void *old, uint32_t count, uint32_t *capacity,
-                      size_t size);
-VPRIV uint32_t coff_fragment_latest(ElfObj *o, uint32_t sec);
-VPRIV uint32_t coff_label_here(ElfObj *o, uint32_t frag);
+VPRIV obj::CoffState *coff_state(obj::ElfObj *o);
+VPRIV void *coff_grow(obj::ElfObj *o, void *old, uint32_t count,
+                      uint32_t *capacity, size_t size);
+VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec);
+VPRIV uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag);
 /* platform/win/unwind.cpp: .pdata for every frame (coff_finish, before the layout) */
-VPRIV void coff_unwind_finish(ElfObj *o);
+VPRIV void coff_unwind_finish(obj::ElfObj *o);
 
+} // namespace obj
 #endif

@@ -8,10 +8,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-VPRIV void diag_text_char_repeat(vbuffer *b, char c, int n)
+namespace pp
+{
+
+VPRIV void diag_text_char_repeat(common::Buffer *b, char c, int n)
 {
     while (n-- > 0)
-        vbuffer_append(b, &c, 1);
+        common::buffer_append(b, &c, 1);
 }
 
 /* clang's colours (TextDiagnostic.cpp) */
@@ -36,26 +39,29 @@ static const char *dcolor(const char *what)
 
 /* "In file included from" for each level of loc's include stack, outermost first */
 /* pp_location_describe with the file's path as spelled (clang's diagnostics ignore -fmacro-prefix-map) */
-VPRIV int diag_location_presumed(const pp *p, uint32_t loc, const char **name,
-                                 uint32_t *nl, uint32_t *line, uint32_t *col)
+VPRIV int diag_location_presumed(const pp::Context *p, uint32_t loc,
+                                 const char **name, uint32_t *nl,
+                                 uint32_t *line, uint32_t *col)
 {
-    int r = pp_location_describe(p, loc, name, nl, line, col);
-    const pp_file_entry *e = pp_location_file_entry(p, loc);
+    int r = pp::location_describe(p, loc, name, nl, line, col);
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
     if (r && e && e->spelled_path &&
         loc - e->location_base <= e->lex_file->size &&
         *name == e->name) /* (not a #line name) */
-        *name = e->spelled_path, *nl = (uint32_t)strlen(e->spelled_path);
+        *name = e->spelled_path,
+        *nl = static_cast<uint32_t>(strlen(e->spelled_path));
     return r;
 }
 
-VPRIV void diag_include_stack_render(pp *p, vbuffer *b, const pp_file_entry *e)
+VPRIV void diag_include_stack_render(pp::Context *p, common::Buffer *b,
+                                     const pp::FileEntry *e)
 {
-    const pp_file_entry *chain[64];
+    const pp::FileEntry *chain[64];
     int n = 0;
 
-    for (const pp_file_entry *x = e; x && x->included_from && n < 64;) {
-        const pp_file_entry *y = pp_location_file_entry(p, x->included_from);
+    for (const pp::FileEntry *x = e; x && x->included_from && n < 64;) {
+        const pp::FileEntry *y = pp::location_file_entry(p, x->included_from);
 
         chain[n++] = x;
         x = y;
@@ -64,10 +70,10 @@ VPRIV void diag_include_stack_render(pp *p, vbuffer *b, const pp_file_entry *e)
         const char *name;
         uint32_t nl, line, col;
 
-        if (diag_location_presumed(p, chain[i]->included_from, &name, &nl,
-                                   &line, &col))
-            vbuffer_format_append(b, "In file included from %.*s:%u:\n",
-                                  (int)nl, name, line);
+        if (pp::diag_location_presumed(p, chain[i]->included_from, &name, &nl,
+                                       &line, &col))
+            common::buffer_format_append(b, "In file included from %.*s:%u:\n",
+                                         static_cast<int>(nl), name, line);
     }
 }
 
@@ -89,35 +95,38 @@ static uint32_t diag_snippet_line_start(const char *s, uint32_t o)
 
 /* one source line [ls, le) with its marker line: ~ under the ranges' parts on it, ^ at off if
    caret; the marker line only when it has a mark (clang) */
-static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
-                                     const diag_record *d, uint32_t ls,
+static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
+                                     const pp::FileEntry *e,
+                                     const pp::diag_record *d, uint32_t ls,
                                      uint32_t le, uint32_t line, uint32_t width,
-                                     bool caret, uint32_t off, vbuffer *cl)
+                                     bool caret, uint32_t off,
+                                     common::Buffer *cl)
 {
     const char *s = e->lex_file->src;
     char num[16];
-    uint32_t nd = (uint32_t)snprintf(num, sizeof(num), "%u", line);
+    uint32_t nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line));
 
-    diag_text_char_repeat(b, ' ', (int)(width - nd + 1));
-    vbuffer_string_append(b, num);
-    vbuffer_string_append(b, " | ");
+    pp::diag_text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
+    common::buffer_string_append(b, num);
+    common::buffer_string_append(b, " | ");
     for (uint32_t i = ls, col = 0; i < le; i++) {
         if (s[i] == '\t') {
             uint32_t to = (col / 8 + 1) * 8;
 
-            diag_text_char_repeat(b, ' ', (int)(to - col));
+            pp::diag_text_char_repeat(b, ' ', static_cast<int>(to - col));
             col = to;
         } else {
-            vbuffer_append(b, s + i, 1);
-            if (((unsigned char)s[i] & 0xc0) != 0x80)
+            common::buffer_append(b, s + i, 1);
+            if ((static_cast<unsigned char>(s[i]) & 0xc0) != 0x80)
                 col++;
         }
     }
-    vbuffer_string_append(b, "\n");
+    common::buffer_string_append(b, "\n");
     {
-        uint32_t lw = diag_columns_width(s, ls, le, 0) + 1,
-                 ccol = caret ? diag_columns_width(s, ls, off, 0) : UINT32_MAX;
-        char *m = (char *)calloc(lw + 1, 1);
+        uint32_t lw = pp::diag_columns_width(s, ls, le, 0) + 1,
+                 ccol =
+                     caret ? pp::diag_columns_width(s, ls, off, 0) : UINT32_MAX;
+        char *m = static_cast<char *>(calloc(lw + 1, 1));
 
         memset(m, ' ', lw);
         for (uint32_t i = 0; i < d->nspan; i++) {
@@ -138,8 +147,8 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
                 rb++;
             while (re > rb && (s[re - 1] == ' ' || s[re - 1] == '\t'))
                 re--;
-            for (uint32_t c0 = diag_columns_width(s, ls, rb, 0),
-                          c1 = diag_columns_width(s, ls, re, 0);
+            for (uint32_t c0 = pp::diag_columns_width(s, ls, rb, 0),
+                          c1 = pp::diag_columns_width(s, ls, re, 0);
                  c0 < c1 && c0 < lw; c0++)
                 m[c0] = '~';
         }
@@ -158,8 +167,8 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
                 rb++;
             while (re > rb && (s[re - 1] == ' ' || s[re - 1] == '\t'))
                 re--;
-            for (uint32_t c0 = diag_columns_width(s, ls, rb, 0),
-                          c1 = diag_columns_width(s, ls, re, 0);
+            for (uint32_t c0 = pp::diag_columns_width(s, ls, rb, 0),
+                          c1 = pp::diag_columns_width(s, ls, re, 0);
                  c0 < c1 && c0 < lw; c0++)
                 if (m[c0] == ' ')
                     m[c0] = '~';
@@ -172,7 +181,7 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
             while (n > 0 && m[n - 1] == ' ')
                 n--;
             cl->n = 0;
-            vbuffer_append(cl, m, n);
+            common::buffer_append(cl, m, n);
             /* clang highlights an insertion's empty range too: the caret line reaches its
 			   column unless a blank is next to it (highlightRange trims blanks) */
             for (uint32_t i = 0; caret && i < d->nfix; i++) {
@@ -181,36 +190,38 @@ static void diag_snippet_line_render(pp *p, vbuffer *b, const pp_file_entry *e,
                 if (fb < e->location_base || fb - e->location_base < ls ||
                     fb - e->location_base > le || !*d->fix[i].s ||
                     d->fix[i].e != fb ||
-                    !diag_snippet_is_padded_at(s, ls, le,
-                                               fb - e->location_base))
+                    !pp::diag_snippet_is_padded_at(s, ls, le,
+                                                   fb - e->location_base))
                     continue;
-                c0 = diag_columns_width(s, ls, fb - e->location_base, 0);
+                c0 = pp::diag_columns_width(s, ls, fb - e->location_base, 0);
                 if (c0 > cl->n)
-                    diag_text_char_repeat(cl, ' ', (int)(c0 - cl->n));
+                    pp::diag_text_char_repeat(cl, ' ',
+                                              static_cast<int>(c0 - cl->n));
             }
         }
         free(m);
     }
     if (cl->n) {
-        diag_text_char_repeat(b, ' ', (int)width + 2);
-        vbuffer_string_append(b, "| ");
+        pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
+        common::buffer_string_append(b, "| ");
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_CARET);
-        vbuffer_append(b, cl->p, cl->n);
+            common::buffer_string_append(b, DIAG_COLOR_CARET);
+        common::buffer_append(b, cl->p, cl->n);
         if (p->diagnostic_color)
-            vbuffer_string_append(b, DIAG_COLOR_RESET);
-        vbuffer_string_append(b, "\n");
+            common::buffer_string_append(b, DIAG_COLOR_RESET);
+        common::buffer_string_append(b, "\n");
     }
 }
 
-static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
-                                const diag_record *d)
+static void diag_snippet_render(pp::Context *p, common::Buffer *b,
+                                const pp::FileEntry *e,
+                                const pp::diag_record *d)
 {
     const char *s = e->lex_file->src;
     uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
              line, width, nd;
     char num[16];
-    vbuffer cl = {0}, fl = {0};
+    common::Buffer cl = {nullptr}, fl = {nullptr};
     bool anyfix = false;
     uint32_t l0,
         l1; /* the lines shown (clang: grown to the ranges, at most 16) */
@@ -221,9 +232,13 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         ;
     if (le > ls && s[le - 1] == '\r')
         le--;
-    line = pp_location_line(p, d->loc);
-    nd = (uint32_t)snprintf(num, sizeof(num), "%u", line + 16);
-    width = nd > 4 ? nd : 4;
+    line = pp::location_line(p, d->loc);
+    nd = static_cast<uint32_t>(snprintf(num, sizeof(num), "%u", line + 16));
+    if (nd > 4) {
+        width = nd;
+    } else {
+        width = 4;
+    }
     l0 = l1 = line;
     for (uint32_t i = 0; i < d->nspan; i++) {
         uint32_t rb = d->span[i].b, re = d->span[i].e, a, z;
@@ -231,9 +246,14 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
         if (rb < e->location_base || re < rb || re - e->location_base > size ||
             d->span[i].label) /* (a label: not a clang range) */
             continue;
-        a = pp_location_line(p, rb);
-        z = pp_location_line(
-            p, re > rb && s[re - e->location_base - 1] == '\n' ? re - 1 : re);
+        a = pp::location_line(p, rb);
+        uint32_t selected;
+        if (re > rb && s[re - e->location_base - 1] == '\n') {
+            selected = re - 1;
+        } else {
+            selected = re;
+        }
+        z = pp::location_line(p, selected);
         /* clang's maybeAddRange (MaxLines 16) */
         {
             uint32_t mn = a < l0 ? a : l0, mx = z > l1 ? z : l1;
@@ -253,7 +273,12 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
 
             while (en < size && s[en] != '\n')
                 en++;
-            uint32_t ee = en > st && s[en - 1] == '\r' ? en - 1 : en;
+            uint32_t ee;
+            if (en > st && s[en - 1] == '\r') {
+                ee = en - 1;
+            } else {
+                ee = en;
+            }
 
             diag_snippet_line_render(p, b, e, d, st, ee, k, width, k == line,
                                      off, &cl);
@@ -274,23 +299,24 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
                     fb - e->location_base > le ||
                     !*d->fix[i].s) /* a removal: no text line */
                     continue;
-                c0 = diag_columns_width(s, ls, fb - e->location_base, 0);
-                have = (uint32_t)fl.n;
+                c0 = pp::diag_columns_width(s, ls, fb - e->location_base, 0);
+                have = static_cast<uint32_t>(fl.n);
                 if (c0 < have)
                     c0 = have;
-                diag_text_char_repeat(&fl, ' ', (int)(c0 - have));
-                vbuffer_string_append(&fl, d->fix[i].s);
+                pp::diag_text_char_repeat(&fl, ' ',
+                                          static_cast<int>(c0 - have));
+                common::buffer_string_append(&fl, d->fix[i].s);
                 anyfix = true;
             }
             if (anyfix) {
-                diag_text_char_repeat(b, ' ', (int)width + 2);
-                vbuffer_string_append(b, "| ");
+                pp::diag_text_char_repeat(b, ' ', static_cast<int>(width) + 2);
+                common::buffer_string_append(b, "| ");
                 if (p->diagnostic_color)
-                    vbuffer_string_append(b, DIAG_COLOR_FIXIT);
-                vbuffer_append(b, fl.p, fl.n);
+                    common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+                common::buffer_append(b, fl.p, fl.n);
                 if (p->diagnostic_color)
-                    vbuffer_string_append(b, DIAG_COLOR_RESET);
-                vbuffer_string_append(b, "\n");
+                    common::buffer_string_append(b, DIAG_COLOR_RESET);
+                common::buffer_string_append(b, "\n");
             }
             goto after_fix;
         }
@@ -300,67 +326,74 @@ static void diag_snippet_render(pp *p, vbuffer *b, const pp_file_entry *e,
 }
 
 /* a record's first line (clang's, in every style); true and *ep when it has a source line */
-VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
-                            const pp_file_entry **ep)
+VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
+                            const pp::diag_record *d, const pp::FileEntry **ep)
 {
-    const char *name, *what = diag_level_name(d->level);
+    const char *name, *what = pp::diag_level_name(d->level);
     uint32_t nl, line, col;
-    const pp_file_entry *e = NULL;
+    const pp::FileEntry *e = nullptr;
     bool has =
         d->loc != UINT32_MAX &&
-        pp_location_is_valid(p, d->loc, &e); /* UINT32_MAX: no location */
-    bool note = d->level == DIAG_LEVEL_NOTE;
+        pp::location_is_valid(p, d->loc, &e); /* UINT32_MAX: no location */
+    bool note = d->level == pp::DIAG_LEVEL_NOTE;
 
-    if (has && !note && (uint32_t)(e - p->files) + 1 != p->diagnostic_last_file)
-        diag_include_stack_render(p, b, e);
+    if (has && !note &&
+        static_cast<uint32_t>(e - p->files) + 1 != p->diagnostic_last_file)
+        pp::diag_include_stack_render(p, b, e);
     if (has && !note)
-        p->diagnostic_last_file = (uint32_t)(e - p->files) + 1;
+        p->diagnostic_last_file = static_cast<uint32_t>(e - p->files) + 1;
     if (p->diagnostic_color)
-        vbuffer_string_append(b, DIAG_COLOR_BOLD);
-    if (has && diag_location_presumed(p, d->loc, &name, &nl, &line, &col))
-        vbuffer_format_append(b, "%.*s:%u:%u: ", (int)nl, name, line, col);
+        common::buffer_string_append(b, DIAG_COLOR_BOLD);
+    if (has && pp::diag_location_presumed(p, d->loc, &name, &nl, &line, &col))
+        common::buffer_format_append(b, "%.*s:%u:%u: ", static_cast<int>(nl),
+                                     name, line, col);
     else if (d->loc == UINT32_MAX)
         ; /* "fatal error: too many errors emitted" has no location */
     else if (!has)
-        vbuffer_string_append(b, "vcc: ");
+        common::buffer_string_append(b, "vcc: ");
     if (p->diagnostic_color)
-        vbuffer_string_append(b, dcolor(what));
-    vbuffer_string_append(b, what);
-    vbuffer_string_append(b, ": ");
+        common::buffer_string_append(b, dcolor(what));
+    common::buffer_string_append(b, what);
+    common::buffer_string_append(b, ": ");
     if (p->diagnostic_color)
-        vbuffer_string_append(b, note ? DIAG_COLOR_RESET
-                                      : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
-    if (p->diagnostic_color && p->options->diag_style != DIAG_STYLE_CLANG)
-        diag_type_diff_render(
+        common::buffer_string_append(
+            b, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
+    if (p->diagnostic_color && p->options->diag_style != pp::DIAG_STYLE_CLANG)
+        pp::diag_type_diff_render(
             b, d, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
     else
-        vbuffer_string_append(b, d->msg);
+        common::buffer_string_append(b, d->msg);
     if (d->flag &&
         p->diagnostic_color) /* OSC 8: the flag links to clang's reference */
-        vbuffer_format_append(
+        common::buffer_format_append(
             b,
             " [%s\033]8;;https://clang.llvm.org/doc/"
             "DiagnosticsReference.html#w%s\033\\-W%s\033]8;;\033\\]",
             d->werror ? "-Werror," : "", d->flag, d->flag);
     else if (d->flag)
-        vbuffer_format_append(b, " [%s-W%s]", d->werror ? "-Werror," : "",
-                              d->flag);
+        common::buffer_format_append(b, " [%s-W%s]",
+                                     d->werror ? "-Werror," : "", d->flag);
     if (p->options->diag_show_id) {
         const char *docs =
             getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */
-        const char *id = d->id ? d->id : "vcc_unknown";
+        const char *id;
+        if (d->id) {
+            id = d->id;
+        } else {
+            id = "vcc_unknown";
+        }
 
         if (p->diagnostic_color && docs && *docs)
-            vbuffer_format_append(
+            common::buffer_format_append(
                 b, " [\033]8;;%s/%s.md\033\\%s\033]8;;\033\\]", docs, id, id);
         else
-            vbuffer_format_append(b, " [%s]", id);
+            common::buffer_format_append(b, " [%s]", id);
     }
     if (p->diagnostic_track)
-        diag_report_site_text(b, d->track);
+        pp::diag_report_site_text(b, d->track);
     if (p->diagnostic_color)
-        vbuffer_string_append(b, DIAG_COLOR_RESET);
-    vbuffer_string_append(b, "\n");
+        common::buffer_string_append(b, DIAG_COLOR_RESET);
+    common::buffer_string_append(b, "\n");
     *ep = e;
     return has && !p->options->diag_nocaret &&
            d->loc - e->location_base < e->lex_file->size;
@@ -369,25 +402,26 @@ VPRIV bool diag_head_render(pp *p, vbuffer *b, const diag_record *d,
 /* -fdiagnostics-parseable-fixits: a line per fix-it after the record's snippet, as clang
    (TextDiagnostic::emitParseableFixits): 1-based byte columns, the end exclusive, the file
    name and the text escaped as LLVM's write_escaped */
-static void esc(vbuffer *b, const char *s, size_t n)
+static void esc(common::Buffer *b, const char *s, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
-        unsigned char ch = (unsigned char)s[i];
+        unsigned char ch = static_cast<unsigned char>(s[i]);
 
         if (ch == '\\' || ch == '"')
-            vbuffer_format_append(b, "\\%c", ch);
+            common::buffer_format_append(b, "\\%c", ch);
         else if (ch == '\t')
-            vbuffer_string_append(b, "\\t");
+            common::buffer_string_append(b, "\\t");
         else if (ch == '\n')
-            vbuffer_string_append(b, "\\n");
+            common::buffer_string_append(b, "\\n");
         else if (ch < 0x20 || ch >= 0x7f)
-            vbuffer_format_append(b, "\\%03o", ch);
+            common::buffer_format_append(b, "\\%03o", ch);
         else
-            vbuffer_append(b, s + i, 1);
+            common::buffer_append(b, s + i, 1);
     }
 }
 
-VPRIV void diag_fixits_parseable_render(pp *p, vbuffer *b, const diag_record *d)
+VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
+                                        const pp::diag_record *d)
 {
     if (likely(!p->options->diag_parseable))
         return;
@@ -395,38 +429,42 @@ VPRIV void diag_fixits_parseable_render(pp *p, vbuffer *b, const diag_record *d)
         const char *nb, *ne;
         uint32_t lb, le, l1, c1, l2, c2;
 
-        if (!diag_location_presumed(p, d->fix[i].b, &nb, &lb, &l1, &c1) ||
-            !diag_location_presumed(p, d->fix[i].e, &ne, &le, &l2, &c2) ||
+        if (!pp::diag_location_presumed(p, d->fix[i].b, &nb, &lb, &l1, &c1) ||
+            !pp::diag_location_presumed(p, d->fix[i].e, &ne, &le, &l2, &c2) ||
             lb != le || memcmp(nb, ne, lb))
             continue;
-        vbuffer_string_append(b, "fix-it:\"");
+        common::buffer_string_append(b, "fix-it:\"");
         esc(b, nb, lb);
-        vbuffer_format_append(b, "\":{%u:%u-%u:%u}:\"", l1, c1, l2, c2);
+        common::buffer_format_append(b, "\":{%u:%u-%u:%u}:\"", l1, c1, l2, c2);
         esc(b, d->fix[i].s, strlen(d->fix[i].s));
-        vbuffer_string_append(b, "\"\n");
+        common::buffer_string_append(b, "\"\n");
     }
 }
 
 /* one record in clang's text format */
-VPRIV void diag_clang_record_render(pp *p, vbuffer *b, const diag_record *d)
+VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
+                                    const pp::diag_record *d)
 {
-    const pp_file_entry *e;
+    const pp::FileEntry *e;
     /* clang (DiagnosticRenderer): no snippet again for a record at the previous one's
 	   location without ranges or fix-its, unless it follows a note and is no note */
     bool same = d->loc + 1 == p->diagnostic_previous_location && !d->nspan &&
                 !d->nfix &&
-                !(p->diagnostic_previous_level == DIAG_LEVEL_NOTE &&
-                  d->level != DIAG_LEVEL_NOTE);
+                !(p->diagnostic_previous_level == pp::DIAG_LEVEL_NOTE &&
+                  d->level != pp::DIAG_LEVEL_NOTE);
 
     p->diagnostic_previous_location = d->loc + 1,
     p->diagnostic_previous_level = d->level;
-    if (diag_head_render(p, b, d, &e) && !same) {
+    if (pp::diag_head_render(p, b, d, &e) && !same) {
         diag_snippet_render(p, b, e, d);
-        diag_fixits_parseable_render(p, b, d);
+        pp::diag_fixits_parseable_render(p, b, d);
     }
 }
 
-VPRIV void diag_clang_render(pp *p, vbuffer *b, diag_record *d)
+VPRIV void diag_clang_render(pp::Context *p, common::Buffer *b,
+                             pp::diag_record *d)
 {
-    diag_clang_record_render(p, b, d);
+    pp::diag_clang_record_render(p, b, d);
 }
+
+} // namespace pp

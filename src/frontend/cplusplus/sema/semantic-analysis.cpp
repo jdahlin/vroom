@@ -65,12 +65,12 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
         for (token_index t = s.first_token;
              t < s.end_token && tokens_named < 16 && text.size() < 100; t++) {
             if (text.size())
-                vbuffer_string_append(text.get(), " ");
+                common::buffer_string_append(text.get(), " ");
             tokens.spelling(t, text.get());
             tokens_named++;
         }
         if (text.size() && tokens_named == 16)
-            vbuffer_string_append(text.get(), " ...");
+            common::buffer_string_append(text.get(), " ...");
         if (text.size()) {
             owned_string &named = detail_texts.make(text.data(), text.size());
             u.detail = named.c_str();
@@ -171,8 +171,8 @@ void semantic_analysis::name_unsupported_detail(token_index t, const char *what)
 {
     owned_buffer text;
     tokens.spelling(t, text.get());
-    vbuffer_string_append(text.get(), " ");
-    vbuffer_string_append(text.get(), what);
+    common::buffer_string_append(text.get(), " ");
+    common::buffer_string_append(text.get(), what);
     last_unsupported_detail(text.data(), text.size());
 }
 
@@ -590,7 +590,7 @@ void semantic_analysis::analyse_declarations(const node_index *first,
                                              size_t count)
 {
     /* each declaration records its own result (analysed_declaration) */
-    for (auto &entry : vspan(first, count))
+    for (auto &entry : common::vspan(first, count))
         (void)declaration(entry);
 }
 

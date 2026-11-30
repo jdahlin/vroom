@@ -52,30 +52,33 @@
 #include <time.h>
 #include <unistd.h>
 
+namespace ld
+{
+
 /* ---------------- state of the one link that runs at a time ---------------- */
 
-static pe_config cfg;
+static ld::pe_config cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static int pe_dirfd = AT_FDCWD;
 
-static pe_file **pe_objects; /* lld's objFileInstances */
+static ld::pe_file **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
-static pe_file **pe_imports; /* lld's importFileInstances */
+static ld::pe_file **pe_imports; /* lld's importFileInstances */
 static uint32_t pe_import_count, pe_import_capacity;
-static pe_symbol **pe_globals; /* every global, in insertion order */
+static ld::pe_symbol **pe_globals; /* every global, in insertion order */
 static uint32_t pe_global_count, pe_global_capacity;
-static pe_symbol **pe_hash;
+static ld::pe_symbol **pe_hash;
 static uint32_t pe_hash_mask;
 static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
 
-typedef struct pe_arena_block {
-    struct pe_arena_block *next;
+struct pe_arena_block {
+    pe_arena_block *next;
     size_t used, cap;
-} pe_arena_block;
+};
 static pe_arena_block *pe_arena;
 
 static __attribute__((noreturn)) void pe_oom(void)
@@ -86,10 +89,16 @@ static __attribute__((noreturn)) void pe_oom(void)
 
 static void *pe_alloc(size_t n)
 {
-    n = (n + 15) & ~(size_t)15;
+    n = (n + 15) & ~static_cast<size_t>(15);
     if (!pe_arena || pe_arena->used + n > pe_arena->cap) {
-        size_t cap = n > (1u << 20) ? n : (1u << 20);
-        pe_arena_block *b = (pe_arena_block *)malloc(sizeof *b + 16 + cap);
+        size_t cap;
+        if (n > (1u << 20)) {
+            cap = n;
+        } else {
+            cap = (1u << 20);
+        }
+        pe_arena_block *b =
+            static_cast<pe_arena_block *>(malloc(sizeof *b + 16 + cap));
         if (!b)
             pe_oom();
         b->next = pe_arena;
@@ -97,7 +106,7 @@ static void *pe_alloc(size_t n)
         b->cap = cap;
         pe_arena = b;
     }
-    void *p = (char *)(pe_arena + 1) + 16 + pe_arena->used;
+    void *p = reinterpret_cast<char *>(pe_arena + 1) + 16 + pe_arena->used;
     pe_arena->used += n;
     memset(p, 0, n);
     return p;
@@ -114,7 +123,7 @@ static void pe_arena_free(void)
 
 static char *pe_strndup(const char *s, size_t n)
 {
-    char *p = (char *)pe_alloc(n + 1);
+    char *p = static_cast<char *>(pe_alloc(n + 1));
     memcpy(p, s, n);
     p[n] = 0;
     return p;
@@ -132,10 +141,10 @@ static char *pe_format(const char *fmt, ...)
     va_list ap, aq;
     va_start(ap, fmt);
     va_copy(aq, ap);
-    int n = vsnprintf(NULL, 0, fmt, ap);
+    int n = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
-    char *p = (char *)(pe_alloc((size_t)n + 1));
-    vsnprintf(p, (size_t)n + 1, fmt, aq);
+    char *p = static_cast<char *>(pe_alloc(static_cast<size_t>(n) + 1));
+    vsnprintf(p, static_cast<size_t>(n) + 1, fmt, aq);
     va_end(aq);
     return p;
 }
@@ -193,11 +202,15 @@ static void pe_log(const char *fmt, ...)
 static const char *pe_basename(const char *p)
 {
     const char *s = strrchr(p, '/');
-    return s ? s + 1 : p;
+    if (s) {
+        return s + 1;
+    } else {
+        return p;
+    }
 }
 
 /* lld's toString(InputFile): "archive.a(member.o)" or the path */
-static const char *pe_file_name(const pe_file *f)
+static const char *pe_file_name(const ld::pe_file *f)
 {
     if (!f)
         return "<internal>";
@@ -208,15 +221,37 @@ static const char *pe_file_name(const pe_file *f)
 
 static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
 {
-    return a ? (v + a - 1) / a * a : v;
+    if (a) {
+        return (v + a - 1) / a * a;
+    } else {
+        return v;
+    }
 }
 
+} // namespace ld
 #include "pe-options.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-input.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-resolve.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-export.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-layout.cpp"
+namespace ld
+{
+} // namespace ld
 #include "pe-write.cpp"
+namespace ld
+{
 
 /* ---------------- entry ---------------- */
 
@@ -227,18 +262,18 @@ static void pe_state_reset(void)
     free(cfg.exports);
     free(cfg.align_comm);
     free(cfg.alternate_names);
-    free((void *)cfg.includes);
-    free((void *)cfg.optional_includes);
-    free((void *)cfg.exclude_libs);
-    free((void *)cfg.exclude_symbols);
+    free(static_cast<void *>(cfg.includes));
+    free(static_cast<void *>(cfg.optional_includes));
+    free(static_cast<void *>(cfg.exclude_libs));
+    free(static_cast<void *>(cfg.exclude_symbols));
     free(pe_objects);
     free(pe_imports);
     free(pe_globals);
     free(pe_hash);
-    pe_objects = NULL;
-    pe_imports = NULL;
-    pe_globals = NULL;
-    pe_hash = NULL;
+    pe_objects = nullptr;
+    pe_imports = nullptr;
+    pe_globals = nullptr;
+    pe_hash = nullptr;
     pe_object_count = pe_object_capacity = pe_import_count =
         pe_import_capacity = 0;
     pe_global_count = pe_global_capacity = pe_hash_mask = 0;
@@ -256,9 +291,18 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
 {
     pe_err_stream = err ? err : stderr;
     pe_dirfd = dirfd;
-    pe_prog = argc > 0 ? pe_basename(argv[0]) : "vlink";
-    if (!pe_options_parse(argc, argv))
-        return pe_error_count ? 1 : 0; /* (--version, --help) */
+    if (argc > 0) {
+        pe_prog = pe_basename(argv[0]);
+    } else {
+        pe_prog = "vlink";
+    }
+    if (!pe_options_parse(argc, argv)) {
+        if (pe_error_count) {
+            return 1;
+        } else {
+            return 0;
+        }
+    } /* (--version, --help) */
     if (pe_error_count)
         return 1;
     pe_symbols_init();
@@ -274,7 +318,7 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
 int pe_link(int argc, char **argv, int dirfd, FILE *err)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    vtask_mutex_lock(&lock);
+    port::task_mutex_lock(&lock);
     int rc = pe_link_locked(argc, argv, dirfd, err);
     pe_state_reset();
     pthread_mutex_unlock(&lock);
@@ -312,3 +356,5 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
     }
     return false;
 }
+
+} // namespace ld

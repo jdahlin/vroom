@@ -12,36 +12,40 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
-static int vccd_backend_relay(const struct vccd_request *r, const char *sock);
+namespace vccd
+{
+
+static int backend_relay(const struct vccd::Request *r, const char *sock);
 
 /* relay the request unchanged to another vroom-protocol server; the wait
    for its answer is a blocking region (the backend uses the core) */
-VPRIV int vccd_backend_forward(const struct vccd_request *r, const char *sock)
+VPRIV int backend_forward(const struct vccd::Request *r, const char *sock)
 {
     int status;
 
-    vtask_blocking_begin();
-    status = vccd_backend_relay(r, sock);
-    vtask_blocking_end();
+    port::task_blocking_begin();
+    status = vccd::backend_relay(r, sock);
+    port::task_blocking_end();
     return status;
 }
 
-static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
+static int backend_relay(const struct vccd::Request *r, const char *sock)
 {
-    struct sockaddr_un sa = {.sun_family = AF_UNIX};
+    sockaddr_un sa = {.sun_family = AF_UNIX};
     char cbuf[CMSG_SPACE(3 * sizeof(int))];
-    struct iovec iov = {r->raw, r->raw_length};
-    struct msghdr m = {0};
-    struct cmsghdr *c;
+    iovec iov = {r->raw, r->raw_length};
+    msghdr m = {nullptr};
+    cmsghdr *c;
     int32_t status;
     ssize_t n;
     int s;
 
     strncpy(sa.sun_path, sock, sizeof(sa.sun_path) - 1);
     s = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (s < 0 || connect(s, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
-        vccd_request_message_write(r, "%s: error: backend %s not reachable\n",
-                                   sock);
+    if (s < 0 ||
+        connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0) {
+        vccd::request_message_write(r, "%s: error: backend %s not reachable\n",
+                                    sock);
         if (s >= 0)
             close(s);
         return 127;
@@ -60,46 +64,50 @@ static int vccd_backend_relay(const struct vccd_request *r, const char *sock)
         n = sendmsg(s, &m, 0);
     while (n < 0 && errno == EINTR);
     if (n < 0 ||
-        !vccd_fd_write_full(s, r->raw + n, r->raw_length - (size_t)n) ||
-        !vccd_fd_read_full(s, (char *)&status, sizeof(status)))
+        !vccd::fd_write_full(s, r->raw + n,
+                             r->raw_length - static_cast<size_t>(n)) ||
+        !vccd::fd_read_full(s, reinterpret_cast<char *>(&status),
+                            sizeof(status)))
         status = 127;
     close(s);
     return status;
 }
 
 /* forward r with argv[0..argc) in place of its own (the same cwd, env and fds) */
-VPRIV int vccd_backend_forward_argv(const struct vccd_request *r, int argc,
-                                    char **argv)
+VPRIV int backend_forward_argv(const struct vccd::Request *r, int argc,
+                               char **argv)
 {
     const struct vccd_request_header *h =
-        (const struct vccd_request_header *)r->raw;
-    struct vccd_request_header *nh;
-    struct vccd_request r2 = *r;
+        reinterpret_cast<const struct vccd_request_header *>(r->raw);
+    vccd_request_header *nh;
+    vccd::Request r2 = *r;
     size_t len = strlen(r->cwd) + 1, envc = 0;
     char *raw, *p;
     int st;
 
-    for (auto entry : vspan(argv, argc))
+    for (auto entry : common::vspan(argv, argc))
         len += strlen(entry) + 1;
     for (char **e = r->envp; *e; e++, envc++)
         len += strlen(*e) + 1;
     if (len > VCCD_PROTOCOL_PAYLOAD_MAX ||
-        !(raw = (char *)(malloc(sizeof(*nh) + len))))
+        !(raw = static_cast<char *>(malloc(sizeof(*nh) + len))))
         return 127;
-    nh = (struct vccd_request_header *)raw;
+    nh = reinterpret_cast<vccd_request_header *>(raw);
     *nh = *h;
-    nh->argc = (uint32_t)argc;
-    nh->envc = (uint32_t)envc;
-    nh->payload_len = (uint32_t)len;
+    nh->argc = static_cast<uint32_t>(argc);
+    nh->envc = static_cast<uint32_t>(envc);
+    nh->payload_len = static_cast<uint32_t>(len);
     p = raw + sizeof(*nh);
     p = stpcpy(p, r->cwd) + 1;
-    for (auto entry : vspan(argv, argc))
+    for (auto entry : common::vspan(argv, argc))
         p = stpcpy(p, entry) + 1;
     for (char **e = r->envp; *e; e++)
         p = stpcpy(p, *e) + 1;
     r2.raw = raw;
     r2.raw_length = sizeof(*nh) + len;
-    st = vccd_backend_forward(&r2, vccd_backend_socket);
+    st = vccd::backend_forward(&r2, vccd::backend_socket);
     free(raw);
     return st;
 }
+
+} // namespace vccd

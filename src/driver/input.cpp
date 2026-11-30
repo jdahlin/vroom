@@ -11,9 +11,12 @@
  */
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* the input `-`, whole (the lexer wants it padded in one piece); nonzero after an error (reported) */
 static __attribute__((noinline, cold)) int
-driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
+input_stdin_read(int fd, int errfd, const char **src, size_t *len)
 {
     static _Thread_local char *ib;
     static _Thread_local size_t icap;
@@ -23,7 +26,13 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
         ssize_t k;
 
         if (icap - n < 65536) {
-            char *nb = (char *)realloc(ib, icap = icap ? icap * 2 : 1 << 20);
+            size_t selected;
+            if (icap) {
+                selected = icap * 2;
+            } else {
+                selected = static_cast<size_t>(1 << 20);
+            }
+            char *nb = static_cast<char *>(realloc(ib, icap = selected));
 
             if (!nb) {
                 dprintf(errfd, "vcc: error: out of memory reading stdin\n");
@@ -41,7 +50,7 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
         }
         if (k == 0)
             break;
-        n += (size_t)k;
+        n += static_cast<size_t>(k);
         if (n >= (1u << 31)) {
             dprintf(errfd,
                     "vcc: error: <stdin>: file too large (2 GB or more)\n");
@@ -53,8 +62,7 @@ driver_input_stdin_read(int fd, int errfd, const char **src, size_t *len)
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_input_read(struct driver_job *job,
-                            const driver_environment *env)
+VPRIV int input_read(driver::Job *job, const driver::Environment *env)
 {
     if (!strcmp(job->main_file, "-") && job->raw_assembler == 1) {
         dprintf(job->errfd,
@@ -65,8 +73,8 @@ VPRIV int driver_input_read(struct driver_job *job,
     if (!strcmp(job->main_file, "-") && env->input_text) {
         job->stdin_src = env->input_text, job->stdin_len = env->input_length;
     } else if (!strcmp(job->main_file, "-")) {
-        if (driver_input_stdin_read(env->infd, job->errfd, &job->stdin_src,
-                                    &job->stdin_len)) {
+        if (driver::input_stdin_read(env->infd, job->errfd, &job->stdin_src,
+                                     &job->stdin_len)) {
             job->status = 1;
             return 1;
         }
@@ -79,8 +87,8 @@ VPRIV int driver_input_read(struct driver_job *job,
             int dfd = open(job->main_file, O_RDONLY);
 
             if (dfd < 0 ||
-                driver_input_stdin_read(dfd, job->errfd, &job->stdin_src,
-                                        &job->stdin_len)) {
+                driver::input_stdin_read(dfd, job->errfd, &job->stdin_src,
+                                         &job->stdin_len)) {
                 if (dfd >= 0)
                     close(dfd);
                 dprintf(job->errfd, "vcc: error: %s: cannot read\n",
@@ -93,3 +101,5 @@ VPRIV int driver_input_read(struct driver_job *job,
     }
     return 0;
 }
+
+} // namespace driver

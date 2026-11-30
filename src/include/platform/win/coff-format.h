@@ -203,7 +203,7 @@ static inline void pe_wr64(void *p, uint64_t v)
 }
 
 /* a COFF section header, decoded */
-typedef struct {
+struct coff_section_header {
     char name
         [9]; /* the 8 bytes, NUL-terminated (a /N long name is resolved by the reader) */
     uint32_t virtual_size, virtual_address, size_of_raw_data,
@@ -213,7 +213,7 @@ typedef struct {
         number_of_relocations; /* the 16-bit field, or the overflow count */
     uint16_t number_of_linenumbers;
     uint32_t characteristics;
-} coff_section_header;
+};
 
 /* alignment of a section from its characteristics (llvm::object::coff_section::getAlignment) */
 static inline uint32_t coff_section_alignment(uint32_t characteristics)
@@ -221,7 +221,11 @@ static inline uint32_t coff_section_alignment(uint32_t characteristics)
     if (characteristics & IMAGE_SCN_TYPE_NO_PAD)
         return 1;
     uint32_t shift = (characteristics >> 20) & 0xf;
-    return shift ? 1u << (shift - 1) : 16;
+    if (shift) {
+        return 1u << (shift - 1);
+    } else {
+        return 16;
+    }
 }
 
 #endif

@@ -123,45 +123,46 @@ struct dump_request {
    the name) */
 bool dump_request_parse(const char *list, dump_request &r, const char **bad);
 /* -fcxx-dump=help: the table */
-void dump_help(vbuffer *out);
+void dump_help(common::Buffer *out);
 
 /* selftest: true when every check holds; a line per failure on out
    (dump_selftest runs both) */
-bool dump_selftest(vbuffer *out);
-bool dump_parsing_selftest(vbuffer *out);
-bool dump_analysis_selftest(vbuffer *out);
+bool dump_selftest(common::Buffer *out);
+bool dump_parsing_selftest(common::Buffer *out);
+bool dump_analysis_selftest(common::Buffer *out);
 
 /* raw-tokens: phase 3 alone, on the file as it is, its diagnostics
    rendered on messages; false if it cannot be read */
 bool dump_raw_tokens(const char *path,
                      const implementation_defined_behavior &behavior,
-                     diagnostic_consumer &diagnostics, vbuffer *out,
-                     vbuffer *messages);
+                     diagnostic_consumer &diagnostics, common::Buffer *out,
+                     common::Buffer *messages);
 
 /* definitions, preprocessed, tokens, literal-claims: through phase 7,
    tokens taken from pp */
 void dump_preprocessing(const dump_request &r, source_files &files,
                         preprocessor &pp, diagnostic_consumer &diagnostics,
-                        vbuffer *out);
+                        common::Buffer *out);
 
 /* parser-tokens: the token stream, before any parse */
 void dump_parser_tokens(const dump_request &r, source_files &files,
                         token_stream &tokens, diagnostic_consumer &diagnostics,
-                        vbuffer *out);
+                        common::Buffer *out);
 
 /* syntax, expression-claims, declarator-claims, declarations,
    parser-stats */
 void dump_parsing(const dump_request &r, const syntax_tree &tree,
-                  token_stream &tokens, parser &p, vbuffer *out);
+                  token_stream &tokens, parser &p, common::Buffer *out);
 
 /* analysis, unsupported, declaration-claims, type-claims, lookup-claims,
    check-tree, tree, symbols, layout-claims, stats */
 void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
-                   const syntax_tree &tree, token_stream &tokens, vbuffer *out);
+                   const syntax_tree &tree, token_stream &tokens,
+                   common::Buffer *out);
 
 /* a token as clang -cc1 -dump-raw-tokens / -dump-tokens prints it */
-void dump_token(vbuffer *out, const char *name, const char *spelling, size_t n,
-                source_position p, const source_files *files,
+void dump_token(common::Buffer *out, const char *name, const char *spelling,
+                size_t n, source_position p, const source_files *files,
                 const preprocessing_token &pp, bool raw,
                 const unsigned char *physical);
 

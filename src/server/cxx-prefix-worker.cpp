@@ -30,8 +30,18 @@
 #include "vccd-internal.h"
 #include "common/span.h"
 
+namespace vccd
+{
 #ifdef __linux__
+} // namespace vccd
 #include "common/attributes.h"
+namespace vccd
+{
+
+} // namespace vccd
+extern char **environ;
+namespace vccd
+{
 
 enum { CXX_PREFIX_OK = 'o', CXX_PREFIX_FAILED = 'f', CXX_PREFIX_STALE = 's' };
 enum {
@@ -42,12 +52,12 @@ enum {
 
 /* strings, NUL after each */
 struct cxx_prefix_message {
-    char data[CXX_PREFIX_MESSAGE];
+    char data[vccd::CXX_PREFIX_MESSAGE];
     size_t length;
     bool full;
 };
 
-static void cxx_prefix_put(struct cxx_prefix_message *m, const char *s)
+static void cxx_prefix_put(cxx_prefix_message *m, const char *s)
 {
     size_t n = strlen(s) + 1;
 
@@ -78,18 +88,18 @@ struct cxx_prefix_file {
     dev_t device;
     ino_t inode;
     off_t size;
-    struct timespec modified;
+    timespec modified;
 };
 
 struct cxx_prefix_server {
     int control;
-    struct cxx_prefix_file *files;
+    cxx_prefix_file *files;
     size_t count, capacity;
     int reply; /* the child's */
-    struct cxx_prefix_message message;
+    cxx_prefix_message message;
 };
 
-static void cxx_prefix_stat(struct cxx_prefix_file *f)
+static void cxx_prefix_stat(cxx_prefix_file *f)
 {
     struct stat st;
 
@@ -104,16 +114,20 @@ static void cxx_prefix_stat(struct cxx_prefix_file *f)
 
 static void cxx_prefix_probe(void *context, const char *path)
 {
-    struct cxx_prefix_server *s = (struct cxx_prefix_server *)context;
+    cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
 
     if (s->count == s->capacity) {
-        s->capacity = s->capacity ? 2 * s->capacity : 1024;
-        s->files = (struct cxx_prefix_file *)(realloc(
-            s->files, s->capacity * sizeof *s->files));
+        if (s->capacity) {
+            s->capacity = 2 * s->capacity;
+        } else {
+            s->capacity = 1024;
+        }
+        s->files = static_cast<cxx_prefix_file *>(
+            realloc(s->files, s->capacity * sizeof *s->files));
         if (!s->files)
             _exit(2);
     }
-    struct cxx_prefix_file *f = &s->files[s->count++];
+    cxx_prefix_file *f = &s->files[s->count++];
 
     memset(f, 0, sizeof *f);
     f->path = strdup(path);
@@ -123,9 +137,9 @@ static void cxx_prefix_probe(void *context, const char *path)
 static bool cxx_prefix_unchanged(const struct cxx_prefix_server *s,
                                  size_t count)
 {
-    for (const auto &file : vspan(s->files, count)) {
+    for (const auto &file : common::vspan(s->files, count)) {
         const struct cxx_prefix_file *was = &file;
-        struct cxx_prefix_file is = *was;
+        cxx_prefix_file is = *was;
 
         cxx_prefix_stat(&is);
         if (is.found != was->found)
@@ -140,12 +154,12 @@ static bool cxx_prefix_unchanged(const struct cxx_prefix_server *s,
 }
 
 /* one message and its descriptors; false at the socket's end */
-static bool cxx_prefix_receive(int fd, struct cxx_prefix_message *m,
-                               int *descriptors, int want)
+static bool cxx_prefix_receive(int fd, cxx_prefix_message *m, int *descriptors,
+                               int want)
 {
     char control[CMSG_SPACE(3 * sizeof(int))];
-    struct iovec v = {m->data, sizeof m->data};
-    struct msghdr h = {};
+    iovec v = {m->data, sizeof m->data};
+    msghdr h = {};
     ssize_t n;
 
     h.msg_iov = &v;
@@ -157,14 +171,14 @@ static bool cxx_prefix_receive(int fd, struct cxx_prefix_message *m,
     while (n < 0 && errno == EINTR);
     if (n <= 0)
         return false;
-    m->length = (size_t)n;
+    m->length = static_cast<size_t>(n);
     if (!want)
         return true;
-    struct cmsghdr *c = CMSG_FIRSTHDR(&h);
+    cmsghdr *c = CMSG_FIRSTHDR(&h);
 
     if (!c || c->cmsg_len != CMSG_LEN((size_t)want * sizeof(int)))
         return false;
-    memcpy(descriptors, CMSG_DATA(c), (size_t)want * sizeof(int));
+    memcpy(descriptors, CMSG_DATA(c), static_cast<size_t>(want) * sizeof(int));
     return true;
 }
 
@@ -175,9 +189,9 @@ static void cxx_prefix_answer(int fd, char status)
 }
 
 /* at the stop: a child per job; returns in the child only */
-static void cxx_prefix_serve(void *context, struct driver_files *files)
+static void cxx_prefix_serve(void *context, driver::Files *files)
 {
-    struct cxx_prefix_server *s = (struct cxx_prefix_server *)context;
+    cxx_prefix_server *s = static_cast<cxx_prefix_server *>(context);
     /* (the child's own probes come after these) */
     size_t prefix_files = s->count;
     char ready = 'r';
@@ -193,7 +207,7 @@ static void cxx_prefix_serve(void *context, struct driver_files *files)
             /* no more sends; every job queued hears `stale` */
             shutdown(s->control, SHUT_RD);
             do {
-                cxx_prefix_answer(fd[2], CXX_PREFIX_STALE);
+                cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_STALE);
                 for (int entry : fd)
                     close(entry);
             } while (cxx_prefix_receive(s->control, &s->message, fd, 3));
@@ -214,21 +228,21 @@ static void cxx_prefix_serve(void *context, struct driver_files *files)
             files->depfile = cxx_prefix_get(&s->message, &at);
             files->depfile_target = cxx_prefix_get(&s->message, &at);
             mask = cxx_prefix_get(&s->message, &at);
-            driver_client_umask = atoi(mask);
+            driver::client_umask = atoi(mask);
             if (!*files->depfile)
-                files->depfile = NULL;
+                files->depfile = nullptr;
             return;
         }
         if (child < 0)
-            cxx_prefix_answer(fd[2], CXX_PREFIX_FAILED);
+            cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_FAILED);
         for (int entry : fd)
             close(entry);
     }
 }
 
-VPRIV int vccd_cxx_prefix_worker_main(int control)
+VPRIV int cxx_prefix_worker_main(int control)
 {
-    static struct cxx_prefix_server s;
+    static cxx_prefix_server s;
     static char *strings[8192];
     size_t at = 0, n = 0;
 
@@ -236,10 +250,10 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
     s.reply = -1;
     signal(SIGCHLD, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
-    if (!cxx_prefix_receive(control, &s.message, NULL, 0))
+    if (!cxx_prefix_receive(control, &s.message, nullptr, 0))
         return 1;
     /* cwd, the environment up to an empty string, the arguments */
-    static struct cxx_prefix_message start;
+    static cxx_prefix_message start;
 
     start = s.message;
     const char *cwd = cxx_prefix_get(&start, &at);
@@ -251,7 +265,7 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
             break;
         strings[n++] = VUNCONST(char *, e);
     }
-    strings[n++] = NULL;
+    strings[n++] = nullptr;
     char **argv = strings + n;
     int argc = 0;
 
@@ -259,8 +273,8 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
         strings[n++] = VUNCONST(char *, cxx_prefix_get(&start, &at));
         argc++;
     }
-    strings[n] = NULL;
-    driver_environment e = {};
+    strings[n] = nullptr;
+    driver::Environment e = {};
 
     e.cwd = cwd;
     e.outfd = 1;
@@ -272,11 +286,17 @@ VPRIV int vccd_cxx_prefix_worker_main(int control)
     e.cxx_probe_context = &s;
     if (chdir(cwd))
         return 1;
-    int status = driver_job_run(argc, argv, &e);
+    int status = driver::job_run(argc, argv, &e);
 
     if (s.reply < 0) /* the parent: the stop was not reached */
         return 1;
-    cxx_prefix_answer(s.reply, status ? CXX_PREFIX_FAILED : CXX_PREFIX_OK);
+    char status_2;
+    if (status) {
+        status_2 = vccd::CXX_PREFIX_FAILED;
+    } else {
+        status_2 = vccd::CXX_PREFIX_OK;
+    }
+    cxx_prefix_answer(s.reply, status_2);
     _exit(0);
 }
 
@@ -292,7 +312,7 @@ struct cxx_prefix_worker {
     time_t broken; /* when its prefix was found not to work */
 };
 
-static struct cxx_prefix_worker cxx_prefix_workers[CXX_PREFIX_WORKERS];
+static cxx_prefix_worker cxx_prefix_workers[vccd::CXX_PREFIX_WORKERS];
 static pthread_mutex_t cxx_prefix_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 struct cxx_prefix_job {
@@ -310,7 +330,7 @@ static bool cxx_prefix_suffix(const char *s, const char *suffix)
 
 /* a -c of one C++ file with -fcxx-prefix=, its files named as the worker can
    take them */
-static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
+static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
 {
     bool prefix = false, compile = false, dependencies = false;
 
@@ -330,7 +350,7 @@ static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
             return false;
         else if (!strcmp(a, "-MD") || !strcmp(a, "-MMD"))
             dependencies = true;
-        else if (vccd_option_takes_value(a)) {
+        else if (vccd::option_takes_value(a)) {
             if (i + 1 >= argc)
                 return false;
             if (!strcmp(a, "-o"))
@@ -355,7 +375,7 @@ static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
     if (!prefix || !compile || !j->main_file || !j->output_file)
         return false;
     if (!dependencies) {
-        j->dependency_file = NULL;
+        j->dependency_file = nullptr;
         return !j->dependency_target;
     }
     if (!j->dependency_target)
@@ -363,10 +383,10 @@ static bool cxx_prefix_job_read(int argc, char **argv, struct cxx_prefix_job *j)
     if (!j->dependency_file) {
         const char *slash = strrchr(j->output_file, '/');
         const char *dot = strrchr(j->output_file, '.');
-        int stem = (int)strlen(j->output_file);
+        int stem = static_cast<int>(strlen(j->output_file));
 
         if (dot && (!slash || dot > slash))
-            stem = (int)(dot - j->output_file);
+            stem = static_cast<int>(dot - j->output_file);
         snprintf(j->dependency_name, sizeof j->dependency_name, "%.*s.d", stem,
                  j->output_file);
         j->dependency_file = j->dependency_name;
@@ -391,16 +411,21 @@ static bool cxx_prefix_environment_counts(const char *e)
 /* the key: the directory, the environment, the arguments with the job's files
    left out; and the worker's first message, the same with them in */
 static void cxx_prefix_describe(int argc, char **argv,
-                                const driver_environment *env,
+                                const driver::Environment *env,
                                 const struct cxx_prefix_job *j,
-                                struct cxx_prefix_message *key,
-                                struct cxx_prefix_message *start)
+                                cxx_prefix_message *key,
+                                cxx_prefix_message *start)
 {
     char here[4096];
     const char *cwd = env->cwd;
 
-    if (!cwd)
-        cwd = getcwd(here, sizeof here) ? here : ".";
+    if (!cwd) {
+        if (getcwd(here, sizeof here)) {
+            cwd = here;
+        } else {
+            cwd = ".";
+        }
+    }
     cxx_prefix_put(key, cwd);
     cxx_prefix_put(start, cwd);
     for (char **e = env->envp; e && *e; e++)
@@ -426,7 +451,7 @@ static void cxx_prefix_describe(int argc, char **argv,
 
 static uint64_t cxx_prefix_clock;
 
-static void cxx_prefix_drop(struct cxx_prefix_worker *w)
+static void cxx_prefix_drop(cxx_prefix_worker *w)
 {
     if (w->control >= 0) {
         /* the worker ends at its next read, also while jobs still hold
@@ -434,14 +459,14 @@ static void cxx_prefix_drop(struct cxx_prefix_worker *w)
         shutdown(w->control, SHUT_RDWR);
         close(w->control);
         if (w->process)
-            waitpid(w->process, NULL, 0);
+            waitpid(w->process, nullptr, 0);
         w->control = -1;
         /* the jobs still holding it were not answered by what is there now */
         w->generation = ++cxx_prefix_clock;
     }
 }
 
-static bool cxx_prefix_start(struct cxx_prefix_worker *w,
+static bool cxx_prefix_start(cxx_prefix_worker *w,
                              const struct cxx_prefix_message *start)
 {
     int pair[2], error;
@@ -449,8 +474,7 @@ static bool cxx_prefix_start(struct cxx_prefix_worker *w,
     posix_spawnattr_t attributes;
     sigset_t none;
     char name[] = "vccd", option[] = "--cxx-prefix-worker";
-    char *argv[] = {name, option, NULL};
-    extern char **environ;
+    char *argv[] = {name, option, nullptr};
 
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return false;
@@ -481,7 +505,7 @@ static bool cxx_prefix_start(struct cxx_prefix_worker *w,
 /* a job's hold on a worker: its own descriptor of the control socket, which
    stays valid whatever happens to the worker meanwhile */
 struct cxx_prefix_hold {
-    struct cxx_prefix_worker *worker;
+    cxx_prefix_worker *worker;
     int control;
     uint64_t generation;
 };
@@ -489,14 +513,14 @@ struct cxx_prefix_hold {
 /* the worker of key, started if need be; false: none */
 static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
                                const struct cxx_prefix_message *start,
-                               struct cxx_prefix_hold *hold)
+                               cxx_prefix_hold *hold)
 {
-    struct cxx_prefix_worker *w = NULL, *oldest = NULL;
+    cxx_prefix_worker *w = nullptr, *oldest = nullptr;
     bool start_it = false;
 
     pthread_mutex_lock(&cxx_prefix_mutex);
     for (auto &entry : cxx_prefix_workers) {
-        struct cxx_prefix_worker *x = &entry;
+        cxx_prefix_worker *x = &entry;
 
         if (x->key && x->key_length == key->length &&
             !memcmp(x->key, key->data, key->length)) {
@@ -508,12 +532,12 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
     }
     if (w) {
         start_it = w->control < 0 &&
-                   time(NULL) - w->broken >= CXX_PREFIX_RETRY_SECONDS;
+                   time(nullptr) - w->broken >= vccd::CXX_PREFIX_RETRY_SECONDS;
     } else if (oldest) {
         if (oldest->key)
             cxx_prefix_drop(oldest);
         free(oldest->key);
-        oldest->key = (char *)(malloc(key->length));
+        oldest->key = static_cast<char *>(malloc(key->length));
         if (oldest->key) {
             memcpy(oldest->key, key->data, key->length);
             oldest->key_length = key->length;
@@ -526,11 +550,11 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
         w->generation = ++cxx_prefix_clock;
         if (!cxx_prefix_start(w, start)) {
             free(w->key);
-            w->key = NULL;
-            w = NULL;
-        } else if (vccd_log_requests)
+            w->key = nullptr;
+            w = nullptr;
+        } else if (vccd::log_requests)
             fprintf(stderr, "vccd cxx-prefix: worker %d started\n",
-                    (int)w->process);
+                    static_cast<int>(w->process));
     }
     hold->control = -1;
     if (w && w->control >= 0)
@@ -549,8 +573,8 @@ static bool cxx_prefix_acquire(const struct cxx_prefix_message *key,
 static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
                            int outfd, int errfd)
 {
-    struct cxx_prefix_message *m =
-        (struct cxx_prefix_message *)(calloc(1, sizeof *m));
+    cxx_prefix_message *m =
+        static_cast<cxx_prefix_message *>(calloc(1, sizeof *m));
     int reply[2];
     char status = 0, mask[16];
 
@@ -558,31 +582,43 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
         free(m);
         return 0;
     }
-    int umask_ = driver_client_umask;
+    int umask_ = driver::client_umask;
 
     if (umask_ < 0) {
         mode_t process = umask(0);
 
         umask(process);
-        umask_ = (int)process;
+        umask_ = static_cast<int>(process);
     }
     snprintf(mask, sizeof mask, "%d", umask_);
     cxx_prefix_put(m, j->main_file);
     cxx_prefix_put(m, j->output_file);
-    cxx_prefix_put(m, j->dependency_file ? j->dependency_file : "");
-    cxx_prefix_put(m, j->dependency_target ? j->dependency_target : "");
+    const char *selected;
+    if (j->dependency_file) {
+        selected = j->dependency_file;
+    } else {
+        selected = "";
+    }
+    cxx_prefix_put(m, selected);
+    const char *selected_2;
+    if (j->dependency_target) {
+        selected_2 = j->dependency_target;
+    } else {
+        selected_2 = "";
+    }
+    cxx_prefix_put(m, selected_2);
     cxx_prefix_put(m, mask);
 
     int descriptors[3] = {outfd, errfd, reply[1]};
     char control[CMSG_SPACE(sizeof descriptors)] = {};
-    struct iovec v = {m->data, m->length};
-    struct msghdr h = {};
+    iovec v = {m->data, m->length};
+    msghdr h = {};
 
     h.msg_iov = &v;
     h.msg_iovlen = 1;
     h.msg_control = control;
     h.msg_controllen = sizeof control;
-    struct cmsghdr *c = CMSG_FIRSTHDR(&h);
+    cmsghdr *c = CMSG_FIRSTHDR(&h);
 
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;
@@ -591,7 +627,7 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
     bool sent = !m->full && sendmsg(control_socket, &h, MSG_NOSIGNAL) >= 0;
 
     if (!sent && errno == EPIPE) /* it stopped reading: stale, or gone */
-        status = CXX_PREFIX_STALE;
+        status = vccd::CXX_PREFIX_STALE;
 
     close(reply[1]);
     if (sent) {
@@ -609,19 +645,19 @@ static char cxx_prefix_run(int control_socket, const struct cxx_prefix_job *j,
 }
 
 /* after a job; whether another worker is worth a try */
-static bool cxx_prefix_release(struct cxx_prefix_hold *hold, char status)
+static bool cxx_prefix_release(cxx_prefix_hold *hold, char status)
 {
-    struct cxx_prefix_worker *w = hold->worker;
-    bool again = status == CXX_PREFIX_STALE;
+    cxx_prefix_worker *w = hold->worker;
+    bool again = status == vccd::CXX_PREFIX_STALE;
 
     pthread_mutex_lock(&cxx_prefix_mutex);
     w->busy--;
     if (w->generation != hold->generation) {
         again = again || !status; /* replaced meanwhile */
-    } else if (w->control >= 0 && status == CXX_PREFIX_STALE) {
+    } else if (w->control >= 0 && status == vccd::CXX_PREFIX_STALE) {
         cxx_prefix_drop(w);
         free(w->key);
-        w->key = NULL;
+        w->key = nullptr;
     } else if (w->control >= 0 && !status) {
         char byte;
         ssize_t n = recv(w->control, &byte, 1, MSG_DONTWAIT | MSG_PEEK);
@@ -629,13 +665,13 @@ static bool cxx_prefix_release(struct cxx_prefix_hold *hold, char status)
         if (n == 0) {
             /* ended without reaching the stop: the key stays, broken */
             cxx_prefix_drop(w);
-            w->broken = time(NULL);
+            w->broken = time(nullptr);
         } else {
             /* the child died, or the worker was killed (it may still be
                dying): a new worker either way */
             cxx_prefix_drop(w);
             free(w->key);
-            w->key = NULL;
+            w->key = nullptr;
             again = true;
         }
     }
@@ -644,26 +680,26 @@ static bool cxx_prefix_release(struct cxx_prefix_hold *hold, char status)
     return again;
 }
 
-VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
-                                  const driver_environment *env)
+VPRIV int cxx_prefix_compile(int argc, char **argv,
+                             const driver::Environment *env)
 {
-    struct cxx_prefix_job j;
+    cxx_prefix_job j;
 
     if (env->errfd < 0 || !cxx_prefix_job_read(argc, argv, &j))
         return -1;
-    struct cxx_prefix_message *key =
-        (struct cxx_prefix_message *)(calloc(2, sizeof *key));
+    cxx_prefix_message *key =
+        static_cast<cxx_prefix_message *>(calloc(2, sizeof *key));
 
     if (!key)
         return -1;
-    struct cxx_prefix_message *start = key + 1;
+    cxx_prefix_message *start = key + 1;
     int result = -1;
 
     cxx_prefix_describe(argc, argv, env, &j, key, start);
     /* further tries with a new worker, after `stale` */
     for (int attempt = 0; attempt < 3 && !key->full && !start->full;
          attempt++) {
-        struct cxx_prefix_hold hold;
+        cxx_prefix_hold hold;
 
         if (!cxx_prefix_acquire(key, start, &hold))
             break;
@@ -675,14 +711,15 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
                                     fileno(diagnostics));
         bool again = cxx_prefix_release(&hold, status);
 
-        if (status == CXX_PREFIX_OK) {
+        if (status == vccd::CXX_PREFIX_OK) {
             char buffer[1 << 14];
             ssize_t k;
             off_t at = 0;
 
             while ((k = pread(fileno(diagnostics), buffer, sizeof buffer, at)) >
                    0) {
-                if (!vccd_fd_write_full(env->errfd, buffer, (size_t)k))
+                if (!vccd::fd_write_full(env->errfd, buffer,
+                                         static_cast<size_t>(k)))
                     break;
                 at += k;
             }
@@ -693,7 +730,7 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
         if (!again)
             break;
     }
-    if (vccd_log_requests)
+    if (vccd::log_requests)
         fprintf(stderr, "vccd cxx-prefix: %s %s\n", j.main_file,
                 result ? "compiled without a worker" : "compiled by a worker");
     free(key);
@@ -716,3 +753,5 @@ VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
 }
 
 #endif
+
+} // namespace vccd

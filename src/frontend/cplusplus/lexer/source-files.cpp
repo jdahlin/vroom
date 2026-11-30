@@ -206,8 +206,8 @@ const char *source_files::on_disk(const char *path, owned_buffer &storage) const
     if (!directory || path[0] == '/')
         return path;
     storage.clear();
-    vbuffer_format_append(storage.get(), "%s/%s", directory, path);
-    vbuffer_append(storage.get(), "", 1);
+    common::buffer_format_append(storage.get(), "%s/%s", directory, path);
+    common::buffer_append(storage.get(), "", 1);
     return storage.data();
 }
 
@@ -317,7 +317,7 @@ source_files::first_character(const preprocessing_token &token) const
 }
 
 size_t source_files::spelling(const preprocessing_token &token,
-                              vbuffer *out) const
+                              common::Buffer *out) const
 {
     const entry *e = find(token.location);
     if (!e)

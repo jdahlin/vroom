@@ -24,6 +24,9 @@
 #include "common/literal.h"
 #include "vir/vir.h"
 
+namespace vir
+{
+
 enum {
     VIR_REGISTER_NONE = 0xff,
     VIR_REGISTER_SCRATCH0 = 0xfe,
@@ -34,12 +37,13 @@ enum {
 #define VIR_REGISTER_NUMBER(r) ((r) & 63)
 #define VIR_REGISTER_MAKE(c, n) ((uint8_t)((unsigned)(c) << 6 | (unsigned)(n)))
 #define VIR_REGISTER_SCRATCH(c)                                                \
-    ((c) ? VIR_REGISTER_SCRATCH1 : VIR_REGISTER_SCRATCH0)
+    ((c) ? vir::VIR_REGISTER_SCRATCH1 : vir::VIR_REGISTER_SCRATCH0)
 
 /* the register class of a value type: 1 for f32/f64 and vectors, 0 otherwise */
-static inline uint32_t vir_register_class(uint32_t ty)
+static inline uint32_t register_class(uint32_t ty)
 {
-    return ty == VIR_TYPE_F32 || ty == VIR_TYPE_F64 || vir_type_is_vector(ty);
+    return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
+           vir::type_is_vector(ty);
 }
 
 /* ---- 15.1: what the target says about one instruction ---- */
@@ -52,7 +56,7 @@ enum {
     VIR_CONSTRAINT_FLAG_REST_MEMORY =
         4 /* operands past nopnd need no register (stack-passed call arguments) */
 };
-typedef struct vir_register_constraint {
+struct RegisterConstraint {
     uint8_t
         operand_count; /* operands described in opnd[]; the rest are unconstrained (or VIR_CONSTRAINT_FLAG_REST_MEMORY) */
     uint8_t result;    /* the result's register, VIR_REGISTER_NONE: any */
@@ -66,46 +70,46 @@ typedef struct vir_register_constraint {
         [2]; /* registers written after the operands are read (per class, bit = number) */
     uint64_t edge_clobbered
         [2]; /* written before: no operand without a fixed register may be in one */
-} vir_register_constraint;
+};
 
-static inline void vir_fix_clear(vir_register_constraint *x)
+static inline void fix_clear(vir::RegisterConstraint *x)
 {
-    *x = VCC_LITERAL(vir_register_constraint, 0);
+    *x = VCC_LITERAL(vir::RegisterConstraint, 0);
     for (auto &operand : x->operands)
-        operand = VIR_REGISTER_NONE;
-    x->result = VIR_REGISTER_NONE;
+        operand = vir::VIR_REGISTER_NONE;
+    x->result = vir::VIR_REGISTER_NONE;
 }
 
-typedef struct vir_target_registers {
+struct TargetRegisters {
     uint64_t alloc[2]; /* allocatable registers per class: 0 integer, 1 float */
     uint64_t callee[2]; /* callee-saved */
     /* allocatable registers that only values of 64 bytes may take (x86-64:
      * zmm16-zmm31, which narrower AVX-512 forms would need VL for) */
     uint64_t wide[2];
     /* fixed operands and clobbers of instruction v; *out is cleared (all VIR_REGISTER_NONE) by the caller */
-    void (*fixed)(const vir_function *f, uint32_t v,
-                  vir_register_constraint *out, void *ctx);
+    void (*fixed)(const vir::Function *f, uint32_t v,
+                  vir::RegisterConstraint *out, void *ctx);
     void *context;
     const uint8_t *
         operand_fixes; /* per opcode: nonzero if fixed() can say anything about it (NULL: call it always) */
-} vir_target_registers;
+};
 
 /* ---- 15.5: the loop forest, as ranges of the block array ---- */
-typedef struct vir_loop {
+struct Loop {
     uint32_t head, end; /* blocks [head, end] */
     uint32_t parent;    /* enclosing loop, VIR_BLOCK_NONE at the top */
     uint32_t depth;     /* 1 for an outermost loop */
-} vir_loop;
-typedef struct vir_loops {
-    vir_loop *
+};
+struct Loops {
+    vir::Loop *
         loops; /* in order of head (an enclosing loop before the loops inside it) */
     uint32_t count;
     uint32_t *
         inner; /* per block: its innermost loop, VIR_BLOCK_NONE outside loops */
-} vir_loops;
+};
 /* every edge to the same or an earlier block makes the range target..source; partially
  * overlapping ranges are merged (irreducible regions become one loop); vir_cfg_build first */
-bool vir_loops_build(vir_function *f, vir_loops *lp);
+bool loops_build(vir::Function *f, vir::Loops *lp);
 
 /* ---- 15.2: the output ---- */
 enum {
@@ -116,31 +120,30 @@ enum {
     VIR_EDIT_EXCHANGE,
     VIR_EDIT_STORE
 };
-typedef struct vir_edit { /* 12 bytes */
-    uint32_t pos;         /* before instruction pos (VIR_EDIT_SWAP: of it) */
+struct Edit {     /* 12 bytes */
+    uint32_t pos; /* before instruction pos (VIR_EDIT_SWAP: of it) */
     uint8_t kind, dst, src,
         pad; /* VIR_EDIT_RELOAD dst <- spill slot of v; VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_MOVE dst <- src;
 					 * VIR_EDIT_STORE spill slot of v <- src (dst VIR_REGISTER_NONE) */
     uint32_t value; /* the value moved */
-} vir_edit;
+};
 
 /* a location of an edge move: a register byte, or VIR_LOCATION_SLOT | spill slot */
 #define VIR_LOCATION_SLOT 0x80000000u
-typedef struct
-    vir_edge_move { /* one step of an edge's sequenced parallel move */
+struct EdgeMove { /* one step of an edge's sequenced parallel move */
     uint32_t dst,
         src; /* VIR_EDIT_MOVE dst <- src (either may be a slot); VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_EXCHANGE dst <-> src */
     uint32_t value; /* the value (for a block argument: the argument) */
     uint8_t kind;
     uint8_t pad[3];
-} vir_edge_move;
-typedef struct vir_alloc_edge {
+};
+struct AllocEdge {
     uint32_t from, to,
         successor_index; /* block from's successor number k (vir_operand_iterator order) */
     uint32_t first, count; /* moves [first, first+n) */
-} vir_alloc_edge;
+};
 
-typedef struct vir_alloc_statistics {
+struct AllocStatistics {
     uint32_t spills; /* values given a spill slot */
     uint32_t reloads, remats, moves, swaps, stores; /* edits inside blocks */
     uint32_t edge_moves, edge_reloads, edge_rematerializations, edge_stores,
@@ -150,9 +153,9 @@ typedef struct vir_alloc_statistics {
     uint32_t callee; /* callee-saved registers used */
     uint32_t linear; /* 1: the live-in pool overflowed (15.5 linear mode) */
     uint32_t pool;   /* words of the live-in pool used */
-} vir_alloc_statistics;
+};
 
-typedef struct vir_alloc_out {
+struct AllocOut {
     uint32_t *slot; /* per value: its spill slot, VIR_BLOCK_NONE none */
     uint8_t *
         spill_defined; /* per value with a slot: 1 stored at its definition (a bparam: at its block's
@@ -163,11 +166,11 @@ typedef struct vir_alloc_out {
     uint32_t operand_register_count;
     uint32_t *
         block_offsets; /* per block: offset into opr (boff[0..nblk]), then into edit (boff[nblk+1+b], to [2*nblk+1]) */
-    vir_edit *edit;
+    vir::Edit *edit;
     uint32_t edit_count;
-    vir_alloc_edge *edge;
+    vir::AllocEdge *edge;
     uint32_t edge_count;
-    vir_edge_move *move;
+    vir::EdgeMove *move;
     uint32_t move_count;
     uint32_t *
         edge_indices; /* per successor (soff[b] + k): its vir_alloc_edge, VIR_BLOCK_NONE none */
@@ -181,12 +184,12 @@ typedef struct vir_alloc_out {
         save_point; /* shrink-wrapping (15.12): the block in front of which the frame is set up; the
 				 * blocks it does not dominate were given no callee-saved register when one
 				 * could be avoided.  VIR_BLOCK_NONE: none (the function's entry) */
-    vir_alloc_statistics statistics;
+    vir::AllocStatistics statistics;
     char error_message[160]; /* why vir_alloc returned false */
-} vir_alloc_out;
+};
 
 /* tuning and tests */
-typedef struct vir_alloc_options {
+struct AllocOptions {
     uint64_t pool; /* live-in pool limit in words (0: the reservation) */
     bool
         private_spills; /* a resumed call can observe a spill after its ordinary live range */
@@ -199,19 +202,19 @@ typedef struct vir_alloc_options {
     void (*entry)(void *context, uint32_t block, uint32_t predecessor,
                   uint32_t v, uint8_t reg, bool stored, const char *decision);
     void *entry_context;
-} vir_alloc_options;
+};
 
-bool vir_alloc(vir_function *f, const vir_loops *lp,
-               const vir_target_registers *regs, const vir_alloc_options *opt,
-               vir_alloc_out *out);
+bool alloc(vir::Function *f, const vir::Loops *lp,
+           const vir::TargetRegisters *regs, const vir::AllocOptions *opt,
+           vir::AllocOut *out);
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
-uint32_t vir_alloc_check(vir_function *f, const vir_target_registers *regs,
-                         const vir_alloc_out *out, vbuffer *msg);
+uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *regs,
+                     const vir::AllocOut *out, common::Buffer *msg);
 /* the function with the allocation as comments, and a counter line */
-void vir_alloc_print(vbuffer *b, const vir_unit *u, vir_function *f,
-                     const vir_loops *lp, const vir_alloc_out *out);
-void vir_alloc_register_name(char *o,
-                             uint32_t r); /* r3, f1, s0/s1 (scratch), - */
+void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
+                 const vir::Loops *lp, const vir::AllocOut *out);
+void alloc_register_name(char *o, uint32_t r); /* r3, f1, s0/s1 (scratch), - */
 
+} // namespace vir
 #endif

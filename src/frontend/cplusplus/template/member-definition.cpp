@@ -152,7 +152,7 @@ void semantic_analysis::enum_head_text(token_index name,
         key = token_index{key.index() - 1};
     standard_keyword scope = syntax_parser.keyword_of(tokens[key + 1]);
     if (scope == standard_keyword::class_ || scope == standard_keyword::struct_)
-        vbuffer_string_append(out.get(), "scoped");
+        common::buffer_string_append(out.get(), "scoped");
     for (token_index t = name + 1;; t++) {
         if (tokens[t].kind == token_kind::end_of_file)
             break;
@@ -163,7 +163,7 @@ void semantic_analysis::enum_head_text(token_index name,
                 op == preprocessing_op_or_punc::SEMICOLON)
                 break;
         }
-        vbuffer_string_append(out.get(), " ");
+        common::buffer_string_append(out.get(), " ");
         tokens.spelling(t, out.get());
     }
 }

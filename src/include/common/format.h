@@ -14,35 +14,48 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static inline size_t vformat_unsigned(char *buf, uint64_t v)
+namespace common
 {
-	char t[20];
-	size_t i = sizeof t, n;
 
-	do
-		t[--i] = (char)('0' + v % 10);
-	while ((v /= 10));
-	n = sizeof t - i;
-	for (size_t k = 0; k < n; k++)
-		buf[k] = t[i + k];
-	return n;
+static inline size_t format_unsigned(char *buf, uint64_t v)
+{
+    char t[20];
+    size_t i = sizeof t, n;
+
+    do
+        t[--i] = static_cast<char>('0' + v % 10);
+    while ((v /= 10));
+    n = sizeof t - i;
+    for (size_t k = 0; k < n; k++)
+        buf[k] = t[i + k];
+    return n;
 }
 
-static inline size_t vformat_hex(char *buf, uint64_t v)
+static inline size_t format_hex(char *buf, uint64_t v)
 {
-	size_t n = v ? (size_t)(67 - __builtin_clzll(v)) >> 2 : 1;
+    size_t n;
+    if (v) {
+        n = static_cast<size_t>(67 - __builtin_clzll(v)) >> 2;
+    } else {
+        n = 1;
+    }
 
-	for (size_t i = n; i-- > 0; v >>= 4)
-		buf[i] = "0123456789abcdef"[v & 15];
-	return n;
+    for (size_t i = n; i-- > 0; v >>= 4)
+        buf[i] = "0123456789abcdef"[v & 15];
+    return n;
 }
 
 static inline int vhex_digit_value(int c)
 {
-	if (c >= '0' && c <= '9')
-		return c - '0';
-	c |= 0x20;
-	return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    c |= 0x20;
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    } else {
+        return -1;
+    }
 }
 
+} // namespace common
 #endif

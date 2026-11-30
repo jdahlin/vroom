@@ -9,6 +9,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+namespace pp
+{
+
 /* ---------------- records ---------------- */
 
 /* vcc's formats and their ids (src/tools/gen-diagids.py) */
@@ -38,7 +41,7 @@ static const char *diag_format_id_lookup(const char *fmt)
         else
             hi = mid;
     }
-    return NULL;
+    return nullptr;
 }
 
 /* the id of format fmt (for a caller that formats the message itself) */
@@ -63,21 +66,22 @@ VPRIV int diag_level_from_name(const char *what)
 {
     switch (what[0]) {
     case 'e':
-        return DIAG_LEVEL_ERROR;
+        return pp::DIAG_LEVEL_ERROR;
     case 'f':
-        return DIAG_LEVEL_FATAL;
+        return pp::DIAG_LEVEL_FATAL;
     case 'w':
-        return DIAG_LEVEL_WARNING;
+        return pp::DIAG_LEVEL_WARNING;
     case 'r':
-        return DIAG_LEVEL_REMARK;
+        return pp::DIAG_LEVEL_REMARK;
     default:
-        return DIAG_LEVEL_NOTE;
+        return pp::DIAG_LEVEL_NOTE;
     }
 }
 
-static char *dstr(pp *p, const char *s, size_t n)
+static char *dstr(pp::Context *p, const char *s, size_t n)
 {
-    char *r = (char *)varena_alloc(&p->permanent_region, n + 1);
+    char *r =
+        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
 
     memcpy(r, s, n);
     r[n] = 0;
@@ -103,17 +107,18 @@ static void diag_message_vector_suffix_append(char *m, size_t cap)
             continue;
         }
         /* x: "\x01(...)'" -> "' (...)" : the same length */
-        memmove(x + 2, x + 1, (size_t)(q - x)); /* "(...)" one to the right */
+        memmove(x + 2, x + 1,
+                static_cast<size_t>(q - x)); /* "(...)" one to the right */
         x[0] = '\'', x[1] = ' ';
         (void)cap;
     }
 }
 
-diag_record *diag_record_begin_va(pp *p, int level, uint32_t loc,
-                                  const char *fmt, va_list ap)
+pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
+                                      const char *fmt, va_list ap)
 {
-    diag_record *d =
-        (diag_record *)(varena_alloc(&p->permanent_region, sizeof(*d)));
+    pp::diag_record *d = static_cast<pp::diag_record *>(
+        common::arena_alloc(&p->permanent_region, sizeof(*d)));
     char msg[2048];
     int n = vsnprintf(msg, sizeof(msg), fmt, ap);
 
@@ -123,62 +128,83 @@ diag_record *diag_record_begin_va(pp *p, int level, uint32_t loc,
         diag_message_vector_suffix_append(msg,
                                           sizeof(msg)); /* (the same length) */
     memset(d, 0, sizeof(*d));
-    d->level = (uint8_t)level;
+    d->level = static_cast<uint8_t>(level);
     d->loc = loc;
     d->fmt = fmt;
-    d->id = diag_next_id ? diag_next_id : diag_format_id_lookup(fmt);
-    diag_next_id = NULL;
-    d->track = diag_report_site_pc;
-    diag_report_site_pc = NULL;
-    d->msg = dstr(p, msg,
-                  n < 0                     ? 0
-                  : (size_t)n < sizeof(msg) ? (size_t)n
-                                            : sizeof(msg) - 1);
+    if (pp::diag_next_id) {
+        d->id = pp::diag_next_id;
+    } else {
+        d->id = diag_format_id_lookup(fmt);
+    }
+    pp::diag_next_id = nullptr;
+    d->track = pp::diag_report_site_pc;
+    pp::diag_report_site_pc = nullptr;
+    unsigned long selected;
+    if (n < 0) {
+        selected = 0;
+    } else if (static_cast<size_t>(n) < sizeof(msg)) {
+        selected = static_cast<size_t>(n);
+    } else {
+        selected = sizeof(msg) - 1;
+    }
+    d->msg = dstr(p, msg, selected);
     return d;
 }
 
-diag_record *diag_record_begin(pp *p, int level, uint32_t loc, const char *fmt,
-                               ...)
+pp::diag_record *diag_record_begin(pp::Context *p, int level, uint32_t loc,
+                                   const char *fmt, ...)
 {
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
-    diag_record *d;
+    pp::diag_record *d;
 
     va_start(ap, fmt);
-    d = diag_record_begin_va(p, level, loc, fmt, ap);
+    d = pp::diag_record_begin_va(p, level, loc, fmt, ap);
     va_end(ap);
     return d;
 }
 
-void diag_record_label_add(pp *p, diag_record *d, uint32_t b, uint32_t e,
-                           const char *label)
+void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+                           uint32_t e, const char *label)
 {
     if (d->nspan == d->cspan) {
-        uint32_t c = d->cspan ? d->cspan * 2 : 4;
-        diag_record_span *n = (diag_record_span *)(varena_alloc(
-            &p->permanent_region, c * sizeof(*n)));
+        uint32_t c;
+        if (d->cspan) {
+            c = d->cspan * 2;
+        } else {
+            c = 4;
+        }
+        pp::diag_record_span *n = static_cast<pp::diag_record_span *>(
+            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nspan)
             memcpy(n, d->span, d->nspan * sizeof(*n));
         d->span = n, d->cspan = c;
     }
-    d->span[d->nspan++] = VCC_LITERAL(
-        diag_record_span, b, e, label ? dstr(p, label, strlen(label)) : NULL);
+    d->span[d->nspan++] =
+        VCC_LITERAL(pp::diag_record_span, b, e,
+                    label ? dstr(p, label, strlen(label)) : NULL);
 }
 
-int diag_art_style(const pp *p)
+int diag_art_style(const pp::Context *p)
 {
-    return p->options->diag_style != DIAG_STYLE_VCC ? 0
-           : p->options->diag_unicode               ? 2
-                                                    : 1;
+    if (p->options->diag_style != pp::DIAG_STYLE_VCC) {
+        return 0;
+    } else if (p->options->diag_unicode) {
+        return 2;
+    } else {
+        return 1;
+    }
 }
 
-void diag_record_art_set(pp *p, diag_record *d, const char *s, size_t n)
+void diag_record_art_set(pp::Context *p, pp::diag_record *d, const char *s,
+                         size_t n)
 {
     d->art = dstr(p, s, n);
 }
 
-void diag_record_help_set(pp *p, diag_record *d, const char *fmt, ...)
+void diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt,
+                          ...)
 {
     char buf[512];
     va_list ap;
@@ -189,44 +215,51 @@ void diag_record_help_set(pp *p, diag_record *d, const char *fmt, ...)
     va_end(ap);
     if (n >= 0)
         d->help =
-            dstr(p, buf, (size_t)n < sizeof(buf) ? (size_t)n : sizeof(buf) - 1);
+            dstr(p, buf,
+                 static_cast<size_t>(n) < sizeof(buf) ? static_cast<size_t>(n)
+                                                      : sizeof(buf) - 1);
 }
 
 /* [b, e) lies in a macro's name in the source: the text to change is in the macro's body,
    which a fix-it at the invocation would not reach (clang drops such fix-its); a range
    that covers the whole invocation and more ("&& MASK") is a fix of the source */
 
-void diag_record_fixit_add(pp *p, diag_record *d, uint32_t b, uint32_t e,
-                           const char *s, int app)
+void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+                           uint32_t e, const char *s, int app)
 {
     if (unlikely(!(app & DIAG_APPLICABILITY_NAME) &&
-                 pp_fixit_is_in_macro(p, b, e)))
+                 pp::fixit_is_in_macro(p, b, e)))
         return;
     app &= ~DIAG_APPLICABILITY_NAME;
     if (d->nfix == d->cfix) {
-        uint32_t c = d->cfix ? d->cfix * 2 : 4;
-        diag_record_fixit *n = (diag_record_fixit *)(varena_alloc(
-            &p->permanent_region, c * sizeof(*n)));
+        uint32_t c;
+        if (d->cfix) {
+            c = d->cfix * 2;
+        } else {
+            c = 4;
+        }
+        pp::diag_record_fixit *n = static_cast<pp::diag_record_fixit *>(
+            common::arena_alloc(&p->permanent_region, c * sizeof(*n)));
 
         if (d->nfix)
             memcpy(n, d->fix, d->nfix * sizeof(*n));
         d->fix = n, d->cfix = c;
     }
-    d->fix[d->nfix++] = VCC_LITERAL(diag_record_fixit, b, e,
+    d->fix[d->nfix++] = VCC_LITERAL(pp::diag_record_fixit, b, e,
                                     dstr(p, s, strlen(s)), (uint8_t)app);
 }
 
-void diag_record_flag_set(diag_record *d, const char *flag)
+void diag_record_flag_set(pp::diag_record *d, const char *flag)
 {
     d->flag = flag;
 }
 
-void diag_record_macro_set(diag_record *d, const char *ms, uint32_t mlen)
+void diag_record_macro_set(pp::diag_record *d, const char *ms, uint32_t mlen)
 {
     d->ms = ms, d->mlen = mlen;
 }
 
-VPRIV void diag_record_note_append(diag_record *d, diag_record *k)
+VPRIV void diag_record_note_append(pp::diag_record *d, pp::diag_record *k)
 {
     if (d->klast)
         d->klast->next = k;
@@ -236,8 +269,8 @@ VPRIV void diag_record_note_append(diag_record *d, diag_record *k)
 }
 
 /* n among top's notes right after after (top itself: first) */
-VPRIV void diag_record_note_insert(diag_record *top, diag_record *after,
-                                   diag_record *n)
+VPRIV void diag_record_note_insert(pp::diag_record *top, pp::diag_record *after,
+                                   pp::diag_record *n)
 {
     if (after == top) {
         n->next = top->kids, top->kids = n;
@@ -250,24 +283,26 @@ VPRIV void diag_record_note_insert(diag_record *top, diag_record *after,
         top->klast = n;
 }
 
-diag_record *diag_record_note_add(pp *p, diag_record *d, uint32_t loc,
-                                  const char *fmt, ...)
+pp::diag_record *diag_record_note_add(pp::Context *p, pp::diag_record *d,
+                                      uint32_t loc, const char *fmt, ...)
 {
-    diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
-    diag_record *k;
+    pp::diag_record *k;
 
     va_start(ap, fmt);
-    k = diag_record_begin_va(p, DIAG_LEVEL_NOTE, loc, fmt, ap);
+    k = pp::diag_record_begin_va(p, pp::DIAG_LEVEL_NOTE, loc, fmt, ap);
     va_end(ap);
-    diag_record_note_append(d, k);
+    pp::diag_record_note_append(d, k);
     return k;
 }
 
-const diag_record *diag_records_first(const pp *p)
+const pp::diag_record *diag_records_first(const pp::Context *p)
 {
     return p->diagnostic_head;
 }
 
 /* clang: a token from a macro expansion has the caret at the invocation and
    a range over all of it, and a note at the macro's body */
+
+} // namespace pp

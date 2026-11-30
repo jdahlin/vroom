@@ -25,6 +25,9 @@
 
 #include <stddef.h>
 
+namespace common
+{
+
 template <class T> struct vspan_range {
     T *first;
     T *last;
@@ -87,4 +90,5 @@ template <class T, class N> constexpr vspan_range<T> vspan(T *p, N n)
     return {p, p + n};
 }
 
+} // namespace common
 #endif

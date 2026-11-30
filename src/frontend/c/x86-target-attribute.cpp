@@ -1,27 +1,31 @@
 /* vcc front end: target("...") attribute parsing for x86-64 */
 #include "cc-internal.h"
 
+namespace cc
+{
+
 /* Preserve effective function features; parse arch before feature overrides. */
-CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
-                                              uint32_t loc)
+CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
+                                           uint32_t str, uint32_t loc)
 {
     if (!str || !CC_X86_64(c))
         return;
     const char *text = c->strs[str - 1].s;
     x86_features features = c->o->x86_features_set ? c->o->x86_raw
-                                                   : cc_x86_features_get(c, 0),
+                                                   : cc::x86_features_get(c, 0),
                  disabled = c->o->x86_disabled;
-    char *copy = strdup(text), *save = NULL, *part;
+    char *copy = strdup(text), *save = nullptr, *part;
     bool valid = true;
     for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(NULL, ",", &save)) {
+         part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) &&
             !x86_cpu_features(part + 5, &features)) {
-            diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, NULL, &d,
-                                "unsupported '%s' in the 'target' attribute "
-                                "string; 'target' attribute ignored",
-                                part);
+            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::diag_warning_report(
+                c->p, "ignored-attributes", true, nullptr, &d,
+                "unsupported '%s' in the 'target' attribute "
+                "string; 'target' attribute ignored",
+                part);
             valid = false;
         }
     }
@@ -31,9 +35,9 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
             c->o->x86_override_on.bits[i];
     free(copy);
     copy = strdup(text);
-    save = NULL;
+    save = nullptr;
     for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(NULL, ",", &save)) {
+         part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) || !strcmp(part, "default"))
             continue;
         if (!strcmp(part, "general-regs-only")) {
@@ -46,19 +50,31 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
             continue;
         }
         bool enable = strncmp(part, "no-", 3) != 0;
-        const char *name = enable ? part : part + 3;
-        if (!strcmp(name, "sse4"))
-            name = enable ? "sse4.2" : "sse4.1";
+        const char *name;
+        if (enable) {
+            name = part;
+        } else {
+            name = part + 3;
+        }
+        if (!strcmp(name, "sse4")) {
+            if (enable) {
+                name = "sse4.2";
+            } else {
+                name = "sse4.1";
+            }
+        }
         int bit = x86_feature_find(name);
-        if (bit < 0 || !x86_feature_has(x86_attr_valid, (unsigned)bit)) {
-            diag_info d = {.what = "warning", .loc = loc};
-            diag_warning_report(c->p, "ignored-attributes", true, NULL, &d,
-                                "unsupported '%s' in the 'target' attribute "
-                                "string; 'target' attribute ignored",
-                                part);
+        if (bit < 0 ||
+            !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
+            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::diag_warning_report(
+                c->p, "ignored-attributes", true, nullptr, &d,
+                "unsupported '%s' in the 'target' attribute "
+                "string; 'target' attribute ignored",
+                part);
             valid = false;
         } else {
-            x86_feature_apply(&features, (unsigned)bit, enable);
+            x86_feature_apply(&features, static_cast<unsigned>(bit), enable);
             if (!enable)
                 disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             else
@@ -72,3 +88,5 @@ CC_PRIVATE void cc_x86_target_attribute_parse(cc *c, attrs *a, uint32_t str,
         a->x86_target = 1;
     }
 }
+
+} // namespace cc

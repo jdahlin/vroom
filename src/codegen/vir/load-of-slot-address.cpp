@@ -12,15 +12,16 @@
 #include "simplify.h"
 #include "common/span.h"
 
-#define VIRBUILD_SLOT_LOAD_DEPTH 6
-#define VIRBUILD_SLOT_LOAD_LEAVES 8 /* loads one rewritten load may become */
+constexpr auto VIRBUILD_SLOT_LOAD_DEPTH = 6;
+constexpr auto VIRBUILD_SLOT_LOAD_LEAVES =
+    8; /* loads one rewritten load may become */
 
 /* v without the pointer/integer round trip of an inlined call's pointer argument */
 static uint32_t virbuild_slot_load_pointer(virbuild_context *V, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
-    while (V->insns[v].insn.op == VIR_OP_I2P ||
-           V->insns[v].insn.op == VIR_OP_P2I)
+    while (V->insns[v].insn.op == vir::VIR_OP_I2P ||
+           V->insns[v].insn.op == vir::VIR_OP_P2I)
         v = virbuild_value_resolve(V, V->insns[v].insn.a);
     return v;
 }
@@ -35,10 +36,12 @@ static bool virbuild_slot_load_unwritten(virbuild_context *V, uint32_t from,
         if (virbuild_value_resolve(V, q) != q ||
             virbuild_promote_store_is_dead(V, q))
             continue;
-        if (vir_opcode_table[x->insn.op].effects &
-            (VIR_EFFECT_W | VIR_EFFECT_C | VIR_EFFECT_A | VIR_EFFECT_F))
+        if (vir::opcode_table[x->insn.op].effects &
+            (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A |
+             vir::VIR_EFFECT_F))
             return false;
-        if (x->insn.op == VIR_OP_LOAD && (x->insn.flags & VIR_INSN_FLAG_VOL))
+        if (x->insn.op == vir::VIR_OP_LOAD &&
+            (x->insn.flags & vir::VIR_INSN_FLAG_VOL))
             return false;
     }
     return true;
@@ -55,8 +58,8 @@ static bool virbuild_slot_load_possible(virbuild_context *V, uint32_t v,
     v = virbuild_slot_load_pointer(V, v);
     const virbuild_preir_insn *x = &V->insns[v];
 
-    if (x->insn.op == VIR_OP_SLOTADDR) {
-        uint64_t off = x->insn.b | (uint64_t)x->insn.c << 32;
+    if (x->insn.op == vir::VIR_OP_SLOTADDR) {
+        uint64_t off = x->insn.b | static_cast<uint64_t>(x->insn.c) << 32;
 
         (*leaves)++;
         return *leaves <= VIRBUILD_SLOT_LOAD_LEAVES &&
@@ -64,12 +67,12 @@ static bool virbuild_slot_load_possible(virbuild_context *V, uint32_t v,
     }
     if (depth >= VIRBUILD_SLOT_LOAD_DEPTH)
         return false;
-    if (x->insn.op == VIR_OP_SELECT)
+    if (x->insn.op == vir::VIR_OP_SELECT)
         return virbuild_slot_load_possible(V, x->insn.b, b, at, size, depth + 1,
                                            leaves) &&
                virbuild_slot_load_possible(V, x->insn.c, b, at, size, depth + 1,
                                            leaves);
-    if (x->insn.op != VIR_OP_BPARAM || x->insn.b == VIRBUILD_BLOCK_NONE)
+    if (x->insn.op != vir::VIR_OP_BPARAM || x->insn.b == VIRBUILD_BLOCK_NONE)
         return false;
     /* back from the load to the parameter's block, nothing writing */
     uint32_t merge = x->block;
@@ -94,22 +97,22 @@ static bool virbuild_slot_load_possible(virbuild_context *V, uint32_t v,
 
 /* the value load reads through v (virbuild_slot_load_possible), built at *prev of block b */
 static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
-                                         vir_insn load, uint32_t b,
+                                         vir::Insn load, uint32_t b,
                                          uint32_t *prev)
 {
     virbuild_context *V = e->vir_builder;
 
     v = virbuild_slot_load_pointer(V, v);
-    vir_insn in = V->insns[v].insn;
+    vir::Insn in = V->insns[v].insn;
 
-    if (in.op == VIR_OP_SLOTADDR) {
+    if (in.op == vir::VIR_OP_SLOTADDR) {
         load.a = v;
         return virbuild_preir_insn_insert(e, b, prev, load);
     }
-    if (in.op == VIR_OP_SELECT) {
+    if (in.op == vir::VIR_OP_SELECT) {
         uint32_t yes = virbuild_slot_load_build(e, in.b, load, b, prev);
         uint32_t no = virbuild_slot_load_build(e, in.c, load, b, prev);
-        vir_insn select = in;
+        vir::Insn select = in;
 
         select.type = load.type;
         select.b = yes;
@@ -119,7 +122,7 @@ static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
     uint32_t merge = V->insns[v].block;
     uint32_t n = V->blocks[merge].predecessor_count;
     uint32_t p = virbuild_parameter_new(e, merge, in.a, load.type);
-    uint32_t o = virbuild_extra_append(e, NULL, 0);
+    uint32_t o = virbuild_extra_append(e, nullptr, 0);
 
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity, n);
     V->extra_count += n;
@@ -127,7 +130,7 @@ static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
     for (uint32_t k = 0; k < n; k++) {
         uint32_t value = virbuild_slot_load_build(
             e, V->extra[in.b + k], load,
-            V->predecessors[V->blocks[merge].predecessor_first + k], NULL);
+            V->predecessors[V->blocks[merge].predecessor_first + k], nullptr);
 
         V->extra[o + k] = value;
     }
@@ -137,8 +140,8 @@ static uint32_t virbuild_slot_load_build(codegen_context *e, uint32_t v,
 /* a value that only passes a pointer on */
 static bool virbuild_slot_load_passes_on(uint32_t op)
 {
-    return op == VIR_OP_SELECT || op == VIR_OP_I2P || op == VIR_OP_P2I ||
-           op == VIR_OP_BPARAM;
+    return op == vir::VIR_OP_SELECT || op == vir::VIR_OP_I2P ||
+           op == vir::VIR_OP_P2I || op == vir::VIR_OP_BPARAM;
 }
 
 static void virbuild_slot_load_mark(virbuild_context *V, uint32_t *live,
@@ -159,11 +162,11 @@ static void virbuild_slot_load_sweep(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t count = V->insn_count, n = 0;
-    uint32_t *live = (uint32_t *)(virbuild_pass_scratch_get(
-        e, (uint64_t)count * 2 * sizeof *live));
+    uint32_t *live = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, static_cast<uint64_t>(count) * 2 * sizeof *live));
     uint32_t *stack = live + count;
 
-    memset(live, 0, (size_t)count * sizeof *live);
+    memset(live, 0, static_cast<size_t>(count) * sizeof *live);
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
@@ -200,8 +203,8 @@ static void virbuild_slot_load_sweep(codegen_context *e)
         for (uint32_t q = k->first_insn; q; q = V->insns[q].next)
             if (V->forward[q] == q && !live[q] &&
                 virbuild_slot_load_passes_on(V->insns[q].insn.op))
-                V->insns[q].insn = VCC_LITERAL(vir_insn, VIR_OP_NOP,
-                                               VIR_TYPE_VOID, 0, 0, 0, 0);
+                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
     }
 }
 
@@ -218,9 +221,10 @@ VPRIV bool virbuild_slot_address_loads_split(codegen_context *e)
 
         for (uint32_t q = V->blocks[b].first_insn; q;
              prev = q, q = V->insns[q].next) {
-            vir_insn load = V->insns[q].insn;
+            vir::Insn load = V->insns[q].insn;
 
-            if (load.op != VIR_OP_LOAD || (load.flags & VIR_INSN_FLAG_VOL) ||
+            if (load.op != vir::VIR_OP_LOAD ||
+                (load.flags & vir::VIR_INSN_FLAG_VOL) ||
                 virbuild_value_resolve(V, q) != q)
                 continue;
             uint32_t pointer = virbuild_slot_load_pointer(V, load.a);
@@ -228,7 +232,8 @@ VPRIV bool virbuild_slot_address_loads_split(codegen_context *e)
             uint32_t leaves = 0;
             uint32_t size = virbuild_access_bytes(V, &load);
 
-            if ((op != VIR_OP_SELECT && op != VIR_OP_BPARAM) || size > 8 ||
+            if ((op != vir::VIR_OP_SELECT && op != vir::VIR_OP_BPARAM) ||
+                size > 8 ||
                 !virbuild_slot_load_possible(V, pointer, b, q, size, 0,
                                              &leaves))
                 continue;

@@ -5,7 +5,7 @@
 
 VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t callee;
     int64_t slots[8];
     codegen_value values[8];
@@ -17,7 +17,7 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
         e->cleanup_count != e->function_instance->cleanup_base ||
         !em_tail_candidate(e, e->function_instance->function, expr, 8, &callee))
         return false;
-    const node *call = N(expr);
+    const cc::node *call = N(expr);
 
     for (uint32_t i = 0; i < call->c; i++) {
         uint32_t arg = c->lists[call->b + i];
@@ -34,16 +34,18 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
         }
     }
     for (uint32_t i = 0; i < call->c; i++) {
-        ast_qualified_type ty = N(c->lists[call->b + i])->ty;
+        cc::ast_qualified_type ty = N(c->lists[call->b + i])->ty;
         int wide = codegen_type_size(c, ty) == 8;
 
         if (slots[i])
-            a64_record_emit_memory(e, A64_OP_LD, wide ? 3 : 2, 0, (int)i,
-                                   A64_REGISTER_FRAME, slots[i]);
+            a64_record_emit_memory(e, A64_OP_LD, wide ? 3 : 2, 0,
+                                   static_cast<int>(i), A64_REGISTER_FRAME,
+                                   slots[i]);
         else
             a64_record_emit_move_immediate(
-                e, wide, (int)i,
-                (int64_t)codegen_integer_truncate(c, values[i].integer, ty));
+                e, wide, static_cast<int>(i),
+                static_cast<int64_t>(
+                    codegen_integer_truncate(c, values[i].integer, ty)));
     }
     uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, callee);
 
@@ -60,8 +62,10 @@ VPRIV uint32_t a64_tail_ref(const codegen_context *e)
 
     while (k && e->records[k - 1].opcode == A64_OP_LABEL)
         k--;
-    return k && e->records[k - 1].opcode == A64_OP_TAIL &&
-                   !e->records[k - 1].condition
-               ? e->records[k - 1].reference
-               : 0;
+    if (k && e->records[k - 1].opcode == A64_OP_TAIL &&
+        !e->records[k - 1].condition) {
+        return e->records[k - 1].reference;
+    } else {
+        return 0;
+    }
 }

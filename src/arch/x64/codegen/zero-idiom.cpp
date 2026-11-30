@@ -7,7 +7,7 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 
-#define X_ZERO_SCAN 24
+constexpr auto X_ZERO_SCAN = 24;
 
 /* the flags are dead after record k: the next record to touch them writes them, with no read
  * before it, within X_ZERO_SCAN records; a label is passed (the path that falls through to

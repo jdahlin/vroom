@@ -4,13 +4,16 @@
  */
 #ifndef VCC_LD_DYN_H
 #define VCC_LD_DYN_H
-#define NRESERVED 18
-typedef struct {
+inline constexpr auto NRESERVED = 18;
+
+namespace ld
+{
+struct NeedVer {
     uint32_t dso, name, hash;
     uint16_t other;
-} NeedVer;
+};
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
-struct ld_dynamic_executable {
+struct DynamicExecutable {
     bool dynexe, deflayout;
     uint64_t image_base;
     uint32_t def_nph;
@@ -20,10 +23,10 @@ struct ld_dynamic_executable {
     uint32_t xsymndx, xgh_nb, xgh_mw;
     VVEC(char) xstr;             /* .dynstr bytes */
     VVEC(uint32_t) xstr_offsets; /* the strings in it, for xstr_index */
-    vstring_index xstr_index;
+    common::StringIndex xstr_index;
     uint32_t *xname, *xhash;
     uint16_t *xver;
-    VVEC(NeedVer) needvers;
+    VVEC(ld::NeedVer) needvers;
     VVEC(uint32_t) needed;
     uint32_t nverneed, nxdyn;
     uint32_t rpath; /* the DT_RUNPATH string */
@@ -31,4 +34,6 @@ struct ld_dynamic_executable {
     uint32_t reserved_g[NRESERVED],
         dl_prev; /* linker symbols and layout predecessor */
 };
+
+} // namespace ld
 #endif

@@ -28,6 +28,9 @@
 #include "common/checked-arithmetic.h"
 #include <unistd.h>
 
+namespace ld
+{
+
 int wasm_ld_main(int argc, char **argv);
 
 /* ---------------- basics ---------------- */
@@ -2603,3 +2606,5 @@ int wasm_ld_main(int argc, char **argv)
         return 1;
     return write_module() || nerr ? 1 : 0;
 }
+
+} // namespace ld

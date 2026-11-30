@@ -8,7 +8,7 @@ VPRIV codegen_value x64_setjmp(codegen_context *e, int rb)
 {
     uint32_t resume = walk_label_new(e), done = walk_label_new(e);
     codegen_lvalue b0 = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)rb},
+                         .register_number = static_cast<uint8_t>(rb)},
                    b1 = b0, b2 = b0;
     record *i;
     int r;
@@ -29,8 +29,9 @@ VPRIV codegen_value x64_setjmp(codegen_context *e, int rb)
         if (saved & (1u << q)) {
             int size = X64_REGISTER_IS_XMM(q) ? 16 : 8;
             slots[q] = walk_slot_permanent(
-                e, (uint64_t)size,
-                (uint32_t)size); /* (read when longjmp returns here, later) */
+                e, static_cast<uint64_t>(size),
+                static_cast<uint32_t>(
+                    size)); /* (read when longjmp returns here, later) */
             codegen_lvalue slot = {.kind = CODEGEN_LVALUE_FRAME,
                                    .offset = slots[q]};
             x64_record_emit_memory(e, X64_OP_ST, size, q, &slot, false);
@@ -67,7 +68,7 @@ VPRIV codegen_value x64_setjmp(codegen_context *e, int rb)
 VPRIV void x64_longjmp(codegen_context *e, int rb)
 {
     codegen_lvalue b0 = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = (uint8_t)rb},
+                         .register_number = static_cast<uint8_t>(rb)},
                    b1 = b0, b2 = b0;
 
     b1.offset = 8, b2.offset = 16;

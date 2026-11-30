@@ -3,42 +3,43 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+namespace ld
+{
+
 /* lld's getAlternativeSpelling: a defined global (or a local of the referencing object) one edit
    away, tried in lld's order: substitute, transpose, insert, delete (characters '0'..'z') */
-static const char *ld_spelling_suggestion_try(struct ld_context *ctx,
-                                              const char *cand, ld_object *ref,
-                                              const char **where)
+static const char *spelling_suggestion_try(ld::Context *ctx, const char *cand,
+                                           ld::Object *ref, const char **where)
 {
-    uint32_t g = ld_global_name_find(ctx, cand);
+    uint32_t g = ld::global_name_find(ctx, cand);
 
     if (g != LD_NONE &&
-        ctx->symbols.globals[g].state == LD_SYMBOL_STATE_OBJECT &&
+        ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
         ctx->symbols.globals[g].object != LD_NONE) {
         *where = ctx->inputs.objects.v[ctx->symbols.globals[g].object]->path;
-        return ld_global_name(ctx, g);
+        return ld::global_name(ctx, g);
     }
     (void)
         ref; /* (lld suggested no local of the referencing object in our tests) */
-    return NULL;
+    return nullptr;
 }
 
-static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
-                                               const char *name, ld_object *ref,
-                                               const char **where)
+static const char *spelling_suggestion_find(ld::Context *ctx, const char *name,
+                                            ld::Object *ref, const char **where)
 {
     size_t n = strlen(name);
-    char *b = (char *)malloc(n + 2);
-    const char *r = NULL;
+    char *b = static_cast<char *>(malloc(n + 2));
+    const char *r = nullptr;
 
     if (!b)
-        return NULL;
+        return nullptr;
     memcpy(b, name, n + 1);
     for (size_t i = 0; i < n && !r; i++) {
         char old = b[i];
 
         for (char c = '0'; c <= 'z' && !r; c++) {
             b[i] = c;
-            r = ld_spelling_suggestion_try(ctx, b, ref, where);
+            r = ld::spelling_suggestion_try(ctx, b, ref, where);
         }
         b[i] = old;
     }
@@ -46,7 +47,7 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
         char t = b[i];
 
         b[i] = b[i + 1], b[i + 1] = t;
-        r = ld_spelling_suggestion_try(ctx, b, ref, where);
+        r = ld::spelling_suggestion_try(ctx, b, ref, where);
         b[i + 1] = b[i], b[i] = t;
     }
     b[0] = '0';
@@ -54,7 +55,7 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
     for (size_t i = 0; i <= n && !r; i++) {
         for (char c = '0'; c <= 'z' && !r; c++) {
             b[i] = c;
-            r = ld_spelling_suggestion_try(ctx, b, ref, where);
+            r = ld::spelling_suggestion_try(ctx, b, ref, where);
         }
         if (i < n) { /* (lld: std::swap(newName[i], newName[i + 1])) */
             char t = b[i];
@@ -66,7 +67,7 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
     for (size_t i = 0; i < n && !r; i++) {
         memcpy(b, name, i);
         memcpy(b + i, name + i + 1, n - i);
-        r = ld_spelling_suggestion_try(ctx, b, ref, where);
+        r = ld::spelling_suggestion_try(ctx, b, ref, where);
     }
     free(b);
     return r;
@@ -74,65 +75,68 @@ static const char *ld_spelling_suggestion_find(struct ld_context *ctx,
 
 /* lld's location of a reference: "SRC.c\n>>>               OBJ:(FUNC)" (the object's STT_FILE, the
    defined symbol around the offset, else SECTION+0xOFF; an archive member "M.o:(F) in archive A") */
-static void ld_reference_location_describe(vbuffer *b, ld_object *o,
-                                           uint32_t sec, uint64_t off)
+static void reference_location_describe(common::Buffer *b, ld::Object *o,
+                                        uint32_t sec, uint64_t off)
 {
-    const char *src = NULL, *path = o->path, *lp = strrchr(path, '('),
-               *fn = NULL;
+    const char *src = nullptr, *path = o->path, *lp = strrchr(path, '('),
+               *fn = nullptr;
     char obj[4096];
 
     for (uint32_t k = 1; k < o->first_global_index && !src; k++)
-        if ((o->symbols[k].st_info & 15) == STT_FILE)
+        if ((o->symbols[k].st_info & 15) == ld::STT_FILE)
             src = o->string_table + o->symbols[k].st_name;
     for (uint32_t k = 1; k < o->symbol_count && !fn; k++) {
-        const elf_symbol *y = &o->symbols[k];
+        const ld::elf_symbol *y = &o->symbols[k];
         uint8_t t = y->st_info & 15;
 
-        if (y->st_shndx == sec && t != STT_SECTION && t != STT_FILE &&
+        if (y->st_shndx == sec && t != ld::STT_SECTION && t != ld::STT_FILE &&
             o->string_table[y->st_name] && o->string_table[y->st_name] != '$' &&
             y->st_value <= off && off < y->st_value + y->st_size)
             fn = o->string_table + y->st_name;
     }
     if (lp && path[strlen(path) - 1] == ')') /* "A(M)" */
-        snprintf(obj, sizeof obj, "%.*s", (int)(strlen(lp + 1) - 1), lp + 1);
+        snprintf(obj, sizeof obj, "%.*s", static_cast<int>(strlen(lp + 1) - 1),
+                 lp + 1);
     else
         snprintf(obj, sizeof obj, "%s", path);
     if (src)
-        vbuffer_format_append(b, "%s\n>>>               ", src);
+        common::buffer_format_append(b, "%s\n>>>               ", src);
     if (fn)
-        vbuffer_format_append(b, "%s:(%s)", obj, fn);
+        common::buffer_format_append(b, "%s:(%s)", obj, fn);
     else
-        vbuffer_format_append(b, "%s:(%s+0x%llx)", obj,
-                              o->section_name_table +
-                                  o->section_headers[sec].sh_name,
-                              (unsigned long long)off);
+        common::buffer_format_append(b, "%s:(%s+0x%llx)", obj,
+                                     o->section_name_table +
+                                         o->section_headers[sec].sh_name,
+                                     static_cast<unsigned long long>(off));
     if (lp && path[strlen(path) - 1] == ')')
-        vbuffer_format_append(b, " in archive %.*s", (int)(lp - path), path);
+        common::buffer_format_append(b, " in archive %.*s",
+                                     static_cast<int>(lp - path), path);
 }
 
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
-static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
-                                           ld_object *first, bool spell)
+static void undefined_references_report(ld::Context *ctx, uint32_t gid,
+                                        ld::Object *first, bool spell)
 {
-    vbuffer b = {0};
+    common::Buffer b = {nullptr};
     uint32_t nref = 0;
-    ld_object *reffile = NULL;
+    ld::Object *reffile = nullptr;
 
-    vbuffer_format_append(&b, "undefined symbol: %s", ld_global_name(ctx, gid));
+    common::buffer_format_append(&b, "undefined symbol: %s",
+                                 ld::global_name(ctx, gid));
     for (auto object : ctx->inputs.objects) {
-        ld_object *o = object;
+        ld::Object *o = object;
 
         for (uint32_t k = 1; k < o->section_header_count; k++) {
-            const elf_section_header *h = &o->section_headers[k];
+            const ld::elf_section_header *h = &o->section_headers[k];
 
-            if (h->sh_type != SHT_RELA ||
+            if (h->sh_type != ld::SHT_RELA ||
                 h->sh_info >= o->section_header_count ||
-                !(o->section_headers[h->sh_info].sh_flags & SHF_ALLOC))
+                !(o->section_headers[h->sh_info].sh_flags & ld::SHF_ALLOC))
                 continue;
-            const elf_rela *r =
-                (const elf_rela *)(o->file_bytes + h->sh_offset);
-            for (uint64_t j = 0; j < h->sh_size / sizeof(elf_rela); j++) {
-                uint32_t si = (uint32_t)(r[j].r_info >> 32);
+            const ld::elf_rela *r = reinterpret_cast<const ld::elf_rela *>(
+                o->file_bytes + h->sh_offset);
+            for (uint64_t j = 0; j < h->sh_size / sizeof(ld::elf_rela); j++) {
+                uint32_t si = static_cast<uint32_t>(r[j].r_info >> 32);
 
                 if (si < o->first_global_index || si >= o->symbol_count ||
                     o->global_slots[si - o->first_global_index] != gid)
@@ -140,57 +144,60 @@ static void ld_undefined_references_report(struct ld_context *ctx, uint32_t gid,
                 if (!reffile)
                     reffile = o;
                 if (nref++ < 3) {
-                    vbuffer_format_append(&b, "\n>>> referenced by ");
-                    ld_reference_location_describe(&b, o, h->sh_info,
-                                                   r[j].r_offset);
+                    common::buffer_format_append(&b, "\n>>> referenced by ");
+                    ld::reference_location_describe(&b, o, h->sh_info,
+                                                    r[j].r_offset);
                 }
             }
         }
     }
     if (!nref)
-        vbuffer_format_append(&b, "\n>>> referenced by %s", first->path);
+        common::buffer_format_append(&b, "\n>>> referenced by %s", first->path);
     else if (nref > 3)
-        vbuffer_format_append(&b, "\n>>> referenced %u more times", nref - 3);
+        common::buffer_format_append(&b, "\n>>> referenced %u more times",
+                                     nref - 3);
     {
-        const char *where = NULL,
-                   *alt = spell ? ld_spelling_suggestion_find(
-                                      ctx, ld_global_name(ctx, gid), reffile,
+        const char *where = nullptr,
+                   *alt = spell ? ld::spelling_suggestion_find(
+                                      ctx, ld::global_name(ctx, gid), reffile,
                                       &where)
-                                : NULL;
+                                : nullptr;
 
         if (alt)
-            vbuffer_format_append(
+            common::buffer_format_append(
                 &b, "\n>>> did you mean: %s\n>>> defined in: %s", alt, where);
     }
-    vbuffer_append(&b, "", 1);
-    ld_error_report(ctx, "%s", (const char *)b.p);
+    common::buffer_append(&b, "", 1);
+    ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
     free(b.p);
 }
 
-VPRIV void ld_undefined_symbols_report(struct ld_context *ctx)
+VPRIV void undefined_symbols_report(ld::Context *ctx)
 {
     uint32_t n = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        ld_global_symbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
-        if (s->state != LD_SYMBOL_STATE_UNDEFINED || s->binding == STB_WEAK ||
-            s->dso1)
+        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
+        if (s->state != ld::LD_SYMBOL_STATE_UNDEFINED ||
+            s->binding == ld::STB_WEAK || s->dso1)
             continue;
-        if ((ld_key_load(&s->first_occurrence) >> 32) >=
+        if ((ld::key_load(&s->first_occurrence) >> 32) >=
             ctx->inputs.objects.n) /* referenced only by the script */
             continue;
         /* x86-64 executables relax every GD/LD sequence to LE, and its call
 		   to __tls_get_addr goes with it (lld scans no relocation there) */
         if (ctx->inputs.x86 && !ctx->options.shared &&
-            !strcmp(ld_global_name(ctx, ctx->symbols.order.v[i]),
+            !strcmp(ld::global_name(ctx, ctx->symbols.order.v[i]),
                     "__tls_get_addr"))
             continue;
         if (ctx->options.no_undefined || !ctx->options.shared) {
-            ld_undefined_references_report(
+            ld::undefined_references_report(
                 ctx, ctx->symbols.order.v[i],
-                ctx->inputs.objects.v[ld_key_load(&s->first_occurrence) >> 32],
+                ctx->inputs.objects.v[ld::key_load(&s->first_occurrence) >> 32],
                 n < 2); /* (lld: spelling for the first two) */
             n++;
         }
     }
     (void)n;
 }
+
+} // namespace ld

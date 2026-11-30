@@ -71,7 +71,7 @@ constexpr int keyword_count = sizeof keywords / sizeof *keywords;
 constexpr uint32_t keyword_hash(const char *spelling, size_t length)
 {
     uint32_t h = 2166136261u;
-    for (auto entry : vspan(spelling, length))
+    for (auto entry : common::vspan(spelling, length))
         h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
     return h;
 }

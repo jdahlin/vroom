@@ -8,6 +8,9 @@
 #include "common/intern.h"
 #include "frontend/c/keywords.h"
 
+namespace cc
+{
+
 static const char *const vkeyword_names[] = {
 #define X(k) #k,
     KEYWORDS(X)
@@ -18,6 +21,8 @@ static const char *const vkeyword_names[] = {
 
 __attribute__((constructor)) static void vkeyword_register(void)
 {
-    vintern_preset(vkeyword_names,
-                   sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));
+    common::intern_preset(vkeyword_names,
+                          sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));
 }
+
+} // namespace cc

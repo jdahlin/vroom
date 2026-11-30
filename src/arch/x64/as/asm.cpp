@@ -8,17 +8,24 @@
 #include "common/bytes.h"
 #include "common/span.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- operands */
 
 /* The first eight GPRs have a two-letter word name, reused by the
  * 32/64-bit forms. Their byte names are AL..BH and SPL..DIL. */
-static int x64_legacy_gpr(const char *b, size_t n, XOp *o)
+static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
 {
     if (n < 2 || n > 3)
         return -1;
     int size = 2;
     if (n == 3 && (*b == 'r' || *b == 'e')) {
-        size = *b++ == 'r' ? 8 : 4;
+        if (*b++ == 'r') {
+            size = 8;
+        } else {
+            size = 4;
+        }
     } else if (n == 3) {
         if (b[2] != 'l')
             return -1;
@@ -32,15 +39,27 @@ static int x64_legacy_gpr(const char *b, size_t n, XOp *o)
     case 'c':
         reg = 1;
         break;
-    case 'd':
-        reg = b[1] == 'i' ? 7 : 2;
-        break;
-    case 'b':
-        reg = b[1] == 'p' ? 5 : 3;
-        break;
-    case 's':
-        reg = b[1] == 'i' ? 6 : 4;
-        break;
+    case 'd': {
+        if (b[1] == 'i') {
+            reg = 7;
+        } else {
+            reg = 2;
+        }
+    } break;
+    case 'b': {
+        if (b[1] == 'p') {
+            reg = 5;
+        } else {
+            reg = 3;
+        }
+    } break;
+    case 's': {
+        if (b[1] == 'i') {
+            reg = 6;
+        } else {
+            reg = 4;
+        }
+    } break;
     default:
         return -1;
     }
@@ -54,144 +73,167 @@ static int x64_legacy_gpr(const char *b, size_t n, XOp *o)
         } else if (b[1] != 'x' || size == 1)
             return -1;
     } else {
-        if (b[1] != (reg < 6 ? 'p' : 'i'))
+        int selected;
+        if (reg < 6) {
+            selected = 'p';
+        } else {
+            selected = 'i';
+        }
+        if (b[1] != selected)
             return -1;
         o->needrex = size == 1;
     }
-    o->reg = (uint8_t)reg;
-    o->size = (uint8_t)size;
+    o->reg = static_cast<uint8_t>(reg);
+    o->size = static_cast<uint8_t>(size);
     return 0;
 }
 
-VPRIV int x64_regname(const char *s, size_t n, XOp *o)
+VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
 {
     char b[16];
 
     if (n >= sizeof b)
         return -1;
     for (size_t i = 0; i < n; i++)
-        b[i] = (char)as_char_to_lower((unsigned char)s[i]);
+        b[i] = static_cast<char>(
+            as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
-    o->cls = XR_GPR;
+    o->cls = as::XR_GPR;
     o->hi8 = 0;
     o->needrex = 0;
     if (!x64_legacy_gpr(b, n, o))
         return 0;
-    if (b[0] == 'r' && as_char_is_digit((unsigned char)b[1])) {
+    if (b[0] == 'r' && as::char_is_digit(static_cast<unsigned char>(b[1]))) {
         int r = atoi(b + 1);
         const char *t = b + 1;
 
-        while (as_char_is_digit((unsigned char)*t))
+        while (as::char_is_digit(static_cast<unsigned char>(*t)))
             t++;
         if (r < 8 || r > 15)
             return -1;
-        o->reg = (uint8_t)r;
-        o->size = !*t               ? 8
-                  : !strcmp(t, "d") ? 4
-                  : !strcmp(t, "w") ? 2
-                  : !strcmp(t, "b") ? 1
-                                    : 0;
-        return o->size ? 0 : -1;
+        o->reg = static_cast<uint8_t>(r);
+        if (!*t) {
+            o->size = 8;
+        } else if (!strcmp(t, "d")) {
+            o->size = 4;
+        } else if (!strcmp(t, "w")) {
+            o->size = 2;
+        } else if (!strcmp(t, "b")) {
+            o->size = 1;
+        } else {
+            o->size = 0;
+        }
+        if (o->size) {
+            return 0;
+        } else {
+            return -1;
+        }
     }
     if (n == 3 && b[0] == 'm' && b[1] == 'm' && b[2] >= '0' && b[2] <= '7') {
-        o->cls = XR_MM, o->reg = (uint8_t)(b[2] - '0'), o->size = 8;
+        o->cls = as::XR_MM, o->reg = static_cast<uint8_t>(b[2] - '0'),
+        o->size = 8;
         return 0;
     }
     if ((!strncmp(b, "xmm", 3) || !strncmp(b, "ymm", 3)) &&
-        as_char_is_digit((unsigned char)b[3])) {
+        as::char_is_digit(static_cast<unsigned char>(b[3]))) {
         int r = atoi(b + 3);
 
         if (r > 31)
             return -1;
-        o->cls = XR_XMM, o->reg = (uint8_t)r, o->size = b[0] == 'y' ? 32 : 16;
+        o->cls = as::XR_XMM, o->reg = static_cast<uint8_t>(r),
+        o->size = b[0] == 'y' ? 32 : 16;
         return 0;
     }
     if (b[0] == 'k' && b[1] >= '0' && b[1] <= '7' && !b[2]) {
-        o->cls = XR_MASK, o->reg = (uint8_t)(b[1] - '0'), o->size = 8;
+        o->cls = as::XR_MASK, o->reg = static_cast<uint8_t>(b[1] - '0'),
+        o->size = 8;
         return 0;
     }
-    if (!strncmp(b, "zmm", 3) && as_char_is_digit((unsigned char)b[3])) {
+    if (!strncmp(b, "zmm", 3) &&
+        as::char_is_digit(static_cast<unsigned char>(b[3]))) {
         char *end;
         long r = strtol(b + 3, &end, 10);
         if (*end || r > 31)
             return -1;
-        o->cls = XR_ZMM, o->reg = (uint8_t)r, o->size = 64;
+        o->cls = as::XR_ZMM, o->reg = static_cast<uint8_t>(r), o->size = 64;
         return 0;
     }
     if (!strcmp(b, "rip")) {
-        o->cls = XR_RIP;
+        o->cls = as::XR_RIP;
         return 0;
     }
     if ((!strncmp(b, "cr", 2) || !strncmp(b, "db", 2) ||
          !strncmp(b, "dr", 2)) &&
-        as_char_is_digit((unsigned char)b[2])) {
+        as::char_is_digit(static_cast<unsigned char>(b[2]))) {
         int r = atoi(b + 2);
         const char *t = b + 2;
 
-        while (as_char_is_digit((unsigned char)*t))
+        while (as::char_is_digit(static_cast<unsigned char>(*t)))
             t++;
         if (r > 15 || *t)
             return -1;
-        o->cls = b[0] == 'c' ? XR_CR : XR_DR, o->reg = (uint8_t)r, o->size = 8;
+        o->cls = b[0] == 'c' ? as::XR_CR : as::XR_DR,
+        o->reg = static_cast<uint8_t>(r), o->size = 8;
         return 0;
     }
     if (!strcmp(b, "fs")) {
-        o->cls = XR_SEG, o->reg = 0x64;
+        o->cls = as::XR_SEG, o->reg = 0x64;
         return 0;
     }
     if (!strcmp(b, "es")) {
-        o->cls = XR_SEG, o->reg = 0x26;
+        o->cls = as::XR_SEG, o->reg = 0x26;
         return 0;
     }
     if (!strcmp(b, "ds")) {
-        o->cls = XR_SEG, o->reg = 0x3e;
+        o->cls = as::XR_SEG, o->reg = 0x3e;
         return 0;
     }
     if (!strcmp(b, "cs")) {
-        o->cls = XR_SEG, o->reg = 0x2e;
+        o->cls = as::XR_SEG, o->reg = 0x2e;
         return 0;
     }
     if (!strcmp(b, "ss")) {
-        o->cls = XR_SEG, o->reg = 0x36;
+        o->cls = as::XR_SEG, o->reg = 0x36;
         return 0;
     }
     if (!strcmp(b, "gs")) {
-        o->cls = XR_SEG, o->reg = 0x65;
+        o->cls = as::XR_SEG, o->reg = 0x65;
         return 0;
     }
     if (!strcmp(b, "st")) {
-        o->cls = XR_ST, o->reg = 0;
+        o->cls = as::XR_ST, o->reg = 0;
         return 0;
     }
     return -1;
 }
 
 /* a register at p (after %): its name's end */
-static const char *x64_reg(as_context *a, const char *p, const char *e, XOp *o)
+static const char *x64_reg(as::Context *a, const char *p, const char *e,
+                           as::XOp *o)
 {
     const char *q = p;
 
-    while (q < e && (as_char_is_identifier((unsigned char)*q) ||
-                     as_char_is_digit((unsigned char)*q)))
+    while (q < e && (as::char_is_identifier(static_cast<unsigned char>(*q)) ||
+                     as::char_is_digit(static_cast<unsigned char>(*q))))
         q++;
-    if (q == p || x64_regname(p, (size_t)(q - p), o)) {
-        as_error_report(a, "invalid register name");
-        return NULL;
+    if (q == p || as::x64_regname(p, static_cast<size_t>(q - p), o)) {
+        as::error_report(a, "invalid register name");
+        return nullptr;
     }
-    if (o->cls == XR_ST) {
-        const char *r = as_whitespace_skip(q, e);
+    if (o->cls == as::XR_ST) {
+        const char *r = as::whitespace_skip(q, e);
 
         if (r < e && *r == '(') {
-            r = as_whitespace_skip(r + 1, e);
-            if (r >= e || !as_char_is_digit((unsigned char)*r)) {
-                as_error_report(a, "invalid st register");
-                return NULL;
+            r = as::whitespace_skip(r + 1, e);
+            if (r >= e || !as::char_is_digit(static_cast<unsigned char>(*r))) {
+                as::error_report(a, "invalid st register");
+                return nullptr;
             }
-            o->reg = (uint8_t)(*r++ - '0');
-            r = as_whitespace_skip(r, e);
+            o->reg = static_cast<uint8_t>(*r++ - '0');
+            r = as::whitespace_skip(r, e);
             if (r >= e || *r != ')') {
-                as_error_report(a, "invalid st register");
-                return NULL;
+                as::error_report(a, "invalid st register");
+                return nullptr;
             }
             q = r + 1;
         }
@@ -200,13 +242,13 @@ static const char *x64_reg(as_context *a, const char *p, const char *e, XOp *o)
 }
 
 /* an expression with an optional @MOD: [p, e) up to a top-level ( or , */
-static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
-                    uint8_t *mod)
+static int x64_expr(as::Context *a, const char **pp, const char *e,
+                    as::Value *v, uint8_t *mod)
 {
-    const char *p = *pp, *q = p, *at = NULL;
+    const char *p = *pp, *q = p, *at = nullptr;
     int depth = 0;
 
-    *mod = XM_NONE;
+    *mod = as::XM_NONE;
     /* the expression's extent: a '(' that starts a base/index list ends it */
     while (q < e) {
         if (*q == '"') {
@@ -214,7 +256,7 @@ static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
             while (q < e && *q != '"')
                 q++;
         } else if (*q == '(') {
-            const char *r = as_whitespace_skip(q + 1, e);
+            const char *r = as::whitespace_skip(q + 1, e);
 
             if (depth == 0 && (r >= e || *r == '%' || *r == ','))
                 break;
@@ -224,7 +266,7 @@ static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
         } else if (*q == ',' && depth == 0) {
             break;
         } else if (*q == '@' && depth == 0 && !at &&
-                   (!as_names_have_at(a) || as_at_is_specifier(q + 1, e))) {
+                   (!as::names_have_at(a) || as::at_is_specifier(q + 1, e))) {
             at = q;
         }
         q++;
@@ -234,58 +276,61 @@ static int x64_expr(as_context *a, const char **pp, const char *e, as_value *v,
             const char *n;
             uint8_t m;
         } mods[] = {
-            {"PLT", XM_PLT},         {"GOTPCREL", XM_GOTPCREL},
-            {"TPOFF", XM_TPOFF},     {"GOTTPOFF", XM_GOTTPOFF},
-            {"TLSGD", XM_TLSGD},     {"TLSLD", XM_TLSLD},
-            {"DTPOFF", XM_DTPOFF},   {"GOTOFF", XM_GOTOFF},
-            {"GOT", XM_GOT},         {"IMGREL", XM_IMGREL},
-            {"SECREL32", XM_SECREL},
+            {"PLT", as::XM_PLT},         {"GOTPCREL", as::XM_GOTPCREL},
+            {"TPOFF", as::XM_TPOFF},     {"GOTTPOFF", as::XM_GOTTPOFF},
+            {"TLSGD", as::XM_TLSGD},     {"TLSLD", as::XM_TLSLD},
+            {"DTPOFF", as::XM_DTPOFF},   {"GOTOFF", as::XM_GOTOFF},
+            {"GOT", as::XM_GOT},         {"IMGREL", as::XM_IMGREL},
+            {"SECREL32", as::XM_SECREL},
         };
         const char *m = at + 1, *me = m;
         const char *x = p;
 
-        while (me < q && as_char_is_identifier((unsigned char)*me))
+        while (me < q &&
+               as::char_is_identifier(static_cast<unsigned char>(*me)))
             me++;
         for (auto entry : mods)
-            if ((size_t)(me - m) == strlen(entry.n) &&
-                !memcmp(m, entry.n, (size_t)(me - m)))
+            if (static_cast<size_t>(me - m) == strlen(entry.n) &&
+                !memcmp(m, entry.n, static_cast<size_t>(me - m)))
                 *mod = entry.m;
-        if (*mod == XM_NONE || ((*mod == XM_IMGREL || *mod == XM_SECREL) &&
-                                a->object->format != OBJ_COFF))
-            return as_error_report(a, "invalid variant '%.*s'", (int)(me - m),
-                                   m);
-        if (as_expression_value_parse(a, &x, at, v))
+        if (*mod == as::XM_NONE ||
+            ((*mod == as::XM_IMGREL || *mod == as::XM_SECREL) &&
+             a->object->format != obj::OBJ_COFF))
+            return as::error_report(a, "invalid variant '%.*s'",
+                                    static_cast<int>(me - m), m);
+        if (as::expression_value_parse(a, &x, at, v))
             return -1;
         /* sym@MOD+k */
-        if (as_whitespace_skip(me, q) < q) {
+        if (as::whitespace_skip(me, q) < q) {
             int64_t k;
             const char *y = me;
 
-            if (as_expression_absolute_parse(a, &y, q, &k))
+            if (as::expression_absolute_parse(a, &y, q, &k))
                 return -1;
             v->c += k;
         }
         *pp = q;
         return 0;
     }
-    if (as_expression_value_parse(a, &p, q, v))
+    if (as::expression_value_parse(a, &p, q, v))
         return -1;
     *pp = p;
     return 0;
 }
 
-static int x64_operand(as_context *a, const char **pp, const char *e, XOp *o)
+static int x64_operand(as::Context *a, const char **pp, const char *e,
+                       as::XOp *o)
 {
-    const char *p = as_whitespace_skip(*pp, e);
+    const char *p = as::whitespace_skip(*pp, e);
 
     memset(o, 0, sizeof *o);
     o->base = o->index = -1;
     if (p < e && *p == '*') {
         o->star = 1;
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
     }
     if (p < e && *p == '$') {
-        o->kind = XK_IMM;
+        o->kind = as::XK_IMM;
         p++;
         if (x64_expr(a, &p, e, &o->v, &o->mod))
             return -1;
@@ -294,100 +339,107 @@ static int x64_operand(as_context *a, const char **pp, const char *e, XOp *o)
         return 0;
     }
     if (p < e && *p == '%') {
-        XOp r = {0};
+        as::XOp r = {0};
         const char *q = x64_reg(a, p + 1, e, &r);
 
         if (!q)
             return -1;
-        if (r.cls == XR_SEG && as_whitespace_skip(q, e) < e &&
-            *as_whitespace_skip(q, e) == ':') {
+        if (r.cls == as::XR_SEG && as::whitespace_skip(q, e) < e &&
+            *as::whitespace_skip(q, e) == ':') {
             o->seg = r.reg;
-            p = as_whitespace_skip(as_whitespace_skip(q, e) + 1, e);
+            p = as::whitespace_skip(as::whitespace_skip(q, e) + 1, e);
             goto mem;
         }
         {
             int star = o->star;
 
             *o = r;
-            o->star = (uint8_t)star;
+            o->star = static_cast<uint8_t>(star);
         }
-        o->kind = XK_REG;
+        o->kind = as::XK_REG;
         o->base = o->index = -1;
         *pp = q;
         return 0;
     }
 mem:
     /* a displacement may start with a parenthesis: (2f)(%rip), (a+b)*4(%rax) */
-    if (p < e && (*p != '(' || (as_whitespace_skip(p + 1, e) < e &&
-                                *as_whitespace_skip(p + 1, e) != '%' &&
-                                *as_whitespace_skip(p + 1, e) != ','))) {
+    if (p < e && (*p != '(' || (as::whitespace_skip(p + 1, e) < e &&
+                                *as::whitespace_skip(p + 1, e) != '%' &&
+                                *as::whitespace_skip(p + 1, e) != ','))) {
         if (x64_expr(a, &p, e, &o->v, &o->mod))
             return -1;
         o->hasv = 1;
     }
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == '(') {
-        XOp r;
+        as::XOp r;
 
-        o->kind = XK_MEM;
-        p = as_whitespace_skip(p + 1, e);
+        o->kind = as::XK_MEM;
+        p = as::whitespace_skip(p + 1, e);
         if (p < e && *p == '%') {
             const char *q = x64_reg(a, p + 1, e, &r);
 
             if (!q)
                 return -1;
-            if (r.cls == XR_GPR && r.size == 2 && r.reg == 2 && !o->hasv &&
-                as_whitespace_skip(q, e) < e &&
-                *as_whitespace_skip(q, e) == ')') {
+            if (r.cls == as::XR_GPR && r.size == 2 && r.reg == 2 && !o->hasv &&
+                as::whitespace_skip(q, e) < e &&
+                *as::whitespace_skip(q, e) == ')') {
                 /* in/out (%dx): the port register */
                 *o = r;
-                o->kind = XK_REG, o->base = o->index = -1;
-                *pp = as_whitespace_skip(q, e) + 1;
+                o->kind = as::XK_REG, o->base = o->index = -1;
+                *pp = as::whitespace_skip(q, e) + 1;
                 return 0;
             }
-            o->base = (int8_t)(r.cls == XR_RIP ? 16 : r.reg);
-            o->addr32 = r.cls == XR_GPR && r.size == 4;
-            if (r.cls != XR_RIP &&
-                (r.cls != XR_GPR || (r.size != 8 && r.size != 4)))
-                return as_error_report(a, "invalid base register");
-            p = as_whitespace_skip(q, e);
+            int8_t selected;
+            if (r.cls == as::XR_RIP) {
+                selected = 16;
+            } else {
+                selected = static_cast<int8_t>(r.reg);
+            }
+            o->base = static_cast<int8_t>(selected);
+            o->addr32 = r.cls == as::XR_GPR && r.size == 4;
+            if (r.cls != as::XR_RIP &&
+                (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4)))
+                return as::error_report(a, "invalid base register");
+            p = as::whitespace_skip(q, e);
         }
         if (p < e && *p == ',') {
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
             if (p < e && *p == '%') {
                 const char *q = x64_reg(a, p + 1, e, &r);
 
                 if (!q)
                     return -1;
-                if (r.cls != XR_GPR || (r.size != 8 && r.size != 4) ||
+                if (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4) ||
                     r.reg == 4 || (o->base >= 0 && (r.size == 4) != o->addr32))
-                    return as_error_report(a, "invalid index register");
+                    return as::error_report(a, "invalid index register");
                 o->addr32 = r.size == 4;
-                o->index = (int8_t)r.reg;
-                p = as_whitespace_skip(q, e);
+                o->index = static_cast<int8_t>(r.reg);
+                p = as::whitespace_skip(q, e);
             }
             o->scale = 1;
             if (p < e && *p == ',') {
                 int64_t s;
 
-                p = as_whitespace_skip(p + 1, e);
-                if (as_expression_absolute_parse(a, &p, e, &s))
+                p = as::whitespace_skip(p + 1, e);
+                if (as::expression_absolute_parse(a, &p, e, &s))
                     return -1;
                 if (s != 1 && s != 2 && s != 4 && s != 8)
-                    return as_error_report(
+                    return as::error_report(
                         a, "scale factor in address must be 1, 2, 4 or 8");
-                o->scale = (uint8_t)s;
-                p = as_whitespace_skip(p, e);
+                o->scale = static_cast<uint8_t>(s);
+                p = as::whitespace_skip(p, e);
             }
         }
         if (p >= e || *p != ')')
-            return as_error_report(a, "unexpected token in memory operand");
+            return as::error_report(a, "unexpected token in memory operand");
         p++;
     } else {
-        o->kind =
-            o->seg
-                ? XK_MEM
-                : XK_EXPR; /* a bare expression: a branch target or an absolute address */
+        if (o->seg) {
+            o->kind = as::XK_MEM;
+        } else {
+            o->kind = as::XK_EXPR;
+        } /* a bare expression: a branch target or an absolute address */
     }
     *pp = p;
     return 0;
@@ -400,13 +452,13 @@ static void x64_field_store(uint8_t *dst, uint64_t value, int width)
 {
     switch (width) {
     case 1:
-        *dst = (uint8_t)value;
+        *dst = static_cast<uint8_t>(value);
         break;
     case 2:
-        vbytes_store_u16(dst, (uint16_t)value);
+        vbytes_store_u16(dst, static_cast<uint16_t>(value));
         break;
     case 4:
-        vbytes_store_u32(dst, (uint32_t)value);
+        vbytes_store_u32(dst, static_cast<uint32_t>(value));
         break;
     case 8:
         vbytes_store_u64(dst, value);
@@ -426,9 +478,9 @@ VPRIV int fits32(int64_t v)
 }
 
 /* a constant Val (no symbol): its value */
-VPRIV int isconst(as_context *a, as_value *v, int64_t *c)
+VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
 {
-    as_value_fold(a, v);
+    as::value_fold(a, v);
     if (v->add || v->sub)
         return 0;
     *c = v->c;
@@ -439,49 +491,91 @@ VPRIV int isconst(as_context *a, as_value *v, int64_t *c)
 VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
 {
     switch (mod) {
-    case XM_PLT:
+    case as::XM_PLT:
         return R_X86_64_PLT32;
-    case XM_GOTPCREL:
-        return gotx == 2 ? (rexw ? R_X86_64_REX_GOTPCRELX : R_X86_64_GOTPCRELX)
-                         : R_X86_64_GOTPCREL;
-    case XM_TPOFF:
-        return size == 8 ? R_X86_64_TPOFF64 : R_X86_64_TPOFF32;
-    case XM_GOTTPOFF:
+    case as::XM_GOTPCREL: {
+        if (gotx == 2) {
+            if (rexw) {
+                return R_X86_64_REX_GOTPCRELX;
+            } else {
+                return R_X86_64_GOTPCRELX;
+            }
+        } else {
+            return R_X86_64_GOTPCREL;
+        }
+    }
+    case as::XM_TPOFF: {
+        if (size == 8) {
+            return R_X86_64_TPOFF64;
+        } else {
+            return R_X86_64_TPOFF32;
+        }
+    }
+    case as::XM_GOTTPOFF:
         return R_X86_64_GOTTPOFF;
-    case XM_TLSGD:
+    case as::XM_TLSGD:
         return R_X86_64_TLSGD;
-    case XM_TLSLD:
+    case as::XM_TLSLD:
         return R_X86_64_TLSLD;
-    case XM_DTPOFF:
-        return size == 8 ? R_X86_64_DTPOFF64 : R_X86_64_DTPOFF32;
-    case XM_GOTOFF:
+    case as::XM_DTPOFF: {
+        if (size == 8) {
+            return R_X86_64_DTPOFF64;
+        } else {
+            return R_X86_64_DTPOFF32;
+        }
+    }
+    case as::XM_GOTOFF:
         return R_X86_64_GOTOFF64;
-    case XM_GOT:
+    case as::XM_GOT:
         return R_X86_64_GOT32;
-    case XM_IMGREL:
-    case XM_SECREL: /* COFF: a 4-byte field (rip-relative: REL32; an 8-byte one: ADDR64, MC) */
+    case as::XM_IMGREL:
+    case as::
+        XM_SECREL: /* COFF: a 4-byte field (rip-relative: REL32; an 8-byte one: ADDR64, MC) */
         if (pcrel)
             return R_X86_64_PC32;
-        if (size == 4)
-            return mod == XM_IMGREL ? R_VCC_COFF_IMGREL32 : R_VCC_COFF_SECREL32;
-        return size == 8 ? R_X86_64_64 : size == 2 ? R_X86_64_16 : R_X86_64_8;
+        if (size == 4) {
+            if (mod == as::XM_IMGREL) {
+                return R_VCC_COFF_IMGREL32;
+            } else {
+                return R_VCC_COFF_SECREL32;
+            }
+        }
+        if (size == 8) {
+            return R_X86_64_64;
+        } else if (size == 2) {
+            return R_X86_64_16;
+        } else {
+            return R_X86_64_8;
+        }
     }
-    if (pcrel)
-        return size == 8   ? R_X86_64_PC64
-               : size == 2 ? R_X86_64_PC16
-               : size == 1 ? R_X86_64_PC8
-                           : R_X86_64_PC32;
-    return size == 8   ? R_X86_64_64
-           : size == 2 ? R_X86_64_16
-           : size == 1 ? R_X86_64_8
-           : sgn       ? R_X86_64_32S
-                       : R_X86_64_32;
+    if (pcrel) {
+        if (size == 8) {
+            return R_X86_64_PC64;
+        } else if (size == 2) {
+            return R_X86_64_PC16;
+        } else if (size == 1) {
+            return R_X86_64_PC8;
+        } else {
+            return R_X86_64_PC32;
+        }
+    }
+    if (size == 8) {
+        return R_X86_64_64;
+    } else if (size == 2) {
+        return R_X86_64_16;
+    } else if (size == 1) {
+        return R_X86_64_8;
+    } else if (sgn) {
+        return R_X86_64_32S;
+    } else {
+        return R_X86_64_32;
+    }
 }
 
 /* whether the two sources of the 0f-map VEX instruction f may trade places,
  * as LLVM takes them (integer and bit operations, and the packed float ones
  * but min, max and and-not) */
-static bool x64_vex_commutes(const XForm *f)
+static bool x64_vex_commutes(const as::XForm *f)
 {
     static const uint8_t integer[] = {0x74, 0x75, 0x76, 0xd4, 0xd5, 0xda, 0xdb,
                                       0xdc, 0xdd, 0xde, 0xe0, 0xe3, 0xe4, 0xe5,
@@ -507,9 +601,9 @@ static bool x64_vex_commutes(const XForm *f)
     return false;
 }
 
-VPRIV int x64_emit(as_context *a, XForm *f)
+VPRIV int x64_emit(as::Context *a, as::XForm *f)
 {
-    XForm derived;
+    as::XForm derived;
 
     if (a->x64_vex_derived) {
         derived = *f;
@@ -522,12 +616,12 @@ VPRIV int x64_emit(as_context *a, XForm *f)
     }
     /* as LLVM MC: a register above 7 in r/m needs the three-byte prefix, so
      * where the instruction allows it the register goes elsewhere */
-    XForm shorter;
-    XOp swapped;
+    as::XForm shorter;
+    as::XOp swapped;
     uint8_t reversed[2] = {0x0f, 0};
 
     if (f->vex && !f->tuple && f->nop == 2 && !f->w && f->rm &&
-        f->rm->kind == XK_REG && f->rm->reg >= 8) {
+        f->rm->kind == as::XK_REG && f->rm->reg >= 8) {
         uint8_t opcode = f->op[1];
         bool move = (opcode == 0x10 && (f->rep == 0xf3 || f->rep == 0xf2)) ||
                     (opcode == 0x7e && f->rep == 0xf3);
@@ -537,10 +631,10 @@ VPRIV int x64_emit(as_context *a, XForm *f)
             shorter = *f;
             swapped = *f->rm;
             if (commutes) {
-                swapped.reg = (uint8_t)f->vvvv;
+                swapped.reg = static_cast<uint8_t>(f->vvvv);
                 shorter.vvvv = f->rm->reg;
             } else { /* the store direction of the same move */
-                swapped.reg = (uint8_t)f->reg;
+                swapped.reg = static_cast<uint8_t>(f->reg);
                 shorter.reg = f->rm->reg;
                 reversed[1] = 0x11;
                 if (opcode == 0x7e) {
@@ -556,37 +650,42 @@ VPRIV int x64_emit(as_context *a, XForm *f)
     }
 
     uint8_t bytes[24];
-    const XOp *rm = f->rm;
+    const as::XOp *rm = f->rm;
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
-    int seg = rm && rm->kind != XK_REG ? rm->seg : 0;
+    int seg;
+    if (rm && rm->kind != as::XK_REG) {
+        seg = static_cast<int>(rm->seg);
+    } else {
+        seg = 0;
+    }
     uint8_t modrm = 0, sib = 0;
     int dispsz = 0, ripfix = 0;
     int64_t disp = 0;
-    as_value dv;
+    as::Value dv;
     int dsym = 0;
 
-    if (rm && rm->kind == XK_REG) {
+    if (rm && rm->kind == as::XK_REG) {
         if (rm->reg & 8)
             rex |= 1;
-        modrm = (uint8_t)(0xc0 | (f->reg & 7) << 3 | (rm->reg & 7));
+        modrm = static_cast<uint8_t>(0xc0 | (f->reg & 7) << 3 | (rm->reg & 7));
     } else if (rm) {
         int base = rm->base, index = rm->index;
 
         if (rm->hasv) {
             if (rm->v.add || rm->v.sub) {
                 dv = rm->v;
-                dsym = !isconst(a, &dv, &disp);
+                dsym = !as::isconst(a, &dv, &disp);
             } else {
                 disp = rm->v.c;
             }
         }
         if (base == 16) { /* rip-relative */
-            modrm = (uint8_t)((f->reg & 7) << 3 | 5);
+            modrm = static_cast<uint8_t>((f->reg & 7) << 3 | 5);
             dispsz = 4, ripfix = 1;
         } else if (base < 0 &&
                    index < 0) { /* absolute: SIB with no base, no index */
-            modrm = (uint8_t)((f->reg & 7) << 3 | 4);
+            modrm = static_cast<uint8_t>((f->reg & 7) << 3 | 4);
             sib = 0x25;
             dispsz = 4;
         } else {
@@ -599,55 +698,89 @@ VPRIV int x64_emit(as_context *a, XForm *f)
             int64_t disp8 = disp;
             if (f->tuple) {
                 /* EVEX disp8 is in units of the memory tuple. */
-                disp8 = disp % f->tuple ? 128 : disp / f->tuple;
+                if (disp % f->tuple) {
+                    disp8 = 128;
+                } else {
+                    disp8 = disp / f->tuple;
+                }
             }
-            md = dsym ? 2
-                      : (base < 0                       ? 0
-                         : disp == 0 && (base & 7) != 5 ? 0
-                         : fits8(disp8)                 ? 1
-                                                        : 2);
+            if (dsym) {
+                md = 2;
+            } else if (base < 0) {
+                md = 0;
+            } else if (disp == 0 && (base & 7) != 5) {
+                md = 0;
+            } else if (as::fits8(disp8)) {
+                md = 1;
+            } else {
+                md = 2;
+            }
             if (md == 1)
                 disp = disp8;
             if (base < 0) {
                 /* no base: SIB base 101 with mod 00 means disp32 */
-                modrm = (uint8_t)((f->reg & 7) << 3 | 4);
-                sib = (uint8_t)((rm->scale == 8   ? 3
-                                 : rm->scale == 4 ? 2
-                                 : rm->scale == 2 ? 1
-                                                  : 0)
-                                    << 6 |
-                                (index & 7) << 3 | 5);
+                modrm = static_cast<uint8_t>((f->reg & 7) << 3 | 4);
+                sib = static_cast<uint8_t>((rm->scale == 8   ? 3
+                                            : rm->scale == 4 ? 2
+                                            : rm->scale == 2 ? 1
+                                                             : 0)
+                                               << 6 |
+                                           (index & 7) << 3 | 5);
                 dispsz = 4;
             } else if (index >= 0 || (base & 7) == 4) {
-                int sc = index >= 0 ? rm->scale : 1;
+                int sc;
+                if (index >= 0) {
+                    sc = static_cast<int>(rm->scale);
+                } else {
+                    sc = 1;
+                }
 
-                modrm = (uint8_t)(md << 6 | (f->reg & 7) << 3 | 4);
-                sib = (uint8_t)((sc == 8   ? 3
-                                 : sc == 4 ? 2
-                                 : sc == 2 ? 1
-                                           : 0)
-                                    << 6 |
-                                (index >= 0 ? index & 7 : 4) << 3 | (base & 7));
-                dispsz = md == 1 ? 1 : md == 2 ? 4 : 0;
+                modrm = static_cast<uint8_t>(md << 6 | (f->reg & 7) << 3 | 4);
+                sib = static_cast<uint8_t>((sc == 8   ? 3
+                                            : sc == 4 ? 2
+                                            : sc == 2 ? 1
+                                                      : 0)
+                                               << 6 |
+                                           (index >= 0 ? index & 7 : 4) << 3 |
+                                           (base & 7));
+                if (md == 1) {
+                    dispsz = 1;
+                } else if (md == 2) {
+                    dispsz = 4;
+                } else {
+                    dispsz = 0;
+                }
             } else {
-                modrm = (uint8_t)(md << 6 | (f->reg & 7) << 3 | (base & 7));
-                dispsz = md == 1 ? 1 : md == 2 ? 4 : 0;
+                modrm = static_cast<uint8_t>(md << 6 | (f->reg & 7) << 3 |
+                                             (base & 7));
+                if (md == 1) {
+                    dispsz = 1;
+                } else if (md == 2) {
+                    dispsz = 4;
+                } else {
+                    dispsz = 0;
+                }
             }
         }
     }
     /* Most instructions fit in the current chunk. Encode there and commit
 	 * only the bytes used. At a chunk boundary grow by the exact length. */
     uint32_t fr = a->fragment_current;
-    elf_code(a->object, fr);
-    ElfFrag *frag = elf_frag(a->object, fr);
-    ElfChunk *chunk = frag->tail;
+    obj::elf_code(a->object, fr);
+    obj::ElfFrag *frag = obj::elf_frag(a->object, fr);
+    obj::ElfChunk *chunk = frag->tail;
     uint64_t off = frag->size;
     bool direct = chunk && chunk->cap - chunk->used >= sizeof bytes + 4 + 8;
-    uint8_t *p = direct ? elf_chunk_data(chunk) + chunk->used : bytes;
+    uint8_t *p;
+    if (direct) {
+        p = obj::elf_chunk_data(chunk) + chunk->used;
+    } else {
+        p = bytes;
+    }
     uint8_t *out = p;
     if (seg)
-        *out++ = (uint8_t)seg;
-    if (rm && rm->kind == XK_MEM && rm->addr32)
+        *out++ = static_cast<uint8_t>(seg);
+    if (rm && rm->kind == as::XK_MEM && rm->addr32)
         *out++ = 0x67;
     if (f->opsz16 && !f->vex)
         *out++ = 0x66;
@@ -658,43 +791,62 @@ VPRIV int x64_emit(as_context *a, XForm *f)
     if (f->vex) {
         /* VEX: R X B (inverted) and W from REX, mmmmm from the map, pp from the prefix */
         int R = !(rex & 4), X = !(rex & 2), B = !(rex & 1), W = !!(rex & 8);
-        int mm = f->nop == 3 ? (f->op[1] == 0x38 ? 2 : 3) : 1;
-        int pp = f->opsz16 ? 1 : f->rep == 0xf3 ? 2 : f->rep == 0xf2 ? 3 : 0;
+        int mm;
+        if (f->nop == 3) {
+            if (f->op[1] == 0x38) {
+                mm = 2;
+            } else {
+                mm = 3;
+            }
+        } else {
+            mm = 1;
+        }
+        int pp;
+        if (f->opsz16) {
+            pp = 1;
+        } else if (f->rep == 0xf3) {
+            pp = 2;
+        } else if (f->rep == 0xf2) {
+            pp = 3;
+        } else {
+            pp = 0;
+        }
         int tail = (~f->vvvv & 15) << 3 | (f->vl ? 4 : 0) | pp;
 
         if (f->tuple) {
             /* EVEX.512: register r/m bit 4 uses X; memory uses the SIB index. */
-            if (rm->kind == XK_REG)
+            if (rm->kind == as::XK_REG)
                 X = !(rm->reg & 16);
             *out++ = 0x62;
+            *out++ = static_cast<uint8_t>(R << 7 | X << 6 | B << 5 |
+                                          !(f->reg & 16) << 4 | mm);
             *out++ =
-                (uint8_t)(R << 7 | X << 6 | B << 5 | !(f->reg & 16) << 4 | mm);
-            *out++ = (uint8_t)(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
-            *out++ = (uint8_t)(f->zero << 7 | f->evex_length << 5 |
-                               !(f->vvvv & 16) << 3 | f->mask);
+                static_cast<uint8_t>(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
+            *out++ = static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
+                                          !(f->vvvv & 16) << 3 | f->mask);
         } else if (X && B && !W && mm == 1) {
             *out++ = 0xc5;
-            *out++ = (uint8_t)(R << 7 | tail);
+            *out++ = static_cast<uint8_t>(R << 7 | tail);
         } else {
             *out++ = 0xc4;
-            *out++ = (uint8_t)(R << 7 | X << 6 | B << 5 | mm);
-            *out++ = (uint8_t)(W << 7 | tail);
+            *out++ = static_cast<uint8_t>(R << 7 | X << 6 | B << 5 | mm);
+            *out++ = static_cast<uint8_t>(W << 7 | tail);
         }
         *out++ = f->op[f->nop - 1];
     } else {
         if (f->rep)
-            *out++ = (uint8_t)f->rep;
+            *out++ = static_cast<uint8_t>(f->rep);
         /* with a REX prefix the encodings of ah..bh mean spl..dil */
         if (a->x64_high_byte && (rex != 0x40 || f->rex8)) {
             static const char *const names[4] = {"ah", "ch", "dh", "bh"};
-            return as_error_report(a,
-                                   "can't encode '%s' in an instruction "
-                                   "requiring a REX prefix",
-                                   names[a->x64_high_byte - 4]);
+            return as::error_report(a,
+                                    "can't encode '%s' in an instruction "
+                                    "requiring a REX prefix",
+                                    names[a->x64_high_byte - 4]);
         }
         if (rex != 0x40 || f->rex8)
-            *out++ = (uint8_t)rex;
-        for (auto entry : vspan(f->op, f->nop))
+            *out++ = static_cast<uint8_t>(rex);
+        for (auto entry : common::vspan(f->op, f->nop))
             *out++ = entry;
         if (f->oreg)
             out[-1] += (f->oreg - 1) & 7;
@@ -707,44 +859,59 @@ VPRIV int x64_emit(as_context *a, XForm *f)
 
     /* All lengths are now known. Write the displacement and immediate straight
 	 * into the fragment, at the same offsets used by the relocations. */
-    size_t head = (size_t)(out - p);
-    size_t length = head + (size_t)dispsz + (size_t)f->isz;
+    size_t head = static_cast<size_t>(out - p);
+    size_t length =
+        head + static_cast<size_t>(dispsz) + static_cast<size_t>(f->isz);
     if (direct) {
-        chunk->used += (uint32_t)length;
+        chunk->used += static_cast<uint32_t>(length);
         frag->size += length;
     } else {
-        p = elf_grow(a->object, fr, length);
+        p = obj::elf_grow(a->object, fr, length);
         memcpy(p, bytes, head);
     }
     if (dispsz) {
-        x64_field_store(p + head, dsym ? 0 : (uint64_t)disp, dispsz);
+        uint64_t value;
         if (dsym) {
-            int type = x64_rtype(rm->mod, ripfix, 4, 1, f->w, f->gotx);
+            value = 0;
+        } else {
+            value = static_cast<uint64_t>(disp);
+        }
+        x64_field_store(p + head, value, dispsz);
+        if (dsym) {
+            int type = as::x64_rtype(rm->mod, ripfix, 4, 1, f->w, f->gotx);
             if (ripfix)
-                dv.c = (int64_t)((uint64_t)dv.c - (uint64_t)(4 + f->isz));
-            elf_fixup_value(a->object, fr, off + head, p + head, (uint32_t)type,
-                            &dv);
+                dv.c = static_cast<int64_t>(static_cast<uint64_t>(dv.c) -
+                                            static_cast<uint64_t>(4 + f->isz));
+            obj::elf_fixup_value(a->object, fr, off + head, p + head,
+                                 static_cast<uint32_t>(type), &dv);
         }
     }
     if (f->isz) {
-        size_t at = head + (size_t)dispsz;
-        x64_field_store(p + at, f->immsym ? 0 : (uint64_t)f->imm, f->isz);
+        size_t at = head + static_cast<size_t>(dispsz);
+        uint64_t value_2;
         if (f->immsym) {
-            int type = x64_rtype(f->immmod, 0, f->isz, f->immsgn, f->w, 0);
-            elf_fixup_value(a->object, fr, off + at, p + at, (uint32_t)type,
-                            &f->immv);
+            value_2 = 0;
+        } else {
+            value_2 = static_cast<uint64_t>(f->imm);
+        }
+        x64_field_store(p + at, value_2, f->isz);
+        if (f->immsym) {
+            int type = as::x64_rtype(f->immmod, 0, f->isz, f->immsgn, f->w, 0);
+            obj::elf_fixup_value(a->object, fr, off + at, p + at,
+                                 static_cast<uint32_t>(type), &f->immv);
         }
     }
     return 0;
 }
 
 /* raw bytes (no operands) */
-VPRIV int x64_raw(as_context *a, const uint8_t *b, int n)
+VPRIV int x64_raw(as::Context *a, const uint8_t *b, int n)
 {
     uint32_t fr = a->fragment_current;
 
-    elf_code(a->object, fr);
-    memcpy(elf_grow(a->object, fr, (size_t)n), b, (size_t)n);
+    obj::elf_code(a->object, fr);
+    memcpy(obj::elf_grow(a->object, fr, static_cast<size_t>(n)), b,
+           static_cast<size_t>(n));
     return 0;
 }
 
@@ -769,26 +936,40 @@ VPRIV int x64_cc(const char *s)
 
 VPRIV int sfxsize(char c)
 {
-    return c == 'b' ? 1 : c == 'w' ? 2 : c == 'l' ? 4 : c == 'q' ? 8 : 0;
+    if (c == 'b') {
+        return 1;
+    } else if (c == 'w') {
+        return 2;
+    } else if (c == 'l') {
+        return 4;
+    } else if (c == 'q') {
+        return 8;
+    } else {
+        return 0;
+    }
 }
 
 /* an operand's size from its register, 0 for none */
-VPRIV int opsize(const XOp *o)
+VPRIV int opsize(const as::XOp *o)
 {
-    return o->kind == XK_REG && o->cls == XR_GPR ? o->size : 0;
+    if (o->kind == as::XK_REG && o->cls == as::XR_GPR) {
+        return static_cast<int>(o->size);
+    } else {
+        return 0;
+    }
 }
 
-VPRIV int x64_imm(as_context *a, const XOp *o, XForm *f, int64_t *k)
+VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 {
-    as_value v = o->v;
+    as::Value v = o->v;
 
-    if (isconst(a, &v, k) && !o->mod) {
+    if (as::isconst(a, &v, k) && !o->mod) {
         if (a->x64_operand_size == 1)
-            *k = (int8_t)*k;
+            *k = static_cast<int8_t>(*k);
         else if (a->x64_operand_size == 2)
-            *k = (int16_t)*k;
+            *k = static_cast<int16_t>(*k);
         else if (a->x64_operand_size == 4)
-            *k = (int32_t)*k;
+            *k = static_cast<int32_t>(*k);
         return 0;
     }
     f->immsym = 1;
@@ -798,18 +979,26 @@ VPRIV int x64_imm(as_context *a, const XOp *o, XForm *f, int64_t *k)
 }
 
 /* the size of a two-operand instruction: its suffix, else a register operand's */
-VPRIV int x64_size(as_context *a, int sfx, const XOp *s, const XOp *d)
+VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
 {
-    int sz = sfx ? sfx : opsize(d) ? opsize(d) : opsize(s);
+    int sz;
+    if (sfx) {
+        sz = sfx;
+    } else if (as::opsize(d)) {
+        sz = as::opsize(d);
+    } else {
+        sz = as::opsize(s);
+    }
 
     if (!sz)
-        as_error_report(a, "cannot infer the operand size");
+        as::error_report(a, "cannot infer the operand size");
     return sz;
 }
 
-VPRIV int rex8(const XOp *o)
+VPRIV int rex8(const as::XOp *o)
 {
-    return o->kind == XK_REG && o->cls == XR_GPR && o->size == 1 && o->needrex;
+    return o->kind == as::XK_REG && o->cls == as::XR_GPR && o->size == 1 &&
+           o->needrex;
 }
 
 /* a mnemonic stem and its size suffix: "addq" -> "add", 8 (tried when the full name is unknown) */
@@ -817,42 +1006,42 @@ VPRIV int split_sfx(const char *mn, char *stem, int *sz)
 {
     size_t n = strlen(mn);
 
-    if (n < 2 || !sfxsize(mn[n - 1]))
+    if (n < 2 || !as::sfxsize(mn[n - 1]))
         return 0;
     memcpy(stem, mn, n - 1);
     stem[n - 1] = 0;
-    *sz = sfxsize(mn[n - 1]);
+    *sz = as::sfxsize(mn[n - 1]);
     return 1;
 }
 
-VPRIV int x64_alu(as_context *a, int n, int sz, XOp *o, int nops)
+VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
 {
-    XOp *s = &o[0], *d = &o[1];
+    as::XOp *s = &o[0], *d = &o[1];
     int w = sz == 8, p16 = sz == 2, b = sz == 1;
 
     a->x64_operand_size = sz;
     if (nops != 2)
-        return as_error_report(a, "invalid operand count");
-    if (s->kind == XK_IMM) {
+        return as::error_report(a, "invalid operand count");
+    if (s->kind == as::XK_IMM) {
         int64_t k = 0;
-        XForm f = F(.w = w, .opsz16 = p16, .reg = n, .rm = d, .rex8 = rex8(d),
-                    .immsgn = 1);
-        int sym = x64_imm(a, s, &f, &k);
+        as::XForm f = F(.w = w, .opsz16 = p16, .reg = n, .rm = d,
+                        .rex8 = as::rex8(d), .immsgn = 1);
+        int sym = as::x64_imm(a, s, &f, &k);
 
-        if (!b && !sym && fits8(k)) {
+        if (!b && !sym && as::fits8(k)) {
             f.op = OPB("\x83"), f.nop = 1, f.isz = 1, f.imm = k;
-        } else if (d->kind == XK_REG && d->reg == 0 && !d->hi8) {
+        } else if (d->kind == as::XK_REG && d->reg == 0 && !d->hi8) {
             /* the accumulator's short form */
-            XForm g = F(.w = w, .opsz16 = p16, .nop = 1, .imm = k,
-                        .isz = b         ? 1
-                               : sz == 2 ? 2
-                                         : 4,
-                        .immv = f.immv, .immsym = f.immsym, .immsgn = 1,
-                        .immmod = f.immmod);
-            uint8_t op = (uint8_t)(n * 8 + (b ? 4 : 5));
+            as::XForm g = F(.w = w, .opsz16 = p16, .nop = 1, .imm = k,
+                            .isz = b         ? 1
+                                   : sz == 2 ? 2
+                                             : 4,
+                            .immv = f.immv, .immsym = f.immsym, .immsgn = 1,
+                            .immmod = f.immmod);
+            uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 4 : 5));
 
             g.op = &op;
-            return x64_emit(a, &g);
+            return as::x64_emit(a, &g);
         } else {
             f.op = b ? OPB("\x80") : OPB("\x81"), f.nop = 1,
             f.isz = b         ? 1
@@ -860,127 +1049,147 @@ VPRIV int x64_alu(as_context *a, int n, int sz, XOp *o, int nops)
                               : 4,
             f.imm = k;
         }
-        return x64_emit(a, &f);
+        return as::x64_emit(a, &f);
     }
-    if (s->kind == XK_REG) {
-        uint8_t op = (uint8_t)(n * 8 + (b ? 0 : 1));
+    if (s->kind == as::XK_REG) {
+        uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 0 : 1));
 
-        return x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op, .nop = 1,
-                                  .reg = s->reg, .rm = d,
-                                  .rex8 = rex8(s) || rex8(d)));
+        return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
+                                      .nop = 1, .reg = s->reg, .rm = d,
+                                      .rex8 = as::rex8(s) || as::rex8(d)));
     }
-    if (d->kind == XK_REG) {
-        uint8_t op = (uint8_t)(n * 8 + (b ? 2 : 3));
+    if (d->kind == as::XK_REG) {
+        uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 2 : 3));
 
         /* (a load form relaxes GOTPCRELX, MC's list: adc add and cmp or sbb sub xor) */
-        return x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op, .nop = 1,
-                                  .reg = d->reg, .rm = s, .rex8 = rex8(d),
-                                  .gotx = 2));
+        return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
+                                      .nop = 1, .reg = d->reg, .rm = s,
+                                      .rex8 = as::rex8(d), .gotx = 2));
     }
-    return as_error_report(a, "invalid operand for instruction");
+    return as::error_report(a, "invalid operand for instruction");
 }
 
 /* a jump or call to a target expression: jumps relax (as.c), calls are rel32 */
-VPRIV int x64_branch(as_context *a, int cc, ElfVal target, int mod)
+VPRIV int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
 {
     if (cc < 0) {
         uint32_t fr = a->fragment_current;
         uint64_t off;
         uint8_t *p;
 
-        elf_code(a->object, fr);
-        off = elf_frag(a->object, fr)->size;
-        p = elf_grow(a->object, fr, 5);
+        obj::elf_code(a->object, fr);
+        off = obj::elf_frag(a->object, fr)->size;
+        p = obj::elf_grow(a->object, fr, 5);
         p[0] = 0xe8;
         vbytes_store_u32(p + 1, 0);
         target.c -= 4;
-        elf_fixup(a->object, fr, off + 1, p + 1, R_X86_64_PLT32, target);
-        if (mod == XM_PLT)
-            ((ElfFix *)a->object->fixes.base)[a->object->nfix - 1].pad =
-                1; /* sym@PLT: never resolved in place (MC) */
+        obj::elf_fixup(a->object, fr, off + 1, p + 1, R_X86_64_PLT32, target);
+        if (mod == as::XM_PLT)
+            (reinterpret_cast<obj::ElfFix *>(
+                a->object->fixes.base))[a->object->nfix - 1]
+                .pad = 1; /* sym@PLT: never resolved in place (MC) */
         return 0;
     }
-    return as_variable_item_branch_add(a, cc, target, mod);
+    return as::variable_item_branch_add(a, cc, target, mod);
 }
 
 /* SSE: [prefix] [REX] 0f op ModRM */
-VPRIV int x64_sse(as_context *a, int pfx, int op, int w, int reg, const XOp *rm)
+VPRIV int x64_sse(as::Context *a, int pfx, int op, int w, int reg,
+                  const as::XOp *rm)
 {
-    uint8_t ops[2] = {0x0f, (uint8_t)op};
+    uint8_t ops[2] = {0x0f, static_cast<uint8_t>(op)};
 
-    return x64_emit_form(a, F(.w = w, .opsz16 = pfx == 0x66,
-                              .rep = pfx == 0x66 ? 0 : pfx, .op = ops, .nop = 2,
-                              .reg = reg, .rm = rm));
+    return as::x64_emit_form(a, F(.w = w, .opsz16 = pfx == 0x66,
+                                  .rep = pfx == 0x66 ? 0 : pfx, .op = ops,
+                                  .nop = 2, .reg = reg, .rm = rm));
 }
 
 /* x87 with a memory operand: op /digit */
-VPRIV int x64_x87m(as_context *a, int op, int digit, const XOp *m)
+VPRIV int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m)
 {
-    uint8_t b = (uint8_t)op;
+    uint8_t b = static_cast<uint8_t>(op);
 
-    return x64_emit_form(a, F(.op = &b, .nop = 1, .reg = digit, .rm = m));
+    return as::x64_emit_form(a, F(.op = &b, .nop = 1, .reg = digit, .rm = m));
 }
 
-VPRIV int x64_x87r(as_context *a, int op, int base, int i)
+VPRIV int x64_x87r(as::Context *a, int op, int base, int i)
 {
-    uint8_t b[2] = {(uint8_t)op, (uint8_t)(base + i)};
+    uint8_t b[2] = {static_cast<uint8_t>(op), static_cast<uint8_t>(base + i)};
 
-    return x64_raw(a, b, 2);
+    return as::x64_raw(a, b, 2);
 }
 
-VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
+VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn)
 {
     char mn[32];
-    XOp o[4];
+    as::XOp o[4];
     int nops = 0;
 
     if (wn >= sizeof mn)
-        return as_error_report(a, "invalid instruction mnemonic");
+        return as::error_report(a, "invalid instruction mnemonic");
     a->x64_operand_size = 0;
     for (size_t i = 0; i < wn; i++)
-        mn[i] = (char)as_char_to_lower((unsigned char)p[i]);
+        mn[i] = static_cast<char>(
+            as::char_to_lower(static_cast<unsigned char>(p[i])));
     mn[wn] = 0;
-    p = as_whitespace_skip(p + wn, e);
+    p = as::whitespace_skip(p + wn, e);
     /* prefixes written as their own word: lock, rep, data16, rex64 */
     if (!strcmp(mn, "lock") || !strcmp(mn, "rep") || !strcmp(mn, "repz") ||
         !strcmp(mn, "repe") || !strcmp(mn, "repnz") || !strcmp(mn, "repne") ||
         !strcmp(mn, "data16") || !strcmp(mn, "rex64") || !strcmp(mn, "cs") ||
         !strcmp(mn, "notrack") || !strcmp(mn, "ds") || !strcmp(mn, "ss") ||
         !strcmp(mn, "es") || !strcmp(mn, "fs") || !strcmp(mn, "gs")) {
-        uint8_t b = !strcmp(mn, "lock")                           ? 0xf0
-                    : !strcmp(mn, "data16")                       ? 0x66
-                    : !strcmp(mn, "rex64")                        ? 0x48
-                    : !strcmp(mn, "cs")                           ? 0x2e
-                    : !strcmp(mn, "notrack") || !strcmp(mn, "ds") ? 0x3e
-                    : !strcmp(mn, "ss")                           ? 0x36
-                    : !strcmp(mn, "es")                           ? 0x26
-                    : !strcmp(mn, "fs")                           ? 0x64
-                    : !strcmp(mn, "gs")                           ? 0x65
-                    : mn[3] == 'n'                                ? 0xf2
-                                                                  : 0xf3;
+        uint8_t b;
+        if (!strcmp(mn, "lock")) {
+            b = 0xf0;
+        } else if (!strcmp(mn, "data16")) {
+            b = 0x66;
+        } else if (!strcmp(mn, "rex64")) {
+            b = 0x48;
+        } else if (!strcmp(mn, "cs")) {
+            b = 0x2e;
+        } else if (!strcmp(mn, "notrack") || !strcmp(mn, "ds")) {
+            b = 0x3e;
+        } else if (!strcmp(mn, "ss")) {
+            b = 0x36;
+        } else if (!strcmp(mn, "es")) {
+            b = 0x26;
+        } else if (!strcmp(mn, "fs")) {
+            b = 0x64;
+        } else if (!strcmp(mn, "gs")) {
+            b = 0x65;
+        } else if (mn[3] == 'n') {
+            b = 0xf2;
+        } else {
+            b = 0xf3;
+        }
 
         if (p < e && b == 0xf0) {
             const char *q = p;
             int r;
 
-            while (q < e && as_char_is_identifier((unsigned char)*q))
+            while (q < e &&
+                   as::char_is_identifier(static_cast<unsigned char>(*q)))
                 q++;
             a->x64_lock_prefix = 1;
-            r = x64_as_instruction_assemble(a, p, e, (size_t)(q - p));
+            r = as::x64_as_instruction_assemble(a, p, e,
+                                                static_cast<size_t>(q - p));
             if (a->x64_lock_prefix) { /* (an instruction without x64_emit: the prefix first) */
                 a->x64_lock_prefix = 0;
             }
             return r;
         }
-        if (x64_raw(a, &b, 1))
+        if (as::x64_raw(a, &b, 1))
             return -1;
         if (p < e) {
             const char *q = p;
 
-            while (q < e && as_char_is_identifier((unsigned char)*q))
+            while (q < e &&
+                   as::char_is_identifier(static_cast<unsigned char>(*q)))
                 q++;
-            return x64_as_instruction_assemble(a, p, e, (size_t)(q - p));
+            return as::x64_as_instruction_assemble(a, p, e,
+                                                   static_cast<size_t>(q - p));
         }
         return 0;
     }
@@ -991,27 +1200,33 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
         int sub = 0;
 
         for (const char *q = p; q < e && n < sizeof rb - 16;) {
-            if (as_char_is_identifier_start((unsigned char)*q) &&
-                (q == p || (!as_char_is_identifier((unsigned char)q[-1]) &&
-                            q[-1] != '%' && q[-1] != '$' && q[-1] != '.'))) {
+            if (as::char_is_identifier_start(static_cast<unsigned char>(*q)) &&
+                (q == p ||
+                 (!as::char_is_identifier(static_cast<unsigned char>(q[-1])) &&
+                  q[-1] != '%' && q[-1] != '$' && q[-1] != '.'))) {
                 const char *t = q;
                 const char *rn;
 
-                while (t < e && as_char_is_identifier((unsigned char)*t))
+                while (t < e &&
+                       as::char_is_identifier(static_cast<unsigned char>(*t)))
                     t++;
-                rn = as_register_alias_find(
-                    a, elf_sym_lookup(a->object, q, (uint32_t)(t - q)));
+                rn = as::register_alias_find(
+                    a, obj::elf_sym_lookup(a->object, q,
+                                           static_cast<uint32_t>(t - q)));
                 if (rn && n + 10 < sizeof rb) {
                     rb[n++] = '%';
                     for (; *rn; rn++)
                         rb[n++] = *rn;
                     sub = 1;
                 } else {
-                    memcpy(rb + n, q,
-                           (size_t)(t - q) < sizeof rb - 16 - n
-                               ? (size_t)(t - q)
-                               : 0);
-                    n += (size_t)(t - q);
+                    size_t selected;
+                    if (static_cast<size_t>(t - q) < sizeof rb - 16 - n) {
+                        selected = static_cast<size_t>(t - q);
+                    } else {
+                        selected = 0;
+                    }
+                    memcpy(rb + n, q, selected);
+                    n += static_cast<size_t>(t - q);
                 }
                 q = t;
                 continue;
@@ -1025,75 +1240,88 @@ VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
 
     while (p < e) {
         if (nops == 4)
-            return as_error_report(a, "too many operands");
+            return as::error_report(a, "too many operands");
         if (a->x64_intel_syntax) {
-            if (x64_intel_operand(a, &p, e, &o[nops], &memory_size))
+            if (as::x64_intel_operand(a, &p, e, &o[nops], &memory_size))
                 return -1;
         } else if (x64_operand(a, &p, e, &o[nops]))
             return -1;
-        XOp *op = &o[nops++];
-        p = as_whitespace_skip(p, e);
+        as::XOp *op = &o[nops++];
+        p = as::whitespace_skip(p, e);
         if (p < e && *p == '{') {
-            XOp k = {0};
+            as::XOp k = {0};
             const char *q = p + 1;
-            if (op->kind == XK_IMM ||
-                (op->kind == XK_REG && op->cls != XR_ZMM && op->cls != XR_XMM &&
-                 op->cls != XR_MASK) ||
+            if (op->kind == as::XK_IMM ||
+                (op->kind == as::XK_REG && op->cls != as::XR_ZMM &&
+                 op->cls != as::XR_XMM && op->cls != as::XR_MASK) ||
                 q == e || *q++ != '%' || !(q = x64_reg(a, q, e, &k)) ||
-                k.cls != XR_MASK || !k.reg || q == e || *q++ != '}')
-                return as_error_report(a, "invalid writemask");
+                k.cls != as::XR_MASK || !k.reg || q == e || *q++ != '}')
+                return as::error_report(a, "invalid writemask");
             op->mask = k.reg;
-            p = as_whitespace_skip(q, e);
+            p = as::whitespace_skip(q, e);
             if (e - p >= 3 && !memcmp(p, "{z}", 3)) {
                 op->zero = 1;
-                p = as_whitespace_skip(p + 3, e);
+                p = as::whitespace_skip(p + 3, e);
             }
         }
         if (p < e && *p == ',')
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
         else if (p < e)
-            return as_error_report(a, "unexpected token in argument list");
+            return as::error_report(a, "unexpected token in argument list");
     }
     if (a->x64_intel_syntax &&
-        x64_intel_convert(a, mn, sizeof mn, o, nops, memory_size))
+        as::x64_intel_convert(a, mn, sizeof mn, o, nops, memory_size))
         return -1;
     /* string instructions with their implicit operands written out: as without */
     if (nops &&
         (!strncmp(mn, "movs", 4) || !strncmp(mn, "stos", 4) ||
          !strncmp(mn, "lods", 4) || !strncmp(mn, "cmps", 4) ||
          !strncmp(mn, "scas", 4)) &&
-        strlen(mn) == 5 && sfxsize(mn[4])) {
+        strlen(mn) == 5 && as::sfxsize(mn[4])) {
         int implicit = 1;
 
-        for (const auto &xop : vspan(o, nops))
-            if (xop.kind != XK_MEM && !(xop.kind == XK_REG && xop.reg == 0))
+        for (const auto &xop : common::vspan(o, nops))
+            if (xop.kind != as::XK_MEM &&
+                !(xop.kind == as::XK_REG && xop.reg == 0))
                 implicit = 0;
         if (implicit) {
-            int z = sfxsize(mn[4]);
-            uint8_t base = !strncmp(mn, "movs", 4)   ? 0xa4
-                           : !strncmp(mn, "stos", 4) ? 0xaa
-                           : !strncmp(mn, "lods", 4) ? 0xac
-                           : !strncmp(mn, "cmps", 4) ? 0xa6
-                                                     : 0xae;
-            uint8_t b[2] = {0x48, (uint8_t)(base + (z != 1))};
+            int z = as::sfxsize(mn[4]);
+            uint8_t base;
+            if (!strncmp(mn, "movs", 4)) {
+                base = 0xa4;
+            } else if (!strncmp(mn, "stos", 4)) {
+                base = 0xaa;
+            } else if (!strncmp(mn, "lods", 4)) {
+                base = 0xac;
+            } else if (!strncmp(mn, "cmps", 4)) {
+                base = 0xa6;
+            } else {
+                base = 0xae;
+            }
+            uint8_t b[2] = {0x48, static_cast<uint8_t>(base + (z != 1))};
 
             if (z == 2)
                 b[0] = 0x66;
-            return z == 8 || z == 2 ? x64_raw(a, b, 2) : x64_raw(a, b + 1, 1);
+            if (z == 8 || z == 2) {
+                return as::x64_raw(a, b, 2);
+            } else {
+                return as::x64_raw(a, b + 1, 1);
+            }
         }
     }
-    return as_x64_insn(a, mn, o, nops);
+    return as::x64_insn(a, mn, o, nops);
 }
 
-static int (*const x64_families[])(as_context *, char *, XOp *, int) = {
-    x64_i_crdr, x64_i_zero,  x64_i_jump, x64_i_setcc, x64_i_x87,
-    x64_i_sse,  x64_i_avx,   x64_i_sse4, x64_i_ssepk, x64_i_bits,
-    x64_i_sys,  x64_i_x87ar, x64_i_bmi,  x64_i_int,   x64_i_movx,
+static int (*const x64_families[])(as::Context *, char *, as::XOp *, int) = {
+    as::x64_i_crdr,  as::x64_i_zero, as::x64_i_jump, as::x64_i_setcc,
+    as::x64_i_x87,   as::x64_i_sse,  as::x64_i_avx,  as::x64_i_sse4,
+    as::x64_i_ssepk, as::x64_i_bits, as::x64_i_sys,  as::x64_i_x87ar,
+    as::x64_i_bmi,   as::x64_i_int,  as::x64_i_movx,
 };
 
-static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops);
+static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops);
 
-static int x64_family_assemble(as_context *a, char *mn, XOp *o, int nops)
+static int x64_family_assemble(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     size_t count = sizeof x64_families / sizeof *x64_families;
 
@@ -1102,21 +1330,21 @@ static int x64_family_assemble(as_context *a, char *mn, XOp *o, int nops)
         if (i == count - 1 && *mn == 'v') {
             int d = x64_vex_derive(a, mn, o, nops);
 
-            if (d != X64_NEXT)
+            if (d != as::X64_NEXT)
                 return d;
         }
         int r = x64_families[i](a, mn, o, nops);
 
-        if (r != X64_NEXT)
+        if (r != as::X64_NEXT)
             return r;
     }
-    return X64_NEXT;
+    return as::X64_NEXT;
 }
 
 /* v<sse> with no row of its own: the SSE instruction's encoding under a VEX
  * prefix.  The extra register operand goes to VEX.vvvv; a shift by an
  * immediate names its destination there. */
-static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops)
+static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     static const struct {
         const char *name;
@@ -1134,33 +1362,34 @@ static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops)
     size_t k = 0, count = sizeof forms / sizeof *forms;
 
     if (*mn != 'v')
-        return X64_NEXT;
+        return as::X64_NEXT;
     while (k < count && strcmp(forms[k].name, name))
         k++;
     if (k == count)
-        return X64_NEXT;
-    int immediate = nops && o[0].kind == XK_IMM;
+        return as::X64_NEXT;
+    int immediate = nops && o[0].kind == as::XK_IMM;
     int registers = nops - immediate;
     bool shift = immediate && !strncmp(name, "ps", 2) &&
                  (name[2] == 'l' || name[2] == 'r') &&
                  strncmp(name, "pshuf", 5);
-    XOp legacy[4];
+    as::XOp legacy[4];
     int n = 0, source = 0;
     bool extra = registers == 3 || (shift && registers == 2);
 
     if (forms[k].three && !extra)
-        return X64_NEXT;
+        return as::X64_NEXT;
     for (int i = 0; i < nops; i++) {
         /* the extra operand: the one before the last, or the last (a shift's
          * destination) */
         if (extra && i == nops - 2 + shift) {
-            if (o[i].kind != XK_REG || o[i].cls != XR_XMM)
-                return X64_NEXT;
+            if (o[i].kind != as::XK_REG || o[i].cls != as::XR_XMM)
+                return as::X64_NEXT;
             source = o[i].reg;
             continue;
         }
-        if (o[i].kind == XK_REG && o[i].cls != XR_XMM && o[i].cls != XR_GPR)
-            return X64_NEXT;
+        if (o[i].kind == as::XK_REG && o[i].cls != as::XR_XMM &&
+            o[i].cls != as::XR_GPR)
+            return as::X64_NEXT;
         legacy[n++] = o[i];
     }
     char plain[32];
@@ -1174,7 +1403,7 @@ static int x64_vex_derive(as_context *a, char *mn, XOp *o, int nops)
 }
 
 /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
-static bool x64_needs_evex(const char *mn, vspan_range<const XOp> o)
+static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
 {
     static const char *const evex_only[] = {
         "vpternlogd",      "vpternlogq",      "vpandd",
@@ -1198,11 +1427,11 @@ static bool x64_needs_evex(const char *mn, vspan_range<const XOp> o)
     for (auto &xop : o) {
         if (xop.mask)
             return true;
-        if (xop.kind != XK_REG)
+        if (xop.kind != as::XK_REG)
             continue;
-        if (xop.cls == XR_ZMM || xop.cls == XR_MASK)
+        if (xop.cls == as::XR_ZMM || xop.cls == as::XR_MASK)
             return true;
-        if (xop.cls == XR_XMM && xop.reg > 15)
+        if (xop.cls == as::XR_XMM && xop.reg > 15)
             return true;
     }
     if (*mn != 'v')
@@ -1213,23 +1442,25 @@ static bool x64_needs_evex(const char *mn, vspan_range<const XOp> o)
     return false;
 }
 
-int as_x64_insn(as_context *a, char *mn, XOp *o, int nops)
+int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     if (a->dwarf_row_is_pending)
-        as_dwarf_row_emit(a);
+        as::dwarf_row_emit(a);
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
-    for (auto &xop : vspan(o, nops))
-        if (xop.kind == XK_REG && xop.cls == XR_GPR && xop.hi8)
+    for (auto &xop : common::vspan(o, nops))
+        if (xop.kind == as::XK_REG && xop.cls == as::XR_GPR && xop.hi8)
             a->x64_high_byte = xop.reg;
-    int scalar = x64_scalar_sized(a, mn, o, nops);
-    if (scalar != X64_NEXT)
+    int scalar = as::x64_scalar_sized(a, mn, o, nops);
+    if (scalar != as::X64_NEXT)
         return scalar;
-    if (x64_needs_evex(mn, vspan(o, nops)))
-        return x64_i_avx512(a, mn, o, nops);
+    if (x64_needs_evex(mn, common::vspan(o, nops)))
+        return as::x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 
-    if (r != X64_NEXT)
+    if (r != as::X64_NEXT)
         return r;
-    return as_error_report(a, "invalid instruction mnemonic '%s'", mn);
+    return as::error_report(a, "invalid instruction mnemonic '%s'", mn);
 }
+
+} // namespace as

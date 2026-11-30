@@ -15,12 +15,16 @@
 
 #include <stdbool.h>
 
-struct vresponse_memory {
-    struct vresponse_memory *next;
+namespace common
+{
+
+struct ResponseMemory {
+    common::ResponseMemory *next;
 };
 
-bool vresponse_files_expand(int *pargc, char ***pargv, int dirfd,
-                            struct vresponse_memory **keep);
-void vresponse_files_free(struct vresponse_memory *keep);
+bool response_files_expand(int *pargc, char ***pargv, int dirfd,
+                           common::ResponseMemory **keep);
+void response_files_free(common::ResponseMemory *keep);
 
+} // namespace common
 #endif

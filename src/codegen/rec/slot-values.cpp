@@ -10,13 +10,13 @@ VPRIV bool record_slot_values_begin(record_slot_values *s, uint32_t cells)
         return false;
     if (cells > s->capacity) {
         s->capacity = cells * 2;
-        s->values = (record_slot_value *)(realloc(
-            s->values, (size_t)s->capacity * sizeof(*s->values)));
+        s->values = static_cast<record_slot_value *>(realloc(
+            s->values, static_cast<size_t>(s->capacity) * sizeof(*s->values)));
         if (!s->values)
             abort();
     }
     s->count = cells;
-    memset(s->values, 0, (size_t)cells * sizeof(*s->values));
+    memset(s->values, 0, static_cast<size_t>(cells) * sizeof(*s->values));
     return true;
 }
 
@@ -54,7 +54,11 @@ VPRIV uint32_t record_slot_value_note(record_slot_value *a, bool load,
     } else {
         if (!escaped)
             overwritten = a->last;
-        a->last = escaped ? RECORD_SLOT_NO_STORE : pos;
+        if (escaped) {
+            a->last = RECORD_SLOT_NO_STORE;
+        } else {
+            a->last = pos;
+        }
     }
     a->value = value;
     a->version = version;

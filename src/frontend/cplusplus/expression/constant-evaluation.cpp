@@ -2105,7 +2105,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            storage is obtained (CWG 2256), the assignment is fine */
         bool before_lifetime =
             tokens.files.behavior.edition < standard_edition::cplusplus_20;
-        for (auto item : vspan(state.initializing, state.initializing_count))
+        for (auto item :
+             common::vspan(state.initializing, state.initializing_count))
             if (before_lifetime && item == target && !x.d) {
                 if (state.potential)
                     return CONST_NOT_CONSTANT;

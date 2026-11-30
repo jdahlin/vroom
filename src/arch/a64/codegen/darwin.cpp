@@ -25,7 +25,7 @@ static bool a64_darwin_text_starts_with(const char *p, const char *e,
 {
     size_t n = strlen(w);
 
-    return (size_t)(e - p) >= n && !memcmp(p, w, n);
+    return static_cast<size_t>(e - p) >= n && !memcmp(p, w, n);
 }
 
 /* a label "name:" at the start of some line of the text */
@@ -33,10 +33,17 @@ static bool a64_darwin_label_is_defined(const char *t, size_t tn, const char *s,
                                         size_t n)
 {
     for (const char *p = t, *e = t + tn; p < e;) {
-        const char *nl = (const char *)(memchr(p, '\n', (size_t)(e - p)));
-        const char *le = nl ? nl : e;
+        const char *nl = static_cast<const char *>(
+            memchr(p, '\n', static_cast<size_t>(e - p)));
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
 
-        if ((size_t)(le - p) == n + 1 && !memcmp(p, s, n) && p[n] == ':')
+        if (static_cast<size_t>(le - p) == n + 1 && !memcmp(p, s, n) &&
+            p[n] == ':')
             return true;
         p = le + 1;
     }
@@ -44,8 +51,8 @@ static bool a64_darwin_label_is_defined(const char *t, size_t tn, const char *s,
 }
 
 /* a symbol expression x, x+k or x-k with a relocation specifier: x@SPEC+k */
-static const char *a64_darwin_relocation_translate(tbuf *o, const char *p,
-                                                   const char *e,
+static const char *a64_darwin_relocation_translate(common::tbuf *o,
+                                                   const char *p, const char *e,
                                                    const char *spec)
 {
     const char *s = p, *k;
@@ -56,9 +63,9 @@ static const char *a64_darwin_relocation_translate(tbuf *o, const char *p,
         ;
     if (s + 1 < p && s[0] == '.' && s[1] == 'L')
         s++;
-    vtext_append(o, s, (size_t)(k - s));
-    vtext_string_append(o, spec);
-    vtext_append(o, k, (size_t)(p - k));
+    common::vtext_append(o, s, static_cast<size_t>(k - s));
+    common::vtext_string_append(o, spec);
+    common::vtext_append(o, k, static_cast<size_t>(p - k));
     return p;
 }
 
@@ -66,8 +73,14 @@ static const char *a64_darwin_relocation_translate(tbuf *o, const char *p,
 static bool a64_darwin_data_has_relocations(const char *p, const char *end)
 {
     while (p < end) {
-        const char *nl = (const char *)(memchr(p, '\n', (size_t)(end - p)));
-        const char *le = nl ? nl : end;
+        const char *nl = static_cast<const char *>(
+            memchr(p, '\n', static_cast<size_t>(end - p)));
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = end;
+        }
 
         if (a64_darwin_text_starts_with(p, le, "\t.section") ||
             a64_darwin_text_starts_with(p, le, "\t.data") ||
@@ -84,49 +97,57 @@ static bool a64_darwin_data_has_relocations(const char *p, const char *end)
     return false;
 }
 
-static void a64_darwin_section_translate(tbuf *o, const char *p, const char *e,
-                                         const char *end)
+static void a64_darwin_section_translate(common::tbuf *o, const char *p,
+                                         const char *e, const char *end)
 {
     /* p: after "\t.section\t" */
     if (a64_darwin_text_starts_with(p, e, ".rodata.str1.")) {
-        vtext_string_append(o,
-                            "\t.section\t__TEXT,__cstring,cstring_literals\n");
+        common::vtext_string_append(
+            o, "\t.section\t__TEXT,__cstring,cstring_literals\n");
     } else if (a64_darwin_text_starts_with(p, e, ".rodata") ||
                a64_darwin_text_starts_with(p, e, "\".rodata")) {
         /* const data holding addresses is __DATA,__const (no text relocations), as clang */
-        vtext_string_append(o, a64_darwin_data_has_relocations(e + 1, end)
-                                   ? "\t.section\t__DATA,__const\n"
-                                   : "\t.section\t__TEXT,__const\n");
+        common::vtext_string_append(o,
+                                    a64_darwin_data_has_relocations(e + 1, end)
+                                        ? "\t.section\t__DATA,__const\n"
+                                        : "\t.section\t__TEXT,__const\n");
     } else if (a64_darwin_text_starts_with(p, e, ".tdata")) {
-        vtext_string_append(
+        common::vtext_string_append(
             o, "\t.section\t__DATA,__thread_data,thread_local_regular\n");
     } else if (a64_darwin_text_starts_with(p, e, ".tbss")) {
-        vtext_string_append(
+        common::vtext_string_append(
             o, "\t.section\t__DATA,__thread_bss,thread_local_zerofill\n");
     } else if (a64_darwin_text_starts_with(p, e, ".tlv")) {
-        vtext_string_append(
+        common::vtext_string_append(
             o, "\t.section\t__DATA,__thread_vars,thread_local_variables\n");
     } else if (a64_darwin_text_starts_with(p, e, ".init_array")) {
-        vtext_string_append(
+        common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_init_func,mod_init_funcs\n");
     } else if (a64_darwin_text_starts_with(p, e, ".fini_array")) {
-        vtext_string_append(
+        common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_term_func,mod_term_funcs\n");
     } else if (*p == '"') {
         /* section("seg,sect") as the attribute gave it */
-        const char *q = (const char *)(memchr(p + 1, '"', (size_t)(e - p - 1)));
+        const char *q = static_cast<const char *>(
+            memchr(p + 1, '"', static_cast<size_t>(e - p - 1)));
 
-        vtext_string_append(o, "\t.section\t");
-        vtext_append(o, p + 1, q ? (size_t)(q - p - 1) : 0);
-        vtext_char_append(o, '\n');
+        common::vtext_string_append(o, "\t.section\t");
+        size_t selected;
+        if (q) {
+            selected = static_cast<size_t>(q - p - 1);
+        } else {
+            selected = 0;
+        }
+        common::vtext_append(o, p + 1, selected);
+        common::vtext_char_append(o, '\n');
     } else {
-        vtext_string_append(o, "\t.section\t");
-        vtext_append(o, p, (size_t)(e - p));
-        vtext_char_append(o, '\n');
+        common::vtext_string_append(o, "\t.section\t");
+        common::vtext_append(o, p, static_cast<size_t>(e - p));
+        common::vtext_char_append(o, '\n');
     }
 }
 
-VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
+VPRIV void a64_darwin_text_translate(common::tbuf *o, const char *t, size_t tn)
 {
     static const struct {
         const char *from, *to;
@@ -139,8 +160,14 @@ VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
     };
 
     for (const char *p = t, *e = t + tn; p < e;) {
-        const char *nl = (const char *)(memchr(p, '\n', (size_t)(e - p)));
-        const char *le = nl ? nl : e;
+        const char *nl = static_cast<const char *>(
+            memchr(p, '\n', static_cast<size_t>(e - p)));
+        const char *le;
+        if (nl) {
+            le = nl;
+        } else {
+            le = e;
+        }
 
         if (a64_darwin_text_starts_with(p, le, "\t.type\t") ||
             a64_darwin_text_starts_with(p, le, "\t.size\t") ||
@@ -153,21 +180,22 @@ VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
             goto next;
         }
         if (a64_darwin_text_starts_with(p, le, "\t.bss")) {
-            vtext_string_append(o, "\t.section\t__DATA,__bss\n");
+            common::vtext_string_append(o, "\t.section\t__DATA,__bss\n");
             goto next;
         }
         if (a64_darwin_text_starts_with(p, le, "\t.weak\t")) {
-            vtext_string_append(o, a64_darwin_label_is_defined(
-                                       t, tn, p + 7, (size_t)(le - p - 7))
-                                       ? "\t.weak_definition\t"
-                                       : "\t.weak_reference\t");
-            vtext_append(o, p + 7, (size_t)(le - p - 7));
-            vtext_char_append(o, '\n');
+            common::vtext_string_append(
+                o, a64_darwin_label_is_defined(t, tn, p + 7,
+                                               static_cast<size_t>(le - p - 7))
+                       ? "\t.weak_definition\t"
+                       : "\t.weak_reference\t");
+            common::vtext_append(o, p + 7, static_cast<size_t>(le - p - 7));
+            common::vtext_char_append(o, '\n');
             goto next;
         }
         for (auto dir : dirs)
             if (a64_darwin_text_starts_with(p, le, dir.from)) {
-                vtext_string_append(o, dir.to);
+                common::vtext_string_append(o, dir.to);
                 p += strlen(dir.from);
                 break;
             }
@@ -196,7 +224,7 @@ VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
                     q = a64_darwin_relocation_translate(o, q + 5, le,
                                                         "@GOTPAGE");
                 } else if (adrp && *q == ',' && q + 2 < le && q[2] != ':') {
-                    vtext_string_append(o, ", ");
+                    common::vtext_string_append(o, ", ");
                     q += 2;
                     q = a64_darwin_relocation_translate(o, q, le, "@PAGE");
                 } else if (*q == '.' && q + 1 < le && q[1] == 'L' &&
@@ -204,10 +232,10 @@ VPRIV void a64_darwin_text_translate(tbuf *o, const char *t, size_t tn)
                             !a64_darwin_is_identifier_character(q[-1]))) {
                     q++; /* .Lx: Mach-O's local labels are Lx */
                 } else {
-                    vtext_char_append(o, *q++);
+                    common::vtext_char_append(o, *q++);
                 }
             }
-            vtext_char_append(o, '\n');
+            common::vtext_char_append(o, '\n');
         }
     next:
         p = le + 1;

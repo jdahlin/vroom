@@ -217,8 +217,11 @@ static record_register_mask x64_effect_register_mask(unsigned r)
 {
     if (r == X64_REGISTER_FRAME)
         return X64_REGISTER_BIT(RSP);
-    return r <= XMM15 ? X64_REGISTER_BIT(r)
-                      : 0; /* RIP is not a mutable register. */
+    if (r <= XMM15) {
+        return X64_REGISTER_BIT(r);
+    } else {
+        return 0;
+    } /* RIP is not a mutable register. */
 }
 
 VPRIV record_effects x64_record_effects(const codegen_context *e,

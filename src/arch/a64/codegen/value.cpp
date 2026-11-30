@@ -28,8 +28,10 @@ VPRIV int treg(codegen_context *e)
         codegen_fatal_report(
             e, e->compile_context->syms[f->function].loc,
             "expression too complex (out of registers) in '%.*s'",
-            (int)vintern_ents[e->compile_context->syms[f->function].name].len,
-            vintern_ents[e->compile_context->syms[f->function].name].s);
+            static_cast<int>(
+                common::intern_ents[e->compile_context->syms[f->function].name]
+                    .len),
+            common::intern_ents[e->compile_context->syms[f->function].name].s);
     }
 }
 
@@ -49,7 +51,7 @@ VPRIV void val_free(codegen_context *e, const codegen_value *v)
         tfree(e, v->register_number), tfree(e, v->register_high);
 }
 
-VPRIV bool codegen_symbol_needs_got(cc *c, uint32_t ref);
+VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref);
 
 /* value into a (new) register; constants are materialised */
 VPRIV int toreg(codegen_context *e, codegen_value *v)
@@ -65,12 +67,14 @@ VPRIV int toreg(codegen_context *e, codegen_value *v)
         return v->register_number;
     case CODEGEN_VALUE_CONSTANT:
         r = treg(e);
-        a64_record_emit_move_immediate(e, 1, r, (int64_t)v->integer);
+        a64_record_emit_move_immediate(e, 1, r,
+                                       static_cast<int64_t>(v->integer));
         *v = codegen_value_register(r);
         return r;
     case CODEGEN_VALUE_ADDRESS:
         r = treg(e);
-        a64_reference_address_emit(e, r, v->reference, (int64_t)v->integer);
+        a64_reference_address_emit(e, r, v->reference,
+                                   static_cast<int64_t>(v->integer));
         *v = codegen_value_register(r);
         return r;
     default:
@@ -89,12 +93,17 @@ VPRIV void toreg2(codegen_context *e, codegen_value *v, bool sgn)
     if (v->kind == CODEGEN_VALUE_CONSTANT) {
         int lo = treg(e), hi = treg(e);
 
-        a64_record_emit_move_immediate(e, 1, lo,
-                                       (int64_t)(uint64_t)(u128)v->integer);
         a64_record_emit_move_immediate(
-            e, 1, hi, (int64_t)(uint64_t)((u128)v->integer >> 64));
-        v->kind = CODEGEN_VALUE_REGISTER_PAIR, v->register_number = (uint8_t)lo,
-        v->register_high = (uint8_t)hi;
+            e, 1, lo,
+            static_cast<int64_t>(
+                static_cast<uint64_t>(static_cast<u128>(v->integer))));
+        a64_record_emit_move_immediate(
+            e, 1, hi,
+            static_cast<int64_t>(
+                static_cast<uint64_t>(static_cast<u128>(v->integer) >> 64)));
+        v->kind = CODEGEN_VALUE_REGISTER_PAIR,
+        v->register_number = static_cast<uint8_t>(lo),
+        v->register_high = static_cast<uint8_t>(hi);
         return;
     }
     {
@@ -104,8 +113,9 @@ VPRIV void toreg2(codegen_context *e, codegen_value *v, bool sgn)
             a64_record_emit_bitfield(e, A64_OP_SBFM, 1, hi, lo, 63, 63);
         else
             a64_record_emit_move_immediate(e, 1, hi, 0);
-        v->kind = CODEGEN_VALUE_REGISTER_PAIR, v->register_number = (uint8_t)lo,
-        v->register_high = (uint8_t)hi;
+        v->kind = CODEGEN_VALUE_REGISTER_PAIR,
+        v->register_number = static_cast<uint8_t>(lo),
+        v->register_high = static_cast<uint8_t>(hi);
     }
 }
 
@@ -160,11 +170,11 @@ VPRIV codegen_lvalue lfromval(codegen_context *e, codegen_value v,
     if (v.kind == CODEGEN_VALUE_ADDRESS) {
         l.kind = CODEGEN_LVALUE_SYMBOL;
         l.reference = v.reference;
-        l.offset = (int64_t)v.integer;
+        l.offset = static_cast<int64_t>(v.integer);
         return l;
     }
     l.kind = CODEGEN_LVALUE_REGISTER;
-    l.register_number = (uint8_t)toreg(e, &v);
+    l.register_number = static_cast<uint8_t>(toreg(e, &v));
     return l;
 }
 
@@ -175,18 +185,27 @@ VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
         int t = R_X16; /* not x17: the backend uses it for large offsets */
 
         while (o < n) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, t, src,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, dst,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
             o += k;
         }
         return;
     }
     a64_call_memory_function_emit(e, CODEGEN_LIBRARY_MEMCPY, dst, src, -1,
-                                  (int64_t)n);
+                                  static_cast<int64_t>(n));
 }
 
 VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n)
@@ -195,14 +214,23 @@ VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n)
         uint64_t o = 0;
 
         while (o < n) {
-            uint64_t k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            uint64_t k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
 
             a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, dst,
-                                   (int64_t)o);
+                                   static_cast<int64_t>(o));
             o += k;
         }
         return;
     }
     a64_call_memory_function_emit(e, CODEGEN_LIBRARY_MEMSET, dst, -2, -1,
-                                  (int64_t)n);
+                                  static_cast<int64_t>(n));
 }

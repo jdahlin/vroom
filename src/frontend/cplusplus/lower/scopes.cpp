@@ -28,13 +28,14 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
         if (r.kind != scope_record::object)
             continue;
         if (r.in_result) {
-            ast_qualified_type vp = pointer_to(void_type);
-            ast_qualified_type pointer = pointer_to(type(r.object_type, at));
+            cc::ast_qualified_type vp = pointer_to(void_type);
+            cc::ast_qualified_type pointer =
+                pointer_to(type(r.object_type, at));
             qualified_type element;
             uint32_t call =
                 special_call(element_destructor(r.object_type, element),
                              cast(c_variable(c, r.guard, vp), pointer,
-                                  AST_CAST_POINTER_TO_POINTER),
+                                  cc::AST_CAST_POINTER_TO_POINTER),
                              {}, at);
             if (!call)
                 continue;
@@ -47,12 +48,15 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
         if (destroyed && r.guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
-            ast_qualified_type vp = pointer_to(void_type);
+            cc::ast_qualified_type vp = pointer_to(void_type);
             out.append(c_statement(
-                c, assign(vp, c_variable(c, r.guard, vp),
-                          cast(ast_builder_integer(
-                                   c, ast_builder_type_basic(AST_TYPE_LONG), 0),
-                               vp, AST_CAST_INTEGER_TO_POINTER))));
+                c,
+                assign(
+                    vp, c_variable(c, r.guard, vp),
+                    cast(cc::ast_builder_integer(
+                             c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG),
+                             0),
+                         vp, cc::AST_CAST_INTEGER_TO_POINTER))));
         }
         if (destroyed)
             out.append(if_constructed(destroyed, r.flag));
@@ -67,7 +71,7 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
 {
     qualified_type element;
     entity_index destructor = element_destructor(object_type, element);
-    ast_qualified_type t = type(object_type, at);
+    cc::ast_qualified_type t = type(object_type, at);
     if (uint64_t count = element_count(object_type, element))
         return each_element(s, t, type(element, at), count, true, destructor,
                             at);
@@ -78,23 +82,25 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
     return c_statement(c, call);
 }
 
-uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
-                                  ast_qualified_type element, uint64_t bound,
-                                  bool reverse, entity_index e, token_index at,
+uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
+                                  cc::ast_qualified_type element,
+                                  uint64_t bound, bool reverse, entity_index e,
+                                  token_index at,
                                   const semantic_node *construct,
                                   qualified_type built_type)
 {
-    ast_qualified_type index_type = ast_builder_type_basic(AST_TYPE_LONG);
+    cc::ast_qualified_type index_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
     uint32_t i = c_local(c, index_type);
     /* the elements of an array of arrays too, as one sequence
        ([dcl.array]/6: contiguous) */
-    ast_qualified_type pointer = pointer_to(element);
+    cc::ast_qualified_type pointer = pointer_to(element);
     uint32_t first =
         cast(address_of(c_variable(c, s, array), pointer_to(array)), pointer,
-             AST_CAST_POINTER_TO_POINTER);
+             cc::AST_CAST_POINTER_TO_POINTER);
     uint32_t object =
-        make(AST_NODE_INDEX, element, first, c_variable(c, i, index_type), 0, 0,
-             AST_NODE_FLAG_LVALUE);
+        make(cc::AST_NODE_INDEX, element, first, c_variable(c, i, index_type),
+             0, 0, cc::AST_NODE_FLAG_LVALUE);
     owned_array<uint32_t> arguments;
     uint32_t argument_count = 0;
     /* [class.temporary]/4: a default argument's temporaries are destroyed
@@ -143,7 +149,7 @@ uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
     items.append(c_declare(c, i));
     items.append(counted_loop(
         i, index_type,
-        ast_builder_integer(c, index_type, static_cast<int64_t>(bound)),
+        cc::ast_builder_integer(c, index_type, static_cast<int64_t>(bound)),
         reverse, body));
     if (built.guard)
         items.append(c_statement(c, guard_clear(built.guard)));
@@ -152,27 +158,28 @@ uint32_t c_lowering::each_element(uint32_t s, ast_qualified_type array,
 
 /* for (i = 0; i < count; i++) body, or reverse for (i = count; i-- > 0;)
    body; count a constant or a variable */
-uint32_t c_lowering::counted_loop(uint32_t i, ast_qualified_type t,
+uint32_t c_lowering::counted_loop(uint32_t i, cc::ast_qualified_type t,
                                   uint32_t count, bool reverse, uint32_t body)
 {
-    ast_qualified_type truth = ast_builder_type_basic(AST_TYPE_INT);
+    cc::ast_qualified_type truth = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     auto index = [&] { return c_variable(c, i, t); };
-    uint32_t zero = ast_builder_integer(c, t, 0);
+    uint32_t zero = cc::ast_builder_integer(c, t, 0);
     uint32_t init, cond, step = 0;
     if (reverse) {
         init = assign(t, index(), count);
-        cond = make(AST_NODE_BINARY, truth,
-                    make(AST_NODE_POST_DECREMENT, t, index(), 0, 0, 0, 0), zero,
-                    0, LEX_TOKEN_GREATER, 0);
+        cond = make(cc::AST_NODE_BINARY, truth,
+                    make(cc::AST_NODE_POST_DECREMENT, t, index(), 0, 0, 0, 0),
+                    zero, 0, lex::LEX_TOKEN_GREATER, 0);
     } else {
         init = assign(t, index(), zero);
-        cond =
-            make(AST_NODE_BINARY, truth, index(), count, 0, LEX_TOKEN_LESS, 0);
-        step = make(AST_NODE_POST_INCREMENT, t, index(), 0, 0, 0, 0);
+        cond = make(cc::AST_NODE_BINARY, truth, index(), count, 0,
+                    lex::LEX_TOKEN_LESS, 0);
+        step = make(cc::AST_NODE_POST_INCREMENT, t, index(), 0, 0, 0, 0);
     }
     uint32_t step_body[2] = {step, body};
-    return ast_builder_node(c, AST_NODE_FOR, void_type, c_statement(c, init),
-                            cond, ast_builder_list(c, step_body, 2), 0, 0);
+    return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type,
+                                c_statement(c, init), cond,
+                                cc::ast_builder_list(c, step_body, 2), 0, 0);
 }
 
 bool c_lowering::leaving_objects() const
@@ -198,9 +205,9 @@ uint32_t c_lowering::constructed_flag()
 {
     if (!conditional_depth)
         return 0;
-    ast_qualified_type b = ast_builder_type_basic(AST_TYPE_BOOL);
+    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
     uint32_t flag = c_local(c, b);
-    temporaries.append(c_declare(c, flag, ast_builder_integer(c, b, 0)));
+    temporaries.append(c_declare(c, flag, cc::ast_builder_integer(c, b, 0)));
     return flag;
 }
 
@@ -208,9 +215,9 @@ uint32_t c_lowering::mark_constructed(uint32_t made, uint32_t flag)
 {
     if (!flag || !made)
         return made;
-    ast_qualified_type b = ast_builder_type_basic(AST_TYPE_BOOL);
+    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
     uint32_t set =
-        assign(b, c_variable(c, flag, b), ast_builder_integer(c, b, 1));
+        assign(b, c_variable(c, flag, b), cc::ast_builder_integer(c, b, 1));
     return comma(b, made, set);
 }
 
@@ -218,7 +225,7 @@ uint32_t c_lowering::if_constructed(uint32_t statement, uint32_t flag)
 {
     if (!flag)
         return statement;
-    ast_qualified_type b = ast_builder_type_basic(AST_TYPE_BOOL);
+    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
     return if_statement(c_variable(c, flag, b), statement, 0);
 }
 
@@ -244,18 +251,18 @@ uint32_t c_lowering::construct(const semantic_node &n)
     }
     if (!in_function)
         return fail("dynamic initialization of a variable", n.at);
-    ast_qualified_type t = type(n.type, n.at);
-    uint32_t temporary =
-        ast_builder_symbol(c, AST_SYMBOL_VARIABLE, "", 0, t, AST_STORAGE_AUTO,
-                           AST_SYMBOL_FLAG_ADDRESS_TAKEN, 1);
+    cc::ast_qualified_type t = type(n.type, n.at);
+    uint32_t temporary = cc::ast_builder_symbol(
+        c, cc::AST_SYMBOL_VARIABLE, "", 0, t, cc::AST_STORAGE_AUTO,
+        cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN, 1);
     uint32_t object = c_variable(c, temporary, t);
     uint32_t call = construct_at(n, object, 0, n.at);
     if (!call)
         return 0;
-    uint32_t statements[3] = {c_declare(c, temporary), c_statement(c, call),
-                              ast_builder_node(c, AST_NODE_EXPRESSION, t,
-                                               c_variable(c, temporary, t), 0,
-                                               0, 0, 0)};
+    uint32_t statements[3] = {
+        c_declare(c, temporary), c_statement(c, call),
+        cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                             c_variable(c, temporary, t), 0, 0, 0, 0)};
     return statement_expression(t, block(statements, 3));
 }
 

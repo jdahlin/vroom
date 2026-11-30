@@ -1,0 +1,59 @@
+--- a/src/as/coff-directives.cpp
++++ b/src/as/coff-directives.cpp
+@@ -73,7 +73,7 @@
+             if (f & INIT)
+                 return as::error_report(
+                     a, "conflicting section flags 'b' and 'd'.");
+-            f &= ~static_cast<unsigned>(as::LOAD);
++            f &= ~static_cast<unsigned>(LOAD);
+             break;
+         case 'd':
+             f |= INIT;
+@@ -82,11 +82,11 @@
+                     a, "conflicting section flags 'b' and 'd'.");
+             f &= ~static_cast<unsigned>(NOWRITE);
+             if (!(f & NOLOAD))
+-                f |= as::LOAD;
++                f |= LOAD;
+             break;
+         case 'n':
+             f |= NOLOAD;
+-            f &= ~static_cast<unsigned>(as::LOAD);
++            f &= ~static_cast<unsigned>(LOAD);
+             break;
+         case 'D':
+             f |= DISCARD;
+@@ -97,13 +97,13 @@
+             if (!(f & CODE))
+                 f |= INIT;
+             if (!(f & NOLOAD))
+-                f |= as::LOAD;
++                f |= LOAD;
+             break;
+         case 's':
+             f |= SHARED | INIT;
+             f &= ~static_cast<unsigned>(NOWRITE);
+             if (!(f & NOLOAD))
+-                f |= as::LOAD;
++                f |= LOAD;
+             break;
+         case 'w':
+             f &= ~static_cast<unsigned>(NOWRITE);
+@@ -112,7 +112,7 @@
+         case 'x':
+             f |= CODE;
+             if (!(f & NOLOAD))
+-                f |= as::LOAD;
++                f |= LOAD;
+             if (!ro_removed)
+                 f |= NOWRITE;
+             break;
+@@ -133,7 +133,7 @@
+         c |= obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE;
+     if (f & INIT)
+         c |= obj::COFF_SCN_INIT_DATA;
+-    if ((f & ALLOC) && !(f & as::LOAD))
++    if ((f & ALLOC) && !(f & LOAD))
+         c |= obj::COFF_SCN_UNINIT_DATA;
+     if (f & NOLOAD)
+         c |= obj::COFF_SCN_LNK_REMOVE;

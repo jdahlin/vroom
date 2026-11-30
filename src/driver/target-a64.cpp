@@ -10,12 +10,20 @@
  */
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* does -march=/-mcpu= name a target with LSE atomics (as clang's
    __ARM_FEATURE_ATOMICS)?  -1: no opinion (keep the previous answer) */
-VPRIV int driver_target_lse_detect(const char *v, bool cpu)
+VPRIV int target_lse_detect(const char *v, bool cpu)
 {
     const char *plus = strchr(v, '+');
-    size_t n = plus ? (size_t)(plus - v) : strlen(v);
+    size_t n;
+    if (plus) {
+        n = static_cast<size_t>(plus - v);
+    } else {
+        n = strlen(v);
+    }
     int lse = -1;
 
     if (!cpu) {
@@ -33,7 +41,7 @@ VPRIV int driver_target_lse_detect(const char *v, bool cpu)
             "xgene1",     "exynos-m3",   "cyclone",     "apple-a7",
             "apple-a8",   "apple-a9",    "apple-a10",   "falkor",
             "kryo",       "thunderxt81", "thunderxt83", "cortex-r82",
-            NULL};
+            nullptr};
 
         lse = 1; /* native here is an Apple core */
         for (int i = 0; old[i]; i++)
@@ -48,3 +56,5 @@ VPRIV int driver_target_lse_detect(const char *v, bool cpu)
     }
     return lse;
 }
+
+} // namespace driver

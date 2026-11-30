@@ -6,6 +6,9 @@
 #include "common/digest.h"
 #include <string.h>
 
+namespace common
+{
+
 static inline uint64_t rd64(const uint8_t *p)
 {
     uint64_t v;
@@ -25,16 +28,16 @@ static inline uint64_t rotl64(uint64_t x, int r)
 
 /* ---- XXH3-64 ------------------------------------------------------------ */
 
-#define P32_1 0x9E3779B1U
-#define P32_2 0x85EBCA77U
-#define P32_3 0xC2B2AE3DU
-#define P64_1 0x9E3779B185EBCA87ULL
-#define P64_2 0xC2B2AE3D27D4EB4FULL
-#define P64_3 0x165667B19E3779F9ULL
-#define P64_4 0x85EBCA77C2B2AE63ULL
-#define P64_5 0x27D4EB2F165667C5ULL
-#define PMX1 0x165667919E3779F9ULL
-#define PMX2 0x9FB21C651E98DF25ULL
+constexpr auto P32_1 = 0x9E3779B1U;
+constexpr auto P32_2 = 0x85EBCA77U;
+constexpr auto P32_3 = 0xC2B2AE3DU;
+constexpr auto P64_1 = 0x9E3779B185EBCA87ULL;
+constexpr auto P64_2 = 0xC2B2AE3D27D4EB4FULL;
+constexpr auto P64_3 = 0x165667B19E3779F9ULL;
+constexpr auto P64_4 = 0x85EBCA77C2B2AE63ULL;
+constexpr auto P64_5 = 0x27D4EB2F165667C5ULL;
+constexpr auto PMX1 = 0x165667919E3779F9ULL;
+constexpr auto PMX2 = 0x9FB21C651E98DF25ULL;
 
 static const uint8_t kSecret[192] = {
     0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c,
@@ -57,8 +60,8 @@ static const uint8_t kSecret[192] = {
 
 static inline uint64_t fold64(uint64_t a, uint64_t b)
 {
-    __uint128_t p = (__uint128_t)a * b;
-    return (uint64_t)p ^ (uint64_t)(p >> 64);
+    __uint128_t p = static_cast<__uint128_t>(a) * b;
+    return static_cast<uint64_t>(p) ^ static_cast<uint64_t>(p >> 64);
 }
 static inline uint64_t xavalanche(uint64_t h)
 {
@@ -91,13 +94,13 @@ static inline void acc512(uint64_t *acc, const uint8_t *in, const uint8_t *s)
     for (int i = 0; i < 8; i++) {
         uint64_t v = rd64(in + 8 * i), k = v ^ rd64(s + 8 * i);
         acc[i ^ 1] += v;
-        acc[i] += (uint64_t)(uint32_t)k * (k >> 32);
+        acc[i] += static_cast<uint64_t>(static_cast<uint32_t>(k)) * (k >> 32);
     }
 }
 
-uint64_t vdigest_xxh3(const void *data, size_t len)
+uint64_t digest_xxh3(const void *data, size_t len)
 {
-    const uint8_t *in = (const uint8_t *)data, *s = kSecret;
+    const uint8_t *in = static_cast<const uint8_t *>(data), *s = kSecret;
     if (len <= 16) {
         if (len > 8) {
             uint64_t lo = rd64(in) ^ (rd64(s + 24) ^ rd64(s + 32));
@@ -106,14 +109,16 @@ uint64_t vdigest_xxh3(const void *data, size_t len)
                               fold64(lo, hi));
         }
         if (len >= 4) {
-            uint64_t v = rd32(in + len - 4) + ((uint64_t)rd32(in) << 32);
+            uint64_t v =
+                rd32(in + len - 4) + (static_cast<uint64_t>(rd32(in)) << 32);
             return rrmxmx(v ^ (rd64(s + 8) ^ rd64(s + 16)), len);
         }
         if (len) {
-            uint32_t c = ((uint32_t)in[0] << 16) |
-                         ((uint32_t)in[len >> 1] << 24) | in[len - 1] |
-                         ((uint32_t)len << 8);
-            return x64avalanche(c ^ (uint64_t)(rd32(s) ^ rd32(s + 4)));
+            uint32_t c = (static_cast<uint32_t>(in[0]) << 16) |
+                         (static_cast<uint32_t>(in[len >> 1]) << 24) |
+                         in[len - 1] | (static_cast<uint32_t>(len) << 8);
+            return x64avalanche(c ^
+                                static_cast<uint64_t>(rd32(s) ^ rd32(s + 4)));
         }
         return x64avalanche(rd64(s + 56) ^ rd64(s + 64));
     }
@@ -168,3 +173,5 @@ uint64_t vdigest_xxh3(const void *data, size_t len)
                     acc[2 * i + 1] ^ rd64(s + 11 + 16 * i + 8));
     return xavalanche(r);
 }
+
+} // namespace common

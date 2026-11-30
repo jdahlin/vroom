@@ -21,7 +21,7 @@ bool c_lowering::static_zero_initialization(const entity &x, uint32_t s,
     if (x.definition && constant_initializer(x.definition))
         return true;
     if (!x.definition && record(x.type).kind == type_kind::pointer_to_member) {
-        ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
+        cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
         return true;
     }
     fail("a pointer to data member zero-initialized as part of an object", at);
@@ -36,9 +36,9 @@ uint32_t c_lowering::generated_function(const char *base)
     for (const char *n : generated_names)
         used = used || !strcmp(n, base);
     owned_buffer name;
-    vbuffer_string_append(name.get(), base);
+    common::buffer_string_append(name.get(), base);
     if (used)
-        vbuffer_format_append(name.get(), ".%u", ++generated_suffix);
+        common::buffer_format_append(name.get(), ".%u", ++generated_suffix);
     else
         generated_names.append(base);
     return local_function(name.data(), name.size());
@@ -46,16 +46,17 @@ uint32_t c_lowering::generated_function(const char *base)
 
 uint32_t c_lowering::local_function(const char *name, size_t length)
 {
-    ast_qualified_type f =
-        ast_builder_type_function(c, void_type, nullptr, 0, 0);
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name, length, f,
-                                    AST_STORAGE_STATIC, 0, 0);
+    cc::ast_qualified_type f =
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+    uint32_t s =
+        cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name, length, f,
+                               cc::AST_STORAGE_STATIC, 0, 0);
     owned_buffer written;
-    if (target_id == PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), name, length);
-    ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
-    ast_builder_toplevel(c, s);
+    if (target_id == pp::PP_DARWIN)
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), name, length);
+    cc::ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
+    cc::ast_builder_toplevel(c, s);
     return s;
 }
 
@@ -69,7 +70,7 @@ uint32_t c_lowering::initialization(entity_index e, uint32_t init,
     if (!s)
         return 0;
     qualified_type t = analysis.entity_table[e].type;
-    ast_qualified_type u = type(t, at);
+    cc::ast_qualified_type u = type(t, at);
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
@@ -123,37 +124,37 @@ void c_lowering::static_initialization(entity_index e, uint32_t init,
 /* a call of the run time's function name (declared on first use, in
    slot) */
 uint32_t c_lowering::runtime_call(uint32_t &slot, const char *name,
-                                  ast_qualified_type result,
-                                  const ast_qualified_type *parameters,
+                                  cc::ast_qualified_type result,
+                                  const cc::ast_qualified_type *parameters,
                                   const uint32_t *arguments, uint32_t count)
 {
-    ast_qualified_type ft =
-        ast_builder_type_function(c, result, parameters, count, false);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, result, parameters, count, false);
     if (!slot) {
-        slot =
-            ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name, strlen(name), ft,
-                               AST_STORAGE_NONE, AST_SYMBOL_FLAG_GLOBAL, 0);
-        ast_builder_toplevel(c, slot);
+        slot = cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name,
+                                      strlen(name), ft, cc::AST_STORAGE_NONE,
+                                      cc::AST_SYMBOL_FLAG_GLOBAL, 0);
+        cc::ast_builder_toplevel(c, slot);
     }
-    ast_builder_symbol_flags_add(c, slot, AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, slot, cc::AST_SYMBOL_FLAG_USED);
     if (!strcmp(name, "__cxa_throw") || !strcmp(name, "__cxa_rethrow") ||
         !strncmp(name, "__cxa_bad_", 10))
         body_may_throw = true;
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, ft, slot, 0, 0, 0, 0),
-                           pointer_to(ft), AST_CAST_FUNCTION_DECAY);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, slot, 0, 0, 0, 0),
+                           pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
     owned_array<uint32_t> all;
     for (uint32_t i = 0; i < count; i++) {
         if (!arguments[i])
             return 0;
-        ast_qualified_type a = type_of(arguments[i]);
+        cc::ast_qualified_type a = type_of(arguments[i]);
         if (a == parameters[i])
             all.append(arguments[i]);
         else
-            all.append(
-                cast(arguments[i], parameters[i], AST_CAST_POINTER_TO_POINTER));
+            all.append(cast(arguments[i], parameters[i],
+                            cc::AST_CAST_POINTER_TO_POINTER));
     }
-    return make(AST_NODE_CALL, result, callee,
-                ast_builder_list(c, all.data(), count), count, 0, 0);
+    return make(cc::AST_NODE_CALL, result, callee,
+                cc::ast_builder_list(c, all.data(), count), count, 0, 0);
 }
 
 /* [basic.start.term]/3, [abi:dso-dtor]: "__cxa_atexit(f, p, d) ... f(p)
@@ -171,7 +172,7 @@ void c_lowering::static_destruction(entity_index e, owned_array<uint32_t> &out,
     uint32_t s = symbol(e, at);
     if (!s)
         return;
-    ast_qualified_type t = type(x.type, at);
+    cc::ast_qualified_type t = type(x.type, at);
     uint64_t count = element_count(x.type, object);
     uint32_t registered = 0;
     if (!count) {
@@ -185,50 +186,51 @@ void c_lowering::static_destruction(entity_index e, owned_array<uint32_t> &out,
         uint32_t loop = destruction(s, x.type, at);
         if (!loop)
             return;
-        ast_builder_symbol_body(c, f, block(&loop, 1));
-        ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_body(c, f, block(&loop, 1));
+        cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
         registered = destructor_registration(
-            f, ast_builder_type_function(c, void_type, nullptr, 0, 0),
-            cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG),
-                                     0),
-                 pointer_to(void_type), AST_CAST_INTEGER_TO_POINTER),
+            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, 0),
+            cast(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                 pointer_to(void_type), cc::AST_CAST_INTEGER_TO_POINTER),
             x.c11_thread_local);
     }
     if (registered)
         out.append(c_statement(c, registered));
 }
 
-uint32_t c_lowering::destructor_registration(uint32_t d, ast_qualified_type f,
+uint32_t c_lowering::destructor_registration(uint32_t d,
+                                             cc::ast_qualified_type f,
                                              uint32_t object,
                                              bool thread_local_var)
 {
     if (!d || !object)
         return 0;
-    ast_builder_symbol_flags_add(c, d, AST_SYMBOL_FLAG_ADDRESS_TAKEN);
-    ast_qualified_type pointer = pointer_to(void_type);
-    ast_qualified_type dt =
-        ast_builder_type_function(c, void_type, &pointer, 1, false);
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
+    cc::ast_builder_symbol_flags_add(c, d, cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+    cc::ast_qualified_type pointer = pointer_to(void_type);
+    cc::ast_qualified_type dt =
+        cc::ast_builder_type_function(c, void_type, &pointer, 1, false);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
     if (!dso_handle) {
-        dso_handle =
-            ast_builder_symbol(c, AST_SYMBOL_VARIABLE, "__dso_handle", 12, byte,
-                               AST_STORAGE_EXTERN, AST_SYMBOL_FLAG_GLOBAL, 0);
-        ast_builder_toplevel(c, dso_handle);
+        dso_handle = cc::ast_builder_symbol(
+            c, cc::AST_SYMBOL_VARIABLE, "__dso_handle", 12, byte,
+            cc::AST_STORAGE_EXTERN, cc::AST_SYMBOL_FLAG_GLOBAL, 0);
+        cc::ast_builder_toplevel(c, dso_handle);
     }
-    ast_builder_symbol_flags_add(c, dso_handle, AST_SYMBOL_FLAG_USED);
-    uint32_t function = cast(make(AST_NODE_VARIABLE, f, d, 0, 0, 0, 0),
-                             pointer_to(f), AST_CAST_FUNCTION_DECAY);
+    cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AST_SYMBOL_FLAG_USED);
+    uint32_t function = cast(make(cc::AST_NODE_VARIABLE, f, d, 0, 0, 0, 0),
+                             pointer_to(f), cc::AST_CAST_FUNCTION_DECAY);
     uint32_t handle =
         address_of(c_variable(c, dso_handle, byte), pointer_to(byte));
-    ast_qualified_type parameters[3] = {pointer_to(dt), pointer, pointer};
+    cc::ast_qualified_type parameters[3] = {pointer_to(dt), pointer, pointer};
     uint32_t arguments[3] = {function, object, handle};
     if (thread_local_var)
         return runtime_call(cxa_thread_atexit, "__cxa_thread_atexit",
-                            ast_builder_type_basic(AST_TYPE_INT), parameters,
-                            arguments, 3);
+                            cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+                            parameters, arguments, 3);
     return runtime_call(cxa_atexit, "__cxa_atexit",
-                        ast_builder_type_basic(AST_TYPE_INT), parameters,
-                        arguments, 3);
+                        cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+                        parameters, arguments, 3);
 }
 
 /*
@@ -267,10 +269,10 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         if (!data)
             return;
     }
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
-    ast_builder_symbol_keep(c, s);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_keep(c, s);
     if (data)
-        ast_builder_symbol_body(c, s, data);
+        cc::ast_builder_symbol_body(c, s, data);
     owned_buffer guard_name;
     if (!itanium_guard_variable_name(analysis, tokens.pp, e,
                                      guard_name.get())) {
@@ -278,44 +280,45 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         return;
     }
     owned_buffer written;
-    if (target_id == PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), guard_name.data(), guard_name.size());
-    ast_qualified_type i64 =
-        ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG_LONG);
-    ast_qualified_type i64p = pointer_to(i64);
-    ast_qualified_type int_type = ast_builder_type_basic(AST_TYPE_INT);
+    if (target_id == pp::PP_DARWIN)
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), guard_name.data(), guard_name.size());
+    cc::ast_qualified_type i64 =
+        cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
+    cc::ast_qualified_type i64p = pointer_to(i64);
+    cc::ast_qualified_type int_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     uint32_t guard = 0;
     uint32_t per_thread = 0;
     if (analysis.entity_table[e].c11_thread_local)
-        per_thread = AST_SYMBOL_FLAG_THREAD;
+        per_thread = cc::AST_SYMBOL_FLAG_THREAD;
     for (size_t i = 0; i < guarded_entities.size(); i++)
         if (guarded_entities[i] == e)
             guard = guards[i];
     bool made = guard != 0;
     if (!made && weak_guard) {
-        guard = ast_builder_symbol(
-            c, AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(), i64,
-            AST_STORAGE_NONE,
-            AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_WEAK |
-                AST_SYMBOL_FLAG_COMDAT | AST_SYMBOL_FLAG_DEFINED |
-                AST_SYMBOL_FLAG_USED | per_thread,
+        guard = cc::ast_builder_symbol(
+            c, cc::AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(),
+            i64, cc::AST_STORAGE_NONE,
+            cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_WEAK |
+                cc::AST_SYMBOL_FLAG_COMDAT | cc::AST_SYMBOL_FLAG_DEFINED |
+                cc::AST_SYMBOL_FLAG_USED | per_thread,
             0);
-        ast_builder_toplevel(c, guard);
+        cc::ast_builder_toplevel(c, guard);
     } else if (!made) {
-        guard = ast_builder_symbol(c, AST_SYMBOL_VARIABLE, guard_name.data(),
-                                   guard_name.size(), i64, AST_STORAGE_STATIC,
-                                   per_thread, 1);
-        ast_builder_symbol_flags_add(c, guard, AST_SYMBOL_FLAG_DEFINED);
+        guard = cc::ast_builder_symbol(
+            c, cc::AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(),
+            i64, cc::AST_STORAGE_STATIC, per_thread, 1);
+        cc::ast_builder_symbol_flags_add(c, guard, cc::AST_SYMBOL_FLAG_DEFINED);
     }
     if (!made) {
         guarded_entities.append(e);
         guards.append(guard);
     }
     if (!made) {
-        ast_builder_symbol_assembler_name(c, guard, written.data(),
-                                          written.size());
-        ast_builder_symbol_keep(c, guard);
+        cc::ast_builder_symbol_assembler_name(c, guard, written.data(),
+                                              written.size());
+        cc::ast_builder_symbol_keep(c, guard);
     }
     auto guard_address = [&]() {
         return address_of(c_variable(c, guard, i64), i64p);
@@ -331,16 +334,18 @@ void c_lowering::guarded_initialization(const semantic_node &n,
             static_destruction(e, inner, n.at);
         if (failure.what)
             return;
-        inner.append(c_statement(c, assign(i64, c_variable(c, guard, i64),
-                                           ast_builder_integer(c, i64, 1))));
+        inner.append(
+            c_statement(c, assign(i64, c_variable(c, guard, i64),
+                                  cc::ast_builder_integer(c, i64, 1))));
         uint32_t unmade =
-            make(AST_NODE_BINARY, int_type, c_variable(c, guard, i64),
-                 ast_builder_integer(c, i64, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+            make(cc::AST_NODE_BINARY, int_type, c_variable(c, guard, i64),
+                 cc::ast_builder_integer(c, i64, 0), 0,
+                 lex::LEX_TOKEN_EQUAL_EQUAL, 0);
         out.append(if_statement(unmade, block(inner), 0));
         return;
     }
     uint32_t aborting = 0;
-    if (!constant && ast_builder_exceptions_enabled(c)) {
+    if (!constant && cc::ast_builder_exceptions_enabled(c)) {
         aborting = abort_guard(guard_address(), inner);
         if (!aborting)
             return;
@@ -361,20 +366,24 @@ void c_lowering::guarded_initialization(const semantic_node &n,
     argument = guard_address();
     uint32_t acquire = runtime_call(guard_acquire, "__cxa_guard_acquire",
                                     int_type, &i64p, &argument, 1);
-    uint32_t acquired = if_statement(make(AST_NODE_BINARY, int_type, acquire,
-                                          ast_builder_integer(c, int_type, 0),
-                                          0, LEX_TOKEN_EXCLAMATION_EQUAL, 0),
-                                     block(inner), 0);
+    uint32_t acquired =
+        if_statement(make(cc::AST_NODE_BINARY, int_type, acquire,
+                          cc::ast_builder_integer(c, int_type, 0), 0,
+                          lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0),
+                     block(inner), 0);
     /* the guard's first byte, read with acquire semantics
        (__atomic_load_n(p, __ATOMIC_ACQUIRE)) */
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_UNSIGNED_CHAR);
-    uint32_t loaded = ast_builder_atomic_load(
-        c, byte,
-        cast(guard_address(), pointer_to(byte), AST_CAST_POINTER_TO_POINTER),
-        ast_builder_integer(c, int_type, 2));
-    uint32_t test = make(
-        AST_NODE_BINARY, int_type, cast(loaded, int_type, AST_CAST_INTEGER),
-        ast_builder_integer(c, int_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+    cc::ast_qualified_type byte =
+        cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
+    uint32_t loaded =
+        cc::ast_builder_atomic_load(c, byte,
+                                    cast(guard_address(), pointer_to(byte),
+                                         cc::AST_CAST_POINTER_TO_POINTER),
+                                    cc::ast_builder_integer(c, int_type, 2));
+    uint32_t test = make(cc::AST_NODE_BINARY, int_type,
+                         cast(loaded, int_type, cc::AST_CAST_INTEGER),
+                         cc::ast_builder_integer(c, int_type, 0), 0,
+                         lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     out.append(if_statement(test, acquired, 0));
 }
 
@@ -421,45 +430,46 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
         if (!itanium_guard_variable_name(analysis, tokens.pp, e,
                                          guard_name.get()))
             return fail("an entity whose symbol is not mangled", init.at);
-        ast_qualified_type guard_type =
-            ast_builder_type_basic(AST_TYPE_LONG_LONG);
-        uint32_t guard = ast_builder_symbol(
-            c, AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(),
-            guard_type, AST_STORAGE_NONE,
-            AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_WEAK |
-                AST_SYMBOL_FLAG_COMDAT | AST_SYMBOL_FLAG_DEFINED |
-                AST_SYMBOL_FLAG_USED,
+        cc::ast_qualified_type guard_type =
+            cc::ast_builder_type_basic(cc::AST_TYPE_LONG_LONG);
+        uint32_t guard = cc::ast_builder_symbol(
+            c, cc::AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(),
+            guard_type, cc::AST_STORAGE_NONE,
+            cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_WEAK |
+                cc::AST_SYMBOL_FLAG_COMDAT | cc::AST_SYMBOL_FLAG_DEFINED |
+                cc::AST_SYMBOL_FLAG_USED,
             0);
-        ast_builder_symbol_keep(c, guard);
-        ast_builder_toplevel(c, guard);
+        cc::ast_builder_symbol_keep(c, guard);
+        cc::ast_builder_toplevel(c, guard);
         owned_array<uint32_t> guarded;
         guarded.append(
             c_statement(c, assign(guard_type, c_variable(c, guard, guard_type),
-                                  ast_builder_integer(c, guard_type, 1))));
+                                  cc::ast_builder_integer(c, guard_type, 1))));
         for (uint32_t st : statements)
             guarded.append(st);
-        uint32_t test = make(
-            AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT),
-            c_variable(c, guard, guard_type),
-            ast_builder_integer(c, guard_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+        uint32_t test = make(cc::AST_NODE_BINARY,
+                             cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+                             c_variable(c, guard, guard_type),
+                             cc::ast_builder_integer(c, guard_type, 0), 0,
+                             lex::LEX_TOKEN_EQUAL_EQUAL, 0);
         uint32_t body = if_statement(test, block(guarded), 0);
         statements.clear();
         statements.append(body);
     }
-    ast_builder_symbol_body(c, f, block(statements));
-    ast_builder_symbol_flags_add(
-        c, f, AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_USED);
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, nullptr, 0, 0);
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), AST_CAST_FUNCTION_DECAY);
+    cc::ast_builder_symbol_body(c, f, block(statements));
+    cc::ast_builder_symbol_flags_add(
+        c, f, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
+                           pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
     /* [basic.start.static]/2: a constexpr variable is constant-initialized,
        so it holds its value before any dynamic initialization.  Where vcc
        has no constant data for it, its code runs first: a template's static
        members, then the other constexpr variables (copies of those), then
        the rest */
     uint32_t called =
-        c_statement(c, make(AST_NODE_CALL, void_type, callee, 0, 0, 0, 0));
+        c_statement(c, make(cc::AST_NODE_CALL, void_type, callee, 0, 0, 0, 0));
     bool member_of_specialization =
         x.instantiation ||
         (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
@@ -498,7 +508,7 @@ bool c_lowering::needs_thread_wrapper(entity_index e) const
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
    special names: TH, TW), of type f, with the variable's linkage */
 uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
-                                   ast_qualified_type f, token_index at)
+                                   cc::ast_qualified_type f, token_index at)
 {
     owned_buffer symbol_name;
     if (!itanium_symbol_name(analysis, tokens.pp, e, symbol_name.get(), 0)) {
@@ -506,47 +516,49 @@ uint32_t c_lowering::thread_symbol(entity_index e, const char *prefix,
         return 0;
     }
     owned_buffer name;
-    vbuffer_string_append(name.get(), prefix);
+    common::buffer_string_append(name.get(), prefix);
     if (symbol_name.size() > 2 && !memcmp(symbol_name.data(), "_Z", 2)) {
-        vbuffer_append(name.get(), symbol_name.data() + 2,
-                       symbol_name.size() - 2);
+        common::buffer_append(name.get(), symbol_name.data() + 2,
+                              symbol_name.size() - 2);
     } else {
-        vbuffer_format_append(name.get(), "%zu", symbol_name.size());
-        vbuffer_append(name.get(), symbol_name.data(), symbol_name.size());
+        common::buffer_format_append(name.get(), "%zu", symbol_name.size());
+        common::buffer_append(name.get(), symbol_name.data(),
+                              symbol_name.size());
     }
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     symbol_linkage(e, storage, flags);
     const entity &x = analysis.entity_table[e];
     if (!x.defined) {
-        storage = AST_STORAGE_EXTERN;
-        flags = AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AST_STORAGE_EXTERN;
+        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
         if (prefix[3] == 'H')
-            flags |= AST_SYMBOL_FLAG_WEAK;
+            flags |= cc::AST_SYMBOL_FLAG_WEAK;
         else
-            flags |= AST_SYMBOL_FLAG_WEAK | AST_SYMBOL_FLAG_COMDAT;
+            flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
         if (prefix[3] == 'W')
-            storage = AST_STORAGE_NONE;
+            storage = cc::AST_STORAGE_NONE;
     }
-    uint32_t s = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
-                                    name.size(), f, storage, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
+                                        name.size(), f, storage, flags, 0);
     owned_buffer written;
-    if (target_id == PP_DARWIN)
-        vbuffer_string_append(written.get(), "_");
-    vbuffer_append(written.get(), name.data(), name.size());
-    ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
-    ast_builder_toplevel(c, s);
+    if (target_id == pp::PP_DARWIN)
+        common::buffer_string_append(written.get(), "_");
+    common::buffer_append(written.get(), name.data(), name.size());
+    cc::ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
+    cc::ast_builder_toplevel(c, s);
     return s;
 }
 
 uint32_t c_lowering::call_void(uint32_t f)
 {
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, nullptr, 0, 0);
-    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_USED);
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), AST_CAST_FUNCTION_DECAY);
-    return c_statement(c, make(AST_NODE_CALL, void_type, callee, 0, 0, 0, 0));
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
+    cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_USED);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
+                           pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
+    return c_statement(c,
+                       make(cc::AST_NODE_CALL, void_type, callee, 0, 0, 0, 0));
 }
 
 /* the index in thread_variables of e's, its _ZTW and _ZTH declared and the
@@ -559,42 +571,44 @@ size_t c_lowering::thread_entry(entity_index e, token_index at)
             return i;
     const entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at);
-    ast_qualified_type t = type(x.type, at);
-    ast_qualified_type result = pointer_to(t);
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, nullptr, 0, 0);
+    cc::ast_qualified_type t = type(x.type, at);
+    cc::ast_qualified_type result = pointer_to(t);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, nullptr, 0, 0);
     thread_symbols made;
     made.variable = e;
     made.init = thread_symbol(e, "_ZTH", ft, at);
     made.wrapper = thread_symbol(
-        e, "_ZTW", ast_builder_type_function(c, result, nullptr, 0, 0), at);
+        e, "_ZTW", cc::ast_builder_type_function(c, result, nullptr, 0, 0), at);
     if (!s || !made.init || !made.wrapper)
         return SIZE_MAX;
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_USED);
-    ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
     owned_array<uint32_t> statements;
     if (x.defined) {
         statements.append(call_void(made.init));
     } else {
-        ast_builder_symbol_flags_add(c, made.init,
-                                     AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+        cc::ast_builder_symbol_flags_add(c, made.init,
+                                         cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
         uint32_t address =
-            cast(make(AST_NODE_VARIABLE, ft, made.init, 0, 0, 0, 0),
-                 pointer_to(ft), AST_CAST_FUNCTION_DECAY);
-        uint32_t null = cast(
-            ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0),
-            pointer_to(ft), AST_CAST_NULL_POINTER);
-        uint32_t there =
-            make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), address,
-                 null, 0, LEX_TOKEN_EXCLAMATION_EQUAL, 0);
+            cast(make(cc::AST_NODE_VARIABLE, ft, made.init, 0, 0, 0, 0),
+                 pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
+        uint32_t null =
+            cast(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+                 pointer_to(ft), cc::AST_CAST_NULL_POINTER);
+        uint32_t there = make(
+            cc::AST_NODE_BINARY, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+            address, null, 0, lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0);
         uint32_t call = call_void(made.init);
         statements.append(if_statement(there, call, 0));
     }
-    statements.append(ast_builder_node(c, AST_NODE_RETURN, void_type,
-                                       address_of(c_variable(c, s, t), result),
-                                       0, 0, 0, 0));
-    ast_builder_symbol_body(c, made.wrapper, block(statements));
-    ast_builder_symbol_flags_add(c, made.wrapper, AST_SYMBOL_FLAG_DEFINED);
+    statements.append(cc::ast_builder_node(
+        c, cc::AST_NODE_RETURN, void_type,
+        address_of(c_variable(c, s, t), result), 0, 0, 0, 0));
+    cc::ast_builder_symbol_body(c, made.wrapper, block(statements));
+    cc::ast_builder_symbol_flags_add(c, made.wrapper,
+                                     cc::AST_SYMBOL_FLAG_DEFINED);
     thread_variables.append(made);
     return thread_variables.size() - 1;
 }
@@ -606,30 +620,33 @@ uint32_t c_lowering::thread_wrapper(entity_index e, token_index at)
     if (i == SIZE_MAX)
         return 0;
     uint32_t f = thread_variables[i].wrapper;
-    ast_qualified_type result =
+    cc::ast_qualified_type result =
         pointer_to(type(analysis.entity_table[e].type, at));
-    ast_qualified_type ft = ast_builder_type_function(c, result, nullptr, 0, 0);
-    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_USED);
-    uint32_t callee = cast(make(AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), AST_CAST_FUNCTION_DECAY);
-    return make(AST_NODE_CALL, result, callee, 0, 0, 0, 0);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, result, nullptr, 0, 0);
+    cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_USED);
+    uint32_t callee = cast(make(cc::AST_NODE_VARIABLE, ft, f, 0, 0, 0, 0),
+                           pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
+    return make(cc::AST_NODE_CALL, result, callee, 0, 0, 0, 0);
 }
 
 /* if (!guard) { guard = 1; calls } of a thread-local guard byte */
 uint32_t c_lowering::guarded_by_thread(uint32_t guard,
                                        const owned_array<uint32_t> &calls)
 {
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type int_type = ast_builder_type_basic(AST_TYPE_INT);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type int_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     owned_array<uint32_t> inner;
     inner.append(c_statement(c, assign(byte, c_variable(c, guard, byte),
-                                       ast_builder_integer(c, byte, 1))));
+                                       cc::ast_builder_integer(c, byte, 1))));
     for (uint32_t call : calls)
         inner.append(call);
     uint32_t unmade =
-        make(AST_NODE_BINARY, int_type,
-             cast(c_variable(c, guard, byte), int_type, AST_CAST_INTEGER),
-             ast_builder_integer(c, int_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+        make(cc::AST_NODE_BINARY, int_type,
+             cast(c_variable(c, guard, byte), int_type, cc::AST_CAST_INTEGER),
+             cc::ast_builder_integer(c, int_type, 0), 0,
+             lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     return if_statement(unmade, block(inner), 0);
 }
 
@@ -665,30 +682,31 @@ bool c_lowering::thread_initializer(entity_index e)
     in_function = false;
     if (failure.what)
         return false;
-    ast_builder_symbol_body(c, f, block(statements));
-    ast_builder_symbol_flags_add(
-        c, f, AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_USED);
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    cc::ast_builder_symbol_body(c, f, block(statements));
+    cc::ast_builder_symbol_flags_add(
+        c, f, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     symbol_linkage(e, storage, flags);
     uint32_t body = 0;
-    if (flags & AST_SYMBOL_FLAG_WEAK) {
+    if (flags & cc::AST_SYMBOL_FLAG_WEAK) {
         /* unordered or partially ordered ([basic.start.dynamic]/1): its
            own guard, shared by the copies */
         owned_buffer guard_name;
         if (!itanium_guard_variable_name(analysis, tokens.pp, e,
                                          guard_name.get()))
             return fail("an entity whose symbol is not mangled", at);
-        ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-        uint32_t guard = ast_builder_symbol(
-            c, AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(), byte,
-            AST_STORAGE_NONE,
-            AST_SYMBOL_FLAG_GLOBAL | AST_SYMBOL_FLAG_WEAK |
-                AST_SYMBOL_FLAG_COMDAT | AST_SYMBOL_FLAG_DEFINED |
-                AST_SYMBOL_FLAG_USED | AST_SYMBOL_FLAG_THREAD,
+        cc::ast_qualified_type byte =
+            cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+        uint32_t guard = cc::ast_builder_symbol(
+            c, cc::AST_SYMBOL_VARIABLE, guard_name.data(), guard_name.size(),
+            byte, cc::AST_STORAGE_NONE,
+            cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_WEAK |
+                cc::AST_SYMBOL_FLAG_COMDAT | cc::AST_SYMBOL_FLAG_DEFINED |
+                cc::AST_SYMBOL_FLAG_USED | cc::AST_SYMBOL_FLAG_THREAD,
             0);
-        ast_builder_symbol_keep(c, guard);
-        ast_builder_toplevel(c, guard);
+        cc::ast_builder_symbol_keep(c, guard);
+        cc::ast_builder_toplevel(c, guard);
         owned_array<uint32_t> call;
         call.append(call_void(f));
         body = guarded_by_thread(guard, call);
@@ -698,10 +716,10 @@ bool c_lowering::thread_initializer(entity_index e)
             tls_init = local_function("__tls_init", 10);
         body = call_void(tls_init);
     }
-    ast_builder_symbol_body(c, init, block(&body, 1));
-    ast_builder_symbol_flags_add(
-        c, init, AST_SYMBOL_FLAG_DEFINED | AST_SYMBOL_FLAG_USED);
-    ast_builder_symbol_keep(c, init);
+    cc::ast_builder_symbol_body(c, init, block(&body, 1));
+    cc::ast_builder_symbol_flags_add(
+        c, init, cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_keep(c, init);
     return true;
 }
 
@@ -709,14 +727,14 @@ void c_lowering::thread_initialization()
 {
     if (!tls_init)
         return;
-    uint32_t guard = ast_builder_symbol(
-        c, AST_SYMBOL_VARIABLE, "__tls_guard", 11,
-        ast_builder_type_basic(AST_TYPE_CHAR), AST_STORAGE_STATIC,
-        AST_SYMBOL_FLAG_THREAD | AST_SYMBOL_FLAG_DEFINED, 0);
-    ast_builder_toplevel(c, guard);
+    uint32_t guard = cc::ast_builder_symbol(
+        c, cc::AST_SYMBOL_VARIABLE, "__tls_guard", 11,
+        cc::ast_builder_type_basic(cc::AST_TYPE_CHAR), cc::AST_STORAGE_STATIC,
+        cc::AST_SYMBOL_FLAG_THREAD | cc::AST_SYMBOL_FLAG_DEFINED, 0);
+    cc::ast_builder_toplevel(c, guard);
     uint32_t body = guarded_by_thread(guard, tls_calls);
-    ast_builder_symbol_body(c, tls_init, block(&body, 1));
-    ast_builder_symbol_flags_add(c, tls_init, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, tls_init, block(&body, 1));
+    cc::ast_builder_symbol_flags_add(c, tls_init, cc::AST_SYMBOL_FLAG_DEFINED);
 }
 
 bool c_lowering::dynamic_initialization()
@@ -743,30 +761,31 @@ bool c_lowering::dynamic_initialization()
         }
     for (uint32_t priority : priorities) {
         owned_buffer prioritized_name;
-        vbuffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
+        common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
         char digits[6];
         uint32_t rest = priority;
         for (int d = 5; d >= 0; d--) {
             digits[d] = static_cast<char>('0' + rest % 10);
             rest /= 10;
         }
-        vbuffer_append(prioritized_name.get(), digits, 6);
+        common::buffer_append(prioritized_name.get(), digits, 6);
         uint32_t function =
             local_function(prioritized_name.data(), prioritized_name.size());
         owned_array<uint32_t> calls;
         for (const prioritized_initializer &p : prioritized_initializers)
             if (p.priority == priority)
                 calls.append(p.call);
-        ast_builder_symbol_body(c, function, block(calls));
-        ast_builder_symbol_flags_add(c, function, AST_SYMBOL_FLAG_DEFINED);
-        ast_builder_symbol_constructor(c, function);
-        ast_builder_symbol_priority(c, function, priority);
+        cc::ast_builder_symbol_body(c, function, block(calls));
+        cc::ast_builder_symbol_flags_add(c, function,
+                                         cc::AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_constructor(c, function);
+        cc::ast_builder_symbol_priority(c, function, priority);
     }
     if (initializers.empty() && constant_initializers.empty() &&
         constant_member_initializers.empty())
         return true;
     owned_buffer name;
-    vbuffer_string_append(name.get(), "_GLOBAL__sub_I_");
+    common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
     const char *base = main_path;
     if (!base)
         base = "";
@@ -781,7 +800,7 @@ bool c_lowering::dynamic_initialization()
         if (!((k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z') ||
               (k >= '0' && k <= '9') || k == '_' || k == '.'))
             k = '_';
-        vbuffer_append(name.get(), &k, 1);
+        common::buffer_append(name.get(), &k, 1);
     }
     uint32_t start = local_function(name.data(), name.size());
     owned_array<uint32_t> ordered;
@@ -791,9 +810,9 @@ bool c_lowering::dynamic_initialization()
         ordered.append(one);
     for (uint32_t one : initializers)
         ordered.append(one);
-    ast_builder_symbol_body(c, start, block(ordered));
-    ast_builder_symbol_flags_add(c, start, AST_SYMBOL_FLAG_DEFINED);
-    ast_builder_symbol_constructor(c, start);
+    cc::ast_builder_symbol_body(c, start, block(ordered));
+    cc::ast_builder_symbol_flags_add(c, start, cc::AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_constructor(c, start);
     return true;
 }
 

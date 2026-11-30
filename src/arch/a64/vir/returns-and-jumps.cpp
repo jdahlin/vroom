@@ -61,16 +61,16 @@ VPRIV void a64_vir_goto_emit(a64_vir_context *L, uint32_t b, uint32_t t)
 	 * the way in costs no jump (loop rotation with the guard, as LLVM's) */
 
     if (L->is_before_save_point &&
-        vir_block_dominates(
+        vir::block_dominates(
             L->function, L->save_point,
             t)) { /* to the save point: its code runs behind the prologue */
         a64_jump_emit(L->context, L->labels[t]);
         return;
     }
-    if (vir_layout_duplicate(L->function, L->loops,
-                             a64_vir_thread_state_instance.head_labels, b, t,
-                             a64_vir_block_fallthrough(L), (unsigned)L->dup,
-                             !L->context->unit->cleanups_disabled)) {
+    if (vir::layout_duplicate(
+            L->function, L->loops, a64_vir_thread_state_instance.head_labels, b,
+            t, a64_vir_block_fallthrough(L), static_cast<unsigned>(L->dup),
+            !L->context->unit->cleanups_disabled)) {
         int d = L->dup++;
 
         virbuild_lower_block(&L->drv, t);
@@ -84,14 +84,15 @@ VPRIV void a64_vir_goto_emit(a64_vir_context *L, uint32_t b, uint32_t t)
 VPRIV bool a64_vir_call_is_sibling_candidate(a64_vir_context *L, uint32_t b,
                                              uint32_t i)
 {
-    const vir_function *f = L->function;
+    const vir::Function *f = L->function;
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->insns[i].b]);
-    a64_vir_argument *a = (a64_vir_argument *)(__builtin_alloca(
-        sizeof(a64_vir_argument) * (ng + 1)));
+    a64_vir_argument *a = static_cast<a64_vir_argument *>(
+        __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     int32_t stk;
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(L->context->compile_context),
-                             &f->extra[f->insns[i].b], vspan(a, ng), &stk);
+                             &f->extra[f->insns[i].b], common::vspan(a, ng),
+                             &stk);
     return !stk && virbuild_call_is_sibling(L->context, L->function, L->ret32,
                                             L->tail, b, i);
 }

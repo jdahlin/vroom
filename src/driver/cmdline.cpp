@@ -14,8 +14,11 @@
 #include "common/cmdlib.h"
 #include "driver-internal.h"
 
+namespace driver
+{
+
 /* an input file by its suffix, as clang's driver: .c .h .i (C), .S .s (assembly), .dts, C++'s */
-static bool driver_input_is_source(const char *a)
+static bool input_is_source(const char *a)
 {
     static const char *const sfx[] = {".c",   ".h",   ".i",  ".S",   ".s",
                                       ".dts", ".cpp", ".cc", ".cxx", ".c++",
@@ -43,7 +46,7 @@ static bool is_linux_gnu_triple(const char *target)
 
 /* an option the C++ front end reads itself (frontend/cplusplus/lower/compile.cpp:
    compile_arguments); the driver may handle it too */
-static bool driver_cxx_argument(const char *a)
+static bool cxx_argument(const char *a)
 {
     static const char *const exact[] = {"-w",
                                         "-pedantic",
@@ -70,8 +73,8 @@ static bool driver_cxx_argument(const char *a)
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on
    an invalid -ftls-model= (without the job's cleanup) */
-VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
-                                                         int argc, char **argv)
+VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
+                                                  char **argv)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -81,10 +84,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                                        : NULL)
         const char *v;
 
-        if (driver_cxx_argument(a)) {
+        if (driver::cxx_argument(a)) {
             if (!job->cxx_arguments)
-                job->cxx_arguments = (const char **)(calloc(
-                    (size_t)argc + 1, sizeof(*job->cxx_arguments)));
+                job->cxx_arguments = static_cast<const char **>(
+                    calloc(static_cast<size_t>(argc) + 1,
+                           sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* -fcxx-*: the C++ front end's alone */
             if (!strncmp(a, "-fcxx-", 6))
@@ -240,9 +244,13 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         if (!strncmp(a, "-fdiagnostics-format=", 21)) {
             const char *f = a + 21;
 
-            job->diagnostic_format = !strcmp(f, "json")    ? DIAG_FORMAT_JSON
-                                     : !strcmp(f, "sarif") ? DIAG_FORMAT_SARIF
-                                                           : DIAG_FORMAT_TEXT;
+            if (!strcmp(f, "json")) {
+                job->diagnostic_format = pp::DIAG_FORMAT_JSON;
+            } else if (!strcmp(f, "sarif")) {
+                job->diagnostic_format = pp::DIAG_FORMAT_SARIF;
+            } else {
+                job->diagnostic_format = pp::DIAG_FORMAT_TEXT;
+            }
             continue;
         }
         if (!strncmp(a, "-fdiagnostics-add-output=sarif:file=", 36)) {
@@ -257,11 +265,14 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                      20)) { /* vcc (default), clang, narrated */
             const char *f = a + 20;
 
-            job->diagnostic_style = !strcmp(f, "clang") ? DIAG_STYLE_CLANG
-                                    : !strcmp(f, "narrated")
-                                        ? DIAG_STYLE_NARRATED
-                                        : DIAG_STYLE_VCC;
-            if (job->diagnostic_style == DIAG_STYLE_VCC && strcmp(f, "vcc"))
+            if (!strcmp(f, "clang")) {
+                job->diagnostic_style = pp::DIAG_STYLE_CLANG;
+            } else if (!strcmp(f, "narrated")) {
+                job->diagnostic_style = pp::DIAG_STYLE_NARRATED;
+            } else {
+                job->diagnostic_style = pp::DIAG_STYLE_VCC;
+            }
+            if (job->diagnostic_style == pp::DIAG_STYLE_VCC && strcmp(f, "vcc"))
                 job->bad_value_option = a;
             continue;
         }
@@ -298,8 +309,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         }
         if (!strncmp(a, "-fspell-checking-limit=", 23)) {
             job->spell_checking_limit = atoi(a + 23);
-            job->spell_checking_limit =
-                job->spell_checking_limit ? job->spell_checking_limit : -1;
+            if (!(job->spell_checking_limit)) {
+                job->spell_checking_limit = -1;
+            }
             continue;
         }
         if (!strcmp(a, "-fno-spell-checking")) {
@@ -308,13 +320,16 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         }
         if (!strncmp(a, "-ferror-limit=", 14)) {
             job->error_limit = atoi(a + 14);
-            job->error_limit = job->error_limit ? job->error_limit : -1;
+            if (!(job->error_limit)) {
+                job->error_limit = -1;
+            }
             continue;
         }
         if (!strncmp(a, "-fmacro-backtrace-limit=", 24)) {
             job->macro_backtrace_limit = atoi(a + 24);
-            job->macro_backtrace_limit =
-                job->macro_backtrace_limit ? job->macro_backtrace_limit : -1;
+            if (!(job->macro_backtrace_limit)) {
+                job->macro_backtrace_limit = -1;
+            }
             continue;
         }
         if (!strncmp(a, "-std=", 5) &&
@@ -386,21 +401,36 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
                 int v;
                 const char *ver;
             } stds[] = {
-                {"c89", 89, NULL},          {"c90", 89, NULL},
-                {"iso9899:1990", 89, NULL}, {"iso9899:199409", 89, "199409L"},
-                {"gnu89", 89, NULL},        {"gnu90", 89, NULL},
-                {"c99", 99, NULL},          {"iso9899:1999", 99, NULL},
-                {"c9x", 99, NULL},          {"iso9899:199x", 99, NULL},
-                {"gnu99", 99, NULL},        {"gnu9x", 99, NULL},
-                {"c11", 11, NULL},          {"iso9899:2011", 11, NULL},
-                {"c1x", 11, NULL},          {"iso9899:201x", 11, NULL},
-                {"gnu11", 11, NULL},        {"gnu1x", 11, NULL},
-                {"c17", 17, NULL},          {"iso9899:2017", 17, NULL},
-                {"c18", 17, NULL},          {"iso9899:2018", 17, NULL},
-                {"gnu17", 17, NULL},        {"gnu18", 17, NULL},
-                {"c23", 23, NULL},          {"iso9899:2024", 23, NULL},
-                {"c2x", 23, NULL},          {"gnu23", 23, NULL},
-                {"gnu2x", 23, NULL},        {"c2y", 23, "202400L"},
+                {"c89", 89, nullptr},
+                {"c90", 89, nullptr},
+                {"iso9899:1990", 89, nullptr},
+                {"iso9899:199409", 89, "199409L"},
+                {"gnu89", 89, nullptr},
+                {"gnu90", 89, nullptr},
+                {"c99", 99, nullptr},
+                {"iso9899:1999", 99, nullptr},
+                {"c9x", 99, nullptr},
+                {"iso9899:199x", 99, nullptr},
+                {"gnu99", 99, nullptr},
+                {"gnu9x", 99, nullptr},
+                {"c11", 11, nullptr},
+                {"iso9899:2011", 11, nullptr},
+                {"c1x", 11, nullptr},
+                {"iso9899:201x", 11, nullptr},
+                {"gnu11", 11, nullptr},
+                {"gnu1x", 11, nullptr},
+                {"c17", 17, nullptr},
+                {"iso9899:2017", 17, nullptr},
+                {"c18", 17, nullptr},
+                {"iso9899:2018", 17, nullptr},
+                {"gnu17", 17, nullptr},
+                {"gnu18", 17, nullptr},
+                {"c23", 23, nullptr},
+                {"iso9899:2024", 23, nullptr},
+                {"c2x", 23, nullptr},
+                {"gnu23", 23, nullptr},
+                {"gnu2x", 23, nullptr},
+                {"c2y", 23, "202400L"},
                 {"gnu2y", 23, "202400L"},
             };
             const char *v2 = a + 5;
@@ -484,8 +514,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             /* warning options, in order, for diag_warning_state (some are also handled below);
 			   -pedantic is -Wpedantic, -pedantic-errors also -Werror=pedantic (two entries) */
             if (!job->warning_arguments)
-                job->warning_arguments = (const char **)(calloc(
-                    (size_t)argc * 2 + 1, sizeof(*job->warning_arguments)));
+                job->warning_arguments = static_cast<const char **>(
+                    calloc(static_cast<size_t>(argc) * 2 + 1,
+                           sizeof(*job->warning_arguments)));
             if (!strcmp(a, "-pedantic") || !strcmp(a, "--pedantic"))
                 job->warning_arguments[job->warning_argument_count++] =
                     "-Wpedantic";
@@ -509,12 +540,15 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
 
             if (!strncmp(f, "error=", 6))
                 f += 6;
-            job->conversion_warning_flags |=
-                !strcmp(f, "int-conversion") ? 1
-                : !strcmp(f, "incompatible-pointer-types")
-                    ? 2 | 4 /* (the function pointer group is part of it) */
-                : !strcmp(f, "incompatible-function-pointer-types") ? 4
-                                                                    : 0;
+            if (!strcmp(f, "int-conversion")) {
+                job->conversion_warning_flags |= 1;
+            } else if (!strcmp(f, "incompatible-pointer-types")) {
+                job->conversion_warning_flags |= 2 | 4;
+            } else if (!strcmp(f, "incompatible-function-pointer-types")) {
+                job->conversion_warning_flags |= 4;
+            } else {
+                job->conversion_warning_flags |= 0;
+            }
         }
         if (!strcmp(a, "-Wno-implicit-function-declaration") ||
             !strcmp(a, "-Wno-error=implicit-function-declaration")) {
@@ -540,16 +574,28 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             continue;
         }
         if (!strncmp(a, "-Wp,-MMD,", 9) || !strncmp(a, "-Wp,-MD,", 8)) {
-            job->dependency_file_mode = a[6] == 'M' ? 2 : 1;
+            if (a[6] == 'M') {
+                job->dependency_file_mode = 2;
+            } else {
+                job->dependency_file_mode = 1;
+            }
             job->depfile = strchr(a + 4, ',') + 1;
             continue;
         }
         if (!strcmp(a, "-MD") || !strcmp(a, "-MMD")) {
-            job->dependency_file_mode = a[2] == 'M' ? 2 : 1;
+            if (a[2] == 'M') {
+                job->dependency_file_mode = 2;
+            } else {
+                job->dependency_file_mode = 1;
+            }
             continue;
         }
         if (!strcmp(a, "-M") || !strcmp(a, "-MM")) {
-            job->dependency_print_mode = a[2] == 'M' ? 2 : 1;
+            if (a[2] == 'M') {
+                job->dependency_print_mode = 2;
+            } else {
+                job->dependency_print_mode = 1;
+            }
             continue;
         }
         if (!strcmp(a, "-MP")) {
@@ -564,7 +610,12 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             /* targets joined by spaces; -MQ quoted for make: $ -> $$, space -> \ space */
             static __thread char q[4096];
             const char *t = argv[++i];
-            size_t k = job->dependency_target ? strlen(q) : 0;
+            size_t k;
+            if (job->dependency_target) {
+                k = strlen(q);
+            } else {
+                k = 0;
+            }
 
             if (k && k + 1 < sizeof(q))
                 q[k++] = ' ';
@@ -598,16 +649,16 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         }
         if ((v = DRIVER_OPTION_VALUE("-imacros"))) {
             /* clang's: the file's macros, its tokens dropped up to the ## (before every -include) */
-            driver_buffer_append_string(&job->include_macros_text,
-                                        "#__include_macros \"");
-            driver_buffer_append_string(&job->include_macros_text, v);
-            driver_buffer_append_string(&job->include_macros_text, "\"\n##\n");
+            driver::buffer_append_string(&job->include_macros_text,
+                                         "#__include_macros \"");
+            driver::buffer_append_string(&job->include_macros_text, v);
+            driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-include"))) {
-            driver_buffer_append_string(&job->include_text, "#include \"");
-            driver_buffer_append_string(&job->include_text, v);
-            driver_buffer_append_string(&job->include_text, "\"\n");
+            driver::buffer_append_string(&job->include_text, "#include \"");
+            driver::buffer_append_string(&job->include_text, v);
+            driver::buffer_append_string(&job->include_text, "\"\n");
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-I"))) {
@@ -618,13 +669,13 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             if (!strncmp(v, "__KERNEL__", 10) && (!v[10] || v[10] == '='))
                 job->vcc_kernel =
                     1; /* the kernel: its error() calls rely on clang -O2 folding */
-            driver_buffer_append_define(&job->command_line_defines, v);
+            driver::buffer_append_define(&job->command_line_defines, v);
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-U"))) {
-            driver_buffer_append_string(&job->command_line_defines, "#undef ");
-            driver_buffer_append_string(&job->command_line_defines, v);
-            driver_buffer_append_string(&job->command_line_defines, "\n");
+            driver::buffer_append_string(&job->command_line_defines, "#undef ");
+            driver::buffer_append_string(&job->command_line_defines, v);
+            driver::buffer_append_string(&job->command_line_defines, "\n");
             continue;
         }
         if (!strncmp(a, "-fmacro-prefix-map=", 19)) {
@@ -639,9 +690,13 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             if (a[1] == '-')
                 job->target_name = a + 9;
 
-            job->wasm_bits = strstr(a, "wasm64")   ? 64
-                             : strstr(a, "wasm32") ? 32
-                                                   : 0;
+            if (strstr(a, "wasm64")) {
+                job->wasm_bits = 64;
+            } else if (strstr(a, "wasm32")) {
+                job->wasm_bits = 32;
+            } else {
+                job->wasm_bits = 0;
+            }
 #ifndef VCC_WASM
             if (job->wasm_bits) {
                 dprintf(job->errfd, "vcc: error: this build has no WebAssembly "
@@ -690,9 +745,9 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             job->no_builtin_includes = 1;
         else if (!strcmp(a, "-v"))
             job->verbose = 1;
-        else if ((v = cmdlib_value("-resource-dir", argc, argv, &i)))
+        else if ((v = common::cmdlib_value("-resource-dir", argc, argv, &i)))
             job->resource_dir = v;
-        else if ((v = cmdlib_value("--sysroot", argc, argv, &i)))
+        else if ((v = common::cmdlib_value("--sysroot", argc, argv, &i)))
             job->sysroot = v;
         else if (!strcmp(a, "-mms-bitfields"))
             job->ms_bitfields = 1;
@@ -706,22 +761,33 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             i++;
             job->asm_mode = !strcmp(argv[i], "assembler-with-cpp");
             if (!strcmp(argv[i], "c++") || !strcmp(argv[i], "c++-header") ||
-                !strcmp(argv[i], "c++-cpp-output"))
-                job->cxx =
-                    job->cxx
-                        ? job->cxx
-                        : -1; /* the standard: -std= or clang++'s default (gnu++17), after the loop */
-            else if (strcmp(argv[i], "none"))
-                job->cxx = job->cxx_given ? job->cxx : 0;
-            job->raw_assembler = !strcmp(argv[i], "assembler") ? 1 : 0;
+                !strcmp(argv[i], "c++-cpp-output")) {
+                if (!(job->cxx)) {
+                    job->cxx = -1;
+                }
+            } /* the standard: -std= or clang++'s default (gnu++17), after the loop */
+            else if (strcmp(argv[i], "none")) {
+                if (!(job->cxx_given)) {
+                    job->cxx = 0;
+                }
+            }
+            if (!strcmp(argv[i], "assembler")) {
+                job->raw_assembler = 1;
+            } else {
+                job->raw_assembler = 0;
+            }
             job->language_given = strcmp(argv[i], "none") != 0;
         }
         /* optimize: __OPTIMIZE__ (predef.c); optimization_level: the code generator's level, 0-3 (optimization.c) */
         else if (!strncmp(a, "-O", 2)) {
-            job->optimization_level = driver_optimization_level(a + 2);
-            job->optimize = job->optimization_level ? 2 : 0;
+            job->optimization_level = driver::optimization_level(a + 2);
+            if (job->optimization_level) {
+                job->optimize = 2;
+            } else {
+                job->optimize = 0;
+            }
             job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
-        } else if (driver_optimization_option(job, a))
+        } else if (driver::optimization_option(job, a))
             ;
         else if (!strcmp(a, "-fpie"))
             job->pie = 1, job->pic = 0;
@@ -752,7 +818,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         else if (!strcmp(a, "-fno-data-sections"))
             job->function_data_sections &= ~2;
         else if (!strncmp(a, "-ftls-model=", 12)) {
-            if (!(job->tls_model = cc_tls_model_parse(a + 12))) {
+            if (!(job->tls_model = cc::tls_model_parse(a + 12))) {
                 fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
                         a + 12, a);
                 return 2; /* (Q-drv-07: the one exit that skips the job's cleanup) */
@@ -761,11 +827,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             const char *value = a + 13;
 
             if (!strcmp(value, "default"))
-                job->default_visibility = STV_DEFAULT;
+                job->default_visibility = obj::STV_DEFAULT;
             else if (!strcmp(value, "hidden") || !strcmp(value, "internal"))
-                job->default_visibility = STV_HIDDEN;
+                job->default_visibility = obj::STV_HIDDEN;
             else if (!strcmp(value, "protected"))
-                job->default_visibility = STV_PROTECTED;
+                job->default_visibility = obj::STV_PROTECTED;
             else {
                 fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
                         value, a);
@@ -788,7 +854,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         else if (!strcmp(a, "-fjump-tables"))
             job->no_jump_tables = 0;
         else if (!strncmp(a, "-fno-builtin-", 13))
-            cc_builtin_disable(job->disabled_builtins, a + 13);
+            cc::builtin_disable(job->disabled_builtins, a + 13);
         else if (!strcmp(a, "-mllvm") && i + 1 < argc) {
             /* emcc -sSUPPORT_LONGJMP=wasm: setjmp/longjmp through wasm exceptions */
             if (!strcmp(argv[++i], "-wasm-enable-sjlj"))
@@ -833,11 +899,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
         else if (!strcmp(a, "-mmmx"))
             job->no_mmx = 0;
         else if (!strncmp(a, "-march=", 7) &&
-                 driver_target_lse_detect(a + 7, false) >= 0)
-            job->march_has_lse = driver_target_lse_detect(a + 7, false);
+                 driver::target_lse_detect(a + 7, false) >= 0)
+            job->march_has_lse = driver::target_lse_detect(a + 7, false);
         else if (!strncmp(a, "-mcpu=", 6) &&
-                 driver_target_lse_detect(a + 6, true) >= 0)
-            job->mcpu_has_lse = driver_target_lse_detect(a + 6, true);
+                 driver::target_lse_detect(a + 6, true) >= 0)
+            job->mcpu_has_lse = driver::target_lse_detect(a + 6, true);
         else if (!strcmp(a, "-mcmodel=tiny"))
             job->code_model_tiny = 1;
         else if (!strcmp(a, "-fcf-protection=branch") ||
@@ -881,7 +947,7 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
             job->main_file =
                 a; /* stdin, as clang: "<stdin>" in diagnostics and line markers */
         else if (a[0] != '-' && a[0] &&
-                 (job->language_given || driver_input_is_source(a))) {
+                 (job->language_given || driver::input_is_source(a))) {
             size_t l = strlen(a);
 
             job->main_file = a;
@@ -897,8 +963,11 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
 
                 for (auto entry : cxx_sfx)
                     if (l > strlen(entry) &&
-                        !strcmp(a + l - strlen(entry), entry))
-                        job->cxx = job->cxx > 0 ? job->cxx : -1;
+                        !strcmp(a + l - strlen(entry), entry)) {
+                        if (!(job->cxx > 0)) {
+                            job->cxx = -1;
+                        }
+                    }
             }
         }
     }
@@ -925,13 +994,13 @@ VPRIV __attribute__((noinline)) int driver_cmdline_parse(struct driver_job *job,
 }
 
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
-VPRIV int driver_cmdline_check(struct driver_job *job)
+VPRIV int cmdline_check(driver::Job *job)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
 
         dprintf(job->errfd, "vcc: error: invalid value '%s' in '%.*s'\n",
-                eq + 1, (int)(eq + 1 - job->bad_value_option),
+                eq + 1, static_cast<int>(eq + 1 - job->bad_value_option),
                 job->bad_value_option);
         job->status = 1;
         return 1;
@@ -939,14 +1008,20 @@ VPRIV int driver_cmdline_check(struct driver_job *job)
     if (!job->main_file && job->verbose) {
         /* `cc -v` alone: the banner, as clang's (to stderr, status 0); configure scripts
 		   tell compilers apart by it (zlib's looks for "gcc" or "clang") */
+        const char *selected;
+        if (job->target_name) {
+            selected = job->target_name;
+        } else if (job->target_x64) {
+            selected = "x86_64-unknown-linux-gnu";
+        } else if (job->darwin) {
+            selected = "arm64-apple-darwin";
+        } else {
+            selected = "aarch64-unknown-linux-gnu";
+        }
         dprintf(job->errfd,
                 "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
                 "model: posix\n",
-                23,
-                job->target_name  ? job->target_name
-                : job->target_x64 ? "x86_64-unknown-linux-gnu"
-                : job->darwin     ? "arm64-apple-darwin"
-                                  : "aarch64-unknown-linux-gnu");
+                23, selected);
         job->status = 0;
         return 1;
     }
@@ -957,3 +1032,5 @@ VPRIV int driver_cmdline_check(struct driver_job *job)
     }
     return 0;
 }
+
+} // namespace driver

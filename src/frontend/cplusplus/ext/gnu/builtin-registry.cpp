@@ -232,7 +232,7 @@ const gnu_builtin *gnu_builtin_find(const char *spelling, size_t length,
             return &b;
         }
     }
-    if (ast_builder_atomic_shape(spelling, length, &written, &shape)) {
+    if (cc::ast_builder_atomic_shape(spelling, length, &written, &shape)) {
         *row = 1;
         return &builtin_registry[0];
     }

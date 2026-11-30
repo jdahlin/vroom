@@ -39,44 +39,47 @@
 #endif
 #endif
 
-#define AS_FRAMES_MAX 512
-#define AS_CONDITIONS_MAX 1024
-#define AS_SECTION_STACK_MAX 256
-#define AS_OPERANDS_MAX 8
+inline constexpr auto AS_FRAMES_MAX = 512;
+inline constexpr auto AS_CONDITIONS_MAX = 1024;
+inline constexpr auto AS_SECTION_STACK_MAX = 256;
+inline constexpr auto AS_OPERANDS_MAX = 8;
 
-typedef struct {
+namespace as
+{
+
+struct Text {
     const char *text;
     uint32_t length;
-} as_text;
+};
 
-typedef struct {
-    as_text name, default_value;
+struct MacroParameter {
+    as::Text name, default_value;
     uint8_t is_required, is_variadic;
-} as_macro_parameter;
+};
 
 /* a body split at its substitutions: body[off, off + len), then k (-1 nothing,
  * -2 \@, -3 \+, >= 0 argument k) */
-typedef struct {
+struct TemplatePiece {
     uint32_t offset, length;
     int32_t argument_index;
-} as_template_piece;
-typedef struct {
-    as_template_piece *pieces;
+};
+struct Template {
+    as::TemplatePiece *pieces;
     uint32_t count;
-} as_template;
+};
 
-typedef struct as_macro {
-    as_text name;
-    as_macro_parameter *params;
+struct Macro {
+    as::Text name;
+    as::MacroParameter *params;
     uint32_t parameter_count;
-    as_text body;
+    as::Text body;
     uint32_t invocation_count;
-    as_template
+    as::Template
         asm_template; /* compiled at the first instantiation (template.pieces == 0 before) */
-    struct as_macro *next;
-} as_macro;
+    as::Macro *next;
+};
 
-typedef struct {
+struct Frame {
     const char *cursor, *end;
     uint8_t kind;          /* AS_FRAME_FILE, AS_FRAME_MACRO, AS_FRAME_LOOP */
     uint8_t at_line_start; /* at beginning of a line */
@@ -86,88 +89,88 @@ typedef struct {
     uint32_t statement_line; /* line of the current statement */
     uint32_t
         caller_line; /* the instantiating statement's line in the frame below */
-} as_frame;
+};
 enum { AS_FRAME_FILE, AS_FRAME_MACRO, AS_FRAME_LOOP };
 
-typedef struct {
+struct Condition {
     uint8_t kind, is_met, is_ignored;
-} as_condition; /* kind: 1 if, 2 elseif, 3 else */
+}; /* kind: 1 if, 2 elseif, 3 else */
 
-typedef struct {
+struct NumericLabel {
     uint32_t number, current, forward;
-} as_numeric_label;
+};
 
-typedef struct {
-    as_text name;
-    as_text register_name;
+struct RegisterAlias {
+    as::Text name;
+    as::Text register_name;
     uint32_t older;
-} as_register_alias; /* next: older entry in the bucket, index + 1 */
-#define AS_ALIAS_BUCKETS 64
+}; /* next: older entry in the bucket, index + 1 */
+inline constexpr auto AS_ALIAS_BUCKETS = 64;
 
-typedef ElfVal as_value;
+using Value = obj::ElfVal;
 
-typedef struct {
+struct Variable {
     uint32_t symbol;
-    ElfVal value;
-} as_variable; /* .set with a non-absolute value */
+    obj::ElfVal value;
+}; /* .set with a non-absolute value */
 
-struct as_variable_item {
+struct VariableItem {
     uint32_t fragment, end_symbol;
     uint8_t kind, log2_alignment, code, fill;
     uint64_t max, size;
-    as_value value;
+    as::Value value;
 };
 
-struct as_frame_description {
+struct FrameDescription {
     uint32_t start, end, first_instruction, instruction_count, return_register;
     uint8_t is_simple, is_signal, uses_b_key;
     /* .cfi_personality, .cfi_lsda: the personality routine and the language-specific data (C++ exceptions) */
     uint8_t has_personality, has_lsda, personality_encoding, lsda_encoding;
-    as_value personality, lsda;
+    as::Value personality, lsda;
 };
 
-struct as_dwarf_row {
+struct DwarfRow {
     uint32_t fragment, file, line, column, discriminator, isa;
     uint64_t offset;
     uint8_t flags;
 };
 
-struct as_cfi_instruction {
+struct CfiInstruction {
     uint8_t operation;
     uint32_t register_first, register_second, label;
     int64_t offset;
     const uint8_t *escape_bytes;
 };
 
-struct as_dwarf_file {
-    as_text name;
+struct DwarfFile {
+    as::Text name;
     uint32_t directory;
     uint8_t md5[16];
     uint8_t is_set, has_md5;
 };
 
-struct as_gen_label {
-    as_text name;
+struct GenLabel {
+    as::Text name;
     uint32_t file, line, symbol;
 };
 
-struct as_gen_name {
-    as_text name;
+struct GenName {
+    as::Text name;
     uint32_t file;
 };
 
-struct as_context {
+struct Context {
     /* x86-64: the next instruction, a legacy SSE one, is encoded as VEX; this
      * is its extra source register + 1 (0: not derived) */
     int x64_vex_derived;
     /* x86: after .intel_syntax noprefix */
     bool x64_intel_syntax;
-    ElfObj *object;
+    obj::ElfObj *object;
     const char
         *incbin_directory; /* relative .incbin paths (NULL: process cwd) */
-    as_frame frames[AS_FRAMES_MAX];
+    as::Frame frames[AS_FRAMES_MAX];
     int frame_count;
-    as_condition conditions[AS_CONDITIONS_MAX];
+    as::Condition conditions[AS_CONDITIONS_MAX];
     int condition_count;
     uint32_t fragment_current, fragment_previous; /* current/previous frag */
     uint32_t latest_head[4],
@@ -177,18 +180,18 @@ struct as_context {
         uint32_t cur, prev;
     } section_stack[AS_SECTION_STACK_MAX];
     int section_stack_count;
-    vregion expansion_text;   /* expansion text stack */
-    vregion definitions;      /* macro definitions etc. (per run) */
-    vregion statement_buffer; /* current statement */
-    as_macro **macro_table;
+    common::Region expansion_text;   /* expansion text stack */
+    common::Region definitions;      /* macro definitions etc. (per run) */
+    common::Region statement_buffer; /* current statement */
+    as::Macro **macro_table;
     uint32_t macro_mask, macro_count;
-    as_numeric_label *numeric_labels;
+    as::NumericLabel *numeric_labels;
     uint32_t numeric_label_mask, numeric_label_count;
-    as_register_alias *aliases;
+    as::RegisterAlias *aliases;
     uint32_t alias_count, alias_capacity;
     uint32_t alias_buckets
         [AS_ALIAS_BUCKETS]; /* .req buckets: newest entry, index + 1 */
-    as_variable *variables;
+    as::Variable *variables;
     uint32_t variable_mask, variable_count;
     struct PoolS *literal_pools;
     uint32_t literal_pool_count, literal_pool_capacity;
@@ -201,9 +204,9 @@ struct as_context {
     int altmacro_mode;  /* .altmacro mode */
     uint32_t end_line; /* the line after the input's last (errors at the end) */
     /* .cfi_*: instructions of all FDEs, the FDEs, the open one */
-    struct as_cfi_instruction *cfi_instructions;
+    as::CfiInstruction *cfi_instructions;
     uint32_t cfi_instruction_count, cfi_instruction_capacity;
-    struct as_frame_description *frame_descriptions;
+    as::FrameDescription *frame_descriptions;
     uint32_t frame_description_count, frame_description_capacity;
     int in_frame_description,
         cfi_eh_frame_selected; /* inside .cfi_startproc; .cfi_sections without .eh_frame: 1 */
@@ -218,13 +221,13 @@ struct as_context {
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */
     int dwarf_version; /* this run's: the option, else 4 for COFF and 5 otherwise; .file 0 makes it 5 */
-    struct as_dwarf_file *dwarf_files;
+    as::DwarfFile *dwarf_files;
     uint32_t dwarf_file_count,
         dwarf_file_capacity; /* file slots by number (0 = root) */
-    as_text *dwarf_directories;
+    as::Text *dwarf_directories;
     uint32_t dwarf_directory_count,
         dwarf_directory_capacity; /* directories; [0] is the root file's */
-    struct as_dwarf_row *dwarf_rows, dwarf_row_pending;
+    as::DwarfRow *dwarf_rows, dwarf_row_pending;
     uint32_t dwarf_row_count, dwarf_row_capacity;
     int dwarf_row_is_pending, dwarf_table_is_due;
     /* -g on an assembler source (MC's GenDwarfForAssembly): on from as_begin while debug_directory is
@@ -236,9 +239,9 @@ struct as_context {
         gen_section_capacity; /* in order: .text first */
     uint8_t
         *gen_section_code; /* per gen_sections entry: it has an instruction */
-    struct as_gen_label *gen_labels;
+    as::GenLabel *gen_labels;
     uint32_t gen_label_count, gen_label_capacity;
-    struct as_gen_name *gen_names; /* cpp files given a number */
+    as::GenName *gen_names; /* cpp files given a number */
     uint32_t gen_name_count, gen_name_capacity;
     const char
         *cpp_file; /* the last cpp line marker's file (NULL: none seen) */
@@ -248,7 +251,7 @@ struct as_context {
         dwarf_producer; /* DW_AT_producer (as_dwarf_producer_set; NULL: "vcc") */
     /* variable-size items at the end of a split frag (.prefalign, alignment
 	   after one, .uleb128/.sleb128 of a label difference), relaxed at the end */
-    struct as_variable_item *variable_items;
+    as::VariableItem *variable_items;
     uint32_t variable_item_count,
         variable_item_capacity; /* a .loc waits for its instruction; a table is due */
     uint32_t *variable_rank,
@@ -273,18 +276,19 @@ struct as_context {
 
 /* ---------------------------------------------------------------- utilities */
 
-static inline void *as_region_reserve(size_t n)
+static inline void *region_reserve(size_t n)
 {
-    return vreserve(n, MAP_NORESERVE, "vcc: as: mmap");
+    return port::vreserve(n, MAP_NORESERVE, "vcc: as: mmap");
 }
-static inline void *as_region_alloc(vregion *r, size_t n)
+static inline void *region_alloc(common::Region *r, size_t n)
 {
-    size_t u = (r->used + 7) & ~(size_t)7;
+    size_t u = (r->used + 7) & ~static_cast<size_t>(7);
     if (u + n > r->cap || u + n < u)
-        vjob_fail("assembly too large (expansion or statement buffer full)");
+        common::job_fail(
+            "assembly too large (expansion or statement buffer full)");
     r->used = u + n;
 #if VCC_ASAN
-    (void)vregion_take(r, u, n);
+    (void)common::region_take(r, u, n);
 #endif
     return r->base + u;
 }
@@ -299,115 +303,126 @@ enum {
     AS_CHAR_BLANK = 32,
     AS_CHAR_OPERAND_START = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
-static const uint8_t as_char_class[256] = {
-    ['0' ... '9'] = AS_CHAR_DIGIT | AS_CHAR_HEX | AS_CHAR_IDENTIFIER |
-                    AS_CHAR_OPERAND_START,
-    ['#'] = AS_CHAR_OPERAND_START,
-    [':'] = AS_CHAR_OPERAND_START,
-    ['('] = AS_CHAR_OPERAND_START,
-    ['-'] = AS_CHAR_OPERAND_START,
-    ['+'] = AS_CHAR_OPERAND_START,
-    ['~'] = AS_CHAR_OPERAND_START,
-    ['a' ... 'f'] = AS_CHAR_ALPHA | AS_CHAR_HEX | AS_CHAR_IDENTIFIER,
-    ['A' ... 'F'] = AS_CHAR_ALPHA | AS_CHAR_HEX | AS_CHAR_IDENTIFIER,
-    ['g' ... 'z'] = AS_CHAR_ALPHA | AS_CHAR_IDENTIFIER,
-    ['G' ... 'Z'] = AS_CHAR_ALPHA | AS_CHAR_IDENTIFIER,
-    ['_'] = AS_CHAR_IDENTIFIER,
-    ['.'] = AS_CHAR_IDENTIFIER,
-    ['$'] = AS_CHAR_IDENTIFIER,
-    [0x80 ... 0xff] =
+static const uint8_t char_class[256] = {
+    ['0' ... '9'] = as::AS_CHAR_DIGIT | as::AS_CHAR_HEX |
+                    as::AS_CHAR_IDENTIFIER | as::AS_CHAR_OPERAND_START,
+    ['#'] = as::AS_CHAR_OPERAND_START,
+    [':'] = as::AS_CHAR_OPERAND_START,
+    ['('] = as::AS_CHAR_OPERAND_START,
+    ['-'] = as::AS_CHAR_OPERAND_START,
+    ['+'] = as::AS_CHAR_OPERAND_START,
+    ['~'] = as::AS_CHAR_OPERAND_START,
+    ['a' ... 'f'] =
+        as::AS_CHAR_ALPHA | as::AS_CHAR_HEX | as::AS_CHAR_IDENTIFIER,
+    ['A' ... 'F'] =
+        as::AS_CHAR_ALPHA | as::AS_CHAR_HEX | as::AS_CHAR_IDENTIFIER,
+    ['g' ... 'z'] = as::AS_CHAR_ALPHA | as::AS_CHAR_IDENTIFIER,
+    ['G' ... 'Z'] = as::AS_CHAR_ALPHA | as::AS_CHAR_IDENTIFIER,
+    ['_'] = as::AS_CHAR_IDENTIFIER,
+    ['.'] = as::AS_CHAR_IDENTIFIER,
+    ['$'] = as::AS_CHAR_IDENTIFIER,
+    [0x80 ... 0xff] = as::
         AS_CHAR_IDENTIFIER, /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
-    [' '] = AS_CHAR_SPACE | AS_CHAR_BLANK,
-    ['\t'] = AS_CHAR_SPACE | AS_CHAR_BLANK,
-    ['\n'] = AS_CHAR_SPACE,
-    ['\v'] = AS_CHAR_SPACE | AS_CHAR_BLANK,
-    ['\f'] = AS_CHAR_SPACE | AS_CHAR_BLANK,
-    ['\r'] = AS_CHAR_SPACE | AS_CHAR_BLANK,
+    [' '] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
+    ['\t'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
+    ['\n'] = as::AS_CHAR_SPACE,
+    ['\v'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
+    ['\f'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
+    ['\r'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
 };
-static inline int as_char_is_digit(int c)
+static inline int char_is_digit(int c)
 {
-    return (unsigned)c - '0' < 10;
+    return static_cast<unsigned>(c) - '0' < 10;
 }
-static inline int as_char_is_hex_digit(int c)
+static inline int char_is_hex_digit(int c)
 {
-    return as_char_class[(uint8_t)c] & AS_CHAR_HEX;
+    return as::char_class[static_cast<uint8_t>(c)] & as::AS_CHAR_HEX;
 }
-static inline int as_char_to_lower(int c)
+static inline int char_to_lower(int c)
 {
-    return (unsigned)c - 'A' < 26 ? c | 0x20 : c;
+    if (static_cast<unsigned>(c) - 'A' < 26) {
+        return c | 0x20;
+    } else {
+        return c;
+    }
 }
-static inline int as_char_is_identifier(int c)
+static inline int char_is_identifier(int c)
 {
-    return as_char_class[(uint8_t)c] & AS_CHAR_IDENTIFIER;
+    return as::char_class[static_cast<uint8_t>(c)] & as::AS_CHAR_IDENTIFIER;
 }
 
-static inline int as_char_is_identifier_start(int c)
+static inline int char_is_identifier_start(int c)
 {
-    return (as_char_class[(uint8_t)c] & (AS_CHAR_IDENTIFIER | AS_CHAR_DIGIT)) ==
-           AS_CHAR_IDENTIFIER;
+    return (as::char_class[static_cast<uint8_t>(c)] &
+            (as::AS_CHAR_IDENTIFIER | as::AS_CHAR_DIGIT)) ==
+           as::AS_CHAR_IDENTIFIER;
 } /* letter _ . $ */
-static inline const char *as_whitespace_skip(const char *p, const char *e)
+static inline const char *whitespace_skip(const char *p, const char *e)
 {
-    while (p < e && (as_char_class[(uint8_t)*p] & AS_CHAR_BLANK))
+    while (p < e &&
+           (as::char_class[static_cast<uint8_t>(*p)] & as::AS_CHAR_BLANK))
         p++;
     return p;
 }
-static inline int as_text_equals(as_text a, const char *s)
+static inline int text_equals(as::Text a, const char *s)
 {
     size_t n = strlen(s);
     return a.length == n && !memcmp(a.text, s, n);
 }
-static inline int as_text_equals_ignore_case(const char *p, size_t n,
-                                             const char *s)
+static inline int text_equals_ignore_case(const char *p, size_t n,
+                                          const char *s)
 {
-    if (!n || as_char_to_lower((unsigned char)p[0]) != s[0])
+    if (!n || as::char_to_lower(static_cast<unsigned char>(p[0])) != s[0])
         return 0;
     size_t m = strlen(s);
     if (m != n)
         return 0;
     for (size_t i = 0; i < n; i++)
-        if (as_char_to_lower((unsigned char)p[i]) != s[i])
+        if (as::char_to_lower(static_cast<unsigned char>(p[i])) != s[i])
             return 0;
     return 1;
 }
 
 /* .req names are case-insensitive; buckets chain entries newest first, so
  * the first match is the newest, as a scan from the end of a->aliases */
-static inline uint32_t as_alias_hash(const char *s, size_t n)
+static inline uint32_t alias_hash(const char *s, size_t n)
 {
     if (!n)
         return 0;
-    uint32_t h =
-        (uint32_t)n * 0x9e3779b1u ^
-        (uint32_t)as_char_to_lower((unsigned char)s[0]) * 0x85ebca6bu ^
-        (uint32_t)as_char_to_lower((unsigned char)s[n - 1]) * 0xc2b2ae35u;
+    uint32_t h = static_cast<uint32_t>(n) * 0x9e3779b1u ^
+                 static_cast<uint32_t>(
+                     as::char_to_lower(static_cast<unsigned char>(s[0]))) *
+                     0x85ebca6bu ^
+                 static_cast<uint32_t>(
+                     as::char_to_lower(static_cast<unsigned char>(s[n - 1]))) *
+                     0xc2b2ae35u;
     return (h ^ h >> 15) & (AS_ALIAS_BUCKETS - 1);
 }
 
 /* as.c */
-VPRIV as_text as_text_duplicate(as_context *a, const char *s, size_t n);
-VPRIV uint32_t as_line_current(as_context *a);
+VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n);
+VPRIV uint32_t line_current(as::Context *a);
 VPRIV __attribute__((format(printf, 2, 3))) int
-as_error_report(as_context *a, const char *fmt, ...);
+error_report(as::Context *a, const char *fmt, ...);
 /* symbol.c */
-VPRIV uint32_t as_symbol_temporary(as_context *a);
-VPRIV const char *as_register_alias_find(as_context *a, uint32_t y);
+VPRIV uint32_t symbol_temporary(as::Context *a);
+VPRIV const char *register_alias_find(as::Context *a, uint32_t y);
 /* expression.c */
-VPRIV void as_value_fold(as_context *a, as_value *v);
-VPRIV int as_expression_absolute_parse(as_context *a, const char **pp,
-                                       const char *e, int64_t *out);
-VPRIV int as_expression_value_parse(as_context *a, const char **pp,
-                                    const char *e, as_value *v);
+VPRIV void value_fold(as::Context *a, as::Value *v);
+VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
+                                    const char *e, int64_t *out);
+VPRIV int expression_value_parse(as::Context *a, const char **pp, const char *e,
+                                 as::Value *v);
 /* data-directives.c */
-VPRIV int as_value_emit(as_context *a, int size, as_value *v);
-VPRIV int as_value_emit_relocation(as_context *a, int size, as_value *v,
-                                   uint32_t type); /* with this fixup type */
+VPRIV int value_emit(as::Context *a, int size, as::Value *v);
+VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
+                                uint32_t type); /* with this fixup type */
 /* coff-directives.c: a COFF object's directives (1: taken, the result in *rc) */
-VPRIV int as_directive_coff(as_context *a, as_text w, const char *p,
-                            const char *e, int *rc);
+VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
+                         const char *e, int *rc);
 
 /* COFF (AllowAtInName): '@' is part of a name unless what follows is a relocation specifier (sym@IMGREL) */
-static inline int as_at_is_specifier(const char *p, const char *e)
+static inline int at_is_specifier(const char *p, const char *e)
 {
     static const char *const names[] = {
         "plt",       "gotpcrel",  "gotpcrel_norelax", "tpoff",    "gottpoff",
@@ -415,43 +430,43 @@ static inline int as_at_is_specifier(const char *p, const char *e)
         "gotntpoff", "indntpoff", "gotoff",           "got",      "gotpc",
         "pltoff",    "size",      "imgrel",           "secrel32", "abs8"};
     const char *s = p;
-    while (p < e && as_char_is_identifier((unsigned char)*p) && *p != '.' &&
-           *p != '$')
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)) &&
+           *p != '.' && *p != '$')
         p++;
-    size_t n = (size_t)(p - s);
+    size_t n = static_cast<size_t>(p - s);
     if (p < e && (*p == '@' || *p == '.' || *p == '$'))
         return 0;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-        if (as_text_equals_ignore_case(s, n, names[i]))
+        if (as::text_equals_ignore_case(s, n, names[i]))
             return 1;
     return 0;
 }
-static inline int as_names_have_at(const as_context *a)
+static inline int names_have_at(const as::Context *a)
 {
     return a->is_coff;
 }
 /* arch/<cpu>/as/parse.c */
-VPRIV void as_alias_rehash(as_context *a);
-VPRIV int a64_as_pools_flush(as_context *a);
-VPRIV int a64_as_pools_ltorg(as_context *a);
-VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
+VPRIV void alias_rehash(as::Context *a);
+VPRIV int a64_as_pools_flush(as::Context *a);
+VPRIV int a64_as_pools_ltorg(as::Context *a);
+VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn);
 /* dwarf-line-table.c */
-VPRIV void as_dwarf_row_emit(as_context *a);
-VPRIV void as_gen_dwarf_start(as_context *a, const char *text, size_t len);
-VPRIV int as_gen_dwarf_instruction(as_context *a);
-VPRIV void as_gen_dwarf_prefix(as_context *a, as_text w, const char *e);
-VPRIV void as_gen_dwarf_label(as_context *a, const char *s, size_t n);
-VPRIV void as_gen_dwarf_section(as_context *a, uint32_t sec);
-VPRIV void as_gen_dwarf_finish(as_context *a);
+VPRIV void dwarf_row_emit(as::Context *a);
+VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len);
+VPRIV int gen_dwarf_instruction(as::Context *a);
+VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e);
+VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n);
+VPRIV void gen_dwarf_section(as::Context *a, uint32_t sec);
+VPRIV void gen_dwarf_finish(as::Context *a);
 /* arch/x64/as/asm.cpp (EM_X86_64 objects) */
-VPRIV int x64_as_instruction_assemble(as_context *a, const char *p,
+VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn);
 /* variable-items.c: an x86-64 jump as a relaxed variable item (cc 16: jmp) */
-VPRIV int as_variable_item_label_branch_add(as_context *a, int cc,
-                                            uint32_t symbol);
-VPRIV int as_variable_item_branch_add(as_context *a, int cc, as_value v,
-                                      int mod);
+VPRIV int variable_item_label_branch_add(as::Context *a, int cc,
+                                         uint32_t symbol);
+VPRIV int variable_item_branch_add(as::Context *a, int cc, as::Value v,
+                                   int mod);
 
 /* what the files of as/ define for each other, by the file that defines it */
 enum {
@@ -463,20 +478,20 @@ enum {
     AS_VARIABLE_ITEM_SKIP
 };
 /* AS_VARIABLE_ITEM_SKIP: .skip v, fill with v settled by the layout */ /* AS_VARIABLE_ITEM_X64_BRANCH: jmp (code 16) / jcc (code cc) to v */
-typedef struct {
+struct ByteSpan {
     uint8_t *p;
     size_t n;
-} as_byte_span;
+};
 /* LEB128 into a caller's bytes */
-static inline void as_leb128_unsigned_append(as_byte_span *b, uint64_t v)
+static inline void leb128_unsigned_append(as::ByteSpan *b, uint64_t v)
 {
     do {
         uint8_t c = v & 0x7f;
         v >>= 7;
-        b->p[b->n++] = (uint8_t)(c | (v ? 0x80 : 0));
+        b->p[b->n++] = static_cast<uint8_t>(c | (v ? 0x80 : 0));
     } while (v);
 }
-static inline void as_leb128_signed_append(as_byte_span *b, int64_t v)
+static inline void leb128_signed_append(as::ByteSpan *b, int64_t v)
 {
     for (;;) {
         uint8_t c = v & 0x7f;
@@ -485,92 +500,91 @@ static inline void as_leb128_signed_append(as_byte_span *b, int64_t v)
             b->p[b->n++] = c;
             return;
         }
-        b->p[b->n++] = (uint8_t)(c | 0x80);
+        b->p[b->n++] = static_cast<uint8_t>(c | 0x80);
     }
 }
 
 /* as.c */
-VPRIV size_t as_statement_next(as_context *a, as_frame *f, const char **raw,
-                               const char **s);
-VPRIV void as_frame_pop(as_context *a);
-VPRIV int as_frame_push(as_context *a, const char *p, size_t n, int kind,
-                        size_t mark);
+VPRIV size_t statement_next(as::Context *a, as::Frame *f, const char **raw,
+                            const char **s);
+VPRIV void frame_pop(as::Context *a);
+VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
+                     size_t mark);
 /* call-frame-information.c */
-VPRIV void as_cfi_frame_emit(as_context *a);
-VPRIV int as_directive_cfi(as_context *a, as_text w, const char *p,
-                           const char *e);
+VPRIV void cfi_frame_emit(as::Context *a);
+VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
+                        const char *e);
 /* conditional.c */
-VPRIV int as_directive_conditional(as_context *a, as_text w, const char *p,
-                                   const char *e, int *rc);
-VPRIV int as_condition_is_ignored(as_context *a);
-VPRIV as_text as_text_trim(const char *p, const char *e);
+VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
+                                const char *e, int *rc);
+VPRIV int condition_is_ignored(as::Context *a);
+VPRIV as::Text text_trim(const char *p, const char *e);
 /* data-directives.c */
-VPRIV int as_directive_align(as_context *a, const char *p, const char *e,
-                             int p2);
-VPRIV int as_directive_align_width(as_context *a, const char *p, const char *e,
-                                   int p2, int fsz);
-VPRIV int as_directive_ascii(as_context *a, const char *p, const char *e,
-                             int z);
-VPRIV int as_directive_base64(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_comm(as_context *a, const char *p, const char *e,
-                            int local);
-VPRIV int as_directive_data(as_context *a, const char *p, const char *e,
-                            int size);
-VPRIV int as_directive_fill(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_float(as_context *a, const char *p, const char *e,
-                             int size);
-VPRIV int as_directive_incbin(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_inst(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_leb128(as_context *a, const char *p, const char *e,
-                              int sgn);
-VPRIV int as_directive_octa(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_org(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_reloc(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_space(as_context *a, const char *p, const char *e);
-VPRIV int as_string_parse(as_context *a, const char **pp, const char *e,
-                          char *out, size_t *n);
+VPRIV int directive_align(as::Context *a, const char *p, const char *e, int p2);
+VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
+                                int p2, int fsz);
+VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z);
+VPRIV int directive_base64(as::Context *a, const char *p, const char *e);
+VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
+                         int local);
+VPRIV int directive_data(as::Context *a, const char *p, const char *e,
+                         int size);
+VPRIV int directive_fill(as::Context *a, const char *p, const char *e);
+VPRIV int directive_float(as::Context *a, const char *p, const char *e,
+                          int size);
+VPRIV int directive_incbin(as::Context *a, const char *p, const char *e);
+VPRIV int directive_inst(as::Context *a, const char *p, const char *e);
+VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
+                           int sgn);
+VPRIV int directive_octa(as::Context *a, const char *p, const char *e);
+VPRIV int directive_org(as::Context *a, const char *p, const char *e);
+VPRIV int directive_reloc(as::Context *a, const char *p, const char *e);
+VPRIV int directive_space(as::Context *a, const char *p, const char *e);
+VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
+                       char *out, size_t *n);
 /* dwarf-line-table.c */
-VPRIV int as_directive_file(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_loc(as_context *a, const char *p, const char *e);
-VPRIV void as_dwarf_line_finish(as_context *a);
+VPRIV int directive_file(as::Context *a, const char *p, const char *e);
+VPRIV int directive_loc(as::Context *a, const char *p, const char *e);
+VPRIV void dwarf_line_finish(as::Context *a);
 /* expression.c */
-VPRIV int as_value_is_deferrable(as_context *a, const as_value *v);
-VPRIV int as_value_is_absolute(as_context *a, as_value *v);
+VPRIV int value_is_deferrable(as::Context *a, const as::Value *v);
+VPRIV int value_is_absolute(as::Context *a, as::Value *v);
 /* macro.c */
-VPRIV int as_directive_exitm(as_context *a);
-VPRIV int as_directive_irp(as_context *a, const char *p, const char *e,
-                           int chars);
-VPRIV int as_directive_macro(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_purgem(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_rept(as_context *a, const char *p, const char *e);
-VPRIV as_macro *as_macro_find(as_context *a, const char *s, size_t n);
-VPRIV as_text as_text_first_word(const char *p, const char *e);
-VPRIV int as_macro_invoke(as_context *a, as_macro *m, const char *p,
-                          const char *e);
+VPRIV int directive_exitm(as::Context *a);
+VPRIV int directive_irp(as::Context *a, const char *p, const char *e,
+                        int chars);
+VPRIV int directive_macro(as::Context *a, const char *p, const char *e);
+VPRIV int directive_purgem(as::Context *a, const char *p, const char *e);
+VPRIV int directive_rept(as::Context *a, const char *p, const char *e);
+VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n);
+VPRIV as::Text text_first_word(const char *p, const char *e);
+VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
+                       const char *e);
 /* variable-items.c */
-VPRIV int as_directive_prefalign(as_context *a, const char *p, const char *e);
-VPRIV void as_fragment_offsets_cache(ElfObj *o);
-VPRIV void as_variable_items_finish(as_context *a);
-VPRIV struct as_variable_item *as_variable_item_add(as_context *a, int kind);
+VPRIV int directive_prefalign(as::Context *a, const char *p, const char *e);
+VPRIV void fragment_offsets_cache(obj::ElfObj *o);
+VPRIV void variable_items_finish(as::Context *a);
+VPRIV as::VariableItem *variable_item_add(as::Context *a, int kind);
 /* section.c */
-VPRIV int as_directive_section(as_context *a, const char *p, const char *e,
-                               int push);
-VPRIV int as_name_parse(as_context *a, const char **pp, const char *e,
-                        as_text *out);
-VPRIV uint32_t as_section_standard_find(as_context *a, const char *name);
-VPRIV void as_fragment_switch(as_context *a, uint32_t frag);
+VPRIV int directive_section(as::Context *a, const char *p, const char *e,
+                            int push);
+VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
+                     as::Text *out);
+VPRIV uint32_t section_standard_find(as::Context *a, const char *name);
+VPRIV void fragment_switch(as::Context *a, uint32_t frag);
 /* symbol.c */
-VPRIV int as_directive_size(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_symbol_attribute(as_context *a, const char *p,
-                                        const char *e, int what);
-VPRIV int as_directive_symver(as_context *a, const char *p, const char *e);
-VPRIV int as_directive_type(as_context *a, const char *p, const char *e);
-VPRIV uint32_t as_label_temporary_define(as_context *a);
-VPRIV as_numeric_label *as_numeric_label_find(as_context *a, uint32_t num);
-VPRIV uint32_t as_symbol_intern(as_context *a, const char *s, size_t n);
-VPRIV void as_symver_finish(as_context *a);
-VPRIV as_variable *as_variable_slot_find(as_context *a, uint32_t y, int create);
+VPRIV int directive_size(as::Context *a, const char *p, const char *e);
+VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
+                                     const char *e, int what);
+VPRIV int directive_symver(as::Context *a, const char *p, const char *e);
+VPRIV int directive_type(as::Context *a, const char *p, const char *e);
+VPRIV uint32_t label_temporary_define(as::Context *a);
+VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num);
+VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n);
+VPRIV void symver_finish(as::Context *a);
+VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create);
 /* section.c */
-VPRIV uint32_t as_fragment_latest(as_context *a, uint32_t frag);
+VPRIV uint32_t fragment_latest(as::Context *a, uint32_t frag);
 
+} // namespace as
 #endif

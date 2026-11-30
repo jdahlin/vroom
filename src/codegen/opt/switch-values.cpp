@@ -13,8 +13,8 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-typedef struct svproof {
-    cc *c;
+struct svproof {
+    cc::Context *c;
     unsigned budget, n, first;
     em_switch_case cases[64];
     uint64_t value[64];
@@ -22,84 +22,86 @@ typedef struct svproof {
         assigned;
     uint64_t fallback, pending_value;
     uint32_t destination;
-    ast_qualified_type ty;
-} svproof;
+    cc::ast_qualified_type ty;
+};
 
-static bool sv_integer(cc *c, ast_qualified_type t)
+static bool sv_integer(cc::Context *c, cc::ast_qualified_type t)
 {
     uint64_t z = codegen_type_size(c, t);
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_bitint_big(c, t) &&
-           !(T(c, t)->flags & AST_TYPE_FLAG_ATOMIC) &&
+           !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
            (z == 1 || z == 2 || z == 4 || z == 8);
 }
 
 /* cc_eval is called only after this small pure integer expression proof. */
 static bool sv_constant(svproof *p, uint32_t n, uint64_t *v)
 {
-    cc *c = p->c;
+    cc::Context *c = p->c;
     if (!n || !p->budget--)
         return false;
-    const node *x = N(n);
+    const cc::node *x = N(n);
     if (!sv_integer(c, x->ty))
         return false;
     uint64_t unused;
     switch (x->op) {
-    case AST_NODE_NUMBER:
+    case cc::AST_NODE_NUMBER:
         break;
-    case AST_NODE_CAST:
-        if (x->aux != AST_CAST_INTEGER && x->aux != AST_CAST_NOP &&
-            x->aux != AST_CAST_BOOL)
+    case cc::AST_NODE_CAST:
+        if (x->aux != cc::AST_CAST_INTEGER && x->aux != cc::AST_CAST_NOP &&
+            x->aux != cc::AST_CAST_BOOL)
             return false;
         if (!sv_constant(p, x->a, &unused))
             return false;
         break;
-    case AST_NODE_UNARY:
+    case cc::AST_NODE_UNARY:
         if (!sv_constant(p, x->a, &unused))
             return false;
         break;
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_BINARY:
         if (!sv_constant(p, x->a, &unused) || !sv_constant(p, x->b, &unused))
             return false;
         break;
     default:
         return false;
     }
-    cc_value cv;
-    if (!cc_eval(c, n, &cv) || cv.kind != CC_VALUE_INTEGER)
+    cc::Value cv;
+    if (!cc::eval(c, n, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
         return false;
-    *v = (uint64_t)codegen_integer_truncate(c, cv.i, x->ty);
+    *v = static_cast<uint64_t>(codegen_integer_truncate(c, cv.i, x->ty));
     return true;
 }
 
 static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
 {
-    cc *c = p->c;
+    cc::Context *c = p->c;
     if (!n || !p->budget-- || depth > 4)
         return false;
-    const node *x = N(n);
-    if (x->op == AST_NODE_BLOCK) {
+    const cc::node *x = N(n);
+    if (x->op == cc::AST_NODE_BLOCK) {
         for (uint32_t i = 0; i < x->c; i++)
             if (!sv_terminal(p, c->lists[x->b + i], depth + 1))
                 return false;
         return true;
     }
-    bool ret = x->op == AST_NODE_RETURN;
-    if (ret || (x->op == AST_NODE_EXPRESSION && x->a &&
-                N(x->a)->op == AST_NODE_ASSIGN)) {
+    bool ret = x->op == cc::AST_NODE_RETURN;
+    if (ret || (x->op == cc::AST_NODE_EXPRESSION && x->a &&
+                N(x->a)->op == cc::AST_NODE_ASSIGN)) {
         if ((p->first == p->n && !p->pending_default) || p->assigned)
             return false;
         uint32_t expr = x->a, destination = 0;
-        ast_qualified_type ty;
+        cc::ast_qualified_type ty;
         if (!ret) {
-            const node *a = N(expr), *lhs = N(a->a);
-            if (a->aux || lhs->op != AST_NODE_VARIABLE)
+            const cc::node *a = N(expr), *lhs = N(a->a);
+            if (a->aux || lhs->op != cc::AST_NODE_VARIABLE)
                 return false;
-            const sym *s = &c->syms[lhs->a];
+            const cc::sym *s = &c->syms[lhs->a];
             ty = lhs->ty;
-            if (s->kind != AST_SYMBOL_VARIABLE || !s->depth ||
-                s->sc == AST_STORAGE_STATIC || s->sc == AST_STORAGE_EXTERN ||
-                (AST_QUALIFIED_TYPE_QUALIFIERS(ty) & AST_QUALIFIER_VOLATILE) ||
+            if (s->kind != cc::AST_SYMBOL_VARIABLE || !s->depth ||
+                s->sc == cc::AST_STORAGE_STATIC ||
+                s->sc == cc::AST_STORAGE_EXTERN ||
+                (AST_QUALIFIED_TYPE_QUALIFIERS(ty) &
+                 cc::AST_QUALIFIER_VOLATILE) ||
                 codegen_symbol_attributes(c, lhs->a)->cleanup)
                 return false;
             destination = a->a;
@@ -131,7 +133,7 @@ static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
             return true;
         }
         p->pending_value = value;
-    } else if (x->op == AST_NODE_BREAK) {
+    } else if (x->op == cc::AST_NODE_BREAK) {
         if (!p->assigned)
             return false;
         p->assigned = false;
@@ -148,25 +150,26 @@ static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
     return true;
 }
 
-VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
+VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
+                                 em_switch_values_recipe *r)
 {
-    if (n > 0x0fffffffu || N(n)->op != AST_NODE_SWITCH)
+    if (n > 0x0fffffffu || N(n)->op != cc::AST_NODE_SWITCH)
         return false;
-    const node *sw = N(n), *body = N(sw->b);
-    ast_qualified_type ct = N(sw->a)->ty;
-    unsigned bits = (unsigned)codegen_type_size(c, ct) * 8;
-    if (body->op != AST_NODE_BLOCK || body->c < 7 || body->c > 128 ||
+    const cc::node *sw = N(n), *body = N(sw->b);
+    cc::ast_qualified_type ct = N(sw->a)->ty;
+    unsigned bits = static_cast<unsigned>(codegen_type_size(c, ct)) * 8;
+    if (body->op != cc::AST_NODE_BLOCK || body->c < 7 || body->c > 128 ||
         !sv_integer(c, ct) || (bits != 32 && bits != 64))
         return false;
     svproof p = {.c = c, .budget = 128};
     for (uint32_t i = 0; i < body->c; i++) {
         uint32_t s = c->lists[body->b + i];
-        while (s &&
-               (N(s)->op == AST_NODE_CASE || N(s)->op == AST_NODE_DEFAULT)) {
+        while (s && (N(s)->op == cc::AST_NODE_CASE ||
+                     N(s)->op == cc::AST_NODE_DEFAULT)) {
             if (!p.budget-- || p.assigned)
                 return false;
-            const node *x = N(s);
-            if (x->op == AST_NODE_DEFAULT) {
+            const cc::node *x = N(s);
+            if (x->op == cc::AST_NODE_DEFAULT) {
                 if (p.default_seen)
                     return false;
                 p.default_seen = p.pending_default = true;
@@ -190,13 +193,15 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
     if (!em_switch_prepare(p.cases, p.n, bits, codegen_type_is_signed(c, ct)))
         return false;
     i128 lo = p.cases[0].lo, hi = p.cases[p.n - 1].hi;
-    u128 span = (u128)hi - (u128)lo;
+    u128 span = static_cast<u128>(hi) - static_cast<u128>(lo);
     if (span >= 256)
         return false;
-    unsigned slots = (unsigned)span + 1, covered = 0, distinct = 1;
+    unsigned slots = static_cast<unsigned>(span) + 1, covered = 0, distinct = 1;
     uint64_t seen[65] = {p.fallback};
-    for (const auto &entry : vspan(p.cases, p.n)) {
-        covered += (unsigned)((u128)entry.hi - (u128)entry.lo) + 1;
+    for (const auto &entry : common::vspan(p.cases, p.n)) {
+        covered += static_cast<unsigned>(static_cast<u128>(entry.hi) -
+                                         static_cast<u128>(entry.lo)) +
+                   1;
         uint64_t v = p.value[entry.target];
         unsigned j = 0;
         while (j < distinct && seen[j] != v)
@@ -207,18 +212,20 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
     if (covered < 6 || covered * 2 < slots || distinct < 3)
         return false;
     /* A literal selector already has a cheaper existing selected-case path. */
-    if (N(sw->a)->op == AST_NODE_NUMBER)
+    if (N(sw->a)->op == cc::AST_NODE_NUMBER)
         return false;
     *r = VCC_LITERAL(em_switch_values_recipe, .lo = lo, .fallback = p.fallback,
                      .ty = p.ty, .destination = p.destination,
                      .slots = (uint16_t)slots, .selector_bits = (uint8_t)bits,
                      .element_bytes = (uint8_t)codegen_type_size(c, p.ty),
                      .is_return = p.is_return);
-    for (auto &value : vspan(r->values, slots))
+    for (auto &value : common::vspan(r->values, slots))
         value = p.fallback;
-    for (const auto &entry : vspan(p.cases, p.n)) {
-        unsigned a = (unsigned)((u128)entry.lo - (u128)lo);
-        unsigned b = (unsigned)((u128)entry.hi - (u128)lo);
+    for (const auto &entry : common::vspan(p.cases, p.n)) {
+        unsigned a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
+                                           static_cast<u128>(lo));
+        unsigned b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
+                                           static_cast<u128>(lo));
         for (; a <= b; a++)
             r->values[a] = p.value[entry.target];
     }
@@ -226,34 +233,34 @@ VPRIV bool em_switch_values_plan(cc *c, uint32_t n, em_switch_values_recipe *r)
 }
 
 struct em_switch_values_data {
-    struct em_switch_values_data *next;
+    em_switch_values_data *next;
     uint32_t node;
     uint16_t slots;
     uint8_t bytes;
 };
 
-static inline unsigned char *switch_value_bytes(struct em_switch_values_data *p)
+static inline unsigned char *switch_value_bytes(em_switch_values_data *p)
 {
-    return (unsigned char *)(p + 1);
+    return reinterpret_cast<unsigned char *>(p + 1);
 }
 
 VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
                                   const em_switch_values_recipe *r)
 {
-    size_t len = (size_t)r->slots * r->element_bytes;
-    struct em_switch_values_data *t =
-        (struct em_switch_values_data *)malloc(sizeof *t + len);
+    size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
+    em_switch_values_data *t =
+        static_cast<em_switch_values_data *>(malloc(sizeof *t + len));
     if (!t)
         return false;
     t->node = n;
     t->slots = r->slots;
     t->bytes = r->element_bytes;
-    t->next = NULL;
+    t->next = nullptr;
     for (unsigned i = 0; i < r->slots; i++)
         for (unsigned b = 0; b < r->element_bytes; b++)
             switch_value_bytes(t)[i * r->element_bytes + b] =
-                (unsigned char)(r->values[i] >> (8 * b));
-    struct em_switch_values_data **tail = &e->switch_values;
+                static_cast<unsigned char>(r->values[i] >> (8 * b));
+    em_switch_values_data **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;
     *tail = t;
@@ -263,7 +270,7 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
 VPRIV void em_switch_values_reset(codegen_context *e)
 {
     while (e->switch_values) {
-        struct em_switch_values_data *t = e->switch_values;
+        em_switch_values_data *t = e->switch_values;
         e->switch_values = t->next;
         free(t);
     }
@@ -273,24 +280,30 @@ VPRIV void em_switch_values_reset(codegen_context *e)
  * Retries discard the per-function queue before regeneration. */
 VPRIV void em_switch_values_emit(codegen_context *e)
 {
-    for (struct em_switch_values_data *t = e->switch_values; t; t = t->next) {
+    for (em_switch_values_data *t = e->switch_values; t; t = t->next) {
         uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, t->node);
-        unsigned p2 = t->bytes == 8   ? 3
-                      : t->bytes == 4 ? 2
-                      : t->bytes == 2 ? 1
-                                      : 0;
-        size_t len = (size_t)t->slots * t->bytes,
+        unsigned p2;
+        if (t->bytes == 8) {
+            p2 = 3;
+        } else if (t->bytes == 4) {
+            p2 = 2;
+        } else if (t->bytes == 2) {
+            p2 = 1;
+        } else {
+            p2 = 0;
+        }
+        size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
         if (WASM(e->compile_context)) {
-            vtext_string_append(&e->out, "\t.section\t.rodata.");
+            common::vtext_string_append(&e->out, "\t.section\t.rodata.");
             codegen_reference_name_append(e->compile_context, &e->out, ref);
-            vtext_string_append(&e->out, ",\"\",@\n");
+            common::vtext_string_append(&e->out, ",\"\",@\n");
         } else
-            vtext_string_append(&e->out,
-                                CODEGEN_IS_WIN64(e->compile_context)
-                                    ? "\t.section\t.rdata,\"dr\"\n"
-                                    : "\t.section\t.rodata,\"a\",@progbits\n");
-        vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
+            common::vtext_string_append(
+                &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                             ? "\t.section\t.rdata,\"dr\"\n"
+                             : "\t.section\t.rodata,\"a\",@progbits\n");
+        common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
             h = codegen_item_open(e, CODEGEN_ITEM_LABEL);
@@ -301,17 +314,18 @@ VPRIV void em_switch_values_emit(codegen_context *e)
             codegen_item_close(e, h);
         } else {
             codegen_reference_name_append(e->compile_context, &e->out, ref);
-            vtext_string_append(&e->out, ":\n");
+            common::vtext_string_append(&e->out, ":\n");
             for (size_t i = 0; i < len; i++) {
-                vtext_string_append(&e->out, "\t.byte\t");
-                vtext_unsigned_append(&e->out, switch_value_bytes(t)[i]);
-                vtext_char_append(&e->out, '\n');
+                common::vtext_string_append(&e->out, "\t.byte\t");
+                common::vtext_unsigned_append(&e->out,
+                                              switch_value_bytes(t)[i]);
+                common::vtext_char_append(&e->out, '\n');
             }
             if (WASM(e->compile_context)) {
-                vtext_string_append(&e->out, "\t.size\t");
+                common::vtext_string_append(&e->out, "\t.size\t");
                 codegen_reference_name_append(e->compile_context, &e->out, ref);
-                vtext_format_append(&e->out, ", %llu\n",
-                                    (unsigned long long)len);
+                common::vtext_format_append(
+                    &e->out, ", %llu\n", static_cast<unsigned long long>(len));
             }
         }
     }

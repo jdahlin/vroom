@@ -17,16 +17,17 @@ namespace cplusplus
 #include "type-claims.h"
 #include "tree-check.h"
 
-static bool analysis_check(vbuffer *out, bool condition, const char *what)
+static bool analysis_check(common::Buffer *out, bool condition,
+                           const char *what)
 {
     if (!condition)
-        vbuffer_format_append(out, "selftest: FAILED: %s\n", what);
+        common::buffer_format_append(out, "selftest: FAILED: %s\n", what);
     return condition;
 }
 
 /* the type and entity tables have no rule that uses them before step S1:
    what they promise is checked here */
-bool dump_analysis_selftest(vbuffer *out)
+bool dump_analysis_selftest(common::Buffer *out)
 {
     bool ok = true;
     {
@@ -184,7 +185,7 @@ bool dump_analysis_selftest(vbuffer *out)
  */
 static void dump_declaration_claims(const semantic_analysis &analysis,
                                     const syntax_tree &tree,
-                                    token_stream &tokens, vbuffer *out)
+                                    token_stream &tokens, common::Buffer *out)
 {
     owned_buffer claim;
     for (const declared_name &d : analysis.declared_names) {
@@ -211,24 +212,24 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
             last = tree[body.index()].first_token - 1;
         source_position end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens[node.end_token - 1].preprocessing.extent;
-        vbuffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
-                              tokens.position(node.first_token).line,
-                              tokens.position(last).line, end.line,
-                              end.column + extent);
+        common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
+                                     tokens.position(node.first_token).line,
+                                     tokens.position(last).line, end.line,
+                                     end.column + extent);
         const type &record = analysis.type_table[d.type.unqualified()];
         if (d.kind == entity_kind::typedef_name)
-            vbuffer_string_append(out, "type");
+            common::buffer_string_append(out, "type");
         else if (d.kind == entity_kind::function)
-            vbuffer_string_append(out, "function");
+            common::buffer_string_append(out, "function");
         else
-            vbuffer_string_append(out, "object");
+            common::buffer_string_append(out, "object");
         if (record.kind == type_kind::array && !record.bound_known)
-            vbuffer_string_append(out, "[]");
-        vbuffer_string_append(out, "\t");
+            common::buffer_string_append(out, "[]");
+        common::buffer_string_append(out, "\t");
         tokens.spelling(d.id, out);
-        vbuffer_string_append(out, "\t");
-        vbuffer_append(out, claim.data(), claim.size());
-        vbuffer_string_append(out, "\n");
+        common::buffer_string_append(out, "\t");
+        common::buffer_append(out, claim.data(), claim.size());
+        common::buffer_string_append(out, "\n");
     }
 }
 
@@ -240,7 +241,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
  */
 static bool dump_value_claim(const semantic_analysis &analysis,
                              const implementation_defined_behavior &b,
-                             const expression_meaning &m, vbuffer *out)
+                             const expression_meaning &m, common::Buffer *out)
 {
     const type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != value_category::prvalue ||
@@ -251,13 +252,13 @@ static bool dump_value_claim(const semantic_analysis &analysis,
     if (fundamental_type_is_integral(t)) {
         __int128 v = integer_value(b, t, m.value);
         if (v < 0 && v == -(static_cast<__int128>(1) << 63))
-            vbuffer_string_append(out, "(-9223372036854775807LL - 1)");
+            common::buffer_string_append(out, "(-9223372036854775807LL - 1)");
         else if (v < 0)
-            vbuffer_format_append(out, "(-%lluLL)",
-                                  static_cast<unsigned long long>(-v));
+            common::buffer_format_append(out, "(-%lluLL)",
+                                         static_cast<unsigned long long>(-v));
         else
-            vbuffer_format_append(out, "%lluULL",
-                                  static_cast<unsigned long long>(v));
+            common::buffer_format_append(out, "%lluULL",
+                                         static_cast<unsigned long long>(v));
         return true;
     }
     if (t != fundamental_type::float_ && t != fundamental_type::double_)
@@ -265,7 +266,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
     double d = floating_value(m.value);
     if (!isfinite(d))
         return false;
-    vbuffer_format_append(out, "%a", d);
+    common::buffer_format_append(out, "%a", d);
     return true;
 }
 
@@ -278,7 +279,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
  */
 static void dump_type_claims(const semantic_analysis &analysis,
                              const syntax_tree &tree, token_stream &tokens,
-                             vbuffer *out)
+                             common::Buffer *out)
 {
     const implementation_defined_behavior &b = tokens.files.behavior;
     bool values = b.has(language_feature::list_initialization);
@@ -310,7 +311,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
             if (tokens[t].preprocessing.expansion)
                 from_macro = true;
             if (t > first)
-                vbuffer_string_append(spelling.get(), " ");
+                common::buffer_string_append(spelling.get(), " ");
             tokens.spelling(t, spelling.get());
         }
         if (from_macro || memchr(spelling.data(), '\n', spelling.size()) ||
@@ -343,19 +344,19 @@ static void dump_type_claims(const semantic_analysis &analysis,
             continue;
         source_position at = tokens.position(after);
         uint32_t extent = tokens[after].preprocessing.extent;
-        vbuffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
-                              at.column + extent);
-        vbuffer_append(out, spelling.data(), spelling.size());
-        vbuffer_string_append(out, "\t");
-        vbuffer_append(out, claim.data(), claim.size());
+        common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
+                                     at.column + extent);
+        common::buffer_append(out, spelling.data(), spelling.size());
+        common::buffer_string_append(out, "\t");
+        common::buffer_append(out, claim.data(), claim.size());
         if (values) {
             claim.clear();
             if (dump_value_claim(analysis, b, x.meaning, claim.get())) {
-                vbuffer_string_append(out, "\t");
-                vbuffer_append(out, claim.data(), claim.size());
+                common::buffer_string_append(out, "\t");
+                common::buffer_append(out, claim.data(), claim.size());
             }
         }
-        vbuffer_string_append(out, "\n");
+        common::buffer_string_append(out, "\n");
     }
 }
 
@@ -371,7 +372,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
  * tab and FILE:LINE:COLUMN of its name.
  */
 static void dump_symbols(const semantic_analysis &analysis,
-                         token_stream &tokens, vbuffer *out)
+                         token_stream &tokens, common::Buffer *out)
 {
     owned_array<entity_index> seen;
     owned_buffer symbol;
@@ -397,16 +398,16 @@ static void dump_symbols(const semantic_analysis &analysis,
         symbol.clear();
         if (!itanium_symbol_name(analysis, tokens.pp, d.entity, symbol.get())) {
             /* (and where the name is declared) */
-            vbuffer_string_append(out, "unsupported");
+            common::buffer_string_append(out, "unsupported");
             if (d.id) {
                 source_position at = tokens.position(d.id);
-                vbuffer_format_append(out, "\t%s:%u:%u", at.file_name, at.line,
-                                      at.column);
+                common::buffer_format_append(out, "\t%s:%u:%u", at.file_name,
+                                             at.line, at.column);
             }
-            vbuffer_string_append(out, "\n");
+            common::buffer_string_append(out, "\n");
             continue;
         }
-        vbuffer_append(out, symbol.data(), symbol.size());
+        common::buffer_append(out, symbol.data(), symbol.size());
         const char *linkage = "none";
         if (e.linkage_of_name == linkage::external)
             linkage = "external";
@@ -428,7 +429,7 @@ static void dump_symbols(const semantic_analysis &analysis,
         /* [dcl.fct.def.delete]: no code, so no symbol of its own */
         if (e.deleted)
             defined = "declared";
-        vbuffer_format_append(out, "\t%s\t%s\n", defined, linkage);
+        common::buffer_format_append(out, "\t%s\t%s\n", defined, linkage);
     }
 }
 
@@ -446,7 +447,7 @@ static void dump_symbols(const semantic_analysis &analysis,
  * without a declared name (a namespace, a built-in function).
  */
 static void dump_lookup_claims(const semantic_analysis &analysis,
-                               token_stream &tokens, vbuffer *out)
+                               token_stream &tokens, common::Buffer *out)
 {
     /* each entity's first declared name, in the order they were declared */
     owned_array<token_index, entity_index> first;
@@ -500,11 +501,12 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
         source_position declared = tokens.position(declared_at);
         spelling.clear();
         tokens.spelling(u.at, spelling.get());
-        vbuffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
-                              at.column);
-        vbuffer_append(out, spelling.data(), spelling.size());
-        vbuffer_format_append(out, "\t%s\t%s:%u:%u\n", kind, declared.file_name,
-                              declared.line, declared.column);
+        common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
+                                     at.column);
+        common::buffer_append(out, spelling.data(), spelling.size());
+        common::buffer_format_append(out, "\t%s\t%s:%u:%u\n", kind,
+                                     declared.file_name, declared.line,
+                                     declared.column);
     }
 }
 
@@ -598,7 +600,8 @@ static bool binding_named(const char *names, const char *s, size_t n)
 }
 
 static void dump_bindings(const semantic_analysis &analysis,
-                          token_stream &tokens, vbuffer *out, const char *names)
+                          token_stream &tokens, common::Buffer *out,
+                          const char *names)
 {
     size_t entity_count = analysis.entity_table.size();
     size_t token_count = tokens.made();
@@ -667,12 +670,12 @@ static void dump_bindings(const semantic_analysis &analysis,
         if (!binding_named(names, spelling.data(), spelling.size()))
             continue;
         if (!head[i]) {
-            vbuffer_format_append(out, "%s\t%u\t", file, offset);
-            vbuffer_append(out, spelling.data(), spelling.size());
+            common::buffer_format_append(out, "%s\t%u\t", file, offset);
+            common::buffer_append(out, spelling.data(), spelling.size());
             const char *how = "unbound";
             if (t.preprocessing.expansion)
                 how = "expanded";
-            vbuffer_format_append(out, "\t%s\t-\t-\n", how);
+            common::buffer_format_append(out, "\t%s\t-\t-\n", how);
             continue;
         }
         /* a line per distinct role and key */
@@ -686,10 +689,11 @@ static void dump_bindings(const semantic_analysis &analysis,
             if (t.preprocessing.expansion)
                 how = "expanded";
             line.clear();
-            vbuffer_format_append(line.get(), "%s\t%u\t", file, offset);
-            vbuffer_append(line.get(), spelling.data(), spelling.size());
-            vbuffer_format_append(line.get(), "\t%s\t%s", how,
-                                  binding_kind(analysis.entity_table[e].kind));
+            common::buffer_format_append(line.get(), "%s\t%u\t", file, offset);
+            common::buffer_append(line.get(), spelling.data(), spelling.size());
+            common::buffer_format_append(
+                line.get(), "\t%s\t%s", how,
+                binding_kind(analysis.entity_table[e].kind));
             const char *declared_file;
             uint32_t declared_offset;
             token_index declared_at = first[e];
@@ -697,10 +701,10 @@ static void dump_bindings(const semantic_analysis &analysis,
                 binding_place(tokens,
                               tokens[declared_at].preprocessing.location,
                               &declared_file, &declared_offset))
-                vbuffer_format_append(line.get(), "\t%s:%u\n", declared_file,
-                                      declared_offset);
+                common::buffer_format_append(line.get(), "\t%s:%u\n",
+                                             declared_file, declared_offset);
             else
-                vbuffer_string_append(line.get(), "\t-\n");
+                common::buffer_string_append(line.get(), "\t-\n");
             /* (the lines of one token are few: a search of those written) */
             bool again = false;
             const char *w = written.data();
@@ -715,9 +719,9 @@ static void dump_bindings(const semantic_analysis &analysis,
             }
             if (again)
                 continue;
-            vbuffer_append(written.get(), line.data(), line.size());
+            common::buffer_append(written.get(), line.data(), line.size());
         }
-        vbuffer_append(out, written.data(), written.size());
+        common::buffer_append(out, written.data(), written.size());
     }
 }
 
@@ -731,7 +735,7 @@ static void dump_bindings(const semantic_analysis &analysis,
  */
 static bool layout_class_name(const semantic_analysis &analysis,
                               token_stream &tokens, entity_index c, bool nested,
-                              bool base, vbuffer *out)
+                              bool base, common::Buffer *out)
 {
     const entity &x = analysis.entity_table[c];
     /* a class template's specialization: clang writes its arguments
@@ -757,7 +761,7 @@ static bool layout_class_name(const semantic_analysis &analysis,
         if (x.inline_ && x.name)
             return true;
         if (!x.name) {
-            vbuffer_string_append(out, "(anonymous namespace)::");
+            common::buffer_string_append(out, "(anonymous namespace)::");
             return true;
         }
     }
@@ -770,15 +774,16 @@ static bool layout_class_name(const semantic_analysis &analysis,
         size_t length = 0;
         const char *spelled =
             tokens.pp.identifier_spelling(spelled_name - 1, &length);
-        vbuffer_append(out, spelled, length);
+        common::buffer_append(out, spelled, length);
     } else if (x.kind == entity_kind::class_type && x.defined) {
         source_position at = tokens.position(x.details().class_key);
-        vbuffer_format_append(out, "(unnamed at %u:%u)", at.line, at.column);
+        common::buffer_format_append(out, "(unnamed at %u:%u)", at.line,
+                                     at.column);
     } else {
         return false;
     }
     if (nested)
-        vbuffer_string_append(out, "::");
+        common::buffer_string_append(out, "::");
     return true;
 }
 
@@ -803,7 +808,7 @@ static bool layout_class_name(const semantic_analysis &analysis,
  * made, or whose name clang would write another way, is left out.
  */
 static void dump_layout_claims(const semantic_analysis &analysis,
-                               token_stream &tokens, vbuffer *out)
+                               token_stream &tokens, common::Buffer *out)
 {
     owned_buffer name, lines;
     for (entity_index c{1}; c.index() < analysis.entity_table.size(); c++) {
@@ -817,10 +822,10 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             continue;
         source_position at = tokens.position(x.details().class_key);
         lines.clear();
-        vbuffer_format_append(lines.get(), "record\t%s:%u:%u\t", at.file_name,
-                              at.line, at.column);
-        vbuffer_append(lines.get(), name.data(), name.size());
-        vbuffer_format_append(
+        common::buffer_format_append(lines.get(), "record\t%s:%u:%u\t",
+                                     at.file_name, at.line, at.column);
+        common::buffer_append(lines.get(), name.data(), name.size());
+        common::buffer_format_append(
             lines.get(), "\t%llu\t%llu\t%u\n",
             static_cast<unsigned long long>(x.object_size()),
             static_cast<unsigned long long>(x.details().data_size),
@@ -829,7 +834,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
         const dynamic_class *d = analysis.dynamic_of(c);
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
-            vbuffer_string_append(lines.get(), "vptr\t0\n");
+            common::buffer_string_append(lines.get(), "vptr\t0\n");
         for (uint32_t i = 0; i < x.details().base_count; i++) {
             const entity &b =
                 analysis.entity_table
@@ -842,11 +847,11 @@ static void dump_layout_claims(const semantic_analysis &analysis,
                     analysis.type_table[b.type.unqualified()].entity, false,
                     true, name.get()))
                 nameable = false;
-            vbuffer_format_append(
+            common::buffer_format_append(
                 lines.get(), "base\t%llu\t",
                 static_cast<unsigned long long>(b.details().offset));
-            vbuffer_append(lines.get(), name.data(), name.size());
-            vbuffer_string_append(lines.get(), "\n");
+            common::buffer_append(lines.get(), name.data(), name.size());
+            common::buffer_string_append(lines.get(), "\n");
         }
         for (uint32_t i = 0; i < x.member_count; i++) {
             const entity &m =
@@ -855,21 +860,21 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             if (m.base_subobject)
                 continue;
             if (m.bit_field)
-                vbuffer_format_append(
+                common::buffer_format_append(
                     lines.get(), "bits\t%llu\t%u\t",
                     static_cast<unsigned long long>(m.details().bit_offset),
                     static_cast<unsigned>(m.details().bit_width));
             else
-                vbuffer_format_append(
+                common::buffer_format_append(
                     lines.get(), "field\t%llu\t",
                     static_cast<unsigned long long>(m.details().offset));
             if (m.name) {
                 size_t length = 0;
                 const char *spelled =
                     tokens.pp.identifier_spelling(m.name - 1, &length);
-                vbuffer_append(lines.get(), spelled, length);
+                common::buffer_append(lines.get(), spelled, length);
             }
-            vbuffer_string_append(lines.get(), "\n");
+            common::buffer_string_append(lines.get(), "\n");
         }
         /* [abi:class-types] III: the virtual bases, after the members, in
            the order of clang's dump (the order of their construction) */
@@ -883,20 +888,20 @@ static void dump_layout_claims(const semantic_analysis &analysis,
                     analysis.type_table[b.type.unqualified()].entity, false,
                     true, name.get()))
                 nameable = false;
-            vbuffer_format_append(
+            common::buffer_format_append(
                 lines.get(), "base\t%llu\t",
                 static_cast<unsigned long long>(b.details().offset));
-            vbuffer_append(lines.get(), name.data(), name.size());
-            vbuffer_string_append(lines.get(), "\n");
+            common::buffer_append(lines.get(), name.data(), name.size());
+            common::buffer_string_append(lines.get(), "\n");
         }
         if (nameable)
-            vbuffer_append(out, lines.data(), lines.size());
+            common::buffer_append(out, lines.data(), lines.size());
     }
 }
 
 /* -fcxx-dump-sections: whether output d was asked for, after its section
    line when sections were */
-static bool section(const dump_request &r, dump_output d, vbuffer *out)
+static bool section(const dump_request &r, dump_output d, common::Buffer *out)
 {
     static const char *const names[] = {
 #define X(identifier, name, phase, what) name,
@@ -906,13 +911,14 @@ static bool section(const dump_request &r, dump_output d, vbuffer *out)
     if (!r.has(d))
         return false;
     if (r.sections)
-        vbuffer_format_append(out, "#cxx-dump %s\n",
-                              names[static_cast<uint32_t>(d)]);
+        common::buffer_format_append(out, "#cxx-dump %s\n",
+                                     names[static_cast<uint32_t>(d)]);
     return true;
 }
 
 void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
-                   const syntax_tree &tree, token_stream &tokens, vbuffer *out)
+                   const syntax_tree &tree, token_stream &tokens,
+                   common::Buffer *out)
 {
     size_t by_result[4] = {};
     section(r, dump_output::analysis, out);
@@ -926,38 +932,39 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
         if (s.end_token > s.first_token)
             last = s.end_token - 1;
         source_position end = tokens.position(last);
-        vbuffer_format_append(out, "%s %s:%u:%u %s:%u:%u %s",
-                              syntax_kind_name(s.kind), first.file_name,
-                              first.line, first.column, end.file_name, end.line,
-                              end.column, analysis_result_name(d.result));
+        common::buffer_format_append(
+            out, "%s %s:%u:%u %s:%u:%u %s", syntax_kind_name(s.kind),
+            first.file_name, first.line, first.column, end.file_name, end.line,
+            end.column, analysis_result_name(d.result));
         if (d.result == analysis_result::unsupported)
-            vbuffer_format_append(
+            common::buffer_format_append(
                 out, "=[%s]",
                 analysis.unsupported[d.first_unsupported].subclause);
-        vbuffer_string_append(out, "\n");
+        common::buffer_string_append(out, "\n");
     }
     if (section(r, dump_output::unsupported, out)) {
         for (size_t i = 1; i < analysis.unsupported.size(); i++) {
             const unsupported_construct &u = analysis.unsupported[i];
             source_position at = tokens.position(tree[u.node].first_token);
-            vbuffer_format_append(out, "[%s] %s %s:%u:%u", u.subclause,
-                                  syntax_kind_name(tree[u.node].kind),
-                                  at.file_name, at.line, at.column);
+            common::buffer_format_append(out, "[%s] %s %s:%u:%u", u.subclause,
+                                         syntax_kind_name(tree[u.node].kind),
+                                         at.file_name, at.line, at.column);
             /* the form that has no rules (a name and why, or the
                construct's first tokens), after a tab, then the file and line of
                the check that refused it */
-            vbuffer_format_append(out, "\t%s", u.detail);
+            common::buffer_format_append(out, "\t%s", u.detail);
             /* the check in vcc that refused it */
-            vbuffer_format_append(out, "\t%s:%u", u.file, u.line);
+            common::buffer_format_append(out, "\t%s:%u", u.file, u.line);
             /* a held name's refusal: the declaration not analysed that
                holds it */
             if (u.holder) {
                 source_position held =
                     tokens.position(tree[u.holder].first_token);
-                vbuffer_format_append(out, "\theld=%s:%u:%u", held.file_name,
-                                      held.line, held.column);
+                common::buffer_format_append(out, "\theld=%s:%u:%u",
+                                             held.file_name, held.line,
+                                             held.column);
             }
-            vbuffer_string_append(out, "\n");
+            common::buffer_string_append(out, "\n");
         }
     }
     if (section(r, dump_output::declaration_claims, out))
@@ -977,7 +984,7 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
     if (section(r, dump_output::layout_claims, out))
         dump_layout_claims(analysis, tokens, out);
     if (section(r, dump_output::stats, out)) {
-        vbuffer_format_append(
+        common::buffer_format_append(
             out,
             "declarations %zu\nwell-formed %zu\nill-formed %zu\n"
             "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",

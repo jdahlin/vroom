@@ -1348,8 +1348,8 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         words.append(a.template_entity.index());
         words.append(a.count);
     }
-    uint32_t key = vhash_bytes(object_bytes(words.data()),
-                               words.size() * sizeof(uint64_t));
+    uint32_t key = common::hash_bytes(object_bytes(words.data()),
+                                      words.size() * sizeof(uint64_t));
     for (uint32_t k : constraints_in_progress)
         if (k == key)
             return not_supported_because(

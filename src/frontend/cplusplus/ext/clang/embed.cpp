@@ -41,7 +41,7 @@ void parameter_name(const char *s, size_t n, owned_buffer &out)
     if (n > 4 && s[0] == '_' && s[1] == '_' && s[n - 1] == '_' &&
         s[n - 2] == '_')
         s += 2, n -= 4;
-    vbuffer_append(out.get(), s, n);
+    common::buffer_append(out.get(), s, n);
 }
 
 bool is_named(const owned_buffer &b, const char *word)
@@ -113,10 +113,10 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
                 return 0;
             owned_buffer full;
             if (scope.size()) {
-                vbuffer_append(full.get(), scope.data(), scope.size());
-                vbuffer_append(full.get(), "::", 2);
+                common::buffer_append(full.get(), scope.data(), scope.size());
+                common::buffer_append(full.get(), "::", 2);
             }
-            vbuffer_append(full.get(), name.data(), name.size());
+            common::buffer_append(full.get(), name.data(), name.size());
             (diagnostics.issue(diagnostic_id::err_pp_unknown_parameter, at)
              << 1)
                 .text(full.data(), full.size());
@@ -127,10 +127,10 @@ int preprocessor::parse_embed_parameters(const preprocessing_token *t, size_t n,
         if (*seen[which]) {
             owned_buffer full;
             if (scope.size()) {
-                vbuffer_append(full.get(), scope.data(), scope.size());
-                vbuffer_append(full.get(), "::", 2);
+                common::buffer_append(full.get(), scope.data(), scope.size());
+                common::buffer_append(full.get(), "::", 2);
             }
-            vbuffer_append(full.get(), name.data(), name.size());
+            common::buffer_append(full.get(), name.data(), name.size());
             diagnostics.issue(diagnostic_id::err_pp_embed_dup_params, at)
                 .text(full.data(), full.size());
             return -1;
@@ -194,9 +194,9 @@ bool preprocessor::find_embed(const char *name, size_t length, bool angled,
         return true;
     for (const char *d : options.embed_directories) {
         path.clear();
-        vbuffer_format_append(path.get(), "%s/%.*s", d,
-                              static_cast<int>(length), name);
-        vbuffer_append(path.get(), "", 1);
+        common::buffer_format_append(path.get(), "%s/%.*s", d,
+                                     static_cast<int>(length), name);
+        common::buffer_append(path.get(), "", 1);
         struct stat st;
         if (stat_file(path.data(), &st) == 0)
             return true;
@@ -261,13 +261,13 @@ void preprocessor::clang_embed_directive(const preprocessing_token &name)
             files.spelling(tokens[0], header.get());
         else if (!tokens.empty() &&
                  is_operator(tokens[0], preprocessing_op_or_punc::LESS)) {
-            vbuffer_append(header.get(), "<", 1);
+            common::buffer_append(header.get(), "<", 1);
             for (; parameters_at < tokens.size(); parameters_at++) {
                 const preprocessing_token &t = tokens[parameters_at];
                 if (is_operator(t, preprocessing_op_or_punc::GREATER))
                     break;
                 if (t.after_white_space && parameters_at > 1)
-                    vbuffer_append(header.get(), " ", 1);
+                    common::buffer_append(header.get(), " ", 1);
                 files.spelling(t, header.get());
             }
             if (parameters_at == tokens.size()) {
@@ -275,7 +275,7 @@ void preprocessor::clang_embed_directive(const preprocessing_token &name)
                                   tokens[0].location);
                 return;
             }
-            vbuffer_append(header.get(), ">", 1);
+            common::buffer_append(header.get(), ">", 1);
             parameters_at++;
         } else {
             source_location at = first.location;
@@ -339,8 +339,8 @@ void preprocessor::clang_embed_directive(const preprocessing_token &name)
                 if (c == EOF)
                     break;
                 if (i)
-                    vbuffer_append(text.get(), ",", 1);
-                vbuffer_format_append(text.get(), "%d", c);
+                    common::buffer_append(text.get(), ",", 1);
+                common::buffer_format_append(text.get(), "%d", c);
             }
         }
         if (f)

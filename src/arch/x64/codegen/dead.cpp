@@ -4,9 +4,9 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 
-#define X_DEAD_BLOCKS 256
-#define X_DEAD_EDGES 1024
-#define X_DEAD_RECORDS 65536
+constexpr auto X_DEAD_BLOCKS = 256;
+constexpr auto X_DEAD_EDGES = 1024;
+constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_FLAGS (UINT64_C(1) << 63)
 #define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)
@@ -88,7 +88,7 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     if (x->interrupt ||
         (e->compile_context && e->walk_state->function_symbol &&
          (e->compile_context->syms[e->walk_state->function_symbol].flags &
-          AST_SYMBOL_FLAG_NORETURN)) ||
+          cc::AST_SYMBOL_FLAG_NORETURN)) ||
         n < 2 || n > X_DEAD_RECORDS)
         return;
     start[0] = 0;

@@ -31,6 +31,9 @@
 #include "arch/x64/x86features.h"
 #include "common/span.h"
 
+namespace cc
+{
+
 /* ---------------- types ---------------- */
 
 enum {
@@ -75,13 +78,13 @@ enum {
     AST_QUALIFIER_MASK = 7
 };
 
-typedef uint32_t ast_qualified_type; /* (type index << 3) | Q_* */
+using ast_qualified_type = uint32_t; /* (type index << 3) | Q_* */
 #define AST_QUALIFIED_TYPE(i, q)                                               \
-    (((ast_qualified_type)(i) << 3) | (ast_qualified_type)(q))
+    (((cc::ast_qualified_type)(i) << 3) | (cc::ast_qualified_type)(q))
 #define AST_QUALIFIED_TYPE_INDEX(t) ((t) >> 3)
-#define AST_QUALIFIED_TYPE_QUALIFIERS(t) ((t) & AST_QUALIFIER_MASK)
+#define AST_QUALIFIED_TYPE_QUALIFIERS(t) ((t) & cc::AST_QUALIFIER_MASK)
 #define AST_QUALIFIED_TYPE_UNQUALIFIED(t)                                      \
-    ((t) & ~(ast_qualified_type)AST_QUALIFIER_MASK)
+    ((t) & ~(cc::ast_qualified_type)cc::AST_QUALIFIER_MASK)
 
 enum {
     AST_TYPE_FLAG_VARIADIC = 1,     /* function */
@@ -96,19 +99,20 @@ enum {
         128, /* _Atomic(T): n is T's index; clang's layout (cc_type_atomic) */
 };
 
-typedef struct ctype {
+struct ctype {
     uint8_t kind, flags;
     uint16_t
         ext; /* vector: ext_vector_type's element count (a distinct type, as clang), 0: GNU */
-    uint32_t align;          /* bytes */
-    uint64_t size;           /* bytes; arrays: elem size * n */
-    ast_qualified_type base; /* pointee / element / return / enum underlying */
+    uint32_t align; /* bytes */
+    uint64_t size;  /* bytes; arrays: elem size * n */
+    cc::ast_qualified_type
+        base; /* pointee / element / return / enum underlying */
     uint32_t
         n; /* integer: _BitInt precision (0: standard); array length; function: params; VLA: size node */
     uint32_t aux; /* function: index into params; record/enum: tag index */
     uint32_t
         canon; /* canonical type index (itself unless an aligned variant) */
-} ctype;
+};
 
 /*
  * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
@@ -132,10 +136,10 @@ enum {
     AST_DEBUG_RVALUE_REFERENCE, /* ... T && */
 };
 
-typedef struct field {
+struct field {
     uint32_t
         name; /* identifier id, 0 for anonymous members and unnamed bit-fields */
-    ast_qualified_type ty;
+    cc::ast_qualified_type ty;
     uint64_t off; /* bits */
     uint32_t
         align; /* effective field alignment, including packed/aligned/pragma pack */
@@ -143,15 +147,16 @@ typedef struct field {
     uint8_t bitfield;
     uint8_t invalid; /* its type was an error: uses say nothing more (clang) */
     uint8_t debug_kind; /* -g, C++: AST_DEBUG_*, what the field is to it */
-    ast_qualified_type debug_base; /* AST_DEBUG_BASE: the base class's struct
+    cc::ast_qualified_type
+        debug_base; /* AST_DEBUG_BASE: the base class's struct
                                       (ty is bytes where its tail is reused) */
-    ast_qualified_type debug_type; /* the type -g says in place of ty (0) */
+    cc::ast_qualified_type debug_type; /* the type -g says in place of ty (0) */
     uint32_t loc;
     uint32_t counted_by; /* counted_by(member): its identifier id */
     uint32_t
         tdef; /* declared with exactly this typedef name's type (sym), 0: none */
     uint32_t depr; /* deprecated/unavailable: attrs record index, 0: none */
-} field;
+};
 
 enum {
     AST_RECORD_FLAG_COMPLETE = 1,
@@ -181,13 +186,13 @@ enum {
                   x86-64's classification passes in no register */
 };
 
-typedef struct tag {
+struct tag {
     uint32_t name; /* identifier id, 0 if anonymous */
     uint32_t loc;
     uint32_t ty;    /* type index */
     uint32_t flags; /* RF_* */
     uint32_t nfield;
-    field *f;
+    cc::field *f;
     uint64_t size;     /* bytes */
     uint32_t align;    /* bytes */
     uint32_t maxalign; /* aligned() on the record, bytes */
@@ -208,9 +213,9 @@ typedef struct tag {
     /* the nfield elements at f */
     auto fields_range() const
     {
-        return vspan(f, nfield);
+        return common::vspan(f, nfield);
     }
-} tag;
+};
 
 /* ---------------- symbols ---------------- */
 
@@ -279,13 +284,13 @@ enum {
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
 };
 
-typedef struct sym {
+struct sym {
     uint32_t name, loc;
     uint8_t kind, sc;
     uint16_t
         nref; /* local variable: references minus discarded assignments (clang's RefsMinusAssignments) */
     uint32_t flags;
-    ast_qualified_type ty;
+    cc::ast_qualified_type ty;
     uint32_t align; /* aligned() on the declaration, bytes (0: none) */
     int64_t val;    /* enumerator value */
     uint32_t body;  /* function body / initializer node */
@@ -306,7 +311,7 @@ typedef struct sym {
         tdef; /* object/typedef: declared with exactly this typedef name's type (sym), 0: none */
     uint32_t
         defloc; /* the definition's name (a redeclaration keeps the first loc), 0: loc */
-} sym;
+};
 
 /* ---------------- nodes ---------------- */
 
@@ -417,13 +422,13 @@ enum { AST_CALL_MUSTTAIL = 1 };
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
 enum { AST_NODE_COMMA_FP_NONNEGATIVE = 1 };
 
-typedef struct node {
+struct node {
     uint8_t op, flags;
     uint16_t aux;
-    ast_qualified_type ty;
+    cc::ast_qualified_type ty;
     uint32_t loc;
     uint32_t a, b, c;
-} node;
+};
 
 /* ---------------- the TU ---------------- */
 
@@ -434,13 +439,19 @@ enum {
     CC_TLS_INITIAL_EXEC,
     CC_TLS_LOCAL_EXEC
 };
-static inline int cc_tls_model_parse(const char *m)
+static inline int tls_model_parse(const char *m)
 {
-    return !strcmp(m, "global-dynamic")  ? CC_TLS_GLOBAL_DYNAMIC
-           : !strcmp(m, "local-dynamic") ? CC_TLS_LOCAL_DYNAMIC
-           : !strcmp(m, "initial-exec")  ? CC_TLS_INITIAL_EXEC
-           : !strcmp(m, "local-exec")    ? CC_TLS_LOCAL_EXEC
-                                         : 0;
+    if (!strcmp(m, "global-dynamic")) {
+        return cc::CC_TLS_GLOBAL_DYNAMIC;
+    } else if (!strcmp(m, "local-dynamic")) {
+        return cc::CC_TLS_LOCAL_DYNAMIC;
+    } else if (!strcmp(m, "initial-exec")) {
+        return cc::CC_TLS_INITIAL_EXEC;
+    } else if (!strcmp(m, "local-exec")) {
+        return cc::CC_TLS_LOCAL_EXEC;
+    } else {
+        return 0;
+    }
 }
 
 enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */
@@ -467,11 +478,11 @@ enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */
     X(carry_flags, "carry-flags",                                              \
       2) /* an unsigned carry or borrow test reads the addition's flags */
 
-typedef struct cc_optimizations {
+struct Optimizations {
 #define X(field, name, level) bool field;
     CC_OPTIMIZATIONS(X)
 #undef X
-} cc_optimizations;
+};
 
 enum {
 #define X(field, name, level) +1
@@ -485,7 +496,7 @@ enum { CC_CCMP_SELECT, CC_CCMP_ALL, CC_CCMP_NONE };
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
  * that goes through VIR, except build_only, functions, passes, ccmp, probe and map. */
-typedef struct cc_vir_aids {
+struct VirAids {
     bool
         build_only; /* -fno-vir-lower: VIR is built (verified, printed), the direct emitter makes the code */
     bool
@@ -513,10 +524,31 @@ typedef struct cc_vir_aids {
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
     const char *
         functions; /* -fvir-functions=FILE: only the functions named in FILE, one per line, are lowered */
-} cc_vir_aids;
+};
 
-typedef struct
-    cc_options { /* fields before outfd: parse options, all in the decl cache key */
+} // namespace cc
+namespace obj
+{
+struct ElfObj;
+}
+namespace cc
+{
+} // namespace cc
+namespace as
+{
+struct Context;
+}
+namespace cc
+{
+} // namespace cc
+namespace common
+{
+struct Buffer;
+}
+namespace cc
+{
+struct
+    Options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_WASM64 / PP_WASM32 / PP_LINUX_X86_64 / PP_WIN64 */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
@@ -538,8 +570,8 @@ typedef struct
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
-    uint64_t
-        disabled_builtins[CC_DISABLED_BUILTIN_WORDS]; /* -fno-builtin-NAME */
+    uint64_t disabled_builtins
+        [cc::CC_DISABLED_BUILTIN_WORDS]; /* -fno-builtin-NAME */
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
     int c2y; /* C2y additions, with the C23 keyword set */
@@ -560,9 +592,9 @@ typedef struct
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
-    cc_optimizations
+    cc::Optimizations
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
-    cc_vir_aids vir_aid; /* -fvir-*: the developer's aids */
+    cc::VirAids vir_aid; /* -fvir-*: the developer's aids */
     int wrapv; /* -fwrapv, -fno-strict-overflow: signed overflow wraps (VIR sets no nsw) */
     int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */
     int debug;    /* -g: DWARF line tables (ELF, COFF) */
@@ -588,25 +620,26 @@ typedef struct
     int xcf, pfe_n, pfe_m, sprot, sp_gs, autozero;
     const char *sp_sym;
     int nthreads; /* emitter threads (0: 1) */
-    struct ElfObj
+    struct obj::ElfObj
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
-    struct as_context
+    struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
-    struct vbuffer
+    struct common::Buffer
         *wasm_obj; /* emit == 2 for wasm64: the object's bytes (arch/wasm/as) */
-} cc_options;
+};
 
-void cc_builtin_disable(uint64_t *bits, const char *name);
+void builtin_disable(uint64_t *bits, const char *name);
 
-typedef struct cc cc;
+struct Context;
 
 /* parse and analyse the whole TU; returns the number of errors */
-int cc_translation_unit_run(pp *p, const cc_options *o);
+int translation_unit_run(pp::Context *p, const cc::Options *o);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
-void cc_lazy_body_statistics(char *buf, size_t n);
+void lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */
-void cc_replay_coverage_statistics(char *buf, size_t n);
+void replay_coverage_statistics(char *buf, size_t n);
 /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
-void cc_replay_statistics(char *buf, size_t n);
+void replay_statistics(char *buf, size_t n);
 
+} // namespace cc
 #endif

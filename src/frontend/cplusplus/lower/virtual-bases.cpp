@@ -6,7 +6,7 @@ namespace cplusplus::lowering
 
 uint32_t c_lowering::virtual_base_address(uint32_t p, uint32_t again,
                                           entity_index k, entity_index v,
-                                          ast_qualified_type t)
+                                          cc::ast_qualified_type t)
 {
     const dynamic_class *d = analysis.dynamic_of(k);
     uint32_t index = 0;
@@ -22,26 +22,26 @@ uint32_t c_lowering::virtual_base_address(uint32_t p, uint32_t again,
 /* &((char *)again)[((ptrdiff_t *)*(char **)p)[index]] as a t: p (and
    again, a second copy of it) moved by an offset in its virtual table */
 uint32_t c_lowering::table_adjusted(uint32_t p, uint32_t again, int64_t index,
-                                    ast_qualified_type t)
+                                    cc::ast_qualified_type t)
 {
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type bytes = pointer_to(byte);
-    ast_qualified_type ptrdiff = ast_builder_type_ptrdiff(c);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type bytes = pointer_to(byte);
+    cc::ast_qualified_type ptrdiff = cc::ast_builder_type_ptrdiff(c);
     if (!p || !again)
         return 0;
     uint32_t table = dereference(
-        cast(p, pointer_to(bytes), AST_CAST_POINTER_TO_POINTER), bytes);
+        cast(p, pointer_to(bytes), cc::AST_CAST_POINTER_TO_POINTER), bytes);
     uint32_t offset = make(
-        AST_NODE_INDEX, ptrdiff,
-        cast(table, pointer_to(ptrdiff), AST_CAST_POINTER_TO_POINTER),
-        ast_builder_integer(c, ptrdiff,
-                            static_cast<int64_t>(static_cast<uint64_t>(index))),
-        0, 0, AST_NODE_FLAG_LVALUE);
-    uint32_t at = make(AST_NODE_INDEX, byte,
-                       cast(again, bytes, AST_CAST_POINTER_TO_POINTER), offset,
-                       0, 0, AST_NODE_FLAG_LVALUE);
-    return cast(make(AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0), t,
-                AST_CAST_POINTER_TO_POINTER);
+        cc::AST_NODE_INDEX, ptrdiff,
+        cast(table, pointer_to(ptrdiff), cc::AST_CAST_POINTER_TO_POINTER),
+        cc::ast_builder_integer(
+            c, ptrdiff, static_cast<int64_t>(static_cast<uint64_t>(index))),
+        0, 0, cc::AST_NODE_FLAG_LVALUE);
+    uint32_t at = make(cc::AST_NODE_INDEX, byte,
+                       cast(again, bytes, cc::AST_CAST_POINTER_TO_POINTER),
+                       offset, 0, 0, cc::AST_NODE_FLAG_LVALUE);
+    return cast(make(cc::AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0), t,
+                cc::AST_CAST_POINTER_TO_POINTER);
 }
 
 bool c_lowering::at_this(uint32_t n) const
@@ -97,14 +97,15 @@ uint32_t c_lowering::vtt_argument(entity_index b, token_index at)
     uint32_t index = sub_vtt_index(structor_class, of, offset);
     if (index == UINT32_MAX)
         return fail("a base without a sub-VTT", at);
-    ast_qualified_type vpp = pointer_to(ast_builder_type_pointer(c, void_type));
+    cc::ast_qualified_type vpp =
+        pointer_to(cc::ast_builder_type_pointer(c, void_type));
     if (structor_variant == 2) {
         uint32_t p = c_variable(c, vtt_parameter, vpp);
         uint32_t element =
-            make(AST_NODE_INDEX, pointer_to(void_type), p,
-                 to_ptrdiff(ast_builder_integer(
-                     c, ast_builder_type_basic(AST_TYPE_INT), index)),
-                 0, 0, AST_NODE_FLAG_LVALUE);
+            make(cc::AST_NODE_INDEX, pointer_to(void_type), p,
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), index)),
+                 0, 0, cc::AST_NODE_FLAG_LVALUE);
         return address_of(element, vpp);
     }
     uint32_t s = vtt(structor_class, at);
@@ -112,25 +113,26 @@ uint32_t c_lowering::vtt_argument(entity_index b, token_index at)
         return 0;
     vtt_layout layout;
     vtt_of(structor_class, layout);
-    ast_qualified_type array = ast_builder_type_array(
+    cc::ast_qualified_type array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     return element_address(s, array, index);
 }
 
-ast_qualified_type c_lowering::structor_type(entity_index e, token_index at)
+cc::ast_qualified_type c_lowering::structor_type(entity_index e, token_index at)
 {
     const entity &x = analysis.entity_table[e];
     const struct type &f = record(x.type);
-    owned_array<ast_qualified_type> parameters;
+    owned_array<cc::ast_qualified_type> parameters;
     parameters.append(
         pointer_to(type(analysis.entity_table[x.enclosing].type, at)));
-    parameters.append(pointer_to(ast_builder_type_pointer(c, void_type)));
+    parameters.append(pointer_to(cc::ast_builder_type_pointer(c, void_type)));
     checked_span<const qualified_type> p =
         analysis.type_table.parameters(x.type.unqualified());
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameters.append(parameter_type(p[i], at));
-    return ast_builder_type_function(c, type(f.operand, at), parameters.data(),
-                                     f.parameter_count + 2, f.variadic);
+    return cc::ast_builder_type_function(c, type(f.operand, at),
+                                         parameters.data(),
+                                         f.parameter_count + 2, f.variadic);
 }
 
 /*
@@ -147,9 +149,9 @@ uint32_t c_lowering::vtable_pointer_stores(const semantic_node &n)
 {
     entity_index k = n.entity_b();
     const dynamic_class *d = analysis.dynamic_of(k);
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type vpp = pointer_to(vp);
-    ast_qualified_type vppp = pointer_to(vpp);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vpp = pointer_to(vp);
+    cc::ast_qualified_type vppp = pointer_to(vpp);
     bool from_vtt = structor_variant == 2 && k == structor_class &&
                     analysis.entity_table[k].details().virtual_base_count;
     vtt_layout layout;
@@ -165,11 +167,12 @@ uint32_t c_lowering::vtable_pointer_stores(const semantic_node &n)
                 index = i;
         if (index != UINT32_MAX) {
             uint32_t p = c_variable(c, vtt_parameter, vpp);
-            point = make(AST_NODE_INDEX, vp, p,
-                         to_ptrdiff(ast_builder_integer(
-                             c, ast_builder_type_basic(AST_TYPE_INT), index)),
-                         0, 0, AST_NODE_FLAG_LVALUE);
-            point = cast(point, vpp, AST_CAST_POINTER_TO_POINTER);
+            point = make(
+                cc::AST_NODE_INDEX, vp, p,
+                to_ptrdiff(cc::ast_builder_integer(
+                    c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), index)),
+                0, 0, cc::AST_NODE_FLAG_LVALUE);
+            point = cast(point, vpp, cc::AST_CAST_POINTER_TO_POINTER);
         } else {
             point = address_point(k, g, n.at);
         }
@@ -184,7 +187,7 @@ uint32_t c_lowering::vtable_pointer_stores(const semantic_node &n)
             uint32_t self = expression(n.a);
             if (!self)
                 return 0;
-            where = cast(self, vppp, AST_CAST_POINTER_TO_POINTER);
+            where = cast(self, vppp, cc::AST_CAST_POINTER_TO_POINTER);
             if (group.offset)
                 where = offset_pointer(self, static_cast<int64_t>(group.offset),
                                        vppp);
@@ -207,7 +210,7 @@ uint32_t c_lowering::vtable_pointer_stores(const semantic_node &n)
    The non-virtual base conversions n's operand is made of add their
    offsets to the one check */
 uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
-                                         ast_qualified_type t)
+                                         cc::ast_qualified_type t)
 {
     uint32_t operand = n.a;
     for (;;) {
@@ -240,25 +243,26 @@ uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
         return 0;
     uint32_t again = read_again(r);
     uint32_t null =
-        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 0), t,
-             AST_CAST_NULL_POINTER);
-    return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), truth(p),
+        cast(cc::ast_builder_integer(
+                 c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
+             t, cc::AST_CAST_NULL_POINTER);
+    return make(cc::AST_NODE_CONDITIONAL, ast_unqualified_type(t), truth(p),
                 offset_pointer(again, offset, t), null, 0, 0);
 }
 
 uint32_t c_lowering::offset_pointer(uint32_t p, int64_t offset,
-                                    ast_qualified_type t)
+                                    cc::ast_qualified_type t)
 {
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
-    ast_qualified_type bytes = pointer_to(byte);
-    uint32_t by = ast_builder_integer(
-        c, ast_builder_type_ptrdiff(c),
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    cc::ast_qualified_type bytes = pointer_to(byte);
+    uint32_t by = cc::ast_builder_integer(
+        c, cc::ast_builder_type_ptrdiff(c),
         static_cast<int64_t>(static_cast<uint64_t>(offset)));
-    uint32_t at =
-        make(AST_NODE_INDEX, byte, cast(p, bytes, AST_CAST_POINTER_TO_POINTER),
-             by, 0, 0, AST_NODE_FLAG_LVALUE);
-    return cast(make(AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0), t,
-                AST_CAST_POINTER_TO_POINTER);
+    uint32_t at = make(cc::AST_NODE_INDEX, byte,
+                       cast(p, bytes, cc::AST_CAST_POINTER_TO_POINTER), by, 0,
+                       0, cc::AST_NODE_FLAG_LVALUE);
+    return cast(make(cc::AST_NODE_ADDRESS, bytes, at, 0, 0, 0, 0), t,
+                cc::AST_CAST_POINTER_TO_POINTER);
 }
 
 /*
@@ -283,14 +287,14 @@ uint32_t c_lowering::thunk(entity_index f, int64_t adjustment, token_index at,
                             name.get()))
         return fail("a thunk whose function's symbol is not mangled", at);
     /* f's linkage, as symbol() gives it */
-    int storage = AST_STORAGE_NONE;
-    uint32_t flags = AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AST_STORAGE_NONE;
+    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     symbol_linkage(f, storage, flags);
-    uint32_t s =
-        ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(), name.size(),
-                           entity_type(f, at), storage, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
+                                        name.size(), entity_type(f, at),
+                                        storage, flags, 0);
     symbol_visibility(f, s);
-    ast_builder_toplevel(c, s);
+    cc::ast_builder_toplevel(c, s);
     thunk_record r;
     r.f = f;
     r.adjustment = adjustment;
@@ -356,10 +360,10 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
     const struct type &ft = record(x.type);
     if (ft.variadic)
         return fail("a thunk of a variadic function", at);
-    ast_qualified_type function = entity_type(f, at);
+    cc::ast_qualified_type function = entity_type(f, at);
     checked_span<const qualified_type> types =
         analysis.type_table.parameters(x.type.unqualified());
-    owned_array<ast_qualified_type> parameter_types;
+    owned_array<cc::ast_qualified_type> parameter_types;
     parameter_types.append(pointer_to(
         type(qualified_type::make(
                  analysis.entity_table[x.enclosing].type.unqualified(),
@@ -370,9 +374,9 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
     uint32_t count = ft.parameter_count + 1;
     owned_array<uint32_t> forwarded, arguments;
     for (uint32_t k = 0; k < count; k++) {
-        ast_qualified_type t = parameter_types[k];
+        cc::ast_qualified_type t = parameter_types[k];
         uint32_t p = c_local(c, t);
-        ast_builder_symbol_flags_add(c, p, AST_SYMBOL_FLAG_PARAMETER);
+        cc::ast_builder_symbol_flags_add(c, p, cc::AST_SYMBOL_FLAG_PARAMETER);
         forwarded.append(p);
         auto read = [&] { return c_variable(c, p, t); };
         uint32_t value = read();
@@ -394,14 +398,14 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
         target = symbol(f, at, r.variant);
     if (!target)
         return false;
-    ast_builder_symbol_flags_add(c, target, AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, target, cc::AST_SYMBOL_FLAG_USED);
     uint32_t callee =
-        cast(make(AST_NODE_VARIABLE, function, target, 0, 0, 0, 0),
-             pointer_to(function), AST_CAST_FUNCTION_DECAY);
-    ast_qualified_type result = type(ft.operand, at);
+        cast(make(cc::AST_NODE_VARIABLE, function, target, 0, 0, 0, 0),
+             pointer_to(function), cc::AST_CAST_FUNCTION_DECAY);
+    cc::ast_qualified_type result = type(ft.operand, at);
     uint32_t call =
-        make(AST_NODE_CALL, result, callee,
-             ast_builder_list(c, arguments.data(), count), count, 0, 0);
+        make(cc::AST_NODE_CALL, result, callee,
+             cc::ast_builder_list(c, arguments.data(), count), count, 0, 0);
     uint32_t statement_node = 0;
     if (result_in_memory(ft.operand)) {
         /* [class.copy.elision]/1, [abi:calls]: the function builds its
@@ -410,26 +414,28 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
         if (!into)
             return false;
         uint32_t held[2] = {c_statement(c, into),
-                            ast_builder_node(c, AST_NODE_EXPRESSION, result,
-                                             result_node(result), 0, 0, 0, 0)};
+                            cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION,
+                                                 result, result_node(result), 0,
+                                                 0, 0, 0)};
         uint32_t value = statement_expression(result, block(held, 2));
         if (!value)
             return false;
-        statement_node =
-            ast_builder_node(c, AST_NODE_RETURN, void_type, value, 0, 0, 0, 0);
-        ast_builder_symbol_flags_add(c, r.symbol, AST_SYMBOL_FLAG_NOINLINE);
+        statement_node = cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+                                              value, 0, 0, 0, 0);
+        cc::ast_builder_symbol_flags_add(c, r.symbol,
+                                         cc::AST_SYMBOL_FLAG_NOINLINE);
     } else if (record(ft.operand).kind == type_kind::fundamental &&
                ast_unqualified_type(result) == void_type)
         statement_node = c_statement(c, call);
     else
-        statement_node =
-            ast_builder_node(c, AST_NODE_RETURN, void_type, call, 0, 0, 0, 0);
+        statement_node = cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+                                              call, 0, 0, 0, 0);
     uint32_t body = block(&statement_node, 1);
-    struct node &b = ast_builder_ast(c)->nodes[body];
-    b.a = ast_builder_list(c, forwarded.data(), count);
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
+    b.a = cc::ast_builder_list(c, forwarded.data(), count);
     b.aux = static_cast<uint16_t>(count);
-    ast_builder_symbol_body(c, r.symbol, body);
-    ast_builder_symbol_flags_add(c, r.symbol, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, r.symbol, body);
+    cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AST_SYMBOL_FLAG_DEFINED);
     return true;
 }
 
@@ -455,10 +461,10 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
         fail("a deleting destructor without a deallocation function", at);
         return false;
     }
-    ast_qualified_type self =
+    cc::ast_qualified_type self =
         pointer_to(type(analysis.entity_table[k].type, at));
     uint32_t p = c_local(c, self);
-    ast_builder_symbol_flags_add(c, p, AST_SYMBOL_FLAG_PARAMETER);
+    cc::ast_builder_symbol_flags_add(c, p, cc::AST_SYMBOL_FLAG_PARAMETER);
     auto self_value = [&] { return c_variable(c, p, self); };
     uint32_t statements[2];
     statements[0] = special_call(e, self_value(), {}, at);
@@ -469,32 +475,33 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
     uint32_t target = symbol(f, at);
     if (!target)
         return false;
-    ast_builder_symbol_flags_add(c, target, AST_SYMBOL_FLAG_USED);
-    ast_qualified_type function = entity_type(f, at);
+    cc::ast_builder_symbol_flags_add(c, target, cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_qualified_type function = entity_type(f, at);
     checked_span<const qualified_type> types = analysis.type_table.parameters(
         analysis.entity_table[f].type.unqualified());
     uint32_t arguments[2];
     uint32_t count = 1;
     arguments[0] = cast(self_value(), parameter_type(types[0], at),
-                        AST_CAST_POINTER_TO_POINTER);
+                        cc::AST_CAST_POINTER_TO_POINTER);
     if (d->deallocation_sized) {
-        arguments[1] = ast_builder_integer(
+        arguments[1] = cc::ast_builder_integer(
             c, ast_unqualified_type(parameter_type(types[1], at)),
             static_cast<int64_t>(analysis.entity_table[k].details().size));
         count = 2;
     }
     uint32_t callee =
-        cast(make(AST_NODE_VARIABLE, function, target, 0, 0, 0, 0),
-             pointer_to(function), AST_CAST_FUNCTION_DECAY);
-    uint32_t call = make(AST_NODE_CALL, void_type, callee,
-                         ast_builder_list(c, arguments, count), count, 0, 0);
+        cast(make(cc::AST_NODE_VARIABLE, function, target, 0, 0, 0, 0),
+             pointer_to(function), cc::AST_CAST_FUNCTION_DECAY);
+    uint32_t call =
+        make(cc::AST_NODE_CALL, void_type, callee,
+             cc::ast_builder_list(c, arguments, count), count, 0, 0);
     statements[1] = c_statement(c, call);
     uint32_t body = block(statements, 2);
-    struct node &b = ast_builder_ast(c)->nodes[body];
-    b.a = ast_builder_list(c, &p, 1);
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
+    b.a = cc::ast_builder_list(c, &p, 1);
     b.aux = 1;
-    ast_builder_symbol_body(c, s, body);
-    ast_builder_symbol_flags_add(c, s, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, s, body);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
     return true;
 }
 
@@ -503,37 +510,37 @@ bool c_lowering::deleting_destructor(entity_index e, token_index at,
 uint32_t c_lowering::virtual_function(entity_index f, uint32_t object,
                                       token_index at, uint32_t next)
 {
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type vpp = pointer_to(vp);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vpp = pointer_to(vp);
     uint32_t table = dereference(
-        cast(object, pointer_to(vpp), AST_CAST_POINTER_TO_POINTER), vpp);
+        cast(object, pointer_to(vpp), cc::AST_CAST_POINTER_TO_POINTER), vpp);
     uint32_t slot =
-        make(AST_NODE_INDEX, vp, table,
-             to_ptrdiff(ast_builder_integer(
-                 c, ast_builder_type_basic(AST_TYPE_INT),
+        make(cc::AST_NODE_INDEX, vp, table,
+             to_ptrdiff(cc::ast_builder_integer(
+                 c, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
                  analysis.entity_table[f].details().vtable_slot + next)),
-             0, 0, AST_NODE_FLAG_LVALUE);
-    ast_qualified_type ft = entity_type(f, at);
-    return cast(slot, pointer_to(ft), AST_CAST_POINTER_TO_POINTER);
+             0, 0, cc::AST_NODE_FLAG_LVALUE);
+    cc::ast_qualified_type ft = entity_type(f, at);
+    return cast(slot, pointer_to(ft), cc::AST_CAST_POINTER_TO_POINTER);
 }
 
 /* whether evaluating the lowered expression twice is evaluating it once:
    variables, their addresses, members, casts and reads through them */
 bool c_lowering::side_effect_free(uint32_t lowered) const
 {
-    const struct node &n = ast_builder_ast(c)->nodes[lowered];
+    const struct cc::node &n = cc::ast_builder_ast(c)->nodes[lowered];
     switch (n.op) {
-    case AST_NODE_VARIABLE:
-    case AST_NODE_NUMBER:
+    case cc::AST_NODE_VARIABLE:
+    case cc::AST_NODE_NUMBER:
         return true;
-    case AST_NODE_INDEX:
-    case AST_NODE_BINARY:
+    case cc::AST_NODE_INDEX:
+    case cc::AST_NODE_BINARY:
         return side_effect_free(n.a) && side_effect_free(n.b);
-    case AST_NODE_ADDRESS:
-    case AST_NODE_DEREFERENCE:
-    case AST_NODE_CAST:
+    case cc::AST_NODE_ADDRESS:
+    case cc::AST_NODE_DEREFERENCE:
+    case cc::AST_NODE_CAST:
         return side_effect_free(n.a);
-    case AST_NODE_MEMBER:
+    case cc::AST_NODE_MEMBER:
         return side_effect_free(n.a);
     default:
         return false;
@@ -559,16 +566,16 @@ bool c_lowering::complete_variant(entity_index e)
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
         return false;
-    ast_builder_symbol_flags_add(c, self, AST_SYMBOL_FLAG_PARAMETER);
+    cc::ast_builder_symbol_flags_add(c, self, cc::AST_SYMBOL_FLAG_PARAMETER);
     entity_index k = x.enclosing;
     uint32_t table = vtt(k, body.at);
     if (!table)
         return false;
     vtt_layout layout;
     vtt_of(k, layout);
-    ast_qualified_type array = ast_builder_type_array(
+    cc::ast_qualified_type array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
-    ast_qualified_type pointer =
+    cc::ast_qualified_type pointer =
         pointer_to(type(analysis.entity_table[k].type, body.at));
     uint32_t call = special_call(e, c_variable(c, self, pointer), {}, body.at,
                                  element_address(table, array, 0));
@@ -588,11 +595,11 @@ bool c_lowering::complete_variant(entity_index e)
     if (failure.what)
         return false;
     uint32_t block_node = block(statements, 2);
-    struct node &b = ast_builder_ast(c)->nodes[block_node];
-    b.a = ast_builder_list(c, &self, 1);
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[block_node];
+    b.a = cc::ast_builder_list(c, &self, 1);
     b.aux = 1;
-    ast_builder_symbol_body(c, complete, block_node);
-    ast_builder_symbol_flags_add(c, complete, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, complete, block_node);
+    cc::ast_builder_symbol_flags_add(c, complete, cc::AST_SYMBOL_FLAG_DEFINED);
     return true;
 }
 

@@ -184,7 +184,7 @@ void gnu_asm_string_value(token_stream &tokens, token_index t,
     const literal_value &v = tokens.files.value_of(tokens[t]);
     for (uint32_t i = 0; i < v.string_length; i++) {
         char c = static_cast<char>(units[v.string_offset + i]);
-        vbuffer_append(out.get(), &c, 1);
+        common::buffer_append(out.get(), &c, 1);
     }
 }
 

@@ -120,7 +120,7 @@ void preprocessor::set_translation_time()
 {
     /* [cpp.predefined]/1: "The date of translation of the source file" */
     time_t now = ::time(nullptr);
-    struct tm local;
+    tm local;
     localtime_r(&now, &local);
     static constexpr const char *months[] = {"Jan", "Feb", "Mar", "Apr",
                                              "May", "Jun", "Jul", "Aug",
@@ -138,8 +138,8 @@ bool preprocessor::start(const char *path)
     owned_buffer text;
     write_predefined_macros(text.get());
     if (!options.built_in.empty())
-        vbuffer_append(text.get(), options.built_in.data(),
-                       options.built_in.size());
+        common::buffer_append(text.get(), options.built_in.data(),
+                              options.built_in.size());
     source_files::entry &built_in =
         files.add_text("<built-in>", text.data(), text.size(), false);
     predefines_file = built_in.index;

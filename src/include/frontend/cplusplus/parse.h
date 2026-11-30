@@ -57,7 +57,7 @@ class token_stream
     source_location location(token_index i);
     source_position position(token_index i);
     /* the spelling of the token, its pieces separated by one space */
-    size_t spelling(token_index i, vbuffer *out);
+    size_t spelling(token_index i, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
        spellings are equal numbers), 0 if it is no identifier */
     uint32_t identifier(token_index i);
@@ -287,7 +287,7 @@ class syntax_tree
 
     /* the tree under n as indented lines: a nonterminal and where it
        starts, then its children; a token as its spelling in quotes */
-    void dump(node_index n, token_stream &tokens, vbuffer *out) const;
+    void dump(node_index n, token_stream &tokens, common::Buffer *out) const;
     /* [basic.link]: the declarations of the translation unit in order:
        those of its declaration-seq, or of a module unit's global module
        fragment, purview and private module fragment (and its

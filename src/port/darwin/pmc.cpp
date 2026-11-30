@@ -15,7 +15,7 @@ typedef struct kpep_db kpep_db;
 typedef struct kpep_config kpep_config;
 typedef struct kpep_event kpep_event;
 
-#define KPC_MAX 32
+constexpr auto KPC_MAX = 32;
 
 static int (*kpc_force_all_ctrs_set)(int);
 static int (*kpc_set_config)(uint32_t, uint64_t *);

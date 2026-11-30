@@ -9,20 +9,20 @@
    Loop references already carry the shared prepass's loop weight. */
 static bool x64_local_profitable(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
-    const sym *y = &c->syms[s];
-    cc_value cv;
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
+    cc::Value cv;
 
     if (e->unit->local_use_weights[s] < 4)
         return false;
     /* walk_declaration_emit binds these constants without any storage. Reserving a physical
 	   home would add callee saves while removing no memory accesses. */
-    if (!(y->flags & AST_SYMBOL_FLAG_PARAMETER) &&
-        y->sc != AST_STORAGE_REGISTER && y->body &&
+    if (!(y->flags & cc::AST_SYMBOL_FLAG_PARAMETER) &&
+        y->sc != cc::AST_STORAGE_REGISTER && y->body &&
         !(e->unit->symbol_flags[s] &
           (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN)) &&
         !codegen_expression_has_side_effects(c, y->body) &&
-        cc_eval(c, y->body, &cv) && cv.kind == CC_VALUE_INTEGER)
+        cc::eval(c, y->body, &cv) && cv.kind == cc::CC_VALUE_INTEGER)
         return false;
     return true;
 }
@@ -40,14 +40,14 @@ VPRIV void x64_locals_begin(codegen_context *e, uint32_t s)
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         !e->unit->local_register_count)
         return;
-    if (n > (unsigned)e->unit->local_register_count)
-        n = (unsigned)e->unit->local_register_count;
-    unsigned selected =
-        em_select_locals(e, s, vspan(X->local_symbols, n), em_local_gpr_type);
+    if (n > static_cast<unsigned>(e->unit->local_register_count))
+        n = static_cast<unsigned>(e->unit->local_register_count);
+    unsigned selected = em_select_locals(
+        e, s, common::vspan(X->local_symbols, n), em_local_gpr_type);
     /* At most four profitability checks; no second walk or candidate buffer.
 	   Filtered homes remain unused; refilling can move into shared selection
 	   if measurements justify a richer profitability interface. */
-    for (auto local_symbol : vspan(X->local_symbols, selected))
+    for (auto local_symbol : common::vspan(X->local_symbols, selected))
         if (x64_local_profitable(e, local_symbol))
             X->local_symbols[X->local_register_count++] = local_symbol;
     for (unsigned i = 0; i < X->local_register_count; i++) {
@@ -97,7 +97,7 @@ VPRIV bool x64_byref(codegen_context *e, uint32_t s)
     walk_argument a;
 
     if (!e->x64_context->msfn || e->walk_state->instance ||
-        !(e->compile_context->syms[s].flags & AST_SYMBOL_FLAG_PARAMETER))
+        !(e->compile_context->syms[s].flags & cc::AST_SYMBOL_FLAG_PARAMETER))
         return false;
     x64w_classify(e, e->compile_context->syms[s].ty, &a, false);
     return (a.is_in_memory || a.is_sse_up) &&

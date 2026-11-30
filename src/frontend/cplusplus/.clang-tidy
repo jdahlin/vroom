@@ -1,0 +1,5 @@
+# The C++ front end: its absence is optional<T> and checked_span, counted by
+# bench/cxx-nullptr.py, so clang-tidy's nullptr rewrite does not apply here
+# (a 0 it reads as a null pointer is often an index type's, table_index).
+InheritParentConfig: true
+Checks: -modernize-use-nullptr

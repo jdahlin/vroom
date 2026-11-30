@@ -15,19 +15,19 @@ VPRIV bool em_udivconst32(uint32_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true; /* The quotient is at most one. */
         return true;
     }
-    unsigned shift = 31 - (unsigned)__builtin_clz(d);
+    unsigned shift = 31 - static_cast<unsigned>(__builtin_clz(d));
     uint64_t numerator = UINT64_C(1) << (32 + shift);
     uint64_t multiplier = numerator / d;
-    uint32_t residue = (uint32_t)(numerator - multiplier * d);
+    uint32_t residue = static_cast<uint32_t>(numerator - multiplier * d);
     /* A rounded-up reciprocal needs no correction when its error is small
 	 * enough over the full unsigned32 input domain. Otherwise double the
 	 * reciprocal precision, keeping the implicit 33rd bit in the add step. */
     if (d - residue >= (UINT32_C(1) << shift)) {
-        multiplier = multiplier * 2 + ((uint64_t)residue * 2 >= d);
+        multiplier = multiplier * 2 + (static_cast<uint64_t>(residue) * 2 >= d);
         r->add = true;
     }
-    r->magic = (uint32_t)(multiplier + 1);
-    r->shift = (uint8_t)shift;
+    r->magic = static_cast<uint32_t>(multiplier + 1);
+    r->shift = static_cast<uint8_t>(shift);
     return true;
 }
 
@@ -43,32 +43,34 @@ VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true;
         return true;
     }
-    unsigned shift = 63 - (unsigned)__builtin_clzll(d);
-    u128 numerator = (u128)1 << (64 + shift);
+    unsigned shift = 63 - static_cast<unsigned>(__builtin_clzll(d));
+    u128 numerator = static_cast<u128>(1) << (64 + shift);
     u128 multiplier = numerator / d;
-    uint64_t residue = (uint64_t)(numerator - multiplier * d);
+    uint64_t residue = static_cast<uint64_t>(numerator - multiplier * d);
     if (d - residue >= (UINT64_C(1) << shift)) {
-        multiplier = multiplier * 2 + ((u128)residue * 2 >= d);
+        multiplier = multiplier * 2 + (static_cast<u128>(residue) * 2 >= d);
         r->add = true;
     }
-    r->magic = (uint64_t)(multiplier + 1);
-    r->shift = (uint8_t)shift;
+    r->magic = static_cast<uint64_t>(multiplier + 1);
+    r->shift = static_cast<uint8_t>(shift);
     return true;
 }
 
-VPRIV bool em_udivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                        em_udivconst_recipe *r)
+VPRIV bool em_udivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
+                        i128 rhs, em_udivconst_recipe *r)
 {
-    if ((op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
-    unsigned size = (unsigned)codegen_type_size(c, ty);
+    unsigned size = static_cast<unsigned>(codegen_type_size(c, ty));
     if (size == 4)
-        return em_udivconst32((uint32_t)codegen_integer_truncate(c, rhs, ty),
-                              op == LEX_TOKEN_PERCENT, r);
+        return em_udivconst32(
+            static_cast<uint32_t>(codegen_integer_truncate(c, rhs, ty)),
+            op == lex::LEX_TOKEN_PERCENT, r);
     if (size == 8)
-        return em_udivconst64((uint64_t)codegen_integer_truncate(c, rhs, ty),
-                              op == LEX_TOKEN_PERCENT, r);
+        return em_udivconst64(
+            static_cast<uint64_t>(codegen_integer_truncate(c, rhs, ty)),
+            op == lex::LEX_TOKEN_PERCENT, r);
     return false;
 }

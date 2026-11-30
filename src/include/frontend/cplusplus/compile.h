@@ -23,8 +23,8 @@ struct cplusplus_compile_options {
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;
     size_t predefines_length;
-    const pp_opts *search; /* the include search path (dirs, nquote, ...) */
-    int errfd;             /* where diagnostics go */
+    const pp::Opts *search; /* the include search path (dirs, nquote, ...) */
+    int errfd;              /* where diagnostics go */
     /* the options the front end reads itself, in command-line order:
        -W..., -w, -pedantic, -pedantic-errors, -fms-extensions,
        -fms-compatibility, -f[no-]char8_t, -[f][no-]trigraphs,
@@ -51,16 +51,17 @@ struct cplusplus_compile_options {
    -fcxx-dump= the outputs asked for go to co->outfd, the translation unit
    is taken only as far as they need, and code is generated only when -S or
    -c asks for it too */
-int cplusplus_compile(const struct cplusplus_compile_options *o, pp *p,
-                      const cc_options *co);
+int cplusplus_compile(const struct cplusplus_compile_options *o, pp::Context *p,
+                      const cc::Options *co);
 
 /* the text of a file that the front end reads in place of the file's on
    disk, or NULL to read it: vpp --rename-symbol's edited files, read by
    every translation unit of its second pass.  Set while no translation unit
    runs; the hook is called from any thread, and the text must stay as it is
    until the hook is unset */
-typedef const char *(*cplusplus_source_overlay)(void *context, const char *path,
-                                                size_t *length);
+using cplusplus_source_overlay = const char *(*)(void *context,
+                                                 const char *path,
+                                                 size_t *length);
 void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context);
 
 #ifdef __cplusplus

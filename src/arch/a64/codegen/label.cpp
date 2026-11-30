@@ -25,7 +25,7 @@ static void kv_join(codegen_context *e, uint32_t l)
         int k = __builtin_ctz(m);
 
         if (!(st->valid >> k & 1) || st->values[k] != e->known_values[k])
-            e->known_values_valid &= (uint16_t)~(1u << k);
+            e->known_values_valid &= static_cast<uint16_t>(~(1u << k));
     }
 }
 
@@ -34,11 +34,15 @@ VPRIV void deflabel(codegen_context *e, uint32_t l)
     kv_join(e, l);
     if (e->label_reference_counts[l])
         e->is_reachable = true;
-    if (!e->dry_run_depth)
-        e->label_known_values_index[l] =
-            !e->is_reachable        ? CODEGEN_KNOWN_LABEL_DROPPED
-            : e->known_values_valid ? CODEGEN_KNOWN_LABEL_KNOWN
-                                    : CODEGEN_KNOWN_LABEL_PLACED;
+    if (!e->dry_run_depth) {
+        if (!e->is_reachable) {
+            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_DROPPED;
+        } else if (e->known_values_valid) {
+            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_KNOWN;
+        } else {
+            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_PLACED;
+        }
+    }
     if (!e->is_reachable)
         return;
     a64_record_emit(e, A64_OP_LABEL)->label = l;

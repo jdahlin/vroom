@@ -17,6 +17,9 @@
 #include "common/literal.h"
 #include "driver-internal.h"
 
+namespace driver
+{
+
 enum { /* a row's index */
 #define X(field, name, level) DRIVER_OPT_##field,
        CC_OPTIMIZATIONS(X)
@@ -26,7 +29,7 @@ enum { /* a row's index */
 static const struct {
     const char *name;
     int level;
-} driver_optimizations[CC_OPTIMIZATION_COUNT] = {
+} optimizations[cc::CC_OPTIMIZATION_COUNT] = {
 #define X(field, name, level) {name, level},
     CC_OPTIMIZATIONS(X)
 #undef X
@@ -36,12 +39,12 @@ static const struct {
 static const struct {
     const char *alias;
     int row;
-} driver_optimization_aliases[] = {
-    {"tree-vectorize", DRIVER_OPT_vectorize},
+} optimization_aliases[] = {
+    {"tree-vectorize", driver::DRIVER_OPT_vectorize},
 };
 
 /* the level of -O<s>: clang's reading (-O is -O1, a number above 3 is 3) */
-VPRIV int driver_optimization_level(const char *s)
+VPRIV int optimization_level(const char *s)
 {
     if (!*s || !strcmp(s, "1") || !strcmp(s, "g"))
         return 1;
@@ -52,21 +55,21 @@ VPRIV int driver_optimization_level(const char *s)
     return 3;
 }
 
-static int driver_optimization_find(const char *name)
+static int optimization_find(const char *name)
 {
-    for (int i = 0; i < CC_OPTIMIZATION_COUNT; i++)
-        if (!strcmp(name, driver_optimizations[i].name))
+    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++)
+        if (!strcmp(name, driver::optimizations[i].name))
             return i;
-    for (auto alias : driver_optimization_aliases)
+    for (auto alias : driver::optimization_aliases)
         if (!strcmp(name, alias.alias))
             return alias.row;
     return -1;
 }
 
 /* a is an option of this file: it is recorded in job (a bad value: job->bad_value_option); false: not one */
-VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
+VPRIV bool optimization_option(driver::Job *job, const char *a)
 {
-    cc_vir_aids *v = &job->vir_aid;
+    cc::VirAids *v = &job->vir_aid;
     const char *name;
     bool no;
     int row;
@@ -96,10 +99,14 @@ VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
     else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
-        v->ccmp = !strcmp(m, "all")    ? CC_CCMP_ALL
-                  : !strcmp(m, "none") ? CC_CCMP_NONE
-                                       : CC_CCMP_SELECT;
-        if (v->ccmp == CC_CCMP_SELECT && strcmp(m, "select"))
+        if (!strcmp(m, "all")) {
+            v->ccmp = cc::CC_CCMP_ALL;
+        } else if (!strcmp(m, "none")) {
+            v->ccmp = cc::CC_CCMP_NONE;
+        } else {
+            v->ccmp = cc::CC_CCMP_SELECT;
+        }
+        if (v->ccmp == cc::CC_CCMP_SELECT && strcmp(m, "select"))
             job->bad_value_option = a;
     } else if (!no && !strncmp(name, "vir-probe=", 10)) {
         char *end;
@@ -107,7 +114,7 @@ VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
 
         if (end == name + 10 || *end || mask < 0 || mask > 0xffff)
             job->bad_value_option = a;
-        v->probe = (int)mask;
+        v->probe = static_cast<int>(mask);
     } else if (!strcmp(name, "vir-map"))
         v->map = !no;
     else if (!no && !strncmp(name, "vir-map-function=", 17))
@@ -116,28 +123,37 @@ VPRIV bool driver_optimization_option(struct driver_job *job, const char *a)
         v->passes = name + 11;
     else if (!no && !strncmp(name, "vir-functions=", 14))
         v->functions = name + 14;
-    else if ((row = driver_optimization_find(name)) >= 0)
-        job->optimization[row] = no ? -1 : 1;
-    else
+    else if ((row = driver::optimization_find(name)) >= 0) {
+        if (no) {
+            job->optimization[row] = static_cast<signed char>(-1);
+        } else {
+            job->optimization[row] = 1;
+        }
+    } else
         return false;
     return true;
 }
 
 /* what the job's level and options turn on */
-VPRIV cc_optimizations driver_optimization_resolve(const struct driver_job *job)
+VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
-    bool on[CC_OPTIMIZATION_COUNT];
+    bool on[cc::CC_OPTIMIZATION_COUNT];
     bool vir;
 
-    for (int i = 0; i < CC_OPTIMIZATION_COUNT; i++)
-        on[i] = job->optimization[i]
-                    ? job->optimization[i] > 0
-                    : job->optimization_level >= driver_optimizations[i].level;
-    vir = on[DRIVER_OPT_vir];
-    cc_optimizations result = {
+    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++) {
+        if (job->optimization[i]) {
+            on[i] = job->optimization[i] > 0;
+        } else {
+            on[i] = job->optimization_level >= driver::optimizations[i].level;
+        }
+    }
+    vir = on[driver::DRIVER_OPT_vir];
+    cc::Optimizations result = {
 #define X(field, name, level) .field = vir && on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)
 #undef X
     };
     return result;
 }
+
+} // namespace driver

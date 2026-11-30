@@ -1,3 +1,6 @@
+
+namespace ld
+{
 /*
  * The command line: GNU ld's options as lld's MinGW driver (lld/MinGW)
  * accepts them, with its defaults for x86-64 (-m i386pep).  Long options take
@@ -7,10 +10,10 @@
  * directory, the .dll.a forms only under -Bdynamic).
  */
 
-typedef struct {
+struct pe_input_arg {
     const char *path;
     bool whole_archive;
-} pe_input_arg;
+};
 
 static pe_input_arg *pe_inputs;
 static uint32_t pe_input_count, pe_input_capacity;
@@ -25,7 +28,11 @@ static bool pe_flag(const char *a, const char *name)
 {
     if (a[0] != '-')
         return false;
-    a += a[1] == '-' ? 2 : 1;
+    if (a[1] == '-') {
+        a += 2;
+    } else {
+        a += 1;
+    }
     return !strcmp(a, name);
 }
 
@@ -34,15 +41,19 @@ static const char *pe_value(int argc, char **argv, int *i, const char *name)
 {
     const char *a = argv[*i];
     if (a[0] != '-')
-        return NULL;
-    a += a[1] == '-' ? 2 : 1;
+        return nullptr;
+    if (a[1] == '-') {
+        a += 2;
+    } else {
+        a += 1;
+    }
     size_t n = strlen(name);
     if (strncmp(a, name, n))
-        return NULL;
+        return nullptr;
     if (a[n] == '=')
         return a + n + 1;
     if (a[n])
-        return NULL;
+        return nullptr;
     if (*i + 1 >= argc) {
         pe_error("-%s: missing argument", name);
         return "";
@@ -55,7 +66,7 @@ static const char *pe_short(int argc, char **argv, int *i, char c)
 {
     const char *a = argv[*i];
     if (a[0] != '-' || a[1] != c)
-        return NULL;
+        return nullptr;
     if (a[2])
         return a + 2;
     if (*i + 1 >= argc) {
@@ -83,7 +94,13 @@ static void pe_parse_reserve_commit(const char *opt, const char *s,
                                     uint64_t *reserve, uint64_t *commit)
 {
     const char *comma = strchr(s, ',');
-    char *a = pe_strndup(s, comma ? (size_t)(comma - s) : strlen(s));
+    size_t selected;
+    if (comma) {
+        selected = static_cast<size_t>(comma - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *a = pe_strndup(s, selected);
     if (!pe_parse_u64(a, reserve))
         pe_error("%s: invalid number: %s", opt, a);
     if (comma && !pe_parse_u64(comma + 1, commit))
@@ -95,17 +112,23 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
                              uint16_t *minor)
 {
     const char *dot = strchr(s, '.');
-    char *a = pe_strndup(s, dot ? (size_t)(dot - s) : strlen(s));
+    size_t selected;
+    if (dot) {
+        selected = static_cast<size_t>(dot - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *a = pe_strndup(s, selected);
     uint64_t v;
     if (!pe_parse_u64(a, &v) || v > 0xffff)
         pe_error("%s: invalid number: %s", opt, a);
     else
-        *major = (uint16_t)v;
+        *major = static_cast<uint16_t>(v);
     if (dot) {
         if (!pe_parse_u64(dot + 1, &v) || v > 0xffff)
             pe_error("%s: invalid number: %s", opt, dot + 1);
         else
-            *minor = (uint16_t)v;
+            *minor = static_cast<uint16_t>(v);
     } else
         *minor = 0;
 }
@@ -134,7 +157,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
                 return p;
         }
         pe_error("unable to find library -l%s", name);
-        return NULL;
+        return nullptr;
     }
     for (uint32_t d = 0; d < pe_search_dir_count; d++) {
         const char *dir = pe_search_dirs[d], *p;
@@ -164,7 +187,7 @@ static const char *pe_library_search(const char *name, bool bstatic)
         }
     }
     pe_error("unable to find library -l%s", name);
-    return NULL;
+    return nullptr;
 }
 
 static void pe_input_add(const char *path, bool whole)
@@ -173,7 +196,7 @@ static void pe_input_add(const char *path, bool whole)
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
-static void pe_export_add(const pe_export *e)
+static void pe_export_add(const ld::pe_export *e)
 {
     PE_PUSH(cfg.exports, cfg.nexports, cfg.export_capacity, *e);
 }
@@ -181,11 +204,16 @@ static void pe_export_add(const pe_export *e)
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
 static void pe_export_parse(const char *spec, bool from_directive)
 {
-    pe_export e = {0};
+    ld::pe_export e = {nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
-    char *name =
-        pe_strndup(spec, comma ? (size_t)(comma - spec) : strlen(spec));
+    size_t selected;
+    if (comma) {
+        selected = static_cast<size_t>(comma - spec);
+    } else {
+        selected = strlen(spec);
+    }
+    char *name = pe_strndup(spec, selected);
     char *eq = strchr(name, '=');
     if (eq) {
         *eq = 0;
@@ -195,10 +223,15 @@ static void pe_export_parse(const char *spec, bool from_directive)
         e.name = e.symbol_name = name;
     while (comma) {
         const char *next = strchr(comma + 1, ',');
-        char *tok = pe_strndup(comma + 1, next ? (size_t)(next - comma - 1)
-                                               : strlen(comma + 1));
+        size_t selected_2;
+        if (next) {
+            selected_2 = static_cast<size_t>(next - comma - 1);
+        } else {
+            selected_2 = strlen(comma + 1);
+        }
+        char *tok = pe_strndup(comma + 1, selected_2);
         for (char *c = tok; *c; c++)
-            *c = (char)tolower((unsigned char)*c);
+            *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
         if (!strcmp(tok, "data"))
             e.data = true;
         else if (!strcmp(tok, "constant"))
@@ -210,7 +243,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
         else if (tok[0] == '@') {
             uint64_t v;
             if (pe_parse_u64(tok + 1, &v) && v && v < 0x10000)
-                e.ordinal = (uint16_t)v;
+                e.ordinal = static_cast<uint16_t>(v);
             else
                 pe_error("invalid /export: %s", spec);
         } else
@@ -231,8 +264,9 @@ static void pe_def_file_read(const char *path)
             close(fd);
         return;
     }
-    char *text = (char *)(pe_alloc((size_t)st.st_size + 1));
-    ssize_t got = read(fd, text, (size_t)st.st_size);
+    char *text =
+        static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
+    ssize_t got = read(fd, text, static_cast<size_t>(st.st_size));
     close(fd);
     if (got < 0)
         got = 0;
@@ -267,11 +301,15 @@ static void pe_def_file_read(const char *path)
                 while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '=')
                     p++;
             char c = *p;
-            tok[nt++] = pe_strndup(b, (size_t)(p - b));
+            tok[nt++] = pe_strndup(b, static_cast<size_t>(p - b));
             if (c == '"')
                 p++;
         }
-        line = nl ? nl + 1 : NULL;
+        if (nl) {
+            line = nl + 1;
+        } else {
+            line = nullptr;
+        }
         if (!nt)
             continue;
         if (!strcasecmp(tok[0], "EXPORTS")) {
@@ -290,7 +328,7 @@ static void pe_def_file_read(const char *path)
             pe_error("%s: unknown directive: %s", path, tok[0]);
             continue;
         }
-        pe_export e = {0};
+        ld::pe_export e = {nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
         if (k + 1 < nt && !strcmp(tok[k], "=")) {
@@ -301,7 +339,7 @@ static void pe_def_file_read(const char *path)
             if (tok[k][0] == '@') {
                 uint64_t v;
                 if (pe_parse_u64(tok[k] + 1, &v) && v && v < 0x10000)
-                    e.ordinal = (uint16_t)v;
+                    e.ordinal = static_cast<uint16_t>(v);
                 else
                     pe_error("%s: invalid ordinal: %s", path, tok[k]);
             } else if (!strcasecmp(tok[k], "NONAME"))
@@ -357,7 +395,7 @@ static const char *const pe_ignored_flags[] = {
     "full-shutdown",
     "no-allow-shlib-undefined",
     "pic-executable",
-    NULL,
+    nullptr,
 };
 static const char *const pe_ignored_values[] = {
     "plugin",
@@ -373,13 +411,19 @@ static const char *const pe_ignored_values[] = {
     "sort-section",
     "hash-style",
     "dependent-load-flag",
-    NULL,
+    nullptr,
 };
 
 static bool pe_subsystem_parse(const char *s)
 {
     const char *colon = strchr(s, ':');
-    char *n = pe_strndup(s, colon ? (size_t)(colon - s) : strlen(s));
+    size_t selected;
+    if (colon) {
+        selected = static_cast<size_t>(colon - s);
+    } else {
+        selected = strlen(s);
+    }
+    char *n = pe_strndup(s, selected);
     static const struct {
         const char *name;
         uint16_t v;
@@ -397,7 +441,7 @@ static bool pe_subsystem_parse(const char *s)
         {"xbox", IMAGE_SUBSYSTEM_XBOX},
     };
     for (char *c = n; *c; c++)
-        *c = (char)tolower((unsigned char)*c);
+        *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
     for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
         if (!strcmp(n, tab[i].name)) {
             cfg.subsystem = tab[i].v;
@@ -473,7 +517,7 @@ static bool pe_bool_option(const char *a)
 /* false: stop without linking (--version) */
 static bool pe_options_parse(int argc, char **argv)
 {
-    cfg.output = NULL;
+    cfg.output = nullptr;
     cfg.subsystem = IMAGE_SUBSYSTEM_UNKNOWN;
     cfg.major_subsystem = 6;
     cfg.major_os = 6;
@@ -493,7 +537,7 @@ static bool pe_options_parse(int argc, char **argv)
     cfg.demangle = true;
     cfg.allow_duplicate_weak = true;
     bool bstatic = false, whole = false, have_m = false;
-    const char *m = NULL;
+    const char *m = nullptr;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v;
@@ -593,7 +637,7 @@ static bool pe_options_parse(int argc, char **argv)
             if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
                 pe_error("--file-alignment: invalid number: %s", v);
             else
-                cfg.file_align = (uint32_t)x;
+                cfg.file_align = static_cast<uint32_t>(x);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "section-alignment"))) {
@@ -601,10 +645,10 @@ static bool pe_options_parse(int argc, char **argv)
             if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
                 pe_error("--section-alignment: invalid number: %s", v);
             else
-                cfg.section_align = (uint32_t)x;
+                cfg.section_align = static_cast<uint32_t>(x);
             continue;
         }
-        uint16_t *vmaj = NULL, *vmin = NULL;
+        uint16_t *vmaj = nullptr, *vmin = nullptr;
         bool is_major = false;
         if ((v = pe_value(argc, argv, &i, "major-os-version"))) {
             vmaj = &cfg.major_os;
@@ -631,9 +675,9 @@ static bool pe_options_parse(int argc, char **argv)
             else if (vmaj == &cfg.major_image || vmin == &cfg.minor_image)
                 ; /* lld 23 accepts the image version and writes 0.0: so does vlink */
             else if (is_major)
-                *vmaj = (uint16_t)x;
+                *vmaj = static_cast<uint16_t>(x);
             else
-                *vmin = (uint16_t)x;
+                *vmin = static_cast<uint16_t>(x);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "out-implib"))) {
@@ -723,13 +767,18 @@ static bool pe_options_parse(int argc, char **argv)
                 "dependency-file",
                 "lto-emit-asm",
                 "use-temp-file",
-                NULL,
+                nullptr,
             };
             bool done = false;
             for (const char *const *u = unsupported_values; *u && !done; u++)
                 if ((v = pe_value(argc, argv, &i, *u))) {
-                    pe_error("-%s%s is not supported by vlink",
-                             a[1] == '-' ? "-" : "", *u);
+                    const char *selected;
+                    if (a[1] == '-') {
+                        selected = "-";
+                    } else {
+                        selected = "";
+                    }
+                    pe_error("-%s%s is not supported by vlink", selected, *u);
                     done = true;
                 }
             if (done)
@@ -746,7 +795,7 @@ static bool pe_options_parse(int argc, char **argv)
         for (const char *const *f = pe_ignored_flags; *f && !ignored; f++)
             ignored = pe_flag(a, *f);
         for (const char *const *f = pe_ignored_values; *f && !ignored; f++)
-            ignored = pe_value(argc, argv, &i, *f) != NULL;
+            ignored = pe_value(argc, argv, &i, *f) != nullptr;
         if (ignored)
             continue;
         if (a[1] == '-') {
@@ -810,7 +859,11 @@ static bool pe_options_parse(int argc, char **argv)
         }
         pe_error("unknown argument: %s", a);
     }
-    cfg.build_id = build_id < 0 ? cfg.debug == 2 : build_id;
+    if (build_id < 0) {
+        cfg.build_id = cfg.debug == 2;
+    } else {
+        cfg.build_id = static_cast<bool>(build_id);
+    }
 
     if (have_m && strcmp(m, "i386pep")) {
         /* other machines are known to lld; their inputs then conflict with x64 objects */
@@ -827,10 +880,20 @@ static bool pe_options_parse(int argc, char **argv)
         else
             pe_error("unknown parameter: -m%s", m);
     }
-    if (!cfg.output)
-        cfg.output = cfg.dll ? "a.dll" : "a.exe";
-    if (!cfg.image_base_set)
-        cfg.image_base = cfg.dll ? 0x180000000ull : 0x140000000ull;
+    if (!cfg.output) {
+        if (cfg.dll) {
+            cfg.output = "a.dll";
+        } else {
+            cfg.output = "a.exe";
+        }
+    }
+    if (!cfg.image_base_set) {
+        if (cfg.dll) {
+            cfg.image_base = 0x180000000ull;
+        } else {
+            cfg.image_base = 0x140000000ull;
+        }
+    }
     if (cfg.dll)
         cfg.ts_aware = false;
     if (!cfg.relocatable)
@@ -839,3 +902,5 @@ static bool pe_options_parse(int argc, char **argv)
         pe_error("no input files");
     return true;
 }
+
+} // namespace ld

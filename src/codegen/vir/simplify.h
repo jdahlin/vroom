@@ -15,11 +15,11 @@
  * address and type).  Constants are numbered first: the walker makes one per use.  What
  * nothing uses any more goes at the end. */
 
-typedef struct virbuild_value_entry {
+struct virbuild_value_entry {
     uint32_t opcode, type, flags, a, b, c, generation, value;
-} virbuild_value_entry; /* (key) -> value */
+}; /* (key) -> value */
 
-typedef struct virbuild_simplify_state {
+struct virbuild_simplify_state {
     uint32_t *
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint32_t *use_counts,
@@ -38,7 +38,7 @@ typedef struct virbuild_simplify_state {
 				 * blocks costs a register more often than it saves an instruction */
     uint32_t *immediate_dominators, *dominator_first_child,
         *dominator_next_sibling; /* the dominator tree */
-    uint32_t undefined_values[VIR_TYPE_COUNT];
+    uint32_t undefined_values[vir::VIR_TYPE_COUNT];
     /* loads across blocks (virbuild_far_load_find): positions in reverse postorder, what may write, the loops */
     uint32_t *positions; /* per value below n0: its position (0: none) */
     uint32_t *writers,
@@ -51,17 +51,18 @@ typedef struct virbuild_simplify_state {
         *loop_parent; /* per loop: first and last index, the loop round it */
     uint8_t
         *loop_is_merged; /* ... made of retreating edges to different blocks */
-} virbuild_simplify_state;
+};
 
-typedef struct virbuild_address {
+struct virbuild_address {
     uint32_t base;
     bool slot;
     int64_t off;
-} virbuild_address;
+};
 
 #define VIRBUILD_FAR_LOAD_OFFSET_MAX                                           \
-    ((int64_t)1 << 40)                   /* offsets beyond are not compared */
-#define VIRBUILD_FAR_LOAD_WRITERS_MAX 32 /* writers looked at per load */
+    ((int64_t)1 << 40) /* offsets beyond are not compared */
+inline constexpr auto VIRBUILD_FAR_LOAD_WRITERS_MAX =
+    32; /* writers looked at per load */
 
 /* rules.c */
 VPRIV void virbuild_use_count_increment(virbuild_context *V,

@@ -46,15 +46,15 @@ int main(void)
 		VVECTOR_APPEND(s.v, s.n, s.cap, (uint8_t)i);
 	}
 	CHECK(s.n == 32768 && s.cap == 32768);
-	vjob_fail_fd = open("/dev/null", 1);
-	vjob_jb = &jb;
+	common::job_fail_fd = open("/dev/null", 1);
+	common::job_jb = &jb;
 	if (!setjmp(jb)) {
 		VVECTOR_APPEND(s.v, s.n, s.cap, 1);	/* needs 65536: not representable */
 		CHECK(!"the overflowing append returned");
 	} else {
 		CHECK(s.n == 32768);
 	}
-	vjob_jb = NULL;
+	common::job_jb = NULL;
 	free(s.v);
 
 	{	/* the _IN forms: memory from alloc, old contents copied */

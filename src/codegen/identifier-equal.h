@@ -18,22 +18,29 @@
 /* Interning already stores the first 16 bytes as padded words. Compare short
  * literal identifiers without rescanning their spelling or interning again.
  * The literal length is compile-time constant at every call site. */
-static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal, size_t len)
+static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
+                                               size_t len)
 {
-	uint64_t a = 0, b = 0;
-	const vident *v;
+    uint64_t a = 0, b = 0;
+    const common::vident *v;
 
-	if (!id || len > 16)
-		return false;
-	v = &vintern_ents[id];
-	if (v->len != len)
-		return false;
-	memcpy(&a, literal, len < 8 ? len : 8);
-	if (len > 8)
-		memcpy(&b, literal + 8, len - 8);
-	return v->w0 == a && (len <= 8 || v->w1 == b);
+    if (!id || len > 16)
+        return false;
+    v = &common::intern_ents[id];
+    if (v->len != len)
+        return false;
+    size_t selected;
+    if (len < 8) {
+        selected = len;
+    } else {
+        selected = 8;
+    }
+    memcpy(&a, literal, selected);
+    if (len > 8)
+        memcpy(&b, literal + 8, len - 8);
+    return v->w0 == a && (len <= 8 || v->w1 == b);
 }
-#define CODEGEN_IDENTIFIER_IS(id, literal) codegen_identifier_is_equal((id), (literal), sizeof(literal) - 1)
-
+#define CODEGEN_IDENTIFIER_IS(id, literal)                                     \
+    codegen_identifier_is_equal((id), (literal), sizeof(literal) - 1)
 
 #endif

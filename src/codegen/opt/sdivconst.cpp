@@ -13,21 +13,27 @@
 VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
                           em_sdivconst_recipe *r)
 {
-    uint32_t d = (uint32_t)(divisor < 0 ? -(int64_t)divisor : divisor);
+    uint32_t selected;
+    if (divisor < 0) {
+        selected = static_cast<uint32_t>(-static_cast<int64_t>(divisor));
+    } else {
+        selected = static_cast<uint32_t>(divisor);
+    }
+    uint32_t d = static_cast<uint32_t>(selected);
 
     if (!d || !(d & (d - 1)))
         return false;
     *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 32,
                      .negative = divisor < 0, .remainder = remainder);
-    unsigned log = 31 - (unsigned)__builtin_clz(d);
+    unsigned log = 31 - static_cast<unsigned>(__builtin_clz(d));
     uint64_t numerator = UINT64_C(1) << (31 + log);
     uint64_t magic = numerator / d;
-    uint32_t rem = (uint32_t)(numerator - magic * d);
+    uint32_t rem = static_cast<uint32_t>(numerator - magic * d);
     r->add = d - rem > (UINT32_C(1) << log);
     if (r->add)
-        magic = magic * 2 + ((uint64_t)rem * 2 >= d);
-    r->magic = (int32_t)(uint32_t)(magic + 1);
-    r->shift = (uint8_t)(log - !r->add);
+        magic = magic * 2 + (static_cast<uint64_t>(rem) * 2 >= d);
+    r->magic = static_cast<int32_t>(static_cast<uint32_t>(magic + 1));
+    r->shift = static_cast<uint8_t>(log - !r->add);
     return true;
 }
 
@@ -35,37 +41,45 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
 VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
                           em_sdivconst_recipe *r)
 {
-    uint64_t d = (uint64_t)(divisor < 0 ? -(i128)divisor : divisor);
+    uint64_t selected;
+    if (divisor < 0) {
+        selected = static_cast<uint64_t>(-static_cast<i128>(divisor));
+    } else {
+        selected = static_cast<uint64_t>(divisor);
+    }
+    uint64_t d = static_cast<uint64_t>(selected);
 
     if (!d || !(d & (d - 1)))
         return false;
     *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 64,
                      .negative = divisor < 0, .remainder = remainder);
-    unsigned log = 63 - (unsigned)__builtin_clzll(d);
-    u128 numerator = (u128)1 << (63 + log);
+    unsigned log = 63 - static_cast<unsigned>(__builtin_clzll(d));
+    u128 numerator = static_cast<u128>(1) << (63 + log);
     u128 magic = numerator / d;
-    uint64_t rem = (uint64_t)(numerator - magic * d);
+    uint64_t rem = static_cast<uint64_t>(numerator - magic * d);
     r->add = d - rem > (UINT64_C(1) << log);
     if (r->add)
-        magic = magic * 2 + ((u128)rem * 2 >= d);
-    r->magic = (int64_t)(uint64_t)(magic + 1);
-    r->shift = (uint8_t)(log - !r->add);
+        magic = magic * 2 + (static_cast<u128>(rem) * 2 >= d);
+    r->magic = static_cast<int64_t>(static_cast<uint64_t>(magic + 1));
+    r->shift = static_cast<uint8_t>(log - !r->add);
     return true;
 }
 
-VPRIV bool em_sdivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
-                        em_sdivconst_recipe *r)
+VPRIV bool em_sdivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
+                        i128 rhs, em_sdivconst_recipe *r)
 {
-    if ((op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
-    unsigned size = (unsigned)codegen_type_size(c, ty);
+    unsigned size = static_cast<unsigned>(codegen_type_size(c, ty));
     if (size == 4)
-        return em_sdivconst32((int32_t)codegen_integer_truncate(c, rhs, ty),
-                              op == LEX_TOKEN_PERCENT, r);
+        return em_sdivconst32(
+            static_cast<int32_t>(codegen_integer_truncate(c, rhs, ty)),
+            op == lex::LEX_TOKEN_PERCENT, r);
     if (size == 8)
-        return em_sdivconst64((int64_t)codegen_integer_truncate(c, rhs, ty),
-                              op == LEX_TOKEN_PERCENT, r);
+        return em_sdivconst64(
+            static_cast<int64_t>(codegen_integer_truncate(c, rhs, ty)),
+            op == lex::LEX_TOKEN_PERCENT, r);
     return false;
 }

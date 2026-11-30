@@ -11,8 +11,11 @@
 #include "common/attributes.h"
 #include "vccd-internal.h"
 
+namespace vccd
+{
+
 /* run a program with the request's cwd, env and fds */
-VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
+VPRIV int program_spawn(const struct vccd::Request *r, const char *prog)
 {
     posix_spawn_file_actions_t fa;
     char *saved = r->argv[0];
@@ -26,13 +29,13 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
 
     while (r->envp[nall])
         nall++;
-    env = (char **)(malloc((nall + 1) * sizeof(char *)));
+    env = static_cast<char **>(malloc((nall + 1) * sizeof(char *)));
     for (char **e = r->envp; *e; e++)
         if (strncmp(*e, "DYLD_", 5) && strncmp(*e, "LD_PRELOAD=", 11) &&
             strncmp(*e, "LD_LIBRARY_PATH=", 16) &&
             strncmp(*e, "LD_AUDIT=", 9) && strncmp(*e, "VCC_UMASK=", 10))
             env[ne++] = *e;
-    env[ne] = NULL;
+    env[ne] = nullptr;
     posix_spawn_file_actions_init(&fa);
     for (i = 0; i < 3; i++)
         if (r->fds[i] >= 0)
@@ -48,20 +51,22 @@ VPRIV int vccd_program_spawn(const struct vccd_request *r, const char *prog)
     err = posix_spawn(&pid, prog, &fa, &sa, r->argv, env);
     posix_spawnattr_destroy(&sa);
 #else
-    err = posix_spawn(&pid, prog, &fa, NULL, r->argv, env);
+    err = posix_spawn(&pid, prog, &fa, nullptr, r->argv, env);
 #endif
     r->argv[0] = saved;
     free(env);
     posix_spawn_file_actions_destroy(&fa);
     if (err) {
-        vccd_request_message_write(r, "%s: error: cannot run %s\n", prog);
+        vccd::request_message_write(r, "%s: error: cannot run %s\n", prog);
         return 127;
     }
-    vtask_blocking_begin(); /* the child uses the core meanwhile */
+    port::task_blocking_begin(); /* the child uses the core meanwhile */
     while ((err = waitpid(pid, &st, 0) < 0) && errno == EINTR)
         ;
-    vtask_blocking_end();
+    port::task_blocking_end();
     if (err)
         return 127;
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
+
+} // namespace vccd

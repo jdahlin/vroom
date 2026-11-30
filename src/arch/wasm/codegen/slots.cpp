@@ -6,7 +6,7 @@
 #include "common/literal.h"
 #include "wimpl.h"
 
-#define WMAXMEM 65536u
+constexpr auto WMAXMEM = 65536u;
 
 static void *wm_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 {

@@ -15,11 +15,14 @@ VPRIV uint32_t a64_label_new(codegen_context *e)
 static __attribute__((noreturn)) void
 a64_label_back_edge_fail(codegen_context *e, uint32_t l)
 {
-    codegen_fatal_report(
-        e, e->current_location, "internal: jump back to label %u, %s", l,
-        e->label_known_values_index[l] == CODEGEN_KNOWN_LABEL_DROPPED
-            ? "dropped as unreachable"
-            : "placed with known values");
+    const char *selected;
+    if (e->label_known_values_index[l] == CODEGEN_KNOWN_LABEL_DROPPED) {
+        selected = "dropped as unreachable";
+    } else {
+        selected = "placed with known values";
+    }
+    codegen_fatal_report(e, e->current_location,
+                         "internal: jump back to label %u, %s", l, selected);
 }
 
 /* a reachable edge to l (call before counting it in lrefc) */
@@ -43,10 +46,11 @@ VPRIV void a64_label_edge_add(codegen_context *e, uint32_t l)
         }
         st = &e->known_value_states[e->known_value_state_count++];
         e->label_known_values_index[l] = e->known_value_state_count;
-        st->valid =
-            e->label_reference_counts[l]
-                ? 0
-                : e->known_values_valid; /* earlier edges were untracked */
+        if (e->label_reference_counts[l]) {
+            st->valid = 0;
+        } else {
+            st->valid = e->known_values_valid;
+        } /* earlier edges were untracked */
         memcpy(st->values, e->known_values, sizeof(st->values));
         return;
     }
@@ -56,7 +60,7 @@ VPRIV void a64_label_edge_add(codegen_context *e, uint32_t l)
 
         if (!(e->known_values_valid >> k & 1) ||
             st->values[k] != e->known_values[k])
-            st->valid &= (uint16_t)~(1u << k);
+            st->valid &= static_cast<uint16_t>(~(1u << k));
     }
 }
 
@@ -88,7 +92,7 @@ VPRIV void a64_branch_condition_emit(codegen_context *e, int cond, uint32_t l)
         return;
     a64_label_edge_add(e, l);
     i = a64_record_emit(e, A64_OP_BC);
-    i->condition = (uint8_t)cond;
+    i->condition = static_cast<uint8_t>(cond);
     i->label = l;
     e->label_reference_counts[l]++;
 }
@@ -101,8 +105,14 @@ VPRIV void a64_branch_compare_zero_emit(codegen_context *e, bool nz, int x,
     if (!e->is_reachable)
         return;
     a64_label_edge_add(e, l);
-    i = a64_record_emit(e, nz ? A64_OP_CBNZ : A64_OP_CBZ);
-    i->size = (uint8_t)x, i->rd = (uint8_t)r;
+    int selected;
+    if (nz) {
+        selected = A64_OP_CBNZ;
+    } else {
+        selected = A64_OP_CBZ;
+    }
+    i = a64_record_emit(e, selected);
+    i->size = static_cast<uint8_t>(x), i->rd = static_cast<uint8_t>(r);
     i->label = l;
     e->label_reference_counts[l]++;
 }
@@ -116,8 +126,15 @@ VPRIV void a64_branch_test_bit_emit(codegen_context *e, bool nz, int r, int bit,
     if (!e->is_reachable)
         return;
     a64_label_edge_add(e, l);
-    i = a64_record_emit(e, nz ? A64_OP_TBNZ : A64_OP_TBZ);
-    i->size = bit >= 32, i->rd = (uint8_t)r, i->shift = (uint8_t)bit;
+    int selected;
+    if (nz) {
+        selected = A64_OP_TBNZ;
+    } else {
+        selected = A64_OP_TBZ;
+    }
+    i = a64_record_emit(e, selected);
+    i->size = bit >= 32, i->rd = static_cast<uint8_t>(r),
+    i->shift = static_cast<uint8_t>(bit);
     i->label = l;
     e->label_reference_counts[l]++;
 }

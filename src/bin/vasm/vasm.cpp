@@ -31,16 +31,16 @@ static const char *vasm_file_map(const char *path, size_t *n)
     }
     struct stat st;
     fstat(fd, &st);
-    *n = (size_t)st.st_size;
-    const char *p =
-        (const char *)(*n ? mmap(NULL, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
+    *n = static_cast<size_t>(st.st_size);
+    const char *p = static_cast<const char *>(
+        *n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
     close(fd);
     return p;
 }
 
 static double vasm_clock_seconds(void)
 {
-    struct timespec t;
+    timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
@@ -56,18 +56,18 @@ enum vasm_option {
     OPT_TARGET
 };
 
-static const cmdlib_option vasm_options[] = {
+static const common::cmdlib_option vasm_options[] = {
     {OPT_BENCH, "--bench", "N",
      "As the first option, assemble the remaining files N times "
      "and report throughput and a hash.",
      false},
-    {OPT_TRACE, "--trace", NULL,
+    {OPT_TRACE, "--trace", nullptr,
      "As the first option, enable assembler tracing.", false},
-    {OPT_TRACE_ALL, "--trace-all", NULL,
+    {OPT_TRACE_ALL, "--trace-all", nullptr,
      "As the first option, enable full assembler tracing.", false},
     {OPT_OUTPUT, "-o", "FILE", "Write the object to FILE (default: a.out).",
      false},
-    {OPT_DEBUG, "-g", NULL,
+    {OPT_DEBUG, "-g", nullptr,
      "Record the compilation directory for debug information.", false},
     {OPT_PRODUCER, "-dwarf-debug-producer", "TEXT",
      "Set the DWARF producer string.", false},
@@ -76,42 +76,44 @@ static const cmdlib_option vasm_options[] = {
      "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
      "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
      true},
-    {0, NULL, NULL, NULL, false}};
+    {0, nullptr, nullptr, nullptr, false}};
 
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
-    as_context *a = as_new();
-    ElfObj *o = elf_new();
+    as::Context *a = as::as_new();
+    obj::ElfObj *o = obj::elf_new();
     /* inputs mapped once and touched, so this measures the assembler */
-    const char **ps = (const char **)(calloc((size_t)file_count, sizeof *ps));
-    size_t *ns = (size_t *)(calloc((size_t)file_count, sizeof *ns)), tin = 0,
-           tout = 0;
+    const char **ps = static_cast<const char **>(
+        calloc(static_cast<size_t>(file_count), sizeof *ps));
+    size_t *ns = static_cast<size_t *>(
+               calloc(static_cast<size_t>(file_count), sizeof *ns)),
+           tin = 0, tout = 0;
     static uint8_t *buf;
     static size_t cap;
     volatile unsigned sink = 0;
     for (int i = 0; i < file_count; i++) {
         ps[i] = vasm_file_map(files[i], &ns[i]);
         for (size_t j = 0; j < ns[i]; j += 4096)
-            sink += (unsigned char)ps[i][j];
+            sink += static_cast<unsigned char>(ps[i][j]);
     }
     double best = 1e9;
-    vperf vbest = {~0ull, ~0ull};
+    port::Perf vbest = {~0ull, ~0ull};
     uint64_t h = 1469598103934665603ull;
     for (int r = 0; r < repetitions; r++) {
         double t0 = vasm_clock_seconds();
-        vperf v0 = vperformance_now();
+        port::Perf v0 = port::performance_now();
         for (int i = 0; i < file_count; i++) {
             const char *msg;
-            if (as_run(a, o, ps[i], ns[i], files[i], &msg)) {
+            if (as::run(a, o, ps[i], ns[i], files[i], &msg)) {
                 fprintf(stderr, "%s\n", msg);
                 return 1;
             }
-            size_t k = elf_finish(o);
+            size_t k = obj::elf_finish(o);
             if (k > cap) {
                 cap = k * 2;
-                buf = (uint8_t *)realloc(buf, cap);
+                buf = static_cast<uint8_t *>(realloc(buf, cap));
             }
-            elf_emit(o, buf);
+            obj::elf_emit(o, buf);
             if (!r) {
                 tin += ns[i];
                 tout += k;
@@ -119,74 +121,88 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
                     h = (h ^ buf[b]) * 1099511628211ull;
             }
         }
-        v0 = vperformance_subtract(vperformance_now(), v0);
+        v0 = port::performance_subtract(port::performance_now(), v0);
         if (r) { /* the first pass also hashes the objects */
-            vbest.ins = v0.ins < vbest.ins ? v0.ins : vbest.ins;
-            vbest.cyc = v0.cyc < vbest.cyc ? v0.cyc : vbest.cyc;
+            if (v0.ins < vbest.ins) {
+                vbest.ins = v0.ins;
+            }
+            if (v0.cyc < vbest.cyc) {
+                vbest.cyc = v0.cyc;
+            }
         }
         double t = vasm_clock_seconds() - t0;
         if (t < best)
             best = t;
     }
     uint64_t st, sb;
-    as_statistics_get(a, &st, &sb);
-    st /= (uint64_t)repetitions;
-    sb /= (uint64_t)repetitions;
+    as::statistics_get(a, &st, &sb);
+    st /= static_cast<uint64_t>(repetitions);
+    sb /= static_cast<uint64_t>(repetitions);
     printf("%.3f ms/pass (best of %d): in %zu B %.1f MB/s, out %zu B %.1f "
            "MB/s, %llu statements %.1f M/s, %.1f MB/s expanded\n",
            best * 1e3, repetitions, tin, tin / best / 1e6, tout,
-           tout / best / 1e6, (unsigned long long)st, st / best / 1e6,
-           sb / best / 1e6);
+           tout / best / 1e6, static_cast<unsigned long long>(st),
+           st / best / 1e6, sb / best / 1e6);
     printf("perf: %llu instructions, %llu cycles (min of %d passes after "
            "the first)\nhash: %016llx\n",
-           (unsigned long long)vbest.ins, (unsigned long long)vbest.cyc,
-           repetitions - 1, (unsigned long long)h);
+           static_cast<unsigned long long>(vbest.ins),
+           static_cast<unsigned long long>(vbest.cyc), repetitions - 1,
+           static_cast<unsigned long long>(h));
     return 0;
 }
 
 int main(int argc, char **argv)
 {
-    const char *out = "a.out", *in = 0, *value;
+    const char *out = "a.out", *in = nullptr, *value;
     static char debug_directory[4096];
-    int mode = cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
+    int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
     if (mode == OPT_BENCH) {
         int repetitions = atoi(value);
         if (repetitions)
             return vasm_run_benchmark(repetitions, argc - 3, argv + 3);
     }
     if (mode == OPT_TRACE || mode == OPT_TRACE_ALL) {
-        as_trace_level = mode == OPT_TRACE ? 1 : 2;
+        if (mode == OPT_TRACE) {
+            as::trace_level = 1;
+        } else {
+            as::trace_level = 2;
+        }
         argv++;
         argc--;
     }
-    as_context *a = as_new();
-    ElfObj *o = elf_new();
+    as::Context *a = as::as_new();
+    obj::ElfObj *o = obj::elf_new();
     int wasm = 0, macho = 0;
     for (int i = 1; i < argc; i++) {
-        int option = cmdlib_match(vasm_options, argc - i, argv + i, &value);
+        int option =
+            common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
         if (!strcmp(argv[i], "--help")) {
-            cmdlib_print_help(
+            common::cmdlib_print_help(
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
                 vasm_options);
             return 0;
         } else if (option == OPT_OUTPUT)
             out = argv[++i];
         else if (option == OPT_DEBUG)
-            as_debug_directory_set(
+            as::debug_directory_set(
                 a, getcwd(debug_directory, sizeof debug_directory));
         else if (option == OPT_PRODUCER)
-            as_dwarf_producer_set(a, argv[++i]);
+            as::dwarf_producer_set(a, argv[++i]);
         else if (option == OPT_DWARF && value[0] >= '2' && value[0] <= '5' &&
                  !value[1])
-            as_dwarf_version_set(a, value[0] - '0');
-        else if (option == OPT_TARGET && !strncmp(value, "wasm", 4))
-            wasm = strncmp(value + 4, "32", 2) ? 64 : 32;
-        else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
-            elf_set_machine(o, EM_X86_64);
+            as::dwarf_version_set(a, value[0] - '0');
+        else if (option == OPT_TARGET && !strncmp(value, "wasm", 4)) {
+            if (strncmp(value + 4, "32", 2)) {
+                wasm = 64;
+            } else {
+                wasm = 32;
+            }
+        } else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
+            obj::elf_set_machine(o, obj::EM_X86_64);
             if (strstr(argv[i], "mingw") ||
                 strstr(argv[i],
                        "windows")) /* x86_64-w64-mingw32: a COFF object */
-                obj_set_format(o, OBJ_COFF);
+                obj::set_format(o, obj::OBJ_COFF);
         } else if (option == OPT_TARGET &&
                    (strstr(argv[i], "darwin") || strstr(argv[i], "apple") ||
                     strstr(argv[i], "macos")))
@@ -232,22 +248,27 @@ int main(int argc, char **argv)
     if (macho) {
         /* Apple's dialect, as vpp -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn;
-        char *d = macho_dialect_translate(p, n, &dn);
-        if (as_run(a, o, d, dn, in, &msg)) {
+        char *d = as::macho_dialect_translate(p, n, &dn);
+        if (as::run(a, o, d, dn, in, &msg)) {
             fprintf(stderr, "%s\n", msg);
             return 1;
         }
-        size_t on = macho_finish(o);
+        size_t on = obj::macho_finish(o);
         if (!on || o->has_err) {
-            fprintf(stderr, "%s: %s\n", in,
-                    o->err[0] ? o->err : "cannot lay out the object");
+            const char *selected;
+            if (o->err[0]) {
+                selected = o->err;
+            } else {
+                selected = "cannot lay out the object";
+            }
+            fprintf(stderr, "%s: %s\n", in, selected);
             return 1;
         }
-        uint8_t *ob = (uint8_t *)malloc(on);
+        uint8_t *ob = static_cast<uint8_t *>(malloc(on));
         FILE *f = fopen(out, "wb");
         if (!ob)
             return 1;
-        macho_emit(o, ob);
+        obj::macho_emit(o, ob);
         if (!f || fwrite(ob, 1, on, f) != on || fclose(f)) {
             perror(out);
             return 1;
@@ -256,11 +277,11 @@ int main(int argc, char **argv)
         free(d);
         return 0;
     }
-    if (as_run(a, o, p, n, in, &msg)) {
+    if (as::run(a, o, p, n, in, &msg)) {
         fprintf(stderr, "%s\n", msg);
         return 1;
     }
-    if (elf_write_file(o, out)) {
+    if (obj::elf_write_file(o, out)) {
         fprintf(stderr, "%s: %s\n", in, o->err);
         return 1;
     }

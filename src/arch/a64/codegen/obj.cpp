@@ -11,7 +11,7 @@ static uint32_t a64_commit_label(codegen_commit_context *R, uint32_t fid,
     R->name_buffer.n = 0;
     a64_print_label(&R->name_buffer, fid, l);
     R->label_serials[l] = R->serial;
-    return R->label_symbols[l] = as_symbol_by_name(
+    return R->label_symbols[l] = as::symbol_by_name(
                R->assembler, R->name_buffer.p, R->name_buffer.n);
 }
 
@@ -20,11 +20,16 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
 {
     int nz = 0, nf = 0, chunks = x ? 4 : 2, n = 0;
     bool neg, first = true;
-    uint64_t mask = x ? ~0ull : 0xffffffffull;
+    uint64_t mask;
+    if (x) {
+        mask = ~0ull;
+    } else {
+        mask = 0xffffffffull;
+    }
 
     v &= mask;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = (uint16_t)(v >> (16 * i));
+        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
         nz += h != 0;
         nf += h == 0xffff;
@@ -35,43 +40,62 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
         unsigned hw;
 
         if (rd != SP) {
-            for (hw = 0; hw < (unsigned)chunks; hw++)
+            for (hw = 0; hw < static_cast<unsigned>(chunks); hw++)
                 if (!(v & ~(0xffffull << 16 * hw))) {
-                    w[0] = a64_movz(x, (unsigned)rd,
-                                    (unsigned)(v >> 16 * hw) & 0xffff, hw);
+                    w[0] = a64_movz(
+                        x, static_cast<unsigned>(rd),
+                        static_cast<unsigned>(v >> 16 * hw) & 0xffff, hw);
                     return 1;
                 }
-            for (hw = 0; hw < (unsigned)chunks; hw++)
+            for (hw = 0; hw < static_cast<unsigned>(chunks); hw++)
                 if (!(~v & mask & ~(0xffffull << 16 * hw))) {
-                    w[0] = a64_movn(x, (unsigned)rd,
-                                    (unsigned)(~v >> 16 * hw) & 0xffff, hw);
+                    w[0] = a64_movn(
+                        x, static_cast<unsigned>(rd),
+                        static_cast<unsigned>(~v >> 16 * hw) & 0xffff, hw);
                     return 1;
                 }
         }
-        w[0] = a64_logic_imm(x, 1, (unsigned)rd & 31, 31,
-                             (unsigned)a64_logimm(v, x));
+        w[0] = a64_logic_imm(x, 1, static_cast<unsigned>(rd) & 31, 31,
+                             static_cast<unsigned>(a64_logimm(v, x)));
         return 1;
     }
     neg = nf > nz;
     for (int i = 0; i < chunks; i++) {
-        uint16_t h = (uint16_t)(v >> (16 * i));
+        uint16_t h = static_cast<uint16_t>(v >> (16 * i));
 
-        if (h == (neg ? 0xffff : 0))
+        int selected;
+        if (neg) {
+            selected = 0xffff;
+        } else {
+            selected = 0;
+        }
+        if (h == selected)
             continue;
         if (first) {
-            w[n++] = neg ? a64_movn(x, (unsigned)rd, (uint16_t)~h, (unsigned)i)
-                         : a64_movz(x, (unsigned)rd, h, (unsigned)i);
+            if (neg) {
+                w[n++] = a64_movn(x, static_cast<unsigned>(rd),
+                                  static_cast<uint16_t>(~h),
+                                  static_cast<unsigned>(i));
+            } else {
+                w[n++] = a64_movz(x, static_cast<unsigned>(rd), h,
+                                  static_cast<unsigned>(i));
+            }
             first = false;
         } else {
-            w[n++] = a64_movk(x, (unsigned)rd, h, (unsigned)i);
+            w[n++] = a64_movk(x, static_cast<unsigned>(rd), h,
+                              static_cast<unsigned>(i));
         }
     }
-    return (unsigned)n;
+    return static_cast<unsigned>(n);
 }
 
 static inline unsigned a64_encode_register_field(int r)
 {
-    return r == SP ? 31u : (unsigned)r & 31;
+    if (r == SP) {
+        return 31u;
+    } else {
+        return static_cast<unsigned>(r) & 31;
+    }
 } /* SP and ZR are both 31 */
 
 /* add/sub (register), the extended form when sp is involved (as.c addsub_reg) */
@@ -80,16 +104,18 @@ static uint32_t a64_encode_add_subtract_register(int sf, int op, int s, int rd,
                                                  unsigned amt)
 {
     if (kind >= 8) /* extended register: option kind - 8 */
-        return 0x0b200000u | (uint32_t)sf << 31 | (uint32_t)op << 30 |
-               (uint32_t)s << 29 | a64_encode_register_field(rm) << 16 |
-               (kind - 8) << 13 | (amt & 7) << 10 |
-               a64_encode_register_field(rn) << 5 |
+        return 0x0b200000u | static_cast<uint32_t>(sf) << 31 |
+               static_cast<uint32_t>(op) << 30 |
+               static_cast<uint32_t>(s) << 29 |
+               a64_encode_register_field(rm) << 16 | (kind - 8) << 13 |
+               (amt & 7) << 10 | a64_encode_register_field(rn) << 5 |
                a64_encode_register_field(rd);
     if (rd == SP || rn == SP)
-        return 0x0b200000u | (uint32_t)sf << 31 | (uint32_t)op << 30 |
-               (uint32_t)s << 29 | a64_encode_register_field(rm) << 16 |
-               (sf ? 3u : 2u) << 13 | (amt & 7) << 10 |
-               a64_encode_register_field(rn) << 5 |
+        return 0x0b200000u | static_cast<uint32_t>(sf) << 31 |
+               static_cast<uint32_t>(op) << 30 |
+               static_cast<uint32_t>(s) << 29 |
+               a64_encode_register_field(rm) << 16 | (sf ? 3u : 2u) << 13 |
+               (amt & 7) << 10 | a64_encode_register_field(rn) << 5 |
                a64_encode_register_field(rd);
     return a64_addsub_reg(sf, op, s, a64_encode_register_field(rd),
                           a64_encode_register_field(rn),
@@ -116,11 +142,18 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_ADD:
     case A64_OP_SUB:
     case A64_OP_ADDS:
-    case A64_OP_SUBS:
+    case A64_OP_SUBS: {
+        unsigned int kind;
+        if (i->shift || i->condition >= 8) {
+            kind = i->condition;
+        } else {
+            kind = 0;
+        }
         w[0] = a64_encode_add_subtract_register(
             sf, i->opcode == A64_OP_SUB || i->opcode == A64_OP_SUBS,
             i->opcode == A64_OP_ADDS || i->opcode == A64_OP_SUBS, i->rd, i->rn,
-            i->rm, i->shift || i->condition >= 8 ? i->condition : 0, i->shift);
+            i->rm, kind, i->shift);
+    }
         return 1;
     case A64_OP_AND:
     case A64_OP_ORR:
@@ -149,7 +182,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
                                      [A64_OP_ADCS] = 0x3a000000,
                                      [A64_OP_SBCS] = 0x7a000000};
 
-        w[0] = b[i->opcode] | (uint32_t)sf << 31 |
+        w[0] = b[i->opcode] | static_cast<uint32_t>(sf) << 31 |
                a64_encode_register_field(i->rm) << 16 |
                a64_encode_register_field(i->rn) << 5 |
                a64_encode_register_field(i->rd);
@@ -166,7 +199,8 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
 
         /* Flipping ADD/SUB at signed minimum changes the overflow flag. */
         if (v < 0 && v != INT64_MIN &&
-            (sf || !flags || (uint32_t)v != UINT32_C(0x80000000))) {
+            (sf || !flags ||
+             static_cast<uint32_t>(v) != UINT32_C(0x80000000))) {
             v = -v;
             sub = !sub;
         }
@@ -178,23 +212,25 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
 
             n = 0;
             if (v >= 4096 && (v & 0xfff)) {
-                w[n++] = a64_addsub_imm(
-                    sf, sub, flags, a64_encode_register_field(i->rd),
-                    a64_encode_register_field(rn), (unsigned)(v >> 12), 1);
+                w[n++] = a64_addsub_imm(sf, sub, flags,
+                                        a64_encode_register_field(i->rd),
+                                        a64_encode_register_field(rn),
+                                        static_cast<unsigned>(v >> 12), 1);
                 rn = i->rd;
                 v &= 0xfff;
             }
             if ((v & 0xfff) == 0 && v)
-                w[n++] = a64_addsub_imm(
-                    sf, sub, flags, a64_encode_register_field(i->rd),
-                    a64_encode_register_field(rn), (unsigned)(v >> 12), 1);
+                w[n++] = a64_addsub_imm(sf, sub, flags,
+                                        a64_encode_register_field(i->rd),
+                                        a64_encode_register_field(rn),
+                                        static_cast<unsigned>(v >> 12), 1);
             else
                 w[n++] = a64_addsub_imm(
                     sf, sub, flags, a64_encode_register_field(i->rd),
-                    a64_encode_register_field(rn), (unsigned)v, 0);
+                    a64_encode_register_field(rn), static_cast<unsigned>(v), 0);
             return n;
         }
-        n = a64_encode_move_immediate(w, R_X17, sf, (uint64_t)v);
+        n = a64_encode_move_immediate(w, R_X17, sf, static_cast<uint64_t>(v));
         w[n] = a64_encode_add_subtract_register(sf, sub, flags, i->rd, i->rn,
                                                 R_X17, 0, 0);
         return n + 1;
@@ -207,15 +243,22 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
                                       [A64_OP_ORRI] = 1,
                                       [A64_OP_EORI] = 2,
                                       [A64_OP_ANDSI] = 3};
-        uint64_t v = sf ? (uint64_t)i->immediate : (uint32_t)i->immediate;
+        uint64_t v;
+        if (sf) {
+            v = static_cast<uint64_t>(i->immediate);
+        } else {
+            v = static_cast<uint32_t>(i->immediate);
+        }
 
-        w[0] = a64_logic_imm(
-            sf, opc[i->opcode], a64_encode_register_field(i->rd),
-            a64_encode_register_field(i->rn), (unsigned)a64_logimm(v, sf));
+        w[0] =
+            a64_logic_imm(sf, opc[i->opcode], a64_encode_register_field(i->rd),
+                          a64_encode_register_field(i->rn),
+                          static_cast<unsigned>(a64_logimm(v, sf)));
         return 1;
     }
     case A64_OP_MOVI:
-        return a64_encode_move_immediate(w, i->rd, sf, (uint64_t)i->immediate);
+        return a64_encode_move_immediate(w, i->rd, sf,
+                                         static_cast<uint64_t>(i->immediate));
     case A64_OP_MOV:
         if (i->rd == SP || i->rn == SP)
             w[0] = a64_addsub_imm(sf, 0, 0, a64_encode_register_field(i->rd),
@@ -262,8 +305,8 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
                        : i->opcode == A64_OP_BFM ? 1
                                                  : 2,
                        a64_encode_register_field(i->rd),
-                       a64_encode_register_field(i->rn), (unsigned)i->immediate,
-                       i->shift);
+                       a64_encode_register_field(i->rn),
+                       static_cast<unsigned>(i->immediate), i->shift);
         return 1;
     case A64_OP_CSEL:
     case A64_OP_CSINC:
@@ -285,19 +328,20 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
 
         switch (i->opcode) {
         case A64_OP_CLZ:
-            b = 0x5ac01000u | (uint32_t)sf << 31;
+            b = 0x5ac01000u | static_cast<uint32_t>(sf) << 31;
             break;
         case A64_OP_CLS:
-            b = 0x5ac01400u | (uint32_t)sf << 31;
+            b = 0x5ac01400u | static_cast<uint32_t>(sf) << 31;
             break;
         case A64_OP_RBIT:
-            b = 0x5ac00000u | (uint32_t)sf << 31;
+            b = 0x5ac00000u | static_cast<uint32_t>(sf) << 31;
             break;
         case A64_OP_REV:
-            b = 0x5ac00800u | (uint32_t)sf << 31 | (sf ? 0x400u : 0);
+            b = 0x5ac00800u | static_cast<uint32_t>(sf) << 31 |
+                (sf ? 0x400u : 0);
             break;
         case A64_OP_REV16:
-            b = 0x5ac00400u | (uint32_t)sf << 31;
+            b = 0x5ac00400u | static_cast<uint32_t>(sf) << 31;
             break;
         default:
             b = 0xdac00800u;
@@ -322,21 +366,25 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
             off >= 0 && (off & ((1 << sz) - 1)) == 0 && (off >> sz) < 4096;
 
         if (!scaled && !(off >= -256 && off < 256)) {
-            n = a64_encode_move_immediate(w, R_X17, 1, (uint64_t)off);
+            n = a64_encode_move_immediate(w, R_X17, 1,
+                                          static_cast<uint64_t>(off));
             w[n++] = a64_encode_add_subtract_register(1, 0, 0, R_X17, base,
                                                       R_X17, 0, 0);
             base = R_X17;
             off = 0;
             scaled = true;
         }
-        w[n++] = scaled
-                     ? a64_ldst_uoff((unsigned)sz, v, opc,
-                                     a64_encode_register_field(i->rd),
-                                     a64_encode_register_field(base),
-                                     (unsigned)(off >> sz))
-                     : a64_ldst_imm9((unsigned)sz, v, opc, 0,
-                                     a64_encode_register_field(i->rd),
-                                     a64_encode_register_field(base), (int)off);
+        if (scaled) {
+            w[n++] = a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
+                                   a64_encode_register_field(i->rd),
+                                   a64_encode_register_field(base),
+                                   static_cast<unsigned>(off >> sz));
+        } else {
+            w[n++] = a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
+                                   a64_encode_register_field(i->rd),
+                                   a64_encode_register_field(base),
+                                   static_cast<int>(off));
+        }
         return n;
     }
     case A64_OP_SMADDL:
@@ -349,13 +397,14 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         return 1;
     case A64_OP_LDX:
     case A64_OP_STX: /* register offset */
-        w[0] = (uint32_t)i->size << 30 | 0x38200800u |
-               (unsigned)((i->opcode == A64_OP_STX
-                               ? 0
-                               : a64_load_opcodes[i->size][i->condition])
-                          << 22) |
-               a64_encode_register_field(i->rm) << 16 | (uint32_t)i->ra << 13 |
-               (i->shift ? 1u << 12 : 0) |
+        w[0] = static_cast<uint32_t>(i->size) << 30 | 0x38200800u |
+               static_cast<unsigned>(
+                   (i->opcode == A64_OP_STX
+                        ? 0
+                        : a64_load_opcodes[i->size][i->condition])
+                   << 22) |
+               a64_encode_register_field(i->rm) << 16 |
+               static_cast<uint32_t>(i->ra) << 13 | (i->shift ? 1u << 12 : 0) |
                a64_encode_register_field(i->rn) << 5 |
                a64_encode_register_field(i->rd);
         return 1;
@@ -368,7 +417,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
                                 : 1,
             i->opcode == A64_OP_LDP, a64_encode_register_field(i->rd),
             a64_encode_register_field(i->ra), a64_encode_register_field(i->rn),
-            (int)(i->immediate / 8));
+            static_cast<int>(i->immediate / 8));
         return 1;
     case A64_OP_ADRP:
         w[0] = 0x90000000u | a64_encode_register_field(i->rd);
@@ -386,9 +435,12 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         static const uint32_t lo12[] = {
             R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC,
             R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST64_ABS_LO12_NC};
-        unsigned opc = i->opcode == A64_OP_STLO
-                           ? 0
-                           : a64_load_opcodes[i->size][i->condition];
+        unsigned opc;
+        if (i->opcode == A64_OP_STLO) {
+            opc = 0;
+        } else {
+            opc = a64_load_opcodes[i->size][i->condition];
+        }
 
         w[0] = a64_ldst_uoff(i->size, 0, opc, a64_encode_register_field(i->rd),
                              a64_encode_register_field(i->rn), 0);
@@ -407,7 +459,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_ADR:
         if (loff) {
             w[0] = a64_adr(a64_encode_register_field(i->rd),
-                           ((int64_t)loff[i->label] - at) * 4);
+                           (static_cast<int64_t>(loff[i->label]) - at) * 4);
             return 1;
         }
         w[0] = 0x10000000u | a64_encode_register_field(i->rd);
@@ -416,8 +468,9 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         return 1;
     case A64_OP_JTE:
         if (loff) {
-            w[0] =
-                (uint32_t)(((int64_t)loff[i->label] - loff[i->reference]) * 4);
+            w[0] = static_cast<uint32_t>(
+                (static_cast<int64_t>(loff[i->label]) - loff[i->reference]) *
+                4);
             return 1;
         }
         w[0] = 0;
@@ -430,7 +483,12 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
     case A64_OP_CBNZ:
     case A64_OP_TBZ:
     case A64_OP_TBNZ: {
-        int64_t d = loff ? ((int64_t)loff[i->label] - at) * 4 : 0;
+        int64_t d;
+        if (loff) {
+            d = (static_cast<int64_t>(loff[i->label]) - at) * 4;
+        } else {
+            d = 0;
+        }
 
         switch (i->opcode) {
         case A64_OP_B:
@@ -481,7 +539,8 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         w[0] = a64_ret(30);
         return 1;
     case A64_OP_BRK:
-        w[0] = 0xd4200000u | ((uint32_t)i->immediate & 0xffff) << 5;
+        w[0] = 0xd4200000u | (static_cast<uint32_t>(i->immediate) & 0xffff)
+                                 << 5;
         return 1;
     case A64_OP_PRFM:
         w[0] = 0xf9800000u | a64_encode_register_field(i->rn)
@@ -491,7 +550,7 @@ static unsigned a64_encode_record(const a64_record *i, uint32_t *w,
         w[0] = 0; /* the caller looks the register up */
         return 1;
     case A64_OP_WORD:
-        w[0] = (uint32_t)i->immediate;
+        w[0] = static_cast<uint32_t>(i->immediate);
         return 1;
     case A64_OP_TLV:
         switch (i->condition) {
@@ -540,37 +599,41 @@ VPRIV uint32_t a64_record_word_count(const a64_record *i)
     uint32_t w[16];
     codegen_commit_fixup f;
 
-    return i->opcode == A64_OP_RAW ? 1u << 20
-                                   : a64_encode_record(i, w, &f, NULL, 0);
+    if (i->opcode == A64_OP_RAW) {
+        return 1u << 20;
+    } else {
+        return a64_encode_record(i, w, &f, nullptr, 0);
+    }
 }
 
 /* the fixups after an instruction's first: off is where the instruction starts */
-static void a64_commit_fixups_add(ElfObj *o, uint32_t frag, uint64_t off,
+static void a64_commit_fixups_add(obj::ElfObj *o, uint32_t frag, uint64_t off,
                                   uint8_t *p, const a64_record *i, uint32_t y,
-                                  as_context *as)
+                                  as::Context *as)
 {
     if (i->opcode == A64_OP_LDGOT)
-        elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_LD64_GOT_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_LD64_GOT_LO12_NC,
+                       as::symbol_value(as, y, 0));
     else if (i->opcode != A64_OP_TLV)
         return;
     else if (i->condition == 0)
-        elf_fixup(o, frag, off + 4, p + 4, R_VCC_TLVP_PAGEOFF12,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_VCC_TLVP_PAGEOFF12,
+                       as::symbol_value(as, y, 0));
     else if (i->condition == A64_TLS_LOCAL_EXEC)
-        elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSLE_ADD_TPREL_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8,
+                       R_AARCH64_TLSLE_ADD_TPREL_LO12_NC,
+                       as::symbol_value(as, y, 0));
     else if (i->condition == A64_TLS_INITIAL_EXEC)
-        elf_fixup(o, frag, off + 8, p + 8,
-                  R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8,
+                       R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC,
+                       as::symbol_value(as, y, 0));
     else {
-        elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_TLSDESC_LD64_LO12,
-                  as_symbol_value(as, y, 0));
-        elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSDESC_ADD_LO12,
-                  as_symbol_value(as, y, 0));
-        elf_fixup(o, frag, off + 12, p + 12, R_AARCH64_TLSDESC_CALL,
-                  as_symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 4, p + 4, R_AARCH64_TLSDESC_LD64_LO12,
+                       as::symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 8, p + 8, R_AARCH64_TLSDESC_ADD_LO12,
+                       as::symbol_value(as, y, 0));
+        obj::elf_fixup(o, frag, off + 12, p + 12, R_AARCH64_TLSDESC_CALL,
+                       as::symbol_value(as, y, 0));
     }
 }
 
@@ -580,32 +643,38 @@ static void a64_commit_words_add(codegen_commit_context *R, uint32_t frag,
                                  const codegen_commit_fixup *f, uint32_t fid,
                                  const a64_record *i)
 {
-    ElfObj *o = R->object;
+    obj::ElfObj *o = R->object;
     uint64_t off;
     uint8_t *p;
 
-    elf_code(o, frag);
-    off = elf_frag(o, frag)->size;
-    p = elf_grow(o, frag, (size_t)n * 4);
+    obj::elf_code(o, frag);
+    off = obj::elf_frag(o, frag)->size;
+    p = obj::elf_grow(o, frag, static_cast<size_t>(n) * 4);
     for (unsigned k = 0; k < n; k++)
         memcpy(p + 4 * k, &w[k], 4);
     if (f->type) {
-        uint32_t y = f->label_flag
-                         ? a64_commit_label(R, fid, f->reference)
-                         : codegen_commit_symbol_find(R, f->reference);
+        uint32_t y;
+        if (f->label_flag) {
+            y = a64_commit_label(R, fid, f->reference);
+        } else {
+            y = codegen_commit_symbol_find(R, f->reference);
+        }
 
-        elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
-                  f->type, as_symbol_value(R->assembler, y, f->offset));
+        obj::elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
+                       f->type, as::symbol_value(R->assembler, y, f->offset));
         a64_commit_fixups_add(o, frag, off, p, i, y, R->assembler);
     }
 }
 
 static inline int a64_hex_digit_value(char ch)
 {
-    return ch >= '0' && ch <= '9' ? ch - '0'
-           : ch >= 'a' && ch <= 'f'
-               ? ch - 'a' + 10
-               : -1; /* vtext_hex_digits_append: lower case */
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+    } else if (ch >= 'a' && ch <= 'f') {
+        return ch - 'a' + 10;
+    } else {
+        return -1;
+    } /* vtext_hex_digits_append: lower case */
 }
 
 /* per label of a function with inline asm (valid if ser == rctx.ser) */
@@ -626,8 +695,8 @@ a64_commit_label_state(codegen_commit_context *R, uint32_t l)
 }
 
 /* label-relative ranges, in words: b.cond/cbz/cbnz imm19, adr 21 bits of bytes, b imm26 */
-#define A64_BRANCH_IMMEDIATE19_MAX ((1 << 18) - 1)
-#define A64_BRANCH_IMMEDIATE19_MIN (-(1 << 18))
+constexpr auto A64_BRANCH_IMMEDIATE19_MAX = (1 << 18) - 1;
+constexpr auto A64_BRANCH_IMMEDIATE19_MIN = -(1 << 18);
 
 /* the branch record i at (frag, off, p) to placed label L */
 static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
@@ -638,7 +707,7 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
     codegen_commit_fixup f;
 
     if (L->fragment == frag && !(L->offset & 3) && !(off & 3)) {
-        int64_t d = ((int64_t)L->offset - off) / 4;
+        int64_t d = (static_cast<int64_t>(L->offset) - off) / 4;
 
         if ((i->opcode == A64_OP_TBZ || i->opcode == A64_OP_TBNZ) &&
             (d < -(1 << 13) || d >= 1 << 13))
@@ -659,16 +728,16 @@ static bool a64_commit_branch(codegen_commit_context *R, uint32_t fid,
         uint32_t y = a64_commit_label(R, fid, i->label);
 
         if (!(L->flags & A64_COMMIT_LABEL_SYMBOL_DEFINED)) {
-            if (elf_symp(R->object, y)->flags & ESYM_DEFINED)
+            if (obj::elf_symp(R->object, y)->flags & obj::ESYM_DEFINED)
                 return codegen_commit_fail(R, "invalid symbol redefinition") ==
                        0;
-            elf_define(R->object, y, L->fragment, L->offset);
+            obj::elf_define(R->object, y, L->fragment, L->offset);
             L->flags |= A64_COMMIT_LABEL_SYMBOL_DEFINED;
         }
-        a64_encode_record(i, w, &f, NULL, 0);
+        a64_encode_record(i, w, &f, nullptr, 0);
         memcpy(p, w, 4);
-        elf_fixup(R->object, frag, off, p, f.type,
-                  as_symbol_value(R->assembler, y, 0));
+        obj::elf_fixup(R->object, frag, off, p, f.type,
+                       as::symbol_value(R->assembler, y, 0));
     }
     return true;
 }
@@ -705,8 +774,8 @@ static uint32_t a64_commit_patch_lower_bound(const codegen_commit_patch *pt,
  * are spread out, and labels (loff) and records (pt) move with them.
  * Returns the number of words added.
  */
-static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
-                                 uint32_t at, uint32_t *loff,
+static uint32_t a64_commit_relax(common::vspan_range<const a64_record> in,
+                                 uint32_t *wb, uint32_t at, uint32_t *loff,
                                  codegen_commit_patch *pt, uint32_t npt)
 {
     static _Thread_local uint32_t
@@ -715,7 +784,8 @@ static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
     bool grew = true;
 
     if (!cum)
-        cum = (uint32_t *)(codegen_memory_reserve((size_t)1 << 32));
+        cum = static_cast<uint32_t *>(
+            codegen_memory_reserve(static_cast<size_t>(1) << 32));
     while (grew) {
         grew = false;
         cum[0] = 0;
@@ -730,8 +800,9 @@ static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
                 !a64_record_is_compare_branch(i->opcode))
                 continue;
             t = loff[i->label];
-            d = (int64_t)t + cum[a64_commit_patch_lower_bound(pt, npt, t)] -
-                ((int64_t)pt[j].word_position + cum[j]);
+            d = static_cast<int64_t>(t) +
+                cum[a64_commit_patch_lower_bound(pt, npt, t)] -
+                (static_cast<int64_t>(pt[j].word_position) + cum[j]);
             if (d < A64_BRANCH_IMMEDIATE19_MIN ||
                 d > A64_BRANCH_IMMEDIATE19_MAX) {
                 pt[j].is_relaxed = 1;
@@ -749,7 +820,8 @@ static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
         if (!pt[j].is_relaxed)
             continue;
         s = cum[j + 1];
-        memmove(wb + b + 1 + s, wb + b + 1, (size_t)(end_ - b - 1) * 4);
+        memmove(wb + b + 1 + s, wb + b + 1,
+                static_cast<size_t>(end_ - b - 1) * 4);
         wb[b + s - 1] = wb[b];
         end_ = b;
     }
@@ -765,8 +837,8 @@ static uint32_t a64_commit_relax(vspan_range<const a64_record> in, uint32_t *wb,
 VPRIV int a64_function_commit(codegen_commit_context *R,
                               const codegen_code_header *h)
 {
-    const a64_record *in = (const a64_record *)(h + 1);
-    const char *raw = (const char *)(in + h->record_count);
+    const a64_record *in = reinterpret_cast<const a64_record *>(h + 1);
+    const char *raw = reinterpret_cast<const char *>(in + h->record_count);
     uint32_t w[16];
     codegen_commit_fixup f;
 
@@ -777,10 +849,10 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 		 * once the labels are known) or a fixup (applied in order after
 		 * the words are in the frag).
 		 */
-        uint32_t at = 0, frag = as_fragment_current(R->assembler),
+        uint32_t at = 0, frag = as::fragment_current(R->assembler),
                  *loff = R->label_word_offsets, *wb = R->word_buffer, npt = 0;
         codegen_commit_patch *pt = R->patches;
-        ElfObj *o = R->object;
+        obj::ElfObj *o = R->object;
         uint64_t base;
         uint8_t *p;
 
@@ -792,7 +864,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 loff[i->label] = at;
                 continue;
             }
-            n = a64_encode_record(i, wb + at, &pt[npt].fixup, NULL, 0);
+            n = a64_encode_record(i, wb + at, &pt[npt].fixup, nullptr, 0);
             if (unlikely(i->opcode == A64_OP_MRS)) {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
@@ -801,7 +873,8 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 if (r < 0)
                     return codegen_commit_fail(
                         R, "mrs: expected readable system register");
-                wb[at] = 0xd5200000u | ((unsigned)r & 0xffff) << 5 |
+                wb[at] = 0xd5200000u |
+                         (static_cast<unsigned>(r) & 0xffff) << 5 |
                          a64_encode_register_field(i->rd);
             }
             if (pt[npt].fixup.type) {
@@ -815,12 +888,12 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
         if (unlikely(
                 at >
                 A64_BRANCH_IMMEDIATE19_MAX)) /* a label can be out of a conditional branch's reach */
-            at += a64_commit_relax(vspan(in, h->record_count), wb, at, loff, pt,
-                                   npt);
-        elf_code(o, frag);
-        base = elf_frag(o, frag)->size;
-        p = elf_grow(o, frag, (size_t)at * 4);
-        for (const auto &patch : vspan(pt, npt)) {
+            at += a64_commit_relax(common::vspan(in, h->record_count), wb, at,
+                                   loff, pt, npt);
+        obj::elf_code(o, frag);
+        base = obj::elf_frag(o, frag)->size;
+        p = obj::elf_grow(o, frag, static_cast<size_t>(at) * 4);
+        for (const auto &patch : common::vspan(pt, npt)) {
             const a64_record *i = &in[patch.record_index];
             uint32_t a = patch.word_position;
             int64_t d;
@@ -835,10 +908,11 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 wb[a] =
                     (i->opcode == A64_OP_BC ? wb[a] ^ 1 : wb[a] ^ 1u << 24) |
                     2u << 5;
-                wb[a + 1] = a64_b(((int64_t)loff[i->label] - (a + 1)) * 4);
+                wb[a + 1] =
+                    a64_b((static_cast<int64_t>(loff[i->label]) - (a + 1)) * 4);
                 continue;
             }
-            d = (int64_t)loff[i->label] - a;
+            d = static_cast<int64_t>(loff[i->label]) - a;
             if (i->opcode == A64_OP_TBZ || i->opcode == A64_OP_TBNZ
                     ? d < -(1 << 13) || d >= 1 << 13
                 : a64_record_is_compare_branch(i->opcode)
@@ -847,24 +921,28 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 : i->opcode == A64_OP_ADR ? d < A64_BRANCH_IMMEDIATE19_MIN ||
                                                 d > A64_BRANCH_IMMEDIATE19_MAX
                 : i->opcode == A64_OP_B   ? d < -(1 << 25) || d >= 1 << 25
-                                          : false)
-                return codegen_commit_fail(
-                    R, i->opcode == A64_OP_ADR
-                           ? "function too large: adr to a label beyond 1 MB"
-                           : "function too large: branch out of range");
+                                          : false) {
+                const char *selected;
+                if (i->opcode == A64_OP_ADR) {
+                    selected = "function too large: adr to a label beyond 1 MB";
+                } else {
+                    selected = "function too large: branch out of range";
+                }
+                return codegen_commit_fail(R, selected);
+            }
             a64_encode_record(i, wb + a, &f, loff, a);
         }
-        memcpy(p, wb, (size_t)at * 4);
-        for (const auto &patch : vspan(pt, npt)) {
+        memcpy(p, wb, static_cast<size_t>(at) * 4);
+        for (const auto &patch : common::vspan(pt, npt)) {
             const codegen_commit_fixup *g = &patch.fixup;
             uint32_t a = patch.word_position, y;
 
             if (g->label_flag)
                 continue;
             y = codegen_commit_symbol_find(R, g->reference);
-            elf_fixup(o, frag, base + 4u * (a + g->word_index),
-                      p + 4 * (a + g->word_index), g->type,
-                      as_symbol_value(R->assembler, y, g->offset));
+            obj::elf_fixup(o, frag, base + 4u * (a + g->word_index),
+                           p + 4 * (a + g->word_index), g->type,
+                           as::symbol_value(R->assembler, y, g->offset));
             a64_commit_fixups_add(o, frag, base + 4u * a, p + 4 * a,
                                   &in[patch.record_index], y, R->assembler);
         }
@@ -876,22 +954,23 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 	 * branch end up in the same frag, else through the label's symbol.
 	 */
     {
-        ElfObj *o = R->object;
+        obj::ElfObj *o = R->object;
         uint32_t npend = 0;
 
         R->serial++;
         for (const char *q = raw, *qe = raw + h->raw_count;
-             (q = (const char *)(memmem(q, (size_t)(qe - q), ".LBB", 4)));) {
+             (q = static_cast<const char *>(
+                  memmem(q, static_cast<size_t>(qe - q), ".LBB", 4)));) {
             uint32_t fid = 0, l = 0;
             const char *d = q += 4;
 
             for (int v; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
-                fid = fid * 16 + (uint32_t)v;
+                fid = fid * 16 + static_cast<uint32_t>(v);
             if (q == d || q >= qe || *q != '_' || fid != h->function_id)
                 continue;
             d = ++q;
             for (int v; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
-                l = l * 16 + (uint32_t)v;
+                l = l * 16 + static_cast<uint32_t>(v);
             if (q > d && l < h->label_count) {
                 codegen_commit_label *L = a64_commit_label_state(R, l);
 
@@ -903,17 +982,17 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             unsigned n;
 
             if (i->opcode == A64_OP_RAW) {
-                if (as_snippet_assemble(R->assembler, raw + i->offset,
-                                        i->reference))
+                if (as::snippet_assemble(R->assembler, raw + i->offset,
+                                         i->reference))
                     return -1;
                 continue;
             }
             if (i->opcode == A64_OP_LABEL) {
                 codegen_commit_label *L = a64_commit_label_state(R, i->label);
-                uint32_t frag = as_fragment_current(R->assembler);
+                uint32_t frag = as::fragment_current(R->assembler);
 
                 if (L->flags & A64_COMMIT_LABEL_NAMED) {
-                    if (as_label_define_symbol(
+                    if (as::label_define_symbol(
                             R->assembler,
                             a64_commit_label(R, h->function_id, i->label)))
                         return -1;
@@ -921,7 +1000,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 }
                 L->flags |= A64_COMMIT_LABEL_PLACED;
                 L->fragment = frag;
-                L->offset = (uint32_t)elf_frag(o, frag)->size;
+                L->offset = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
                 for (uint32_t j = L->pending; j; j = R->pending[j - 1].next) {
                     const codegen_commit_pending_branch *pd =
                         &R->pending[j - 1];
@@ -940,12 +1019,12 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 codegen_commit_label *L = a64_commit_label_state(R, i->label);
 
                 if (!(L->flags & A64_COMMIT_LABEL_NAMED)) {
-                    uint32_t frag = as_fragment_current(R->assembler), off;
+                    uint32_t frag = as::fragment_current(R->assembler), off;
                     uint8_t *p;
 
-                    elf_code(o, frag);
-                    off = (uint32_t)elf_frag(o, frag)->size;
-                    p = elf_grow(o, frag, 4);
+                    obj::elf_code(o, frag);
+                    off = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
+                    p = obj::elf_grow(o, frag, 4);
                     if (L->flags & A64_COMMIT_LABEL_PLACED) {
                         if (!a64_commit_branch(R, h->function_id, i, L, frag,
                                                off, p))
@@ -957,13 +1036,13 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                         *pd = VCC_LITERAL(codegen_commit_pending_branch,
                                           L->pending, k, frag, off, p);
                         L->pending = npend;
-                        a64_encode_record(i, w, &f, NULL, 0);
+                        a64_encode_record(i, w, &f, nullptr, 0);
                         memcpy(p, w, 4);
                     }
                     continue;
                 }
             }
-            n = a64_encode_record(i, w, &f, NULL, 0);
+            n = a64_encode_record(i, w, &f, nullptr, 0);
             if (unlikely(i->opcode == A64_OP_MRS)) {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
@@ -972,12 +1051,12 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 if (r < 0)
                     return codegen_commit_fail(
                         R, "mrs: expected readable system register");
-                w[0] = 0xd5200000u | ((unsigned)r & 0xffff) << 5 |
+                w[0] = 0xd5200000u | (static_cast<unsigned>(r) & 0xffff) << 5 |
                        a64_encode_register_field(i->rd);
             }
             if (n)
-                a64_commit_words_add(R, as_fragment_current(R->assembler), w, n,
-                                     &f, h->function_id, i);
+                a64_commit_words_add(R, as::fragment_current(R->assembler), w,
+                                     n, &f, h->function_id, i);
         }
         /* branches to labels never placed: through the (undefined) symbol, as the text would */
         for (uint32_t j = 0; j < npend; j++) {
@@ -986,12 +1065,12 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
 
             if (!(a64_commit_label_state(R, i->label)->flags &
                   A64_COMMIT_LABEL_PLACED)) {
-                a64_encode_record(i, w, &f, NULL, 0);
-                elf_fixup(o, pd->fragment, pd->offset, pd->bytes, f.type,
-                          as_symbol_value(
-                              R->assembler,
-                              a64_commit_label(R, h->function_id, i->label),
-                              0));
+                a64_encode_record(i, w, &f, nullptr, 0);
+                obj::elf_fixup(
+                    o, pd->fragment, pd->offset, pd->bytes, f.type,
+                    as::symbol_value(
+                        R->assembler,
+                        a64_commit_label(R, h->function_id, i->label), 0));
             }
         }
     }

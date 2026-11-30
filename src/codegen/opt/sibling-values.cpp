@@ -15,7 +15,7 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-typedef struct em_sibling_state {
+struct em_sibling_state {
     em_value_table table;
     uint32_t next, nodes;
     uint32_t target, match, symbol, symnode;
@@ -23,14 +23,15 @@ typedef struct em_sibling_state {
     uint32_t nkilled;
     bool check_killed;
     em_value_key last_key, target_key;
-} em_sibling_state;
+};
 
-static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
+static uint32_t em_sibling_value(cc::Context *c, em_sibling_state *s,
+                                 uint32_t n)
 {
-    const node *x;
+    const cc::node *x;
     em_value_key key = {0};
     uint32_t left, right, value;
-    const sym *sym;
+    const cc::sym *sym;
     if (!n || !s->nodes)
         return 0;
     --s->nodes;
@@ -39,18 +40,20 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
         codegen_type_is_bitint(c, x->ty) ||
         (codegen_type_size(c, x->ty) != 4 && codegen_type_size(c, x->ty) != 8))
         return 0;
-    if (x->op == AST_NODE_VARIABLE) {
+    if (x->op == cc::AST_NODE_VARIABLE) {
         if (s->check_killed)
-            for (auto entry : vspan(s->killed, s->nkilled))
+            for (auto entry : common::vspan(s->killed, s->nkilled))
                 if (entry == x->a)
                     return 0;
         sym = &c->syms[x->a];
         if (!codegen_symbol_is_local_variable(c, x->a) ||
-            sym->kind != AST_SYMBOL_VARIABLE || sym->sc == AST_STORAGE_STATIC ||
-            sym->sc == AST_STORAGE_EXTERN ||
-            (sym->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(sym->ty) & AST_QUALIFIER_VOLATILE) ||
-            (T(c, sym->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+            sym->kind != cc::AST_SYMBOL_VARIABLE ||
+            sym->sc == cc::AST_STORAGE_STATIC ||
+            sym->sc == cc::AST_STORAGE_EXTERN ||
+            (sym->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+            (AST_QUALIFIED_TYPE_QUALIFIERS(sym->ty) &
+             cc::AST_QUALIFIER_VOLATILE) ||
+            (T(c, sym->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
             codegen_symbol_attributes(c, x->a)->asmname)
             return 0;
         if (s->target && x->a == s->symbol)
@@ -58,27 +61,30 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
         return x->a + 1;
     }
     key.type = AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty);
-    if (x->op == AST_NODE_NUMBER) {
+    if (x->op == cc::AST_NODE_NUMBER) {
         key.operation = 1;
-        key.immediate =
-            (uint64_t)codegen_integer_truncate(c, c->ipool[x->a], x->ty);
-    } else if (x->op == AST_NODE_CAST &&
-               (x->aux == AST_CAST_INTEGER || x->aux == AST_CAST_NOP ||
-                x->aux == AST_CAST_BOOL)) {
+        key.immediate = static_cast<uint64_t>(
+            codegen_integer_truncate(c, c->ipool[x->a], x->ty));
+    } else if (x->op == cc::AST_NODE_CAST &&
+               (x->aux == cc::AST_CAST_INTEGER || x->aux == cc::AST_CAST_NOP ||
+                x->aux == cc::AST_CAST_BOOL)) {
         left = em_sibling_value(c, s, x->a);
         if (!left)
             return 0;
         key.operation = UINT32_C(0x80000000) | x->aux;
         key.left = left;
-    } else if (x->op == AST_NODE_BINARY &&
-               (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS ||
-                x->aux == LEX_TOKEN_STAR || x->aux == LEX_TOKEN_AMPERSAND ||
-                x->aux == LEX_TOKEN_PIPE || x->aux == LEX_TOKEN_CARET)) {
+    } else if (x->op == cc::AST_NODE_BINARY &&
+               (x->aux == lex::LEX_TOKEN_PLUS ||
+                x->aux == lex::LEX_TOKEN_MINUS ||
+                x->aux == lex::LEX_TOKEN_STAR ||
+                x->aux == lex::LEX_TOKEN_AMPERSAND ||
+                x->aux == lex::LEX_TOKEN_PIPE ||
+                x->aux == lex::LEX_TOKEN_CARET)) {
         left = em_sibling_value(c, s, x->a);
         right = em_sibling_value(c, s, x->b);
         if (!left || !right)
             return 0;
-        if (x->aux != LEX_TOKEN_MINUS && left > right) {
+        if (x->aux != lex::LEX_TOKEN_MINUS && left > right) {
             value = left;
             left = right;
             right = value;
@@ -98,12 +104,12 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
         key.type == s->target_key.type && key.left == s->target_key.left &&
         key.right == s->target_key.right &&
         key.immediate == s->target_key.immediate) {
-        if (x->op == AST_NODE_BINARY)
+        if (x->op == cc::AST_NODE_BINARY)
             s->match = n;
         return s->target;
     }
     if (value) {
-        if (s->target && value == s->target && x->op == AST_NODE_BINARY)
+        if (s->target && value == s->target && x->op == cc::AST_NODE_BINARY)
             s->match = n;
         return value;
     }
@@ -112,8 +118,8 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
     return s->next++;
 }
 
-static __attribute__((noinline)) bool em_sibling_match(cc *c, uint32_t a,
-                                                       uint32_t b)
+static __attribute__((noinline)) bool em_sibling_match(cc::Context *c,
+                                                       uint32_t a, uint32_t b)
 {
     em_sibling_state s = {0};
     uint32_t left, right;
@@ -127,17 +133,17 @@ static __attribute__((noinline)) bool em_sibling_match(cc *c, uint32_t a,
 
 VPRIV bool em_sibling_values(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n), *a, *b;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n), *a, *b;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != AST_NODE_BINARY ||
-        (x->aux != LEX_TOKEN_PLUS && x->aux != LEX_TOKEN_MINUS &&
-         x->aux != LEX_TOKEN_STAR && x->aux != LEX_TOKEN_AMPERSAND &&
-         x->aux != LEX_TOKEN_PIPE && x->aux != LEX_TOKEN_CARET))
+        x->op != cc::AST_NODE_BINARY ||
+        (x->aux != lex::LEX_TOKEN_PLUS && x->aux != lex::LEX_TOKEN_MINUS &&
+         x->aux != lex::LEX_TOKEN_STAR && x->aux != lex::LEX_TOKEN_AMPERSAND &&
+         x->aux != lex::LEX_TOKEN_PIPE && x->aux != lex::LEX_TOKEN_CARET))
         return false;
     a = N(x->a);
     b = N(x->b);
-    if (a->op != AST_NODE_BINARY || b->op != AST_NODE_BINARY ||
+    if (a->op != cc::AST_NODE_BINARY || b->op != cc::AST_NODE_BINARY ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) !=
@@ -151,9 +157,9 @@ VPRIV bool em_sibling_values(codegen_context *e, uint32_t n)
  * consumer must already reference that local, so unused-init elimination
  * cannot remove its definition. The value-numbering scan fails closed. */
 static __attribute__((noinline)) bool
-em_decl_reuse_match(cc *c, uint32_t init, uint32_t ret, uint32_t symbol,
-                    const uint32_t *killed, uint32_t nkilled, uint32_t *from,
-                    uint32_t *to)
+em_decl_reuse_match(cc::Context *c, uint32_t init, uint32_t ret,
+                    uint32_t symbol, const uint32_t *killed, uint32_t nkilled,
+                    uint32_t *from, uint32_t *to)
 {
     em_sibling_state s = {0};
     uint32_t result;
@@ -181,68 +187,74 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
                                 uint32_t consumer, const uint32_t *killed,
                                 uint32_t nkilled, uint32_t *from, uint32_t *to)
 {
-    cc *c = e->compile_context;
-    const node *d, *r;
-    const sym *s;
+    cc::Context *c = e->compile_context;
+    const cc::node *d, *r;
+    const cc::sym *s;
     uint32_t expr;
     if (!e->unit->options->opt || e->unit->cleanups_disabled || !decl ||
         !consumer)
         return false;
     d = N(decl);
     r = N(consumer);
-    if (d->op != AST_NODE_DECLARATION || !d->b ||
-        N(d->b)->op != AST_NODE_BINARY || c->nsym >= UINT32_MAX - 32)
+    if (d->op != cc::AST_NODE_DECLARATION || !d->b ||
+        N(d->b)->op != cc::AST_NODE_BINARY || c->nsym >= UINT32_MAX - 32)
         return false;
     s = &c->syms[d->a];
-    for (auto entry : vspan(killed, nkilled))
+    for (auto entry : common::vspan(killed, nkilled))
         if (entry == d->a)
             return false;
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        s->kind != AST_SYMBOL_VARIABLE || s->sc == AST_STORAGE_STATIC ||
-        s->sc == AST_STORAGE_EXTERN ||
-        (s->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) & AST_QUALIFIER_VOLATILE) ||
-        (T(c, s->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+        s->kind != cc::AST_SYMBOL_VARIABLE || s->sc == cc::AST_STORAGE_STATIC ||
+        s->sc == cc::AST_STORAGE_EXTERN ||
+        (s->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, s->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
         codegen_symbol_attributes(c, d->a)->cleanup ||
         codegen_symbol_attributes(c, d->a)->asmname ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(s->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(N(d->b)->ty))
         return false;
-    if (r->op == AST_NODE_RETURN) {
+    if (r->op == cc::AST_NODE_RETURN) {
         expr = r->a;
-    } else if (r->op == AST_NODE_DECLARATION && r->a != d->a) {
-        const sym *out = &c->syms[r->a];
+    } else if (r->op == cc::AST_NODE_DECLARATION && r->a != d->a) {
+        const cc::sym *out = &c->syms[r->a];
         if (!codegen_symbol_is_local_variable(c, r->a) ||
-            out->kind != AST_SYMBOL_VARIABLE || out->sc == AST_STORAGE_STATIC ||
-            out->sc == AST_STORAGE_EXTERN ||
-            (out->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(out->ty) & AST_QUALIFIER_VOLATILE) ||
-            (T(c, out->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+            out->kind != cc::AST_SYMBOL_VARIABLE ||
+            out->sc == cc::AST_STORAGE_STATIC ||
+            out->sc == cc::AST_STORAGE_EXTERN ||
+            (out->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+            (AST_QUALIFIED_TYPE_QUALIFIERS(out->ty) &
+             cc::AST_QUALIFIER_VOLATILE) ||
+            (T(c, out->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
             codegen_symbol_attributes(c, r->a)->cleanup ||
             codegen_symbol_attributes(c, r->a)->asmname || !r->b ||
             AST_QUALIFIED_TYPE_UNQUALIFIED(out->ty) !=
                 AST_QUALIFIED_TYPE_UNQUALIFIED(N(r->b)->ty))
             return false;
         expr = r->b;
-    } else if (r->op == AST_NODE_EXPRESSION && r->a) {
-        const node *assign = N(r->a), *lhs;
-        const sym *out;
-        if (assign->op != AST_NODE_ASSIGN || !assign->a || !assign->b ||
-            (assign->aux && assign->aux != LEX_TOKEN_PLUS &&
-             assign->aux != LEX_TOKEN_MINUS && assign->aux != LEX_TOKEN_STAR &&
-             assign->aux != LEX_TOKEN_AMPERSAND &&
-             assign->aux != LEX_TOKEN_PIPE && assign->aux != LEX_TOKEN_CARET))
+    } else if (r->op == cc::AST_NODE_EXPRESSION && r->a) {
+        const cc::node *assign = N(r->a), *lhs;
+        const cc::sym *out;
+        if (assign->op != cc::AST_NODE_ASSIGN || !assign->a || !assign->b ||
+            (assign->aux && assign->aux != lex::LEX_TOKEN_PLUS &&
+             assign->aux != lex::LEX_TOKEN_MINUS &&
+             assign->aux != lex::LEX_TOKEN_STAR &&
+             assign->aux != lex::LEX_TOKEN_AMPERSAND &&
+             assign->aux != lex::LEX_TOKEN_PIPE &&
+             assign->aux != lex::LEX_TOKEN_CARET))
             return false;
         lhs = N(assign->a);
-        if (lhs->op != AST_NODE_VARIABLE)
+        if (lhs->op != cc::AST_NODE_VARIABLE)
             return false;
         out = &c->syms[lhs->a];
         if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-            out->kind != AST_SYMBOL_VARIABLE || out->sc == AST_STORAGE_STATIC ||
-            out->sc == AST_STORAGE_EXTERN ||
-            (out->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(out->ty) & AST_QUALIFIER_VOLATILE) ||
-            (T(c, out->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+            out->kind != cc::AST_SYMBOL_VARIABLE ||
+            out->sc == cc::AST_STORAGE_STATIC ||
+            out->sc == cc::AST_STORAGE_EXTERN ||
+            (out->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+            (AST_QUALIFIED_TYPE_QUALIFIERS(out->ty) &
+             cc::AST_QUALIFIER_VOLATILE) ||
+            (T(c, out->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
             codegen_symbol_attributes(c, lhs->a)->asmname ||
             AST_QUALIFIED_TYPE_UNQUALIFIED(out->ty) !=
                 AST_QUALIFIED_TYPE_UNQUALIFIED(N(assign->b)->ty))
@@ -250,14 +262,14 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
         expr = assign->b;
     } else
         return false;
-    if (!expr || N(expr)->op != AST_NODE_BINARY)
+    if (!expr || N(expr)->op != cc::AST_NODE_BINARY)
         return false;
     /* Common two-variable expressions need no table when an operand was written. */
     if (nkilled) {
-        const node *init = N(d->b), *a = N(init->a), *b = N(init->b);
-        for (auto entry : vspan(killed, nkilled))
-            if ((a->op == AST_NODE_VARIABLE && a->a == entry) ||
-                (b->op == AST_NODE_VARIABLE && b->a == entry))
+        const cc::node *init = N(d->b), *a = N(init->a), *b = N(init->b);
+        for (auto entry : common::vspan(killed, nkilled))
+            if ((a->op == cc::AST_NODE_VARIABLE && a->a == entry) ||
+                (b->op == cc::AST_NODE_VARIABLE && b->a == entry))
                 return false;
     }
     return em_decl_reuse_match(c, d->b, expr, d->a, killed, nkilled, from, to);
@@ -268,19 +280,19 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
 static __attribute__((noinline)) bool em_value_pure_decl(codegen_context *e,
                                                          uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *d = N(n);
-    const sym *y;
+    cc::Context *c = e->compile_context;
+    const cc::node *d = N(n);
+    const cc::sym *y;
     em_sibling_state s = {0};
-    if (d->op != AST_NODE_DECLARATION)
+    if (d->op != cc::AST_NODE_DECLARATION)
         return false;
     y = &c->syms[d->a];
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        y->kind != AST_SYMBOL_VARIABLE || y->sc == AST_STORAGE_STATIC ||
-        y->sc == AST_STORAGE_EXTERN ||
-        (y->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_VOLATILE) ||
-        (T(c, y->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+        y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
+        y->sc == cc::AST_STORAGE_EXTERN ||
+        (y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
         codegen_symbol_attributes(c, d->a)->cleanup ||
         codegen_symbol_attributes(c, d->a)->asmname ||
         !codegen_type_is_integer(c, y->ty) ||
@@ -304,34 +316,36 @@ static __attribute__((noinline)) bool em_value_pure_decl(codegen_context *e,
 static bool em_value_local_write(codegen_context *e, uint32_t n,
                                  uint32_t *written)
 {
-    cc *c = e->compile_context;
-    const node *stmt = N(n), *a, *lhs;
-    const sym *y;
+    cc::Context *c = e->compile_context;
+    const cc::node *stmt = N(n), *a, *lhs;
+    const cc::sym *y;
     bool increment;
-    if (stmt->op != AST_NODE_EXPRESSION || !stmt->a)
+    if (stmt->op != cc::AST_NODE_EXPRESSION || !stmt->a)
         return false;
     a = N(stmt->a);
-    increment =
-        a->op == AST_NODE_PRE_INCREMENT || a->op == AST_NODE_PRE_DECREMENT ||
-        a->op == AST_NODE_POST_INCREMENT || a->op == AST_NODE_POST_DECREMENT;
+    increment = a->op == cc::AST_NODE_PRE_INCREMENT ||
+                a->op == cc::AST_NODE_PRE_DECREMENT ||
+                a->op == cc::AST_NODE_POST_INCREMENT ||
+                a->op == cc::AST_NODE_POST_DECREMENT;
     if (!increment &&
-        (a->op != AST_NODE_ASSIGN || !a->b ||
-         (a->aux && a->aux != LEX_TOKEN_PLUS && a->aux != LEX_TOKEN_MINUS &&
-          a->aux != LEX_TOKEN_STAR && a->aux != LEX_TOKEN_AMPERSAND &&
-          a->aux != LEX_TOKEN_PIPE && a->aux != LEX_TOKEN_CARET)))
+        (a->op != cc::AST_NODE_ASSIGN || !a->b ||
+         (a->aux && a->aux != lex::LEX_TOKEN_PLUS &&
+          a->aux != lex::LEX_TOKEN_MINUS && a->aux != lex::LEX_TOKEN_STAR &&
+          a->aux != lex::LEX_TOKEN_AMPERSAND && a->aux != lex::LEX_TOKEN_PIPE &&
+          a->aux != lex::LEX_TOKEN_CARET)))
         return false;
     if (!a->a)
         return false;
     lhs = N(a->a);
-    if (lhs->op != AST_NODE_VARIABLE)
+    if (lhs->op != cc::AST_NODE_VARIABLE)
         return false;
     y = &c->syms[lhs->a];
     if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-        y->kind != AST_SYMBOL_VARIABLE || y->sc == AST_STORAGE_STATIC ||
-        y->sc == AST_STORAGE_EXTERN ||
-        (y->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & AST_QUALIFIER_VOLATILE) ||
-        (T(c, y->ty)->flags & AST_TYPE_FLAG_ATOMIC) ||
+        y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
+        y->sc == cc::AST_STORAGE_EXTERN ||
+        (y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
         codegen_symbol_attributes(c, lhs->a)->asmname ||
         !codegen_type_is_integer(c, y->ty) ||
         codegen_type_is_bitint(c, y->ty) ||
@@ -349,10 +363,10 @@ static bool em_value_local_write(codegen_context *e, uint32_t n,
 static __attribute__((noinline)) bool
 em_value_local_assignment(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *a = N(N(n)->a);
+    cc::Context *c = e->compile_context;
+    const cc::node *a = N(N(n)->a);
     em_sibling_state s = {0};
-    if (a->op != AST_NODE_ASSIGN)
+    if (a->op != cc::AST_NODE_ASSIGN)
         return true; /* preflight accepted an increment */
     s.next = c->nsym + 1;
     s.nodes = 32;
@@ -362,32 +376,32 @@ em_value_local_assignment(codegen_context *e, uint32_t n)
 
 /* Scan at most eight preceding declarations or pure local assignments.
  * A written dependency invalidates a candidate; all other effects stop. */
-VPRIV bool em_block_value_reuse(codegen_context *e, const node *block,
+VPRIV bool em_block_value_reuse(codegen_context *e, const cc::node *block,
                                 uint32_t first, uint32_t i, uint32_t *from,
                                 uint32_t *to)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t consumer, count = 0, killed[8], writes[8], nkilled = 0;
     if (!e->unit->options->opt || e->unit->cleanups_disabled || i <= first)
         return false;
     consumer = c->lists[block->b + i];
-    if (N(consumer)->op == AST_NODE_EXPRESSION) {
-        const node *stmt = N(consumer), *assign, *rhs;
-        if (!stmt->a || N(stmt->a)->op != AST_NODE_ASSIGN)
+    if (N(consumer)->op == cc::AST_NODE_EXPRESSION) {
+        const cc::node *stmt = N(consumer), *assign, *rhs;
+        if (!stmt->a || N(stmt->a)->op != cc::AST_NODE_ASSIGN)
             return false;
         assign = N(stmt->a);
-        if (!assign->b || N(assign->b)->op != AST_NODE_BINARY)
+        if (!assign->b || N(assign->b)->op != cc::AST_NODE_BINARY)
             return false;
         rhs = N(assign->b);
-        if (N(rhs->a)->op != AST_NODE_BINARY &&
-            N(rhs->b)->op != AST_NODE_BINARY)
+        if (N(rhs->a)->op != cc::AST_NODE_BINARY &&
+            N(rhs->b)->op != cc::AST_NODE_BINARY)
             return false;
-    } else if (N(consumer)->op != AST_NODE_RETURN &&
-               N(consumer)->op != AST_NODE_DECLARATION)
+    } else if (N(consumer)->op != cc::AST_NODE_RETURN &&
+               N(consumer)->op != cc::AST_NODE_DECLARATION)
         return false;
     while (i > first && count++ < 8) {
         uint32_t prev = c->lists[block->b + --i];
-        if (N(prev)->op == AST_NODE_EXPRESSION) {
+        if (N(prev)->op == cc::AST_NODE_EXPRESSION) {
             uint32_t written;
             if (!em_value_local_write(e, prev, &written))
                 break;
@@ -395,11 +409,11 @@ VPRIV bool em_block_value_reuse(codegen_context *e, const node *block,
             killed[nkilled++] = written;
             continue;
         }
-        if (N(prev)->op != AST_NODE_DECLARATION)
+        if (N(prev)->op != cc::AST_NODE_DECLARATION)
             break;
         if (em_decl_reuse_values(e, prev, consumer, killed, nkilled, from,
                                  to)) {
-            for (auto entry : vspan(writes, nkilled))
+            for (auto entry : common::vspan(writes, nkilled))
                 if (!em_value_local_assignment(e, entry))
                     return false;
             return true;

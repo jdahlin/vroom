@@ -65,9 +65,14 @@ def must(argv, **kw):
     return r
 
 
+EXCLUDE = None  # --exclude: a regex of src/-relative paths the step leaves alone
+
+
 def editable(path):
     """Sources under src/ only: not the system's headers, not generated ones, not C."""
     rel = os.path.relpath(path, SRC)
+    if EXCLUDE and EXCLUDE.search(rel):
+        return False
     # headers/ and runtime/ are C for the compiled programs (arm_neon.h,
     # libvccrt): no C++ rewrite applies to them
     return (not rel.startswith(('..', 'test/', 'headers/', 'runtime/')) and os.path.exists(path))
@@ -467,6 +472,7 @@ def main():
     for p in (t, w):
         p.add_argument('paths', nargs='*')
         p.add_argument('--unity', action='store_true', help='run over the unity build\'s TUs (VPRIV functions static, their callers in one TU); PATH is ignored')
+        p.add_argument('--exclude', help='leave files matching this regex (relative to src/) unedited')
         p.add_argument('--headers', help='edit only headers matching this regex (default: every header under src/)')
         p.add_argument('--options', help='CheckOptions as K=V,K=V')
         p.add_argument('--no-check', action='store_true')
@@ -491,6 +497,9 @@ def main():
         p.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
         p.add_argument('--modes', help='vcc-same.py modes (default all)')
     args = ap.parse_args()
+    global EXCLUDE
+    if getattr(args, 'exclude', None):
+        EXCLUDE = re.compile(args.exclude)
     if args.cmd == 'script':
         script(args)
     elif args.cmd in ('tidy', 'rewrite'):

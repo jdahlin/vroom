@@ -11,20 +11,21 @@ namespace cplusplus::lowering
  */
 uint32_t c_lowering::throw_expression(const semantic_node &n)
 {
-    if (!in_function || !ast_builder_exceptions_enabled(c))
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a throw-expression without exceptions", n.at);
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     if (!n.a)
         return runtime_call(cxa_rethrow, "__cxa_rethrow", void_type, nullptr,
                             nullptr, 0);
     qualified_type object = n.computation;
-    ast_qualified_type t = type(object, n.at), pointer = pointer_to(t);
-    ast_qualified_type size_type = ast_builder_type_basic(AST_TYPE_LONG);
+    cc::ast_qualified_type t = type(object, n.at), pointer = pointer_to(t);
+    cc::ast_qualified_type size_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
     uint32_t info = typeinfo_address(object.unqualified(), n.at);
     if (!info)
         return 0;
     owned_array<uint32_t> items;
-    uint32_t bytes = ast_builder_integer(
+    uint32_t bytes = cc::ast_builder_integer(
         c, size_type, static_cast<int64_t>(analysis.size_of_type(object)));
     uint32_t memory =
         runtime_call(cxa_allocate_exception, "__cxa_allocate_exception", vp,
@@ -35,7 +36,7 @@ uint32_t c_lowering::throw_expression(const semantic_node &n)
     items.append(c_declare(c, p));
     items.append(c_statement(
         c, assign(pointer, c_variable(c, p, pointer),
-                  cast(memory, pointer, AST_CAST_POINTER_TO_POINTER))));
+                  cast(memory, pointer, cc::AST_CAST_POINTER_TO_POINTER))));
     {
         allocation bound(*this, p, pointer, count_symbol);
         uint32_t done = initialize_into(p, object, t, n.a, true);
@@ -43,25 +44,26 @@ uint32_t c_lowering::throw_expression(const semantic_node &n)
             return 0;
         items.append(c_statement(c, done));
     }
-    ast_qualified_type dt =
-        ast_builder_type_function(c, void_type, &vp, 1, false);
+    cc::ast_qualified_type dt =
+        cc::ast_builder_type_function(c, void_type, &vp, 1, false);
     qualified_type element;
     entity_index destructor = element_destructor(object, element);
-    uint32_t function = cast(ast_builder_integer(c, size_type, 0),
-                             pointer_to(dt), AST_CAST_INTEGER_TO_POINTER);
+    uint32_t function = cast(cc::ast_builder_integer(c, size_type, 0),
+                             pointer_to(dt), cc::AST_CAST_INTEGER_TO_POINTER);
     if (destructor) {
         uint32_t d = special_callee(destructor, n.at);
         if (!d)
             return 0;
-        ast_builder_symbol_flags_add(c, d, AST_SYMBOL_FLAG_ADDRESS_TAKEN);
-        ast_qualified_type f = entity_type(destructor, n.at);
-        function = cast(make(AST_NODE_VARIABLE, f, d, 0, 0, 0, 0),
-                        pointer_to(f), AST_CAST_FUNCTION_DECAY);
+        cc::ast_builder_symbol_flags_add(c, d,
+                                         cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+        cc::ast_qualified_type f = entity_type(destructor, n.at);
+        function = cast(make(cc::AST_NODE_VARIABLE, f, d, 0, 0, 0, 0),
+                        pointer_to(f), cc::AST_CAST_FUNCTION_DECAY);
     }
-    ast_qualified_type parameters[3] = {vp, vp, pointer_to(dt)};
+    cc::ast_qualified_type parameters[3] = {vp, vp, pointer_to(dt)};
     uint32_t arguments[3] = {
-        cast(c_variable(c, p, pointer), vp, AST_CAST_POINTER_TO_POINTER), info,
-        function};
+        cast(c_variable(c, p, pointer), vp, cc::AST_CAST_POINTER_TO_POINTER),
+        info, function};
     uint32_t thrown = runtime_call(cxa_throw, "__cxa_throw", void_type,
                                    parameters, arguments, 3);
     if (!thrown)
@@ -76,13 +78,13 @@ uint32_t c_lowering::exception_object(const semantic_node &n)
 {
     if (!exception_symbol)
         return fail("an exception object outside a handler", n.at);
-    ast_qualified_type vp = pointer_to(void_type), t = type(n.type, n.at);
+    cc::ast_qualified_type vp = pointer_to(void_type), t = type(n.type, n.at);
     uint32_t held = c_variable(c, exception_symbol, vp);
     uint32_t pointer = held;
     if (record(n.type).kind == type_kind::pointer)
         pointer = address_of(held, pointer_to(vp));
     return dereference(
-        cast(pointer, pointer_to(t), AST_CAST_POINTER_TO_POINTER), t);
+        cast(pointer, pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER), t);
 }
 
 /*
@@ -94,19 +96,19 @@ uint32_t c_lowering::exception_object(const semantic_node &n)
  */
 uint32_t c_lowering::try_statement(const semantic_node &n)
 {
-    if (!in_function || !ast_builder_exceptions_enabled(c))
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a try-block without exceptions", n.at);
     uint32_t body = statement(n.a);
     if (!body)
         return 0;
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_CHAR);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
     uint32_t exception = c_local(c, vp);
-    owned_array<ast_builder_catch> handlers;
+    owned_array<cc::ast_builder_catch> handlers;
     checked_span<const uint32_t> items = analysis.semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++) {
         const semantic_node &h = node(items[i]);
-        ast_builder_catch k = {};
+        cc::ast_builder_catch k = {};
         if (h.computation != qualified_type()) {
             k.type = typeinfo(h.computation.unqualified(), h.at);
             if (!k.type)
@@ -121,7 +123,8 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
         uint32_t held = c_local(c, vp);
         out.append(c_declare(c, held, begun));
         uint32_t end = c_local(c, byte);
-        ast_builder_symbol_cleanup(c, end, ast_builder_end_catch_function(c));
+        cc::ast_builder_symbol_cleanup(c, end,
+                                       cc::ast_builder_end_catch_function(c));
         out.append(c_declare(c, end));
         uint32_t outer = exception_symbol;
         exception_symbol = held;
@@ -142,8 +145,8 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
         k.body = block(out);
         handlers.append(k);
     }
-    return ast_builder_try(c, body, exception, handlers.data(),
-                           static_cast<uint32_t>(handlers.size()));
+    return cc::ast_builder_try(c, body, exception, handlers.data(),
+                               static_cast<uint32_t>(handlers.size()));
 }
 
 /*
@@ -154,8 +157,8 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
  */
 uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
 {
-    ast_builder_exceptions_ready(c, true);
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_builder_exceptions_ready(c, true);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     uint32_t exception = c_local(c, vp);
     uint32_t argument = c_variable(c, exception, vp);
     uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp, &vp,
@@ -165,9 +168,9 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
     if (!begun || !terminate)
         return fail("a call of std::terminate", at);
     uint32_t handled[2] = {c_statement(c, begun), c_statement(c, terminate)};
-    ast_builder_catch all = {};
+    cc::ast_builder_catch all = {};
     all.body = block(handled, 2);
-    uint32_t guarded = ast_builder_try(c, block_node, exception, &all, 1);
+    uint32_t guarded = cc::ast_builder_try(c, block_node, exception, &all, 1);
     return block(&guarded, 1);
 }
 
@@ -178,18 +181,18 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
 uint32_t c_lowering::abort_guard(uint32_t guard_address,
                                  owned_array<uint32_t> &out)
 {
-    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
     if (!guard_abort_cleanup) {
-        ast_qualified_type ft =
-            ast_builder_type_function(c, void_type, &vpp, 1, false);
+        cc::ast_qualified_type ft =
+            cc::ast_builder_type_function(c, void_type, &vpp, 1, false);
         owned_buffer name;
-        vbuffer_string_append(name.get(), ".Lcxx_guard_abort");
-        uint32_t f =
-            ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(), name.size(),
-                               ft, AST_STORAGE_STATIC, 0, 0);
-        ast_builder_toplevel(c, f);
+        common::buffer_string_append(name.get(), ".Lcxx_guard_abort");
+        uint32_t f = cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION,
+                                            name.data(), name.size(), ft,
+                                            cc::AST_STORAGE_STATIC, 0, 0);
+        cc::ast_builder_toplevel(c, f);
         uint32_t g = c_local(c, vpp);
-        ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+        cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
         uint32_t argument = dereference(c_variable(c, g, vpp), vp);
         uint32_t abort = 0;
         uint32_t call = runtime_call(abort, "__cxa_guard_abort", void_type, &vp,
@@ -200,17 +203,17 @@ uint32_t c_lowering::abort_guard(uint32_t guard_address,
             if_statement(truth(dereference(c_variable(c, g, vpp), vp)),
                          c_statement(c, call), 0);
         uint32_t body = block(&guarded, 1);
-        struct node &b = ast_builder_ast(c)->nodes[body];
-        b.a = ast_builder_list(c, &g, 1);
+        struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
+        b.a = cc::ast_builder_list(c, &g, 1);
         b.aux = 1;
-        ast_builder_symbol_body(c, f, body);
-        ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_body(c, f, body);
+        cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
         guard_abort_cleanup = f;
     }
     uint32_t held = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, held, guard_abort_cleanup);
-    out.append(c_declare(c, held,
-                         cast(guard_address, vp, AST_CAST_POINTER_TO_POINTER)));
+    cc::ast_builder_symbol_cleanup(c, held, guard_abort_cleanup);
+    out.append(c_declare(
+        c, held, cast(guard_address, vp, cc::AST_CAST_POINTER_TO_POINTER)));
     return held;
 }
 
@@ -227,56 +230,60 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
         if (unwind_destructors[i] == destructor &&
             (unwind_with_vtt[i] != 0) == with_vtt && unwind_counts[i] == count)
             return unwind_functions[i];
-    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
-    ast_qualified_type t = type(object, at), pointer = pointer_to(t);
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, &vpp, 1, false);
+    cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    cc::ast_qualified_type t = type(object, at), pointer = pointer_to(t);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
-    uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
-                                    name.size(), ft, AST_STORAGE_STATIC, 0, 0);
-    ast_builder_toplevel(c, f);
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+    uint32_t f =
+        cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
+                               name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
+    cc::ast_builder_toplevel(c, f);
     uint32_t g = c_local(c, vpp);
-    ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+    cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t held = dereference(c_variable(c, g, vpp), vp);
     uint32_t self = held, vtt = 0;
     if (with_vtt) {
-        uint32_t pair = cast(held, vpp, AST_CAST_POINTER_TO_POINTER);
+        uint32_t pair = cast(held, vpp, cc::AST_CAST_POINTER_TO_POINTER);
         self = dereference(pair, vp);
         uint32_t second = dereference(c_variable(c, g, vpp), vp);
-        uint32_t table = make(AST_NODE_INDEX, vp,
-                              cast(second, vpp, AST_CAST_POINTER_TO_POINTER),
-                              to_ptrdiff(ast_builder_integer(
-                                  c, ast_builder_type_basic(AST_TYPE_INT), 1)),
-                              0, 0, AST_NODE_FLAG_LVALUE);
-        vtt = cast(table, vpp, AST_CAST_POINTER_TO_POINTER);
+        uint32_t table =
+            make(cc::AST_NODE_INDEX, vp,
+                 cast(second, vpp, cc::AST_CAST_POINTER_TO_POINTER),
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 1)),
+                 0, 0, cc::AST_NODE_FLAG_LVALUE);
+        vtt = cast(table, vpp, cc::AST_CAST_POINTER_TO_POINTER);
     }
     uint32_t destroyed = 0;
     if (count) {
         /* [class.dtor]/13: an array's elements, last first */
-        ast_qualified_type index_type = ast_builder_type_basic(AST_TYPE_LONG);
-        ast_qualified_type et = type(element, at), ep = pointer_to(et);
+        cc::ast_qualified_type index_type =
+            cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+        cc::ast_qualified_type et = type(element, at), ep = pointer_to(et);
         uint32_t i = c_local(c, index_type);
-        uint32_t one = make(
-            AST_NODE_INDEX, et, cast(self, ep, AST_CAST_POINTER_TO_POINTER),
-            c_variable(c, i, index_type), 0, 0, AST_NODE_FLAG_LVALUE);
+        uint32_t one =
+            make(cc::AST_NODE_INDEX, et,
+                 cast(self, ep, cc::AST_CAST_POINTER_TO_POINTER),
+                 c_variable(c, i, index_type), 0, 0, cc::AST_NODE_FLAG_LVALUE);
         uint32_t call = special_call(destructor, address_of(one, ep), {}, at);
         if (!call)
             return 0;
         uint32_t items[2] = {
             c_declare(c, i),
-            counted_loop(
-                i, index_type,
-                ast_builder_integer(c, index_type, static_cast<int64_t>(count)),
-                true, c_statement(c, call))};
+            counted_loop(i, index_type,
+                         cc::ast_builder_integer(c, index_type,
+                                                 static_cast<int64_t>(count)),
+                         true, c_statement(c, call))};
         destroyed = block(items, 2);
     } else {
         uint32_t call = special_call(
-            destructor, cast(self, pointer, AST_CAST_POINTER_TO_POINTER), {},
-            at, vtt);
+            destructor, cast(self, pointer, cc::AST_CAST_POINTER_TO_POINTER),
+            {}, at, vtt);
         if (!call)
             return 0;
         destroyed = c_statement(c, call);
@@ -292,15 +299,15 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
 /* the body of the cleanup function f (void **g): if (*g) statement */
 uint32_t c_lowering::cleanup_body(uint32_t f, uint32_t g, uint32_t statement)
 {
-    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
     uint32_t guarded = if_statement(
         truth(dereference(c_variable(c, g, vpp), vp)), statement, 0);
     uint32_t body = block(&guarded, 1);
-    struct node &b = ast_builder_ast(c)->nodes[body];
-    b.a = ast_builder_list(c, &g, 1);
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
+    b.a = cc::ast_builder_list(c, &g, 1);
     b.aux = 1;
-    ast_builder_symbol_body(c, f, body);
-    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, f, body);
+    cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
     return f;
 }
 
@@ -314,40 +321,43 @@ uint32_t c_lowering::partial_unwind_function(entity_index destructor,
         if (unwind_destructors[i] == destructor &&
             unwind_counts[i] == counted_at_run_time)
             return unwind_functions[i];
-    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
-    ast_qualified_type et = type(element, at), ep = pointer_to(et);
-    ast_qualified_type index_type = ast_builder_type_basic(AST_TYPE_LONG);
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, &vpp, 1, false);
+    cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    cc::ast_qualified_type et = type(element, at), ep = pointer_to(et);
+    cc::ast_qualified_type index_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
-    uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
-                                    name.size(), ft, AST_STORAGE_STATIC, 0, 0);
-    ast_builder_toplevel(c, f);
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+    uint32_t f =
+        cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
+                               name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
+    cc::ast_builder_toplevel(c, f);
     uint32_t g = c_local(c, vpp);
-    ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+    cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     auto member = [&](int index) {
         uint32_t pair = cast(dereference(c_variable(c, g, vpp), vp), vpp,
-                             AST_CAST_POINTER_TO_POINTER);
-        uint32_t offset = ast_builder_integer(c, index_type, index);
-        return make(AST_NODE_INDEX, vp, pair, offset, 0, 0,
-                    AST_NODE_FLAG_LVALUE);
+                             cc::AST_CAST_POINTER_TO_POINTER);
+        uint32_t offset = cc::ast_builder_integer(c, index_type, index);
+        return make(cc::AST_NODE_INDEX, vp, pair, offset, 0, 0,
+                    cc::AST_NODE_FLAG_LVALUE);
     };
     uint32_t i = c_local(c, index_type);
-    uint32_t one = make(
-        AST_NODE_INDEX, et, cast(member(0), ep, AST_CAST_POINTER_TO_POINTER),
-        c_variable(c, i, index_type), 0, 0, AST_NODE_FLAG_LVALUE);
+    uint32_t one =
+        make(cc::AST_NODE_INDEX, et,
+             cast(member(0), ep, cc::AST_CAST_POINTER_TO_POINTER),
+             c_variable(c, i, index_type), 0, 0, cc::AST_NODE_FLAG_LVALUE);
     uint32_t call = special_call(destructor, address_of(one, ep), {}, at);
     if (!call)
         return 0;
-    uint32_t items[2] = {
-        c_declare(c, i),
-        counted_loop(i, index_type,
-                     cast(member(1), index_type, AST_CAST_POINTER_TO_INTEGER),
-                     true, c_statement(c, call))};
+    uint32_t items[2] = {c_declare(c, i),
+                         counted_loop(i, index_type,
+                                      cast(member(1), index_type,
+                                           cc::AST_CAST_POINTER_TO_INTEGER),
+                                      true, c_statement(c, call))};
     cleanup_body(f, g, block(items, 2));
     unwind_destructors.append(destructor);
     unwind_functions.append(f);
@@ -363,37 +373,38 @@ c_lowering::partial_array_cleanup(qualified_type element, token_index at,
     partial_array p;
     qualified_type object;
     entity_index destructor = element_destructor(element, object);
-    if (!destructor || !ast_builder_exceptions_enabled(c) || !in_function)
+    if (!destructor || !cc::ast_builder_exceptions_enabled(c) || !in_function)
         return p;
     uint32_t f = partial_unwind_function(destructor, object, at);
     if (!f)
         return p;
-    ast_qualified_type vp = pointer_to(void_type);
-    p.array = ast_builder_type_array(c, vp, 2, true);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    p.array = cc::ast_builder_type_array(c, vp, 2, true);
     p.pair = c_local(c, p.array);
     declarations.append(c_declare(c, p.pair));
     p.guard = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, p.guard, f);
-    declarations.append(c_declare(
-        c, p.guard,
-        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
-             vp, AST_CAST_INTEGER_TO_POINTER)));
+    cc::ast_builder_symbol_cleanup(c, p.guard, f);
+    declarations.append(
+        c_declare(c, p.guard,
+                  cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                       vp, cc::AST_CAST_INTEGER_TO_POINTER)));
     return p;
 }
 
 uint32_t c_lowering::partial_array_set(const partial_array &p, uint32_t first,
                                        uint32_t count)
 {
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     uint32_t set_first =
         assign(vp, dereference(element_address(p.pair, p.array, 0), vp),
-               cast(first, vp, AST_CAST_POINTER_TO_POINTER));
+               cast(first, vp, cc::AST_CAST_POINTER_TO_POINTER));
     uint32_t set_count =
         assign(vp, dereference(element_address(p.pair, p.array, 1), vp),
-               cast(count, vp, AST_CAST_INTEGER_TO_POINTER));
+               cast(count, vp, cc::AST_CAST_INTEGER_TO_POINTER));
     uint32_t armed = assign(vp, c_variable(c, p.guard, vp),
                             cast(element_address(p.pair, p.array, 0), vp,
-                                 AST_CAST_POINTER_TO_POINTER));
+                                 cc::AST_CAST_POINTER_TO_POINTER));
     return comma(vp, comma(vp, set_first, set_count), armed);
 }
 
@@ -414,16 +425,16 @@ uint32_t c_lowering::guard_subobject(uint32_t lvalue, qualified_type object,
                                      entity_index destructor, token_index at,
                                      owned_array<uint32_t> &out)
 {
-    if (!ast_builder_exceptions_enabled(c) || !in_function)
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
         return 0;
     uint32_t f = unwind_function(destructor, object, at);
     if (!f)
         return 0;
-    ast_qualified_type vp = pointer_to(void_type), t = type(object, at);
+    cc::ast_qualified_type vp = pointer_to(void_type), t = type(object, at);
     uint32_t address = cast(address_of(lvalue, pointer_to(t)), vp,
-                            AST_CAST_POINTER_TO_POINTER);
+                            cc::AST_CAST_POINTER_TO_POINTER);
     uint32_t guard = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, guard, f);
+    cc::ast_builder_symbol_cleanup(c, guard, f);
     out.append(c_declare(c, guard, address));
     return guard;
 }
@@ -435,28 +446,28 @@ uint32_t c_lowering::guard_base_with_vtt(uint32_t lvalue, qualified_type object,
                                          token_index at,
                                          owned_array<uint32_t> &out)
 {
-    if (!ast_builder_exceptions_enabled(c) || !in_function)
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
         return 0;
     uint32_t f = unwind_function(destructor, object, at, true);
     if (!f)
         return 0;
-    ast_qualified_type vp = pointer_to(void_type);
-    ast_qualified_type t = type(object, at);
-    ast_qualified_type array = ast_builder_type_array(c, vp, 2, true);
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type t = type(object, at);
+    cc::ast_qualified_type array = cc::ast_builder_type_array(c, vp, 2, true);
     uint32_t pair = c_local(c, array);
     out.append(c_declare(c, pair));
     uint32_t values[2] = {cast(address_of(lvalue, pointer_to(t)), vp,
-                               AST_CAST_POINTER_TO_POINTER),
-                          cast(vtt, vp, AST_CAST_POINTER_TO_POINTER)};
+                               cc::AST_CAST_POINTER_TO_POINTER),
+                          cast(vtt, vp, cc::AST_CAST_POINTER_TO_POINTER)};
     for (uint32_t i = 0; i < 2; i++)
         out.append(c_statement(
             c, assign(vp, dereference(element_address(pair, array, i), vp),
                       values[i])));
     uint32_t guard = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, guard, f);
+    cc::ast_builder_symbol_cleanup(c, guard, f);
     out.append(c_declare(c, guard,
                          cast(element_address(pair, array, 0), vp,
-                              AST_CAST_POINTER_TO_POINTER)));
+                              cc::AST_CAST_POINTER_TO_POINTER)));
     return guard;
 }
 
@@ -496,16 +507,16 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
             return 0;
         out.append(lowered);
         if (elements.guard) {
-            ast_qualified_type vp = pointer_to(void_type);
-            uint32_t all =
-                ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG),
-                                    static_cast<int64_t>(s.value));
+            cc::ast_qualified_type vp = pointer_to(void_type);
+            uint32_t all = cc::ast_builder_integer(
+                c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG),
+                static_cast<int64_t>(s.value));
             out.append(c_statement(
                 c, assign(vp,
                           dereference(
                               element_address(elements.pair, elements.array, 1),
                               vp),
-                          cast(all, vp, AST_CAST_INTEGER_TO_POINTER))));
+                          cast(all, vp, cc::AST_CAST_INTEGER_TO_POINTER))));
             scope_record r;
             r.kind = scope_record::constructed;
             r.guard = elements.guard;
@@ -563,19 +574,20 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
 uint32_t c_lowering::guard_temporary(qualified_type object,
                                      entity_index destructor, token_index at)
 {
-    if (!ast_builder_exceptions_enabled(c) || !in_function ||
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function ||
         !temporaries_in_block)
         return 0;
     uint32_t f = unwind_function(destructor, object, at);
     if (!f)
         return 0;
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     uint32_t guard = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, guard, f);
-    temporaries.append(c_declare(
-        c, guard,
-        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
-             vp, AST_CAST_INTEGER_TO_POINTER)));
+    cc::ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(
+        c_declare(c, guard,
+                  cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                       vp, cc::AST_CAST_INTEGER_TO_POINTER)));
     return guard;
 }
 
@@ -586,40 +598,41 @@ uint32_t c_lowering::guard_temporary(qualified_type object,
    *g; if (p) deallocation (p); } holds the node's deallocation call, lowered with the pointer bound.
    The new-expression clears the guard once the object is initialized. */
 uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
-                                      ast_qualified_type t,
+                                      cc::ast_qualified_type t,
                                       owned_array<uint32_t> &out)
 {
-    if (!ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
         !temporaries_in_block)
         return 0;
-    ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
-    ast_qualified_type ft =
-        ast_builder_type_function(c, void_type, &vpp, 1, false);
+    cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
+    cc::ast_qualified_type ft =
+        cc::ast_builder_type_function(c, void_type, &vpp, 1, false);
     owned_buffer name;
-    vbuffer_string_append(name.get(), ".Lcxx_unwind");
+    common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        vbuffer_format_append(name.get(), ".%u",
-                              static_cast<unsigned>(unwind_functions.size()));
-    uint32_t f = ast_builder_symbol(c, AST_SYMBOL_FUNCTION, name.data(),
-                                    name.size(), ft, AST_STORAGE_STATIC, 0, 0);
-    ast_builder_toplevel(c, f);
+        common::buffer_format_append(
+            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+    uint32_t f =
+        cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
+                               name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
+    cc::ast_builder_toplevel(c, f);
     uint32_t g = c_local(c, vpp);
-    ast_builder_symbol_flags_add(c, g, AST_SYMBOL_FLAG_PARAMETER);
+    cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t p = c_local(c, t);
     owned_array<uint32_t> items;
     items.append(c_declare(c, p,
                            cast(dereference(c_variable(c, g, vpp), vp), t,
-                                AST_CAST_POINTER_TO_POINTER)));
+                                cc::AST_CAST_POINTER_TO_POINTER)));
     uint32_t count = count_symbol;
     if (n.d && n.value) {
         /* [abi:array-cookies]: the elements' count, "stored immediately
            before the first element", here at the start of the storage */
-        ast_qualified_type size =
-            ast_builder_type_basic(AST_TYPE_UNSIGNED_LONG);
+        cc::ast_qualified_type size =
+            cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
         count = c_local(c, size);
         uint32_t stored =
             dereference(cast(c_variable(c, p, t), pointer_to(size),
-                             AST_CAST_POINTER_TO_POINTER),
+                             cc::AST_CAST_POINTER_TO_POINTER),
                         size);
         items.append(c_declare(c, count));
         items.append(if_statement(
@@ -637,11 +650,11 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     items.append(
         if_statement(truth(c_variable(c, p, t)), c_statement(c, call), 0));
     uint32_t body = block(items);
-    struct node &b = ast_builder_ast(c)->nodes[body];
-    b.a = ast_builder_list(c, &g, 1);
+    struct cc::node &b = cc::ast_builder_ast(c)->nodes[body];
+    b.a = cc::ast_builder_list(c, &g, 1);
     b.aux = 1;
-    ast_builder_symbol_body(c, f, body);
-    ast_builder_symbol_flags_add(c, f, AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_body(c, f, body);
+    cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_DEFINED);
     unwind_destructors.append(entity_index());
     unwind_functions.append(f);
     unwind_with_vtt.append(0);
@@ -649,33 +662,34 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
        expression is no landing pad) */
     uint32_t guard = c_local(c, vp);
-    ast_builder_symbol_cleanup(c, guard, f);
-    temporaries.append(c_declare(
-        c, guard,
-        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
-             vp, AST_CAST_INTEGER_TO_POINTER)));
+    cc::ast_builder_symbol_cleanup(c, guard, f);
+    temporaries.append(
+        c_declare(c, guard,
+                  cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                       vp, cc::AST_CAST_INTEGER_TO_POINTER)));
     out.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
                                      cast(c_variable(c, symbol, t), vp,
-                                          AST_CAST_POINTER_TO_POINTER))));
+                                          cc::AST_CAST_POINTER_TO_POINTER))));
     return guard;
 }
 
 uint32_t c_lowering::guard_set(uint32_t guard, uint32_t temporary,
-                               ast_qualified_type t)
+                               cc::ast_qualified_type t)
 {
-    ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type vp = pointer_to(void_type);
     return assign(vp, c_variable(c, guard, vp),
                   cast(address_of(c_variable(c, temporary, t), pointer_to(t)),
-                       vp, AST_CAST_POINTER_TO_POINTER));
+                       vp, cc::AST_CAST_POINTER_TO_POINTER));
 }
 
 uint32_t c_lowering::guard_clear(uint32_t guard)
 {
-    ast_qualified_type vp = pointer_to(void_type);
-    return assign(
-        vp, c_variable(c, guard, vp),
-        cast(ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_LONG), 0),
-             vp, AST_CAST_INTEGER_TO_POINTER));
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    return assign(vp, c_variable(c, guard, vp),
+                  cast(cc::ast_builder_integer(
+                           c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                       vp, cc::AST_CAST_INTEGER_TO_POINTER));
 }
 
 } // namespace cplusplus::lowering

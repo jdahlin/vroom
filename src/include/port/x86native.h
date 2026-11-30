@@ -9,45 +9,48 @@
 #define VCC_PORT_X86NATIVE_H
 #include "common/literal.h"
 #include "arch/x64/x86features.h"
+
+namespace port
+{
 /* Injectable reads let tests exercise missing leaves and OS-save masks without
  * executing unsupported instructions on the test machine. Return true on error. */
-typedef struct x86_native_io {
+struct x86_native_io {
     void *context;
     bool (*cpuid)(void *, unsigned, unsigned, unsigned *, unsigned *,
                   unsigned *, unsigned *);
     bool (*xcr0)(void *, unsigned *, unsigned *);
-} x86_native_io;
-static inline bool x86_native_cpuid(const x86_native_io *io, unsigned leaf,
-                                    unsigned sub, unsigned *a, unsigned *b,
-                                    unsigned *c, unsigned *d)
+};
+static inline bool x86_native_cpuid(const port::x86_native_io *io,
+                                    unsigned leaf, unsigned sub, unsigned *a,
+                                    unsigned *b, unsigned *c, unsigned *d)
 {
     return io->cpuid(io->context, leaf, sub, a, b, c, d);
 }
-static inline bool x86_native_cpuid0(const x86_native_io *io, unsigned leaf,
-                                     unsigned *a, unsigned *b, unsigned *c,
-                                     unsigned *d)
+static inline bool x86_native_cpuid0(const port::x86_native_io *io,
+                                     unsigned leaf, unsigned *a, unsigned *b,
+                                     unsigned *c, unsigned *d)
 {
-    return x86_native_cpuid(io, leaf, 0, a, b, c, d);
+    return port::x86_native_cpuid(io, leaf, 0, a, b, c, d);
 }
-static inline bool x86_native_xcr0(const x86_native_io *io, unsigned *a,
+static inline bool x86_native_xcr0(const port::x86_native_io *io, unsigned *a,
                                    unsigned *d)
 {
     return io->xcr0(io->context, a, d);
 }
 #include "port/x86native-data.inc"
-static inline bool x86_native_detect(const x86_native_io *io,
+static inline bool x86_native_detect(const port::x86_native_io *io,
                                      x86_features *features,
                                      x86_features *disabled, const char **cpu)
 {
     unsigned max, a, b, c, d;
-    if (x86_native_cpuid0(io, 0, &max, &b, &c, &d) || max < 1)
+    if (port::x86_native_cpuid0(io, 0, &max, &b, &c, &d) || max < 1)
         return false;
     char vendor[13];
     memcpy(vendor, &b, 4);
     memcpy(vendor + 4, &d, 4);
     memcpy(vendor + 8, &c, 4);
     vendor[12] = 0;
-    if (x86_native_cpuid0(io, 1, &a, &b, &c, &d))
+    if (port::x86_native_cpuid0(io, 1, &a, &b, &c, &d))
         return false;
     unsigned family = (a >> 8) & 15, model = (a >> 4) & 15;
     if (family == 6 || family == 15)
@@ -55,7 +58,7 @@ static inline bool x86_native_detect(const x86_native_io *io,
     if (family == 15)
         family += (a >> 20) & 255;
     x86_features name_features = x86_native_name_features(io, c, d, max);
-    const char *name = NULL;
+    const char *name = nullptr;
     if (!strcmp(vendor, "GenuineIntel"))
         name = x86_native_intel(family, model, name_features);
     else if (!strcmp(vendor, "AuthenticAMD"))
@@ -111,9 +114,9 @@ static inline bool x86_native_features(x86_features *features,
                                        x86_features *disabled, const char **cpu)
 {
 #if defined(__x86_64__) || defined(__i386__)
-    const x86_native_io io = {NULL, x86_native_host_cpuid,
-                              x86_native_host_xcr0};
-    return x86_native_detect(&io, features, disabled, cpu);
+    const port::x86_native_io io = {nullptr, port::x86_native_host_cpuid,
+                                    port::x86_native_host_xcr0};
+    return port::x86_native_detect(&io, features, disabled, cpu);
 #else
     (void)features;
     (void)disabled;
@@ -121,4 +124,6 @@ static inline bool x86_native_features(x86_features *features,
     return false;
 #endif
 }
+
+} // namespace port
 #endif

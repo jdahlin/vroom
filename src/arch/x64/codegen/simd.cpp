@@ -12,10 +12,10 @@
 
 /* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
    result inverted; both signs flipped first for an unsigned order */
-typedef struct x64_simd_plan {
+struct x64_simd_plan {
     const char *op;
     bool swap, invert, bias;
-} x64_simd_plan;
+};
 
 static const char *x64_simd_by_width(unsigned size, const char *b,
                                      const char *w, const char *d,
@@ -31,7 +31,7 @@ static const char *x64_simd_by_width(unsigned size, const char *b,
     case 8:
         return q;
     default:
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -39,33 +39,67 @@ static x64_simd_plan x64_simd_float_plan(int op, bool single)
 {
     x64_simd_plan p = {};
     switch (op) {
-    case LEX_TOKEN_PLUS:
-        p.op = single ? "addps" : "addpd";
+    case lex::LEX_TOKEN_PLUS: {
+        if (single) {
+            p.op = "addps";
+        } else {
+            p.op = "addpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_MINUS: {
+        if (single) {
+            p.op = "subps";
+        } else {
+            p.op = "subpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_STAR: {
+        if (single) {
+            p.op = "mulps";
+        } else {
+            p.op = "mulpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_SLASH: {
+        if (single) {
+            p.op = "divps";
+        } else {
+            p.op = "divpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_EQUAL_EQUAL: {
+        if (single) {
+            p.op = "cmpeqps";
+        } else {
+            p.op = "cmpeqpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL: {
+        if (single) {
+            p.op = "cmpneqps";
+        } else {
+            p.op = "cmpneqpd";
+        }
+    } break;
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER: {
+        if (single) {
+            p.op = "cmpltps";
+        } else {
+            p.op = "cmpltpd";
+        }
+    }
+        p.swap = op == lex::LEX_TOKEN_GREATER;
         break;
-    case LEX_TOKEN_MINUS:
-        p.op = single ? "subps" : "subpd";
-        break;
-    case LEX_TOKEN_STAR:
-        p.op = single ? "mulps" : "mulpd";
-        break;
-    case LEX_TOKEN_SLASH:
-        p.op = single ? "divps" : "divpd";
-        break;
-    case LEX_TOKEN_EQUAL_EQUAL:
-        p.op = single ? "cmpeqps" : "cmpeqpd";
-        break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
-        p.op = single ? "cmpneqps" : "cmpneqpd";
-        break;
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
-        p.op = single ? "cmpltps" : "cmpltpd";
-        p.swap = op == LEX_TOKEN_GREATER;
-        break;
-    case LEX_TOKEN_LESS_EQUAL:
-    case LEX_TOKEN_GREATER_EQUAL:
-        p.op = single ? "cmpleps" : "cmplepd";
-        p.swap = op == LEX_TOKEN_GREATER_EQUAL;
+    case lex::LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL: {
+        if (single) {
+            p.op = "cmpleps";
+        } else {
+            p.op = "cmplepd";
+        }
+    }
+        p.swap = op == lex::LEX_TOKEN_GREATER_EQUAL;
         break;
     default:
         break;
@@ -78,48 +112,52 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
 {
     x64_simd_plan p = {};
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         p.op = x64_simd_by_width(size, "paddb", "paddw", "paddd", "paddq");
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         p.op = x64_simd_by_width(size, "psubb", "psubw", "psubd", "psubq");
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         /* SSE2 has no pmulld: x64_simd_multiply_dwords */
-        p.op = x64_simd_by_width(size, NULL, "pmullw", "pmuludq", NULL);
+        p.op = x64_simd_by_width(size, nullptr, "pmullw", "pmuludq", nullptr);
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         p.op = "pand";
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         p.op = "por";
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         p.op = "pxor";
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
-        p.op = x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", NULL);
-        p.invert = op == LEX_TOKEN_EXCLAMATION_EQUAL;
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
+        p.op =
+            x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", nullptr);
+        p.invert = op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
         break;
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
-    case LEX_TOKEN_LESS_EQUAL:
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         /* only "greater" exists: a < b is b > a, a <= b is not a > b */
-        p.op = x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", NULL);
-        p.swap = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER_EQUAL;
-        p.invert = op == LEX_TOKEN_LESS_EQUAL || op == LEX_TOKEN_GREATER_EQUAL;
+        p.op =
+            x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", nullptr);
+        p.swap =
+            op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER_EQUAL;
+        p.invert = op == lex::LEX_TOKEN_LESS_EQUAL ||
+                   op == lex::LEX_TOKEN_GREATER_EQUAL;
         p.bias = !is_signed;
         break;
-    case LEX_TOKEN_LESS_LESS:
-        p.op = x64_simd_by_width(size, NULL, "psllw", "pslld", "psllq");
+    case lex::LEX_TOKEN_LESS_LESS:
+        p.op = x64_simd_by_width(size, nullptr, "psllw", "pslld", "psllq");
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         if (is_signed)
-            p.op = x64_simd_by_width(size, NULL, "psraw", "psrad", NULL);
+            p.op = x64_simd_by_width(size, nullptr, "psraw", "psrad", nullptr);
         else
-            p.op = x64_simd_by_width(size, NULL, "psrlw", "psrld", "psrlq");
+            p.op = x64_simd_by_width(size, nullptr, "psrlw", "psrld", "psrlq");
         break;
     default:
         break;
@@ -128,15 +166,16 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
 }
 
 static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
-                                       ast_qualified_type vt, bool a_vector,
+                                       cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary,
                                        unsigned width = 16)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_simd_plan none = {};
-    ast_qualified_type et = T(c, vt)->base;
-    unsigned size = (unsigned)codegen_type_size(c, et);
-    bool shift = op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER;
+    cc::ast_qualified_type et = T(c, vt)->base;
+    unsigned size = static_cast<unsigned>(codegen_type_size(c, et));
+    bool shift =
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
 
     if (x64_target_has_no_simd(e) || codegen_type_size(c, vt) != width ||
         codegen_type_is_bool_vector(c, vt) || walk_type_is_wide(c, et))
@@ -150,10 +189,10 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
     }
     if (unary) {
         x64_simd_plan p = {};
-        if (op == LEX_TOKEN_TILDE)
-            p = x64_simd_integer_plan(LEX_TOKEN_CARET, size, true);
-        else if (op == LEX_TOKEN_MINUS)
-            p = x64_simd_integer_plan(LEX_TOKEN_MINUS, size, true);
+        if (op == lex::LEX_TOKEN_TILDE)
+            p = x64_simd_integer_plan(lex::LEX_TOKEN_CARET, size, true);
+        else if (op == lex::LEX_TOKEN_MINUS)
+            p = x64_simd_integer_plan(lex::LEX_TOKEN_MINUS, size, true);
         return p;
     }
     /* a shift takes one count for every lane */
@@ -163,10 +202,11 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
 }
 
 VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
-                                       ast_qualified_type vt, bool a_vector,
+                                       cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary)
 {
-    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op != NULL;
+    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op !=
+           nullptr;
 }
 
 VPRIV const char *x64_prefetch_name(int kind)
@@ -192,9 +232,9 @@ VPRIV void x64_prefetch(codegen_context *e, int r, int kind)
 static void x64_simd_text(codegen_context *e, const char *text)
 {
     record *r = x64_record_emit(e, X64_OP_RAW);
-    r->offset = (int32_t)e->raw.n;
-    r->reference = (uint32_t)strlen(text);
-    vtext_string_append(&e->raw, text);
+    r->offset = static_cast<int32_t>(e->raw.n);
+    r->reference = static_cast<uint32_t>(strlen(text));
+    common::vtext_string_append(&e->raw, text);
 }
 
 static void x64_simd_two(codegen_context *e, const char *op, int source, int d)
@@ -229,7 +269,13 @@ static void x64_simd_splat(codegen_context *e, int x, int r, unsigned size)
     char text[128];
     int n = x - XMM0;
 
-    x64_record_emit_three_registers(e, X64_OP_MOV, size == 8 ? 8 : 4, x, r,
+    int selected;
+    if (size == 8) {
+        selected = 8;
+    } else {
+        selected = 4;
+    }
+    x64_record_emit_three_registers(e, X64_OP_MOV, selected, x, r,
                                     X64_REGISTER_NONE);
     if (size == 8) {
         x64_simd_two(e, "punpcklqdq", x, x);
@@ -251,7 +297,7 @@ static void x64_simd_operand(codegen_context *e, int x, int r, bool vector,
         return;
     }
     codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                        .register_number = (uint8_t)r,
+                        .register_number = static_cast<uint8_t>(r),
                         .align = 1};
     x64_load(e, x, &l, 16, false);
 }
@@ -274,23 +320,30 @@ static void x64_simd_multiply_dwords(codegen_context *e, int x, int y, int t)
 
 /* ra, rb: a vector operand's address, or the scalar operand's value */
 VPRIV bool x64_vector_operation(codegen_context *e, int op,
-                                ast_qualified_type vt, bool a_vector,
+                                cc::ast_qualified_type vt, bool a_vector,
                                 bool b_vector, int ra, int rb,
                                 const codegen_lvalue *d, bool unary)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_simd_plan p = x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary);
 
     if (!p.op)
         return false;
-    unsigned size = (unsigned)codegen_type_size(c, T(c, vt)->base);
+    unsigned size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
     int x = x64_ftreg(e), y = x64_ftreg(e), t = x64_ftreg(e);
-    bool shift = op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER;
+    bool shift =
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
 
     if (unary) {
         /* -a is 0 - a, ~a is a ^ -1 */
         x64_simd_operand(e, y, ra, true, size);
-        x64_simd_two(e, op == LEX_TOKEN_TILDE ? "pcmpeqd" : "pxor", x, x);
+        const char *selected;
+        if (op == lex::LEX_TOKEN_TILDE) {
+            selected = "pcmpeqd";
+        } else {
+            selected = "pxor";
+        }
+        x64_simd_two(e, selected, x, x);
         x64_simd_two(e, p.op, y, x);
     } else {
         x64_simd_operand(e, x, ra, a_vector, size);
@@ -318,7 +371,7 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
             x = y;
             y = s;
         }
-        if (op == LEX_TOKEN_STAR && size == 4 &&
+        if (op == lex::LEX_TOKEN_STAR && size == 4 &&
             !codegen_type_is_float(c, T(c, vt)->base))
             x64_simd_multiply_dwords(e, x, y, t);
         else
@@ -338,7 +391,7 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
 /* ---- shuffles: a __builtin_shufflevector of two 16-byte vectors, as the 16
  * source bytes it takes (0-15 the first operand, 16-31 the second, -1 any) */
 
-typedef enum x64_shuffle_kind {
+enum x64_shuffle_kind {
     X64_SHUFFLE_NONE,
     X64_SHUFFLE_UNPACK, /* punpckl/h of lanes `width` wide */
     X64_SHUFFLE_DWORDS, /* pshufd */
@@ -347,15 +400,15 @@ typedef enum x64_shuffle_kind {
     X64_SHUFFLE_HIGH,   /* pshufhw */
     X64_SHUFFLE_ROTATE, /* 16 consecutive bytes of the two */
     X64_SHUFFLE_EVEN    /* the even lanes `width` wide of both */
-} x64_shuffle_kind;
+};
 
-typedef struct x64_shuffle_plan {
+struct x64_shuffle_plan {
     x64_shuffle_kind kind;
     int first, second; /* the operands used: 0 or 1 */
     int width;         /* unpack and even: lane bytes; rotate: the start */
     int control;
     bool high;
-} x64_shuffle_plan;
+};
 
 static bool x64_shuffle_byte_is(int have, int want)
 {
@@ -568,11 +621,11 @@ VPRIV bool x64_vector_shuffle(codegen_context *e, const int *bytes, int ra,
     switch (p.kind) {
     case X64_SHUFFLE_UNPACK: {
         const char *op =
-            x64_simd_by_width((unsigned)p.width, "punpcklbw", "punpcklwd",
-                              "punpckldq", "punpcklqdq");
+            x64_simd_by_width(static_cast<unsigned>(p.width), "punpcklbw",
+                              "punpcklwd", "punpckldq", "punpcklqdq");
         if (p.high)
-            op = x64_simd_by_width((unsigned)p.width, "punpckhbw", "punpckhwd",
-                                   "punpckhdq", "punpckhqdq");
+            op = x64_simd_by_width(static_cast<unsigned>(p.width), "punpckhbw",
+                                   "punpckhwd", "punpckhdq", "punpckhqdq");
         x64_simd_two(e, op, y, x);
         break;
     }
@@ -612,7 +665,7 @@ VPRIV bool x64_vector_shuffle(codegen_context *e, const int *bytes, int ra,
 
 /* ---- builtins that are one instruction (frontend/x86-instructions.inc) */
 
-typedef enum x64_form {
+enum x64_form {
     BINARY,         /* op b, a */
     UNARY,          /* op a, a */
     BINARY_CONTROL, /* op $k, b, a */
@@ -624,13 +677,13 @@ typedef enum x64_form {
     COMPARE,        /* the mask's lowest bit of cmp b, a */
     COMPARE_SWAPPED,
     PTEST /* ptest b, a, then the mnemonic's condition */
-} x64_form;
+};
 
-typedef struct x64_instruction {
+struct x64_instruction {
     const char *name, *signature, *mnemonic;
     x64_form form;
     const char *feature;
-} x64_instruction;
+};
 
 static const x64_instruction x64_instructions[] = {
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
@@ -643,32 +696,32 @@ static void x64_simd_general_text(codegen_context *e, const char *before, int r,
                                   int size, const char *after)
 {
     char line[128];
-    tbuf text = {};
+    common::tbuf text = {};
     text.p = line;
     text.cap = sizeof line;
-    vtext_string_append(&text, before);
+    common::vtext_string_append(&text, before);
     x64_register_name_append(&text, r, size);
-    vtext_string_append(&text, after);
-    vtext_append(&text, "", 1);
+    common::vtext_string_append(&text, after);
+    common::vtext_append(&text, "", 1);
     x64_simd_text(e, line);
 }
 
 /* ---- builtins that are a stencil of clang's code (tools/gen-x86stencils.py) */
 
-typedef struct x64_stencil {
+struct x64_stencil {
     uint8_t features;  /* in x64_stencil_features_names */
     uint8_t constants; /* the constant operands, as a mask */
     uint8_t groups;
-} x64_stencil;
+};
 
 /* a builtin's variants of one length: one code, and what differs */
-typedef struct x64_stencil_group {
+struct x64_stencil_group {
     uint32_t code;    /* in the code bytes: constants, then code */
     uint32_t columns; /* ... : `stored` bytes per variant */
     uint16_t shape;   /* in x64_stencil_shapes */
-} x64_stencil_group;
+};
 
-typedef struct x64_stencil_shape {
+struct x64_stencil_shape {
     uint16_t fixups; /* in x64_stencil_fixups: stored, then patched */
     uint16_t keys;   /* in x64_stencil_keys */
     uint16_t length;
@@ -676,12 +729,12 @@ typedef struct x64_stencil_shape {
     uint16_t stored;
     uint16_t patched;
     uint16_t ranges;
-} x64_stencil_shape;
+};
 
-typedef struct x64_stencil_key {
+struct x64_stencil_key {
     uint32_t key; /* the constants, a byte each */
     uint16_t keys;
-} x64_stencil_key;
+};
 
 /* (no pointers in these tables but the few feature lists: no relocations) */
 static const char *const x64_stencil_features_names[] = {
@@ -734,7 +787,8 @@ static const uint64_t x64_stencil_words[] = {
 
 static const uint8_t *x64_stencil_bytes(void)
 {
-    return (const uint8_t *)(const void *)x64_stencil_words;
+    return static_cast<const uint8_t *>(
+        static_cast<const void *>(x64_stencil_words));
 }
 
 /* the names, one after another */
@@ -774,7 +828,8 @@ static bool x64_stencil_features(codegen_context *e, const char *&p,
                 memcpy(name, p, n);
                 name[n] = 0;
                 int bit = x86_feature_find(name);
-                one = bit >= 0 && x86_feature_has(have, (unsigned)bit);
+                one = bit >= 0 &&
+                      x86_feature_has(have, static_cast<unsigned>(bit));
             }
             p += n;
         }
@@ -802,10 +857,10 @@ static void x64_stencil_text(codegen_context *e, const uint8_t *code,
             const char *comma = ",";
             if (k == i)
                 comma = "";
-            n += snprintf(text + n, sizeof text - (size_t)n, "%s%u", comma,
-                          code[k]);
+            n += snprintf(text + n, sizeof text - static_cast<size_t>(n),
+                          "%s%u", comma, code[k]);
         }
-        snprintf(text + n, sizeof text - (size_t)n, "\n");
+        snprintf(text + n, sizeof text - static_cast<size_t>(n), "\n");
         x64_simd_text(e, text);
     }
 }
@@ -835,7 +890,7 @@ static const x64_stencil_group *x64_stencil_find(unsigned row, uint32_t key,
             before += range->keys;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 /* a variant's code: the group's, with its own bytes and constants put in;
@@ -845,20 +900,20 @@ static void x64_stencil_emit(codegen_context *e, const x64_stencil_group *g,
                              unsigned variant, uint32_t key)
 {
     const x64_stencil_shape *shape = &x64_stencil_shapes[g->shape];
-    unsigned size = (unsigned)shape->length + shape->constants;
-    uint8_t *code = (uint8_t *)malloc(size);
+    unsigned size = static_cast<unsigned>(shape->length) + shape->constants;
+    uint8_t *code = static_cast<uint8_t *>(malloc(size));
     if (!code)
-        vout_of_memory();
+        common::out_of_memory();
     memcpy(code, x64_stencil_bytes() + g->code, size);
     const uint32_t *fixup = &x64_stencil_fixups[shape->fixups];
-    const uint8_t *own =
-        x64_stencil_bytes() + g->columns + (size_t)variant * shape->stored;
+    const uint8_t *own = x64_stencil_bytes() + g->columns +
+                         static_cast<size_t>(variant) * shape->stored;
     for (unsigned i = 0; i < shape->stored; i++)
         code[fixup[i]] = own[i];
     for (unsigned i = shape->stored;
-         i < (unsigned)shape->stored + shape->patched; i++) {
+         i < static_cast<unsigned>(shape->stored) + shape->patched; i++) {
         unsigned constant = (fixup[i] >> 24) - 1;
-        code[fixup[i] & 0xffffff] = (uint8_t)(key >> (8 * constant));
+        code[fixup[i] & 0xffffff] = static_cast<uint8_t>(key >> (8 * constant));
     }
     if (shape->constants) {
         x64_simd_text(e, "\tjmp\t99f\n\t.p2align\t6\n");
@@ -873,19 +928,22 @@ static void x64_stencil_emit(codegen_context *e, const x64_stencil_group *g,
    result first), its address in rdi, then clang's code for the builtin */
 static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    unsigned row = (unsigned)c->ipool[N(arg[count])->a];
+    unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_stencil *s = &x64_stencil_kinds[x64_stencil_rows[row]];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     const char *features = x64_stencil_features_names[s->features];
 
     x64_nofp(e);
-    if (!x64_stencil_features(e, features, cc_x86_features_get(c, fn)))
+    if (!x64_stencil_features(e, features, cc::x86_features_get(c, fn)))
         codegen_fatal_report(
             e, x->loc, "'__builtin_%s' needs target feature %s",
             x64_stencil_name(row), x64_stencil_features_names[s->features]);
@@ -893,21 +951,23 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     uint32_t key = 0;
     unsigned constants = 0;
     uint64_t result_size = 0;
-    if (KIND(c, x->ty) != AST_TYPE_VOID)
-        result_size = (codegen_type_size(c, x->ty) + 15) & ~(uint64_t)15;
+    if (KIND(c, x->ty) != cc::AST_TYPE_VOID)
+        result_size =
+            (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
     uint64_t size = result_size;
     for (unsigned i = 0; i < count; i++) {
         if (!(s->constants & (1u << i))) {
-            size += (codegen_type_size(c, N(arg[i])->ty) + 15) & ~(uint64_t)15;
+            size += (codegen_type_size(c, N(arg[i])->ty) + 15) &
+                    ~static_cast<uint64_t>(15);
             continue;
         }
-        cc_value value;
-        if (!cc_eval(c, arg[i], &value) || value.kind != CC_VALUE_INTEGER)
+        cc::Value value;
+        if (!cc::eval(c, arg[i], &value) || value.kind != cc::CC_VALUE_INTEGER)
             codegen_fatal_report(
                 e, x->loc,
                 "argument to '__builtin_%s' must be a constant integer",
                 x64_stencil_name(row));
-        key |= (uint32_t)(value.i & 0xff) << (8 * constants++);
+        key |= static_cast<uint32_t>(value.i & 0xff) << (8 * constants++);
     }
     unsigned variant = 0;
     const x64_stencil_group *found = x64_stencil_find(row, key, &variant);
@@ -920,13 +980,14 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     if (size)
         block.offset = walk_slot_temporary(e, size, 16);
     codegen_lvalue operand = block;
-    operand.offset += (int64_t)result_size;
+    operand.offset += static_cast<int64_t>(result_size);
     for (unsigned i = 0; i < count; i++) {
         if (s->constants & (1u << i))
             continue;
         walk_initializer_emit(e, &operand, N(arg[i])->ty, arg[i]);
-        operand.offset += (int64_t)((codegen_type_size(c, N(arg[i])->ty) + 15) &
-                                    ~(uint64_t)15);
+        operand.offset +=
+            static_cast<int64_t>((codegen_type_size(c, N(arg[i])->ty) + 15) &
+                                 ~static_cast<uint64_t>(15));
     }
 
     /* the code uses the caller-saved registers as it likes, and the stack
@@ -955,35 +1016,38 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
 
 VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux == CC_BUILTIN_X86_STENCIL)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux == cc::CC_BUILTIN_X86_STENCIL)
         return x64_x86_stencil(e, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
     const x64_instruction *in =
-        &x64_instructions[(unsigned)c->ipool[N(arg[count])->a]];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+        &x64_instructions[static_cast<unsigned>(c->ipool[N(arg[count])->a])];
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     int feature = x86_feature_find(in->feature);
 
-    if (feature < 0 ||
-        !x86_feature_has(cc_x86_features_get(c, fn), (unsigned)feature))
+    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
+                                        static_cast<unsigned>(feature)))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                              in->name, in->feature);
     bool control = in->form == BINARY_CONTROL || in->form == UNARY_CONTROL;
     unsigned operands = count;
     long long immediate = 0;
     if (control) {
-        cc_value value;
+        cc::Value value;
         operands--;
-        if (!cc_eval(c, arg[operands], &value) ||
-            value.kind != CC_VALUE_INTEGER)
+        if (!cc::eval(c, arg[operands], &value) ||
+            value.kind != cc::CC_VALUE_INTEGER)
             codegen_fatal_report(e, x->loc,
                                  "argument to '%s' must be a constant integer",
                                  in->name);
-        immediate = (long long)(value.i & 0xff);
+        immediate = static_cast<long long>(value.i & 0xff);
     }
     /* every operand first: evaluating one may use the registers */
     codegen_value values[3];
@@ -1016,10 +1080,10 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
         x64_simd_two(e, in->mnemonic, a, a);
         break;
     case BINARY_CONTROL:
-        x64_simd_pick(e, in->mnemonic, (int)immediate, b, a);
+        x64_simd_pick(e, in->mnemonic, static_cast<int>(immediate), b, a);
         break;
     case UNARY_CONTROL:
-        x64_simd_pick(e, in->mnemonic, (int)immediate, a, a);
+        x64_simd_pick(e, in->mnemonic, static_cast<int>(immediate), a, a);
         break;
     case BINARY_XMM0:
         x64_simd_operand(e, XMM0, r[2], true, 1);
@@ -1039,7 +1103,7 @@ VPRIV codegen_value x64_x86_instruction(codegen_context *e, uint32_t n)
     case PTEST:
         break;
     }
-    for (auto entry : vspan(r, operands))
+    for (auto entry : common::vspan(r, operands))
         x64_tfree(e, entry);
     codegen_value result = codegen_value_constant(0);
     if (in->signature[0] == 'i' || in->signature[0] == 'u' ||
@@ -1138,16 +1202,17 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
 }
 
 /* every lane of a vector of type vt shifted by the constant count */
-VPRIV bool x64_x86_shift_code(codegen_context *e, int op, ast_qualified_type vt,
-                              int64_t count, uint32_t *code)
+VPRIV bool x64_x86_shift_code(codegen_context *e, int op,
+                              cc::ast_qualified_type vt, int64_t count,
+                              uint32_t *code)
 {
-    x64_simd_plan p =
-        x64_simd_plan_for(e, op, vt, true, false, false,
-                          (unsigned)codegen_type_size(e->compile_context, vt));
+    x64_simd_plan p = x64_simd_plan_for(
+        e, op, vt, true, false, false,
+        static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
 
     if (!p.op || count < 0 || count > 255 || !x64_x86_operator_find(p.op, code))
         return false;
-    *code |= X64_X86_SHIFT | (uint32_t)count << 16;
+    *code |= X64_X86_SHIFT | static_cast<uint32_t>(count) << 16;
     return true;
 }
 
@@ -1192,7 +1257,7 @@ static uint32_t x64_x86_by_count(const char *mnemonic, int count)
     uint32_t code = 0;
 
     x64_x86_operator_find(mnemonic, &code);
-    return code | X64_X86_SHIFT | (uint32_t)count << 16;
+    return code | X64_X86_SHIFT | static_cast<uint32_t>(count) << 16;
 }
 
 /* the instructions of a planned shuffle */
@@ -1202,7 +1267,7 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     if (x64_target_has_no_simd(e))
         return false;
     x64_shuffle_plan p = x64_shuffle_plan_for(bytes);
-    const char *mnemonic = NULL;
+    const char *mnemonic = nullptr;
     uint32_t extra = 0;
 
     *out = {};
@@ -1210,12 +1275,13 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     out->second = -1;
     switch (p.kind) {
     case X64_SHUFFLE_UNPACK:
-        mnemonic = x64_simd_by_width((unsigned)p.width, "punpcklbw",
-                                     "punpcklwd", "punpckldq", "punpcklqdq");
+        mnemonic =
+            x64_simd_by_width(static_cast<unsigned>(p.width), "punpcklbw",
+                              "punpcklwd", "punpckldq", "punpcklqdq");
         if (p.high)
             mnemonic =
-                x64_simd_by_width((unsigned)p.width, "punpckhbw", "punpckhwd",
-                                  "punpckhdq", "punpckhqdq");
+                x64_simd_by_width(static_cast<unsigned>(p.width), "punpckhbw",
+                                  "punpckhwd", "punpckhdq", "punpckhqdq");
         out->second = p.second;
         break;
     case X64_SHUFFLE_PAIRS:
@@ -1265,24 +1331,24 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
         return false;
     out->code |= extra;
     if (extra & X64_X86_IMMEDIATE)
-        out->code |= (uint32_t)(p.control & 0xff) << 16;
+        out->code |= static_cast<uint32_t>(p.control & 0xff) << 16;
     return true;
 } /* the code of a binary operator on two vectors of type vt that is one
    instruction, its operands swapped when *swapped */
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
-                                  ast_qualified_type vt, uint32_t *code,
+                                  cc::ast_qualified_type vt, uint32_t *code,
                                   bool *swapped)
 {
-    cc *c = e->compile_context;
-    x64_simd_plan p =
-        x64_simd_plan_for(e, op, vt, true, true, false,
-                          (unsigned)codegen_type_size(e->compile_context, vt));
-    bool dwords = op == LEX_TOKEN_STAR &&
+    cc::Context *c = e->compile_context;
+    x64_simd_plan p = x64_simd_plan_for(
+        e, op, vt, true, true, false,
+        static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
+    bool dwords = op == lex::LEX_TOKEN_STAR &&
                   codegen_type_size(c, T(c, vt)->base) == 4 &&
                   !codegen_type_is_float(c, T(c, vt)->base);
 
-    if (!p.op || p.invert || p.bias || dwords || op == LEX_TOKEN_LESS_LESS ||
-        op == LEX_TOKEN_GREATER_GREATER)
+    if (!p.op || p.invert || p.bias || dwords ||
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return false;
     if (!x64_x86_operator_find(p.op, code))
         return false;
@@ -1295,21 +1361,24 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_INSTRUCTION)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_INSTRUCTION)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    unsigned row = (unsigned)c->ipool[N(arg[count])->a];
+    unsigned row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const x64_instruction *in = &x64_instructions[row];
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
     int feature = x86_feature_find(in->feature);
 
-    if (feature < 0 ||
-        !x86_feature_has(cc_x86_features_get(c, fn), (unsigned)feature))
+    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
+                                        static_cast<unsigned>(feature)))
         return false; /* (the direct emitter reports it) */
     *code = row | X64_X86_TABLE;
     *operands = count;
@@ -1321,11 +1390,12 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
         return true;
     case BINARY_CONTROL:
     case UNARY_CONTROL: {
-        cc_value value;
-        if (!cc_eval(c, arg[count - 1], &value) ||
-            value.kind != CC_VALUE_INTEGER)
+        cc::Value value;
+        if (!cc::eval(c, arg[count - 1], &value) ||
+            value.kind != cc::CC_VALUE_INTEGER)
             return false;
-        *code |= X64_X86_IMMEDIATE | (uint32_t)(value.i & 0xff) << 16;
+        *code |= X64_X86_IMMEDIATE | static_cast<uint32_t>(value.i & 0xff)
+                                         << 16;
         if (in->form == UNARY_CONTROL)
             *code |= X64_X86_UNARY;
         *operands = count - 1;
@@ -1376,11 +1446,11 @@ static const struct x64_halved_builtin {
 VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
                                bool *count)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_STENCIL || x->c != 3)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c != 3)
         return false;
-    unsigned row = (unsigned)c->ipool[N(c->lists[x->b + 2])->a];
+    unsigned row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
     const char *name = x64_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
@@ -1394,7 +1464,7 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
         feature = X86_FEATURE_AVX512BW;
     else if (strcmp(name + length - 3, "256"))
         return false;
-    if (!x86_feature_has(cc_x86_features_get(c, fn), feature))
+    if (!x86_feature_has(cc::x86_features_get(c, fn), feature))
         return false; /* (the direct emitter reports it) */
     for (const x64_halved_builtin &h : x64_halved_builtins)
         if (strlen(h.name) == length - 3 &&
@@ -1407,16 +1477,17 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
 
 VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
-    if (x->aux != CC_BUILTIN_X86_STENCIL || x->c < 2)
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c < 2)
         return 0;
-    unsigned row = (unsigned)c->ipool[N(c->lists[x->b + x->c - 1])->a];
+    unsigned row =
+        static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
     const char *name = x64_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    if (x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_BMI2)) {
+    if (x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)) {
         /* bit gather and scatter: on general registers */
         static const char *const bits[] = {"ia32_pext_si", "ia32_pext_di",
                                            "ia32_pdep_si", "ia32_pdep_di"};
@@ -1428,23 +1499,23 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
     /* (the width is the built function's; an intrinsic's own target names
        only what its instruction needs) */
     bool zmm =
-        x86_feature_has(cc_x86_features_get(c, e->walk_state->function_symbol),
+        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
                         X86_FEATURE_AVX512BW);
 
     if (zmm &&
-        x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
+        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
         (!strcmp(name, "ia32_vpdpbusd512") ||
          !strcmp(name, "ia32_vpdpbusd256")))
         return 8;
     if (zmm && !strcmp(name, "ia32_cmpd512_mask") && x->c == 5) {
         /* a, b, the predicate, the mask: only an unmasked one */
         const uint32_t *argument = &c->lists[x->b];
-        cc_value predicate, mask;
+        cc::Value predicate, mask;
 
-        if (cc_eval(c, argument[2], &predicate) &&
-            cc_eval(c, argument[3], &mask) &&
-            predicate.kind == CC_VALUE_INTEGER &&
-            mask.kind == CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
+        if (cc::eval(c, argument[2], &predicate) &&
+            cc::eval(c, argument[3], &mask) &&
+            predicate.kind == cc::CC_VALUE_INTEGER &&
+            mask.kind == cc::CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
             if (predicate.i == 6)
                 return 9;
             if (predicate.i == 0)
@@ -1454,7 +1525,7 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
         }
         return 0;
     }
-    if (!x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_AVX2))
+    if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))
         return 1;

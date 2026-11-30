@@ -143,7 +143,7 @@ struct json_reader {
     const char *string()
     {
         expect('"');
-        vbuffer b = {};
+        common::Buffer b = {};
         while (at < end && *at != '"') {
             char c = *at++;
             if (c == '\\' && at < end) {
@@ -161,7 +161,7 @@ struct json_reader {
                     at += 4;
                 }
             }
-            vbuffer_append(&b, &c, 1);
+            common::buffer_append(&b, &c, 1);
         }
         expect('"');
         const char *s = copy_of("", 0);
@@ -367,12 +367,12 @@ void job_run(void *, size_t k)
     FILE *out = tmpfile(), *err = tmpfile();
     if (!out || !err)
         refuse("no temporary file: %s", strerror(errno));
-    driver_environment e = {};
+    driver::Environment e = {};
     e.cwd = j.c->directory;
     e.outfd = fileno(out);
     e.errfd = fileno(err);
-    j.status = driver_job_run(static_cast<int>(j.argv.count),
-                              const_cast<char **>(j.argv.items), &e);
+    j.status = driver::job_run(static_cast<int>(j.argv.count),
+                               const_cast<char **>(j.argv.items), &e);
     free(j.output);
     free(j.errors);
     j.output = temporary_read(out, &j.output_length);
@@ -383,7 +383,7 @@ void job_run(void *, size_t k)
 
 void pass_run(int width)
 {
-    vtask_parallel_for(state.jobs.count, width, job_run, nullptr, 0);
+    port::task_parallel_for(state.jobs.count, width, job_run, nullptr, 0);
     for (size_t k = 0; k < state.jobs.count; k++) {
         const job &j = state.jobs[k];
         if (j.skipped || (state.second_pass && !j.again) || !j.status)
@@ -755,7 +755,7 @@ size_t unity_split(const command &c, size_t target)
 {
     size_t length;
     char *text = file_read(c.file, &length);
-    vbuffer head = {};
+    common::Buffer head = {};
     array<char *> includes;
     array<size_t> sizes;
     for (char *p = text; p < text + length;) {
@@ -769,8 +769,8 @@ size_t unity_split(const command &c, size_t target)
         size_t n = static_cast<size_t>(nl - p);
         if (q == nl) {
         } else if (!strncmp(q, "#define ", 8)) {
-            vbuffer_append(&head, p, n);
-            vbuffer_append(&head, "\n", 1);
+            common::buffer_append(&head, p, n);
+            common::buffer_append(&head, "\n", 1);
         } else if (!strncmp(q, "#include \"", 10)) {
             includes.append(copy_of(p, n));
             char path[PATH_MAX * 2];
@@ -804,13 +804,13 @@ size_t unity_split(const command &c, size_t target)
     }
     size_t made = 0;
     for (size_t i = 0; i < includes.count;) {
-        vbuffer part = {};
+        common::Buffer part = {};
         if (head.p)
-            vbuffer_append(&part, head.p, head.n);
+            common::buffer_append(&part, head.p, head.n);
         size_t bytes = 0;
         while (i < includes.count && (!bytes || bytes + sizes[i] <= target)) {
-            vbuffer_string_append(&part, includes[i]);
-            vbuffer_append(&part, "\n", 1);
+            common::buffer_string_append(&part, includes[i]);
+            common::buffer_append(&part, "\n", 1);
             bytes += sizes[i++];
         }
         char path[PATH_MAX * 2];
@@ -1080,18 +1080,18 @@ void edited_texts()
     for (size_t i = 0; i < state.edits.count; i++) {
         rename_state::edited &e = state.edits[i];
         e.text = file_read(e.real, &e.length);
-        vbuffer b = {};
+        common::Buffer b = {};
         size_t last = 0;
         for (size_t k = 0; k < e.offsets.count; k++) {
             uint32_t o = e.offsets[k];
             if (o + state.old_length > e.length ||
                 memcmp(e.text + o, state.old_name, state.old_length))
                 refuse("%s@%u: the source changed", e.real, o);
-            vbuffer_append(&b, e.text + last, o - last);
-            vbuffer_append(&b, state.new_name, state.new_length);
+            common::buffer_append(&b, e.text + last, o - last);
+            common::buffer_append(&b, state.new_name, state.new_length);
             last = o + state.old_length;
         }
-        vbuffer_append(&b, e.text + last, e.length - last);
+        common::buffer_append(&b, e.text + last, e.length - last);
         e.updated = b.p;
         e.updated_length = b.n;
     }
@@ -1153,7 +1153,7 @@ int rename_symbol_main(int argc, char **argv)
 {
     options o = options_read(argc, argv);
     if (o.width > 0)
-        vtask_budget_set(o.width);
+        port::task_budget_set(o.width);
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof cwd))
         refuse("no current directory");

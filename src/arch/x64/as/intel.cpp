@@ -6,20 +6,24 @@
 #include "x64as.h"
 #include "common/span.h"
 
+namespace as
+{
+
 static bool x64_intel_word_is(const char *s, size_t n, const char *word)
 {
     if (strlen(word) != n)
         return false;
     for (size_t i = 0; i < n; i++)
-        if ((char)as_char_to_lower((unsigned char)s[i]) != word[i])
+        if (static_cast<char>(
+                as::char_to_lower(static_cast<unsigned char>(s[i]))) != word[i])
             return false;
     return true;
 }
 
 static const char *x64_intel_word_end(const char *p, const char *e)
 {
-    while (p < e && (as_char_is_identifier((unsigned char)*p) ||
-                     as_char_is_digit((unsigned char)*p)))
+    while (p < e && (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
+                     as::char_is_digit(static_cast<unsigned char>(*p))))
         p++;
     return p;
 }
@@ -37,37 +41,39 @@ static int x64_intel_size_parse(const char **pp, const char *e)
     const char *p = *pp, *q = x64_intel_word_end(p, e);
 
     for (const auto &size : sizes) {
-        if (!x64_intel_word_is(p, (size_t)(q - p), size.word))
+        if (!x64_intel_word_is(p, static_cast<size_t>(q - p), size.word))
             continue;
-        const char *r = as_whitespace_skip(q, e);
+        const char *r = as::whitespace_skip(q, e);
         const char *t = x64_intel_word_end(r, e);
 
-        if (!x64_intel_word_is(r, (size_t)(t - r), "ptr"))
+        if (!x64_intel_word_is(r, static_cast<size_t>(t - r), "ptr"))
             return 0;
-        *pp = as_whitespace_skip(t, e);
+        *pp = as::whitespace_skip(t, e);
         return size.bytes;
     }
     return 0;
 }
 
 /* a term of an address: a register, with its scale or 0; false: not one */
-static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
+static bool x64_intel_register_term(const char *p, const char *e, as::XOp *reg,
                                     int *scale)
 {
-    const char *star = (const char *)memchr(p, '*', (size_t)(e - p));
-    const char *left = p, *left_end = e, *right = NULL;
+    const char *star =
+        static_cast<const char *>(memchr(p, '*', static_cast<size_t>(e - p)));
+    const char *left = p, *left_end = e, *right = nullptr;
 
     if (star) {
         left_end = star;
-        right = as_whitespace_skip(star + 1, e);
+        right = as::whitespace_skip(star + 1, e);
     }
     while (left_end > left && (left_end[-1] == ' ' || left_end[-1] == '\t'))
         left_end--;
     *scale = 0;
-    *reg = XOp{};
-    if (!x64_regname(left, (size_t)(left_end - left), reg)) {
+    *reg = as::XOp{};
+    if (!as::x64_regname(left, static_cast<size_t>(left_end - left), reg)) {
         if (right) {
-            if (e - right != 1 || !as_char_is_digit((unsigned char)*right))
+            if (e - right != 1 ||
+                !as::char_is_digit(static_cast<unsigned char>(*right)))
                 return false;
             *scale = *right - '0';
         }
@@ -75,55 +81,55 @@ static bool x64_intel_register_term(const char *p, const char *e, XOp *reg,
     }
     /* scale*register */
     if (!right || left_end - left != 1 ||
-        !as_char_is_digit((unsigned char)*left))
+        !as::char_is_digit(static_cast<unsigned char>(*left)))
         return false;
-    if (x64_regname(right, (size_t)(e - right), reg))
+    if (as::x64_regname(right, static_cast<size_t>(e - right), reg))
         return false;
     *scale = *left - '0';
     return true;
 }
 
-static int x64_intel_register_add(as_context *a, XOp *o, const XOp *reg,
-                                  int scale)
+static int x64_intel_register_add(as::Context *a, as::XOp *o,
+                                  const as::XOp *reg, int scale)
 {
-    if (reg->cls == XR_RIP && !scale && o->base < 0 && o->index < 0) {
+    if (reg->cls == as::XR_RIP && !scale && o->base < 0 && o->index < 0) {
         o->base = 16;
         return 0;
     }
-    if (reg->cls != XR_GPR || (reg->size != 8 && reg->size != 4) ||
+    if (reg->cls != as::XR_GPR || (reg->size != 8 && reg->size != 4) ||
         ((o->base >= 0 || o->index >= 0) && (reg->size == 4) != o->addr32))
-        return as_error_report(a, "invalid register in address");
+        return as::error_report(a, "invalid register in address");
     o->addr32 = reg->size == 4;
     if (!scale && o->base < 0) {
-        o->base = (int8_t)reg->reg;
+        o->base = static_cast<int8_t>(reg->reg);
         return 0;
     }
     if (!scale)
         scale = 1;
     if (o->index >= 0 || o->base == 16 || reg->reg == 4 ||
         (scale != 1 && scale != 2 && scale != 4 && scale != 8))
-        return as_error_report(a, "invalid index register");
-    o->index = (int8_t)reg->reg;
-    o->scale = (uint8_t)scale;
+        return as::error_report(a, "invalid index register");
+    o->index = static_cast<int8_t>(reg->reg);
+    o->scale = static_cast<uint8_t>(scale);
     return 0;
 }
 
 /* the inside of [ ]: registers into base and index, the rest one expression */
-static int x64_intel_address(as_context *a, const char *p, const char *e,
-                             XOp *o)
+static int x64_intel_address(as::Context *a, const char *p, const char *e,
+                             as::XOp *o)
 {
     char expression[256];
     size_t length = 0;
 
-    o->kind = XK_MEM;
+    o->kind = as::XK_MEM;
     o->scale = 1;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     while (p < e) {
         char sign = '+';
 
         if (*p == '+' || *p == '-') {
             sign = *p;
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
         }
         const char *q = p;
         int depth = 0;
@@ -140,20 +146,20 @@ static int x64_intel_address(as_context *a, const char *p, const char *e,
         while (end > p && (end[-1] == ' ' || end[-1] == '\t'))
             end--;
         if (end == p)
-            return as_error_report(a, "unexpected token in memory operand");
-        XOp reg;
+            return as::error_report(a, "unexpected token in memory operand");
+        as::XOp reg;
         int scale;
 
         if (x64_intel_register_term(p, end, &reg, &scale)) {
             if (sign == '-')
-                return as_error_report(a, "cannot subtract a register");
+                return as::error_report(a, "cannot subtract a register");
             if (x64_intel_register_add(a, o, &reg, scale))
                 return -1;
         } else {
-            size_t n = (size_t)(end - p);
+            size_t n = static_cast<size_t>(end - p);
 
             if (length + n + 1 > sizeof expression)
-                return as_error_report(a, "address expression too long");
+                return as::error_report(a, "address expression too long");
             expression[length++] = sign;
             memcpy(expression + length, p, n);
             length += n;
@@ -163,17 +169,17 @@ static int x64_intel_address(as_context *a, const char *p, const char *e,
     if (length) {
         const char *x = expression;
 
-        if (as_expression_value_parse(a, &x, expression + length, &o->v))
+        if (as::expression_value_parse(a, &x, expression + length, &o->v))
             return -1;
         o->hasv = 1;
     }
     return 0;
 }
 
-VPRIV int x64_intel_operand(as_context *a, const char **pp, const char *e,
-                            XOp *o, int *memory_size)
+VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
+                            as::XOp *o, int *memory_size)
 {
-    const char *p = as_whitespace_skip(*pp, e), *end = p;
+    const char *p = as::whitespace_skip(*pp, e), *end = p;
     int depth = 0;
 
     memset(o, 0, sizeof *o);
@@ -194,42 +200,42 @@ VPRIV int x64_intel_operand(as_context *a, const char **pp, const char *e,
         *memory_size = size;
     /* segment: */
     if (end - p > 3 && p[2] == ':') {
-        XOp segment = {};
+        as::XOp segment = {};
 
-        if (!x64_regname(p, 2, &segment) && segment.cls == XR_SEG) {
+        if (!as::x64_regname(p, 2, &segment) && segment.cls == as::XR_SEG) {
             o->seg = segment.reg;
-            p = as_whitespace_skip(p + 3, end);
+            p = as::whitespace_skip(p + 3, end);
         }
     }
     if (p < end && *p == '[') {
         if (end[-1] != ']')
-            return as_error_report(a, "unexpected token in memory operand");
+            return as::error_report(a, "unexpected token in memory operand");
         return x64_intel_address(a, p + 1, end - 1, o);
     }
-    XOp reg = {};
+    as::XOp reg = {};
 
     if (!size && !o->seg && p < end &&
-        !x64_regname(p, (size_t)(end - p), &reg)) {
+        !as::x64_regname(p, static_cast<size_t>(end - p), &reg)) {
         *o = reg;
-        o->kind = XK_REG;
+        o->kind = as::XK_REG;
         o->base = o->index = -1;
         return 0;
     }
     const char *x = p;
 
-    if (as_expression_value_parse(a, &x, end, &o->v))
+    if (as::expression_value_parse(a, &x, end, &o->v))
         return -1;
-    if (as_whitespace_skip(x, end) != end)
-        return as_error_report(a, "unsupported Intel syntax operand");
+    if (as::whitespace_skip(x, end) != end)
+        return as::error_report(a, "unsupported Intel syntax operand");
     o->hasv = 1;
-    o->kind = XK_EXPR;
+    o->kind = as::XK_EXPR;
     int64_t constant;
-    as_value value = o->v;
+    as::Value value = o->v;
 
     if (size || o->seg)
-        o->kind = XK_MEM;
-    else if (isconst(a, &value, &constant))
-        o->kind = XK_IMM;
+        o->kind = as::XK_MEM;
+    else if (as::isconst(a, &value, &constant))
+        o->kind = as::XK_IMM;
     return 0;
 }
 
@@ -249,20 +255,20 @@ static char x64_intel_suffix(int bytes)
     }
 }
 
-VPRIV int x64_intel_convert(as_context *a, char *mn, size_t capacity, XOp *o,
-                            int nops, int memory_size)
+VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
+                            as::XOp *o, int nops, int memory_size)
 {
     bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
     bool general_register = false;
 
-    for (const auto &xop : vspan(o, nops)) {
-        if (xop.kind == XK_EXPR && !branch)
-            return as_error_report(a, "unsupported Intel syntax operand");
-        if (xop.kind == XK_REG)
+    for (const auto &xop : common::vspan(o, nops)) {
+        if (xop.kind == as::XK_EXPR && !branch)
+            return as::error_report(a, "unsupported Intel syntax operand");
+        if (xop.kind == as::XK_REG)
             general_register = true;
     }
     for (int i = 0; i < nops / 2; i++) {
-        XOp swapped = o[i];
+        as::XOp swapped = o[i];
 
         o[i] = o[nops - 1 - i];
         o[nops - 1 - i] = swapped;
@@ -271,14 +277,14 @@ VPRIV int x64_intel_convert(as_context *a, char *mn, size_t capacity, XOp *o,
     if (!strcmp(mn, "movzx") || !strcmp(mn, "movsx") || !strcmp(mn, "movsxd")) {
         int from = memory_size;
 
-        if (nops == 2 && o[0].kind == XK_REG)
+        if (nops == 2 && o[0].kind == as::XK_REG)
             from = o[0].size;
         char source = x64_intel_suffix(from);
 
-        if (nops != 2 || !source || !x64_intel_suffix(opsize(&o[1])))
-            return as_error_report(a, "invalid operand for instruction");
+        if (nops != 2 || !source || !x64_intel_suffix(as::opsize(&o[1])))
+            return as::error_report(a, "invalid operand for instruction");
         snprintf(mn, capacity, "mov%c%c%c", mn[3], source,
-                 x64_intel_suffix(opsize(&o[1])));
+                 x64_intel_suffix(as::opsize(&o[1])));
         return 0;
     }
     /* nothing but "size ptr" says how wide: the suffix does */
@@ -289,9 +295,11 @@ VPRIV int x64_intel_convert(as_context *a, char *mn, size_t capacity, XOp *o,
         if (branch)
             return 0;
         if (!suffix || n + 2 > capacity)
-            return as_error_report(a, "unsupported Intel syntax operand");
+            return as::error_report(a, "unsupported Intel syntax operand");
         mn[n] = suffix;
         mn[n + 1] = 0;
     }
     return 0;
 }
+
+} // namespace as

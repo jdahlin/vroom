@@ -11,29 +11,32 @@
 #include "../../../as/as-internal.h"
 #include "common/span.h"
 
+namespace as
+{
+
 /* ---------------------------------------------------------------- instructions */
 
-VPRIV void as_alias_rehash(as_context *a)
+VPRIV void alias_rehash(as::Context *a)
 {
     memset(a->alias_buckets, 0, sizeof a->alias_buckets);
     for (uint32_t i = 0; i < a->alias_count; i++) {
         uint32_t h =
-            as_alias_hash(a->aliases[i].name.text, a->aliases[i].name.length);
+            as::alias_hash(a->aliases[i].name.text, a->aliases[i].name.length);
         a->aliases[i].older = a->alias_buckets[h];
         a->alias_buckets[h] = i + 1;
     }
 }
 
-static int reg_alias(as_context *a, const char *s, size_t n, as_text *out)
+static int reg_alias(as::Context *a, const char *s, size_t n, as::Text *out)
 {
     if (!a->alias_count)
         return 0;
-    for (uint32_t i = a->alias_buckets[as_alias_hash(s, n)]; i;
+    for (uint32_t i = a->alias_buckets[as::alias_hash(s, n)]; i;
          i = a->aliases[i - 1].older) {
-        const as_register_alias *x = &a->aliases[i - 1];
+        const as::RegisterAlias *x = &a->aliases[i - 1];
         if (x->name.length == n &&
-            as_char_to_lower((unsigned char)x->name.text[0]) ==
-                as_char_to_lower((unsigned char)s[0]) &&
+            as::char_to_lower(static_cast<unsigned char>(x->name.text[0])) ==
+                as::char_to_lower(static_cast<unsigned char>(s[0])) &&
             !strncasecmp(x->name.text, s, n)) {
             *out = x->register_name;
             return 1;
@@ -47,14 +50,18 @@ static int parse_regnum(const char *s, size_t n, int max)
     if (!n || n > 2)
         return -1;
     int v = 0;
-    for (auto entry : vspan(s, n)) {
-        if (!as_char_is_digit((unsigned char)entry))
+    for (auto entry : common::vspan(s, n)) {
+        if (!as::char_is_digit(static_cast<unsigned char>(entry)))
             return -1;
         v = v * 10 + entry - '0';
     }
     if (n == 2 && s[0] == '0')
         return -1;
-    return v <= max ? v : -1;
+    if (v <= max) {
+        return v;
+    } else {
+        return -1;
+    }
 }
 
 static int arrangement(const char *s, size_t n)
@@ -63,7 +70,8 @@ static int arrangement(const char *s, size_t n)
     if (n >= sizeof b)
         return -1;
     for (size_t i = 0; i < n; i++)
-        b[i] = (char)as_char_to_lower((unsigned char)s[i]);
+        b[i] = static_cast<char>(
+            as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
     static const char *t[] = {"",   "8b", "16b", "4h", "8h", "2s", "4s", "1d",
                               "2d", "1q", "b",   "h",  "s",  "d",  "q"};
@@ -74,17 +82,22 @@ static int arrangement(const char *s, size_t n)
 }
 
 /* Try to parse a register at p (identifier [s, s+n)); fill op. */
-static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
+static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
                      int depth)
 {
-    as_text al;
-    const char *dot = 0;
+    as::Text al;
+    const char *dot = nullptr;
     for (size_t i = 0; i < n; i++)
         if (s[i] == '.') {
             dot = s + i;
             break;
         }
-    size_t bn = dot ? (size_t)(dot - s) : n;
+    size_t bn;
+    if (dot) {
+        bn = static_cast<size_t>(dot - s);
+    } else {
+        bn = n;
+    }
     if (depth < 4 && reg_alias(a, s, bn, &al)) {
         char buf[64];
         if (al.length + (n - bn) >= sizeof buf)
@@ -93,7 +106,8 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
         memcpy(buf + al.length, s + bn, n - bn);
         return parse_reg(a, buf, al.length + (n - bn), op, depth + 1);
     }
-    char c = (char)as_char_to_lower((unsigned char)s[0]);
+    char c =
+        static_cast<char>(as::char_to_lower(static_cast<unsigned char>(s[0])));
     memset(op, 0, sizeof *op);
     if (!dot) {
         int r, cl;
@@ -102,8 +116,12 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
         case 'w':
             if ((r = parse_regnum(s + 1, n - 1, 30)) >= 0) {
                 op->kind = A64O_REG;
-                op->cls = c == 'x' ? A64_X : A64_W;
-                op->reg = (uint8_t)r;
+                if (c == 'x') {
+                    op->cls = A64_X;
+                } else {
+                    op->cls = A64_W;
+                }
+                op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
             break;
@@ -124,8 +142,8 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
         fpr:
             if ((r = parse_regnum(s + 1, n - 1, 31)) >= 0) {
                 op->kind = A64O_REG;
-                op->cls = (uint8_t)cl;
-                op->reg = (uint8_t)r;
+                op->cls = static_cast<uint8_t>(cl);
+                op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
             break;
@@ -133,7 +151,7 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
             if ((r = parse_regnum(s + 1, n - 1, 31)) >= 0) {
                 op->kind = A64O_VREG;
                 op->cls = A64_V;
-                op->reg = (uint8_t)r;
+                op->reg = static_cast<uint8_t>(r);
                 op->arr = A64_ARR_NONE;
                 return 1;
             }
@@ -143,16 +161,19 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
             if ((r = parse_regnum(s + 1, n - 1, c == 'z' ? 31 : 15)) >= 0) {
                 op->kind = A64O_REG;
                 op->cls = c == 'z' ? A64_Z : A64_P;
-                op->reg = (uint8_t)r;
+                op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
             break;
         }
         if (n == 2 || n == 3) { /* sp wsp xzr wzr fp lr */
-            uint32_t k =
-                (uint32_t)c << 16 |
-                (uint32_t)as_char_to_lower((unsigned char)s[1]) << 8 |
-                (n == 3 ? (uint32_t)as_char_to_lower((unsigned char)s[2]) : 0);
+            uint32_t k = static_cast<uint32_t>(c) << 16 |
+                         static_cast<uint32_t>(as::char_to_lower(
+                             static_cast<unsigned char>(s[1])))
+                             << 8 |
+                         (n == 3 ? static_cast<uint32_t>(as::char_to_lower(
+                                       static_cast<unsigned char>(s[2])))
+                                 : 0);
 #define K3(x, y, z) ((uint32_t)(x) << 16 | (uint32_t)(y) << 8 | (uint32_t)(z))
             switch (k) {
             case K3('s', 'p', 0):
@@ -193,14 +214,29 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
         return 0;
     }
     if (c == 'p' || c == 'z') { /* SVE: p0.b, z1.d */
-        int r = parse_regnum(s + 1, bn - 1, c == 'z' ? 31 : 15);
-        int ar = r < 0 ? -1 : arrangement(dot + 1, n - bn - 1);
+        int selected_2;
+        if (c == 'z') {
+            selected_2 = 31;
+        } else {
+            selected_2 = 15;
+        }
+        int r = parse_regnum(s + 1, bn - 1, selected_2);
+        int ar;
+        if (r < 0) {
+            ar = -1;
+        } else {
+            ar = arrangement(dot + 1, n - bn - 1);
+        }
         if (ar < A64_ELB || ar > A64_ELQ)
             return 0;
         op->kind = A64O_REG;
-        op->cls = c == 'z' ? A64_Z : A64_P;
-        op->reg = (uint8_t)r;
-        op->arr = (uint8_t)ar;
+        if (c == 'z') {
+            op->cls = A64_Z;
+        } else {
+            op->cls = A64_P;
+        }
+        op->reg = static_cast<uint8_t>(r);
+        op->arr = static_cast<uint8_t>(ar);
         return 1;
     }
     if (c != 'v')
@@ -213,8 +249,8 @@ static int parse_reg(as_context *a, const char *s, size_t n, A64Op *op,
         return 0;
     op->kind = A64O_VREG;
     op->cls = A64_V;
-    op->reg = (uint8_t)r;
-    op->arr = (uint8_t)ar;
+    op->reg = static_cast<uint8_t>(r);
+    op->arr = static_cast<uint8_t>(ar);
     return 1;
 }
 
@@ -224,7 +260,9 @@ static int shift_kind(const char *s, size_t n)
         return -1;
     uint32_t k = 0;
     for (size_t i = 0; i < n; i++)
-        k |= (uint32_t)as_char_to_lower((unsigned char)s[i]) << (8 * i);
+        k |= static_cast<uint32_t>(
+                 as::char_to_lower(static_cast<unsigned char>(s[i])))
+             << (8 * i);
 #define P(a, b, c, d)                                                          \
     ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 |                \
      (uint32_t)(d) << 24)
@@ -314,28 +352,28 @@ static int mod_kind(const char *s, size_t n)
         {"vcc_tlvp_lo12", A64_MOD_TLVP_LO12},
     };
     for (auto entry : t)
-        if (as_text_equals_ignore_case(s, n, entry.n))
+        if (as::text_equals_ignore_case(s, n, entry.n))
             return entry.k;
     return -1;
 }
 
 /* immediate / expression operand, optionally with :mod: */
-static int parse_imm(as_context *a, const char **pp, const char *e, A64Op *op)
+static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
 {
-    const char *p = as_whitespace_skip(*pp, e);
+    const char *p = as::whitespace_skip(*pp, e);
     op->kind = A64O_IMM;
     if (p < e && *p == '#') {
         op->hash = 1;
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
     }
     if (p < e && *p == ':') {
         const char *s = ++p;
         while (p < e && *p != ':')
             p++;
-        int m = mod_kind(s, (size_t)(p - s));
+        int m = mod_kind(s, static_cast<size_t>(p - s));
         if (m < 0 || p >= e)
-            return as_error_report(a, "invalid relocation specifier");
-        op->mod = (uint8_t)m;
+            return as::error_report(a, "invalid relocation specifier");
+        op->mod = static_cast<uint8_t>(m);
         p++;
     }
     /* floating-point immediate */
@@ -344,14 +382,19 @@ static int parse_imm(as_context *a, const char **pp, const char *e, A64Op *op)
         if (q < e && (*q == '-' || *q == '+'))
             q++;
         const char *d = q;
-        while (q < e && as_char_is_digit((unsigned char)*q))
+        while (q < e && as::char_is_digit(static_cast<unsigned char>(*q)))
             q++;
         if (q > d && q < e &&
             (*q == '.' ||
              ((*q == 'e' || *q == 'E') && !(d[0] == '0' && q - d == 1)))) {
             if (*q == '.' || *q == 'e' || *q == 'E') {
                 char tmp[64];
-                size_t k = (size_t)(e - p) < 63 ? (size_t)(e - p) : 63;
+                size_t k;
+                if (static_cast<size_t>(e - p) < 63) {
+                    k = static_cast<size_t>(e - p);
+                } else {
+                    k = 63;
+                }
                 memcpy(tmp, p, k);
                 tmp[k] = 0;
                 char *end;
@@ -362,23 +405,23 @@ static int parse_imm(as_context *a, const char **pp, const char *e, A64Op *op)
             }
         }
         /* a plain decimal number on its own: what expr() would fold it to */
-        const char *r = as_whitespace_skip(q, e);
+        const char *r = as::whitespace_skip(q, e);
         if (d == p && q > d && q - d <= 18 && !(d[0] == '0' && q - d > 1) &&
             (r == e || *r == ',' || *r == ']')) {
             int64_t x = 0;
             for (const char *t = d; t < q; t++)
                 x = x * 10 + (*t - '0');
-            op->v = VCC_LITERAL(as_value, 0, 0, x);
+            op->v = VCC_LITERAL(as::Value, 0, 0, x);
             op->imm = x;
             op->hassym = 0;
             *pp = q;
             return 0;
         }
     }
-    as_value v;
-    if (as_expression_value_parse(a, &p, e, &v))
+    as::Value v;
+    if (as::expression_value_parse(a, &p, e, &v))
         return -1;
-    as_value_fold(a, &v);
+    as::value_fold(a, &v);
     op->v = v;
     op->imm = v.c;
     op->hassym = v.add || v.sub;
@@ -386,16 +429,16 @@ static int parse_imm(as_context *a, const char **pp, const char *e, A64Op *op)
     return 0;
 }
 
-static int parse_mem(as_context *a, const char **pp, const char *e, A64Op *op)
+static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
 {
-    const char *p = as_whitespace_skip(*pp + 1, e);
+    const char *p = as::whitespace_skip(*pp + 1, e);
     const char *s = p;
-    while (p < e && as_char_is_identifier((unsigned char)*p))
+    while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
     A64Op r;
-    if (!parse_reg(a, s, (size_t)(p - s), &r, 0) || r.kind != A64O_REG ||
-        (r.cls != A64_X && !(r.cls == A64_Z && r.arr)))
-        return as_error_report(a, "invalid operand for instruction");
+    if (!parse_reg(a, s, static_cast<size_t>(p - s), &r, 0) ||
+        r.kind != A64O_REG || (r.cls != A64_X && !(r.cls == A64_Z && r.arr)))
+        return as::error_report(a, "invalid operand for instruction");
     memset(op, 0, sizeof *op);
     op->kind = A64O_MEM;
     op->reg = r.reg;
@@ -404,13 +447,13 @@ static int parse_mem(as_context *a, const char **pp, const char *e, A64Op *op)
         op->cls = A64_Z;
         op->arr = r.arr;
     } /* SVE [Zn.T{, #imm}] */
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p < e && *p == ',') {
-        p = as_whitespace_skip(p + 1, e);
+        p = as::whitespace_skip(p + 1, e);
         s = p;
-        while (p < e && as_char_is_identifier((unsigned char)*p))
+        while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
             p++;
-        if (p > s && parse_reg(a, s, (size_t)(p - s), &r, 0) &&
+        if (p > s && parse_reg(a, s, static_cast<size_t>(p - s), &r, 0) &&
             r.kind == A64O_REG) {
             op->mode = A64M_REG;
             op->index = r.reg;
@@ -418,22 +461,23 @@ static int parse_mem(as_context *a, const char **pp, const char *e, A64Op *op)
             op->shift = A64_LSL;
             if (r.cls == A64_Z)
                 op->idx = r.arr; /* SVE [Xn, Zm.T{, ext}] */
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',') {
-                p = as_whitespace_skip(p + 1, e);
+                p = as::whitespace_skip(p + 1, e);
                 s = p;
-                while (p < e && as_char_is_identifier((unsigned char)*p))
+                while (p < e &&
+                       as::char_is_identifier(static_cast<unsigned char>(*p)))
                     p++;
-                int k = shift_kind(s, (size_t)(p - s));
+                int k = shift_kind(s, static_cast<size_t>(p - s));
                 if (k < 0)
-                    return as_error_report(a, "expected extend or shift");
-                op->shift = (uint8_t)k;
+                    return as::error_report(a, "expected extend or shift");
+                op->shift = static_cast<uint8_t>(k);
                 op->hasamt = 2; /* extend given */
-                p = as_whitespace_skip(p, e);
+                p = as::whitespace_skip(p, e);
                 if (p < e && *p == '#') {
                     int64_t amt;
                     p++;
-                    if (as_expression_absolute_parse(a, &p, e, &amt))
+                    if (as::expression_absolute_parse(a, &p, e, &amt))
                         return -1;
                     op->imm = amt;
                     op->hasamt = 3;
@@ -450,12 +494,12 @@ static int parse_mem(as_context *a, const char **pp, const char *e, A64Op *op)
             op->hassym = im.hassym;
             op->mod = im.mod;
             op->hasamt = 1;
-            p = as_whitespace_skip(p, e);
+            p = as::whitespace_skip(p, e);
             if (p < e && *p == ',') { /* SVE: #imm, mul vl */
-                const char *q = as_whitespace_skip(p + 1, e);
-                if (e - q >= 3 && as_text_equals_ignore_case(q, 3, "mul")) {
-                    q = as_whitespace_skip(q + 3, e);
-                    if (e - q >= 2 && as_text_equals_ignore_case(q, 2, "vl")) {
+                const char *q = as::whitespace_skip(p + 1, e);
+                if (e - q >= 3 && as::text_equals_ignore_case(q, 3, "mul")) {
+                    q = as::whitespace_skip(q + 3, e);
+                    if (e - q >= 2 && as::text_equals_ignore_case(q, 2, "vl")) {
                         op->mulvl = 1;
                         p = q + 2;
                     }
@@ -463,10 +507,10 @@ static int parse_mem(as_context *a, const char **pp, const char *e, A64Op *op)
             }
         }
     }
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     if (p >= e || *p != ']')
-        return as_error_report(a, "expected ']'");
-    p = as_whitespace_skip(p + 1, e);
+        return as::error_report(a, "expected ']'");
+    p = as::whitespace_skip(p + 1, e);
     if (p < e && *p == '!') {
         op->mode = A64M_PRE;
         p++;
@@ -533,26 +577,31 @@ static int names_ops(const char *m, size_t n)
 
 typedef struct PoolS {
     uint32_t sec, label;
-    as_value v;
+    as::Value v;
     uint32_t size;
 } Pool;
 
-static uint32_t pool_entry(as_context *a, as_value v, uint32_t size)
+static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
 {
-    uint32_t sec = elf_frag(a->object, a->fragment_current)->sec;
+    uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec;
     int plain = (v.add && !v.sub && !v.c) || (!v.add && !v.sub);
     if (plain)
         for (auto &literal_pool :
-             vspan(a->literal_pools, a->literal_pool_count)) {
+             common::vspan(a->literal_pools, a->literal_pool_count)) {
             Pool *q = &literal_pool;
             if (q->sec == sec && q->size == size && q->v.add == v.add &&
                 q->v.sub == v.sub && q->v.c == v.c)
                 return q->label;
         }
     if (a->literal_pool_count == a->literal_pool_capacity) {
-        uint32_t nc =
-            a->literal_pool_capacity ? a->literal_pool_capacity * 2 : 64;
-        Pool *t = (Pool *)as_region_alloc(&a->definitions, sizeof *t * nc);
+        uint32_t nc;
+        if (a->literal_pool_capacity) {
+            nc = a->literal_pool_capacity * 2;
+        } else {
+            nc = 64;
+        }
+        Pool *t = static_cast<Pool *>(
+            as::region_alloc(&a->definitions, sizeof *t * nc));
         if (a->literal_pool_count)
             memcpy(t, a->literal_pools, sizeof *t * a->literal_pool_count);
         a->literal_pools = t;
@@ -560,19 +609,19 @@ static uint32_t pool_entry(as_context *a, as_value v, uint32_t size)
     }
     Pool *q = &a->literal_pools[a->literal_pool_count++];
     q->sec = sec;
-    q->label = as_symbol_temporary(a);
+    q->label = as::symbol_temporary(a);
     q->v = v;
     q->size = size;
     return q->label;
 }
 
 /* emitAll: per section in first-use order, align naturally, label, value */
-VPRIV int a64_as_pools_flush(as_context *a)
+VPRIV int a64_as_pools_flush(as::Context *a)
 {
     for (uint32_t i = 0; i < a->literal_pool_count; i++) {
         uint32_t sec = a->literal_pools[i].sec;
         int seen = 0;
-        for (const auto &literal_pool : vspan(a->literal_pools, i))
+        for (const auto &literal_pool : common::vspan(a->literal_pools, i))
             if (literal_pool.sec == sec)
                 seen = 1;
         if (seen)
@@ -582,11 +631,17 @@ VPRIV int a64_as_pools_flush(as_context *a)
             Pool *q = &a->literal_pools[j];
             if (q->sec != sec)
                 continue;
-            elf_align(a->object, sec, q->size == 8 ? 3 : 2, 0, 0, 0);
-            elf_define(a->object, q->label, sec,
-                       elf_frag(a->object, sec)->size);
-            as_value v = q->v;
-            if (as_value_emit(a, (int)q->size, &v))
+            unsigned int selected;
+            if (q->size == 8) {
+                selected = 3;
+            } else {
+                selected = 2;
+            }
+            obj::elf_align(a->object, sec, selected, 0, 0, 0);
+            obj::elf_define(a->object, q->label, sec,
+                            obj::elf_frag(a->object, sec)->size);
+            as::Value v = q->v;
+            if (as::value_emit(a, static_cast<int>(q->size), &v))
                 return -1;
         }
     }
@@ -595,31 +650,36 @@ VPRIV int a64_as_pools_flush(as_context *a)
 }
 
 /* .ltorg: the current section's literal pool, here */
-VPRIV int a64_as_pools_ltorg(as_context *a)
+VPRIV int a64_as_pools_ltorg(as::Context *a)
 {
-    uint32_t sec = elf_frag(a->object, a->fragment_current)->sec, k = 0;
+    uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec, k = 0;
     for (uint32_t j = 0; j < a->literal_pool_count; j++) {
         Pool *q = &a->literal_pools[j];
         if (q->sec != sec) {
             a->literal_pools[k++] = *q;
             continue;
         }
-        elf_align(a->object, a->fragment_current, q->size == 8 ? 3 : 2, 0, 0,
-                  0);
-        elf_define(a->object, q->label, a->fragment_current,
-                   elf_frag(a->object, a->fragment_current)->size);
-        as_value v = q->v;
-        if (as_value_emit(a, (int)q->size, &v))
+        unsigned int selected;
+        if (q->size == 8) {
+            selected = 3;
+        } else {
+            selected = 2;
+        }
+        obj::elf_align(a->object, a->fragment_current, selected, 0, 0, 0);
+        obj::elf_define(a->object, q->label, a->fragment_current,
+                        obj::elf_frag(a->object, a->fragment_current)->size);
+        as::Value v = q->v;
+        if (as::value_emit(a, static_cast<int>(q->size), &v))
             return -1;
     }
     a->literal_pool_count = k;
     return 0;
 }
 
-int as_trace_level; /* print each instruction statement and its encoding (testing) */
+int trace_level; /* print each instruction statement and its encoding (testing) */
 
 /* p: the statement from its mnemonic, which is wn bytes long */
-VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
+VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                                       const char *e, size_t wn)
 {
     const char *p0 = p;
@@ -628,43 +688,49 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
     char mn[32];
     size_t mlen = wn;
     if (mlen >= sizeof mn)
-        return as_error_report(a, "invalid instruction mnemonic");
+        return as::error_report(a, "invalid instruction mnemonic");
     for (size_t i = 0; i < mlen; i++)
-        mn[i] = (char)as_char_to_lower((unsigned char)s[i]);
+        mn[i] = static_cast<char>(
+            as::char_to_lower(static_cast<unsigned char>(s[i])));
     mn[mlen] = 0;
     int names = names_ops(mn, mlen);
     A64Op ops[AS_OPERANDS_MAX];
     int nop = 0;
     uint32_t w;
-    const char *msg = NULL;
+    const char *msg = nullptr;
     A64Fix fx;
     fx.type = 0;
-    p = as_whitespace_skip(p, e);
+    p = as::whitespace_skip(p, e);
     /* SME ldr/str za[Wv, #imm], [Xn{, #imm, mul vl}] */
     if (mlen == 3 && (!memcmp(mn, "ldr", 3) || !memcmp(mn, "str", 3)) &&
         e - p > 3 && (p[0] | 32) == 'z' && (p[1] | 32) == 'a' && p[2] == '[') {
         char buf[96], tail[16] = "";
         unsigned v, i1, n, i2 = 0;
-        size_t l =
-            (size_t)(e - p) < sizeof buf - 1 ? (size_t)(e - p) : sizeof buf - 1;
+        size_t l;
+        if (static_cast<size_t>(e - p) < sizeof buf - 1) {
+            l = static_cast<size_t>(e - p);
+        } else {
+            l = sizeof buf - 1;
+        }
         memcpy(buf, p, l);
         buf[l] = 0;
         for (char *q = buf; *q; q++)
-            *q = (char)as_char_to_lower((unsigned char)*q);
+            *q = static_cast<char>(
+                as::char_to_lower(static_cast<unsigned char>(*q)));
         int k = sscanf(buf, "za[w%u , #%u ] , [x%u , #%u , mul vl%15s", &v, &i1,
                        &n, &i2, tail);
         if (k < 3 && sscanf(buf, "za[w%u , %u ] , [x%u", &v, &i1, &n) == 3)
             k = 3;
         if (k < 3 || v < 12 || v > 15 || i1 > 15 || n > 30 ||
             (k >= 4 && i2 != i1))
-            return as_error_report(a, "invalid za operand");
+            return as::error_report(a, "invalid za operand");
         w = (mn[0] == 'l' ? 0xe1000000u : 0xe1200000u) | (v - 12) << 13 |
             n << 5 | i1;
         goto put;
     }
     while (p < e) {
         if (nop >= AS_OPERANDS_MAX)
-            return as_error_report(a, "too many operands");
+            return as::error_report(a, "too many operands");
         A64Op *op = &ops[nop++];
         memset(op, 0, sizeof *op);
         char c = *p;
@@ -672,71 +738,80 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
             if (parse_mem(a, &p, e, op))
                 return -1;
         } else if (c == '{') {
-            p = as_whitespace_skip(p + 1, e);
+            p = as::whitespace_skip(p + 1, e);
             op->kind = A64O_LIST;
             int first = 1;
             for (;;) {
                 const char *t = p;
-                while (p < e && as_char_is_identifier((unsigned char)*p))
+                while (p < e &&
+                       as::char_is_identifier(static_cast<unsigned char>(*p)))
                     p++;
                 A64Op r;
-                if (!parse_reg(a, t, (size_t)(p - t), &r, 0) ||
+                if (!parse_reg(a, t, static_cast<size_t>(p - t), &r, 0) ||
                     !(r.kind == A64O_VREG ||
                       (r.kind == A64O_REG && r.cls == A64_Z && r.arr)))
-                    return as_error_report(a, "vector register expected");
+                    return as::error_report(a, "vector register expected");
                 if (first) {
                     op->reg = r.reg;
                     op->arr = r.arr;
-                    op->cls = r.kind == A64O_REG ? A64_Z : A64_V;
+                    if (r.kind == A64O_REG) {
+                        op->cls = A64_Z;
+                    } else {
+                        op->cls = A64_V;
+                    }
                     op->nregs = 1;
                     first = 0;
                 } else
                     op->nregs++;
-                p = as_whitespace_skip(p, e);
+                p = as::whitespace_skip(p, e);
                 if (p < e && *p == '-') {
-                    p = as_whitespace_skip(p + 1, e);
+                    p = as::whitespace_skip(p + 1, e);
                     t = p;
-                    while (p < e && as_char_is_identifier((unsigned char)*p))
+                    while (p < e && as::char_is_identifier(
+                                        static_cast<unsigned char>(*p)))
                         p++;
                     A64Op r2;
-                    if (!parse_reg(a, t, (size_t)(p - t), &r2, 0) ||
+                    if (!parse_reg(a, t, static_cast<size_t>(p - t), &r2, 0) ||
                         r2.kind != (op->cls == A64_Z ? A64O_REG : A64O_VREG))
-                        return as_error_report(a, "vector register expected");
-                    op->nregs = (uint8_t)(((r2.reg - op->reg) & 31) + 1);
-                    p = as_whitespace_skip(p, e);
+                        return as::error_report(a, "vector register expected");
+                    op->nregs =
+                        static_cast<uint8_t>(((r2.reg - op->reg) & 31) + 1);
+                    p = as::whitespace_skip(p, e);
                 }
                 if (p < e && *p == ',') {
-                    p = as_whitespace_skip(p + 1, e);
+                    p = as::whitespace_skip(p + 1, e);
                     continue;
                 }
                 break;
             }
             if (p >= e || *p != '}')
-                return as_error_report(a, "'}' expected");
-            p = as_whitespace_skip(p + 1, e);
+                return as::error_report(a, "'}' expected");
+            p = as::whitespace_skip(p + 1, e);
             if (p < e && *p == '[') {
                 int64_t ix;
                 p++;
-                if (as_expression_absolute_parse(a, &p, e, &ix))
+                if (as::expression_absolute_parse(a, &p, e, &ix))
                     return -1;
-                p = as_whitespace_skip(p, e);
+                p = as::whitespace_skip(p, e);
                 if (p >= e || *p != ']')
-                    return as_error_report(a, "']' expected");
+                    return as::error_report(a, "']' expected");
                 p++;
-                op->idx = (uint8_t)ix;
+                op->idx = static_cast<uint8_t>(ix);
                 op->hasidx = 1;
             }
-        } else if (as_char_class[(uint8_t)c] &
-                   AS_CHAR_OPERAND_START) { /* # : ( - + ~ digit */
+        } else if (as::char_class[static_cast<uint8_t>(c)] &
+                   as::AS_CHAR_OPERAND_START) { /* # : ( - + ~ digit */
             if (parse_imm(a, &p, e, op))
                 return -1;
-        } else if (as_char_is_identifier_start((unsigned char)c)) {
+        } else if (as::char_is_identifier_start(
+                       static_cast<unsigned char>(c))) {
             const char *t = p;
-            while (p < e && as_char_is_identifier((unsigned char)*p))
+            while (p < e &&
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            size_t tn = (size_t)(p - t);
+            size_t tn = static_cast<size_t>(p - t);
             int k;
-            const char *q = as_whitespace_skip(p, e);
+            const char *q = as::whitespace_skip(p, e);
             if (parse_reg(a, t, tn, op, 0) && label_pos(mn, mlen, nop, op)) {
                 /* a symbol named like a register (v1, x1, q0): adr/adrp take
 				 * it as the symbol, branches an SVE name (z3, p1: LLVM) and,
@@ -752,53 +827,57 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
                 } else if (op->kind == A64O_REG && op->cls == A64_P &&
                            q + 1 < e && *q == '/' &&
                            ((q[1] | 32) == 'z' || (q[1] | 32) == 'm')) {
-                    op->pq = (q[1] | 32) == 'z' ? 1 : 2;
+                    if ((q[1] | 32) == 'z') {
+                        op->pq = 1;
+                    } else {
+                        op->pq = 2;
+                    }
                     p = q + 2;
                 } else if (op->kind == A64O_REG && op->cls == A64_Z &&
                            op->arr && q < e && *q == '[') { /* SVE Zn.T[i] */
                     int64_t ix;
                     q++;
-                    if (as_expression_absolute_parse(a, &q, e, &ix))
+                    if (as::expression_absolute_parse(a, &q, e, &ix))
                         return -1;
-                    q = as_whitespace_skip(q, e);
+                    q = as::whitespace_skip(q, e);
                     if (q >= e || *q != ']' || ix < 0 || ix > 63)
-                        return as_error_report(a, "']' expected");
-                    op->idx = (uint8_t)ix;
+                        return as::error_report(a, "']' expected");
+                    op->idx = static_cast<uint8_t>(ix);
                     op->hasidx = 1;
                     p = q + 1;
                 } else if (op->kind == A64O_VREG && q < e && *q == '[') {
                     int64_t ix;
                     q++;
-                    if (as_expression_absolute_parse(a, &q, e, &ix))
+                    if (as::expression_absolute_parse(a, &q, e, &ix))
                         return -1;
-                    q = as_whitespace_skip(q, e);
+                    q = as::whitespace_skip(q, e);
                     if (q >= e || *q != ']')
-                        return as_error_report(a, "']' expected");
+                        return as::error_report(a, "']' expected");
                     op->kind = A64O_VELEM;
-                    op->idx = (uint8_t)ix;
+                    op->idx = static_cast<uint8_t>(ix);
                     op->hasidx = 1;
                     p = q + 1;
                 }
             } else if ((k = shift_kind(t, tn)) >= 0 &&
                        (q >= e || *q == '#' || *q == ',' || *q == '(' ||
-                        as_char_is_digit((unsigned char)*q))) {
+                        as::char_is_digit(static_cast<unsigned char>(*q)))) {
                 op->kind = A64O_SHIFT;
-                op->shift = (uint8_t)k;
+                op->shift = static_cast<uint8_t>(k);
                 p = q;
                 if (p < e && *p != ',') {
                     int64_t amt;
                     if (*p == '#')
                         p++;
-                    if (as_expression_absolute_parse(a, &p, e, &amt))
+                    if (as::expression_absolute_parse(a, &p, e, &amt))
                         return -1;
                     op->imm = amt;
                     op->hasamt = 1;
                 }
-            } else if (tn == 3 && as_text_equals_ignore_case(t, 3, "mul") &&
+            } else if (tn == 3 && as::text_equals_ignore_case(t, 3, "mul") &&
                        q < e && *q == '#') { /* SVE: mul #imm */
                 int64_t amt;
                 p = q + 1;
-                if (as_expression_absolute_parse(a, &p, e, &amt))
+                if (as::expression_absolute_parse(a, &p, e, &amt))
                     return -1;
                 op->kind = A64O_SHIFT;
                 op->shift = A64_MUL;
@@ -808,7 +887,7 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
                        (q >= e || *q == ',')) {
                 op->kind = A64O_NAME;
                 op->name = t;
-                op->nlen = (uint32_t)tn;
+                op->nlen = static_cast<uint32_t>(tn);
             } else {
                 p = t;
                 if (parse_imm(a, &p, e, op))
@@ -824,20 +903,20 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
             if (parse_imm(a, &p, e, op))
                 return -1;
         } else
-            return as_error_report(a, "unexpected token in operand");
-        p = as_whitespace_skip(p, e);
+            return as::error_report(a, "unexpected token in operand");
+        p = as::whitespace_skip(p, e);
         if (p >= e)
             break;
         if (*p != ',')
-            return as_error_report(a, "unexpected token in argument list");
-        p = as_whitespace_skip(p + 1, e);
+            return as::error_report(a, "unexpected token in argument list");
+        p = as::whitespace_skip(p + 1, e);
     }
     /* ldr Rt, =expr: movz if it fits, else a constant-pool entry */
     if (nop == 2 && ops[1].kind == A64O_IMM && ops[1].hash == 2 &&
         !strcmp(mn, "ldr") && ops[0].kind == A64O_REG) {
         int x = ops[0].cls == A64_X;
         if (!ops[1].hassym) {
-            uint64_t imm = (uint64_t)ops[1].imm;
+            uint64_t imm = static_cast<uint64_t>(ops[1].imm);
             unsigned sh = 0, maxsh = x ? 48 : 16;
             while (imm > 0xffff && __builtin_ctzll(imm) >= 16) {
                 sh += 16;
@@ -846,8 +925,8 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
             if (sh <= maxsh && imm <= 0xffff) {
                 memcpy(mn, "movz", 5);
                 mlen = 4;
-                ops[1].imm = (int64_t)imm;
-                ops[1].v.c = (int64_t)imm;
+                ops[1].imm = static_cast<int64_t>(imm);
+                ops[1].v.c = static_cast<int64_t>(imm);
                 ops[1].hash = 1;
                 if (sh) {
                     memset(&ops[2], 0, sizeof ops[2]);
@@ -860,33 +939,54 @@ VPRIV int a64_as_instruction_assemble(as_context *a, const char *p,
                 goto enc;
             }
         }
-        uint32_t lab = pool_entry(a, ops[1].v, x ? 8 : 4);
-        ops[1].v = VCC_LITERAL(as_value, lab, 0, 0);
+        uint32_t size_2;
+        if (x) {
+            size_2 = 8;
+        } else {
+            size_2 = 4;
+        }
+        uint32_t lab = pool_entry(a, ops[1].v, size_2);
+        ops[1].v = VCC_LITERAL(as::Value, lab, 0, 0);
         ops[1].hassym = 1;
         ops[1].hash = 0;
         ops[1].imm = 0;
     }
 enc:;
     if (a64_asm(mn, mlen, ops, nop, &w, &fx, &msg)) {
-        if (as_trace_level != 2)
-            return as_error_report(a, "%s: %s", mn,
-                                   msg ? msg : "invalid instruction");
+        if (as::trace_level != 2) {
+            const char *selected;
+            if (msg) {
+                selected = msg;
+            } else {
+                selected = "invalid instruction";
+            }
+            return as::error_report(a, "%s: %s", mn, selected);
+        }
         /* --trace-all: report and go on (finding every unsupported form at once) */
-        printf("FAIL %s\t%.*s\n", msg ? msg : "invalid", (int)(e - p0), p0);
+        const char *selected_2;
+        if (msg) {
+            selected_2 = msg;
+        } else {
+            selected_2 = "invalid";
+        }
+        printf("FAIL %s\t%.*s\n", selected_2, static_cast<int>(e - p0), p0);
         w = 0, fx.type = 0;
     }
 put:;
-    ElfObj *o = a->object;
-    elf_code(o, a->fragment_current);
-    uint64_t off = elf_frag(o, a->fragment_current)->size;
-    uint8_t *q = elf_grow(o, a->fragment_current, 4);
-    q[0] = (uint8_t)w;
-    q[1] = (uint8_t)(w >> 8);
-    q[2] = (uint8_t)(w >> 16);
-    q[3] = (uint8_t)(w >> 24);
+    obj::ElfObj *o = a->object;
+    obj::elf_code(o, a->fragment_current);
+    uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
+    uint8_t *q = obj::elf_grow(o, a->fragment_current, 4);
+    q[0] = static_cast<uint8_t>(w);
+    q[1] = static_cast<uint8_t>(w >> 8);
+    q[2] = static_cast<uint8_t>(w >> 16);
+    q[3] = static_cast<uint8_t>(w >> 24);
     if (fx.type)
-        elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
-    if (as_trace_level)
-        printf("%08x %d\t%.*s\n", w, fx.type != 0, (int)(e - p0), p0);
+        obj::elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
+    if (as::trace_level)
+        printf("%08x %d\t%.*s\n", w, fx.type != 0, static_cast<int>(e - p0),
+               p0);
     return 0;
 }
+
+} // namespace as

@@ -4,6 +4,9 @@
 #include "common/digest.h"
 #include <string.h>
 
+namespace common
+{
+
 /* ---------------- SHA-256 (FIPS 180-4), for Mach-O code signatures ---------------- */
 
 static const uint32_t sha_k[64] = {
@@ -26,8 +29,9 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
 {
     uint32_t w[64], a, b, c, d, e, f, g, k;
     for (int i = 0; i < 16; i++)
-        w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 |
-               (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
+        w[i] = static_cast<uint32_t>(p[4 * i]) << 24 |
+               static_cast<uint32_t>(p[4 * i + 1]) << 16 |
+               static_cast<uint32_t>(p[4 * i + 2]) << 8 | p[4 * i + 3];
     for (int i = 16; i < 64; i++) {
         uint32_t s0 = ROR(w[i - 15], 7) ^ ROR(w[i - 15], 18) ^ (w[i - 15] >> 3);
         uint32_t s1 = ROR(w[i - 2], 17) ^ ROR(w[i - 2], 19) ^ (w[i - 2] >> 10);
@@ -47,27 +51,35 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
 }
 #undef ROR
 
-void vdigest_sha256(const void *data, size_t len, uint8_t out[32])
+void digest_sha256(const void *data, size_t len, uint8_t out[32])
 {
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    const uint8_t *p = (const uint8_t *)data;
+    const uint8_t *p = static_cast<const uint8_t *>(data);
     size_t n = len;
     for (; n >= 64; n -= 64, p += 64)
         sha_block(h, p);
     uint8_t t[128] = {0};
     memcpy(t, p, n);
     t[n] = 0x80;
-    size_t tl = n < 56 ? 64 : 128;
-    uint64_t bits = (uint64_t)len * 8;
+    size_t tl;
+    if (n < 56) {
+        tl = 64;
+    } else {
+        tl = 128;
+    }
+    uint64_t bits = static_cast<uint64_t>(len) * 8;
     for (int i = 0; i < 8; i++)
-        t[tl - 1 - (size_t)i] = (uint8_t)(bits >> (8 * i));
+        t[tl - 1 - static_cast<size_t>(i)] =
+            static_cast<uint8_t>(bits >> (8 * i));
     sha_block(h, t);
     if (tl == 128)
         sha_block(h, t + 64);
     for (int i = 0; i < 8; i++)
-        out[4 * i] = (uint8_t)(h[i] >> 24),
-                out[4 * i + 1] = (uint8_t)(h[i] >> 16),
-                out[4 * i + 2] = (uint8_t)(h[i] >> 8),
-                out[4 * i + 3] = (uint8_t)h[i];
+        out[4 * i] = static_cast<uint8_t>(h[i] >> 24),
+                out[4 * i + 1] = static_cast<uint8_t>(h[i] >> 16),
+                out[4 * i + 2] = static_cast<uint8_t>(h[i] >> 8),
+                out[4 * i + 3] = static_cast<uint8_t>(h[i]);
 }
+
+} // namespace common

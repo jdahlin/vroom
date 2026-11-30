@@ -30,7 +30,7 @@
  * slot (8-byte words; a scalar extended to 64 bits).
  */
 enum { WALK_ARGUMENT_INTEGER, WALK_ARGUMENT_SSE };
-typedef struct walk_argument {
+struct walk_argument {
     uint8_t eightbyte_count, classes[2];
     bool is_in_memory, is_x87, is_sse_up, is_vector, is_wide_record, is_unnamed;
     uint8_t bool_lane_count;
@@ -44,33 +44,33 @@ typedef struct walk_argument {
     /* an in-memory result: the frame slot holding the address it is written
        at (AST_NODE_CALL_INTO), 0 for slot itself */
     int64_t destination;
-} walk_argument; /* x87: returned in st(0); up: one 16-byte SSE word (x86-64 SSEUP) */
+}; /* x87: returned in st(0); up: one 16-byte SSE word (x86-64 SSEUP) */
 /* ---------------- walker state (one per ecx) ---------------- */
 
 #define WALK_LOOP_MAX 1024
 #define WALK_CASE_MAX (1u << 20)
 
-typedef struct walk_loop {
+struct walk_loop {
     uint32_t break_label, continue_label;
     int cleanup_depth;
-} walk_loop; /* cdepth: the cleanups live at its entry */
+}; /* cdepth: the cleanups live at its entry */
 #define WALK_CLEANUP_MAX 1024
-typedef struct walk_case {
+struct walk_case {
     i128 low, high;
     uint32_t node;
-} walk_case;
+};
 
 /* an inlined call: where its returns go */
-typedef struct walk_array_element {
+struct walk_array_element {
     uint32_t symbol, generation, instance;
     int64_t index;
     i128 value;
-} walk_array_element; /* a[K] = constant (wkst.ael) */
+}; /* a[K] = constant (wkst.ael) */
 
-typedef struct walk_inline_call {
-    struct walk_inline_call *outer;
+struct walk_inline_call {
+    walk_inline_call *outer;
     uint32_t function, end_label, instance, call;
-    ast_qualified_type return_type;
+    cc::ast_qualified_type return_type;
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
     int cleanup_base; /* the cleanups live at the call */
@@ -81,7 +81,7 @@ typedef struct walk_inline_call {
     walk_array_element caller_array_elements
         [16]; /* the caller's known array elements at the call (restored after the copy) */
     int caller_array_element_count;
-} walk_inline_call;
+};
 
 #define WALK_TEMPORARY_SLOT_MAX 1024
 
@@ -95,20 +95,20 @@ struct walk_temporary_slot {
     uint32_t size, align;
 };
 
-typedef struct walk_state {
+struct walk_state {
     int64_t frame_offset; /* bytes of locals below the frame base so far */
     uint32_t frame_alignment;
     /* Temporary slots: one handed out inside a statement is dead when the
 	   statement ends (statement expressions give their value outside the
 	   inner statements), so later statements reuse it.  tu: those of the
 	   statements being walked (a stack, marked per statement); tf: free. */
-    struct walk_temporary_slot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
+    walk_temporary_slot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
         temporary_slots_free[WALK_TEMPORARY_SLOT_MAX];
     uint32_t temporary_slot_in_use_count, temporary_slot_free_count,
         statement_depth;
     /* the locals of the inline copies being walked: free (and unbound) when
 	   the copy ends; inlocal: inside a copy's parameters or body */
-    struct walk_local_slot_entry local_slots[WALK_TEMPORARY_SLOT_MAX];
+    walk_local_slot_entry local_slots[WALK_TEMPORARY_SLOT_MAX];
     uint32_t local_slot_count, inline_local_depth;
     uint32_t label_count; /* local labels handed out in this function (1..) */
     uint32_t generation;  /* bindings below are valid when their gen is this */
@@ -128,7 +128,7 @@ typedef struct walk_state {
     walk_case *cases;
     uint32_t case_count;
     uint32_t return_label;
-    ast_qualified_type return_type;
+    cc::ast_qualified_type return_type;
     walk_argument return_record; /* a record result: as the ABI returns it */
     uint32_t function_symbol;
     uint32_t *
@@ -172,7 +172,7 @@ typedef struct walk_state {
     uint32_t *constant_p_generations;
     /* inlining: the copy being generated (0: the function itself), labels per copy */
     uint32_t instance, instance_count, *label_instances, *case_instances;
-    struct walk_inline_call *
+    walk_inline_call *
         inline_call; /* the innermost inlined call, NULL in the function itself */
     int depth;
     bool
@@ -195,16 +195,16 @@ typedef struct walk_state {
     bool switch_is_constant;
     uint32_t switch_selected_case;
     bool stack_pointer_needed;
-} walk_state;
+};
 
 /* x86-64: the calling convention of the call, function or va_list the next WALK_LOWER(classify), WALK_LOWER(call),
    WALK_LOWER(params), WALK_LOWER(va_start) or WALK_LOWER(va_arg) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
-static inline void em_abi(codegen_context *e, ast_qualified_type fty)
+static inline void em_abi(codegen_context *e, cc::ast_qualified_type fty)
 {
     e->msabi = CODEGEN_IS_X64(e->compile_context) &&
-               (fty ? cc_func_abi(e->compile_context, fty) == CC_FNABI_MS
+               (fty ? cc::func_abi(e->compile_context, fty) == cc::CC_FNABI_MS
                     : CODEGEN_IS_WIN64(e->compile_context));
 }
 

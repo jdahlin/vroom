@@ -7,7 +7,7 @@ typedef struct { char *s; uint32_t n; } entry;
 
 static const char *name_of(const void *entries, uint32_t index, uint32_t *length)
 {
-	const entry *e = entries;
+	const entry *e = static_cast<const entry *>(entries);
 
 	*length = e[index].n;
 	return e[index].s;
@@ -18,12 +18,12 @@ static uint64_t next(void) { rng = rng * 6364136223846793005ull + 14426950408889
 
 int main(void)
 {
-	vstring_index t = { 0 };
+	common::StringIndex t = { 0 };
 	enum { N = 5000 };
-	entry *e = calloc(N + 1, sizeof *e);
+	entry *e = static_cast<entry *>(calloc(N + 1, sizeof *e));
 	uint32_t n = 0;
 
-	CHECK(vstring_index_find(&t, e, name_of, "x", 1) == VSTRING_INDEX_NONE);	/* the zero table */
+	CHECK(common::string_index_find(&t, e, name_of, "x", 1) == VSTRING_INDEX_NONE);	/* the zero table */
 	for (int i = 0; i < N; i++) {
 		char buf[24];
 		uint32_t len = next() % 12;	/* includes the empty name */
@@ -31,21 +31,21 @@ int main(void)
 
 		for (k = 0; k < len; k++)
 			buf[k] = (char)('a' + next() % 3);	/* few letters: many near-collisions */
-		if (vstring_index_find(&t, e, name_of, buf, len) != VSTRING_INDEX_NONE)
+		if (common::string_index_find(&t, e, name_of, buf, len) != VSTRING_INDEX_NONE)
 			continue;
-		e[n].s = malloc(len + 1);
+		e[n].s = static_cast<char *>(malloc(len + 1));
 		memcpy(e[n].s, buf, len);
 		e[n].n = len;
-		vstring_index_add(&t, e, name_of, n);
+		common::string_index_add(&t, e, name_of, n);
 		n++;
 		CHECK((uint64_t)t.count * 2 <= t.nslot);
 	}
 	CHECK(n > 1000 && t.count == n);
 	for (uint32_t i = 0; i < n; i++)
-		CHECK(vstring_index_find(&t, e, name_of, e[i].s, e[i].n) == i);
-	CHECK(vstring_index_find(&t, e, name_of, "zzzz", 4) == VSTRING_INDEX_NONE);
-	CHECK(vstring_index_find(&t, e, name_of, e[0].s, e[0].n + 1) == VSTRING_INDEX_NONE || e[0].n >= 12);
-	vstring_index_free(&t);
+		CHECK(common::string_index_find(&t, e, name_of, e[i].s, e[i].n) == i);
+	CHECK(common::string_index_find(&t, e, name_of, "zzzz", 4) == VSTRING_INDEX_NONE);
+	CHECK(common::string_index_find(&t, e, name_of, e[0].s, e[0].n + 1) == VSTRING_INDEX_NONE || e[0].n >= 12);
+	common::string_index_free(&t);
 	CHECK(t.count == 0 && t.slot == NULL);
 	for (uint32_t i = 0; i < n; i++)
 		free(e[i].s);

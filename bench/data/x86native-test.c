@@ -5,7 +5,7 @@ typedef struct fixture { unsigned max, submax, xcr, osxsave, xcalls, subcalls; }
 static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
                       unsigned *b, unsigned *c, unsigned *d)
 {
- fixture *f=arg; *a=*b=*c=*d=0;
+ fixture *f=static_cast<fixture *>(arg); *a=*b=*c=*d=0;
  switch(leaf) {
  case 0: *a=f->max; memcpy(b,"Auth",4);memcpy(d,"enti",4);memcpy(c,"cAMD",4);break;
  case 1:
@@ -24,10 +24,10 @@ static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
  return false;
 }
 static bool read_xcr(void *arg,unsigned *a,unsigned *d)
-{ fixture*f=arg;assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
+{ fixture *f=static_cast<fixture *>(arg);assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
 int main(void)
 {
- fixture f={7,0,0,0,0,0};x86_native_io io={&f,read_cpuid,read_xcr};
+ fixture f={7,0,0,0,0,0};port::x86_native_io io={&f,read_cpuid,read_xcr};
  x86_features bits,off;const char *cpu;
  assert(x86_native_detect(&io,&bits,&off,&cpu));assert(!strcmp(cpu,"znver5"));
  assert(!f.xcalls && !f.subcalls);assert(!x86_feature_has(bits,X86_FEATURE_AVX));

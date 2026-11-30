@@ -15,8 +15,13 @@
 static unsigned x64_copy_fields(const record *i)
 {
     switch (i->opcode) {
-    case X64_OP_MOV:
-        return i->registers[0] < XMM0 && i->registers[1] < XMM0 ? 1u << 1 : 0;
+    case X64_OP_MOV: {
+        if (i->registers[0] < XMM0 && i->registers[1] < XMM0) {
+            return 1u << 1;
+        } else {
+            return 0;
+        }
+    }
     case X64_OP_LDX:
         return (1u << 1) | (1u << 3);
     case X64_OP_TESTM:
@@ -64,7 +69,7 @@ static unsigned x64_copy_fields(const record *i)
 static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
                              bool apply)
 {
-    codegen_context *e = (codegen_context *)ctx;
+    codegen_context *e = static_cast<codegen_context *>(ctx);
     record *i = &e->x64_context->records[j];
     unsigned fields = x64_copy_fields(i);
     if (!fields)
@@ -88,7 +93,7 @@ static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
 static bool x64_copy_inspect(void *ctx, uint32_t j, uint64_t *read,
                              uint64_t *write)
 {
-    codegen_context *e = (codegen_context *)ctx;
+    codegen_context *e = static_cast<codegen_context *>(ctx);
     record_effects f = x64_record_effects(e, &e->x64_context->records[j]);
     if (f.branch != RECORD_BRANCH_NONE ||
         (f.flags &

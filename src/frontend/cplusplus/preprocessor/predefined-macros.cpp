@@ -55,7 +55,7 @@ unsigned predefined_variant(const implementation_defined_behavior &b)
 
 } // namespace
 
-void preprocessor::write_predefined_macros(vbuffer *out) const
+void preprocessor::write_predefined_macros(common::Buffer *out) const
 {
     uint64_t bit = UINT64_C(1) << predefined_variant(behavior);
     for (const predefined_macro &m : predefined_macros) {
@@ -73,7 +73,8 @@ void preprocessor::write_predefined_macros(vbuffer *out) const
              !strcmp(m.name, "__STRICT_ANSI__") ||
              !strcmp(m.name, "__private_extern__")))
             continue;
-        vbuffer_format_append(out, "#define %s %s\n", m.name, m.replacement);
+        common::buffer_format_append(out, "#define %s %s\n", m.name,
+                                     m.replacement);
     }
 }
 
@@ -117,15 +118,15 @@ void preprocessor::define_dynamic_macros()
 }
 
 /* a string literal of the characters of s, " and \ escaped */
-void string_literal_of(const char *s, vbuffer *out)
+void string_literal_of(const char *s, common::Buffer *out)
 {
-    vbuffer_append(out, "\"", 1);
+    common::buffer_append(out, "\"", 1);
     for (; *s; s++) {
         if (*s == '"' || *s == '\\')
-            vbuffer_append(out, "\\", 1);
-        vbuffer_append(out, s, 1);
+            common::buffer_append(out, "\\", 1);
+        common::buffer_append(out, s, 1);
     }
-    vbuffer_append(out, "\"", 1);
+    common::buffer_append(out, "\"", 1);
 }
 
 /*
@@ -224,7 +225,7 @@ bool preprocessor::replace_dynamic(preprocessing_token &name,
            read from the source file */
         source_position p =
             files.position(files.first_character(last_file_token));
-        vbuffer_format_append(text.get(), "%u", p.line);
+        common::buffer_format_append(text.get(), "%u", p.line);
         break;
     }
     case dynamic_macro::file: {
@@ -242,9 +243,9 @@ bool preprocessor::replace_dynamic(preprocessing_token &name,
            "The time of translation" */
         diagnostics.issue(diagnostic_id::warn_pp_date_time, name.location);
         if (m.dynamic == dynamic_macro::date)
-            vbuffer_string_append(text.get(), date);
+            common::buffer_string_append(text.get(), date);
         else
-            vbuffer_string_append(text.get(), time_of_day);
+            common::buffer_string_append(text.get(), time_of_day);
         break;
     case dynamic_macro::pragma_operator:
         return pragma_operator(name);
@@ -275,10 +276,10 @@ bool preprocessor::replace_dynamic(preprocessing_token &name,
                                 operand.data(), operand.size());
         /* [impl.clang] a date-like version as a long literal, as Table 18
            writes them; 1 (an attribute with no version) as it is */
-        vbuffer_format_append(text.get(), "%lld",
-                              static_cast<long long>(value));
+        common::buffer_format_append(text.get(), "%lld",
+                                     static_cast<long long>(value));
         if (value > 1)
-            vbuffer_append(text.get(), "L", 1);
+            common::buffer_append(text.get(), "L", 1);
         break;
     }
     default:
@@ -306,7 +307,7 @@ bool preprocessor::replace_dynamic(preprocessing_token &name,
 
 /* clang's -dM: "#define NAME replacement" for each macro defined, in the
    order defined */
-void preprocessor::write_definitions(vbuffer *out)
+void preprocessor::write_definitions(common::Buffer *out)
 {
     for (int32_t index : definition_order) {
         const macro_definition &m = macros[static_cast<size_t>(index)];
@@ -315,33 +316,34 @@ void preprocessor::write_definitions(vbuffer *out)
             continue;
         size_t n;
         const char *name = identifier_spelling(m.name, &n);
-        vbuffer_format_append(out, "#define %.*s", static_cast<int>(n), name);
+        common::buffer_format_append(out, "#define %.*s", static_cast<int>(n),
+                                     name);
         if (m.function_like) {
-            vbuffer_append(out, "(", 1);
+            common::buffer_append(out, "(", 1);
             for (uint32_t i = 0; i < m.parameter_count; i++) {
                 if (i)
-                    vbuffer_append(out, ",", 1);
+                    common::buffer_append(out, ",", 1);
                 if (m.variadic && !m.named_variadic &&
                     i + 1 == m.parameter_count) {
-                    vbuffer_append(out, "...", 3);
+                    common::buffer_append(out, "...", 3);
                     break;
                 }
                 const char *p =
                     identifier_spelling(parameters[m.first_parameter + i], &n);
-                vbuffer_append(out, p, n);
+                common::buffer_append(out, p, n);
                 if (m.named_variadic && i + 1 == m.parameter_count)
-                    vbuffer_append(out, "...", 3);
+                    common::buffer_append(out, "...", 3);
             }
-            vbuffer_append(out, ")", 1);
+            common::buffer_append(out, ")", 1);
         }
-        vbuffer_append(out, " ", 1);
+        common::buffer_append(out, " ", 1);
         for (uint32_t i = 0; i < m.length; i++) {
             const preprocessing_token &t = elements[m.first_element + i].token;
             if (i && t.after_white_space)
-                vbuffer_append(out, " ", 1);
+                common::buffer_append(out, " ", 1);
             files.spelling(t, out);
         }
-        vbuffer_append(out, "\n", 1);
+        common::buffer_append(out, "\n", 1);
     }
 }
 

@@ -27,7 +27,8 @@ VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
     return l->type_count;
 }
 
-VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc *c, uint32_t symbol)
+VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
+                                 uint32_t symbol)
 {
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, symbol, &n);
@@ -65,7 +66,7 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
         return 0;
     if (k->count == 0)
         return 0; /* only a cleanup: action 0 */
-    for (const auto &chain : vspan(l->chains, l->chain_count)) {
+    for (const auto &chain : common::vspan(l->chains, l->chain_count)) {
         const codegen_eh_chain *o = &chain;
 
         if (o->count == k->count && o->cleanup == k->cleanup &&
@@ -78,84 +79,88 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     codegen_eh_chain *o = &l->chains[l->chain_count++];
 
     *o = *k;
-    o->offset = (uint16_t)l->action_size;
+    o->offset = static_cast<uint16_t>(l->action_size);
     for (uint32_t i = 0; i < records; i++) {
         uint32_t f = 0;
 
         if (i < k->count)
             f = codegen_eh_type_index(e, l, k->types[i]);
-        l->actions[l->action_size++] = (uint8_t)f; /* sleb128, below 64 */
         l->actions[l->action_size++] =
-            i + 1 < records ? 1 : 0; /* the next record follows, or none */
+            static_cast<uint8_t>(f); /* sleb128, below 64 */
+        if (i + 1 < records) {
+            l->actions[l->action_size++] = 1;
+        } else {
+            l->actions[l->action_size++] = 0;
+        } /* the next record follows, or none */
     }
     return o->offset + 1u;
 }
 
-VPRIV void codegen_eh_table_begin(tbuf *b, const codegen_eh_lsda *l,
+VPRIV void codegen_eh_table_begin(common::tbuf *b, const codegen_eh_lsda *l,
                                   uint32_t id)
 {
-    vtext_string_append(b, "\t.p2align\t2\n");
+    common::vtext_string_append(b, "\t.p2align\t2\n");
     if (l->type_count)
-        vtext_format_append(
+        common::vtext_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t255\n\t.byte\t155\n\t.uleb128 "
             ".Lvccttb%u-.Lvccttr%u\n.Lvccttr%u:\n\t.byte\t1\n\t.uleb128 "
             ".Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
             id, id, id, id, id, id, id);
     else
-        vtext_format_append(
+        common::vtext_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t255\n\t.byte\t255\n\t.byte\t1\n\t.uleb128 "
             ".Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
             id, id, id, id);
 }
 
-VPRIV void codegen_eh_table_end(tbuf *b, cc *c, const codegen_eh_lsda *l,
-                                uint32_t id)
+VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
+                                const codegen_eh_lsda *l, uint32_t id)
 {
-    vtext_format_append(b, ".Lvcccse%u:\n", id);
+    common::vtext_format_append(b, ".Lvcccse%u:\n", id);
     if (!l->type_count)
         return;
-    for (auto action : vspan(l->actions, l->action_size))
-        vtext_format_append(b, "\t.byte\t%u\n", action);
-    vtext_string_append(b, "\t.p2align\t2\n");
+    for (auto action : common::vspan(l->actions, l->action_size))
+        common::vtext_format_append(b, "\t.byte\t%u\n", action);
+    common::vtext_string_append(b, "\t.p2align\t2\n");
     /* entry i (1-based) is i words in front of the table's base: the last first */
     for (uint32_t i = l->type_count; i > 0; i--) {
         if (!l->types[i - 1])
-            vtext_string_append(b, "\t.long\t0\n");
+            common::vtext_string_append(b, "\t.long\t0\n");
         else
-            vtext_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
+            common::vtext_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
     }
-    vtext_format_append(b, ".Lvccttb%u:\n", id);
+    common::vtext_format_append(b, ".Lvccttb%u:\n", id);
     /* the indirect cells: the type_info's address, a data relocation */
     for (uint32_t i = 1; i <= l->type_count; i++) {
         if (!l->types[i - 1])
             continue;
-        vtext_string_append(b,
-                            "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
-        vtext_format_append(b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id,
-                            i);
+        common::vtext_string_append(
+            b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
+        common::vtext_format_append(
+            b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id, i);
         codegen_symbol_name_append(c, b, l->types[i - 1]);
-        vtext_string_append(b, "\n\t.popsection\n");
+        common::vtext_string_append(b, "\n\t.popsection\n");
     }
 }
 
 /* VIR: the call site action of landing pad block b, from its landingpad's clauses (extra: flags with the
    cleanup bit, the count, per clause its symbol reference + 1, 0: catch (...)) */
 VPRIV uint32_t codegen_eh_vir_action(codegen_context *e, codegen_eh_lsda *l,
-                                     const vir_function *f, uint32_t b)
+                                     const vir::Function *f, uint32_t b)
 {
-    const vir_block *k = &f->blocks[b];
+    const vir::Block *k = &f->blocks[b];
     codegen_eh_chain chain;
 
     memset(&chain, 0, sizeof chain);
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-        const vir_insn *x = &f->insns[i];
+        const vir::Insn *x = &f->insns[i];
         uint32_t n;
 
-        if (vir_opcode_is_constant(x->op))
+        if (vir::opcode_is_constant(x->op))
             continue;
-        if (x->op != VIR_OP_LANDINGPAD)
+        if (x->op != vir::VIR_OP_LANDINGPAD)
             break;
         n = f->extra[x->a + 1];
         chain.cleanup = f->extra[x->a] & 1;

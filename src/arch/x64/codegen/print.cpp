@@ -84,7 +84,7 @@ VPRIV void x64_two_address_convert(codegen_context *e)
                     record, .opcode = X64_OP_MOV, .size = 8,
                     .registers = {i->registers[0], i->registers[1],
                                   X64_REGISTER_NONE, X64_REGISTER_NONE});
-                rhs = (uint8_t)t;
+                rhs = static_cast<uint8_t>(t);
             }
         } else {
             o[n++] = VCC_LITERAL(record, .opcode = X64_OP_MOV, .size = 8,
@@ -110,42 +110,58 @@ static const char *const x64_condition_names[] = {
     "o", "no", "b", "ae", "e", "ne", "be", "a",
     "s", "ns", "p", "np", "l", "ge", "le", "g"};
 
-VPRIV void x64_register_name_append(tbuf *b, int r, int sz)
+VPRIV void x64_register_name_append(common::tbuf *b, int r, int sz)
 {
     if (X64_REGISTER_IS_XMM(r)) {
         if (sz == 64)
-            vtext_string_append(b, "%zmm");
+            common::vtext_string_append(b, "%zmm");
         else if (sz == 32)
-            vtext_string_append(b, "%ymm");
+            common::vtext_string_append(b, "%ymm");
         else
-            vtext_string_append(b, "%xmm");
-        vtext_unsigned_append(b, (uint64_t)x64_vector_index(r));
+            common::vtext_string_append(b, "%xmm");
+        common::vtext_unsigned_append(
+            b, static_cast<uint64_t>(x64_vector_index(r)));
         return;
     }
-    vtext_char_append(b, '%');
-    vtext_string_append(b, sz == 8   ? x64_register_names_64[r]
-                           : sz == 4 ? x64_register_names_32[r]
-                           : sz == 2 ? x64_register_names_16[r]
-                                     : x64_register_names_8[r]);
+    common::vtext_char_append(b, '%');
+    const char *selected;
+    if (sz == 8) {
+        selected = x64_register_names_64[r];
+    } else if (sz == 4) {
+        selected = x64_register_names_32[r];
+    } else if (sz == 2) {
+        selected = x64_register_names_16[r];
+    } else {
+        selected = x64_register_names_8[r];
+    }
+    common::vtext_string_append(b, selected);
 }
 
 static char x64_size_suffix(int sz)
 {
-    return sz == 8 ? 'q' : sz == 4 ? 'l' : sz == 2 ? 'w' : 'b';
+    if (sz == 8) {
+        return 'q';
+    } else if (sz == 4) {
+        return 'l';
+    } else if (sz == 2) {
+        return 'w';
+    } else {
+        return 'b';
+    }
 }
 
-VPRIV void x64_label_name_append(tbuf *b, uint32_t s, uint32_t l)
+VPRIV void x64_label_name_append(common::tbuf *b, uint32_t s, uint32_t l)
 {
-    vtext_append(b, ".LBB", sizeof ".LBB" - 1);
-    vtext_unsigned_append(b, s);
-    vtext_char_append(b, '_');
-    vtext_unsigned_append(b, l);
+    common::vtext_append(b, ".LBB", sizeof ".LBB" - 1);
+    common::vtext_unsigned_append(b, s);
+    common::vtext_char_append(b, '_');
+    common::vtext_unsigned_append(b, l);
 }
 
-static void x64_memory_operand_append(codegen_context *e, tbuf *b,
+static void x64_memory_operand_append(codegen_context *e, common::tbuf *b,
                                       const record *i)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     int base = i->registers[1];
     int64_t off = i->offset;
     if (base == X64_REGISTER_FRAME) {
@@ -162,118 +178,125 @@ static void x64_memory_operand_append(codegen_context *e, tbuf *b,
                    ->wsave; /* (the Windows frame: below the save area) */
     if (i->registers[1] == RIP) {
         codegen_reference_offset_append(c, b, i->reference, i->offset);
-        vtext_string_append(b, "(%rip)");
+        common::vtext_string_append(b, "(%rip)");
         return;
     }
     if (off)
-        vtext_signed_append(b, off);
-    vtext_char_append(b, '(');
+        common::vtext_signed_append(b, off);
+    common::vtext_char_append(b, '(');
     x64_register_name_append(b, base, 8);
     if (i->opcode == X64_OP_LDX || i->opcode == X64_OP_STX ||
         ((i->opcode == X64_OP_TESTM || i->opcode == X64_OP_CMPM) &&
          i->registers[3] != X64_REGISTER_NONE)) {
-        vtext_char_append(b, ',');
+        common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);
-        vtext_char_append(b, ',');
-        vtext_unsigned_append(b, 1u << i->shift);
+        common::vtext_char_append(b, ',');
+        common::vtext_unsigned_append(b, 1u << i->shift);
     }
-    vtext_char_append(b, ')');
+    common::vtext_char_append(b, ')');
 }
 
 /* "\top" with the size suffix, then a tab */
-static void x64_mnemonic_append(tbuf *b, const char *op, int sz)
+static void x64_mnemonic_append(common::tbuf *b, const char *op, int sz)
 {
-    vtext_char_append(b, '\t');
-    vtext_string_append(b, op);
+    common::vtext_char_append(b, '\t');
+    common::vtext_string_append(b, op);
     if (sz)
-        vtext_char_append(b, x64_size_suffix(sz));
-    vtext_char_append(b, '\t');
+        common::vtext_char_append(b, x64_size_suffix(sz));
+    common::vtext_char_append(b, '\t');
 }
 
-static void x64_immediate_append(tbuf *b, int64_t v)
+static void x64_immediate_append(common::tbuf *b, int64_t v)
 {
-    vtext_char_append(b, '$');
-    vtext_signed_append(b, v);
+    common::vtext_char_append(b, '$');
+    common::vtext_signed_append(b, v);
 }
 
 /* the stack protector's guard into r11: %fs:40 (glibc's TCB), or as -mstack-protector-guard-* say */
-static void x64_stack_guard_append(codegen_context *e, tbuf *b)
+static void x64_stack_guard_append(codegen_context *e, common::tbuf *b)
 {
-    const cc_options *o = e->unit->options;
+    const cc::Options *o = e->unit->options;
 
     if (CODEGEN_IS_WIN64(e->compile_context) && !o->sp_sym && !o->sp_gs) {
         /* MinGW: libssp's variable, extern data through its .refptr. pointer as clang */
-        vtext_string_append(b, "\tmovq\t.refptr.__stack_chk_guard(%rip), "
-                               "%r11\n\tmovq\t(%r11), %r11\n");
+        common::vtext_string_append(b,
+                                    "\tmovq\t.refptr.__stack_chk_guard(%rip), "
+                                    "%r11\n\tmovq\t(%r11), %r11\n");
         atomic_store_explicit(&e->unit->stack_guard_refptr, 1,
                               memory_order_relaxed);
     } else if (o->sp_sym)
-        vtext_format_append(b, "\tmovq\t%%%s:%s(%%rip), %%r11\n",
-                            o->sp_gs ? "gs" : "fs", o->sp_sym);
+        common::vtext_format_append(b, "\tmovq\t%%%s:%s(%%rip), %%r11\n",
+                                    o->sp_gs ? "gs" : "fs", o->sp_sym);
     else
-        vtext_format_append(b, "\tmovq\t%%%s:40, %%r11\n",
-                            o->sp_gs ? "gs" : "fs");
+        common::vtext_format_append(b, "\tmovq\t%%%s:40, %%r11\n",
+                                    o->sp_gs ? "gs" : "fs");
 }
 
 /* Prologue callee-save slots can follow a frame larger than disp32. */
-static void x64_callee_save_access_append(codegen_context *e, tbuf *b, int r,
-                                          bool load)
+static void x64_callee_save_access_append(codegen_context *e, common::tbuf *b,
+                                          int r, bool load)
 {
     int64_t off = e->x64_context->callee_save_slots[r];
-    int base = e->walk_state->frame_alignment > 16 ? R12 : RBP;
+    int base;
+    if (e->walk_state->frame_alignment > 16) {
+        base = R12;
+    } else {
+        base = RBP;
+    }
     if (e->x64_context->stack_pointer_frame) {
         base = RSP;
         off += e->x64_context->frame_size - 8;
     }
     if (off < INT32_MIN || off > INT32_MAX) {
-        vtext_string_append(b, "\tmovabsq\t$");
-        vtext_signed_append(b, off);
-        vtext_string_append(b, ", %r11\n\taddq\t");
+        common::vtext_string_append(b, "\tmovabsq\t$");
+        common::vtext_signed_append(b, off);
+        common::vtext_string_append(b, ", %r11\n\taddq\t");
         x64_register_name_append(b, base, 8);
-        vtext_string_append(b, ", %r11\n");
+        common::vtext_string_append(b, ", %r11\n");
         base = R11, off = 0;
     }
-    vtext_string_append(b, "\tmovq\t");
+    common::vtext_string_append(b, "\tmovq\t");
     if (!load) {
         x64_register_name_append(b, r, 8);
-        vtext_string_append(b, ", ");
+        common::vtext_string_append(b, ", ");
     }
     if (off)
-        vtext_signed_append(b, off);
-    vtext_char_append(b, '(');
+        common::vtext_signed_append(b, off);
+    common::vtext_char_append(b, '(');
     x64_register_name_append(b, base, 8);
-    vtext_char_append(b, ')');
+    common::vtext_char_append(b, ')');
     if (load) {
-        vtext_string_append(b, ", ");
+        common::vtext_string_append(b, ", ");
         x64_register_name_append(b, r, 8);
     }
-    vtext_char_append(b, '\n');
+    common::vtext_char_append(b, '\n');
 }
 
 /* CFA stays rbp+16, but a realigned save slot is addressed through r12. */
-static void x64_callee_save_cfi_append(tbuf *b, int r, int64_t off)
+static void x64_callee_save_cfi_append(common::tbuf *b, int r, int64_t off)
 {
     uint8_t leb[10];
     unsigned n = 0;
     for (;;) {
-        unsigned byte = (unsigned)off & 127;
+        unsigned byte = static_cast<unsigned>(off) & 127;
         off >>= 7;
         bool last = (off == 0 && !(byte & 64)) || (off == -1 && (byte & 64));
-        leb[n++] = (uint8_t)(byte | (last ? 0 : 128));
+        leb[n++] = static_cast<uint8_t>(byte | (last ? 0 : 128));
         if (last)
             break;
     }
     /* DW_CFA_expression, register (rbx/r12-r15), length, DW_OP_breg12. */
     /* DWARF's numbering of the general registers */
     static const uint8_t dwarf[8] = {0, 2, 1, 3, 7, 6, 4, 5};
-    unsigned number = (unsigned)r;
+    unsigned number = static_cast<unsigned>(r);
 
     if (r < 8)
         number = dwarf[r];
-    vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number, n + 1);
-    for (auto entry : vspan(leb, n))
-        vtext_format_append(b, ", %u", (unsigned)entry);
-    vtext_char_append(b, '\n');
+    common::vtext_format_append(b, "\t.cfi_escape 0x10, %u, %u, 0x7c", number,
+                                n + 1);
+    for (auto entry : common::vspan(leb, n))
+        common::vtext_format_append(b, ", %u", static_cast<unsigned>(entry));
+    common::vtext_char_append(b, '\n');
 }
 
 /* ---------------- the Windows frame (PLAN-win64.md WIN3) ---------------- */
@@ -318,7 +341,7 @@ static uint64_t x64w_saves(codegen_context *e)
     x64_lowering_context *X = e->x64_context;
     uint64_t def = X->csmask;
 
-    for (const auto &entry : vspan(X->records, X->record_count)) {
+    for (const auto &entry : common::vspan(X->records, X->record_count)) {
         const record *i = &entry;
         record_effects f;
 
@@ -343,7 +366,7 @@ static int64_t x64w_area(uint64_t saves)
     int nx = __builtin_popcountll(saves >> XMM0),
         ng = __builtin_popcountll(saves & 0xffff);
 
-    return (16 * nx + 8 * ng + 15) & ~(int64_t)15;
+    return (16 * nx + 8 * ng + 15) & ~static_cast<int64_t>(15);
 }
 
 /*
@@ -353,71 +376,86 @@ static int64_t x64w_area(uint64_t saves)
  * realignment come after, in the body, where rbp is the frame register the unwinder reads.
  * Without seh (an ms_abi function on another OS) the same code without the directives.
  */
-static void x64w_prologue(codegen_context *e, tbuf *b, uint32_t s,
+static void x64w_prologue(codegen_context *e, common::tbuf *b, uint32_t s,
                           uint64_t saves, int64_t frame, uint32_t A)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     bool win = CODEGEN_IS_WIN64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
     int64_t S = e->x64_context->wsave, off = 0;
 
     (void)s;
-    vtext_string_append(b, seh ? "\tpushq\t%rbp\n\t.seh_pushreg %rbp\n"
-                               : "\tpushq\t%rbp\n");
+    const char *selected;
+    if (seh) {
+        selected = "\tpushq\t%rbp\n\t.seh_pushreg %rbp\n";
+    } else {
+        selected = "\tpushq\t%rbp\n";
+    }
+    common::vtext_string_append(b, selected);
     if (S) {
-        vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n", (long long)S);
+        common::vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n",
+                                    static_cast<long long>(S));
         if (seh)
-            vtext_format_append(b, "\t.seh_stackalloc %lld\n", (long long)S);
+            common::vtext_format_append(b, "\t.seh_stackalloc %lld\n",
+                                        static_cast<long long>(S));
         for (int r = XMM0; r <= XMM15; r++)
             if (saves & XW_BIT(r)) {
-                vtext_format_append(b, "\tmovaps\t%%xmm%d, %lld(%%rsp)\n",
-                                    r - XMM0, (long long)off);
+                common::vtext_format_append(
+                    b, "\tmovaps\t%%xmm%d, %lld(%%rsp)\n", r - XMM0,
+                    static_cast<long long>(off));
                 if (seh)
-                    vtext_format_append(b, "\t.seh_savexmm %%xmm%d, %lld\n",
-                                        r - XMM0, (long long)off);
+                    common::vtext_format_append(
+                        b, "\t.seh_savexmm %%xmm%d, %lld\n", r - XMM0,
+                        static_cast<long long>(off));
                 off += 16;
             }
         for (int r = 0; r < 16; r++)
             if (saves & XW_BIT(r)) {
-                vtext_format_append(b, "\tmovq\t%%%s, %lld(%%rsp)\n",
-                                    x64_register_names_64[r], (long long)off);
+                common::vtext_format_append(b, "\tmovq\t%%%s, %lld(%%rsp)\n",
+                                            x64_register_names_64[r],
+                                            static_cast<long long>(off));
                 if (seh)
-                    vtext_format_append(b, "\t.seh_savereg %%%s, %lld\n",
-                                        x64_register_names_64[r],
-                                        (long long)off);
+                    common::vtext_format_append(
+                        b, "\t.seh_savereg %%%s, %lld\n",
+                        x64_register_names_64[r], static_cast<long long>(off));
                 off += 8;
             }
-        vtext_format_append(b, "\tleaq\t%lld(%%rsp), %%rbp\n", (long long)S);
+        common::vtext_format_append(b, "\tleaq\t%lld(%%rsp), %%rbp\n",
+                                    static_cast<long long>(S));
     } else {
-        vtext_string_append(b, "\tmovq\t%rsp, %rbp\n");
+        common::vtext_string_append(b, "\tmovq\t%rsp, %rbp\n");
     }
     if (seh)
-        vtext_format_append(b,
-                            "\t.seh_setframe %%rbp, %lld\n\t.seh_endprologue\n",
-                            (long long)S);
+        common::vtext_format_append(
+            b, "\t.seh_setframe %%rbp, %lld\n\t.seh_endprologue\n",
+            static_cast<long long>(S));
     if (A > 16) {
-        vtext_format_append(b, "\tandq\t$%lld, %%rsp\n\tmovq\t%%rsp, %%r12\n",
-                            -(long long)A);
+        common::vtext_format_append(
+            b, "\tandq\t$%lld, %%rsp\n\tmovq\t%%rsp, %%r12\n",
+            -static_cast<long long>(A));
     }
     if (win && frame >= 4096) {
         /* a page or more: committed a page at a time (clang's sequence) */
         if (frame > UINT32_MAX)
-            vtext_format_append(b, "\tmovabsq\t$%lld, %%rax\n",
-                                (long long)frame);
+            common::vtext_format_append(b, "\tmovabsq\t$%lld, %%rax\n",
+                                        static_cast<long long>(frame));
         else
-            vtext_format_append(b, "\tmovl\t$%lld, %%eax\n", (long long)frame);
-        vtext_string_append(b, "\tcallq\t___chkstk_ms\n\tsubq\t%rax, %rsp\n");
+            common::vtext_format_append(b, "\tmovl\t$%lld, %%eax\n",
+                                        static_cast<long long>(frame));
+        common::vtext_string_append(
+            b, "\tcallq\t___chkstk_ms\n\tsubq\t%rax, %rsp\n");
     } else if (frame > INT32_MAX) {
-        vtext_format_append(b,
-                            "\tmovabsq\t$%lld, %%r11\n\tsubq\t%%r11, %%rsp\n",
-                            (long long)frame);
+        common::vtext_format_append(
+            b, "\tmovabsq\t$%lld, %%r11\n\tsubq\t%%r11, %%rsp\n",
+            static_cast<long long>(frame));
     } else if (frame) {
-        vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n", (long long)frame);
+        common::vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n",
+                                    static_cast<long long>(frame));
     }
 }
 
 /* the saved registers back, then the epilogue the unwinder recognizes: lea rsp from rbp, pop */
-static void x64w_epilogue(codegen_context *e, tbuf *b, uint64_t saves,
+static void x64w_epilogue(codegen_context *e, common::tbuf *b, uint64_t saves,
                           bool aftercall)
 {
     bool seh =
@@ -426,28 +464,35 @@ static void x64w_epilogue(codegen_context *e, tbuf *b, uint64_t saves,
 
     for (int r = XMM0; r <= XMM15; r++)
         if (saves & XW_BIT(r)) {
-            vtext_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
-                                (long long)(off - S), r - XMM0);
+            common::vtext_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
+                                        static_cast<long long>(off - S),
+                                        r - XMM0);
             off += 16;
         }
     for (int r = 0; r < 16; r++)
         if (saves & XW_BIT(r)) {
-            vtext_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
-                                (long long)(off - S), x64_register_names_64[r]);
+            common::vtext_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
+                                        static_cast<long long>(off - S),
+                                        x64_register_names_64[r]);
             off += 8;
         }
     if (seh && !saves && aftercall)
-        vtext_string_append(
+        common::vtext_string_append(
             b,
             "\tnop\n"); /* (a return address is never an epilogue's first instruction, as LLVM) */
-    vtext_string_append(b, seh ? "\t.seh_startepilogue\n\tleaq\t0(%rbp), "
-                                 "%rsp\n\tpopq\t%rbp\n\t.seh_endepilogue\n"
-                               : "\tleaq\t0(%rbp), %rsp\n\tpopq\t%rbp\n");
+    const char *selected;
+    if (seh) {
+        selected = "\t.seh_startepilogue\n\tleaq\t0(%rbp), "
+                   "%rsp\n\tpopq\t%rbp\n\t.seh_endepilogue\n";
+    } else {
+        selected = "\tleaq\t0(%rbp), %rsp\n\tpopq\t%rbp\n";
+    }
+    common::vtext_string_append(b, selected);
 }
 
 /* Windows: the function's jump tables (a label, then X64_OP_JTE words) in .rdata, as clang: the unwinder
    decodes .text, and a table there could read as an epilogue */
-static void x64w_tables(codegen_context *e, tbuf *b, uint32_t s)
+static void x64w_tables(codegen_context *e, common::tbuf *b, uint32_t s)
 {
     x64_lowering_context *X = e->x64_context;
     bool any = false;
@@ -458,33 +503,34 @@ static void x64w_tables(codegen_context *e, tbuf *b, uint32_t s)
         if (i->opcode == X64_OP_LABEL && k + 1 < X->record_count &&
             X->records[k + 1].opcode == X64_OP_JTE) {
             if (!any)
-                vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
+                common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
             any = true;
-            vtext_string_append(b, "\t.p2align\t2\n");
+            common::vtext_string_append(b, "\t.p2align\t2\n");
             x64_label_name_append(b, s, i->label);
-            vtext_string_append(b, ":\n");
+            common::vtext_string_append(b, ":\n");
         } else if (i->opcode == X64_OP_JTE) {
-            vtext_string_append(b, "\t.long\t");
+            common::vtext_string_append(b, "\t.long\t");
             x64_label_name_append(b, s, i->label);
-            vtext_char_append(b, '-');
+            common::vtext_char_append(b, '-');
             x64_label_name_append(b, s, i->reference);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         }
     }
 }
 
 /* Windows: the pointer a symbol is reached through (__imp_NAME, .refptr.NAME; the tail emits the
    .refptr. stubs this marks) */
-static void x64w_indirect(codegen_context *e, tbuf *b, uint32_t reference)
+static void x64w_indirect(codegen_context *e, common::tbuf *b,
+                          uint32_t reference)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t s =
         codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
 
     if (sym_win64_indirect(c, reference) == WIN64_IMP) {
-        vtext_string_append(b, "__imp_");
+        common::vtext_string_append(b, "__imp_");
     } else {
-        vtext_string_append(b, ".refptr.");
+        common::vtext_string_append(b, ".refptr.");
         if (e->unit->refptr &&
             !atomic_load_explicit(&e->unit->refptr[s], memory_order_relaxed))
             atomic_store_explicit(&e->unit->refptr[s], 1, memory_order_relaxed);
@@ -508,7 +554,7 @@ static bool x64_record_uses_xmm(const record *i)
 }
 
 /* preserve_all: vector register r to or from its frame slot */
-static void x64_vector_save_append(codegen_context *e, tbuf *b, int r,
+static void x64_vector_save_append(codegen_context *e, common::tbuf *b, int r,
                                    bool load)
 {
     x64_lowering_context *X = e->x64_context;
@@ -525,20 +571,20 @@ static void x64_vector_save_append(codegen_context *e, tbuf *b, int r,
 
     if (X->vector_save_bytes == 32)
         move = "vmovups", bank = "ymm";
-    vtext_format_append(b, "\t%s\t", move);
+    common::vtext_format_append(b, "\t%s\t", move);
     if (!load)
-        vtext_format_append(b, "%%%s%d, ", bank, r);
-    vtext_format_append(b, "%lld(%%", (long long)off);
-    vtext_string_append(b, x64_register_names_64[base]);
-    vtext_char_append(b, ')');
+        common::vtext_format_append(b, "%%%s%d, ", bank, r);
+    common::vtext_format_append(b, "%lld(%%", static_cast<long long>(off));
+    common::vtext_string_append(b, x64_register_names_64[base]);
+    common::vtext_char_append(b, ')');
     if (load)
-        vtext_format_append(b, ", %%%s%d", bank, r);
-    vtext_char_append(b, '\n');
+        common::vtext_format_append(b, ", %%%s%d", bank, r);
+    common::vtext_char_append(b, '\n');
 }
 
 /* the end of a frame, in two parts: the stack protector's check and the callee-saved registers
    back, then the frame given up (not Windows' frame, x64w_epilogue) */
-static void x64_epilogue_restores_append(codegen_context *e, tbuf *b,
+static void x64_epilogue_restores_append(codegen_context *e, common::tbuf *b,
                                          uint32_t s, bool cfi)
 {
     x64_lowering_context *X = e->x64_context;
@@ -553,41 +599,44 @@ static void x64_epilogue_restores_append(codegen_context *e, tbuf *b,
             base = "%rbp";
         }
         x64_stack_guard_append(e, b);
-        vtext_format_append(b, "\tcmpq\t%lld(%s), %%r11\n\tjne\t.Lspfail%u\n",
-                            (long long)canary, base, s);
+        common::vtext_format_append(
+            b, "\tcmpq\t%lld(%s), %%r11\n\tjne\t.Lspfail%u\n",
+            static_cast<long long>(canary), base, s);
     }
     for (int r = 0; r < 16; r++)
         if (X->vector_save_slots[r]) {
             x64_vector_save_append(e, b, r, true);
             if (cfi)
-                vtext_format_append(b, "\t.cfi_same_value %%xmm%d\n", r);
+                common::vtext_format_append(b, "\t.cfi_same_value %%xmm%d\n",
+                                            r);
         }
     for (int r = 0; r < 16; r++)
         if (X->callee_save_slots[r]) {
             x64_callee_save_access_append(e, b, r, true);
             if (cfi)
-                vtext_format_append(b, "\t.cfi_same_value %%%s\n",
-                                    x64_register_names_64[r]);
+                common::vtext_format_append(b, "\t.cfi_same_value %%%s\n",
+                                            x64_register_names_64[r]);
         }
 }
 
-static void x64_epilogue_leave_append(codegen_context *e, tbuf *b,
+static void x64_epilogue_leave_append(codegen_context *e, common::tbuf *b,
                                       int64_t frame, bool cfi)
 {
     x64_lowering_context *X = e->x64_context;
 
     if (e->walk_state->frame_alignment > 16) {
-        vtext_string_append(b, "\tmovq\t-8(%rbp), %r12\n");
+        common::vtext_string_append(b, "\tmovq\t-8(%rbp), %r12\n");
         if (cfi)
-            vtext_string_append(b, "\t.cfi_same_value %r12\n");
+            common::vtext_string_append(b, "\t.cfi_same_value %r12\n");
     }
     if (X->stack_pointer_frame) {
         if (frame)
-            vtext_format_append(b, "\taddq\t$%lld, %%rsp\n", (long long)frame);
+            common::vtext_format_append(b, "\taddq\t$%lld, %%rsp\n",
+                                        static_cast<long long>(frame));
         if (cfi && frame)
-            vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
+            common::vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
     } else if (!X->frame_free)
-        vtext_string_append(
+        common::vtext_string_append(
             b, cfi ? "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n\t.cfi_def_cfa "
                      "%rsp, 8\n"
                    : "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n");
@@ -595,35 +644,36 @@ static void x64_epilogue_leave_append(codegen_context *e, tbuf *b,
 
 /* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; with unwind tables the
    frame's rows are kept aside for what follows */
-static void x64_tail_call_append(codegen_context *e, tbuf *b, const record *i,
-                                 uint32_t s, int64_t frame, bool cfi)
+static void x64_tail_call_append(codegen_context *e, common::tbuf *b,
+                                 const record *i, uint32_t s, int64_t frame,
+                                 bool cfi)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     if (cfi)
-        vtext_string_append(b, "\t.cfi_remember_state\n");
+        common::vtext_string_append(b, "\t.cfi_remember_state\n");
     x64_epilogue_restores_append(e, b, s, cfi);
     x64_epilogue_leave_append(e, b, frame, cfi);
     if (i->condition) {
         if (e->unit->options->xcf & 4) /* -mretpoline-external-thunk */
-            vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_rax");
+            common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_rax");
         else
-            vtext_string_append(b, "\tjmpq\t*%rax");
+            common::vtext_string_append(b, "\tjmpq\t*%rax");
     } else {
-        vtext_string_append(b, "\tjmp\t");
+        common::vtext_string_append(b, "\tjmp\t");
         codegen_reference_name_append(c, b, i->reference);
         if (c->o->pic &&
             (CODEGEN_REFERENCE_KIND(i->reference) == CODEGEN_REFERENCE_NAME ||
              codegen_symbol_needs_got(c, i->reference)))
-            vtext_string_append(b, "@PLT");
+            common::vtext_string_append(b, "@PLT");
     }
     if (cfi)
-        vtext_string_append(b, "\n\t.cfi_restore_state");
+        common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
-VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
+VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
     static const char *const alu[] = {
         [X64_OP_ADD] = "add",  [X64_OP_SUB] = "sub",  [X64_OP_AND] = "and",
@@ -633,9 +683,10 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         [X64_OP_XORI] = "xor", [X64_OP_SHLI] = "shl", [X64_OP_SHRI] = "shr",
         [X64_OP_SARI] = "sar", [X64_OP_SHL] = "shl",  [X64_OP_SHR] = "shr",
         [X64_OP_SAR] = "sar",  [X64_OP_NEG] = "neg",  [X64_OP_NOT] = "not"};
-    int64_t frame = (e->walk_state->frame_offset + 15) & ~(int64_t)15;
+    int64_t frame =
+        (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
-    bool uintr = x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_UINTR);
+    bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
         !X->winframe; /* unwind tables: .cfi_* as clang writes them (Windows: .seh_*) */
@@ -666,73 +717,103 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
     if (!X->stack_pointer_frame && A > 16)
         codegen_debug_frame_store(e, s, 12, 0, 6);
     else if (!X->stack_pointer_frame)
-        codegen_debug_frame_store(e, s, 6, -(int64_t)X->wsave, 0);
+        codegen_debug_frame_store(e, s, 6, -static_cast<int64_t>(X->wsave), 0);
     if (seh) {
-        vtext_string_append(b, ".seh_proc ");
+        common::vtext_string_append(b, ".seh_proc ");
         codegen_symbol_name_append(c, b, s);
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
     }
 
     if (unlikely(e->unit->options->debug)) {
         /* the function's own line (its body's '{', column 0), as clang */
         uint32_t f, l, cl;
 
-        if (codegen_debug_location_get(
-                e, c->syms[s].body ? N(c->syms[s].body)->loc : c->syms[s].loc,
-                &f, &l, &cl))
-            vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
+        uint32_t selected;
+        if (c->syms[s].body) {
+            selected = N(c->syms[s].body)->loc;
+        } else {
+            selected = c->syms[s].loc;
+        }
+        if (codegen_debug_location_get(e, selected, &f, &l, &cl))
+            common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }
     if (cfi)
-        vtext_string_append(b, "\t.cfi_startproc\n");
+        common::vtext_string_append(b, "\t.cfi_startproc\n");
     if (cfi && x64_eh_wanted(e))
         e->walk_state->eh_seen =
-            (uint8_t *)calloc(e->walk_state->eh_marks + 1, 1);
+            static_cast<uint8_t *>(calloc(e->walk_state->eh_marks + 1, 1));
     if (cfi &&
         x64_eh_wanted(
             e)) /* (C++: its exception table, the personality routine's) */
-        vtext_format_append(b,
-                            "\t.cfi_personality 155, "
-                            ".Lvcc_personality\n\t.cfi_lsda 27, .Lvcclsda%u\n",
-                            e->walk_state->function_symbol);
+        common::vtext_format_append(
+            b,
+            "\t.cfi_personality 155, "
+            ".Lvcc_personality\n\t.cfi_lsda 27, .Lvcclsda%u\n",
+            e->walk_state->function_symbol);
     if (e->unit->options->xcf & 1)
-        vtext_string_append(b, "\tendbr64\n");
+        common::vtext_string_append(b, "\tendbr64\n");
     for (int k = e->unit->options->pfe_m; k < e->unit->options->pfe_n; k++)
-        vtext_string_append(b, "\tnop\n");
+        common::vtext_string_append(b, "\tnop\n");
     if (X->interrupt) {
-        int cfa = X->interrupt == 2 ? 24 : 16;
-        if (cfi) {
-            vtext_string_append(b, "\t.cfi_signal_frame\n");
-            vtext_format_append(
-                b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_offset %%rsp, %d\n",
-                cfa - 8, uintr ? 8 : 16);
+        int cfa;
+        if (X->interrupt == 2) {
+            cfa = 24;
+        } else {
+            cfa = 16;
         }
-        vtext_string_append(b, "\tpushq\t%rbp\n\tmovq\t%rsp, %rbp\n");
         if (cfi) {
-            vtext_format_append(
+            common::vtext_string_append(b, "\t.cfi_signal_frame\n");
+            int selected_2;
+            if (uintr) {
+                selected_2 = 8;
+            } else {
+                selected_2 = 16;
+            }
+            common::vtext_format_append(
+                b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_offset %%rsp, %d\n",
+                cfa - 8, selected_2);
+        }
+        common::vtext_string_append(b, "\tpushq\t%rbp\n\tmovq\t%rsp, %rbp\n");
+        if (cfi) {
+            common::vtext_format_append(
                 b, "\t.cfi_def_cfa %%rbp, %d\n\t.cfi_offset %%rbp, %d\n", cfa,
                 -cfa);
-            vtext_format_append(b, "\t.cfi_offset %%rsp, %d\n", uintr ? 8 : 16);
+            int selected_3;
+            if (uintr) {
+                selected_3 = 8;
+            } else {
+                selected_3 = 16;
+            }
+            common::vtext_format_append(b, "\t.cfi_offset %%rsp, %d\n",
+                                        selected_3);
         }
         int off = 0;
         for (int r : x64_interrupt_saved_registers) {
-            vtext_format_append(b, "\tpushq\t%%%s\n", x64_register_names_64[r]);
+            common::vtext_format_append(b, "\tpushq\t%%%s\n",
+                                        x64_register_names_64[r]);
             off -= 8;
             if (cfi)
-                vtext_format_append(b, "\t.cfi_offset %%%s, %d\n",
-                                    x64_register_names_64[r], off - cfa);
+                common::vtext_format_append(b, "\t.cfi_offset %%%s, %d\n",
+                                            x64_register_names_64[r],
+                                            off - cfa);
         }
-        vtext_format_append(b, "\tandq\t$-%u, %%rsp\n", A);
+        common::vtext_format_append(b, "\tandq\t$-%u, %%rsp\n", A);
         if (!x64_target_has_no_simd(e)) {
             /* Keep the complete legacy FP state, including a possibly full x87
 			   stack, MXCSR and all sixteen XMM registers. Reserve a multiple
 			   of the local frame alignment so R12 stays suitably aligned. */
-            uint32_t fpframe = A > 512 ? A : 512;
-            vtext_format_append(b, "\tsubq\t$%u, %%rsp\n", fpframe);
-            vtext_string_append(b,
-                                "\t.byte 0x48, 0x0f, 0xae, 0x04, 0x24 # "
-                                "fxsave64 (%rsp)\n\tfninit\n\tfldcw\t(%rsp)\n");
+            uint32_t fpframe;
+            if (A > 512) {
+                fpframe = A;
+            } else {
+                fpframe = 512;
+            }
+            common::vtext_format_append(b, "\tsubq\t$%u, %%rsp\n", fpframe);
+            common::vtext_string_append(
+                b, "\t.byte 0x48, 0x0f, 0xae, 0x04, 0x24 # "
+                   "fxsave64 (%rsp)\n\tfninit\n\tfldcw\t(%rsp)\n");
         }
-        vtext_string_append(b, "\tmovq\t%rsp, %r12\n\tcld\n");
+        common::vtext_string_append(b, "\tmovq\t%rsp, %r12\n\tcld\n");
         if (cfi && !x64_target_has_no_simd(e))
             for (int k = 0; k < 16; k++)
                 x64_callee_save_cfi_append(b, 17 + k, 160 + 16 * k);
@@ -741,41 +822,48 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             x64w_prologue(e, b, s, wsaves, frame, A);
     } else {
         if (!X->frame_free && !X->stack_pointer_frame)
-            vtext_string_append(
+            common::vtext_string_append(
                 b, cfi ? "\tpushq\t%rbp\n\t.cfi_def_cfa_offset "
                          "16\n\t.cfi_offset %rbp, -16\n"
                          "\tmovq\t%rsp, %rbp\n\t.cfi_def_cfa_register %rbp\n"
                        : "\tpushq\t%rbp\n\tmovq\t%rsp, %rbp\n");
         if (A > 16) {
-            vtext_string_append(b, "\tpushq\t%r12\n");
+            common::vtext_string_append(b, "\tpushq\t%r12\n");
             if (cfi)
-                vtext_string_append(b, "\t.cfi_offset %r12, -24\n");
-            vtext_string_append(b, "\tandq\t$");
-            vtext_signed_append(b, -(int64_t)A);
-            vtext_string_append(b, ", %rsp\n\tmovq\t%rsp, %r12\n");
+                common::vtext_string_append(b, "\t.cfi_offset %r12, -24\n");
+            common::vtext_string_append(b, "\tandq\t$");
+            common::vtext_signed_append(b, -static_cast<int64_t>(A));
+            common::vtext_string_append(b, ", %rsp\n\tmovq\t%rsp, %r12\n");
         }
     }
     if (X->winframe && !X->interrupt) {
         /* (x64w_prologue) */
     } else if (frame > INT32_MAX) {
-        vtext_string_append(b, "\tmovabsq\t$");
-        vtext_signed_append(b, frame);
-        vtext_string_append(b, ", %r11\n\tsubq\t%r11, %rsp\n");
+        common::vtext_string_append(b, "\tmovabsq\t$");
+        common::vtext_signed_append(b, frame);
+        common::vtext_string_append(b, ", %r11\n\tsubq\t%r11, %rsp\n");
     } else if (frame) {
-        vtext_string_append(b, "\tsubq\t$");
-        vtext_signed_append(b, frame);
-        vtext_string_append(b, ", %rsp\n");
+        common::vtext_string_append(b, "\tsubq\t$");
+        common::vtext_signed_append(b, frame);
+        common::vtext_string_append(b, ", %rsp\n");
     }
     if (cfi && X->stack_pointer_frame && frame)
-        vtext_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
-                            (long long)frame + 8);
+        common::vtext_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
+                                    static_cast<long long>(frame) + 8);
     if (e->walk_state->stack_pointer_needed) {
         /* -fstack-protector: the guard into the canary slot (r11: no argument lives there) */
         x64_stack_guard_append(e, b);
-        vtext_format_append(
+        const char *selected_4;
+        if (A > 16) {
+            selected_4 = "%r12";
+        } else {
+            selected_4 = "%rbp";
+        }
+        common::vtext_format_append(
             b, "\tmovq\t%%r11, %lld(%s)\n",
-            (long long)(e->walk_state->canary - (A > 16 ? 0 : X->wsave)),
-            A > 16 ? "%r12" : "%rbp");
+            static_cast<long long>(e->walk_state->canary -
+                                   (A > 16 ? 0 : X->wsave)),
+            selected_4);
     }
     for (int r = 0; r < 16; r++)
         if (X->callee_save_slots[r]) {
@@ -784,10 +872,10 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                 if (A > 16)
                     x64_callee_save_cfi_append(b, r, X->callee_save_slots[r]);
                 else
-                    vtext_format_append(
+                    common::vtext_format_append(
                         b, "\t.cfi_offset %%%s, %lld\n",
                         x64_register_names_64[r],
-                        (long long)(X->callee_save_slots[r] - 16));
+                        static_cast<long long>(X->callee_save_slots[r] - 16));
             }
         }
     for (int r = 0; r < 16; r++)
@@ -798,13 +886,13 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                     x64_callee_save_cfi_append(b, 17 + r,
                                                X->vector_save_slots[r]);
                 else
-                    vtext_format_append(
+                    common::vtext_format_append(
                         b, "\t.cfi_offset %%xmm%d, %lld\n", r,
-                        (long long)(X->vector_save_slots[r] - 16));
+                        static_cast<long long>(X->vector_save_slots[r] - 16));
             }
         }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
-    bool vex = x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_AVX);
+    bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
     size_t printed = SIZE_MAX; /* where the last record's text begins */
 
@@ -844,17 +932,24 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                         x64_record_object_prepare(e, i, &encoded);
             if (code != objcode) {
                 codegen_item_close(e, objitem);
-                objitem = codegen_item_open(e, code ? CODEGEN_ITEM_X64
-                                                    : CODEGEN_ITEM_TEXT);
+                uint32_t kind;
                 if (code) {
-                    uint32_t *h = (uint32_t *)codegen_item_room_need(e, 8);
+                    kind = CODEGEN_ITEM_X64;
+                } else {
+                    kind = CODEGEN_ITEM_TEXT;
+                }
+                objitem = codegen_item_open(e, kind);
+                if (code) {
+                    uint32_t *h =
+                        static_cast<uint32_t *>(codegen_item_room_need(e, 8));
                     h[0] = s;
                     h[1] = 0;
                 }
                 objcode = code;
             }
             if (code) {
-                *(record *)codegen_item_room_need(e, sizeof(record)) = encoded;
+                *static_cast<record *>(
+                    codegen_item_room_need(e, sizeof(record))) = encoded;
                 continue;
             }
         }
@@ -863,21 +958,22 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         switch (i->opcode) {
         case X64_OP_LABEL:
             x64_label_name_append(b, s, i->label);
-            vtext_string_append(b, ":\n");
+            common::vtext_string_append(b, ":\n");
             continue;
         case X64_OP_MOV:
             if (X64_REGISTER_IS_XMM(i->registers[0]) &&
                 X64_REGISTER_IS_XMM(i->registers[1]))
-                vtext_string_append(b, sz == 64   ? "\tvmovdqa64\t"
-                                       : sz == 32 ? "\tvmovaps\t"
-                                                  : "\tmovaps\t");
+                common::vtext_string_append(b, sz == 64   ? "\tvmovdqa64\t"
+                                               : sz == 32 ? "\tvmovaps\t"
+                                                          : "\tmovaps\t");
             else if (X64_REGISTER_IS_XMM(i->registers[0]) ||
                      X64_REGISTER_IS_XMM(i->registers[1]))
-                vtext_string_append(b, sz == 4 ? "\tmovd\t" : "\tmovq\t");
+                common::vtext_string_append(b,
+                                            sz == 4 ? "\tmovd\t" : "\tmovq\t");
             else
                 x64_mnemonic_append(b, "mov", sz);
             x64_register_name_append(b, i->registers[1], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_MOVI: {
@@ -885,23 +981,23 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
 
             if (sz == 4) {
                 x64_mnemonic_append(b, "mov", 4);
-                x64_immediate_append(b, (int32_t)v);
-                vtext_string_append(b, ", ");
+                x64_immediate_append(b, static_cast<int32_t>(v));
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], 4);
             } else if (v >= INT32_MIN && v <= INT32_MAX) {
                 x64_mnemonic_append(b, "mov", 8);
                 x64_immediate_append(b, v);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], 8);
-            } else if ((uint64_t)v <= UINT32_MAX) {
+            } else if (static_cast<uint64_t>(v) <= UINT32_MAX) {
                 x64_mnemonic_append(b, "mov", 4);
                 x64_immediate_append(b, v);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], 4);
             } else {
                 x64_mnemonic_append(b, "movabs", 8);
                 x64_immediate_append(b, v);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], 8);
             }
             break;
@@ -909,13 +1005,21 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_LDX:
         case X64_OP_LD:
             if (X64_REGISTER_IS_XMM(i->registers[0])) {
-                vtext_string_append(b, sz == 4    ? "\tmovss\t"
-                                       : sz == 8  ? "\tmovsd\t"
-                                       : sz == 32 ? "\tvmovups\t"
-                                       : sz == 64 ? "\tvmovdqu64\t"
-                                                  : "\tmovups\t");
+                const char *selected_5;
+                if (sz == 4) {
+                    selected_5 = "\tmovss\t";
+                } else if (sz == 8) {
+                    selected_5 = "\tmovsd\t";
+                } else if (sz == 32) {
+                    selected_5 = "\tvmovups\t";
+                } else if (sz == 64) {
+                    selected_5 = "\tvmovdqu64\t";
+                } else {
+                    selected_5 = "\tmovups\t";
+                }
+                common::vtext_string_append(b, selected_5);
                 x64_memory_operand_append(e, b, i);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], sz);
                 break;
             }
@@ -929,42 +1033,53 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                                                  [4] = "\tmovl\t",
                                                  [8] = "\tmovq\t"};
 
-                vtext_string_append(b, i->condition ? sx[sz] : zx[sz]);
+                const char *selected_6;
+                if (i->condition) {
+                    selected_6 = sx[sz];
+                } else {
+                    selected_6 = zx[sz];
+                }
+                common::vtext_string_append(b, selected_6);
                 x64_memory_operand_append(e, b, i);
-                vtext_string_append(b, ", ");
-                x64_register_name_append(b, i->registers[0],
-                                         i->condition || sz == 8 ? 8 : 4);
+                common::vtext_string_append(b, ", ");
+                int selected_7;
+                if (i->condition || sz == 8) {
+                    selected_7 = 8;
+                } else {
+                    selected_7 = 4;
+                }
+                x64_register_name_append(b, i->registers[0], selected_7);
                 break;
             }
         case X64_OP_STX:
         case X64_OP_ST:
             if (X64_REGISTER_IS_XMM(i->registers[2]))
-                vtext_string_append(b, sz == 4    ? "\tmovss\t"
-                                       : sz == 8  ? "\tmovsd\t"
-                                       : sz == 32 ? "\tvmovups\t"
-                                       : sz == 64 ? "\tvmovdqu64\t"
-                                                  : "\tmovups\t");
+                common::vtext_string_append(b, sz == 4    ? "\tmovss\t"
+                                               : sz == 8  ? "\tmovsd\t"
+                                               : sz == 32 ? "\tvmovups\t"
+                                               : sz == 64 ? "\tvmovdqu64\t"
+                                                          : "\tmovups\t");
             else
                 x64_mnemonic_append(b, "mov", sz);
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
             break;
         case X64_OP_LEA:
             x64_mnemonic_append(b, "lea", sz);
             x64_memory_operand_append(e, b, i);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_LEASCALE:
             x64_mnemonic_append(b, "lea", sz);
-            vtext_char_append(b, '(');
+            common::vtext_char_append(b, '(');
             x64_register_name_append(b, i->registers[1], 8);
-            vtext_char_append(b, ',');
+            common::vtext_char_append(b, ',');
             x64_register_name_append(b, i->registers[2], 8);
-            vtext_char_append(b, ',');
-            vtext_unsigned_append(b, 1u << i->shift);
-            vtext_string_append(b, "), ");
+            common::vtext_char_append(b, ',');
+            common::vtext_unsigned_append(b, 1u << i->shift);
+            common::vtext_string_append(b, "), ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_ADD:
@@ -977,7 +1092,7 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_SBB:
             x64_mnemonic_append(b, alu[i->opcode], sz);
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_ADDI:
@@ -990,22 +1105,22 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_SARI:
             x64_mnemonic_append(b, alu[i->opcode], sz);
             x64_immediate_append(b, i->immediate);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_IMULI:
             x64_mnemonic_append(b, "imul", sz);
             x64_immediate_append(b, i->immediate);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_SHL:
         case X64_OP_SHR:
         case X64_OP_SAR:
             x64_mnemonic_append(b, alu[i->opcode], sz);
-            vtext_string_append(b, "%cl, ");
+            common::vtext_string_append(b, "%cl, ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_NEG:
@@ -1016,73 +1131,82 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_CMP:
             x64_mnemonic_append(b, "cmp", sz);
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_CMPI:
             x64_mnemonic_append(b, "cmp", sz);
             x64_immediate_append(b, i->immediate);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_TEST:
             x64_mnemonic_append(b, "test", sz);
             x64_register_name_append(b, i->registers[1], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_CMOV:
-            vtext_string_append(b, "\tcmov");
-            vtext_string_append(b, x64_condition_names[i->condition]);
-            vtext_char_append(b, x64_size_suffix(sz));
-            vtext_char_append(b, '\t');
+            common::vtext_string_append(b, "\tcmov");
+            common::vtext_string_append(b, x64_condition_names[i->condition]);
+            common::vtext_char_append(b, x64_size_suffix(sz));
+            common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_CMPM:
             x64_mnemonic_append(b, "cmp", sz);
             if (i->condition) {
                 x64_memory_operand_append(e, b, i);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[2], sz);
             } else {
                 if (i->registers[2] == X64_REGISTER_NONE)
-                    x64_immediate_append(b, sz == 1   ? (uint8_t)i->reference
-                                            : sz == 2 ? (uint16_t)i->reference
-                                                      : (int32_t)i->reference);
+                    x64_immediate_append(
+                        b, sz == 1   ? static_cast<uint8_t>(i->reference)
+                           : sz == 2 ? static_cast<uint16_t>(i->reference)
+                                     : static_cast<int32_t>(i->reference));
                 else
                     x64_register_name_append(b, i->registers[2], sz);
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_memory_operand_append(e, b, i);
             }
             break;
         case X64_OP_TESTM:
             x64_mnemonic_append(b, "test", sz);
-            x64_immediate_append(b, sz == 1   ? (uint8_t)i->reference
-                                    : sz == 2 ? (uint16_t)i->reference
-                                              : (int32_t)i->reference);
-            vtext_string_append(b, ", ");
+            int64_t selected_8;
+            if (sz == 1) {
+                selected_8 =
+                    static_cast<int64_t>(static_cast<uint8_t>(i->reference));
+            } else if (sz == 2) {
+                selected_8 =
+                    static_cast<int64_t>(static_cast<uint16_t>(i->reference));
+            } else {
+                selected_8 = static_cast<int32_t>(i->reference);
+            }
+            x64_immediate_append(b, selected_8);
+            common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
             break;
         case X64_OP_SETCC:
-            vtext_string_append(b, "\tset");
-            vtext_string_append(b, x64_condition_names[i->condition]);
-            vtext_char_append(b, '\t');
+            common::vtext_string_append(b, "\tset");
+            common::vtext_string_append(b, x64_condition_names[i->condition]);
+            common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[0], 1);
-            vtext_string_append(b, "\n\tmovzbl\t");
+            common::vtext_string_append(b, "\n\tmovzbl\t");
             x64_register_name_append(b, i->registers[0], 1);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 4);
             break;
         case X64_OP_JMP:
-            vtext_string_append(b, "\tjmp\t");
+            common::vtext_string_append(b, "\tjmp\t");
             x64_label_name_append(b, s, i->label);
             break;
         case X64_OP_JCC:
-            vtext_string_append(b, "\tj");
-            vtext_string_append(b, x64_condition_names[i->condition]);
-            vtext_char_append(b, '\t');
+            common::vtext_string_append(b, "\tj");
+            common::vtext_string_append(b, x64_condition_names[i->condition]);
+            common::vtext_char_append(b, '\t');
             x64_label_name_append(b, s, i->label);
             break;
         case X64_OP_TAIL:
@@ -1093,95 +1217,137 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_CALL:
             if (CODEGEN_IS_WIN64(c) &&
                 codegen_symbol_needs_got(c, i->reference)) {
-                vtext_string_append(b, "\tcallq\t*");
+                common::vtext_string_append(b, "\tcallq\t*");
                 x64w_indirect(e, b, i->reference);
-                vtext_string_append(b, "(%rip)");
+                common::vtext_string_append(b, "(%rip)");
                 break;
             }
-            vtext_string_append(b, "\tcallq\t");
+            common::vtext_string_append(b, "\tcallq\t");
             codegen_reference_name_append(c, b, i->reference);
             if (c->o->pic && (CODEGEN_REFERENCE_KIND(i->reference) ==
                                   CODEGEN_REFERENCE_NAME ||
                               codegen_symbol_needs_got(c, i->reference)))
-                vtext_string_append(b, "@PLT");
+                common::vtext_string_append(b, "@PLT");
             break;
         case X64_OP_CALLR:
             if (e->unit->options->xcf & 4) { /* -mretpoline-external-thunk */
-                vtext_string_append(
-                    b, (e->unit->options->xcf & 8) && i->registers[1] >= 8
-                           ? "\tcs\n\tcallq\t__x86_indirect_thunk_"
-                           : "\tcallq\t__x86_indirect_thunk_");
-                vtext_string_append(b, x64_register_names_64[i->registers[1]]);
+                const char *selected_9;
+                if ((e->unit->options->xcf & 8) && i->registers[1] >= 8) {
+                    selected_9 = "\tcs\n\tcallq\t__x86_indirect_thunk_";
+                } else {
+                    selected_9 = "\tcallq\t__x86_indirect_thunk_";
+                }
+                common::vtext_string_append(b, selected_9);
+                common::vtext_string_append(
+                    b, x64_register_names_64[i->registers[1]]);
                 break;
             }
-            vtext_string_append(b, "\tcallq\t*");
+            common::vtext_string_append(b, "\tcallq\t*");
             x64_register_name_append(b, i->registers[1], 8);
             break;
         case X64_OP_PUSH:
-            vtext_string_append(b, "\tpushq\t");
+            common::vtext_string_append(b, "\tpushq\t");
             x64_register_name_append(b, i->registers[1], 8);
             break;
         case X64_OP_POP:
-            vtext_string_append(b, "\tpopq\t");
+            common::vtext_string_append(b, "\tpopq\t");
             x64_register_name_append(b, i->registers[0], 8);
             break;
-        case X64_OP_ADJSP:
-            vtext_string_append(b,
-                                i->immediate < 0 ? "\tsubq\t$" : "\taddq\t$");
-            vtext_signed_append(b, i->immediate < 0 ? -i->immediate
-                                                    : i->immediate);
-            vtext_string_append(b, ", %rsp");
+        case X64_OP_ADJSP: {
+            const char *selected_10;
+            if (i->immediate < 0) {
+                selected_10 = "\tsubq\t$";
+            } else {
+                selected_10 = "\taddq\t$";
+            }
+            common::vtext_string_append(b, selected_10);
+        }
+            int64_t selected_11;
+            if (i->immediate < 0) {
+                selected_11 = -i->immediate;
+            } else {
+                selected_11 = i->immediate;
+            }
+            common::vtext_signed_append(b, selected_11);
+            common::vtext_string_append(b, ", %rsp");
             if (X->stack_pointer_frame) {
                 X->stack_pointer_delta += i->immediate;
                 if (cfi)
-                    vtext_format_append(b, "\n\t.cfi_adjust_cfa_offset %lld",
-                                        (long long)-i->immediate);
+                    common::vtext_format_append(
+                        b, "\n\t.cfi_adjust_cfa_offset %lld",
+                        static_cast<long long>(-i->immediate));
             }
             break;
-        case X64_OP_CQO:
-            vtext_string_append(b, sz == 8 ? "\tcqto" : "\tcltd");
-            break;
+        case X64_OP_CQO: {
+            const char *selected_12;
+            if (sz == 8) {
+                selected_12 = "\tcqto";
+            } else {
+                selected_12 = "\tcltd";
+            }
+            common::vtext_string_append(b, selected_12);
+        } break;
         case X64_OP_XCHG:
-        case X64_OP_XADD:
-            x64_mnemonic_append(
-                b, i->opcode == X64_OP_XCHG ? "xchg" : "lock xadd", sz);
+        case X64_OP_XADD: {
+            const char *selected_13;
+            if (i->opcode == X64_OP_XCHG) {
+                selected_13 = "xchg";
+            } else {
+                selected_13 = "lock xadd";
+            }
+            x64_mnemonic_append(b, selected_13, sz);
+        }
             x64_register_name_append(b, i->registers[0], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
             break;
         case X64_OP_CMPXCHG:
             x64_mnemonic_append(b, "lock cmpxchg", sz);
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
             break;
         case X64_OP_JTE:
-            vtext_string_append(b, "\t.long\t");
+            common::vtext_string_append(b, "\t.long\t");
             x64_label_name_append(b, s, i->label);
-            vtext_char_append(b, '-');
+            common::vtext_char_append(b, '-');
             x64_label_name_append(b, s, i->reference);
             break;
         case X64_OP_LEAL:
-            vtext_string_append(b, "\tleaq\t");
+            common::vtext_string_append(b, "\tleaq\t");
             x64_label_name_append(b, s, i->label);
-            vtext_string_append(b, "(%rip), ");
+            common::vtext_string_append(b, "(%rip), ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_BLENDVB:
-            vtext_string_append(b, "\tpblendvb\t%xmm0, %xmm2, %xmm1");
+            common::vtext_string_append(b, "\tpblendvb\t%xmm0, %xmm2, %xmm1");
             break;
-        case X64_OP_PCMPSTR:
-            vtext_string_append(b, i->condition & 2 ? "\tpcmpi" : "\tpcmpe");
-            vtext_string_append(b, i->condition & 1 ? "stri\t$" : "strm\t$");
-            vtext_unsigned_append(b, (uint8_t)i->immediate);
-            vtext_string_append(b, ", %xmm1, %xmm0");
+        case X64_OP_PCMPSTR: {
+            const char *selected_14;
+            if (i->condition & 2) {
+                selected_14 = "\tpcmpi";
+            } else {
+                selected_14 = "\tpcmpe";
+            }
+            common::vtext_string_append(b, selected_14);
+        }
+            const char *selected_15;
+            if (i->condition & 1) {
+                selected_15 = "stri\t$";
+            } else {
+                selected_15 = "strm\t$";
+            }
+            common::vtext_string_append(b, selected_15);
+            common::vtext_unsigned_append(b,
+                                          static_cast<uint8_t>(i->immediate));
+            common::vtext_string_append(b, ", %xmm1, %xmm0");
             break;
         case X64_OP_RAW: {
             if (i->condition && e->walk_state->frame_alignment > 16)
                 codegen_fatal_report(e, e->current_location,
                                      "inline asm r12 operand or clobber "
                                      "conflicts with aligned frame base");
-            vtext_string_append(b, "#APP\n");
+            common::vtext_string_append(b, "#APP\n");
             /* a local's base register is the printer's (0: rbp, or r12 when realigned); on Windows
 			   X_ASMFRAME and its displacement, placed below the save area */
             const char *p = e->raw.p + i->offset, *end = p + i->reference;
@@ -1192,162 +1358,201 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
 
                 while (q < end && *q && *q != X_ASMFRAME)
                     q++;
-                vtext_append(b, p, (size_t)(q - p));
+                common::vtext_append(b, p, static_cast<size_t>(q - p));
                 if (q == end)
                     break;
                 if (*q == X_ASMFRAME) {
                     char *t;
                     long long v = strtoll(q + 1, &t, 10);
 
-                    vtext_signed_append(
-                        b, X->winframe && !realigned ? v - X->wsave : v);
+                    int64_t selected_16;
+                    if (X->winframe && !realigned) {
+                        selected_16 = v - X->wsave;
+                    } else {
+                        selected_16 = v;
+                    }
+                    common::vtext_signed_append(b, selected_16);
                     p = t;
                 } else {
-                    x64_register_name_append(b, realigned ? R12 : RBP, 8);
+                    int selected_17;
+                    if (realigned) {
+                        selected_17 = R12;
+                    } else {
+                        selected_17 = RBP;
+                    }
+                    x64_register_name_append(b, selected_17, 8);
                     p = q + 1;
                 }
             }
-            vtext_string_append(b, "\n#NO_APP");
+            common::vtext_string_append(b, "\n#NO_APP");
             break;
         }
         case X64_OP_JMPR:
             if (e->unit->options->xcf & 4) {
-                vtext_string_append(
-                    b, (e->unit->options->xcf & 8) && i->registers[1] >= 8
-                           ? "\tcs\n\tjmp\t__x86_indirect_thunk_"
-                           : "\tjmp\t__x86_indirect_thunk_");
-                vtext_string_append(b, x64_register_names_64[i->registers[1]]);
+                const char *selected_18;
+                if ((e->unit->options->xcf & 8) && i->registers[1] >= 8) {
+                    selected_18 = "\tcs\n\tjmp\t__x86_indirect_thunk_";
+                } else {
+                    selected_18 = "\tjmp\t__x86_indirect_thunk_";
+                }
+                common::vtext_string_append(b, selected_18);
+                common::vtext_string_append(
+                    b, x64_register_names_64[i->registers[1]]);
                 break;
             }
-            vtext_string_append(b, "\tjmpq\t*");
+            common::vtext_string_append(b, "\tjmpq\t*");
             x64_register_name_append(b, i->registers[1], 8);
             break;
         case X64_OP_EHMARK:
-            vtext_format_append(
+            common::vtext_format_append(
                 b, ".Lvcceh%u_%u:", e->walk_state->function_symbol, i->label);
             if (e->walk_state->eh_seen && i->label <= e->walk_state->eh_marks)
                 e->walk_state->eh_seen[i->label] = 1;
             break;
         case X64_OP_NAMED:
             codegen_reference_name_append(c, b, i->reference);
-            vtext_char_append(b, ':');
+            common::vtext_char_append(b, ':');
             if (e->unit->options->xcf & 1)
-                vtext_string_append(
+                common::vtext_string_append(
                     b,
                     "\n\tendbr64"); /* (&&label: an indirect jump's target) */
             break;
         case X64_OP_MFENCE:
-            vtext_string_append(b, "\tmfence");
+            common::vtext_string_append(b, "\tmfence");
             break;
         case X64_OP_RESUME_FRAME:
             /* Match the final prologue even if alignment was discovered after
 			   setjmp (or inside an inline body). Bypass memory operand rewriting. */
             if (e->walk_state->frame_alignment > 16) {
-                vtext_string_append(b, "\tleaq\t-8(%rbp), %r12\n\tandq\t$");
-                vtext_signed_append(b,
-                                    -(int64_t)e->walk_state->frame_alignment);
-                vtext_string_append(b, ", %r12");
+                common::vtext_string_append(
+                    b, "\tleaq\t-8(%rbp), %r12\n\tandq\t$");
+                common::vtext_signed_append(
+                    b, -static_cast<int64_t>(e->walk_state->frame_alignment));
+                common::vtext_string_append(b, ", %r12");
             }
             break;
         case X64_OP_BARRIER:
-            vtext_string_append(b, "\t# compiler barrier");
+            common::vtext_string_append(b, "\t# compiler barrier");
             break;
         case X64_OP_PROBE:
-            vtext_string_append(b, "\tcallq\t___chkstk_ms");
+            common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64_OP_FRAMEADDR:
-            vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",
-                                -(long long)X->wsave);
+            common::vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",
+                                        -static_cast<long long>(X->wsave));
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_GOT:
             if (CODEGEN_IS_WIN64(c)) {
-                vtext_string_append(b, "\tmovq\t");
+                common::vtext_string_append(b, "\tmovq\t");
                 x64w_indirect(e, b, i->reference);
-                vtext_string_append(b, "(%rip), ");
+                common::vtext_string_append(b, "(%rip), ");
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }
-            vtext_string_append(b, "\tmovq\t");
+            common::vtext_string_append(b, "\tmovq\t");
             codegen_reference_offset_append(c, b, i->reference, 0);
-            vtext_string_append(b, "@GOTPCREL(%rip), ");
+            common::vtext_string_append(b, "@GOTPCREL(%rip), ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_TLS:
             if (i->condition == 3 || i->condition == 4) {
-                vtext_string_append(b, "\tmovq\t");
+                common::vtext_string_append(b, "\tmovq\t");
                 if (i->condition == 3)
-                    vtext_string_append(b, "%fs:0");
+                    common::vtext_string_append(b, "%fs:0");
                 else {
                     codegen_reference_offset_append(c, b, i->reference, 0);
-                    vtext_string_append(b, "@GOTTPOFF(%rip)");
+                    common::vtext_string_append(b, "@GOTTPOFF(%rip)");
                 }
-                vtext_string_append(b, ", ");
+                common::vtext_string_append(b, ", ");
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }
             if (CODEGEN_IS_WIN64(c)) {
                 /* the module's block from the TEB's ThreadLocalStoragePointer, then the
 				   variable's offset in the .tls section (clang's sequence) */
-                vtext_string_append(
+                common::vtext_string_append(
                     b, "\tmovl\t_tls_index(%rip), %r11d\n\tmovq\t%gs:88, ");
                 x64_register_name_append(b, i->registers[0], 8);
-                vtext_string_append(b, "\n\tmovq\t(");
+                common::vtext_string_append(b, "\n\tmovq\t(");
                 x64_register_name_append(b, i->registers[0], 8);
-                vtext_string_append(b, ",%r11,8), ");
+                common::vtext_string_append(b, ",%r11,8), ");
                 x64_register_name_append(b, i->registers[0], 8);
-                vtext_string_append(b, "\n\tleaq\t");
+                common::vtext_string_append(b, "\n\tleaq\t");
                 codegen_reference_offset_append(c, b, i->reference, 0);
-                vtext_string_append(b, "@SECREL32(");
+                common::vtext_string_append(b, "@SECREL32(");
                 x64_register_name_append(b, i->registers[0], 8);
-                vtext_string_append(b, "), ");
+                common::vtext_string_append(b, "), ");
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }
             if (i->condition == 2) {
-                vtext_string_append(b, "\tdata16\n\tleaq\t");
+                common::vtext_string_append(b, "\tdata16\n\tleaq\t");
                 codegen_reference_offset_append(c, b, i->reference, 0);
-                vtext_string_append(b, "@TLSGD(%rip), "
-                                       "%rdi\n\tdata16\n\tdata16\n\trex64\n\tca"
-                                       "llq\t__tls_get_addr@PLT");
+                common::vtext_string_append(
+                    b, "@TLSGD(%rip), "
+                       "%rdi\n\tdata16\n\tdata16\n\trex64\n\tca"
+                       "llq\t__tls_get_addr@PLT");
                 break;
             }
-            vtext_string_append(b, "\tmovq\t%fs:0, ");
+            common::vtext_string_append(b, "\tmovq\t%fs:0, ");
             x64_register_name_append(b, i->registers[0], 8);
-            vtext_string_append(b, i->condition ? "\n\taddq\t" : "\n\tleaq\t");
+            const char *selected_19;
+            if (i->condition) {
+                selected_19 = "\n\taddq\t";
+            } else {
+                selected_19 = "\n\tleaq\t";
+            }
+            common::vtext_string_append(b, selected_19);
             codegen_reference_offset_append(c, b, i->reference, 0);
-            vtext_string_append(b,
-                                i->condition ? "@GOTTPOFF(%rip), " : "@TPOFF(");
+            const char *selected_20;
+            if (i->condition) {
+                selected_20 = "@GOTTPOFF(%rip), ";
+            } else {
+                selected_20 = "@TPOFF(";
+            }
+            common::vtext_string_append(b, selected_20);
             if (!i->condition) {
                 x64_register_name_append(b, i->registers[0], 8);
-                vtext_string_append(b, "), ");
+                common::vtext_string_append(b, "), ");
             }
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_UD2:
-            vtext_string_append(b, "\tud2");
+            common::vtext_string_append(b, "\tud2");
             break;
         case X64_OP_BSF:
         case X64_OP_BSR:
-        case X64_OP_POPCNT:
-            x64_mnemonic_append(b,
-                                i->opcode == X64_OP_POPCNT ? "popcnt"
-                                : i->opcode == X64_OP_BSF  ? "bsf"
-                                                           : "bsr",
-                                sz);
+        case X64_OP_POPCNT: {
+            const char *selected_21;
+            if (i->opcode == X64_OP_POPCNT) {
+                selected_21 = "popcnt";
+            } else if (i->opcode == X64_OP_BSF) {
+                selected_21 = "bsf";
+            } else {
+                selected_21 = "bsr";
+            }
+            x64_mnemonic_append(b, selected_21, sz);
+        }
             x64_register_name_append(b, i->registers[1], sz);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_CRC32:
             x64_mnemonic_append(b, "crc32", sz);
             x64_register_name_append(b, i->registers[2], sz);
-            vtext_string_append(b, ", ");
-            x64_register_name_append(b, i->registers[0], sz == 8 ? 8 : 4);
+            common::vtext_string_append(b, ", ");
+            int selected_22;
+            if (sz == 8) {
+                selected_22 = 8;
+            } else {
+                selected_22 = 4;
+            }
+            x64_register_name_append(b, i->registers[0], selected_22);
             break;
         case X64_OP_BSWAP:
             if (sz == 2) {
-                vtext_string_append(b, "\trorw\t$8, ");
+                common::vtext_string_append(b, "\trorw\t$8, ");
                 x64_register_name_append(b, i->registers[0], 2);
                 break;
             }
@@ -1355,15 +1560,27 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], sz);
             break;
         case X64_OP_MULW:
-        case X64_OP_SMULW:
-            x64_mnemonic_append(b, i->opcode == X64_OP_SMULW ? "imul" : "mul",
-                                sz);
+        case X64_OP_SMULW: {
+            const char *selected_23;
+            if (i->opcode == X64_OP_SMULW) {
+                selected_23 = "imul";
+            } else {
+                selected_23 = "mul";
+            }
+            x64_mnemonic_append(b, selected_23, sz);
+        }
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_IDIV:
-        case X64_OP_DIV:
-            x64_mnemonic_append(b, i->opcode == X64_OP_IDIV ? "idiv" : "div",
-                                sz);
+        case X64_OP_DIV: {
+            const char *selected_24;
+            if (i->opcode == X64_OP_IDIV) {
+                selected_24 = "idiv";
+            } else {
+                selected_24 = "div";
+            }
+            x64_mnemonic_append(b, selected_24, sz);
+        }
             x64_register_name_append(b, i->registers[1], sz);
             break;
         case X64_OP_EXT: {
@@ -1372,10 +1589,22 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             static const char *const zx[] = {
                 [1] = "\tmovzbl\t", [2] = "\tmovzwl\t", [4] = "\tmovl\t"};
 
-            vtext_string_append(b, i->condition ? sx[sz] : zx[sz]);
+            const char *selected_25;
+            if (i->condition) {
+                selected_25 = sx[sz];
+            } else {
+                selected_25 = zx[sz];
+            }
+            common::vtext_string_append(b, selected_25);
             x64_register_name_append(b, i->registers[1], sz);
-            vtext_string_append(b, ", ");
-            x64_register_name_append(b, i->registers[0], i->condition ? 8 : 4);
+            common::vtext_string_append(b, ", ");
+            int selected_26;
+            if (i->condition) {
+                selected_26 = 8;
+            } else {
+                selected_26 = 4;
+            }
+            x64_register_name_append(b, i->registers[0], selected_26);
             break;
         }
         case X64_OP_FADD:
@@ -1384,65 +1613,128 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
         case X64_OP_FDIV: {
             static const char *const fo[] = {"add", "sub", "mul", "div"};
 
-            vtext_char_append(b, '\t');
-            vtext_string_append(b, fo[i->opcode - X64_OP_FADD]);
-            vtext_string_append(b, sz == 4 ? "ss\t" : "sd\t");
+            common::vtext_char_append(b, '\t');
+            common::vtext_string_append(b, fo[i->opcode - X64_OP_FADD]);
+            const char *selected_27;
+            if (sz == 4) {
+                selected_27 = "ss\t";
+            } else {
+                selected_27 = "sd\t";
+            }
+            common::vtext_string_append(b, selected_27);
             x64_register_name_append(b, i->registers[2], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         }
         case X64_OP_FXOR:
-            vtext_string_append(b, "\txorps\t");
+            common::vtext_string_append(b, "\txorps\t");
             x64_register_name_append(b, i->registers[2], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
-        case X64_OP_FSQRT:
-            vtext_string_append(b, sz == 4 ? "\tsqrtss\t" : "\tsqrtsd\t");
+        case X64_OP_FSQRT: {
+            const char *selected_28;
+            if (sz == 4) {
+                selected_28 = "\tsqrtss\t";
+            } else {
+                selected_28 = "\tsqrtsd\t";
+            }
+            common::vtext_string_append(b, selected_28);
+        }
             x64_register_name_append(b, i->registers[1], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
-        case X64_OP_FCMP:
-            vtext_string_append(b, sz == 4 ? "\tucomiss\t" : "\tucomisd\t");
+        case X64_OP_FCMP: {
+            const char *selected_29;
+            if (sz == 4) {
+                selected_29 = "\tucomiss\t";
+            } else {
+                selected_29 = "\tucomisd\t";
+            }
+            common::vtext_string_append(b, selected_29);
+        }
             x64_register_name_append(b, i->registers[2], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], 8);
             break;
-        case X64_OP_FSETCC:
-            vtext_string_append(b, i->condition ? "\tsetne\t" : "\tsete\t");
+        case X64_OP_FSETCC: {
+            const char *selected_30;
+            if (i->condition) {
+                selected_30 = "\tsetne\t";
+            } else {
+                selected_30 = "\tsete\t";
+            }
+            common::vtext_string_append(b, selected_30);
+        }
             x64_register_name_append(b, i->registers[0], 1);
-            vtext_string_append(b, i->condition
-                                       ? "\n\tsetp\t%r11b\n\torb\t%r11b, "
-                                       : "\n\tsetnp\t%r11b\n\tandb\t%r11b, ");
+            const char *selected_31;
+            if (i->condition) {
+                selected_31 = "\n\tsetp\t%r11b\n\torb\t%r11b, ";
+            } else {
+                selected_31 = "\n\tsetnp\t%r11b\n\tandb\t%r11b, ";
+            }
+            common::vtext_string_append(b, selected_31);
             x64_register_name_append(b, i->registers[0], 1);
-            vtext_string_append(b, "\n\tmovzbl\t");
+            common::vtext_string_append(b, "\n\tmovzbl\t");
             x64_register_name_append(b, i->registers[0], 1);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 4);
             break;
-        case X64_OP_CVTI2F:
-            vtext_string_append(b, sz == 4 ? "\tcvtsi2ss" : "\tcvtsi2sd");
-            vtext_char_append(b, i->shift == 8 ? 'q' : 'l');
-            vtext_char_append(b, '\t');
+        case X64_OP_CVTI2F: {
+            const char *selected_32;
+            if (sz == 4) {
+                selected_32 = "\tcvtsi2ss";
+            } else {
+                selected_32 = "\tcvtsi2sd";
+            }
+            common::vtext_string_append(b, selected_32);
+        }
+            char selected_33;
+            if (i->shift == 8) {
+                selected_33 = 'q';
+            } else {
+                selected_33 = 'l';
+            }
+            common::vtext_char_append(b, selected_33);
+            common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[1], i->shift);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
-        case X64_OP_CVTF2I:
-            vtext_string_append(b,
-                                i->shift == 4 ? "\tcvttss2si" : "\tcvttsd2si");
-            vtext_char_append(b, sz == 8 ? 'q' : 'l');
-            vtext_char_append(b, '\t');
+        case X64_OP_CVTF2I: {
+            const char *selected_34;
+            if (i->shift == 4) {
+                selected_34 = "\tcvttss2si";
+            } else {
+                selected_34 = "\tcvttsd2si";
+            }
+            common::vtext_string_append(b, selected_34);
+        }
+            char selected_35;
+            if (sz == 8) {
+                selected_35 = 'q';
+            } else {
+                selected_35 = 'l';
+            }
+            common::vtext_char_append(b, selected_35);
+            common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[1], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
-        case X64_OP_CVTF2F:
-            vtext_string_append(b, sz == 8 ? "\tcvtss2sd\t" : "\tcvtsd2ss\t");
+        case X64_OP_CVTF2F: {
+            const char *selected_36;
+            if (sz == 8) {
+                selected_36 = "\tcvtss2sd\t";
+            } else {
+                selected_36 = "\tcvtsd2ss\t";
+            }
+            common::vtext_string_append(b, selected_36);
+        }
             x64_register_name_append(b, i->registers[1], 8);
-            vtext_string_append(b, ", ");
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64_OP_X87: {
@@ -1460,37 +1752,43 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
                 [X64_X87_LDCW] = "fldcw",
                 [X64_X87_LDZ] = "fldz"};
 
-            vtext_char_append(b, '\t');
+            common::vtext_char_append(b, '\t');
             if (i->condition == X64_X87_LD || i->condition == X64_X87_STP)
-                vtext_string_append(b, i->condition == X64_X87_LD
-                                           ? (sz == 4 ? "flds" : "fldl")
-                                           : (sz == 4 ? "fstps" : "fstpl"));
+                common::vtext_string_append(
+                    b, i->condition == X64_X87_LD
+                           ? (sz == 4 ? "flds" : "fldl")
+                           : (sz == 4 ? "fstps" : "fstpl"));
             else if (i->condition == X64_X87_ILD ||
                      i->condition == X64_X87_ISTP)
-                vtext_string_append(b, i->condition == X64_X87_ILD
-                                           ? (sz == 2   ? "filds"
-                                              : sz == 4 ? "fildl"
-                                                        : "fildll")
-                                           : (sz == 2   ? "fistps"
-                                              : sz == 4 ? "fistpl"
-                                                        : "fistpll"));
+                common::vtext_string_append(b, i->condition == X64_X87_ILD
+                                                   ? (sz == 2   ? "filds"
+                                                      : sz == 4 ? "fildl"
+                                                                : "fildll")
+                                                   : (sz == 2   ? "fistps"
+                                                      : sz == 4 ? "fistpl"
+                                                                : "fistpll"));
             else
-                vtext_string_append(b, xn[i->condition]);
+                common::vtext_string_append(b, xn[i->condition]);
             if (i->registers[1] != X64_REGISTER_NONE) {
-                vtext_char_append(b, '\t');
+                common::vtext_char_append(b, '\t');
                 x64_memory_operand_append(e, b, i);
             }
             break;
         }
-        case X64_OP_REP:
-            vtext_string_append(b,
-                                i->condition ? "\trep\tstosb" : "\trep\tmovsb");
-            break;
+        case X64_OP_REP: {
+            const char *selected_37;
+            if (i->condition) {
+                selected_37 = "\trep\tstosb";
+            } else {
+                selected_37 = "\trep\tmovsb";
+            }
+            common::vtext_string_append(b, selected_37);
+        } break;
         default:
             codegen_fatal_report(e, e->current_location,
                                  "internal error: x86-64 record %d", i->opcode);
         }
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
     }
     if (vex && !user_text && printed != SIZE_MAX)
         x64_vex_rewrite(b, printed);
@@ -1508,33 +1806,39 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             codegen_debug_row_append(e, b, s, dj);
     if (X->interrupt) {
         if (!x64_target_has_no_simd(e))
-            vtext_string_append(
+            common::vtext_string_append(
                 b, "\t.byte 0x49, 0x0f, 0xae, 0x0c, 0x24 # fxrstor64 (%r12)\n");
         if (cfi && !x64_target_has_no_simd(e))
             for (int k = 0; k < 16; k++)
-                vtext_format_append(b, "\t.cfi_escape 0x08, %d\n", 17 + k);
-        vtext_string_append(b, "\tleaq\t-112(%rbp), %rsp\n");
+                common::vtext_format_append(b, "\t.cfi_escape 0x08, %d\n",
+                                            17 + k);
+        common::vtext_string_append(b, "\tleaq\t-112(%rbp), %rsp\n");
         for (int k = 13; k >= 0; k--) {
             int r = x64_interrupt_saved_registers[k];
-            vtext_format_append(b, "\tpopq\t%%%s\n", x64_register_names_64[r]);
+            common::vtext_format_append(b, "\tpopq\t%%%s\n",
+                                        x64_register_names_64[r]);
             if (cfi)
-                vtext_format_append(b, "\t.cfi_same_value %%%s\n",
-                                    x64_register_names_64[r]);
+                common::vtext_format_append(b, "\t.cfi_same_value %%%s\n",
+                                            x64_register_names_64[r]);
         }
-        vtext_string_append(b, "\tpopq\t%rbp\n");
+        common::vtext_string_append(b, "\tpopq\t%rbp\n");
         if (cfi)
-            vtext_format_append(
+            common::vtext_format_append(
                 b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_same_value %%rbp\n",
                 X->interrupt == 2 ? 16 : 8);
         if (X->interrupt == 2)
-            vtext_string_append(b, "\taddq\t$8, %rsp\n");
+            common::vtext_string_append(b, "\taddq\t$8, %rsp\n");
         if (cfi)
-            vtext_string_append(
+            common::vtext_string_append(
                 b, "\t.cfi_def_cfa %rsp, 8\n\t.cfi_same_value %rbp\n");
         /* Encodings accepted by the integrated assembler as well as GNU as. */
-        vtext_string_append(b, uintr
-                                   ? "\t.byte 0xf3, 0x0f, 0x01, 0xec # uiret\n"
-                                   : "\t.byte 0x48, 0xcf # iretq\n");
+        const char *selected_38;
+        if (uintr) {
+            selected_38 = "\t.byte 0xf3, 0x0f, 0x01, 0xec # uiret\n";
+        } else {
+            selected_38 = "\t.byte 0x48, 0xcf # iretq\n";
+        }
+        common::vtext_string_append(b, selected_38);
     } else {
         if (X->winframe) {
             if (!X->frame_free)
@@ -1543,49 +1847,61 @@ VPRIV void x64_function_print(codegen_context *e, tbuf *b, uint32_t s)
             x64_epilogue_leave_append(e, b, frame, cfi);
         }
         if (tail) {
-            vtext_string_append(b, "\tjmp\t");
+            common::vtext_string_append(b, "\tjmp\t");
             codegen_reference_name_append(c, b, tail);
             if (c->o->pic && codegen_symbol_needs_got(c, tail))
-                vtext_string_append(b, "@PLT");
-            vtext_char_append(b, '\n');
+                common::vtext_string_append(b, "@PLT");
+            common::vtext_char_append(b, '\n');
         } else {
             /* Sibling jumps are call edges; interrupts retain their saved-frame return. */
-            vtext_string_append(b,
-                                (e->unit->options->xcf & 2)
-                                    ? ((e->unit->options->xcf & 8)
-                                           ? "\tcs\n\tjmp\t__x86_return_thunk\n"
-                                           : "\tjmp\t__x86_return_thunk\n")
-                                    : "\tretq\n");
+            const char *selected_39;
+            if ((e->unit->options->xcf & 2)) {
+                if ((e->unit->options->xcf & 8)) {
+                    selected_39 = "\tcs\n\tjmp\t__x86_return_thunk\n";
+                } else {
+                    selected_39 = "\tjmp\t__x86_return_thunk\n";
+                }
+            } else {
+                selected_39 = "\tretq\n";
+            }
+            common::vtext_string_append(b, selected_39);
         }
     }
     if (e->walk_state->stack_pointer_needed)
-        vtext_format_append(b, ".Lspfail%u:\n\tcallq\t__stack_chk_fail%s\n", s,
-                            e->unit->options->pic ? "@PLT" : "");
+        common::vtext_format_append(
+            b, ".Lspfail%u:\n\tcallq\t__stack_chk_fail%s\n", s,
+            e->unit->options->pic ? "@PLT" : "");
     if (seh)
-        vtext_string_append(b, "\t.seh_endproc\n");
-    vtext_string_append(b, cfi ? "\t.cfi_endproc\n.Lfunc_end" : ".Lfunc_end");
-    vtext_unsigned_append(b, s);
+        common::vtext_string_append(b, "\t.seh_endproc\n");
+    const char *selected_40;
+    if (cfi) {
+        selected_40 = "\t.cfi_endproc\n.Lfunc_end";
+    } else {
+        selected_40 = ".Lfunc_end";
+    }
+    common::vtext_string_append(b, selected_40);
+    common::vtext_unsigned_append(b, s);
     codegen_debug_scopes_store(e, s);
     if (CODEGEN_IS_WIN64(c)) { /* (COFF: no .size) */
-        vtext_string_append(b, ":\n");
+        common::vtext_string_append(b, ":\n");
         x64w_tables(e, b, s);
         codegen_item_close(e, objitem);
         return;
     }
-    vtext_string_append(b, ":\n\t.size\t");
+    common::vtext_string_append(b, ":\n\t.size\t");
     codegen_symbol_name_append(c, b, s);
-    vtext_string_append(b, ", .Lfunc_end");
-    vtext_unsigned_append(b, s);
-    vtext_char_append(b, '-');
+    common::vtext_string_append(b, ", .Lfunc_end");
+    common::vtext_unsigned_append(b, s);
+    common::vtext_char_append(b, '-');
     codegen_symbol_name_append(c, b, s);
-    vtext_char_append(b, '\n');
+    common::vtext_char_append(b, '\n');
     if (cfi && x64_eh_wanted(e)) {
-        vtext_string_append(
+        common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
         x64_eh_table(e, b, s);
-        vtext_string_append(b, "\t.popsection\n");
+        common::vtext_string_append(b, "\t.popsection\n");
         free(e->walk_state->eh_seen);
-        e->walk_state->eh_seen = NULL;
+        e->walk_state->eh_seen = nullptr;
     }
     codegen_item_close(e, objitem);
 }

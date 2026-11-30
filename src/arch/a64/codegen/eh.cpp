@@ -17,7 +17,7 @@
 /* a function's state, at its start (emit_function1, and again on a retry) */
 VPRIV void a64_eh_function_begin(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
 
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
     e->eh_cleanup_limit = INT32_MAX;
@@ -32,16 +32,16 @@ VPRIV void a64_eh_function_begin(codegen_context *e)
 }
 
 /* the variable runs a cleanup function an exception must run too (not a VLA's stack restore) */
-static bool a64_eh_cleanup_variable(cc *c, uint32_t s)
+static bool a64_eh_cleanup_variable(cc::Context *c, uint32_t s)
 {
-    return !(T(c, c->syms[s].ty)->flags & AST_TYPE_FLAG_VLA) &&
+    return !(T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA) &&
            codegen_symbol_attributes(c, s)->cleanup;
 }
 
 /* the node of the cleanups live now (0: none) */
 static uint32_t a64_eh_node_current(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t node = 0;
     int n = e->cleanup_count;
 
@@ -95,7 +95,7 @@ VPRIV uint32_t a64_eh_call_begin(codegen_context *e)
         return 0;
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
-    struct codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
+    codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
     t->begin = a64_eh_label_place(e);
@@ -125,7 +125,7 @@ VPRIV uint32_t a64_eh_site_begin(codegen_context *e, uint32_t node)
 {
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
-    struct codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
+    codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
     t->begin = a64_eh_label_place(e);
@@ -153,7 +153,7 @@ VPRIV int a64_eh_cleanup_limit_set(codegen_context *e, int k)
 static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
                              bool noreturn)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     a64_call_argument a;
     int n = 0;
 
@@ -164,13 +164,13 @@ static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, A64_REGISTER_FRAME,
                                e->eh_slot);
         a.value = codegen_value_register(r);
-        a.type = codegen_type_primitive(AST_TYPE_LONG);
+        a.type = codegen_type_primitive(cc::AST_TYPE_LONG);
         a.slot = 1;
         n = 1;
     }
-    codegen_value v =
-        do_call(e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), NULL,
-                &a, n, codegen_type_primitive(AST_TYPE_VOID), noreturn, -1);
+    codegen_value v = do_call(
+        e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn), nullptr, &a, n,
+        codegen_type_primitive(cc::AST_TYPE_VOID), noreturn, -1);
 
     val_free(e, &v);
     (void)c;
@@ -180,7 +180,7 @@ static void a64_eh_call_slot(codegen_context *e, uint32_t fn, bool argument,
    handlers in order, the selector against the type table; falls out of it when none matches */
 static void a64_eh_dispatch(codegen_context *e, uint32_t scope)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = 0;
     const uint32_t *h = codegen_catch_scope(c, scope, &n);
     codegen_lvalue var = local_lval(
@@ -203,7 +203,8 @@ static void a64_eh_dispatch(codegen_context *e, uint32_t scope)
 
         a64_record_emit_memory(e, A64_OP_LD, 2, 0, r, A64_REGISTER_FRAME,
                                e->eh_selector_slot);
-        a64_record_emit_immediate(e, A64_OP_SUBSI, 0, ZR, r, (int64_t)idx);
+        a64_record_emit_immediate(e, A64_OP_SUBSI, 0, ZR, r,
+                                  static_cast<int64_t>(idx));
         a64_branch_condition_emit(e, A64_CONDITION_EQ, target);
     }
     tfree(e, r);
@@ -212,13 +213,13 @@ static void a64_eh_dispatch(codegen_context *e, uint32_t scope)
 /* the landing pads, at the end of the body (in front of the return label, jumped over) */
 VPRIV void a64_eh_pads(codegen_context *e)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t n = e->eh_node_count, resume;
     bool any = false;
 
     if (!e->eh_function || !n)
         return;
-    for (const auto &eh_site : vspan(e->eh_sites, e->eh_site_count))
+    for (const auto &eh_site : common::vspan(e->eh_sites, e->eh_site_count))
         for (uint32_t m = eh_site.node; m && m <= n && !e->eh_nodes[m].pad;
              m = e->eh_nodes[m].parent)
             e->eh_nodes[m].pad = 1, any = true; /* (needed: its label below) */
@@ -234,7 +235,7 @@ VPRIV void a64_eh_pads(codegen_context *e)
        every slot the body used */
     e->frame_offset = e->frame_maximum;
     int64_t slot = e->eh_slot;
-    uint32_t *run = (uint32_t *)calloc(n + 1, sizeof *run);
+    uint32_t *run = static_cast<uint32_t *>(calloc(n + 1, sizeof *run));
 
     for (uint32_t m = 1; m <= n; m++)
         if (e->eh_nodes[m].pad)
@@ -297,7 +298,7 @@ VPRIV void a64_eh_pads(codegen_context *e)
 /* the labels the records still have (a pass may have removed a call, or code it found dead) */
 static uint8_t *a64_eh_labels_present(const codegen_context *e)
 {
-    uint8_t *seen = (uint8_t *)calloc(e->label_count + 1, 1);
+    uint8_t *seen = static_cast<uint8_t *>(calloc(e->label_count + 1, 1));
 
     for (const auto &entry : e->records_range())
         if (entry.opcode == A64_OP_LABEL && entry.label <= e->label_count)
@@ -329,13 +330,15 @@ VPRIV bool a64_eh_wanted(const codegen_context *e)
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it */
-VPRIV void a64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
+VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
-    uint32_t *action = (uint32_t *)calloc(e->eh_site_count + 1, sizeof *action),
-             *pads = (uint32_t *)calloc(e->eh_site_count + 1, sizeof *pads);
+    uint32_t *action = static_cast<uint32_t *>(
+                 calloc(e->eh_site_count + 1, sizeof *action)),
+             *pads = static_cast<uint32_t *>(
+                 calloc(e->eh_site_count + 1, sizeof *pads));
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct codegen_eh_site *t = &e->eh_sites[k];
@@ -367,32 +370,32 @@ VPRIV void a64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
         action[k] = codegen_eh_action(e, &e->eh_lsda, &chain);
     }
-    vtext_string_append(b,
-                        "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
+    common::vtext_string_append(
+        b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
     codegen_eh_table_begin(b, &e->eh_lsda, s);
     /* every address of the function is in the table: C++'s personality
        routine terminates at a call in none.  Between the sites listed, one
        without a pad (a call that unwinds through, which is given no site) */
     uint32_t after = 0;
     auto gap = [&](uint32_t until) {
-        vtext_string_append(b, "\t.uleb128 ");
+        common::vtext_string_append(b, "\t.uleb128 ");
         if (after) {
             a64_print_label(b, s, after);
-            vtext_char_append(b, '-');
+            common::vtext_char_append(b, '-');
             codegen_symbol_name_append(c, b, s);
         } else
-            vtext_char_append(b, '0');
-        vtext_string_append(b, "\n\t.uleb128 ");
+            common::vtext_char_append(b, '0');
+        common::vtext_string_append(b, "\n\t.uleb128 ");
         if (until)
             a64_print_label(b, s, until);
         else
-            vtext_format_append(b, ".Lfe%u", s);
-        vtext_char_append(b, '-');
+            common::vtext_format_append(b, ".Lfe%u", s);
+        common::vtext_char_append(b, '-');
         if (after)
             a64_print_label(b, s, after);
         else
             codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
+        common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
     };
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct codegen_eh_site *t = &e->eh_sites[k];
@@ -401,27 +404,27 @@ VPRIV void a64_eh_table(codegen_context *e, tbuf *b, uint32_t s)
             continue;
         gap(t->begin);
         after = t->end;
-        vtext_string_append(b, "\t.uleb128 ");
+        common::vtext_string_append(b, "\t.uleb128 ");
         a64_print_label(b, s, t->begin);
-        vtext_char_append(b, '-');
+        common::vtext_char_append(b, '-');
         codegen_symbol_name_append(c, b, s);
-        vtext_string_append(b, "\n\t.uleb128 ");
+        common::vtext_string_append(b, "\n\t.uleb128 ");
         a64_print_label(b, s, t->end);
-        vtext_char_append(b, '-');
+        common::vtext_char_append(b, '-');
         a64_print_label(b, s, t->begin);
-        vtext_char_append(b, '\n');
+        common::vtext_char_append(b, '\n');
         if (pads[k]) {
-            vtext_string_append(b, "\t.uleb128 ");
+            common::vtext_string_append(b, "\t.uleb128 ");
             a64_print_label(b, s, pads[k]);
-            vtext_char_append(b, '-');
+            common::vtext_char_append(b, '-');
             codegen_symbol_name_append(c, b, s);
-            vtext_char_append(b, '\n');
+            common::vtext_char_append(b, '\n');
         } else
-            vtext_string_append(b, "\t.byte\t0\n");
-        vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
+            common::vtext_string_append(b, "\t.byte\t0\n");
+        common::vtext_format_append(b, "\t.uleb128 %u\n", action[k]);
     }
     gap(0);
     codegen_eh_table_end(b, c, &e->eh_lsda, s);
-    vtext_string_append(b, "\t.popsection\n");
+    common::vtext_string_append(b, "\t.popsection\n");
     free(seen), free(action), free(pads);
 }

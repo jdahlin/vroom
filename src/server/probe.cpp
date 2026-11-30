@@ -12,6 +12,9 @@
  */
 #include "vccd-internal.h"
 
+namespace vccd
+{
+
 /*
  * Probes: jobs whose answer vcc's capability table gives without compiling.
  *
@@ -27,15 +30,15 @@
  * Anything else (a real file, stdin into a real output) is a real job.
  */
 
-static bool vccd_probe_output_is_discard(const char *out)
+static bool probe_output_is_discard(const char *out)
 {
     return out && (!strcmp(out, "/dev/null") || strstr(out, ".tmp_"));
 }
 
-VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
+VPRIV int probe_kind_classify(const struct vccd::Request *r)
 {
     bool compile = false, devnull = false, in_stdin = false;
-    const char *lang = "c", *out = NULL;
+    const char *lang = "c", *out = nullptr;
     int i;
 
     for (i = 1; i < r->argc; i++) {
@@ -46,14 +49,14 @@ VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
         if (!strcmp(a, "-c") || !strcmp(a, "-S"))
             compile = true;
         if (!strcmp(a, "-E"))
-            return VCCD_PROBE_NONE;
+            return vccd::VCCD_PROBE_NONE;
         if (!strcmp(a, "--param") || !strcmp(a, "-mllvm")) {
             i++; /* its value is not an input; vccd_probe_cc_answer rejects the option */
             continue;
         }
         if (!strcmp(a, "-")) {
             if (in_stdin)
-                return VCCD_PROBE_NONE;
+                return vccd::VCCD_PROBE_NONE;
             in_stdin = true;
             continue;
         }
@@ -63,12 +66,17 @@ VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
         }
         if (a[0] != '-') {
             if (strcmp(a, "/dev/null"))
-                return VCCD_PROBE_NONE;
+                return vccd::VCCD_PROBE_NONE;
             devnull = true;
             continue;
         }
-        n = vccd_capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : NULL, &why);
+        char *next;
+        if (i + 1 < r->argc) {
+            next = r->argv[i + 1];
+        } else {
+            next = nullptr;
+        }
+        n = vccd::capabilities_cc_option_arity(a, next, &why);
         if (n == 2) {
             if (!strcmp(a, "-x"))
                 lang = r->argv[i + 1];
@@ -78,23 +86,23 @@ VPRIV int vccd_probe_kind_classify(const struct vccd_request *r)
         }
     }
     if (devnull && !in_stdin && compile && !strcmp(lang, "c"))
-        return VCCD_PROBE_CC;
+        return vccd::VCCD_PROBE_CC;
     if (in_stdin && !devnull && compile &&
         !strcmp(lang, "assembler-with-cpp") &&
-        vccd_probe_output_is_discard(out))
-        return VCCD_PROBE_AS;
+        vccd::probe_output_is_discard(out))
+        return vccd::VCCD_PROBE_AS;
     if (in_stdin && !devnull && compile && !strcmp(lang, "c") &&
-        vccd_probe_output_is_discard(out))
-        return VCCD_PROBE_SOURCE;
+        vccd::probe_output_is_discard(out))
+        return vccd::VCCD_PROBE_SOURCE;
     if (in_stdin && !devnull && !compile && !strcmp(lang, "c") && out &&
         !strcmp(out, "/dev/null"))
-        return VCCD_PROBE_LINK;
-    return VCCD_PROBE_NONE;
+        return vccd::VCCD_PROBE_LINK;
+    return vccd::VCCD_PROBE_NONE;
 }
 
 /* the probe's stdin, up to sizeof(buf); -1 if it is larger or unreadable */
-static ssize_t vccd_probe_stdin_read(const struct vccd_request *r, char *buf,
-                                     size_t size)
+static ssize_t probe_stdin_read(const struct vccd::Request *r, char *buf,
+                                size_t size)
 {
     size_t n = 0;
 
@@ -106,26 +114,32 @@ static ssize_t vccd_probe_stdin_read(const struct vccd_request *r, char *buf,
         if (k < 0)
             return -1;
         if (k == 0)
-            return (ssize_t)n;
-        n += (size_t)k;
+            return static_cast<ssize_t>(n);
+        n += static_cast<size_t>(k);
         if (n == size)
             return -1;
     }
 }
 
-VPRIV int vccd_backend_forward(const struct vccd_request *r, const char *sock);
+VPRIV int backend_forward(const struct vccd::Request *r, const char *sock);
 
 /* all of fd into a malloc'ed *buf (*len bytes); nonzero on a read error */
-VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
+VPRIV int fd_read_all(int fd, char **buf, size_t *len)
 {
     size_t cap = 0, n = 0;
-    char *b = NULL;
+    char *b = nullptr;
 
     for (;;) {
         ssize_t k;
 
         if (cap - n < 65536) {
-            char *nb = (char *)realloc(b, cap = cap ? cap * 2 : 1 << 16);
+            size_t selected;
+            if (cap) {
+                selected = cap * 2;
+            } else {
+                selected = static_cast<size_t>(1 << 16);
+            }
+            char *nb = static_cast<char *>(realloc(b, cap = selected));
 
             if (!nb)
                 break;
@@ -138,7 +152,7 @@ VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
             *buf = b, *len = n;
             return k < 0;
         }
-        n += (size_t)k;
+        n += static_cast<size_t>(k);
     }
     *buf = b, *len = n;
     return 1;
@@ -146,15 +160,15 @@ VPRIV int vccd_fd_read_all(int fd, char **buf, size_t *len)
 
 /* compile r for real with src[0..n) (already read from its stdin) as stdin:
    vcc, or the backend if there is one */
-VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
-                                   const char *src, size_t n)
+VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
+                              size_t n)
 {
-    struct vccd_request r2 = *r;
-    driver_environment e = {.cwd = r->cwd,
-                            .outfd = r->fds[1],
-                            .errfd = r->fds[2],
-                            .envp = r->envp,
-                            .infd = -1};
+    vccd::Request r2 = *r;
+    driver::Environment e = {.cwd = r->cwd,
+                             .outfd = r->fds[1],
+                             .errfd = r->fds[2],
+                             .envp = r->envp,
+                             .infd = -1};
     int fd, status;
 
     if (n > 8192) {
@@ -162,12 +176,17 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
         const char *td = getenv("TMPDIR");
         char path[4096];
 
-        snprintf(path, sizeof(path), "%s/vccd-stdin.XXXXXX",
-                 td && *td ? td : "/tmp");
+        const char *selected;
+        if (td && *td) {
+            selected = td;
+        } else {
+            selected = "/tmp";
+        }
+        snprintf(path, sizeof(path), "%s/vccd-stdin.XXXXXX", selected);
         if ((fd = mkstemp(path)) < 0)
             return 127;
         unlink(path);
-        if (!vccd_fd_write_full(fd, src, n) || lseek(fd, 0, SEEK_SET)) {
+        if (!vccd::fd_write_full(fd, src, n) || lseek(fd, 0, SEEK_SET)) {
             close(fd);
             return 127;
         }
@@ -177,7 +196,7 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
         if (pipe(p))
             return 127;
         /* a probe source fits in the pipe buffer: write it all, then compile */
-        if (!vccd_fd_write_full(p[1], src, n)) {
+        if (!vccd::fd_write_full(p[1], src, n)) {
             close(p[0]);
             close(p[1]);
             return 127;
@@ -185,27 +204,27 @@ VPRIV int vccd_probe_stdin_compile(const struct vccd_request *r,
         close(p[1]);
         fd = p[0];
     }
-    if (vccd_backend_socket) {
+    if (vccd::backend_socket) {
         r2.fds[0] = fd;
-        status = vccd_backend_forward(&r2, vccd_backend_socket);
+        status = vccd::backend_forward(&r2, vccd::backend_socket);
     } else {
         e.infd = fd;
-        status = driver_job_run(r->argc, r->argv, &e);
+        status = driver::job_run(r->argc, r->argv, &e);
     }
     close(fd);
     return status;
 }
 
-VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
+VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
 {
-    const char *out = NULL, *why;
+    const char *out = nullptr, *why;
     bool werror = false;
     int i, n;
 
-    if (kind == VCCD_PROBE_LINK) {
-        if (!vccd_capabilities_can_link) {
-            vccd_request_message_write(r, "%s: error: %s\n",
-                                       "cannot link user-space programs");
+    if (kind == vccd::VCCD_PROBE_LINK) {
+        if (!vccd::capabilities_can_link) {
+            vccd::request_message_write(r, "%s: error: %s\n",
+                                        "cannot link user-space programs");
             return 1;
         }
     }
@@ -218,18 +237,23 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
 
         if (a[0] != '-' || !a[1])
             continue; /* the input: /dev/null or - */
-        n = vccd_capabilities_cc_option_arity(
-            a, i + 1 < r->argc ? r->argv[i + 1] : NULL, &why);
+        char *next;
+        if (i + 1 < r->argc) {
+            next = r->argv[i + 1];
+        } else {
+            next = nullptr;
+        }
+        n = vccd::capabilities_cc_option_arity(a, next, &why);
         if (!n) {
-            vccd_request_message_write(
+            vccd::request_message_write(
                 r, "%s: error: unsupported option '%s'\n", why);
             return 1;
         }
         /* -D of a macro vcc predefines: -Wmacro-redefined, an error with -Werror */
         if (werror && !strncmp(a, "-D", 2) &&
-            vccd_capabilities_macro_is_predefined(a + 2)) {
-            vccd_request_message_write(r, "%s: error: '%s' macro redefined\n",
-                                       a + 2);
+            vccd::capabilities_macro_is_predefined(a + 2)) {
+            vccd::request_message_write(r, "%s: error: '%s' macro redefined\n",
+                                        a + 2);
             return 1;
         }
         if (n == 2) {
@@ -238,26 +262,30 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
             i++;
         }
     }
-    if (kind == VCCD_PROBE_AS || kind == VCCD_PROBE_SOURCE) {
+    if (kind == vccd::VCCD_PROBE_AS || kind == vccd::VCCD_PROBE_SOURCE) {
         char src[4096];
-        ssize_t len = vccd_probe_stdin_read(r, src, sizeof(src));
+        ssize_t len = vccd::probe_stdin_read(r, src, sizeof(src));
         int ok;
 
         if (len < 0) {
-            vccd_request_message_write(r, "%s: error: %s\n",
-                                       "probe input too large");
+            vccd::request_message_write(r, "%s: error: %s\n",
+                                        "probe input too large");
             return 1;
         }
-        ok = kind == VCCD_PROBE_AS
-                 ? vccd_capabilities_as_source_probe(src, (size_t)len)
-                 : vccd_capabilities_c_source_probe(src, (size_t)len);
+        if (kind == vccd::VCCD_PROBE_AS) {
+            ok = vccd::capabilities_as_source_probe(src,
+                                                    static_cast<size_t>(len));
+        } else {
+            ok = vccd::capabilities_c_source_probe(src,
+                                                   static_cast<size_t>(len));
+        }
         if (ok < 0) {
-            atomic_fetch_add(&vccd_probe_compile_count, 1);
-            return vccd_probe_stdin_compile(r, src, (size_t)len);
+            atomic_fetch_add(&vccd::probe_compile_count, 1);
+            return vccd::probe_stdin_compile(r, src, static_cast<size_t>(len));
         }
         if (!ok) {
-            vccd_request_message_write(r, "%s: error: %s\n",
-                                       "probe source rejected");
+            vccd::request_message_write(r, "%s: error: %s\n",
+                                        "probe source rejected");
             return 1;
         }
     }
@@ -272,7 +300,7 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
             snprintf(path, sizeof(path), "%s/%s", r->cwd, out);
         fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fd < 0) {
-            vccd_request_message_write(
+            vccd::request_message_write(
                 r, "%s: error: cannot open output '%s'\n", out);
             return 1;
         }
@@ -282,21 +310,23 @@ VPRIV int vccd_probe_cc_answer(const struct vccd_request *r, int kind)
 }
 
 /* `ld -v <opt>...`: version query plus options; answered from the table */
-VPRIV bool vccd_probe_ld_is_query(const struct vccd_request *r)
+VPRIV bool probe_ld_is_query(const struct vccd::Request *r)
 {
     return r->argc >= 3 && !strcmp(r->argv[1], "-v");
 }
 
-VPRIV int vccd_probe_ld_answer(const struct vccd_request *r)
+VPRIV int probe_ld_answer(const struct vccd::Request *r)
 {
     const char *why;
     int i;
 
     for (i = 2; i < r->argc; i++)
-        if (!vccd_capabilities_ld_option_is_accepted(r->argv[i], &why)) {
-            vccd_request_message_write(r, "%s: error: unknown argument '%s'\n",
-                                       why);
+        if (!vccd::capabilities_ld_option_is_accepted(r->argv[i], &why)) {
+            vccd::request_message_write(r, "%s: error: unknown argument '%s'\n",
+                                        why);
             return 1;
         }
     return 0;
 }
+
+} // namespace vccd

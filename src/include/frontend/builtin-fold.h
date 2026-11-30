@@ -110,11 +110,11 @@ enum vfold_op {
 #define VFOLD_CXX 2
 #define VFOLD_BOTH 3
 
-typedef struct vfold_row {
+struct vfold_row {
     const char *name;
     uint8_t op;
     uint8_t languages;
-} vfold_row;
+};
 
 /*
  * The row of a spelling, or NULL when no front end evaluates it.  The rows
@@ -137,7 +137,7 @@ static inline const vfold_row *vfold_find(const char *name, size_t length)
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
         if (!strncmp(rows[i].name, name, length) && !rows[i].name[length])
             return &rows[i];
-    return NULL;
+    return nullptr;
 }
 
 /*
@@ -177,13 +177,14 @@ static inline unsigned __int128 vfold_mask(unsigned __int128 value,
 {
     if (width >= 128)
         return value;
-    return value & ((((unsigned __int128)1) << width) - 1);
+    return value & (((static_cast<unsigned __int128>(1)) << width) - 1);
 }
 
 static inline unsigned vfold_count_ones(unsigned __int128 value)
 {
-    return (unsigned)(__builtin_popcountll((uint64_t)value) +
-                      __builtin_popcountll((uint64_t)(value >> 64)));
+    return static_cast<unsigned>(
+        __builtin_popcountll(static_cast<uint64_t>(value)) +
+        __builtin_popcountll(static_cast<uint64_t>(value >> 64)));
 }
 
 /* the leading zeros of a width-bit value (width when it is 0) */
@@ -262,13 +263,14 @@ static inline int vfold_integer(int op, unsigned __int128 value, unsigned width,
             r = (r << 1) | ((bits >> i) & 1);
         break;
     case vfold_absolute: {
-        __int128 s = (__int128)bits;
+        __int128 s = static_cast<__int128>(bits);
 
         if ((bits >> (width - 1)) & 1 && width < 128)
-            s = (__int128)(bits | ~((((unsigned __int128)1) << width) - 1));
+            s = static_cast<__int128>(
+                bits | ~(((static_cast<unsigned __int128>(1)) << width) - 1));
         if (s < 0)
             s = -s;
-        r = (unsigned __int128)s;
+        r = static_cast<unsigned __int128>(s);
         break;
     }
     default:
@@ -284,7 +286,7 @@ static inline unsigned __int128 vfold_rotate(unsigned __int128 value,
                                              unsigned __int128 count, int right)
 {
     unsigned __int128 bits = vfold_mask(value, width);
-    unsigned amount = (unsigned)(count % width);
+    unsigned amount = static_cast<unsigned>(count % width);
 
     if (right)
         amount = (width - amount) % width;
@@ -383,12 +385,12 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
 
             r = 0;
             if (shift < width)
-                r = ((unsigned __int128)1) << shift;
+                r = (static_cast<unsigned __int128>(1)) << shift;
         }
         break;
     case vfold_stdc_bit_floor:
         if (bits)
-            r = ((unsigned __int128)1)
+            r = (static_cast<unsigned __int128>(1))
                 << (width - 1 - vfold_leading_zeros(bits, width));
         break;
     case vfold_stdc_rotate_left_by:
@@ -438,7 +440,7 @@ static inline int vfold_align_integer(int kind, unsigned __int128 value,
     unsigned __int128 bits, mask;
 
     if (!alignment || (alignment & (alignment - 1)) || width > 64 ||
-        alignment > (((unsigned __int128)1) << (width - 1)))
+        alignment > ((static_cast<unsigned __int128>(1)) << (width - 1)))
         return 0;
     bits = vfold_mask(value, width);
     mask = vfold_mask(~(alignment - 1), width);

@@ -7,11 +7,11 @@ VPRIV uint32_t record_fallthrough_drop(
     void *records, uint32_t count, const record_layout *layout,
     void (*remap)(void *, uint32_t, uint32_t), void *ctx)
 {
-    unsigned char *base = (unsigned char *)records;
+    unsigned char *base = static_cast<unsigned char *>(records);
     uint32_t n = 0;
 
     for (uint32_t k = 0; k < count; k++) {
-        const unsigned char *i = base + (size_t)k * layout->stride;
+        const unsigned char *i = base + static_cast<size_t>(k) * layout->stride;
         bool drop = false;
 
         if (remap)
@@ -25,7 +25,8 @@ VPRIV uint32_t record_fallthrough_drop(
 			 * can follow only one jump, so this remains linear in count.
 			 */
             for (uint32_t j = k + 1; j < count; j++) {
-                const unsigned char *next = base + (size_t)j * layout->stride;
+                const unsigned char *next =
+                    base + static_cast<size_t>(j) * layout->stride;
                 uint32_t label;
 
                 if (next[layout->op_offset] != layout->label_op)
@@ -39,7 +40,8 @@ VPRIV uint32_t record_fallthrough_drop(
         }
         if (!drop) {
             if (n != k)
-                memcpy(base + (size_t)n * layout->stride, i, layout->stride);
+                memcpy(base + static_cast<size_t>(n) * layout->stride, i,
+                       layout->stride);
             n++;
         }
     }

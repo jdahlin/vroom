@@ -42,21 +42,24 @@
 #endif
 #endif
 
-typedef struct driver_buffer {
+namespace driver
+{
+
+struct Buffer {
     char *data;
     size_t length, capacity;
-    vjob_region *
+    port::JobRegion *
         region; /* the first 16 MB come from this per-thread region (driver_buffer_free puts it back) */
-} driver_buffer;
+};
 
 /* job-buffer.c */
-extern vjob_region_pool driver_buffer_pool;
-extern _Thread_local vjob_region
-    *driver_buffer_region; /* this job's (driver_job_run) */
+extern port::JobRegionPool buffer_pool;
+extern _Thread_local port::JobRegion
+    *buffer_region; /* this job's (driver_job_run) */
 
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
-struct driver_job {
+struct Job {
     /* search path lists (searchpath.c): each holds at most argc entries */
     const char **quote_directories, **include_directories, **system_directories,
         **after_directories, **search_directories;
@@ -83,7 +86,7 @@ struct driver_job {
     const char **cxx_arguments;
     int cxx_argument_count;
     char prefix_map_buffer[4096];
-    driver_buffer predefines, command_line_defines, include_text,
+    driver::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
@@ -118,17 +121,17 @@ struct driver_job {
     const char *x64_cpu;
     int no_sse, no_sse2,
         no_mmx; /* x86-64: -mno-sse, -mno-sse2, -mno-mmx (last one wins) */
-    uint64_t disabled_builtins[CC_DISABLED_BUILTIN_WORDS];
+    uint64_t disabled_builtins[cc::CC_DISABLED_BUILTIN_WORDS];
     /* optimization.c: per row of CC_OPTIMIZATIONS, 1 -fNAME, -1 -fno-NAME, 0 the level decides; the -fvir-* aids */
-    signed char optimization[CC_OPTIMIZATION_COUNT];
-    cc_vir_aids vir_aid;
+    signed char optimization[cc::CC_OPTIMIZATION_COUNT];
+    cc::VirAids vir_aid;
     int omit_frame_pointer; /* unspecified: x86 enables omission above -O0 */
     int sibling_calls; /* explicit sibling-call flags are ordered independently of -O */
     int x64_hardening_flags, patchable_entry_count, patchable_entry_before,
         stack_protector, stack_protector_guard_gs, auto_variables_zero;
     const char *
         stack_protector_guard_symbol; /* x86-64 hardening (cc_options.xcf ...) */
-    pp_opts pp_options;
+    pp::Opts pp_options;
     char *prefix_map;
     double start_time;
     int comments, no_line_markers;
@@ -155,82 +158,77 @@ struct driver_job {
 };
 
 /* output.c: the job's object state (assembler, ELF writer, serialised output) */
-extern _Thread_local as_context *driver_assembler;
-extern _Thread_local ElfObj *driver_object;
-extern _Thread_local uint8_t *driver_object_buffer;
-extern _Thread_local vbuffer driver_wasm_object;
+extern _Thread_local as::Context *assembler;
+extern _Thread_local obj::ElfObj *object;
+extern _Thread_local uint8_t *object_buffer;
+extern _Thread_local common::Buffer wasm_object;
 
 /* job-buffer.c */
-VPRIV void driver_buffer_append(driver_buffer *b, const char *s, size_t n);
-VPRIV void driver_buffer_append_string(driver_buffer *b, const char *s);
-VPRIV void driver_buffer_free(driver_buffer *b);
-VPRIV void driver_buffer_append_define(driver_buffer *b, const char *d);
+VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n);
+VPRIV void buffer_append_string(driver::Buffer *b, const char *s);
+VPRIV void buffer_free(driver::Buffer *b);
+VPRIV void buffer_append_define(driver::Buffer *b, const char *d);
 /* output.c */
-VPRIV const char *driver_path_resolve(const char *cwd, const char *path,
-                                      char *buf, size_t cap);
-VPRIV int driver_output_write_all(int fd, const char *p, size_t n);
-VPRIV bool driver_client_is_gone(void);
-VPRIV void driver_output_mode_set(int fd);
-VPRIV bool driver_output_temporary_name(char *t, size_t cap, const char *f);
-VPRIV int driver_output_file_write(const char *cwd, const char *path,
-                                   const char *s, size_t n, int errfd);
-VPRIV int driver_output_write(const char *cwd, const char *out, int outfd,
-                              const char *s, size_t n, int errfd);
-VPRIV unsigned long long driver_clock_nanoseconds(void);
-VPRIV void driver_object_state_acquire(void);
-VPRIV void driver_object_state_release(void);
-VPRIV int driver_object_write(const char *cwd, const char *out, int outfd,
-                              int errfd, int macho);
-VPRIV const char *driver_object_name(const char *main_file, char *buf,
-                                     size_t cap);
+VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
+                               size_t cap);
+VPRIV int output_write_all(int fd, const char *p, size_t n);
+VPRIV bool client_is_gone(void);
+VPRIV void output_mode_set(int fd);
+VPRIV bool output_temporary_name(char *t, size_t cap, const char *f);
+VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
+                            size_t n, int errfd);
+VPRIV int output_write(const char *cwd, const char *out, int outfd,
+                       const char *s, size_t n, int errfd);
+VPRIV unsigned long long clock_nanoseconds(void);
+VPRIV void object_state_acquire(void);
+VPRIV void object_state_release(void);
+VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
+                       int macho);
+VPRIV const char *object_name(const char *main_file, char *buf, size_t cap);
 /* depfile.c */
-VPRIV int driver_depfile_write(const pp *p, const char *cwd,
-                               const char *depfile, const char *target,
-                               int nosys, int phony, const char *first,
-                               const char *out, int outfd, int errfd);
+VPRIV int depfile_write(const pp::Context *p, const char *cwd,
+                        const char *depfile, const char *target, int nosys,
+                        int phony, const char *first, const char *out,
+                        int outfd, int errfd);
 /* exceptions on: C++ unless -fno-exceptions, C with -fexceptions (clang's defaults) */
-static inline int driver_exceptions(const struct driver_job *job)
+static inline int exceptions(const struct driver::Job *job)
 {
     if (job->cxx)
         return !job->no_exceptions;
     return job->c_exceptions;
 }
 
-VPRIV void driver_depfile_names(struct driver_job *job);
+VPRIV void depfile_names(driver::Job *job);
 /* tokcmp.c */
-VPRIV void driver_tokens_hash_run(struct driver_job *job, pp *p,
-                                  const driver_environment *env);
+VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
+                           const driver::Environment *env);
 /* searchpath.c */
-VPRIV void driver_searchpath_alloc(struct driver_job *job, int argc,
-                                   const driver_environment *env);
-VPRIV void driver_searchpath_build(struct driver_job *job,
-                                   const driver_environment *env);
+VPRIV void searchpath_alloc(driver::Job *job, int argc,
+                            const driver::Environment *env);
+VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env);
 /* predef.c */
-VPRIV void driver_predef_build(struct driver_job *job);
-VPRIV const char *const *driver_predef_darwin_system_directories(size_t *n);
-VPRIV const char *const *driver_predef_darwin_framework_directories(size_t *n);
+VPRIV void predef_build(driver::Job *job);
+VPRIV const char *const *predef_darwin_system_directories(size_t *n);
+VPRIV const char *const *predef_darwin_framework_directories(size_t *n);
 /* target-a64.c, target-x64.c */
-VPRIV int driver_target_lse_detect(const char *v, bool cpu);
-VPRIV int driver_target_features_check(struct driver_job *job, int argc,
-                                       char **argv);
+VPRIV int target_lse_detect(const char *v, bool cpu);
+VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
 /* input.c */
-VPRIV int driver_input_read(struct driver_job *job,
-                            const driver_environment *env);
+VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */
-VPRIV int driver_explain_run(int argc, char **argv,
-                             const driver_environment *env);
+VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.c: 0 to go on, 1 to end the job (status set), 2 to return 1 at once (the -ftls-model= error) */
-VPRIV int driver_cmdline_parse(struct driver_job *job, int argc, char **argv);
-VPRIV int driver_cmdline_check(struct driver_job *job);
+VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
+VPRIV int cmdline_check(driver::Job *job);
 /* optimization.c */
-VPRIV int driver_optimization_level(const char *s);
-VPRIV bool driver_optimization_option(struct driver_job *job, const char *a);
-VPRIV cc_optimizations
-driver_optimization_resolve(const struct driver_job *job);
+VPRIV int optimization_level(const char *s);
+VPRIV bool optimization_option(driver::Job *job, const char *a);
+VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);
 /* warning-groups.c */
-VPRIV int driver_warning_groups_check(struct driver_job *job);
+VPRIV int warning_groups_check(driver::Job *job);
 /* job.c */
-VPRIV const char *driver_environment_get(const driver_environment *env,
-                                         const char *name);
+VPRIV const char *environment_get(const driver::Environment *env,
+                                  const char *name);
 
+} // namespace driver
 #endif

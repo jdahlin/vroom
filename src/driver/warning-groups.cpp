@@ -12,8 +12,11 @@
 #include "driver-internal.h"
 #include "common/span.h"
 
+namespace driver
+{
+
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_warning_groups_check(struct driver_job *job)
+VPRIV int warning_groups_check(driver::Job *job)
 {
     if (job->warning_argument_count) {
         /* clang: a -W option naming no warning group is -Wunknown-warning-option, which kbuild's
@@ -24,7 +27,7 @@ VPRIV int driver_warning_groups_check(struct driver_job *job)
         bool strict = false;
 
         for (auto warning_argument :
-             vspan(job->warning_arguments, job->warning_argument_count))
+             common::vspan(job->warning_arguments, job->warning_argument_count))
             if (!strcmp(warning_argument, "-Werror=unknown-warning-option"))
                 strict = true;
         for (int i = 0; strict && i < job->warning_argument_count; i++) {
@@ -67,3 +70,5 @@ VPRIV int driver_warning_groups_check(struct driver_job *job)
     }
     return 0;
 }
+
+} // namespace driver

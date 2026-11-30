@@ -17,18 +17,18 @@ static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
         V->failure_reason = VIRBUILD_FAILURE(use_before_definition);
         return 0;
     }
-    if (q->insn.op == VIR_OP_SLOTADDR) {
+    if (q->insn.op == vir::VIR_OP_SLOTADDR) {
         virbuild_preir_slot *s = &V->slots[q->insn.a];
 
         if (s->final_slot == VIRBUILD_BLOCK_NONE)
-            s->final_slot = vir_slot_add(&V->f, s->size, s->align,
-                                         s->exposed ? 0 : 0, s->off);
-        return V->value_map[v] =
-                   vir_constant_add(&V->f, VIR_OP_SLOTADDR, VIR_TYPE_PTR,
-                                    s->final_slot, q->insn.b, q->insn.c);
+            s->final_slot = vir::slot_add(&V->f, s->size, s->align,
+                                          s->exposed ? 0 : 0, s->off);
+        return V->value_map[v] = vir::constant_add(
+                   &V->f, vir::VIR_OP_SLOTADDR, vir::VIR_TYPE_PTR,
+                   s->final_slot, q->insn.b, q->insn.c);
     }
-    return V->value_map[v] = vir_constant_add(&V->f, q->insn.op, q->insn.type,
-                                              q->insn.a, q->insn.b, q->insn.c);
+    return V->value_map[v] = vir::constant_add(&V->f, q->insn.op, q->insn.type,
+                                               q->insn.a, q->insn.b, q->insn.c);
 }
 
 static uint32_t virbuild_to_vir_block(virbuild_context *V, uint32_t b)
@@ -39,25 +39,26 @@ static uint32_t virbuild_to_vir_block(virbuild_context *V, uint32_t b)
 VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
 {
     virbuild_context *V = e->vir_builder;
-    vir_function *f = &V->f;
-    vir_insn in = V->insns[i].insn;
-    const vir_opcode_info *oi = &vir_opcode_table[in.op];
+    vir::Function *f = &V->f;
+    vir::Insn in = V->insns[i].insn;
+    const vir::OpcodeInfo *oi = &vir::opcode_table[in.op];
     uint32_t w[3] = {in.a, in.b, in.c};
 
     for (int k = 0; k < 3; k++)
         if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
-            !(in.op == VIR_OP_BRIF && k > 0))
+            !(in.op == vir::VIR_OP_BRIF && k > 0))
             w[k] = virbuild_to_vir_value(e, w[k]);
     switch (in.op) {
-    case VIR_OP_CALL:
-    case VIR_OP_INVOKE: {
+    case vir::VIR_OP_CALL:
+    case vir::VIR_OP_INVOKE: {
         uint32_t n = V->extra[in.c], o, successors = 0;
 
-        if (in.op == VIR_OP_INVOKE)
+        if (in.op == vir::VIR_OP_INVOKE)
             successors = 2;
-        w[1] = vir_extra_add(f, &V->extra[in.b],
-                             3 + 2 * VIR_SIGNATURE_GROUP_COUNT(V->extra[in.b]));
-        o = vir_extra_add(f, &V->extra[in.c], 1 + n + successors);
+        w[1] =
+            vir::extra_add(f, &V->extra[in.b],
+                           3 + 2 * VIR_SIGNATURE_GROUP_COUNT(V->extra[in.b]));
+        o = vir::extra_add(f, &V->extra[in.c], 1 + n + successors);
         for (uint32_t k = 0; k < n; k++)
             f->extra[o + 1 + k] =
                 virbuild_to_vir_value(e, V->extra[in.c + 1 + k]);
@@ -67,12 +68,13 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         w[2] = o;
         break;
     }
-    case VIR_OP_LANDINGPAD: /* flags, clause count, clauses (no symbols from the builder yet) */
-        w[0] = vir_extra_add(f, &V->extra[in.a], 2 + V->extra[in.a + 1]);
+    case vir::
+        VIR_OP_LANDINGPAD: /* flags, clause count, clauses (no symbols from the builder yet) */
+        w[0] = vir::extra_add(f, &V->extra[in.a], 2 + V->extra[in.a + 1]);
         break;
-    case VIR_OP_RET: {
+    case vir::VIR_OP_RET: {
         uint32_t n = V->extra[in.c],
-                 o = vir_extra_add(f, &V->extra[in.c], 1 + n);
+                 o = vir::extra_add(f, &V->extra[in.c], 1 + n);
 
         for (uint32_t k = 0; k < n; k++)
             f->extra[o + 1 + k] =
@@ -80,7 +82,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         w[2] = o;
         break;
     }
-    case VIR_OP_BR: {
+    case vir::VIR_OP_BR: {
         uint32_t t = in.a, n = 0, j = 0, o = 0;
 
         while (j < V->blocks[t].predecessor_count &&
@@ -92,31 +94,35 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
                     virbuild_to_vir_value(e, V->extra[V->insns[p].insn.b + j]);
 
                 if (!n)
-                    o = vir_extra_add(f, &a, 1);
+                    o = vir::extra_add(f, &a, 1);
                 else
-                    vir_extra_add(f, &a, 1);
+                    vir::extra_add(f, &a, 1);
                 n++;
             }
         w[0] = virbuild_to_vir_block(V, t);
-        w[2] = n ? o : 0;
+        if (n) {
+            w[2] = o;
+        } else {
+            w[2] = 0;
+        }
         break;
     }
-    case VIR_OP_BRIF:
+    case vir::VIR_OP_BRIF:
         w[1] = virbuild_to_vir_block(V, in.b),
         w[2] = virbuild_to_vir_block(V, in.c);
         break;
-    case VIR_OP_IBR: {
+    case vir::VIR_OP_IBR: {
         uint32_t n = V->extra[in.c];
-        w[2] = vir_extra_add(f, &V->extra[in.c], n + 1);
+        w[2] = vir::extra_add(f, &V->extra[in.c], n + 1);
         for (uint32_t k = 0; k < n; k++)
             f->extra[w[2] + 1 + k] =
                 virbuild_to_vir_block(V, V->extra[in.c + 1 + k]);
         break;
     }
-    case VIR_OP_SWITCH: {
+    case vir::VIR_OP_SWITCH: {
         uint32_t n = V->extra[in.c],
-                 st = vir_switch_stride(V->insns[in.a].insn.type),
-                 o = vir_extra_add(f, &V->extra[in.c], 1 + n * st);
+                 st = vir::switch_stride(V->insns[in.a].insn.type),
+                 o = vir::extra_add(f, &V->extra[in.c], 1 + n * st);
 
         for (uint32_t k = 0; k < n; k++)
             f->extra[o + 1 + k * st + st - 1] =
@@ -131,7 +137,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         return false;
     {
         uint32_t v =
-            vir_insn_add(f, in.op, in.type, in.flags, w[0], w[1], w[2]);
+            vir::insn_add(f, in.op, in.type, in.flags, w[0], w[1], w[2]);
 
         if (!v)
             return false;

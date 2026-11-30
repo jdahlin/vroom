@@ -25,15 +25,18 @@
 #include <limits.h>
 #include "common/span.h"
 
+namespace driver
+{
+
 /* the triple says Windows x64 through MinGW-w64 */
-static bool driver_mingw_triple(const char *t)
+static bool mingw_triple(const char *t)
 {
     return !strncmp(t, "x86_64-", 7) &&
            (strstr(t, "-mingw32") || strstr(t, "-windows-gnu"));
 }
 
 /* compile options whose value is the next argument */
-static bool driver_mingw_option_takes_value(const char *a)
+static bool mingw_option_takes_value(const char *a)
 {
     static const char *const v[] = {
         "-o",
@@ -74,7 +77,7 @@ static bool driver_mingw_option_takes_value(const char *a)
     return false;
 }
 
-static bool driver_mingw_is_source(const char *a)
+static bool mingw_is_source(const char *a)
 {
     size_t n = strlen(a);
 
@@ -83,7 +86,7 @@ static bool driver_mingw_is_source(const char *a)
                                 a[n - 1] == 's' || a[n - 1] == 'i'));
 }
 
-bool driver_mingw_link_wanted(int argc, char **argv)
+bool mingw_link_wanted(int argc, char **argv)
 {
     bool mingw = false, inputs = false;
 
@@ -91,10 +94,10 @@ bool driver_mingw_link_wanted(int argc, char **argv)
         const char *a = argv[i];
 
         if (!strncmp(a, "--target=", 9))
-            mingw = driver_mingw_triple(a + 9);
+            mingw = driver::mingw_triple(a + 9);
         else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
                  i + 1 < argc)
-            mingw = driver_mingw_triple(argv[++i]);
+            mingw = driver::mingw_triple(argv[++i]);
         else if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
                  !strcmp(a, "-fsyntax-only") || !strcmp(a, "-M") ||
                  !strcmp(a, "-MM") || !strcmp(a, "--cmp") ||
@@ -103,7 +106,7 @@ bool driver_mingw_link_wanted(int argc, char **argv)
                  !strcmp(a, "-dumpmachine") || !strcmp(a, "-###"))
             return false;
         else if (a[0] == '-' && a[1]) {
-            if (driver_mingw_option_takes_value(a))
+            if (driver::mingw_option_takes_value(a))
                 i++;
         } else
             inputs = true;
@@ -112,10 +115,10 @@ bool driver_mingw_link_wanted(int argc, char **argv)
 }
 
 /* libvccrt.a: VCC_VCCRT, else vccrt/libvccrt.a beside the running program */
-static bool driver_mingw_runtime_find(const driver_environment *env, char *path,
-                                      size_t cap)
+static bool mingw_runtime_find(const driver::Environment *env, char *path,
+                               size_t cap)
 {
-    const char *v = NULL;
+    const char *v = nullptr;
 
     for (char **e = env->envp; e && *e; e++)
         if (!strncmp(*e, "VCC_VCCRT=", 10))
@@ -141,15 +144,15 @@ static bool driver_mingw_runtime_find(const driver_environment *env, char *path,
     return access(path, R_OK) == 0;
 }
 
-int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
-                          driver_linker_function *link, void *ctx)
+int mingw_link_run(int argc, char **argv, const driver::Environment *env,
+                   driver::LinkerFunction *link, void *ctx)
 {
-    const char *out = "a.exe", *sysroot = NULL;
+    const char *out = "a.exe", *sysroot = nullptr;
     bool shared = false, static_ = false, nostdlib = false,
          nodefaultlibs = false, nostartfiles = false;
     bool unicode = false, threads = false, pthread = false, strip = false,
          verbose = false, ssp = false;
-    const char *subsystem = NULL;
+    const char *subsystem = nullptr;
     int nsrc = 0, errfd = env->errfd >= 0 ? env->errfd : 2;
 
     for (int i = 1; i < argc; i++) {
@@ -190,9 +193,9 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
         else if (!strcmp(a, "-mconsole"))
             subsystem = "console";
         else if (a[0] == '-' && a[1]) {
-            if (driver_mingw_option_takes_value(a))
+            if (driver::mingw_option_takes_value(a))
                 i++;
-        } else if (driver_mingw_is_source(a))
+        } else if (driver::mingw_is_source(a))
             nsrc++;
     }
     if (!sysroot || !*sysroot) {
@@ -204,21 +207,24 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
     char rt[PATH_MAX];
 
     if (!nostdlib && !nodefaultlibs &&
-        !driver_mingw_runtime_find(env, rt, sizeof rt)) {
+        !driver::mingw_runtime_find(env, rt, sizeof rt)) {
         dprintf(errfd, "vcc: error: libvccrt.a not found (make -C src vccrt, "
                        "or VCC_VCCRT=PATH)\n");
         return 1;
     }
 
-    size_t cap = (size_t)argc * 2 + 96;
-    char **cav = (char **)(malloc(((size_t)argc + 8) * sizeof(char *))),
-         **lav = (char **)(malloc(cap * sizeof(char *)));
-    char (*tmp)[PATH_MAX + 32] =
-        (decltype(tmp))(nsrc ? malloc((size_t)nsrc * sizeof(*tmp)) : NULL);
-    char (*own)[PATH_MAX + 64] = (decltype(own))(malloc(
-        ((size_t)argc + 16) * sizeof(*own))); /* paths and -lX made here */
-    char **wl = (char **)(malloc(((size_t)argc + 1) *
-                                 sizeof(char *))); /* the -Wl, copies */
+    size_t cap = static_cast<size_t>(argc) * 2 + 96;
+    char **cav = static_cast<char **>(
+             malloc((static_cast<size_t>(argc) + 8) * sizeof(char *))),
+         **lav = static_cast<char **>(malloc(cap * sizeof(char *)));
+    char (*tmp)[PATH_MAX + 32] = static_cast<decltype(tmp)>(
+        nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(*tmp)) : nullptr);
+    char (*own)[PATH_MAX + 64] = static_cast<decltype(own)>(
+        malloc((static_cast<size_t>(argc) + 16) *
+               sizeof(*own))); /* paths and -lX made here */
+    char **wl =
+        static_cast<char **>(malloc((static_cast<size_t>(argc) + 1) *
+                                    sizeof(char *))); /* the -Wl, copies */
     int nc = 1, nl = 0, ntmp = 0, nown = 0, nwl = 0, status = 0;
 
     if (!cav || !lav || (nsrc && !tmp) || !own || !wl) {
@@ -251,7 +257,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
             continue;
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
-            if (driver_mingw_option_takes_value(a) && i + 1 < argc)
+            if (driver::mingw_option_takes_value(a) && i + 1 < argc)
                 cav[nc++] = argv[++i];
         }
     }
@@ -294,7 +300,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
             lav[nl++] = VUNCONST(char *, a), lav[nl++] = argv[++i];
         else if (!strncmp(a, "-L", 2))
             lav[nl++] = VUNCONST(char *, a);
-        else if (a[0] == '-' && a[1] && driver_mingw_option_takes_value(a))
+        else if (a[0] == '-' && a[1] && driver::mingw_option_takes_value(a))
             i++;
     }
     lav[nl++] = OWN("-L%s/x86_64-w64-mingw32/lib", sysroot);
@@ -329,17 +335,17 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
                 q = strchr(p, ',');
                 if (q)
                     *q++ = 0;
-                if (nl + 8 < (int)cap)
+                if (nl + 8 < static_cast<int>(cap))
                     lav[nl++] = p;
             }
             continue;
         }
         if (a[0] == '-' && a[1]) {
-            if (driver_mingw_option_takes_value(a))
+            if (driver::mingw_option_takes_value(a))
                 i++;
             continue;
         }
-        if (!driver_mingw_is_source(a)) {
+        if (!driver::mingw_is_source(a)) {
             lav[nl++] = VUNCONST(
                 char *, a); /* an object, archive, import library or .def */
             continue;
@@ -351,9 +357,9 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
         cav[k++] = VUNCONST(char *, a);
         cav[k++] = "-o";
         cav[k++] = tmp[ntmp];
-        cav[k] = NULL;
+        cav[k] = nullptr;
         lav[nl++] = tmp[ntmp++];
-        status = driver_job_run(k, cav, env);
+        status = driver::job_run(k, cav, env);
     }
     if (!nostdlib && !nodefaultlibs) {
         static const char *const tail[] = {"-ladvapi32", "-lshell32",
@@ -387,7 +393,7 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
     }
     if (!nostdlib && !nostartfiles)
         lav[nl++] = OWN("%s/x86_64-w64-mingw32/lib/crtend.o", sysroot);
-    lav[nl] = NULL;
+    lav[nl] = nullptr;
 #undef OWN
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */
@@ -395,13 +401,13 @@ int driver_mingw_link_run(int argc, char **argv, const driver_environment *env,
             dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
     if (!status)
         status = link(nl, lav, ctx);
-    for (auto &entry : vspan(tmp, ntmp)) {
+    for (auto &entry : common::vspan(tmp, ntmp)) {
         char path[PATH_MAX + 64];
 
-        unlink(driver_path_resolve(env->cwd, entry, path, sizeof path));
+        unlink(driver::path_resolve(env->cwd, entry, path, sizeof path));
     }
 done:
-    for (auto entry : vspan(wl, nwl))
+    for (auto entry : common::vspan(wl, nwl))
         free(entry);
     free(wl);
     free(cav);
@@ -410,3 +416,5 @@ done:
     free(own);
     return status;
 }
+
+} // namespace driver

@@ -7,26 +7,29 @@
 #include <errno.h>
 #include "common/span.h"
 
-typedef struct fu_sel {
+namespace cc
+{
+
+struct fu_sel {
     char *owner, *field, *neu;
     uint32_t fid;
     bool star;
-} fu_sel;
+};
 
-typedef struct fu_use {
-    ptok t;
+struct fu_use {
+    pp::ptok t;
     uint32_t tag, idx;
     uint8_t role;
-} fu_use;
+};
 
-struct cc_field_uses {
+struct FieldUses {
     fu_sel *sel;
     uint32_t nsel;
     uint32_t *fids; /* the selected field-name ids, sorted */
     uint32_t nfids;
     bool any_star;
-    ptok pend;   /* the name token of the member access being parsed */
-    ptok *names; /* declarator names seen inside struct bodies */
+    pp::ptok pend;   /* the name token of the member access being parsed */
+    pp::ptok *names; /* declarator names seen inside struct bodies */
     size_t nnames, capnames;
     fu_use *use;
     size_t nuse, capuse;
@@ -43,11 +46,11 @@ struct cc_field_uses {
     /* the nsel elements at sel */
     auto sel_range() const
     {
-        return vspan(sel, nsel);
+        return common::vspan(sel, nsel);
     }
 };
 
-typedef struct cc_field_uses fu;
+using fu = cc::FieldUses;
 
 #define FU_NONE UINT32_MAX
 
@@ -55,7 +58,11 @@ typedef struct cc_field_uses fu;
 static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
 {
     while (n >= *cap) {
-        *cap = *cap ? *cap * 2 : 256;
+        if (*cap) {
+            *cap = *cap * 2;
+        } else {
+            *cap = 256;
+        }
         p = realloc(p, *cap * sz);
         if (!p) {
             fputs("vcc: out of memory\n", stderr);
@@ -75,31 +82,36 @@ static __attribute__((format(printf, 2, 3))) void fu_printf(fu *u,
         va_start(ap, f);
         n = vsnprintf(u->out + u->nout, u->capout - u->nout, f, ap);
         va_end(ap);
-        if (n >= 0 && u->nout + (size_t)n < u->capout) {
-            u->nout += (size_t)n;
+        if (n >= 0 && u->nout + static_cast<size_t>(n) < u->capout) {
+            u->nout += static_cast<size_t>(n);
             return;
         }
-        u->out = (char *)fu_grow(u->out, u->capout, &u->capout, 1);
+        u->out = static_cast<char *>(fu_grow(u->out, u->capout, &u->capout, 1));
     }
 }
 
 static int fu_cmp_u32(const void *a, const void *b)
 {
-    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    uint32_t x = *static_cast<const uint32_t *>(a),
+             y = *static_cast<const uint32_t *>(b);
 
-    return x < y ? -1 : x > y;
+    if (x < y) {
+        return -1;
+    } else {
+        return static_cast<int>(x > y);
+    }
 }
 
-CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
+CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
 {
     FILE *f = fopen(path, "r");
-    char *line = NULL;
+    char *line = nullptr;
     size_t cap = 0;
-    fu *u = (fu *)calloc(1, sizeof *u);
+    fu *u = static_cast<fu *>(calloc(1, sizeof *u));
     size_t scap = 0;
 
     c->field_uses = u;
-    pp_macro_text_keep(c->p);
+    pp::macro_text_keep(c->p);
     if (!f) {
         fprintf(stderr, "vcc: error: VCC_FIELD_USES: cannot read %s: %s\n",
                 path, strerror(errno));
@@ -107,7 +119,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
         return;
     }
     while (getline(&line, &cap, f) > 0) {
-        char *s = line, *e, *spec, *neu = NULL, *dot;
+        char *s = line, *e, *spec, *neu = nullptr, *dot;
         fu_sel *x;
 
         if ((e = strchr(s, '#')))
@@ -128,7 +140,7 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
                 s++;
             *s = 0;
             if (neu == s)
-                neu = NULL;
+                neu = nullptr;
         }
         dot = strrchr(spec, '.');
         if (!dot || dot == spec || !dot[1]) {
@@ -139,20 +151,25 @@ CC_PRIVATE void cc_field_uses_begin(cc *c, const char *path)
             c->errors++;
             continue;
         }
-        u->sel = (fu_sel *)fu_grow(u->sel, u->nsel, &scap, sizeof *u->sel);
+        u->sel = static_cast<fu_sel *>(
+            fu_grow(u->sel, u->nsel, &scap, sizeof *u->sel));
         x = &u->sel[u->nsel++];
-        x->owner = strndup(spec, (size_t)(dot - spec));
+        x->owner = strndup(spec, static_cast<size_t>(dot - spec));
         x->field = strdup(dot + 1);
-        x->neu = neu ? strdup(neu) : NULL;
+        if (neu) {
+            x->neu = strdup(neu);
+        } else {
+            x->neu = nullptr;
+        }
         x->star = !strcmp(x->field, "*");
         if (x->star)
             u->any_star = true;
         else
-            x->fid = vintern_cstr(x->field);
+            x->fid = common::intern_cstr(x->field);
     }
     free(line);
     fclose(f);
-    u->fids = (uint32_t *)(malloc((u->nsel + 1) * sizeof(uint32_t)));
+    u->fids = static_cast<uint32_t *>(malloc((u->nsel + 1) * sizeof(uint32_t)));
     for (const auto &sel : u->sel_range())
         if (!sel.star)
             u->fids[u->nfids++] = sel.fid;
@@ -166,102 +183,105 @@ static bool fu_wanted(const fu *u, uint32_t id)
 }
 
 /* a record's body starts: tok(c) is its '{' */
-CC_PRIVATE void cc_field_uses_def(cc *c, uint32_t ti)
+CC_PRIVATE void field_uses_def(cc::Context *c, uint32_t ti)
 {
     fu *u = c->field_uses;
 
-    u->defs = (__typeof__(u->defs))fu_grow(u->defs, u->ndefs, &u->capdefs,
-                                           sizeof *u->defs);
+    u->defs = static_cast<__typeof__(u->defs)>(
+        fu_grow(u->defs, u->ndefs, &u->capdefs, sizeof *u->defs));
     u->defs[u->ndefs].tag = ti;
-    u->defs[u->ndefs++].loc = tok(c)->loc;
+    u->defs[u->ndefs++].loc = cc::tok(c)->loc;
 }
 
-CC_PRIVATE void cc_field_uses_name_keep(cc *c)
+CC_PRIVATE void field_uses_name_keep(cc::Context *c)
 {
     fu *u = c->field_uses;
 
-    u->pend = *tok(c);
+    u->pend = *cc::tok(c);
     if (c->in_struct) {
-        u->names = (ptok *)fu_grow(u->names, u->nnames, &u->capnames,
-                                   sizeof *u->names);
-        u->names[u->nnames++] = *tok(c);
+        u->names = static_cast<pp::ptok *>(
+            fu_grow(u->names, u->nnames, &u->capnames, sizeof *u->names));
+        u->names[u->nnames++] = *cc::tok(c);
     }
 }
 
-static void fu_add(cc *c, int role, uint32_t tag, uint32_t idx, const ptok *t)
+static void fu_add(cc::Context *c, int role, uint32_t tag, uint32_t idx,
+                   const pp::ptok *t)
 {
     fu *u = c->field_uses;
 
-    u->use = (fu_use *)fu_grow(u->use, u->nuse, &u->capuse, sizeof *u->use);
+    u->use = static_cast<fu_use *>(
+        fu_grow(u->use, u->nuse, &u->capuse, sizeof *u->use));
     u->use[u->nuse++] = VCC_LITERAL(fu_use, .t = *t, .tag = tag, .idx = idx,
                                     .role = (uint8_t)role);
 }
 
 /* a member declaration: the declarator's name token is the one kept at loc */
-CC_PRIVATE void cc_field_uses_decl(cc *c, uint32_t tag, uint32_t idx,
-                                   uint32_t name, uint32_t loc)
+CC_PRIVATE void field_uses_decl(cc::Context *c, uint32_t tag, uint32_t idx,
+                                uint32_t name, uint32_t loc)
 {
     fu *u = c->field_uses;
 
     if (!fu_wanted(u, name))
         return;
-    for (uint32_t i = (uint32_t)u->nnames; i-- > 0;)
+    for (uint32_t i = static_cast<uint32_t>(u->nnames); i-- > 0;)
         if (u->names[i].loc == loc && u->names[i].id == name) {
-            fu_add(c, FU_DECL, tag, idx, &u->names[i]);
+            fu_add(c, cc::FU_DECL, tag, idx, &u->names[i]);
             return;
         }
 }
 
 /* n: the node member() returned for the name kept by cc_field_uses_name_keep */
-CC_PRIVATE void cc_field_uses_member(cc *c, uint32_t n, uint32_t id)
+CC_PRIVATE void field_uses_member(cc::Context *c, uint32_t n, uint32_t id)
 {
     fu *u = c->field_uses;
 
-    if (AST_NODE(n)->op != AST_NODE_MEMBER || !fu_wanted(u, id))
+    if (AST_NODE(n)->op != cc::AST_NODE_MEMBER || !fu_wanted(u, id))
         return;
     if (AST_NODE(n)->b < c->ntag &&
         AST_NODE(n)->c < c->tags[AST_NODE(n)->b].nfield &&
         c->tags[AST_NODE(n)->b].f[AST_NODE(n)->c].name == id)
-        fu_add(c, FU_MEMBER, AST_NODE(n)->b, AST_NODE(n)->c, &u->pend);
+        fu_add(c, cc::FU_MEMBER, AST_NODE(n)->b, AST_NODE(n)->c, &u->pend);
 }
 
 /* cc_member_find's result for the name at tok(c): the last step of the path is the named field */
-CC_PRIVATE void cc_field_uses_path_record(cc *c, int role, uint32_t tag,
-                                          const uint32_t *path, int depth)
+CC_PRIVATE void field_uses_path_record(cc::Context *c, int role, uint32_t tag,
+                                       const uint32_t *path, int depth)
 {
     fu *u = c->field_uses;
     uint32_t ti = tag;
 
     for (int i = 0; i + 1 < depth; i++)
         ti = AST_TYPE(c, c->tags[ti].f[path[i]].ty)->aux;
-    if (fu_wanted(u, tok(c)->id))
-        fu_add(c, role, ti, path[depth - 1], tok(c));
+    if (fu_wanted(u, cc::tok(c)->id))
+        fu_add(c, role, ti, path[depth - 1], cc::tok(c));
 }
 
 /* ---- the end of the TU ---- */
 
-static bool fu_complete(const cc *c, uint32_t ti)
+static bool fu_complete(const cc::Context *c, uint32_t ti)
 {
-    return ti < c->ntag && (c->tags[ti].flags & AST_RECORD_FLAG_COMPLETE) &&
-           !(c->tags[ti].flags & AST_RECORD_FLAG_ENUM);
+    return ti < c->ntag && (c->tags[ti].flags & cc::AST_RECORD_FLAG_COMPLETE) &&
+           !(c->tags[ti].flags & cc::AST_RECORD_FLAG_ENUM);
 }
 
-static void fu_where(cc *c, uint32_t loc, char *b, size_t n, bool with_col)
+static void fu_where(cc::Context *c, uint32_t loc, char *b, size_t n,
+                     bool with_col)
 {
     const char *name;
     uint32_t nl, line, col;
 
-    pp_location_describe(c->p, loc, &name, &nl, &line, &col);
+    pp::location_describe(c->p, loc, &name, &nl, &line, &col);
     if (with_col)
-        snprintf(b, n, "%.*s:%u:%u", (int)nl, name, line, col);
+        snprintf(b, n, "%.*s:%u:%u", static_cast<int>(nl), name, line, col);
     else
-        snprintf(b, n, "%.*s:%u", (int)nl, name, line);
+        snprintf(b, n, "%.*s:%u", static_cast<int>(nl), name, line);
 }
 
-static void fu_owner(cc *c, uint32_t ti, char *b, size_t n, int depth)
+static void fu_owner(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
 {
     fu *u = c->field_uses;
-    const tag *r = &c->tags[ti];
+    const cc::tag *r = &c->tags[ti];
 
     if (r->name)
         snprintf(b, n, "%.*s", CC_IDENTIFIER(r->name));
@@ -269,7 +289,7 @@ static void fu_owner(cc *c, uint32_t ti, char *b, size_t n, int depth)
         snprintf(b, n, "%.*s", CC_IDENTIFIER(r->typedef_name));
     else if (u->cont_tag[ti] != FU_NONE && depth < 64) {
         uint32_t ct = u->cont_tag[ti];
-        const field *f = &c->tags[ct].f[u->cont_fld[ti]];
+        const cc::field *f = &c->tags[ct].f[u->cont_fld[ti]];
 
         fu_owner(c, ct, b, n, depth + 1);
         if (f->name) {
@@ -280,44 +300,50 @@ static void fu_owner(cc *c, uint32_t ti, char *b, size_t n, int depth)
     } else {
         char w[600];
 
-        fu_where(c, u->defloc[ti] ? u->defloc[ti] : r->loc, w, sizeof w, true);
+        uint32_t selected;
+        if (u->defloc[ti]) {
+            selected = u->defloc[ti];
+        } else {
+            selected = r->loc;
+        }
+        fu_where(c, selected, w, sizeof w, true);
         snprintf(b, n, "(anonymous at %s)", w);
     }
 }
 
 /* the names cc_member_find finds from a record: its fields and its anonymous members' */
-static void fu_names(cc *c, uint32_t ti, char *b, size_t n, int depth)
+static void fu_names(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
 {
-    const tag *r = &c->tags[ti];
+    const cc::tag *r = &c->tags[ti];
 
     for (const auto &entry : r->fields_range()) {
-        const field *f = &entry;
+        const cc::field *f = &entry;
         size_t l = strlen(b);
 
         if (f->name)
             snprintf(b + l, n - l, "%s%.*s", l ? "," : "",
                      CC_IDENTIFIER(f->name));
-        else if (!f->bitfield && cc_type_is_record(c, f->ty) && depth < 64)
+        else if (!f->bitfield && cc::type_is_record(c, f->ty) && depth < 64)
             fu_names(c, AST_TYPE(c, f->ty)->aux, b, n, depth + 1);
     }
 }
 
-static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
-                    const char *def, const char *field)
+static void fu_line(cc::Context *c, const char *kind, const fu_use *x,
+                    const char *owner, const char *def, const char *field)
 {
     fu *u = c->field_uses;
     static const char *const roles[] = {"decl", "member", "designator",
                                         "offsetof"};
     static const char *const wheres[] = {"file", "macro", "none", "dirty"};
-    const lex_file *f = NULL;
+    const lex::File *f = nullptr;
     const char *name;
     uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
     char ex[600];
-    int rc = pp_token_spelling_find(c->p, &x->t, &f, &off);
+    int rc = pp::token_spelling_find(c->p, &x->t, &f, &off);
 
-    pp_location_describe(c->p, x->t.loc, &name, &nl, &el, &ec);
-    snprintf(ex, sizeof ex, "%.*s:%u:%u", (int)nl, name, el, ec);
-    if (rc == PP_SPELLING_FILE || rc == PP_SPELLING_MACRO) {
+    pp::location_describe(c->p, x->t.loc, &name, &nl, &el, &ec);
+    snprintf(ex, sizeof ex, "%.*s:%u:%u", static_cast<int>(nl), name, el, ec);
+    if (rc == pp::PP_SPELLING_FILE || rc == pp::PP_SPELLING_MACRO) {
         for (uint32_t i = 0; i < off; i++)
             if (f->src[i] == '\n')
                 line++, b = i + 1;
@@ -325,34 +351,39 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%u\t%u\t%u\t%d\t%s\n", kind,
                   roles[x->role], owner, field, def, wheres[rc], f->path, off,
                   line, col,
-                  cc_identifier_length(c->tags[x->tag].f[x->idx].name),
-                  rc == PP_SPELLING_FILE ? "-" : ex);
+                  cc::identifier_length(c->tags[x->tag].f[x->idx].name),
+                  rc == pp::PP_SPELLING_FILE ? "-" : ex);
     } else {
         fu_printf(u, "%s\t%s\t%s\t%s\t%s\t%s\t%.*s\t-1\t%u\t%u\t%d\t%s\n", kind,
-                  roles[x->role], owner, field, def, wheres[rc], (int)nl, name,
-                  el, ec, cc_identifier_length(c->tags[x->tag].f[x->idx].name),
-                  ex);
+                  roles[x->role], owner, field, def, wheres[rc],
+                  static_cast<int>(nl), name, el, ec,
+                  cc::identifier_length(c->tags[x->tag].f[x->idx].name), ex);
     }
 }
 
-CC_PRIVATE void cc_field_uses_finish(cc *c)
+CC_PRIVATE void field_uses_finish(cc::Context *c)
 {
     fu *u = c->field_uses;
     uint32_t n = c->ntag;
     char main_name[600];
 
-    u->defloc = (uint32_t *)(calloc(n + 1, sizeof(uint32_t)));
-    u->cont_tag = (uint32_t *)(malloc((n + 1) * sizeof(uint32_t)));
-    u->cont_fld = (uint32_t *)(calloc(n + 1, sizeof(uint32_t)));
+    u->defloc = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
+    u->cont_tag = static_cast<uint32_t *>(malloc((n + 1) * sizeof(uint32_t)));
+    u->cont_fld = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
     for (uint32_t i = 0; i <= n; i++)
         u->cont_tag[i] = FU_NONE;
-    snprintf(main_name, sizeof main_name, "%s",
-             c->o->dbg_name ? c->o->dbg_name : "?");
-    if (c->errors || pp_error_count(c->p)) {
+    const char *selected;
+    if (c->o->dbg_name) {
+        selected = c->o->dbg_name;
+    } else {
+        selected = "?";
+    }
+    snprintf(main_name, sizeof main_name, "%s", selected);
+    if (c->errors || pp::error_count(c->p)) {
         fu_printf(u, "tu\t%s\terrors\n", main_name);
         goto out;
     }
-    for (const auto &entry : vspan(u->defs, u->ndefs))
+    for (const auto &entry : common::vspan(u->defs, u->ndefs))
         if (entry.tag < n && !u->defloc[entry.tag])
             u->defloc[entry.tag] = entry.loc;
     /* the container of an untagged record: the first record with a member of that type */
@@ -360,11 +391,11 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         if (!fu_complete(c, ti))
             continue;
         for (uint32_t i = 0; i < c->tags[ti].nfield; i++) {
-            ast_qualified_type t = c->tags[ti].f[i].ty;
+            cc::ast_qualified_type t = c->tags[ti].f[i].ty;
 
-            while (cc_type_is_array(c, t))
+            while (cc::type_is_array(c, t))
                 t = AST_TYPE(c, t)->base;
-            if (cc_type_is_record(c, t)) {
+            if (cc::type_is_record(c, t)) {
                 uint32_t t2 = AST_TYPE(c, t)->aux;
 
                 if (!c->tags[t2].name && !c->tags[t2].typedef_name &&
@@ -374,15 +405,20 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         }
     }
     fu_printf(u, "tu\t%s\tok\n", main_name);
-    for (const auto &use : vspan(u->use, u->nuse)) {
+    for (const auto &use : common::vspan(u->use, u->nuse)) {
         const fu_use *x = &use;
         uint32_t name = c->tags[x->tag].f[x->idx].name;
         char owner[600], def[600];
         bool sel = false;
 
         fu_owner(c, x->tag, owner, sizeof owner, 0);
-        fu_where(c, u->defloc[x->tag] ? u->defloc[x->tag] : c->tags[x->tag].loc,
-                 def, sizeof def, false);
+        uint32_t selected_2;
+        if (u->defloc[x->tag]) {
+            selected_2 = u->defloc[x->tag];
+        } else {
+            selected_2 = c->tags[x->tag].loc;
+        }
+        fu_where(c, selected_2, def, sizeof def, false);
         for (const auto &entry : u->sel_range())
             if (!strcmp(entry.owner, owner) &&
                 (entry.star || entry.fid == name))
@@ -392,7 +428,13 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
             char fld[256];
 
             snprintf(fld, sizeof fld, "%.*s", CC_IDENTIFIER(name));
-            fu_line(c, sel ? "use" : "other", x, owner, def, fld);
+            const char *kind;
+            if (sel) {
+                kind = "use";
+            } else {
+                kind = "other";
+            }
+            fu_line(c, kind, x, owner, def, fld);
         }
     }
     for (uint32_t ti = 1; ti < n; ti++) {
@@ -409,17 +451,22 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
         for (const auto &entry : u->sel_range())
             sel |= !strcmp(entry.owner, owner);
         if (sel) {
-            char def[600], *nm = (char *)calloc(1, 1 << 16);
+            char def[600], *nm = static_cast<char *>(calloc(1, 1 << 16));
 
-            fu_where(c, u->defloc[ti] ? u->defloc[ti] : c->tags[ti].loc, def,
-                     sizeof def, false);
+            uint32_t selected_3;
+            if (u->defloc[ti]) {
+                selected_3 = u->defloc[ti];
+            } else {
+                selected_3 = c->tags[ti].loc;
+            }
+            fu_where(c, selected_3, def, sizeof def, false);
             fu_names(c, ti, nm, 1 << 16, 0);
             fu_printf(u, "members\t%s\t%s\t%s\n", owner, def, nm);
             free(nm);
         }
     }
     for (uint32_t i = 0; i < u->nsel; i++) {
-        const char *names[2] = {u->sel[i].star ? NULL : u->sel[i].field,
+        const char *names[2] = {u->sel[i].star ? nullptr : u->sel[i].field,
                                 u->sel[i].neu};
 
         for (auto &name : names) {
@@ -427,16 +474,22 @@ CC_PRIVATE void cc_field_uses_finish(cc *c)
 
             if (!name)
                 continue;
-            for (const auto &entry : vspan(u->sel, i))
+            for (const auto &entry : common::vspan(u->sel, i))
                 dup |= (!entry.star && !strcmp(entry.field, name)) ||
                        (entry.neu && !strcmp(entry.neu, name));
-            if (!dup && pp_macro_id_is_defined(c->p, vintern_cstr(name)))
+            if (!dup &&
+                pp::macro_id_is_defined(c->p, common::intern_cstr(name)))
                 fu_printf(u, "macro\t%s\n", name);
         }
     }
 out:
     {
-        int fd = c->o->outfd ? c->o->outfd : 1;
+        int fd;
+        if (c->o->outfd) {
+            fd = c->o->outfd;
+        } else {
+            fd = 1;
+        }
         size_t done = 0;
 
         while (done < u->nout) {
@@ -444,7 +497,7 @@ out:
 
             if (w <= 0)
                 break;
-            done += (size_t)w;
+            done += static_cast<size_t>(w);
         }
     }
     for (const auto &entry : u->sel_range())
@@ -452,5 +505,7 @@ out:
     free(u->sel), free(u->fids), free(u->names), free(u->use), free(u->defs);
     free(u->defloc), free(u->cont_tag), free(u->cont_fld), free(u->out);
     free(u);
-    c->field_uses = NULL;
+    c->field_uses = nullptr;
 }
+
+} // namespace cc

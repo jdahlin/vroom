@@ -189,22 +189,22 @@ void preprocessor::attribute_pragma_directive(const preprocessing_token *t,
             const char *outer =
                 files.target_strings.data() + files.target_pragma - 1;
             owned_buffer copy;
-            vbuffer_append(copy.get(), outer, strlen(outer));
-            vbuffer_append(features.get(), copy.data(), copy.size());
-            vbuffer_append(features.get(), ",", 1);
+            common::buffer_append(copy.get(), outer, strlen(outer));
+            common::buffer_append(features.get(), copy.data(), copy.size());
+            common::buffer_append(features.get(), ",", 1);
         }
         for (size_t k = i + 2; k < count && is_string_literal(t[k]); k++) {
             owned_buffer spelling;
             files.spelling(t[k], spelling.get());
             if (spelling.size() >= 2)
-                vbuffer_append(features.get(), spelling.data() + 1,
-                               spelling.size() - 2);
+                common::buffer_append(features.get(), spelling.data() + 1,
+                                      spelling.size() - 2);
         }
-        vbuffer_append(features.get(), "", 1);
+        common::buffer_append(features.get(), "", 1);
         files.target_pragma =
             static_cast<uint32_t>(files.target_strings.size() + 1);
-        vbuffer_append(files.target_strings.get(), features.data(),
-                       features.size());
+        common::buffer_append(files.target_strings.get(), features.data(),
+                              features.size());
     }
 }
 

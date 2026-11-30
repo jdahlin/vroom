@@ -3,7 +3,7 @@
 #include "x64-internal.h"
 #include "common/span.h"
 
-#define X64_RECORD_MAX (1u << 22)
+constexpr auto X64_RECORD_MAX = 1u << 22;
 #define X64_RECORD_BUFFER                                                      \
     ((size_t)X64_RECORD_MAX *                                                  \
      3) /* twoaddr.c adds at most two records per record; the buffers swap */
@@ -16,11 +16,11 @@ VPRIV x64_lowering_context *x64_context_get(codegen_context *e)
     x64_lowering_context *X = e->x64_context;
 
     if (!X) {
-        X = (x64_lowering_context *)calloc(1, sizeof *X);
-        X->records = (record *)(codegen_memory_reserve(X64_RECORD_BUFFER *
-                                                       sizeof(record)));
-        X->two_address_records = (record *)(codegen_memory_reserve(
-            X64_RECORD_BUFFER * sizeof(record)));
+        X = static_cast<x64_lowering_context *>(calloc(1, sizeof *X));
+        X->records = static_cast<record *>(
+            codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(record)));
+        X->two_address_records = static_cast<record *>(
+            codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(record)));
         X->record_capacity = X64_RECORD_MAX;
         e->x64_context = X;
     }
@@ -36,7 +36,7 @@ VPRIV void x64_ecx_free(codegen_context *e)
     munmap(X->records, X64_RECORD_BUFFER * sizeof(record));
     munmap(X->two_address_records, X64_RECORD_BUFFER * sizeof(record));
     free(X);
-    e->x64_context = NULL;
+    e->x64_context = nullptr;
 }
 
 VPRIV record *x64_record_emit(codegen_context *e, int op)
@@ -50,7 +50,7 @@ VPRIV record *x64_record_emit(codegen_context *e, int op)
         static _Thread_local record sink;
 
         memset(&sink, 0, sizeof sink);
-        sink.opcode = (uint8_t)op;
+        sink.opcode = static_cast<uint8_t>(op);
         sink.registers[0] = sink.registers[1] = sink.registers[2] =
             sink.registers[3] = X64_REGISTER_NONE;
         return &sink;
@@ -59,7 +59,7 @@ VPRIV record *x64_record_emit(codegen_context *e, int op)
         codegen_fatal_report(e, e->current_location, "function too large");
     r = &X->records[X->record_count++];
     memset(r, 0, sizeof *r);
-    r->opcode = (uint8_t)op;
+    r->opcode = static_cast<uint8_t>(op);
     r->registers[0] = r->registers[1] = r->registers[2] = r->registers[3] =
         X64_REGISTER_NONE;
     return r;
@@ -70,8 +70,10 @@ VPRIV record *x64_record_emit_three_registers(codegen_context *e, int op,
 {
     record *i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)sz, i->registers[0] = (uint8_t)r0,
-    i->registers[1] = (uint8_t)r1, i->registers[2] = (uint8_t)r2;
+    i->size = static_cast<uint8_t>(sz),
+    i->registers[0] = static_cast<uint8_t>(r0),
+    i->registers[1] = static_cast<uint8_t>(r1),
+    i->registers[2] = static_cast<uint8_t>(r2);
     return i;
 }
 
@@ -88,8 +90,13 @@ VPRIV int x64_memory_base_register(codegen_context *e, const codegen_lvalue *l,
                                    uint32_t *ref)
 {
     *ref = 0;
-    if (l->kind == CODEGEN_LVALUE_FRAME)
-        return e->x64_context->stack_pointer_frame ? X64_REGISTER_FRAME : RBP;
+    if (l->kind == CODEGEN_LVALUE_FRAME) {
+        if (e->x64_context->stack_pointer_frame) {
+            return X64_REGISTER_FRAME;
+        } else {
+            return RBP;
+        }
+    }
     if (l->kind != CODEGEN_LVALUE_SYMBOL)
         return l->register_number;
     if (codegen_symbol_needs_got(e->compile_context, l->reference)) {
@@ -124,14 +131,17 @@ VPRIV void x64_record_emit_memory(codegen_context *e, int op, int sz, int r,
         codegen_lvalue origin = *l;
         /* A negative frame displacement marks a local for the printer's final
 		   R12 realignment rewrite. Keep that marker in the address anchor. */
-        origin.offset =
-            l->kind == CODEGEN_LVALUE_FRAME && l->offset < 0 ? -1 : 0;
+        if (l->kind == CODEGEN_LVALUE_FRAME && l->offset < 0) {
+            origin.offset = -1;
+        } else {
+            origin.offset = 0;
+        }
         x64_record_emit_memory(e, X64_OP_LEA, 8, address, &origin, false);
         x64_record_emit_move_immediate(e, offset, l->offset - origin.offset);
         x64_record_emit_three_registers(e, X64_OP_ADD, 8, address, address,
                                         offset);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                             .register_number = (uint8_t)address};
+                             .register_number = static_cast<uint8_t>(address)};
         x64_record_emit_memory(e, op, sz, r, &at, sgn);
         e->x64_context->temporaries_in_use = live;
         return;
@@ -147,15 +157,15 @@ VPRIV void x64_record_emit_memory(codegen_context *e, int op, int sz, int r,
             "internal error: a store through the GOT from r11");
     i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)sz;
+    i->size = static_cast<uint8_t>(sz);
     i->condition = sgn;
-    i->offset = (int32_t)l->offset;
-    i->registers[1] = (uint8_t)base;
+    i->offset = static_cast<int32_t>(l->offset);
+    i->registers[1] = static_cast<uint8_t>(base);
     i->reference = ref;
     if (op == X64_OP_ST)
-        i->registers[2] = (uint8_t)r;
+        i->registers[2] = static_cast<uint8_t>(r);
     else
-        i->registers[0] = (uint8_t)r;
+        i->registers[0] = static_cast<uint8_t>(r);
 }
 
 /* ---------------- registers ---------------- */
@@ -199,10 +209,13 @@ VPRIV void x64_tkeep(codegen_context *e, int r)
 
 VPRIV bool x64_target_has_no_simd(codegen_context *e)
 {
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
-    return !x86_feature_has(cc_x86_features_get(e->compile_context, fn),
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
+    return !x86_feature_has(cc::x86_features_get(e->compile_context, fn),
                             X86_FEATURE_SSE2);
 }
 
@@ -252,11 +265,11 @@ VPRIV int x64_toreg(codegen_context *e, codegen_value *v)
         record *i = x64_record_emit_three_registers(
             e, X64_OP_MOVI, 8, r, X64_REGISTER_NONE, X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)v->integer;
+        i->immediate = static_cast<int64_t>(v->integer);
     } else {
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_SYMBOL,
                             .reference = v->reference,
-                            .offset = (int64_t)v->integer};
+                            .offset = static_cast<int64_t>(v->integer)};
 
         x64_record_emit_memory(e, X64_OP_LEA, 8, r, &l, false);
     }
@@ -314,8 +327,12 @@ VPRIV int x64_laddr(codegen_context *e, const codegen_lvalue *l)
     if (l->kind == CODEGEN_LVALUE_LOCAL_REGISTER)
         codegen_fatal_report(e, e->current_location,
                              "internal error: address of a register local");
-    int r =
-        l->kind == CODEGEN_LVALUE_REGISTER ? l->register_number : x64_treg(e);
+    int r;
+    if (l->kind == CODEGEN_LVALUE_REGISTER) {
+        r = static_cast<int>(l->register_number);
+    } else {
+        r = x64_treg(e);
+    }
 
     if (l->kind != CODEGEN_LVALUE_REGISTER || l->offset)
         x64_record_emit_memory(e, X64_OP_LEA, 8, r, l, false);
@@ -329,7 +346,7 @@ VPRIV uint32_t x64_save(codegen_context *e, const uint8_t *regs, int n, int k0,
     x64_lowering_context *X = e->x64_context;
     uint32_t sv = 0;
 
-    for (auto reg : vspan(regs, n))
+    for (auto reg : common::vspan(regs, n))
         if ((X->temporaries_in_use & (1u << reg)) && reg != k0 && reg != k1)
             sv |= 1u << reg;
     /* x64_restore pops in descending register order, independent of the
@@ -366,17 +383,26 @@ VPRIV void x64_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
 {
     if (n <= 128) {
         for (uint64_t o = 0; o < n;) {
-            int k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            int k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
             codegen_lvalue s = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rsrc,
-                                .offset = (int64_t)o},
+                                .register_number = static_cast<uint8_t>(rsrc),
+                                .offset = static_cast<int64_t>(o)},
                            d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rdst,
-                                .offset = (int64_t)o};
+                                .register_number = static_cast<uint8_t>(rdst),
+                                .offset = static_cast<int64_t>(o)};
 
             x64_record_emit_memory(e, X64_OP_LD, k, R11, &s, false);
             x64_record_emit_memory(e, X64_OP_ST, k, R11, &d, false);
-            o += (uint64_t)k;
+            o += static_cast<uint64_t>(k);
         }
         return;
     }
@@ -391,7 +417,7 @@ VPRIV void x64_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
         x64_record_emit_three_registers(e, X64_OP_POP, 8, RSI,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE);
         x64_mov(e, RDI, R11);
-        x64_record_emit_move_immediate(e, RCX, (int64_t)n);
+        x64_record_emit_move_immediate(e, RCX, static_cast<int64_t>(n));
         x64_record_emit(e, X64_OP_REP)->condition = 0;
         x64_restore(e, sv);
     }
@@ -404,13 +430,22 @@ VPRIV void x64_zero(codegen_context *e, int rdst, uint64_t n)
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->immediate = 0;
         for (uint64_t o = 0; o < n;) {
-            int k = n - o >= 8 ? 8 : n - o >= 4 ? 4 : n - o >= 2 ? 2 : 1;
+            int k;
+            if (n - o >= 8) {
+                k = 8;
+            } else if (n - o >= 4) {
+                k = 4;
+            } else if (n - o >= 2) {
+                k = 2;
+            } else {
+                k = 1;
+            }
             codegen_lvalue d = {.kind = CODEGEN_LVALUE_REGISTER,
-                                .register_number = (uint8_t)rdst,
-                                .offset = (int64_t)o};
+                                .register_number = static_cast<uint8_t>(rdst),
+                                .offset = static_cast<int64_t>(o)};
 
             x64_record_emit_memory(e, X64_OP_ST, k, R11, &d, false);
-            o += (uint64_t)k;
+            o += static_cast<uint64_t>(k);
         }
         return;
     }
@@ -422,7 +457,7 @@ VPRIV void x64_zero(codegen_context *e, int rdst, uint64_t n)
         x64_record_emit_three_registers(e, X64_OP_MOVI, 4, RAX,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->immediate = 0;
-        x64_record_emit_move_immediate(e, RCX, (int64_t)n);
+        x64_record_emit_move_immediate(e, RCX, static_cast<int64_t>(n));
         x64_record_emit(e, X64_OP_REP)->condition = 1;
         x64_restore(e, sv);
     }
@@ -491,9 +526,21 @@ static codegen_value x64_div(codegen_context *e, int op, int size, bool sgn,
 
         z->immediate = 0;
     }
-    x64_record_emit_three_registers(e, sgn ? X64_OP_IDIV : X64_OP_DIV, size,
-                                    X64_REGISTER_NONE, d, X64_REGISTER_NONE);
-    x64_mov(e, ra, op == LEX_TOKEN_SLASH ? RAX : RDX);
+    int selected;
+    if (sgn) {
+        selected = X64_OP_IDIV;
+    } else {
+        selected = X64_OP_DIV;
+    }
+    x64_record_emit_three_registers(e, selected, size, X64_REGISTER_NONE, d,
+                                    X64_REGISTER_NONE);
+    int selected_2;
+    if (op == lex::LEX_TOKEN_SLASH) {
+        selected_2 = RAX;
+    } else {
+        selected_2 = RDX;
+    }
+    x64_mov(e, ra, selected_2);
     for (int k = 1; k >= 0; k--)
         if (sv[k]) {
             x64_record_emit_three_registers(
@@ -545,66 +592,74 @@ VPRIV codegen_value x64_bin(codegen_context *e, int op, int size, bool sgn,
     int ra, rb, xop, xopi;
 
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         xop = X64_OP_ADD, xopi = X64_OP_ADDI;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         xop = X64_OP_SUB, xopi = X64_OP_SUBI;
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         xop = X64_OP_AND, xopi = X64_OP_ANDI;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         xop = X64_OP_OR, xopi = X64_OP_ORI;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         xop = X64_OP_XOR, xopi = X64_OP_XORI;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         xop = X64_OP_IMUL, xopi = X64_OP_IMULI;
         break;
-    case LEX_TOKEN_SLASH:
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_PERCENT:
         return x64_div(e, op, size, sgn, a, b);
-    case LEX_TOKEN_LESS_LESS:
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         if (b.kind == CODEGEN_VALUE_CONSTANT) {
             record *i;
 
             ra = x64_toreg(e, &a);
-            i = x64_record_emit_three_registers(
-                e,
-                op == LEX_TOKEN_LESS_LESS ? X64_OP_SHLI
-                : sgn                     ? X64_OP_SARI
-                                          : X64_OP_SHRI,
-                size, ra, ra, X64_REGISTER_NONE);
-            i->immediate = (int64_t)(b.integer & (size * 8 - 1));
+            int selected;
+            if (op == lex::LEX_TOKEN_LESS_LESS) {
+                selected = X64_OP_SHLI;
+            } else if (sgn) {
+                selected = X64_OP_SARI;
+            } else {
+                selected = X64_OP_SHRI;
+            }
+            i = x64_record_emit_three_registers(e, selected, size, ra, ra,
+                                                X64_REGISTER_NONE);
+            i->immediate = static_cast<int64_t>(b.integer & (size * 8 - 1));
             return a;
         }
-        return x64_shift(e,
-                         op == LEX_TOKEN_LESS_LESS ? X64_OP_SHL
-                         : sgn                     ? X64_OP_SAR
-                                                   : X64_OP_SHR,
-                         size, a, b);
+        int selected_2;
+        if (op == lex::LEX_TOKEN_LESS_LESS) {
+            selected_2 = X64_OP_SHL;
+        } else if (sgn) {
+            selected_2 = X64_OP_SAR;
+        } else {
+            selected_2 = X64_OP_SHR;
+        }
+        return x64_shift(e, selected_2, size, a, b);
     default:
         codegen_fatal_report(e, e->current_location, "x86-64: operator %d", op);
     }
     /* a constant on the left of a commutative operation goes right */
     if (a.kind != CODEGEN_VALUE_REGISTER && b.kind == CODEGEN_VALUE_REGISTER &&
-        op != LEX_TOKEN_MINUS) {
+        op != lex::LEX_TOKEN_MINUS) {
         codegen_value t = a;
 
         a = b, b = t;
     }
     ra = x64_toreg(e, &a);
-    if (op == LEX_TOKEN_STAR && b.kind == CODEGEN_VALUE_CONSTANT &&
+    if (op == lex::LEX_TOKEN_STAR && b.kind == CODEGEN_VALUE_CONSTANT &&
         x64_mulconst(e, size, ra, b.integer))
         return a;
     if (x64_imm32(b)) {
         record *i = x64_record_emit_three_registers(e, xopi, size, ra, ra,
                                                     X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)b.integer;
+        i->immediate = static_cast<int64_t>(b.integer);
         return a;
     }
     rb = x64_toreg(e, &b);
@@ -619,9 +674,14 @@ VPRIV codegen_value x64_un(codegen_context *e, int op, int size,
 {
     int ra = x64_toreg(e, &a);
 
-    x64_record_emit_three_registers(
-        e, op == LEX_TOKEN_MINUS ? X64_OP_NEG : X64_OP_NOT, size, ra, ra,
-        X64_REGISTER_NONE);
+    int selected;
+    if (op == lex::LEX_TOKEN_MINUS) {
+        selected = X64_OP_NEG;
+    } else {
+        selected = X64_OP_NOT;
+    }
+    x64_record_emit_three_registers(e, selected, size, ra, ra,
+                                    X64_REGISTER_NONE);
     return a;
 }
 
@@ -630,15 +690,35 @@ VPRIV codegen_value x64_un(codegen_context *e, int op, int size,
 static int x64_cc(int op, bool sgn)
 {
     switch (op) {
-    case LEX_TOKEN_LESS:
-        return sgn ? X64_CONDITION_L : X64_CONDITION_B;
-    case LEX_TOKEN_LESS_EQUAL:
-        return sgn ? X64_CONDITION_LE : X64_CONDITION_BE;
-    case LEX_TOKEN_GREATER:
-        return sgn ? X64_CONDITION_G : X64_CONDITION_A;
-    case LEX_TOKEN_GREATER_EQUAL:
-        return sgn ? X64_CONDITION_GE : X64_CONDITION_AE;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_LESS: {
+        if (sgn) {
+            return X64_CONDITION_L;
+        } else {
+            return X64_CONDITION_B;
+        }
+    }
+    case lex::LEX_TOKEN_LESS_EQUAL: {
+        if (sgn) {
+            return X64_CONDITION_LE;
+        } else {
+            return X64_CONDITION_BE;
+        }
+    }
+    case lex::LEX_TOKEN_GREATER: {
+        if (sgn) {
+            return X64_CONDITION_G;
+        } else {
+            return X64_CONDITION_A;
+        }
+    }
+    case lex::LEX_TOKEN_GREATER_EQUAL: {
+        if (sgn) {
+            return X64_CONDITION_GE;
+        } else {
+            return X64_CONDITION_AE;
+        }
+    }
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return X64_CONDITION_E;
     default:
         return X64_CONDITION_NE;
@@ -647,11 +727,17 @@ static int x64_cc(int op, bool sgn)
 
 static int x64_swapop(int op)
 {
-    return op == LEX_TOKEN_LESS            ? LEX_TOKEN_GREATER
-           : op == LEX_TOKEN_LESS_EQUAL    ? LEX_TOKEN_GREATER_EQUAL
-           : op == LEX_TOKEN_GREATER       ? LEX_TOKEN_LESS
-           : op == LEX_TOKEN_GREATER_EQUAL ? LEX_TOKEN_LESS_EQUAL
-                                           : op;
+    if (op == lex::LEX_TOKEN_LESS) {
+        return lex::LEX_TOKEN_GREATER;
+    } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
+        return lex::LEX_TOKEN_GREATER_EQUAL;
+    } else if (op == lex::LEX_TOKEN_GREATER) {
+        return lex::LEX_TOKEN_LESS;
+    } else if (op == lex::LEX_TOKEN_GREATER_EQUAL) {
+        return lex::LEX_TOKEN_LESS_EQUAL;
+    } else {
+        return op;
+    }
 }
 
 /* flags for a op b; the condition code, and a's register (still live) */
@@ -667,14 +753,15 @@ static int x64_flags(codegen_context *e, int op, int size, bool sgn,
     }
     *ra = x64_toreg(e, a);
     if (x64_imm32(*b) && b->integer == 0 &&
-        (op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL)) {
+        (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+         op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)) {
         x64_record_emit_three_registers(e, X64_OP_TEST, size, X64_REGISTER_NONE,
                                         *ra, X64_REGISTER_NONE);
     } else if (x64_imm32(*b)) {
         record *i = x64_record_emit_three_registers(
             e, X64_OP_CMPI, size, X64_REGISTER_NONE, *ra, X64_REGISTER_NONE);
 
-        i->immediate = (int64_t)b->integer;
+        i->immediate = static_cast<int64_t>(b->integer);
     } else {
         int rb = x64_toreg(e, b);
 
@@ -693,7 +780,7 @@ VPRIV codegen_value x64_cmp(codegen_context *e, int op, int size, bool sgn,
     record *i = x64_record_emit_three_registers(
         e, X64_OP_SETCC, 4, ra, X64_REGISTER_NONE, X64_REGISTER_NONE);
 
-    i->condition = (uint8_t)cc;
+    i->condition = static_cast<uint8_t>(cc);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)ra);
 }
@@ -704,7 +791,7 @@ VPRIV void x64_cmpbr(codegen_context *e, int op, int size, bool sgn,
     int ra, cc = x64_flags(e, op, size, sgn, &a, &b, &ra);
     record *i = x64_record_emit(e, X64_OP_JCC);
 
-    i->condition = (uint8_t)cc;
+    i->condition = static_cast<uint8_t>(cc);
     i->label = lbl;
     x64_tfree(e, ra);
 }
@@ -718,7 +805,11 @@ VPRIV void x64_brz(codegen_context *e, codegen_value a, int size, bool nz,
     x64_record_emit_three_registers(e, X64_OP_TEST, size, X64_REGISTER_NONE, ra,
                                     X64_REGISTER_NONE);
     i = x64_record_emit(e, X64_OP_JCC);
-    i->condition = nz ? X64_CONDITION_NE : X64_CONDITION_E;
+    if (nz) {
+        i->condition = X64_CONDITION_NE;
+    } else {
+        i->condition = X64_CONDITION_E;
+    }
     i->label = lbl;
     x64_tfree(e, ra);
 }
@@ -736,10 +827,13 @@ VPRIV void x64_dbgrow(codegen_context *e, uint32_t loc)
         e->debug_rows[e->debug_row_count - 1].record_index >= nin)
         e->debug_row_count--; /* nothing emitted for the previous one */
     if (e->debug_row_count == e->debug_row_capacity) {
-        e->debug_row_capacity =
-            e->debug_row_capacity ? 2 * e->debug_row_capacity : 256;
-        e->debug_rows = (struct codegen_debug_row *)realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows);
+        if (e->debug_row_capacity) {
+            e->debug_row_capacity = 2 * e->debug_row_capacity;
+        } else {
+            e->debug_row_capacity = 256;
+        }
+        e->debug_rows = static_cast<codegen_debug_row *>(realloc(
+            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =
         VCC_LITERAL(struct codegen_debug_row, nin, file, line, col);
@@ -774,8 +868,8 @@ VPRIV void x64_begin(codegen_context *e, uint32_t s)
     x64_lowering_context *X = x64_context_get(e);
 
     X->record_count = 0;
-    X->msfn = cc_func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
-              CC_FNABI_MS;
+    X->msfn = cc::func_abi(e->compile_context,
+                           e->compile_context->syms[s].ty) == cc::CC_FNABI_MS;
     X->winframe = CODEGEN_IS_WIN64(e->compile_context) || X->msfn;
     X->csmask = 0;
     X->wsave = 0;
@@ -792,14 +886,14 @@ VPRIV void x64_begin(codegen_context *e, uint32_t s)
     e->asm_statement_count = 0;
 }
 
-typedef struct x64_compact_debug {
+struct x64_compact_debug {
     codegen_context *context;
     uint32_t cursor;
-} x64_compact_debug;
+};
 
 static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 {
-    x64_compact_debug *d = (x64_compact_debug *)ctx;
+    x64_compact_debug *d = static_cast<x64_compact_debug *>(ctx);
 
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
@@ -813,7 +907,7 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
  */
 static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     x64_lowering_context *X = e->x64_context;
     ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
@@ -832,7 +926,7 @@ static void x64_preserved_registers_save(codegen_context *e, uint32_t s)
     if (preserve != AST_PRESERVE_ALL || x64_target_has_no_simd(e))
         return;
     X->vector_save_bytes = 16;
-    if (x86_feature_has(cc_x86_features_get(c, s), X86_FEATURE_AVX))
+    if (x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))
         X->vector_save_bytes = 32;
     for (int r = 0; r < 16; r++)
         if (!(result >> (XMM0 + r) & 1))
@@ -849,7 +943,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
         X64_OP_JMP,
         X64_OP_LABEL,
     };
-    tbuf *b = &e->out;
+    common::tbuf *b = &e->out;
     size_t start;
     x64_compact_debug d = {e, 0};
 
@@ -862,37 +956,37 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(record), offsetof(record, opcode), x64_flow_table(),
-            X64_OP_COUNT, e->debug_row_count ? x64_compact_remap : NULL, &d);
+            X64_OP_COUNT, e->debug_row_count ? x64_compact_remap : nullptr, &d);
     d.cursor = 0;
     x64_preserved_registers_save(e, s);
     if (e->unit->options->opt >= 1)
         e->x64_context->record_count = record_fallthrough_drop(
             e->x64_context->records, e->x64_context->record_count, &layout,
-            e->debug_row_count ? x64_compact_remap : NULL, &d);
+            e->debug_row_count ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_zero_idioms(e);
-    b->n = (b->n + 7) & ~(size_t)7;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
     x64_function_print(e, b, s);
     size_t text = codegen_item_open(e, CODEGEN_ITEM_TEXT);
     if (e->unit->options->pfe_n && !CODEGEN_IS_WIN64(e->compile_context)) {
         /* the patchable entry's address (the M nops before it, else the entry itself) */
-        vtext_string_append(
+        common::vtext_string_append(
             b,
             "\t.pushsection\t__patchable_function_entries,\"awo\",@progbits,");
         codegen_symbol_name_append(e->compile_context, b, s);
-        vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
+        common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
         if (e->unit->options->pfe_m) {
-            vtext_string_append(b, ".Lpfe");
-            vtext_unsigned_append(b, s);
+            common::vtext_string_append(b, ".Lpfe");
+            common::vtext_unsigned_append(b, s);
         } else {
             codegen_symbol_name_append(e->compile_context, b, s);
         }
-        vtext_string_append(b, "\n\t.popsection\n");
+        common::vtext_string_append(b, "\n\t.popsection\n");
     }
     {
         const attrs *a = codegen_symbol_attributes(e->compile_context, s);
@@ -905,7 +999,7 @@ VPRIV void x64_finish(codegen_context *e, uint32_t s)
     codegen_item_close(e, text);
     e->unit->function_total++;
     em_switch_values_emit(e);
-    codegen_chunk_add(e, (uint64_t)s << 1, start);
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
 /* ---------------- builtins ---------------- */
@@ -921,10 +1015,11 @@ VPRIV int x64_tlsaddr(codegen_context *e, uint32_t ref, int model)
             e->compile_context)) { /* (Windows: one model, _tls_index and the TEB's array) */
         r = x64_treg(e);
         i = x64_record_emit(e, X64_OP_TLS);
-        i->registers[0] = (uint8_t)r;
+        i->registers[0] = static_cast<uint8_t>(r);
         i->reference = ref;
-        i->condition =
-            CODEGEN_IS_WIN64(e->compile_context) ? 0 : (uint8_t)model;
+        i->condition = CODEGEN_IS_WIN64(e->compile_context)
+                           ? 0
+                           : static_cast<uint8_t>(model);
         return r;
     }
     /* general dynamic: a call; the live temporaries saved around it, rsp 16-aligned */
@@ -934,7 +1029,11 @@ VPRIV int x64_tlsaddr(codegen_context *e, uint32_t ref, int model)
         int pad;
 
         x64_temporaries_save(e, saved, fsaved);
-        pad = X->outstanding_pushes % 2 ? 8 : 0;
+        if (X->outstanding_pushes % 2) {
+            pad = 8;
+        } else {
+            pad = 0;
+        }
         if (pad)
             x64_record_emit(e, X64_OP_ADJSP)->immediate = -pad;
         i = x64_record_emit(e, X64_OP_TLS);
@@ -957,9 +1056,9 @@ static record *x64_atrec(codegen_context *e, int op, int size, int r, int rp)
 {
     record *i = x64_record_emit(e, op);
 
-    i->size = (uint8_t)size;
-    i->registers[0] = (uint8_t)r;
-    i->registers[1] = (uint8_t)rp;
+    i->size = static_cast<uint8_t>(size);
+    i->registers[0] = static_cast<uint8_t>(r);
+    i->registers[1] = static_cast<uint8_t>(rp);
     return i;
 }
 
@@ -975,7 +1074,7 @@ VPRIV int x64_atomic(codegen_context *e, int op, int size, int rp, int rv,
         return -1;
     case WALK_ATOMIC_LOAD: {
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                            .register_number = (uint8_t)rp};
+                            .register_number = static_cast<uint8_t>(rp)};
 
         r = x64_treg(e);
         x64_record_emit_memory(
@@ -991,8 +1090,13 @@ VPRIV int x64_atomic(codegen_context *e, int op, int size, int rp, int rv,
     case WALK_ATOMIC_ADD:
         r = x64_treg(e);
         x64_mov(e, r, rv);
-        x64_atrec(e, op == WALK_ATOMIC_EXCHANGE ? X64_OP_XCHG : X64_OP_XADD,
-                  size, r, rp);
+        int selected;
+        if (op == WALK_ATOMIC_EXCHANGE) {
+            selected = X64_OP_XCHG;
+        } else {
+            selected = X64_OP_XADD;
+        }
+        x64_atrec(e, selected, size, r, rp);
         x64_ext(e, r, size, false);
         return r;
     default: { /* WALK_ATOMIC_COMPARE_EXCHANGE: rax is the comparand (saved if it holds something) */
@@ -1006,12 +1110,16 @@ VPRIV int x64_atomic(codegen_context *e, int op, int size, int rp, int rv,
         }
         if (rv == RAX || rp == RAX) {
             x64_mov(e, R11, RAX);
-            rv = rv == RAX ? R11 : rv;
-            rp = rp == RAX ? R11 : rp;
+            if (rv == RAX) {
+                rv = R11;
+            }
+            if (rp == RAX) {
+                rp = R11;
+            }
         }
         x64_mov(e, RAX, rexp);
         i = x64_atrec(e, X64_OP_CMPXCHG, size, X64_REGISTER_NONE, rp);
-        i->registers[2] = (uint8_t)rv;
+        i->registers[2] = static_cast<uint8_t>(rv);
         if (save) {
             x64_mov(e, R11, RAX);
             x64_record_emit_three_registers(
@@ -1043,7 +1151,7 @@ VPRIV codegen_value x64_frame(codegen_context *e, bool ret, uint32_t level)
 {
     int r = x64_treg(e);
     codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
-                        .register_number = (uint8_t)r};
+                        .register_number = static_cast<uint8_t>(r)};
 
     x64_mov(e, r, RBP);
     if (level <= 4) {
@@ -1120,24 +1228,24 @@ VPRIV codegen_value x64_bitop(codegen_context *e, int bi, int size,
     if (size == 4)
         x64_ext(e, r, 4, false); /* (the count sees the 32 bits only) */
     switch (bi) {
-    case CC_BUILTIN_CLZ:
-    case CC_BUILTIN_CLZL:
-    case CC_BUILTIN_CLZLL:
+    case cc::CC_BUILTIN_CLZ:
+    case cc::CC_BUILTIN_CLZL:
+    case cc::CC_BUILTIN_CLZLL:
         x64_record_emit_three_registers(e, X64_OP_BSR, size, r, r,
                                         X64_REGISTER_NONE);
         x64_record_emit_three_registers(e, X64_OP_XORI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = bits - 1;
         break;
-    case CC_BUILTIN_CTZ:
-    case CC_BUILTIN_CTZL:
-    case CC_BUILTIN_CTZLL:
+    case cc::CC_BUILTIN_CTZ:
+    case cc::CC_BUILTIN_CTZL:
+    case cc::CC_BUILTIN_CTZLL:
         x64_record_emit_three_registers(e, X64_OP_BSF, size, r, r,
                                         X64_REGISTER_NONE);
         break;
-    case CC_BUILTIN_FFS:
-    case CC_BUILTIN_FFSL:
-    case CC_BUILTIN_FFSLL: {
+    case cc::CC_BUILTIN_FFS:
+    case cc::CC_BUILTIN_FFSL:
+    case cc::CC_BUILTIN_FFSLL: {
         /* x ? ctz(x) + 1 : 0 */
         uint32_t lz = walk_label_new(e);
         record *j;
@@ -1155,28 +1263,28 @@ VPRIV codegen_value x64_bitop(codegen_context *e, int bi, int size,
         x64_label(e, lz);
         break;
     }
-    case CC_BUILTIN_POPCOUNT:
-    case CC_BUILTIN_POPCOUNTL:
-    case CC_BUILTIN_POPCOUNTLL:
+    case cc::CC_BUILTIN_POPCOUNT:
+    case cc::CC_BUILTIN_POPCOUNTL:
+    case cc::CC_BUILTIN_POPCOUNTLL:
         x64_popcount(e, r, size);
         break;
-    case CC_BUILTIN_PARITY:
-    case CC_BUILTIN_PARITYL:
-    case CC_BUILTIN_PARITYLL:
+    case cc::CC_BUILTIN_PARITY:
+    case cc::CC_BUILTIN_PARITYL:
+    case cc::CC_BUILTIN_PARITYLL:
         x64_popcount(e, r, size);
         x64_record_emit_three_registers(e, X64_OP_ANDI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = 1;
         break;
-    case CC_BUILTIN_BSWAP16:
+    case cc::CC_BUILTIN_BSWAP16:
         x64_record_emit_three_registers(e, X64_OP_BSWAP, 4, r, r,
                                         X64_REGISTER_NONE);
         x64_record_emit_three_registers(e, X64_OP_SHRI, 4, r, r,
                                         X64_REGISTER_NONE)
             ->immediate = 16;
         break;
-    case CC_BUILTIN_BSWAP32:
-    case CC_BUILTIN_BSWAP64:
+    case cc::CC_BUILTIN_BSWAP32:
+    case cc::CC_BUILTIN_BSWAP64:
         x64_record_emit_three_registers(e, X64_OP_BSWAP, size, r, r,
                                         X64_REGISTER_NONE);
         break;
@@ -1242,7 +1350,13 @@ VPRIV codegen_value x64_fbits(codegen_context *e, codegen_value v, int size)
 {
     int r = x64_treg(e);
 
-    x64_record_emit_three_registers(e, X64_OP_MOV, size <= 4 ? 4 : 8, r,
+    int selected;
+    if (size <= 4) {
+        selected = 4;
+    } else {
+        selected = 8;
+    }
+    x64_record_emit_three_registers(e, X64_OP_MOV, selected, r,
                                     v.register_number, X64_REGISTER_NONE);
     if (size == 2)
         x64_record_emit_three_registers(e, X64_OP_ANDI, 4, r, r,
@@ -1258,16 +1372,19 @@ VPRIV codegen_value x64_fbits(codegen_context *e, codegen_value v, int size)
  * preserve the enclosing expression's live registers across the instruction. */
 VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
 {
-    cc *c = e->compile_context;
-    const node *x = N(n);
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
     const uint32_t *arg = &c->lists[x->b];
-    cc_value cv;
-    if (x->aux == CC_BUILTIN_X86_CRC32) {
+    cc::Value cv;
+    if (x->aux == cc::CC_BUILTIN_X86_CRC32) {
         /* crc32[bwlq] data, crc: the accumulator is tied to the result, as clang */
-        uint32_t fn = e->walk_state->inline_call
-                          ? e->walk_state->inline_call->function
-                          : e->walk_state->function_symbol;
-        if (!x86_feature_has(cc_x86_features_get(c, fn), X86_FEATURE_CRC32))
+        uint32_t fn;
+        if (e->walk_state->inline_call) {
+            fn = e->walk_state->inline_call->function;
+        } else {
+            fn = e->walk_state->function_symbol;
+        }
+        if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_CRC32))
             codegen_fatal_report(
                 e, x->loc, "builtin requires target feature '%s'", "crc32");
         int size = walk_type_size(c, N(arg[1])->ty);
@@ -1280,22 +1397,37 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)ra);
     }
-    bool blend = x->aux == CC_BUILTIN_X86_BLENDVB;
-    uint32_t fn = e->walk_state->inline_call
-                      ? e->walk_state->inline_call->function
-                      : e->walk_state->function_symbol;
-    if (!x86_feature_has(cc_x86_features_get(c, fn),
+    bool blend = x->aux == cc::CC_BUILTIN_X86_BLENDVB;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
+    if (!x86_feature_has(cc::x86_features_get(c, fn),
                          blend ? X86_FEATURE_SSE41 : X86_FEATURE_SSE42))
         codegen_fatal_report(e, x->loc, "builtin requires target feature '%s'",
                              blend ? "sse4.1" : "sse4.2");
     if (!blend)
-        cc_eval(c, arg[x->c - 1], &cv);
-    unsigned mode = blend ? 1 : (unsigned)cv.i, kind = mode & 7;
+        cc::eval(c, arg[x->c - 1], &cv);
+    unsigned mode = blend ? 1 : static_cast<unsigned>(cv.i), kind = mode & 7;
     bool explicit_length = (mode & 8) != 0;
-    unsigned count = blend ? 3 : explicit_length ? 4 : 2;
+    unsigned count;
+    if (blend) {
+        count = 3;
+    } else if (explicit_length) {
+        count = 4;
+    } else {
+        count = 2;
+    }
     if (!blend)
-        cc_eval(c, arg[count], &cv);
-    unsigned control = blend ? 0 : (unsigned)cv.i;
+        cc::eval(c, arg[count], &cv);
+    unsigned control;
+    if (blend) {
+        control = 0;
+    } else {
+        control = static_cast<unsigned>(cv.i);
+    }
     int64_t slot[4], saved[32] = {0};
     uint32_t live = e->x64_context->temporaries_in_use;
     uint32_t fixed = (1u << XMM0) | (1u << (XMM0 + 1)) |
@@ -1318,30 +1450,64 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
     }
     for (int r = 0; r < 32; r++)
         if ((live & fixed) & (1u << r)) {
-            int size = r >= XMM0 ? 16 : 8;
+            int size;
+            if (r >= XMM0) {
+                size = 16;
+            } else {
+                size = 8;
+            }
             codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                                 .offset = saved[r] = walk_slot_temporary(
-                                    e, (uint64_t)size, (uint32_t)size)};
+                                    e, static_cast<uint64_t>(size),
+                                    static_cast<uint32_t>(size))};
             x64_store(e, r, &l, size);
         }
     e->x64_context->temporaries_in_use |= fixed;
     for (unsigned i = 0; i < count; i++) {
         bool vector = !explicit_length || !(i & 1);
-        int r = blend    ? XMM0 + (i == 2 ? 0 : (int)i + 1)
-                : vector ? (i == 0 ? XMM0 : (XMM0 + 1))
-                : i == 1 ? RAX
-                         : RDX;
+        int r;
+        if (blend) {
+            r = XMM0 + (i == 2 ? 0 : static_cast<int>(i) + 1);
+        } else if (vector) {
+            if (i == 0) {
+                r = XMM0;
+            } else {
+                r = (XMM0 + 1);
+            }
+        } else if (i == 1) {
+            r = RAX;
+        } else {
+            r = RDX;
+        }
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME, .offset = slot[i]};
-        x64_load(e, r, &l, vector ? 16 : 4, false);
+        int size_2;
+        if (vector) {
+            size_2 = 16;
+        } else {
+            size_2 = 4;
+        }
+        x64_load(e, r, &l, size_2, false);
     }
-    record *ins = x64_record_emit(e, blend ? X64_OP_BLENDVB : X64_OP_PCMPSTR);
+    int selected;
+    if (blend) {
+        selected = X64_OP_BLENDVB;
+    } else {
+        selected = X64_OP_PCMPSTR;
+    }
+    record *ins = x64_record_emit(e, selected);
     ins->condition = (explicit_length ? 0 : 2) | (kind == 1 ? 0 : 1);
     ins->immediate = control;
     codegen_value result;
     if (kind == 1) {
         codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                             .offset = walk_slot_temporary(e, 16, 16)};
-        x64_store(e, blend ? XMM0 + 1 : XMM0, &l, 16);
+        int selected_2;
+        if (blend) {
+            selected_2 = XMM0 + 1;
+        } else {
+            selected_2 = XMM0;
+        }
+        x64_store(e, selected_2, &l, 16);
         result = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                              .register_number = (uint8_t)x64_laddr(e, &l));
     } else {
@@ -1367,7 +1533,13 @@ VPRIV codegen_value x64_pcmpstr(codegen_context *e, uint32_t n)
         if (saved[r]) {
             codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
                                 .offset = saved[r]};
-            x64_load(e, r, &l, r >= XMM0 ? 16 : 8, false);
+            int size_3;
+            if (r >= XMM0) {
+                size_3 = 16;
+            } else {
+                size_3 = 8;
+            }
+            x64_load(e, r, &l, size_3, false);
         }
     e->x64_context->temporaries_in_use = live | (1u << result.register_number);
     return result;

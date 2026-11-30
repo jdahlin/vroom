@@ -7,8 +7,13 @@
 VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
                                          uint64_t value)
 {
-    int64_t k = size == 4 ? (int64_t)(int32_t)value : (int64_t)value;
-    if (k == (int32_t)k)
+    int64_t k;
+    if (size == 4) {
+        k = static_cast<int64_t>(static_cast<int32_t>(value));
+    } else {
+        k = static_cast<int64_t>(value);
+    }
+    if (k == static_cast<int32_t>(k))
         x64_record_emit_three_registers(L->context, X64_OP_CMPI, size,
                                         X64_REGISTER_NONE, reg,
                                         X64_REGISTER_NONE)
@@ -21,31 +26,38 @@ VPRIV void x64_vir_constant_compare_emit(x64_vir_context *L, int reg, int size,
 }
 
 VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
-                                const vir_insn *in, int selector)
+                                const vir::Insn *in, int selector)
 {
     codegen_context *e = L->context;
-    vir_function *f = L->function;
-    bool wide = f->insns[in->a].type == VIR_TYPE_I64;
-    uint32_t size = wide ? 8 : 4, n = vir_switch_count(f, in);
-    uint32_t *labels = (uint32_t *)(malloc(((size_t)n + 1) * sizeof *labels));
+    vir::Function *f = L->function;
+    bool wide = f->insns[in->a].type == vir::VIR_TYPE_I64;
+    uint32_t size = wide ? 8 : 4, n = vir::switch_count(f, in);
+    uint32_t *labels = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof *labels));
     if (!labels)
         abort();
     for (uint32_t k = 0; k <= n; k++)
         labels[k] = x64_vir_edge_target(
-            L, block, k, k ? vir_switch_case_get(f, in, k - 1).block : in->b);
+            L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo, span;
-    if (vir_switch_is_dense(f, in, &lo, &span)) {
+    if (vir::switch_is_dense(f, in, &lo, &span)) {
         uint32_t table = walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
-            x64_record_emit_three_registers(e, X64_OP_MOV, (int)size, R10,
+            x64_record_emit_three_registers(e, X64_OP_MOV,
+                                            static_cast<int>(size), R10,
                                             selector, X64_REGISTER_NONE);
         if (lo) {
-            x64_record_emit_move_immediate(
-                e, R11, size == 4 ? (int64_t)(int32_t)lo : (int64_t)lo);
-            x64_record_emit_three_registers(e, X64_OP_SUB, (int)size, R10, R10,
-                                            R11);
+            int64_t selected;
+            if (size == 4) {
+                selected = static_cast<int64_t>(static_cast<int32_t>(lo));
+            } else {
+                selected = static_cast<int64_t>(lo);
+            }
+            x64_record_emit_move_immediate(e, R11, selected);
+            x64_record_emit_three_registers(
+                e, X64_OP_SUB, static_cast<int>(size), R10, R10, R11);
         }
-        x64_vir_constant_compare_emit(L, R10, (int)size, span);
+        x64_vir_constant_compare_emit(L, R10, static_cast<int>(size), span);
         record *r = x64_record_emit(e, X64_OP_JCC);
         r->condition = X64_CONDITION_A;
         r->label = labels[0];
@@ -64,30 +76,45 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
         uint32_t k = 0;
         for (uint64_t offset = 0; offset <= span; offset++) {
             uint64_t v = lo + offset;
-            while (k < n && vir_switch_case_get(f, in, k).hi < v)
+            while (k < n && vir::switch_case_get(f, in, k).hi < v)
                 k++;
             r = x64_record_emit(e, X64_OP_JTE);
-            r->label = k < n && vir_switch_case_get(f, in, k).lo <= v
+            r->label = k < n && vir::switch_case_get(f, in, k).lo <= v
                            ? labels[k + 1]
                            : labels[0];
             r->reference = table;
         }
     } else {
         for (uint32_t k = 0; k < n; k++) {
-            vir_switch_case c = vir_switch_case_get(f, in, k);
+            vir::SwitchCase c = vir::switch_case_get(f, in, k);
             uint64_t a = c.lo, h = c.hi;
             int reg = selector;
             if (a != h) {
-                x64_record_emit_move_immediate(
-                    e, R11, size == 4 ? (int64_t)(int32_t)a : (int64_t)a);
-                x64_record_emit_three_registers(e, X64_OP_SUB, (int)size, R10,
-                                                selector, R11);
+                int64_t selected_2;
+                if (size == 4) {
+                    selected_2 = static_cast<int64_t>(static_cast<int32_t>(a));
+                } else {
+                    selected_2 = static_cast<int64_t>(a);
+                }
+                x64_record_emit_move_immediate(e, R11, selected_2);
+                x64_record_emit_three_registers(
+                    e, X64_OP_SUB, static_cast<int>(size), R10, selector, R11);
                 reg = R10;
             }
-            x64_vir_constant_compare_emit(L, reg, (int)size,
-                                          a == h ? a : h - a);
+            uint64_t value;
+            if (a == h) {
+                value = a;
+            } else {
+                value = h - a;
+            }
+            x64_vir_constant_compare_emit(L, reg, static_cast<int>(size),
+                                          value);
             record *r = x64_record_emit(e, X64_OP_JCC);
-            r->condition = a == h ? X64_CONDITION_E : X64_CONDITION_BE;
+            if (a == h) {
+                r->condition = X64_CONDITION_E;
+            } else {
+                r->condition = X64_CONDITION_BE;
+            }
             r->label = labels[k + 1];
         }
         x64_jump(e, labels[0]);

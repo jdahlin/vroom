@@ -13,13 +13,22 @@
 #include "common/literal.h"
 #include <stdint.h>
 
-typedef struct vperf {
+namespace port
+{
+
+struct Perf {
     uint64_t ins, cyc;
-} vperf;
+};
 
 #ifdef __APPLE__
+} // namespace port
 #include <sys/syscall.h>
+namespace port
+{
+} // namespace port
 #include <unistd.h>
+namespace port
+{
 
 static inline vperf vperformance_now(void)
 {
@@ -33,25 +42,41 @@ static inline vperf vperformance_now(void)
     return (vperf){c[0], c[1]};
 }
 #elif defined(__linux__)
+} // namespace port
 #include <linux/perf_event.h>
+namespace port
+{
+} // namespace port
 #include <pthread.h>
+namespace port
+{
+} // namespace port
 #include <string.h>
+namespace port
+{
+} // namespace port
 #include <sys/syscall.h>
+namespace port
+{
+} // namespace port
 #include <unistd.h>
+namespace port
+{
 
 /* Linux: one counter group per calling thread.  Keep both descriptors until
  * thread exit; closing only the leader does not close the group's members. */
-typedef struct vperformance_linux_group {
+struct PerformanceLinuxGroup {
     int leader, cycles;
-} vperformance_linux_group;
+};
 
-static pthread_key_t vperformance_linux_key;
-static pthread_once_t vperformance_linux_once = PTHREAD_ONCE_INIT;
-static int vperformance_linux_key_error;
+static pthread_key_t performance_linux_key;
+static pthread_once_t performance_linux_once = PTHREAD_ONCE_INIT;
+static int performance_linux_key_error;
 
-static void vperformance_linux_close(void *p)
+static void performance_linux_close(void *p)
 {
-    vperformance_linux_group *g = (vperformance_linux_group *)p;
+    port::PerformanceLinuxGroup *g =
+        static_cast<port::PerformanceLinuxGroup *>(p);
 
     if (g->cycles >= 0)
         close(g->cycles);
@@ -59,36 +84,38 @@ static void vperformance_linux_close(void *p)
         close(g->leader);
 }
 
-static void vperformance_linux_key_init(void)
+static void performance_linux_key_init(void)
 {
-    vperformance_linux_key_error =
-        pthread_key_create(&vperformance_linux_key, vperformance_linux_close);
+    port::performance_linux_key_error = pthread_key_create(
+        &port::performance_linux_key, port::performance_linux_close);
 }
 
-static inline vperf vperformance_now(void)
+static inline port::Perf performance_now(void)
 {
-    static __thread vperformance_linux_group g = {-2, -1};
+    static __thread port::PerformanceLinuxGroup g = {-2, -1};
 
     if (g.leader == -2) {
-        struct perf_event_attr a;
+        perf_event_attr a;
 
         g.leader = -1;
-        pthread_once(&vperformance_linux_once, vperformance_linux_key_init);
-        if (vperformance_linux_key_error ||
-            pthread_setspecific(vperformance_linux_key, &g))
-            return VCC_LITERAL(vperf, 0, 0);
+        pthread_once(&port::performance_linux_once,
+                     port::performance_linux_key_init);
+        if (port::performance_linux_key_error ||
+            pthread_setspecific(port::performance_linux_key, &g))
+            return VCC_LITERAL(port::Perf, 0, 0);
         memset(&a, 0, sizeof a);
         a.size = sizeof a;
         a.type = PERF_TYPE_HARDWARE;
         a.config = PERF_COUNT_HW_INSTRUCTIONS;
         a.exclude_kernel = a.exclude_hv = 1;
         a.read_format = PERF_FORMAT_GROUP;
-        g.leader = (int)syscall(SYS_perf_event_open, &a, 0, -1, -1,
-                                PERF_FLAG_FD_CLOEXEC);
+        g.leader = static_cast<int>(
+            syscall(SYS_perf_event_open, &a, 0, -1, -1, PERF_FLAG_FD_CLOEXEC));
         if (g.leader >= 0) {
             a.config = PERF_COUNT_HW_CPU_CYCLES;
-            g.cycles = (int)syscall(SYS_perf_event_open, &a, 0, -1, g.leader,
-                                    PERF_FLAG_FD_CLOEXEC);
+            g.cycles =
+                static_cast<int>(syscall(SYS_perf_event_open, &a, 0, -1,
+                                         g.leader, PERF_FLAG_FD_CLOEXEC));
             if (g.cycles < 0) {
                 close(g.leader);
                 g.leader = -1;
@@ -97,9 +124,10 @@ static inline vperf vperformance_now(void)
     }
     uint64_t v[3] = {0, 0, 0}; /* nr, instructions, cycles */
 
-    if (g.leader < 0 || read(g.leader, v, sizeof v) != (ssize_t)sizeof v)
-        return VCC_LITERAL(vperf, 0, 0);
-    return VCC_LITERAL(vperf, v[1], v[2]);
+    if (g.leader < 0 ||
+        read(g.leader, v, sizeof v) != static_cast<ssize_t>(sizeof v))
+        return VCC_LITERAL(port::Perf, 0, 0);
+    return VCC_LITERAL(port::Perf, v[1], v[2]);
 }
 
 #else
@@ -109,9 +137,10 @@ static inline vperf vperformance_now(void)
 }
 #endif
 
-static inline vperf vperformance_subtract(vperf a, vperf b)
+static inline port::Perf performance_subtract(port::Perf a, port::Perf b)
 {
-    return VCC_LITERAL(vperf, a.ins - b.ins, a.cyc - b.cyc);
+    return VCC_LITERAL(port::Perf, a.ins - b.ins, a.cyc - b.cyc);
 }
 
+} // namespace port
 #endif

@@ -7,6 +7,9 @@
 #include "common/fail.h"
 #include <string.h>
 
+namespace common
+{
+
 static inline uint32_t rd32(const uint8_t *p)
 {
     uint32_t v;
@@ -48,8 +51,8 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
         v[i] = cv[i];
     for (int i = 0; i < 4; i++)
         v[8 + i] = B3IV[i];
-    v[12] = (uint32_t)ctr;
-    v[13] = (uint32_t)(ctr >> 32);
+    v[12] = static_cast<uint32_t>(ctr);
+    v[13] = static_cast<uint32_t>(ctr >> 32);
     v[14] = blen;
     v[15] = flags;
     static const uint8_t perm[16] = {2, 6,  3,  10, 7, 0,  4,  13,
@@ -82,16 +85,26 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
 {
     uint32_t cv[8];
     memcpy(cv, B3IV, sizeof cv);
-    size_t nblk = len ? (len + 63) / 64 : 1;
+    size_t nblk;
+    if (len) {
+        nblk = (len + 63) / 64;
+    } else {
+        nblk = 1;
+    }
     for (size_t b = 0; b < nblk; b++) {
         uint8_t blk[64] = {0};
-        size_t bl = len - b * 64 < 64 ? len - b * 64 : 64;
+        size_t bl;
+        if (len - b * 64 < 64) {
+            bl = len - b * 64;
+        } else {
+            bl = 64;
+        }
         memcpy(blk, in + b * 64, bl);
-        uint32_t fl =
-            (b == 0 ? CHUNK_START : 0) | (b == nblk - 1 ? CHUNK_END : 0);
+        uint32_t fl = (b == 0 ? common::CHUNK_START : 0) |
+                      (b == nblk - 1 ? common::CHUNK_END : 0);
         if (b == nblk - 1 && root)
-            fl |= ROOT;
-        b3compress(cv, blk, ctr, (uint32_t)bl, fl, out);
+            fl |= common::ROOT;
+        b3compress(cv, blk, ctr, static_cast<uint32_t>(bl), fl, out);
         memcpy(cv, out, sizeof cv);
     }
 }
@@ -102,12 +115,19 @@ static void b3parent(const uint32_t l[8], const uint32_t r[8], int root,
     uint8_t blk[64];
     memcpy(blk, l, 32);
     memcpy(blk + 32, r, 32);
-    b3compress(B3IV, blk, 0, 64, PARENT | (root ? ROOT : 0), out);
+    b3compress(B3IV, blk, 0, 64, common::PARENT | (root ? common::ROOT : 0),
+               out);
 }
 
 #ifdef __aarch64__
+} // namespace common
 #include <arm_neon.h>
+namespace common
+{
+} // namespace common
 #include <stdlib.h>
+namespace common
+{
 
 /* Four BLAKE3 compressions side by side, one lane per input (as BLAKE3's
  * blake3_neon.c hash_many): each input is nblocks 64-byte blocks, lane i's
@@ -266,12 +286,17 @@ void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     memcpy(out, o, outlen > 32 ? 32 : outlen);
 }
 #else
-void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
+void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 {
-    const uint8_t *in = (const uint8_t *)data;
+    const uint8_t *in = static_cast<const uint8_t *>(data);
     uint32_t stack[54][8], o[16];
     int sp = 0;
-    size_t nch = len ? (len + 1023) / 1024 : 1;
+    size_t nch;
+    if (len) {
+        nch = (len + 1023) / 1024;
+    } else {
+        nch = 1;
+    }
     for (size_t c = 0; c + 1 < nch; c++) {
         b3chunk(in + c * 1024, 1024, c, 0, o);
         uint64_t total = c + 1;
@@ -294,6 +319,14 @@ void vdigest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
     }
     uint8_t full[32];
     memcpy(full, o, 32);
-    memcpy(out, full, outlen > 32 ? 32 : outlen);
+    size_t selected;
+    if (outlen > 32) {
+        selected = 32;
+    } else {
+        selected = outlen;
+    }
+    memcpy(out, full, selected);
 }
 #endif
+
+} // namespace common

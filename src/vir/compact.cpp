@@ -16,9 +16,12 @@
 #include "vir/pass.h"
 #include "common/span.h"
 
-#define VIR_COMPACT_NONE 0xffffffffu
+constexpr auto VIR_COMPACT_NONE = 0xffffffffu;
 
-uint32_t vir_function_compact(vir_function *f)
+namespace vir
+{
+
+uint32_t function_compact(vir::Function *f)
 {
     uint32_t *tmp = f->scratch, nins = f->insn_count,
              nconst = f->constant_count, nc = 1, k;
@@ -30,18 +33,18 @@ uint32_t vir_function_compact(vir_function *f)
         tmp[i] = VIR_COMPACT_NONE;
     /* 1. the constants an instruction still uses (tmp = 0) */
     for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir_block *kb = &f->blocks[b];
+        const vir::Block *kb = &f->blocks[b];
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count && i < nins;
              i++) {
-            vir_insn y = f->insns[i];
-            vir_operand_iterator it;
+            vir::Insn y = f->insns[i];
+            vir::OperandIterator it;
             uint32_t *p;
 
-            if (y.op == VIR_OP_NOP)
+            if (y.op == vir::VIR_OP_NOP)
                 continue;
-            vir_operand_iterator_init(&it, f, &y, false);
-            while ((p = vir_operand_iterator_next(&it)))
+            vir::operand_iterator_init(&it, f, &y, false);
+            while ((p = vir::operand_iterator_next(&it)))
                 if (*p >= 1 && *p < nconst)
                     tmp[*p] = 0;
         }
@@ -53,11 +56,11 @@ uint32_t vir_function_compact(vir_function *f)
             tmp[i] = nc++;
     k = nc;
     for (const auto &block : f->blocks_range()) {
-        const vir_block *kb = &block;
+        const vir::Block *kb = &block;
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count && i < nins;
              i++)
-            if (f->insns[i].op != VIR_OP_NOP)
+            if (f->insns[i].op != vir::VIR_OP_NOP)
                 tmp[i] = k++;
     }
     if (k == nins) /* nothing to drop */
@@ -67,8 +70,9 @@ uint32_t vir_function_compact(vir_function *f)
         uint32_t nl = 0;
 
         q = nconst;
-        for (const auto &location : vspan(f->locations, f->location_count)) {
-            vir_location r = location;
+        for (const auto &location :
+             common::vspan(f->locations, f->location_count)) {
+            vir::Location r = location;
 
             if (q < r.first)
                 q = r.first;
@@ -92,19 +96,24 @@ uint32_t vir_function_compact(vir_function *f)
         if (tmp[i] != VIR_COMPACT_NONE && tmp[i] != i)
             f->insns[tmp[i]] = f->insns[i];
     for (uint32_t b = 0; b < f->block_count; b++) {
-        vir_block *kb = &f->blocks[b];
+        vir::Block *kb = &f->blocks[b];
         uint32_t o = 0, end = kb->first + kb->insn_count;
 
         for (uint32_t i = kb->first; i < end && i < nins; i++) {
-            vir_insn y = f->insns[i];
-            vir_operand_iterator it;
+            vir::Insn y = f->insns[i];
+            vir::OperandIterator it;
             uint32_t *p;
 
-            if (y.op == VIR_OP_NOP)
+            if (y.op == vir::VIR_OP_NOP)
                 continue;
-            vir_operand_iterator_init(&it, f, &y, false);
-            while ((p = vir_operand_iterator_next(&it)))
-                *p = *p < nins && tmp[*p] != VIR_COMPACT_NONE ? tmp[*p] : 0;
+            vir::operand_iterator_init(&it, f, &y, false);
+            while ((p = vir::operand_iterator_next(&it))) {
+                if (*p < nins && tmp[*p] != VIR_COMPACT_NONE) {
+                    *p = tmp[*p];
+                } else {
+                    *p = 0;
+                }
+            }
             f->insns[tmp[i]] = y;
             o++;
         }
@@ -121,6 +130,8 @@ uint32_t vir_function_compact(vir_function *f)
     }
     f->insn_count = k;
     f->constant_count = nc;
-    vir_constant_table_rebuild(f);
+    vir::constant_table_rebuild(f);
     return nins - k;
 }
+
+} // namespace vir

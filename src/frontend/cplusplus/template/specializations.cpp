@@ -698,7 +698,7 @@ size_t semantic_analysis::instantiation_bucket(entity_index t,
         h = (h ^ v) * 0x9E3779B97F4A7C15u;
         h ^= h >> 29;
     };
-    for (auto &argument : vspan(a, count)) {
+    for (auto &argument : common::vspan(a, count)) {
         mix(static_cast<uint64_t>(argument.type.bits) << 8 |
             static_cast<uint64_t>(argument.kind));
         mix(argument.value);
@@ -743,7 +743,7 @@ semantic_analysis::record_instantiation(const function_template &ft,
     record.template_entity = ft.entity;
     record.first_argument = static_cast<uint32_t>(template_arguments.size());
     record.argument_count = count;
-    for (auto &argument : vspan(arguments, count))
+    for (auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
     entity_index scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)

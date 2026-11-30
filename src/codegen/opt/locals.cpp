@@ -15,22 +15,23 @@
 /* Target-independent reasons a local must retain an addressable memory object. */
 VPRIV bool em_local_eligible(codegen_context *e, uint32_t s)
 {
-    cc *c = e->compile_context;
-    const sym *y = &c->syms[s];
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
     const attrs *a = codegen_symbol_attributes(c, s);
-    ast_qualified_type t = y->ty;
+    cc::ast_qualified_type t = y->ty;
 
     return codegen_symbol_is_local_variable(c, s) &&
-           y->sc != AST_STORAGE_STATIC && y->sc != AST_STORAGE_EXTERN &&
+           y->sc != cc::AST_STORAGE_STATIC && y->sc != cc::AST_STORAGE_EXTERN &&
            !e->unit->local_needs_memory[s] &&
-           !(y->flags & AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & AST_QUALIFIER_VOLATILE) &&
-           !(T(c, t)->flags & (AST_TYPE_FLAG_VLA | AST_TYPE_FLAG_ATOMIC)) &&
-           !a->cleanup && !(y->sc == AST_STORAGE_REGISTER && a->asmname);
+           !(y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
+           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) &&
+           !(T(c, t)->flags &
+             (cc::AST_TYPE_FLAG_VLA | cc::AST_TYPE_FLAG_ATOMIC)) &&
+           !a->cleanup && !(y->sc == cc::AST_STORAGE_REGISTER && a->asmname);
 }
 
 /* Native whole-function GPR bindings currently hold one integer/pointer word. */
-VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type t)
+VPRIV bool em_local_gpr_type(cc::Context *c, cc::ast_qualified_type t)
 {
     return (codegen_type_is_integer(c, t) || codegen_type_is_pointer(c, t)) &&
            !codegen_type_is_wide(c, t) && codegen_type_size(c, t) - 1 < 8;
@@ -39,8 +40,9 @@ VPRIV bool em_local_gpr_type(cc *c, ast_qualified_type t)
 /* Reuse the prepass's weighted references and symbol span. Equal weights retain
  * symbol order, including when the bounded list is full. The caller owns cand. */
 VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
-                                vspan_range<uint32_t> cand,
-                                bool (*target_ok)(cc *, ast_qualified_type))
+                                common::vspan_range<uint32_t> cand,
+                                bool (*target_ok)(cc::Context *,
+                                                  cc::ast_qualified_type))
 {
     codegen_unit *E = e->unit;
     uint32_t lo = E->function_local_span[2 * fn],
@@ -59,7 +61,11 @@ VPRIV unsigned em_select_locals(codegen_context *e, uint32_t fn,
         if (k == cand.size() &&
             E->local_use_weights[cand[k - 1]] >= E->local_use_weights[s])
             continue;
-        j = k < cand.size() ? k++ : k - 1;
+        if (k < cand.size()) {
+            j = k++;
+        } else {
+            j = k - 1;
+        }
         while (j &&
                E->local_use_weights[cand[j - 1]] < E->local_use_weights[s]) {
             cand[j] = cand[j - 1];

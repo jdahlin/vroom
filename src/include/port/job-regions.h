@@ -48,12 +48,15 @@
 #include "common/fail.h"
 #include "port/reserve.h"
 
-typedef struct vjob_region {
+namespace port
+{
+
+struct JobRegion {
     char *p;
     size_t cap;
     const char *name;
     int busy; /* got, not yet put (a job that never put it: map afresh) */
-} vjob_region;
+};
 
 #define VJOB_REGION_SCRATCH ((size_t)-1)
 #define VJOB_REGION_KEEP ((size_t)64 << 20)
@@ -61,41 +64,41 @@ typedef struct vjob_region {
 #define VJOB_REGION_PAGE                                                       \
     ((size_t)16384) /* arm64 macOS; a smaller real page only means more zeroing */
 
-static inline VUSE VRETNONNULL void *vjob_region_map(size_t n)
+static inline VUSE VRETNONNULL void *job_region_map(size_t n)
 {
-    void *p = vaddress_reserve(n);
+    void *p = port::vaddress_reserve(n);
 
     if (!p)
-        vjob_fail_errno("cannot map memory for a job region");
+        common::job_fail_errno("cannot map memory for a job region");
     return p;
 }
 
 /* ---- debugging: VCC_VMREG_CHECK / VCC_VMREG_STATS (job-regions.c) ---- */
 
 extern int
-    vjob_region_debug_mode; /* -1 until read from the environment; bit 0 check, bit 1 stats */
-int vjob_region_debug_init(
+    job_region_debug_mode; /* -1 until read from the environment; bit 0 check, bit 1 stats */
+int job_region_debug_init(
     void); /* reads the environment (once), returns the mode */
-__attribute__((noinline, cold)) void vjob_region_debug_release(vjob_region *r,
-                                                               size_t used);
+__attribute__((noinline, cold)) void
+job_region_debug_release(port::JobRegion *r, size_t used);
 
-static inline int vjob_region_debug(void)
+static inline int job_region_debug(void)
 {
     int m = __atomic_load_n(
-        &vjob_region_debug_mode,
+        &port::job_region_debug_mode,
         __ATOMIC_RELAXED); /* (threads race to set it: same value) */
 
     if (__builtin_expect(m < 0, 0))
-        m = vjob_region_debug_init();
+        m = port::job_region_debug_init();
     return m;
 }
 
 /* ---- the regions ---- */
 
 /* at least n bytes, zero (or, for a scratch region, whatever the last job left) */
-static inline VUSE VNONNULL(1) void *vjob_region_acquire(vjob_region *r,
-                                                         size_t n,
-                                                         const char *name)
+static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
+                                                        size_t n,
+                                                        const char *name)
 {
     if (__builtin_expect(r->cap < n || r->busy, 0)) {
         if (r->p) {
@@ -108,7 +111,7 @@ static inline VUSE VNONNULL(1) void *vjob_region_acquire(vjob_region *r,
             r->cap = r->cap * 2 > n        ? r->cap * 2
                      : n > VJOB_REGION_MIN ? n
                                            : VJOB_REGION_MIN;
-        r->p = (char *)vjob_region_map(r->cap);
+        r->p = static_cast<char *>(port::job_region_map(r->cap));
     }
     r->name = name;
     r->busy = 1;
@@ -116,11 +119,11 @@ static inline VUSE VNONNULL(1) void *vjob_region_acquire(vjob_region *r,
 }
 
 /* the job is done with it; [0, used) may have been written (VJOB_REGION_SCRATCH: keep as is) */
-static inline void vjob_region_release(vjob_region *r, size_t used)
+static inline void job_region_release(port::JobRegion *r, size_t used)
 {
     r->busy = 0;
-    if (__builtin_expect(vjob_region_debug(), 0))
-        vjob_region_debug_release(r, used);
+    if (__builtin_expect(port::job_region_debug(), 0))
+        port::job_region_debug_release(r, used);
     if (used == VJOB_REGION_SCRATCH)
         return;
     used = (used + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
@@ -130,41 +133,43 @@ static inline void vjob_region_release(vjob_region *r, size_t used)
         memset(r->p, 0, used);
     } else {
         memset(r->p, 0, VJOB_REGION_KEEP);
-        vaddress_drop(r->p + VJOB_REGION_KEEP, used - VJOB_REGION_KEEP);
+        port::vaddress_drop(r->p + VJOB_REGION_KEEP, used - VJOB_REGION_KEEP);
     }
 }
 
 /* ---- pools of region sets ---- */
 
-typedef struct vjob_region_pool {
+struct JobRegionPool {
     pthread_mutex_t mu;
     int n;      /* regions per set */
     void *free; /* sets handed back: a list through the word before the set */
-} vjob_region_pool;
+};
 
 #define VJOB_REGION_POOL_INIT(nreg) {PTHREAD_MUTEX_INITIALIZER, (nreg), NULL}
 
-static inline vjob_region *vjob_region_pool_take(vjob_region_pool *pl)
+static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
     void **s;
 
     pthread_mutex_lock(&pl->mu);
-    s = (void **)pl->free;
+    s = static_cast<void **>(pl->free);
     if (s)
         pl->free = *s;
     pthread_mutex_unlock(&pl->mu);
     if (!s) {
-        s = (void **)(calloc(1, sizeof(void *) +
-                                    (size_t)pl->n * sizeof(vjob_region)));
+        s = static_cast<void **>(
+            calloc(1, sizeof(void *) + static_cast<size_t>(pl->n) *
+                                           sizeof(port::JobRegion)));
         if (!s)
-            vout_of_memory();
+            common::out_of_memory();
     }
-    return (vjob_region *)(s + 1);
+    return reinterpret_cast<port::JobRegion *>(s + 1);
 }
 
-static inline void vjob_region_pool_give(vjob_region_pool *pl, vjob_region *r)
+static inline void job_region_pool_give(port::JobRegionPool *pl,
+                                        port::JobRegion *r)
 {
-    void **s = (void **)r - 1;
+    void **s = reinterpret_cast<void **>(r) - 1;
 
     pthread_mutex_lock(&pl->mu);
     *s = pl->free;
@@ -181,16 +186,17 @@ static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
     void *p;
 
     if (flags & MAP_NORESERVE) {
-        p = vaddress_reserve(n);
+        p = port::vaddress_reserve(n);
         if (!p)
-            vjob_fail_errno(msg);
+            common::job_fail_errno(msg);
         return p;
     }
-    p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
+    p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
              -1, 0);
     if (p == MAP_FAILED)
-        vjob_fail_errno(msg);
+        common::job_fail_errno(msg);
     return p;
 }
 
+} // namespace port
 #endif

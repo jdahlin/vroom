@@ -43,13 +43,14 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
         return false;
     /* per value: its first user edge (0 none) and its last; per edge: the parameter reading
 	 * the value, the next edge; the worklist and who is on it */
-    uint32_t *head = (uint32_t *)(calloc((size_t)np * 3 + (size_t)nedge * 2 + 2,
-                                         sizeof *head));
+    uint32_t *head = static_cast<uint32_t *>(
+        calloc(static_cast<size_t>(np) * 3 + static_cast<size_t>(nedge) * 2 + 2,
+               sizeof *head));
     if (!head)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     uint32_t *tail = head + np, *work = tail + np, *user = work + np,
              *next = user + nedge + 1;
-    uint8_t *queued = (uint8_t *)calloc(np, 1);
+    uint8_t *queued = static_cast<uint8_t *>(calloc(np, 1));
     if (!queued) {
         free(head);
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -66,7 +67,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
                 uint32_t o =
                     virbuild_value_resolve(V, V->extra[V->insns[p].insn.b + j]);
 
-                if (o == p || V->insns[o].insn.op != VIR_OP_BPARAM)
+                if (o == p || V->insns[o].insn.op != vir::VIR_OP_BPARAM)
                     continue;
                 user[++ne] = p; /* edges count from 1: 0 ends a list */
                 if (tail[o])
@@ -86,14 +87,17 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
         if (V->forward[p] != p || (same = virbuild_parameter_trivial_value(
                                        V, p)) == VIRBUILD_BLOCK_NONE)
             continue;
-        V->forward[p] =
-            same ? same : virbuild_undefined_value(e, V->insns[p].insn.type);
+        if (same) {
+            V->forward[p] = same;
+        } else {
+            V->forward[p] = virbuild_undefined_value(e, V->insns[p].insn.type);
+        }
         any = true;
         /* its readers may be trivial now, and they read same from now on: the live ones
 		 * other than same move to same's list (removed readers would make it grow along
 		 * a nest of loops, each level rescanning the levels inside it) */
         bool keep =
-            same && same < np && V->insns[same].insn.op == VIR_OP_BPARAM;
+            same && same < np && V->insns[same].insn.op == vir::VIR_OP_BPARAM;
         uint32_t kh = 0, kt = 0;
 
         for (uint32_t d = head[p], dn; d; d = dn) {
@@ -135,7 +139,7 @@ static void virbuild_parameter_live_mark(virbuild_context *V, uint32_t *stk,
                                          uint32_t *n, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
-    if (V->insns[v].insn.op == VIR_OP_BPARAM &&
+    if (V->insns[v].insn.op == vir::VIR_OP_BPARAM &&
         V->insns[v].block != VIRBUILD_BLOCK_NONE && !V->value_map[v]) {
         V->value_map[v] = 1;
         stk[(*n)++] = v;
@@ -149,27 +153,33 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
 
     VIRBUILD_ARRAY_GROW(V->value_map, 0, V->value_map_capacity,
                         V->insn_count + 1);
-    memset(V->value_map, 0, (size_t)V->insn_count * sizeof *V->value_map);
-    stk = (uint32_t *)(virbuild_pass_scratch_get(
-        e, ((uint64_t)V->insn_count + 1) * sizeof *stk));
+    memset(V->value_map, 0,
+           static_cast<size_t>(V->insn_count) * sizeof *V->value_map);
+    stk = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, (static_cast<uint64_t>(V->insn_count) + 1) * sizeof *stk));
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
 
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
-            uint32_t x = q ? q : V->blocks[b].terminator;
-            const vir_insn *in;
-            const vir_opcode_info *oi;
+            uint32_t x;
+            if (q) {
+                x = q;
+            } else {
+                x = V->blocks[b].terminator;
+            }
+            const vir::Insn *in;
+            const vir::OpcodeInfo *oi;
 
             if (!x)
                 break;
             in = &V->insns[x].insn;
-            oi = &vir_opcode_table[in->op];
-            if (virbuild_value_resolve(V, x) == x && in->op != VIR_OP_BR) {
+            oi = &vir::opcode_table[in->op];
+            if (virbuild_value_resolve(V, x) == x && in->op != vir::VIR_OP_BR) {
                 for (int k = 0; k < 3; k++)
                     if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
-                        !(in->op == VIR_OP_BRIF && k > 0))
+                        !(in->op == vir::VIR_OP_BRIF && k > 0))
                         virbuild_parameter_live_mark(V, stk, &n, (&in->a)[k]);
-                if (vir_op_is_call(in->op) || in->op == VIR_OP_RET)
+                if (vir::op_is_call(in->op) || in->op == vir::VIR_OP_RET)
                     for (uint32_t k = 0; k < V->extra[in->c]; k++)
                         virbuild_parameter_live_mark(V, stk, &n,
                                                      V->extra[in->c + 1 + k]);

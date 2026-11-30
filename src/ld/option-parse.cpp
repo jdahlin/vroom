@@ -5,21 +5,24 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+namespace ld
+{
+
 /* ---------------- main link ---------------- */
 
-static void ld_usage_error_report(struct ld_context *ctx, const char *a)
+static void usage_error_report(ld::Context *ctx, const char *a)
 {
-    ld_error_report(ctx, "unknown argument: %s", a);
+    ld::error_report(ctx, "unknown argument: %s", a);
 }
 
 /* -lNAME: libNAME.a in the -L directories in order (only static archives: no
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
-VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
+VPRIV const char *library_find(ld::Context *ctx, const char *name)
 {
     for (auto library_directory : ctx->options.library_directories) {
         const char *d = library_directory;
         size_t n = strlen(d) + strlen(name) + 8;
-        char *p = (char *)ld_region_alloc(n);
+        char *p = static_cast<char *>(ld::region_alloc(n));
 
         if (name[0] == ':')
             snprintf(p, n, "%s/%s", d, name + 1);
@@ -33,10 +36,10 @@ VPRIV const char *ld_library_find(struct ld_context *ctx, const char *name)
         if (!faccessat(ctx->options.directory_fd, p, R_OK, 0))
             return p;
     }
-    return NULL;
+    return nullptr;
 }
 
-VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
+VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 {
     bool whole = false;
     ctx->options.max_page_size =
@@ -46,13 +49,13 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define LD_ARGUMENT_IS(name) (!strcmp(a, name))
-#define LD_ARGUMENT_VALUE(name) cmdlib_value(name, argc, argv, &i)
+#define LD_ARGUMENT_VALUE(name) common::cmdlib_value(name, argc, argv, &i)
         const char *v;
         if (a[0] != '-' || !a[1]) {
             VVEC_PUSH(ctx->options.inputs,
-                      (VCC_LITERAL(ld_input_argument, .path = a, .whole = whole,
+                      (VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
                                    .as_needed = ctx->options.as_needed)),
-                      ld_region_alloc);
+                      ld::region_alloc);
             continue;
         }
         if (LD_ARGUMENT_IS("-o") && i + 1 < argc) {
@@ -157,7 +160,7 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             continue;
         }
         if (LD_ARGUMENT_IS("--emit-relocs") || LD_ARGUMENT_IS("-q")) {
-            ld_error_report(ctx, "--emit-relocs is not supported");
+            ld::error_report(ctx, "--emit-relocs is not supported");
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-m")) ||
@@ -165,7 +168,7 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             /* lld's AArch64 little-endian emulations */
             if (strcmp(v, "aarch64elf") && strcmp(v, "aarch64linux") &&
                 strcmp(v, "aarch64_elf64_le_vec") && strcmp(v, "elf_x86_64"))
-                ld_error_report(ctx, "unknown emulation: %s", v);
+                ld::error_report(ctx, "unknown emulation: %s", v);
             continue;
         }
         if (LD_ARGUMENT_IS("--version") || LD_ARGUMENT_IS("-v") ||
@@ -250,29 +253,29 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             continue;
         if ((v = LD_ARGUMENT_VALUE("--hash-style"))) {
             if (strcmp(v, "gnu") && strcmp(v, "sysv") && strcmp(v, "both"))
-                ld_error_report(ctx, "unknown --hash-style: %s", v);
+                ld::error_report(ctx, "unknown --hash-style: %s", v);
             continue;
         }
 
         if ((v = LD_ARGUMENT_VALUE("--library-path")) ||
             (v = LD_ARGUMENT_VALUE("-L")) ||
             (!strncmp(a, "-L", 2) && a[2] && (v = a + 2))) {
-            VVEC_PUSH(ctx->options.library_directories, v, ld_region_alloc);
+            VVEC_PUSH(ctx->options.library_directories, v, ld::region_alloc);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--library")) ||
             (v = LD_ARGUMENT_VALUE("-l")) ||
             (!strncmp(a, "-l", 2) && a[2] && (v = a + 2))) {
-            const char *f = ld_library_find(ctx, v);
+            const char *f = ld::library_find(ctx, v);
 
             if (f)
                 VVEC_PUSH(
                     ctx->options.inputs,
-                    (VCC_LITERAL(ld_input_argument, .path = f, .whole = whole,
+                    (VCC_LITERAL(ld::InputArgument, .path = f, .whole = whole,
                                  .as_needed = ctx->options.as_needed)),
-                    ld_region_alloc);
+                    ld::region_alloc);
             else
-                ld_error_report(ctx, "unable to find library -l%s", v);
+                ld::error_report(ctx, "unable to find library -l%s", v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--script")) ||
@@ -297,7 +300,8 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
             if (ctx->options.rpath) {
                 size_t had = strlen(ctx->options.rpath), more = strlen(v);
-                char *joined = (char *)ld_region_alloc(had + more + 2);
+                char *joined =
+                    static_cast<char *>(ld::region_alloc(had + more + 2));
                 memcpy(joined, ctx->options.rpath, had);
                 joined[had] = ':';
                 memcpy(joined + had + 1, v, more + 1);
@@ -313,7 +317,11 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             continue;
         }
         if (!strncmp(a, "--build-id=", 11) && (v = a + 11)) {
-            ctx->options.build_id = strcmp(v, "none") ? v : NULL;
+            if (strcmp(v, "none")) {
+                ctx->options.build_id = v;
+            } else {
+                ctx->options.build_id = nullptr;
+            }
             continue;
         }
         if (LD_ARGUMENT_IS("--build-id")) {
@@ -328,7 +336,7 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             else if (!strcmp(v, "error"))
                 ctx->options.orphan_handling = 2;
             else
-                ld_error_report(ctx, "unknown --orphan-handling mode: %s", v);
+                ld::error_report(ctx, "unknown --orphan-handling mode: %s", v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--error-limit"))) {
@@ -336,7 +344,11 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--threads"))) {
-            ld_thread_count = atoi(v) > 0 ? atoi(v) : 1;
+            if (atoi(v) > 0) {
+                ld::thread_count = atoi(v);
+            } else {
+                ld::thread_count = 1;
+            }
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-Map")) ||
@@ -364,15 +376,15 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
                 ctx->options.znow = false;
             else if (!strcmp(v, "max-page-size") ||
                      !strncmp(v, "max-page-size=", 14))
-                ctx->options.max_page_size = strtoull(v + 14, NULL, 0);
+                ctx->options.max_page_size = strtoull(v + 14, nullptr, 0);
             else if (strcmp(v, "norelro") && strcmp(v, "noexecstack") &&
                      strcmp(v, "relro") && strcmp(v, "text") &&
                      strcmp(v, "now") && strcmp(v, "lazy") &&
                      strcmp(v, "nodefaultlib"))
-                ld_warning_report(ctx, "ignoring -z %s", v);
+                ld::warning_report(ctx, "ignoring -z %s", v);
             continue;
         }
-        ld_usage_error_report(ctx, a);
+        ld::usage_error_report(ctx, a);
     }
     if (!ctx->options.output_path)
         ctx->options.output_path = "a.out";
@@ -380,3 +392,5 @@ VPRIV bool ld_arguments_parse(struct ld_context *ctx, int argc, char **argv)
         ctx->options.max_page_size = 1;
     return true;
 }
+
+} // namespace ld

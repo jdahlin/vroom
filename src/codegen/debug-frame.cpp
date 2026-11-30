@@ -18,10 +18,11 @@ VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
         return;
     if (e->debug_local_count == e->debug_local_capacity) {
         e->debug_local_capacity = 2 * e->debug_local_capacity + 32;
-        e->debug_locals = (codegen_debug_local *)realloc(
-            e->debug_locals, e->debug_local_capacity * sizeof *e->debug_locals);
+        e->debug_locals = static_cast<codegen_debug_local *>(
+            realloc(e->debug_locals,
+                    e->debug_local_capacity * sizeof *e->debug_locals));
         if (!e->debug_locals)
-            vout_of_memory();
+            common::out_of_memory();
     }
     codegen_debug_local *l = &e->debug_locals[e->debug_local_count++];
 
@@ -47,16 +48,16 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
     if (*slot)
         free((*slot)->scopes);
     free(*slot);
-    f = (codegen_debug_frame *)malloc(sizeof *f +
-                                      e->debug_local_count * sizeof *f->locals);
+    f = static_cast<codegen_debug_frame *>(
+        malloc(sizeof *f + e->debug_local_count * sizeof *f->locals));
     if (!f)
-        vout_of_memory();
-    f->frame_register = (uint8_t)frame_register;
+        common::out_of_memory();
+    f->frame_register = static_cast<uint8_t>(frame_register);
     f->count = 0;
     f->scope_count = 0;
-    f->scopes = NULL; /* (codegen_debug_scopes_store, after the printing) */
+    f->scopes = nullptr; /* (codegen_debug_scopes_store, after the printing) */
     for (const auto &debug_local :
-         vspan(e->debug_locals, e->debug_local_count)) {
+         common::vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local l = debug_local;
 
         if (!l.is_placed)
@@ -65,7 +66,7 @@ VPRIV void codegen_debug_frame_store(codegen_context *e, uint32_t function,
         /* (a parameter left above a realigned frame: from the register the
            caller's stack is reached by, unmoved) */
         if (incoming_register && l.offset >= 0)
-            l.base_register = (uint8_t)incoming_register;
+            l.base_register = static_cast<uint8_t>(incoming_register);
         else
             l.offset += delta;
         f->locals[f->count++] = l;
@@ -83,21 +84,21 @@ VPRIV void codegen_debug_function_begin(codegen_context *e)
 VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
                                              uint32_t function)
 {
-    cc *c = e->compile_context;
+    cc::Context *c = e->compile_context;
     uint32_t outer = e->debug_scope_current;
 
     if (!e->unit->debug_frames || !n)
         return outer;
-    if (c->nodes[n].op == AST_NODE_BLOCK) {
+    if (c->nodes[n].op == cc::AST_NODE_BLOCK) {
         if (n == c->syms[function].body)
             return outer;
         if (e->debug_scope_count + 2 > e->debug_scope_capacity) {
             e->debug_scope_capacity = 2 * e->debug_scope_capacity + 32;
-            e->debug_scopes = (codegen_debug_scope *)realloc(
-                e->debug_scopes,
-                e->debug_scope_capacity * sizeof *e->debug_scopes);
+            e->debug_scopes = static_cast<codegen_debug_scope *>(
+                realloc(e->debug_scopes,
+                        e->debug_scope_capacity * sizeof *e->debug_scopes));
             if (!e->debug_scopes)
-                vout_of_memory();
+                common::out_of_memory();
         }
         codegen_debug_scope *s = &e->debug_scopes[++e->debug_scope_count];
 
@@ -109,11 +110,11 @@ VPRIV uint32_t codegen_debug_statement_enter(codegen_context *e, uint32_t n,
         return outer;
     if (e->debug_position_count == e->debug_position_capacity) {
         e->debug_position_capacity = 2 * e->debug_position_capacity + 64;
-        e->debug_positions = (codegen_debug_position *)realloc(
-            e->debug_positions,
-            e->debug_position_capacity * sizeof *e->debug_positions);
+        e->debug_positions = static_cast<codegen_debug_position *>(
+            realloc(e->debug_positions,
+                    e->debug_position_capacity * sizeof *e->debug_positions));
         if (!e->debug_positions)
-            vout_of_memory();
+            common::out_of_memory();
     }
     e->debug_positions[e->debug_position_count++] =
         VCC_LITERAL(codegen_debug_position, outer, c->nodes[n].loc);
@@ -125,7 +126,7 @@ VPRIV void codegen_debug_statement_leave(codegen_context *e, uint32_t scope)
     e->debug_scope_current = scope;
 }
 
-VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
+VPRIV void codegen_debug_row_append(codegen_context *e, common::tbuf *b,
                                     uint32_t function, uint32_t row)
 {
     const struct codegen_debug_row *r = &e->debug_rows[row];
@@ -133,28 +134,43 @@ VPRIV void codegen_debug_row_append(codegen_context *e, tbuf *b,
 
     if (!row)
         end = " prologue_end";
-    vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line, r->column,
-                        end);
+    common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
+                                r->column, end);
     if (e->unit->debug_frames && e->debug_scope_count)
-        vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
+        common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 
 /* a noted position as the line rows have it */
-typedef struct debug_place {
+struct debug_place {
     uint32_t file, line, column, scope;
-} debug_place;
+};
 
 static int debug_place_compare(const void *a, const void *b)
 {
-    const debug_place *x = (const debug_place *)a;
-    const debug_place *y = (const debug_place *)b;
+    const debug_place *x = static_cast<const debug_place *>(a);
+    const debug_place *y = static_cast<const debug_place *>(b);
 
-    if (x->file != y->file)
-        return x->file < y->file ? -1 : 1;
-    if (x->line != y->line)
-        return x->line < y->line ? -1 : 1;
-    if (x->column != y->column)
-        return x->column < y->column ? -1 : 1;
+    if (x->file != y->file) {
+        if (x->file < y->file) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->line != y->line) {
+        if (x->line < y->line) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->column != y->column) {
+        if (x->column < y->column) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -166,32 +182,47 @@ static bool debug_row_is_printed(const codegen_context *e, uint32_t r)
 }
 
 /* a ranged block as the sibling check orders them */
-typedef struct debug_span {
+struct debug_span {
     uint32_t parent, first_row, scope;
-} debug_span;
+};
 
 static int debug_span_compare(const void *a, const void *b)
 {
-    const debug_span *x = (const debug_span *)a;
-    const debug_span *y = (const debug_span *)b;
+    const debug_span *x = static_cast<const debug_span *>(a);
+    const debug_span *y = static_cast<const debug_span *>(b);
 
-    if (x->parent != y->parent)
-        return x->parent < y->parent ? -1 : 1;
-    if (x->first_row != y->first_row)
-        return x->first_row < y->first_row ? -1 : 1;
-    return x->scope < y->scope ? -1 : x->scope > y->scope;
+    if (x->parent != y->parent) {
+        if (x->parent < y->parent) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->first_row != y->first_row) {
+        if (x->first_row < y->first_row) {
+            return -1;
+        } else {
+            return 1;
+        }
+    }
+    if (x->scope < y->scope) {
+        return -1;
+    } else {
+        return static_cast<int>(x->scope > y->scope);
+    }
 }
 
 /* a block whose span meets a sibling's (code moved, or one place on two
    blocks' lines) is not told apart: its objects go to the block around */
 static bool debug_scopes_separate_once(codegen_debug_scope *scopes, uint32_t n)
 {
-    debug_span *spans = (debug_span *)malloc(((size_t)n + 1) * sizeof *spans);
+    debug_span *spans = static_cast<debug_span *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof *spans));
     uint32_t count = 0, reaching = 0;
     bool dropped = false;
 
     if (!spans)
-        vout_of_memory();
+        common::out_of_memory();
     for (uint32_t i = 1; i <= n; i++)
         if (scopes[i].is_ranged) {
             /* (the block its entry would be in) */
@@ -243,12 +274,14 @@ VPRIV void codegen_debug_scopes_store(codegen_context *e, uint32_t function)
     f = e->unit->debug_frames[function];
     if (!f)
         return;
-    places = (debug_place *)malloc(((size_t)e->debug_position_count + 1) *
-                                   sizeof *places);
-    scopes = (codegen_debug_scope *)malloc(((size_t)n + 1) * sizeof *scopes);
+    places = static_cast<debug_place *>(malloc(
+        (static_cast<size_t>(e->debug_position_count) + 1) * sizeof *places));
+    scopes = static_cast<codegen_debug_scope *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof *scopes));
     if (!places || !scopes)
-        vout_of_memory();
-    memcpy(scopes + 1, e->debug_scopes + 1, (size_t)n * sizeof *scopes);
+        common::out_of_memory();
+    memcpy(scopes + 1, e->debug_scopes + 1,
+           static_cast<size_t>(n) * sizeof *scopes);
     scopes[0] = VCC_LITERAL(codegen_debug_scope, 0, 0, 0, false, false);
     for (uint32_t i = 0; i < e->debug_position_count; i++) {
         debug_place *p = &places[count];

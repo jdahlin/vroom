@@ -34,11 +34,14 @@ static uint32_t codegen_debug_file_find(codegen_context *e, const char *name,
             f = i + 1;
     if (!f) {
         if (E->debug_file_count == E->debug_file_capacity) {
-            E->debug_file_capacity =
-                E->debug_file_capacity ? 2 * E->debug_file_capacity : 16;
-            E->debug_files =
-                (char **)realloc(E->debug_files, E->debug_file_capacity *
-                                                     sizeof *E->debug_files);
+            if (E->debug_file_capacity) {
+                E->debug_file_capacity = 2 * E->debug_file_capacity;
+            } else {
+                E->debug_file_capacity = 16;
+            }
+            E->debug_files = static_cast<char **>(
+                realloc(E->debug_files,
+                        E->debug_file_capacity * sizeof *E->debug_files));
         }
         E->debug_files[E->debug_file_count] = strndup(name, len);
         f = ++E->debug_file_count;
@@ -56,14 +59,14 @@ VPRIV bool codegen_debug_location_get(codegen_context *e, uint32_t loc,
     const char *name;
     uint32_t len;
 
-    const cc *c = e->compile_context;
+    const cc::Context *c = e->compile_context;
 
     if (c->describe_location) {
         if (!c->describe_location(c->describe_location_context, loc, &name,
                                   line, col))
             return false;
-        len = (uint32_t)strlen(name);
-    } else if (!pp_location_describe(c->p, loc, &name, &len, line, col)) {
+        len = static_cast<uint32_t>(strlen(name));
+    } else if (!pp::location_describe(c->p, loc, &name, &len, line, col)) {
         return false;
     }
     if (!*line)
@@ -85,10 +88,13 @@ VPRIV void codegen_debug_row_add(codegen_context *e, uint32_t loc)
         e->debug_rows[e->debug_row_count - 1].record_index >= e->record_count)
         e->debug_row_count--; /* nothing emitted for the previous one */
     if (e->debug_row_count == e->debug_row_capacity) {
-        e->debug_row_capacity =
-            e->debug_row_capacity ? 2 * e->debug_row_capacity : 256;
-        e->debug_rows = (struct codegen_debug_row *)realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows);
+        if (e->debug_row_capacity) {
+            e->debug_row_capacity = 2 * e->debug_row_capacity;
+        } else {
+            e->debug_row_capacity = 256;
+        }
+        e->debug_rows = static_cast<codegen_debug_row *>(realloc(
+            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =
         VCC_LITERAL(struct codegen_debug_row, e->record_count, file, line, col);

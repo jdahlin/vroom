@@ -8,6 +8,9 @@
 #ifndef VCC_X64_OPERAND_H
 #define VCC_X64_OPERAND_H
 #include "as/as.h"
+
+namespace as
+{
 enum {
     XR_NONE,
     XR_GPR,
@@ -43,19 +46,19 @@ enum {
     XM_SECREL
 }; /* (the last two: COFF) */
 
-typedef struct {
+struct XOp {
     uint8_t kind, cls, reg, size, hi8, star,
         needrex;        /* register: class, number, size; hi8: ah..bh */
     uint8_t mask, zero; /* EVEX destination writemask and zeroing */
     int8_t base, index; /* memory: -1 none; base 16: rip */
     uint8_t scale, seg, mod, addr32; /* seg: 0 none, 0x64 fs, 0x65 gs */
-    ElfVal v;                        /* immediate / displacement / target */
+    obj::ElfVal v;                   /* immediate / displacement / target */
     int hasv;
-} XOp;
+};
 
 /* Encode already parsed operands using the assembler's instruction families.
  * The mnemonic and operands may be modified; no text parsing is performed. */
-int as_x64_insn(as_context *a, char *mn, XOp *o, int nops);
+int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops);
 /* ALU values are the x86 encoding's group digits. */
 enum X64Op {
     X64O_ADD,
@@ -72,14 +75,15 @@ enum X64Op {
     X64O_MOVZX,
     X64O_TEST
 };
-int as_x64_op(as_context *a, enum X64Op op, int size, XOp *o);
-int as_x64_mov_immediate(as_context *a, int reg, int size, int64_t value);
+int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o);
+int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value);
 /* Branch condition 0..15 is the opcode nibble, 16 is an unconditional jump,
  * and -1 is a direct call. */
-int as_x64_direct_branch(as_context *a, int condition, uint32_t symbol,
-                         int mod);
+int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod);
 /* Encode SETcc or CMOVcc with the condition nibble from the compiler record. */
 enum X64ConditionOp { X64O_SETCC, X64O_CMOV };
-int as_x64_condition(as_context *a, enum X64ConditionOp op, int condition,
-                     int size, XOp *operands);
+int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
+                  int size, as::XOp *operands);
+
+} // namespace as
 #endif

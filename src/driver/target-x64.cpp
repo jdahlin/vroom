@@ -14,17 +14,22 @@
 #include "driver-internal.h"
 #include "port/x86native.h"
 
+namespace driver
+{
+
 /* Resolve CPU first, then feature options in command-line order, as clang. */
-static const char *driver_target_features_parse(
-    int argc, char **argv, x86_features *features, x86_features *disabled,
-    x86_features *raw, x86_features *on, x86_features *off, const char **cpu)
+static const char *target_features_parse(int argc, char **argv,
+                                         x86_features *features,
+                                         x86_features *disabled,
+                                         x86_features *raw, x86_features *on,
+                                         x86_features *off, const char **cpu)
 {
     *cpu = "x86-64";
     for (int i = 1; i < argc; i++)
         if (!strncmp(argv[i], "-march=", 7))
             *cpu = argv[i] + 7;
     if (!strcmp(*cpu, "native")) {
-        if (!x86_native_features(features, disabled, cpu))
+        if (!port::x86_native_features(features, disabled, cpu))
             return "native";
         *on = *features;
         *off = *disabled;
@@ -74,10 +79,16 @@ static const char *driver_target_features_parse(
         const char *name = a + (enable ? 2 : 5);
         if (!strcmp(name, "80387"))
             name = "x87";
-        if (!strcmp(name, "sse4"))
-            name = enable ? "sse4.2" : "sse4.1";
+        if (!strcmp(name, "sse4")) {
+            if (enable) {
+                name = "sse4.2";
+            } else {
+                name = "sse4.1";
+            }
+        }
         int bit = x86_feature_find(name);
-        if (bit < 0 || !x86_feature_has(x86_cli_valid, (unsigned)bit)) {
+        if (bit < 0 ||
+            !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit))) {
             /* Driver/code-model switches are not instruction-set feature names. */
             if (!strncmp(name, "arch=", 5) || !strncmp(name, "tune=", 5) ||
                 !strncmp(name, "cmodel=", 7) ||
@@ -113,7 +124,11 @@ static const char *driver_target_features_parse(
             }
             if (strncmp(later, "-m", 2))
                 continue;
-            later += strncmp(later, "-mno-", 5) ? 2 : 5;
+            if (strncmp(later, "-mno-", 5)) {
+                later += 2;
+            } else {
+                later += 5;
+            }
             const char *current = a + (enable ? 2 : 5);
             if (!strcmp(later, current)) {
                 superseded = true;
@@ -122,8 +137,9 @@ static const char *driver_target_features_parse(
         }
         if (superseded)
             continue;
-        x86_feature_apply(features, (unsigned)bit, enable);
-        x86_features expanded = x86_feature_change((unsigned)bit, enable);
+        x86_feature_apply(features, static_cast<unsigned>(bit), enable);
+        x86_features expanded =
+            x86_feature_change(static_cast<unsigned>(bit), enable);
         for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {
             uint64_t change = expanded.bits[w];
             if (enable)
@@ -138,12 +154,11 @@ static const char *driver_target_features_parse(
     }
     *raw = *features;
     x86_features_finish(features, *disabled);
-    return NULL;
+    return nullptr;
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int driver_target_features_check(struct driver_job *job, int argc,
-                                       char **argv)
+VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 {
     if (!job->target_x64 && !job->wasm_bits) {
         /* arm64: x86 instruction-set switches (-mavx2, -mno-sse, ...) are
@@ -163,18 +178,24 @@ VPRIV int driver_target_features_check(struct driver_job *job, int argc,
             if (!strcmp(name, "80387"))
                 name = "x87";
             int bit = x86_feature_find(name);
-            if (bit < 0 || !x86_feature_has(x86_cli_valid, (unsigned)bit))
+            if (bit < 0 ||
+                !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
                 continue;
+            const char *selected;
+            if (job->darwin) {
+                selected = "arm64-apple-darwin";
+            } else {
+                selected = "aarch64-unknown-linux-gnu";
+            }
             dprintf(job->errfd,
                     "vcc: error: unsupported option '%s' for target '%s'\n", a,
-                    job->darwin ? "arm64-apple-darwin"
-                                : "aarch64-unknown-linux-gnu");
+                    selected);
             job->status = 1;
             return 1;
         }
     }
     if (job->target_x64) {
-        const char *unsupported = driver_target_features_parse(
+        const char *unsupported = driver::target_features_parse(
             argc, argv, &job->x64_features, &job->x64_features_disabled,
             &job->x64_features_raw, &job->x64_features_forced_on,
             &job->x64_features_forced_off, &job->x64_cpu);
@@ -199,3 +220,5 @@ VPRIV int driver_target_features_check(struct driver_job *job, int argc,
     }
     return 0;
 }
+
+} // namespace driver

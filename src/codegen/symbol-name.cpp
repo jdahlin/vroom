@@ -13,28 +13,36 @@
  */
 #include "codegen-internal.h"
 
-VPRIV i128 codegen_integer_truncate(cc *c, i128 v, ast_qualified_type t)
+VPRIV i128 codegen_integer_truncate(cc::Context *c, i128 v,
+                                    cc::ast_qualified_type t)
 {
     int k = KIND(c, t);
     unsigned bits;
 
-    if (k == AST_TYPE_BOOL)
+    if (k == cc::AST_TYPE_BOOL)
         return v != 0;
-    if (k == AST_TYPE_POINTER)
-        return (i128)(uint64_t)v;
-    bits = codegen_type_is_integer(c, t) && T(c, t)->n &&
-                   !(T(c, t)->flags & AST_TYPE_FLAG_ATOMIC)
-               ? T(c, t)->n
-               : (unsigned)codegen_type_size(c, t) * 8;
-    if (bits >= 128)
-        return codegen_type_is_signed(c, t) ? v : (i128)(u128)v;
+    if (k == cc::AST_TYPE_POINTER)
+        return static_cast<i128>(static_cast<uint64_t>(v));
+    if (codegen_type_is_integer(c, t) && T(c, t)->n &&
+        !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+        bits = T(c, t)->n;
+    } else {
+        bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
+    }
+    if (bits >= 128) {
+        if (codegen_type_is_signed(c, t)) {
+            return v;
+        } else {
+            return static_cast<i128>(static_cast<u128>(v));
+        }
+    }
     {
-        u128 m = ((u128)1 << bits) - 1;
-        u128 x = (u128)v & m;
+        u128 m = (static_cast<u128>(1) << bits) - 1;
+        u128 x = static_cast<u128>(v) & m;
 
         if (codegen_type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return (i128)(x | ~m);
-        return (i128)x;
+            return static_cast<i128>(x | ~m);
+        return static_cast<i128>(x);
     }
 }
 
@@ -61,23 +69,28 @@ static const char *const codegen_fixed_function_names[] = {
     "fabsf",         "__main",
 };
 
-VPRIV uint32_t codegen_symbol_canonical(cc *c, uint32_t s)
+VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s)
 {
     while (c->syms[s].next && c->syms[s].depth > 0)
         s = c->syms[s].next;
     return s;
 }
 
-VPRIV const attrs *codegen_symbol_attributes(cc *c, uint32_t s)
+VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
 {
     static const attrs none = {0};
 
-    return c->syms[s].attrs ? &c->attr[c->syms[s].attrs] : &none;
+    if (c->syms[s].attrs) {
+        return &c->attr[c->syms[s].attrs];
+    } else {
+        return &none;
+    }
 }
 
-VPRIV void codegen_symbol_name_append(cc *c, tbuf *b, uint32_t s)
+VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
+                                      uint32_t s)
 {
-    const sym *y;
+    const cc::sym *y;
     const attrs *a;
 
     s = codegen_symbol_canonical(c, s);
@@ -95,55 +108,59 @@ VPRIV void codegen_symbol_name_append(cc *c, tbuf *b, uint32_t s)
         /* a name the assembler would read as an expression (clang's
            _GLOBAL__sub_I_a-b.cpp): quoted, as LLVM writes it */
         if (!plain)
-            vtext_char_append(b, '"');
-        vtext_string_append(b, name);
+            common::vtext_char_append(b, '"');
+        common::vtext_string_append(b, name);
         if (!plain)
-            vtext_char_append(b, '"');
+            common::vtext_char_append(b, '"');
         return;
     }
     if (!y->name) {
-        vtext_string_append(b, ".Lcl.");
-        vtext_unsigned_append(b, s);
+        common::vtext_string_append(b, ".Lcl.");
+        common::vtext_unsigned_append(b, s);
         return;
     }
     if (CODEGEN_IS_DARWIN(c))
-        vtext_char_append(b, '_');
+        common::vtext_char_append(b, '_');
     if ((WASM(c) || CODEGEN_IS_X64(c)) && codegen_symbol_name_is_quoted(c, s)) {
         /* LLVM's wasm and x86 assemblers require quotes around non-ASCII names. */
-        vtext_char_append(b, '"');
-        vtext_append(b, vintern_ents[y->name].s, vintern_ents[y->name].len);
-        if (y->depth > 0 && y->kind == AST_SYMBOL_VARIABLE &&
-            y->sc == AST_STORAGE_STATIC) {
-            vtext_char_append(b, '.');
-            vtext_unsigned_append(b, s);
+        common::vtext_char_append(b, '"');
+        common::vtext_append(b, common::intern_ents[y->name].s,
+                             common::intern_ents[y->name].len);
+        if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
+            y->sc == cc::AST_STORAGE_STATIC) {
+            common::vtext_char_append(b, '.');
+            common::vtext_unsigned_append(b, s);
         }
-        vtext_char_append(b, '"');
+        common::vtext_char_append(b, '"');
         return;
     }
-    vtext_append(b, vintern_ents[y->name].s, vintern_ents[y->name].len);
-    if (y->depth > 0 && y->kind == AST_SYMBOL_VARIABLE &&
-        y->sc == AST_STORAGE_STATIC) {
-        vtext_char_append(b, '.');
-        vtext_unsigned_append(b, s);
+    common::vtext_append(b, common::intern_ents[y->name].s,
+                         common::intern_ents[y->name].len);
+    if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
+        y->sc == cc::AST_STORAGE_STATIC) {
+        common::vtext_char_append(b, '.');
+        common::vtext_unsigned_append(b, s);
     }
 }
 
 /* wasm/x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
-VPRIV bool codegen_symbol_name_is_quoted(cc *c, uint32_t s)
+VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
-    const sym *y;
+    const cc::sym *y;
 
     s = codegen_symbol_canonical(c, s);
     y = &c->syms[s];
     if (!y->name || codegen_symbol_attributes(c, s)->asmname)
         return false;
-    for (uint32_t i = 0; i < vintern_ents[y->name].len; i++)
-        if ((unsigned char)vintern_ents[y->name].s[i] >= 0x80)
+    for (uint32_t i = 0; i < common::intern_ents[y->name].len; i++)
+        if (static_cast<unsigned char>(common::intern_ents[y->name].s[i]) >=
+            0x80)
             return true;
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc *c, tbuf *b, uint32_t r)
+VPRIV void codegen_reference_name_append(cc::Context *c, common::tbuf *b,
+                                         uint32_t r)
 {
     uint32_t i = CODEGEN_REFERENCE_INDEX(r);
 
@@ -152,42 +169,42 @@ VPRIV void codegen_reference_name_append(cc *c, tbuf *b, uint32_t r)
         codegen_symbol_name_append(c, b, i);
         break;
     case CODEGEN_REFERENCE_STRING:
-        vtext_string_append(b, ".L.str.");
-        vtext_unsigned_append(b, i);
+        common::vtext_string_append(b, ".L.str.");
+        common::vtext_unsigned_append(b, i);
         break;
     case CODEGEN_REFERENCE_LABEL:
-        vtext_string_append(b, ".Ltmp.lbl.");
-        vtext_unsigned_append(b, i);
+        common::vtext_string_append(b, ".Ltmp.lbl.");
+        common::vtext_unsigned_append(b, i);
         break;
     case CODEGEN_REFERENCE_TABLE:
-        vtext_string_append(b, ".Lswitch.values.");
-        vtext_unsigned_append(b, i);
+        common::vtext_string_append(b, ".Lswitch.values.");
+        common::vtext_unsigned_append(b, i);
         break;
     case CODEGEN_REFERENCE_NAME:
         if (CODEGEN_IS_DARWIN(c))
-            vtext_char_append(b, '_');
+            common::vtext_char_append(b, '_');
         if (i >= 0x8000000u) {
-            vtext_string_append(b,
-                                codegen_fixed_function_names[i - 0x8000000u]);
+            common::vtext_string_append(
+                b, codegen_fixed_function_names[i - 0x8000000u]);
         } else {
-            const char *n = cc_builtin_name_get(i);
+            const char *n = cc::builtin_name_get(i);
 
             if (!strncmp(n, "__builtin_", 10))
                 n += 10;
-            vtext_string_append(b, n);
+            common::vtext_string_append(b, n);
         }
         break;
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc *c, tbuf *b, uint32_t r,
-                                           int64_t off)
+VPRIV void codegen_reference_offset_append(cc::Context *c, common::tbuf *b,
+                                           uint32_t r, int64_t off)
 {
     codegen_reference_name_append(c, b, r);
     if (off > 0) {
-        vtext_char_append(b, '+');
-        vtext_signed_append(b, off);
+        common::vtext_char_append(b, '+');
+        common::vtext_signed_append(b, off);
     } else if (off < 0) {
-        vtext_signed_append(b, off);
+        common::vtext_signed_append(b, off);
     }
 }

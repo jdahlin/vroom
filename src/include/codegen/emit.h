@@ -7,6 +7,6 @@
 #include "frontend/c/cc.h"
 
 /* generate the TU; returns the number of errors */
-int codegen_unit_emit(cc *c, const cc_options *o);
+int codegen_unit_emit(cc::Context *c, const cc::Options *o);
 
 #endif

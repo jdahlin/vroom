@@ -16,21 +16,23 @@
 #include "../../../ld/ld-internal.h"
 #include "common/span.h"
 
-/* a [REX_]GOTPCRELX that relaxes, as lld's adjustGotPcExpr (0: no, 1: rip form, 2: immediate form) */
-static int x64_ld_got_relaxation_kind(struct ld_context *ctx,
-                                      const ld_object *o,
-                                      const ld_input_section *is,
-                                      const elf_rela *rl,
-                                      const ld_relocation_target *t)
+namespace ld
 {
-    uint32_t type = (uint32_t)rl->r_info;
+
+/* a [REX_]GOTPCRELX that relaxes, as lld's adjustGotPcExpr (0: no, 1: rip form, 2: immediate form) */
+static int x64_ld_got_relaxation_kind(ld::Context *ctx, const ld::Object *o,
+                                      const ld::InputSection *is,
+                                      const ld::elf_rela *rl,
+                                      const ld::RelocationTarget *t)
+{
+    uint32_t type = static_cast<uint32_t>(rl->r_info);
 
     if (!ctx->options.relax || rl->r_addend != -4 ||
         (type != R_X86_64_GOTPCRELX && type != R_X86_64_REX_GOTPCRELX))
         return 0;
     if (t->is_undefined || t->is_absolute || t->discarded || rl->r_offset < 2)
         return 0;
-    if (dyn_imported(ctx, o, (uint32_t)(rl->r_info >> 32)))
+    if (ld::dyn_imported(ctx, o, static_cast<uint32_t>(rl->r_info >> 32)))
         return 0; /* a copy or canonical PLT keeps the GOT slot assigned by the scan */
     {
         const uint8_t *p = is->data + rl->r_offset;
@@ -42,17 +44,20 @@ static int x64_ld_got_relaxation_kind(struct ld_context *ctx,
             return 1;
         if (type == R_X86_64_GOTPCRELX || rl->r_offset < 3)
             return 0; /* (the immediate form rewrites the REX byte too) */
-        return ctx->relocations.pic ? 0 : 2;
+        if (ctx->relocations.pic) {
+            return 0;
+        } else {
+            return 2;
+        }
     }
 }
 
-static bool x64_ld_relocation_needs_got(struct ld_context *ctx,
-                                        const ld_object *o,
-                                        const ld_input_section *is,
-                                        const elf_rela *rl)
+static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
+                                        const ld::InputSection *is,
+                                        const ld::elf_rela *rl)
 {
-    uint32_t type = (uint32_t)rl->r_info;
-    ld_relocation_target t;
+    uint32_t type = static_cast<uint32_t>(rl->r_info);
+    ld::RelocationTarget t;
 
     /* lld keeps .got (empty if need be) once a GD/LD sequence is relaxed */
     if (type == R_X86_64_TLSGD || type == R_X86_64_TLSLD)
@@ -60,16 +65,17 @@ static bool x64_ld_relocation_needs_got(struct ld_context *ctx,
     if (type != R_X86_64_GOTPCREL && type != R_X86_64_GOTPCRELX &&
         type != R_X86_64_REX_GOTPCRELX)
         return false;
-    a64_ld_relocation_target_classify(ctx, o, (uint32_t)(rl->r_info >> 32), &t);
+    ld::a64_ld_relocation_target_classify(
+        ctx, o, static_cast<uint32_t>(rl->r_info >> 32), &t);
     return !x64_ld_got_relaxation_kind(ctx, o, is, rl, &t);
 }
 
 VPRIV void x64_ld_got_find(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
-    const ld_input_section *is = &ctx->inputs.sections.v[i];
+    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    const ld::InputSection *is = &ctx->inputs.sections.v[i];
 
-    if (is->kind == LD_SECTION_KIND_NONE || is->object == LD_NONE ||
+    if (is->kind == ld::LD_SECTION_KIND_NONE || is->object == LD_NONE ||
         atomic_load_explicit(&ctx->relocations.got_seen, memory_order_relaxed))
         return;
     for (auto &rela : is->rela_range())
@@ -82,33 +88,37 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
 
 VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
 {
-    struct ld_context *ctx = (struct ld_context *)arg;
-    ld_input_section *is = &ctx->inputs.sections.v[i];
-    if (!is->rela_count || is->kind == LD_SECTION_KIND_NONE ||
+    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    ld::InputSection *is = &ctx->inputs.sections.v[i];
+    if (!is->rela_count || is->kind == ld::LD_SECTION_KIND_NONE ||
         is->object == LD_NONE)
         return;
-    uint32_t os = ld_input_section_output_section(ctx, (uint32_t)i);
+    uint32_t os =
+        ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
     if (os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE)
         return;
-    ld_object *o = ctx->inputs.objects.v[is->object];
-    ld_relocation_target t;
+    ld::Object *o = ctx->inputs.objects.v[is->object];
+    ld::RelocationTarget t;
     uint32_t nd = 0;
 
     for (uint32_t r = 0; r < is->rela_count; r++) {
-        const elf_rela *rl = &is->rela[r];
-        uint32_t type = (uint32_t)rl->r_info, symi = rl->r_info >> 32;
+        const ld::elf_rela *rl = &is->rela[r];
+        uint32_t type = static_cast<uint32_t>(rl->r_info),
+                 symi = rl->r_info >> 32;
 
         if (symi >= o->symbol_count) {
-            ld_error_report(ctx, "%s: bad symbol index in relocation", o->path);
+            ld::error_report(ctx, "%s: bad symbol index in relocation",
+                             o->path);
             continue;
         }
-        a64_ld_relocation_target_classify(ctx, o, symi, &t);
-        if (t.discarded && (is->flags & SHF_ALLOC))
-            ld_error_report(
+        ld::a64_ld_relocation_target_classify(ctx, o, symi, &t);
+        if (t.discarded && (is->flags & ld::SHF_ALLOC))
+            ld::error_report(
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
-                o->path, is->name, (unsigned long long)rl->r_offset);
+                o->path, is->name,
+                static_cast<unsigned long long>(rl->r_offset));
         if (ctx->dyn.dynexe || ctx->relocations.pic)
-            nd += dyn_scan_reloc(ctx, o, is, rl, &t);
+            nd += ld::dyn_scan_reloc(ctx, o, is, rl, &t);
         switch (type) {
         case R_X86_64_NONE:
         case R_X86_64_64:
@@ -133,11 +143,12 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
             if (ctx->options.shared &&
                 (type == R_X86_64_GOTTPOFF || type == R_X86_64_TLSGD ||
                  type == R_X86_64_TLSLD))
-                ld_error_report(ctx,
-                                "%s:(%s+0x%llx): TLS relocation %u in a shared "
-                                "object is not supported",
-                                o->path, is->name,
-                                (unsigned long long)rl->r_offset, type);
+                ld::error_report(
+                    ctx,
+                    "%s:(%s+0x%llx): TLS relocation %u in a shared "
+                    "object is not supported",
+                    o->path, is->name,
+                    static_cast<unsigned long long>(rl->r_offset), type);
             break;
         case R_X86_64_GOTPCREL:
         case R_X86_64_GOTPCRELX:
@@ -156,106 +167,127 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
             }
             break;
         default:
-            ld_error_report(
+            ld::error_report(
                 ctx, "%s:(%s+0x%llx): unsupported relocation type %u", o->path,
-                is->name, (unsigned long long)rl->r_offset, type);
+                is->name, static_cast<unsigned long long>(rl->r_offset), type);
         }
     }
     is->dynamic_relocation_count = nd;
 }
 
-VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
+VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
-    ld_input_section *is = &ctx->inputs.sections.v[si];
-    ld_object *o = ctx->inputs.objects.v[is->object];
-    uint64_t secva = ld_input_section_address(ctx, si, 0);
-    ld_relocation_target t;
-    elf_rela *dyn =
-        ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count
-            ? ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation
-            : NULL;
+    ld::InputSection *is = &ctx->inputs.sections.v[si];
+    ld::Object *o = ctx->inputs.objects.v[is->object];
+    uint64_t secva = ld::input_section_address(ctx, si, 0);
+    ld::RelocationTarget t;
+    ld::elf_rela *dyn;
+    if (ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count) {
+        dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
+    } else {
+        dyn = nullptr;
+    }
     uint32_t nd = 0;
 
     for (uint32_t r = 0; r < is->rela_count; r++) {
-        const elf_rela *rl = &is->rela[r];
-        uint32_t type = (uint32_t)rl->r_info, symi = rl->r_info >> 32;
+        const ld::elf_rela *rl = &is->rela[r];
+        uint32_t type = static_cast<uint32_t>(rl->r_info),
+                 symi = rl->r_info >> 32;
         uint8_t *loc = buf + rl->r_offset;
         uint64_t P = secva + rl->r_offset;
         int64_t v;
 
         if (rl->r_offset >= is->size + (type == R_X86_64_NONE)) {
-            ld_error_report(ctx, "%s:(%s): relocation offset out of range",
-                            o->path, is->name);
+            ld::error_report(ctx, "%s:(%s): relocation offset out of range",
+                             o->path, is->name);
             continue;
         }
-        ld_relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
         {
-            ld_global_symbol *im = dyn_imported(ctx, o, symi);
+            ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi);
 
-            if (im && im->state == LD_SYMBOL_STATE_UNDEFINED && im->needplt) {
+            if (im && im->state == ld::LD_SYMBOL_STATE_UNDEFINED &&
+                im->needplt) {
                 t.is_undefined = t.is_absolute = false;
-                t.symbol_address = dyn_plt_va(ctx, im);
-                t.address = t.symbol_address + (uint64_t)rl->r_addend;
+                t.symbol_address = ld::dyn_plt_va(ctx, im);
+                t.address =
+                    t.symbol_address + static_cast<uint64_t>(rl->r_addend);
             }
         }
         switch (type) {
         case R_X86_64_NONE:
             break;
         case R_X86_64_64:
-            ld_u64_store(loc, t.address);
+            ld::u64_store(loc, t.address);
             if (dyn)
-                dyn_reloc64(ctx, o, is, rl, &t, P, dyn, &nd);
+                ld::dyn_reloc64(ctx, o, is, rl, &t, P, dyn, &nd);
             break;
         case R_X86_64_PC64:
-            ld_u64_store(loc, t.address - P);
+            ld::u64_store(loc, t.address - P);
             break;
         case R_X86_64_32:
-            if ((uint64_t)t.address > UINT32_MAX)
-                a64_ld_relocation_error_report(ctx, o, is, rl, "out of range",
-                                               (int64_t)t.address);
-            ld_u32_store(loc, (uint32_t)t.address);
+            if (static_cast<uint64_t>(t.address) > UINT32_MAX)
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "out of range",
+                    static_cast<int64_t>(t.address));
+            ld::u32_store(loc, static_cast<uint32_t>(t.address));
             break;
         case R_X86_64_32S:
-            if (!ld_value_fits_signed((int64_t)t.address, 32))
-                a64_ld_relocation_error_report(ctx, o, is, rl, "out of range",
-                                               (int64_t)t.address);
-            ld_u32_store(loc, (uint32_t)t.address);
+            if (!ld::value_fits_signed(static_cast<int64_t>(t.address), 32))
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "out of range",
+                    static_cast<int64_t>(t.address));
+            ld::u32_store(loc, static_cast<uint32_t>(t.address));
             break;
         case R_X86_64_16:
         case R_X86_64_PC16: {
-            uint16_t x =
-                (uint16_t)(type == R_X86_64_16 ? t.address : t.address - P);
+            uint16_t selected;
+            if (type == R_X86_64_16) {
+                selected = static_cast<uint16_t>(t.address);
+            } else {
+                selected = static_cast<uint16_t>(t.address - P);
+            }
+            uint16_t x = static_cast<uint16_t>(selected);
 
             memcpy(loc, &x, 2);
             break;
         }
         case R_X86_64_8:
-        case R_X86_64_PC8:
-            *loc = (uint8_t)(type == R_X86_64_8 ? t.address : t.address - P);
-            break;
+        case R_X86_64_PC8: {
+            uint8_t selected_2;
+            if (type == R_X86_64_8) {
+                selected_2 = static_cast<uint8_t>(t.address);
+            } else {
+                selected_2 = static_cast<uint8_t>(t.address - P);
+            }
+            *loc = static_cast<uint8_t>(selected_2);
+        } break;
         case R_X86_64_PC32:
         case R_X86_64_PLT32:
-            v = (int64_t)(t.address - P);
-            if (!ld_value_fits_signed(v, 32))
-                a64_ld_relocation_error_report(ctx, o, is, rl, "out of range",
-                                               v);
-            ld_u32_store(loc, (uint32_t)v);
+            v = static_cast<int64_t>(t.address - P);
+            if (!ld::value_fits_signed(v, 32))
+                ld::a64_ld_relocation_error_report(ctx, o, is, rl,
+                                                   "out of range", v);
+            ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
         case R_X86_64_SIZE32:
         case R_X86_64_SIZE64: {
-            uint64_t sz =
-                symi < o->first_global_index
-                    ? o->symbols[symi].st_size
-                    : ctx->symbols
-                          .globals[o->global_slots[symi -
-                                                   o->first_global_index]]
-                          .size;
+            uint64_t sz;
+            if (symi < o->first_global_index) {
+                sz = o->symbols[symi].st_size;
+            } else {
+                sz = ctx->symbols
+                         .globals[o->global_slots[symi - o->first_global_index]]
+                         .size;
+            }
 
             if (type == R_X86_64_SIZE32)
-                ld_u32_store(loc, (uint32_t)(sz + (uint64_t)rl->r_addend));
+                ld::u32_store(loc,
+                              static_cast<uint32_t>(
+                                  sz + static_cast<uint64_t>(rl->r_addend)));
             else
-                ld_u64_store(loc, sz + (uint64_t)rl->r_addend);
+                ld::u64_store(loc, sz + static_cast<uint64_t>(rl->r_addend));
             break;
         }
         case R_X86_64_GOTPCREL:
@@ -266,16 +298,16 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
             if (k == 1) {
                 uint8_t op = loc[-2], modrm = loc[-1];
 
-                v = (int64_t)(t.address - P);
+                v = static_cast<int64_t>(t.address - P);
                 if (op == 0x8b) {
                     loc[-2] = 0x8d; /* mov -> lea */
-                    ld_u32_store(loc, (uint32_t)v);
+                    ld::u32_store(loc, static_cast<uint32_t>(v));
                 } else if (modrm == 0x15) {
                     loc[-2] = 0x67, loc[-1] = 0xe8; /* addr32 call */
-                    ld_u32_store(loc, (uint32_t)v);
+                    ld::u32_store(loc, static_cast<uint32_t>(v));
                 } else {
                     loc[-2] = 0xe9, loc[3] = 0x90; /* jmp, nop */
-                    ld_u32_store(loc - 1, (uint32_t)(v + 1));
+                    ld::u32_store(loc - 1, static_cast<uint32_t>(v + 1));
                 }
             } else if (k == 2) {
                 /* test/binop sym@GOTPCREL(%rip), %reg -> $sym (absolute: the -4 compensated) */
@@ -283,86 +315,95 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
                 uint64_t a = t.address + 4;
 
                 if (op == 0x85) {
-                    loc[-1] = (uint8_t)(0xc0 | (modrm & 0x38) >> 3);
+                    loc[-1] = static_cast<uint8_t>(0xc0 | (modrm & 0x38) >> 3);
                     loc[-2] = 0xf7;
                 } else {
-                    loc[-1] =
-                        (uint8_t)(0xc0 | (modrm & 0x38) >> 3 | (op & 0x3c));
+                    loc[-1] = static_cast<uint8_t>(0xc0 | (modrm & 0x38) >> 3 |
+                                                   (op & 0x3c));
                     loc[-2] = 0x81;
                 }
-                loc[-3] = (uint8_t)((rex & ~0x4) | (rex & 0x4) >> 2);
-                ld_u32_store(loc, (uint32_t)a);
+                loc[-3] = static_cast<uint8_t>((rex & ~0x4) | (rex & 0x4) >> 2);
+                ld::u32_store(loc, static_cast<uint32_t>(a));
             } else {
-                uint64_t slot = ld_input_section_address(
+                uint64_t selected_3;
+                if (symi < o->first_global_index) {
+                    selected_3 = o->local_got_index[symi];
+                } else {
+                    selected_3 =
+                        ctx->symbols
+                            .globals[o->global_slots[symi -
+                                                     o->first_global_index]]
+                            .got_index;
+                }
+                uint64_t slot = ld::input_section_address(
                     ctx, ctx->output.got_section,
-                    8 * (uint64_t)(symi < o->first_global_index
-                                       ? o->local_got_index[symi]
-                                       : ctx->symbols
-                                             .globals
-                                                 [o->global_slots
-                                                      [symi -
-                                                       o->first_global_index]]
-                                             .got_index));
+                    8 * static_cast<uint64_t>(selected_3));
 
-                v = (int64_t)(slot + (uint64_t)rl->r_addend - P);
-                ld_u32_store(loc, (uint32_t)v);
+                v = static_cast<int64_t>(
+                    slot + static_cast<uint64_t>(rl->r_addend) - P);
+                ld::u32_store(loc, static_cast<uint32_t>(v));
             }
             break;
         }
         case R_X86_64_TPOFF32:
         case R_X86_64_TPOFF64:
-            v = (int64_t)(t.address - ctx->layout.tls_thread_pointer);
+            v = static_cast<int64_t>(t.address -
+                                     ctx->layout.tls_thread_pointer);
             if (type == R_X86_64_TPOFF64)
-                ld_u64_store(loc, (uint64_t)v);
+                ld::u64_store(loc, static_cast<uint64_t>(v));
             else
-                ld_u32_store(loc, (uint32_t)v);
+                ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
         case R_X86_64_DTPOFF32:
         case R_X86_64_DTPOFF64:
             /* In an executable the TLSLD sequence leaves the thread pointer
              * in %rax, so offsets in code and data count from there; debug
              * information keeps the offset in the TLS block. */
-            if ((is->flags & SHF_ALLOC) && !ctx->options.shared)
-                v = (int64_t)(t.address - ctx->layout.tls_thread_pointer);
+            if ((is->flags & ld::SHF_ALLOC) && !ctx->options.shared)
+                v = static_cast<int64_t>(t.address -
+                                         ctx->layout.tls_thread_pointer);
             else
-                v = (int64_t)(t.address - ctx->layout.tls_start);
+                v = static_cast<int64_t>(t.address - ctx->layout.tls_start);
             if (type == R_X86_64_DTPOFF64)
-                ld_u64_store(loc, (uint64_t)v);
+                ld::u64_store(loc, static_cast<uint64_t>(v));
             else
-                ld_u32_store(loc, (uint32_t)v);
+                ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
         case R_X86_64_GOTTPOFF: {
             /* initial-exec -> local-exec (lld's relaxTlsIeToLe) */
             uint8_t *in = loc - 3, reg;
 
             if (rl->r_offset < 3) {
-                a64_ld_relocation_error_report(
+                ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "GOTTPOFF at the start of a section", 0);
                 break;
             }
-            reg = (uint8_t)((loc[-1] >> 3) & 7);
+            reg = static_cast<uint8_t>((loc[-1] >> 3) & 7);
             if (in[0] == 0x48 && in[1] == 0x03 && in[2] == 0x25)
                 in[0] = 0x48, in[1] = 0x81, in[2] = 0xc4;
             else if (in[0] == 0x4c && in[1] == 0x03 && in[2] == 0x25)
                 in[0] = 0x49, in[1] = 0x81, in[2] = 0xc4;
             else if (in[0] == 0x4c && in[1] == 0x03)
                 in[0] = 0x4d, in[1] = 0x8d,
-                loc[-1] = (uint8_t)(0x80 | reg << 3 | reg);
+                loc[-1] = static_cast<uint8_t>(0x80 | reg << 3 | reg);
             else if (in[0] == 0x48 && in[1] == 0x03)
                 in[0] = 0x48, in[1] = 0x8d,
-                loc[-1] = (uint8_t)(0x80 | reg << 3 | reg);
+                loc[-1] = static_cast<uint8_t>(0x80 | reg << 3 | reg);
             else if (in[0] == 0x4c && in[1] == 0x8b)
-                in[0] = 0x49, in[1] = 0xc7, loc[-1] = (uint8_t)(0xc0 | reg);
+                in[0] = 0x49, in[1] = 0xc7,
+                loc[-1] = static_cast<uint8_t>(0xc0 | reg);
             else if (in[0] == 0x48 && in[1] == 0x8b)
-                in[0] = 0x48, in[1] = 0xc7, loc[-1] = (uint8_t)(0xc0 | reg);
+                in[0] = 0x48, in[1] = 0xc7,
+                loc[-1] = static_cast<uint8_t>(0xc0 | reg);
             else
-                a64_ld_relocation_error_report(
+                ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl,
                     "R_X86_64_GOTTPOFF must be used in MOVQ or ADDQ "
                     "instructions only",
                     0);
-            ld_u32_store(loc, (uint32_t)(t.address -
-                                         ctx->layout.tls_thread_pointer + 4));
+            ld::u32_store(loc,
+                          static_cast<uint32_t>(
+                              t.address - ctx->layout.tls_thread_pointer + 4));
             break;
         }
         case R_X86_64_TLSGD: {
@@ -372,14 +413,14 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
                                            0,    0,    0,    0};
 
             if (rl->r_offset < 4 || rl->r_offset + 12 > is->size) {
-                a64_ld_relocation_error_report(ctx, o, is, rl,
-                                               "malformed TLSGD sequence", 0);
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "malformed TLSGD sequence", 0);
                 break;
             }
             memcpy(loc - 4, in, sizeof in);
-            ld_u32_store(
-                loc + 8,
-                (uint32_t)(t.address - ctx->layout.tls_thread_pointer + 4));
+            ld::u32_store(loc + 8,
+                          static_cast<uint32_t>(
+                              t.address - ctx->layout.tls_thread_pointer + 4));
             r++; /* (the call to __tls_get_addr is gone) */
             break;
         }
@@ -397,8 +438,8 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
                 length = 0;
             if (rl->r_offset < 3 || !length ||
                 rl->r_offset - 3 + length > is->size) {
-                a64_ld_relocation_error_report(ctx, o, is, rl,
-                                               "malformed TLSLD sequence", 0);
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "malformed TLSLD sequence", 0);
                 break;
             }
             memcpy(loc - 3, in + (sizeof in - length), length);
@@ -410,3 +451,5 @@ VPRIV void x64_ld_input_section_relocate(struct ld_context *ctx, uint32_t si,
         }
     }
 }
+
+} // namespace ld

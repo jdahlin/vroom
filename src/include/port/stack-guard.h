@@ -7,16 +7,21 @@
 #include <pthread.h>
 #include <stdint.h>
 
-#define VSTACK_GUARD_RESERVE (128u << 10)
-extern _Thread_local uintptr_t vstack_guard_limit;
-void vstack_guard_init(void);
+inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
 
-static inline int vstack_guard_low(void)
+namespace port
 {
-	char here;
+extern _Thread_local uintptr_t stack_guard_limit;
+void stack_guard_init(void);
 
-	if (__builtin_expect(!vstack_guard_limit, 0))
-		vstack_guard_init();
-	return (uintptr_t)&here < vstack_guard_limit;
+static inline int stack_guard_low(void)
+{
+    char here;
+
+    if (__builtin_expect(!port::stack_guard_limit, 0))
+        port::stack_guard_init();
+    return reinterpret_cast<uintptr_t>(&here) < port::stack_guard_limit;
 }
+
+} // namespace port
 #endif
