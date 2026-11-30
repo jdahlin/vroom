@@ -7650,6 +7650,17 @@ class semantic_analysis
     /* analysing a partial specialization's template arguments, which
        matching substitutes again (substitute_specialization) */
     uint32_t partial_arguments = 0;
+    /* how many template-argument-lists template_id_arguments is analysing:
+       1 for the specialization's own, more for a template-id nested in one
+       ([temp.class.spec]/8.2 is about the former) */
+    uint32_t template_argument_depth = 0;
+    /* an argument of the partial specialization itself, not of a
+       template-id among its arguments (__single_iterator<__bit_iterator<_Cp,
+       false>>: false is __bit_iterator's) */
+    bool specialized_argument() const
+    {
+        return partial_arguments && template_argument_depth == 1;
+    }
     /* concept arguments met by constraint_atoms that are reference types,
        and how often one was substituted where a pointer to it is formed
        (which fails, [temp.constr.normal]/1) */

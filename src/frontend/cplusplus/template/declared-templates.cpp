@@ -1629,6 +1629,18 @@ semantic_analysis::dependent_pack_element(SyntaxElement pattern)
 analysis_result semantic_analysis::template_id_arguments(
     SyntaxRef id, template_ref ct, owned_array<template_argument> &arguments)
 {
+    /* the argument lists being analysed (specialized_argument) */
+    struct depth_scope {
+        uint32_t &depth;
+        explicit depth_scope(uint32_t &d) : depth(d)
+        {
+            depth++;
+        }
+        ~depth_scope()
+        {
+            depth--;
+        }
+    } depth(template_argument_depth);
     /* (taken by this template-id alone, not the ones in its arguments) */
     owned_array<bool> *failed = failed_arguments;
     failed_arguments = nullptr;
