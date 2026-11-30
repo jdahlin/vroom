@@ -1,6 +1,14 @@
 # The standard's examples as a conformance suite (steps SE0-SE8)
 
-Status: a plan (2026-11-30); nothing implemented.
+Status (2026-11-30): SE1-SE4 done for n4861: 597 of 950 examples extracted,
+vcc passes 73.0 % of the language clauses' 1048 scored lines (61.4 % of 557
+examples); see "First result" below.  SE2b and SE5-SE8 not started.
+
+Prior work: `bench/cxx-spec-examples.py` (doc/PLAN-cxx-parse.md V2) extracted
+the examples of P1's subclauses as parser tests, hand-annotated
+(`src/test/cxx/parse/spec/`, 140 files, `// syntax-error` / `// semantic`).
+It stays as it is; this suite is generated, never annotated, and scores the
+whole analysis, so its harness is `bench/cxx-spec-conformance.py`.
 
 vcc's C++ front end is measured mostly against clang's own tests
 (`bench/cxx-sema.py`), which encode clang's behaviour, bugs included.  The
@@ -154,7 +162,7 @@ source), the harness under `bench/`.  So:
 - `src/test/cxx/spec/<draft>/<clause>/<stable.name>.<N>.cpp` (output, checked
   in; `<draft>` is `n4861`, `n4950`, ...), plus `manifest.tsv` per draft
   (example, rule, expectations, identical-in) and `UNEXTRACTED.md`,
-- `bench/cxx-spec-examples.py` (harness), its baseline
+- `bench/cxx-spec-conformance.py` (harness), its baseline
   `src/test/cxx/spec/<draft>/results.tsv`.
 
 Not `docs/`: `docs/cxx-spec/` is generated documentation and the audit
@@ -167,12 +175,17 @@ the examples for their subclause and can later move next to them.
 
 ## Harness and the number (SE3)
 
-Per example, vcc runs once (`vpp -x c++ -std=c++NN -fsyntax-only
--fcxx-dump=analysis`), reusing `bench/cxx-sema.py`'s machinery: its
-per-declaration accepted/rejected/unsupported from the analysis dump is
-exactly the per-line verdict needed, and its "refused by subclause" grouping
-is the refusal count.  Its own script (the inputs, expectations and report
-differ), importing cxx-sema's dump parsing rather than copying it.
+Its own script, `bench/cxx-spec-conformance.py`.  As built it reads vcc's
+error lines (`vpp -x c++ -std=c++NN -fsyntax-only`, libc++ headers), not
+cxx-sema's `-fcxx-dump=analysis`: the verdict is per line, and an error's
+line is what the standard's comment is on.  vcc may stop at a function's
+first error, so each error line is compiled in a variant of its own with the
+other error lines blanked (line numbers kept; a line that opens or closes a
+bracket is not blanked), and the accept lines in one variant with every
+error line blanked.  Moving to the analysis dump (per declaration, and the
+refusal's subclause) is a later refinement if line verdicts turn out too
+coarse.  A refusal is an error saying "the rules of [X] are not implemented
+yet" or "does not handle ... yet".
 
 Per verdict line the outcome is:
 
@@ -193,10 +206,45 @@ reported ("lines 71 %, examples 63 %").  `ifndr`, `ub` and unwrapped
 examples are listed, not scored.  The headline is the C++20 language
 clauses (not `lib`); `lib` and other drafts are separate rows.
 
-CI: `--check` against `results.tsv` (no pass lost, no xfail passing), in
-`ci/premerge.sh` once it runs in a few seconds (950 small files at -j 8
-should take ~3 s; cxx-sema's batch is the model).  A pass gained updates the
+CI: `--check` against `results.tsv` (no pass lost, no failing line passing),
+in `ci/premerge.sh` (generic job, ~3 s at -j 8; `ci/setup-debian.sh` installs
+libc++).  The generator's `--check` needs clang on every example (~45 s, 5
+CPU minutes) and is run by hand when the generator or `docs/cxx-spec/`
+changes, not in CI.  A pass gained updates the
 baseline in the same commit (`--bless`).
+
+## First result (n4861, 2026-11-30)
+
+`src/tools/gen-spec-examples.py`: 950 examples with code, 597 extracted
+(plain 509, support headers ~24, body 22, earlier 8, library 39), 353 in
+`UNEXTRACTED.md`.  Their reasons: an undeclared identifier (103), no
+template named (38), unknown type (30), a declaration without a type (28),
+expected unqualified-id (25), several module declarations in one file (9).
+These are SE2b's work.
+
+`bench/cxx-spec-conformance.py` (3 s):
+
+| clause | lines | pass | refused | wrong | examples | pass |
+|---|---|---|---|---|---|---|
+| basic  |   72 |  86.1 % | 10 |  0 |  43 |  79.1 % |
+| class  |  210 |  77.6 % | 38 |  9 | 108 |  69.4 % |
+| dcl    |  311 |  72.7 % | 71 | 14 | 135 |  54.8 % |
+| except |   10 |  40.0 % |  6 |  0 |   5 |  40.0 % |
+| expr   |   99 |  72.7 % | 24 |  3 |  53 |  64.2 % |
+| module |    9 |  33.3 % |  6 |  0 |   6 |  16.7 % |
+| over   |   81 |  71.6 % | 21 |  2 |  38 |  65.8 % |
+| stmt   |    9 |  77.8 % |  0 |  2 |   8 |  75.0 % |
+| temp   |  225 |  65.8 % | 65 | 12 | 141 |  50.4 % |
+| cpp, depr, diff, lex | 22 | 100 % | 0 | 0 | 20 | 100 % |
+| **language** | **1048** | **73.0 %** | **241** | **42** | **557** | **61.4 %** |
+| lib    |   44 |  68.2 % | 13 |  1 |  40 |  70.0 % |
+
+43 examples are wrong (`-v` lists them with vcc's first error).  About half
+are an error line vcc accepts (e.g. `[class.access.spec]`,
+`[dcl.link]`, `[dcl.stc]`, `[temp.local]`, `[temp.names]`, `[temp.res]`), the
+rest a rejected valid line (`[dcl.spec.auto]` Example 5, `[over.match.funcs]`,
+`[class.union.anon]`) or a harness artefact still to sort out (a blanked
+line that leaves a dangling `}`).  SE8 triages them.
 
 ## Other compilers (SE6)
 
@@ -212,21 +260,23 @@ This is report data, not part of vcc's score.
 
 ### SE0: location and format
 Deliverable: this plan merged; the file header and `manifest.tsv` columns
-fixed.  Status: proposed.
+fixed.  Status: done (this file; `src/test/cxx/spec/n4861/`).
 
 ### SE1: generator, pilot clauses
 `src/tools/gen-spec-examples.py` for `[dcl.enum]`, `[dcl.init]`,
 `[temp.res]`, `[over.match]`, `[basic.lookup]` (n4861).  Verified: every
 pilot example extracted or in `UNEXTRACTED.md`; the `[dcl.enum]` tests agree
-with the hand audit's verdicts; `--check` is idempotent.  Status: not
-started.
+with the hand audit's verdicts; `--check` is idempotent.  Status: done for
+all of n4861 at once (SE2); `--check` reproduces the tree.  The comparison
+with docs/audit/dcl.enum (jdahlin/vroom#835) is still to do.
 
 ### SE2: all of n4861
 All clauses; wrapping rules tuned until the "clang rejects an unmarked line"
 and "accepts a marked line" buckets are only real clang disagreements or
 overlay entries.  Verified: counts match this plan's table (±the tuned
-heuristics, explained); every unextracted example has a reason.  Status: not
-started.
+heuristics, explained); every unextracted example has a reason.  Status:
+done, 597 / 950 (the table's 511 complete plus the rules' wrapping); tuning
+the buckets is left to SE2b.
 
 ### SE2b: completions for fragments
 A completion (see Extraction) for each fragment the wrapping rules leave
@@ -236,15 +286,18 @@ lines or the difference is explained; the report shows "N completed, M
 unextracted with reason".  Status: not started.
 
 ### SE3: harness and baseline
-`bench/cxx-spec-examples.py` with the outcome table above, report by
+`bench/cxx-spec-conformance.py` with the outcome table above, report by
 clause; `results.tsv` baseline.  Verified: on the pilot, every refused/wrong
 line inspected by hand once; the 15 wrongly rejected complete examples found
-in measurement appear as wrong.  Status: not started.
+in measurement appear as wrong.  Status: done (line verdicts from error
+lines, see the Harness section); the hand inspection of every wrong line is
+SE8.
 
 ### SE4: CI
 `--check` in `ci/premerge.sh` (generic job) and the generator's `--check`.
 Verified: CI time under 5 s; a deliberately broken front end change fails
-it.  Status: not started.
+it.  Status: done in `ci/premerge.sh` (generic job, ~3 s); a baseline
+line flipped by hand fails it.  The generator's `--check` stays manual (~45 s).
 
 ### SE5: C++23
 `bench/cxx-spec.py --tag n4950 --out docs/cxx-spec-n4950`, then the

@@ -165,6 +165,9 @@ generic)
 	# the mangler reads the syntax tree only through the views: no child by
 	# its position (clang-tidy's custom check, syntax-audit.clang-tidy)
 	step cxx-mangler-views python3 bench/cxx-syntax-audit.py src/frontend/cplusplus/abi/itanium/mangling/*.cpp
+	# the standard's examples (src/test/cxx/spec): no line that passed fails, none failing passes
+	step cxx-spec-conformance env LIBCXX_INC="${LLVM:-/usr/lib/llvm-23}/include/c++/v1" \
+		python3 bench/cxx-spec-conformance.py -j "$J" --bin-dir "$BUILD" --check
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"

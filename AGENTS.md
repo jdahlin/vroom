@@ -112,6 +112,8 @@ relative to it); `TODO.md` stays at the top.
   15 rules for fast code with what can check each, decisions needed.
 - `RESEARCH-cxx-memory.md`: the C++ front end's peak memory on OpenTTD
   against clang, where it goes and what is left (splitting `entity`).
+- `PLAN-spec-examples.md` (steps SE0-SE8): the standard's examples as a
+  conformance suite and one number per draft for the C++ front end.
 - `PLAN-cxx.md`: the first C++ plan (steps X0-X7): a minimal front end to
   test the instantiation cache and per-symbol codegen on libc++'s tests and
   nlohmann/json.  Update a step's status there.  `bench/cxx-profile.py
@@ -420,6 +422,8 @@ bench/cxx-c-suites.py -j 6 [-O 02] [--bless] [PAT]   # C5.1: the C suites' progr
 bench/cxx-syntax-audit.py [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
 bench/cxx-fe-bench.py [--save F|--against F]   # the C++ front end's user-mode instructions (perf stat, vpp -fsyntax-only over src/test/cxx/run), deterministic to 0.003%: the gate for changes to its data structures, budget +0.5%
 bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
+bench/cxx-spec-conformance.py [-v] [--check|--bless] [PAT]   # vcc against the standard's own verdicts on its examples (src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
+src/tools/gen-spec-examples.py [--draft D] [--check]   # docs/cxx-spec's examples -> src/test/cxx/spec/D/ (manifest.tsv, UNEXTRACTED.md); clang++-23 picks only the wrapping (~45 s)
 bench/cxx-spec-anchors.py --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
 bench/cxx-nullptr.py [--check|--bless]   # nullptr in the C++ front end per file (lower/, containers and the nullptr type excepted) against bench/cxx-nullptr.baseline: none may be added; absence is optional, an empty run checked_span (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
