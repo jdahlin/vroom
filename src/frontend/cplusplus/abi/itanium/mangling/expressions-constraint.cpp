@@ -14,6 +14,27 @@ namespace cplusplus
  *
  * Parentheses are not mangled.  Anything else: not mangled yet.
  */
+namespace
+{
+
+/* e.name or e->name, name an identifier ([expr.ref]); {} otherwise */
+PostfixOperationMemberAccess member_access_written(SyntaxElement e)
+{
+    if (!e.is_node())
+        return {};
+    PostfixExpression postfix = e.postfix_expression();
+    if (!postfix)
+        return {};
+    PostfixOperationMemberAccess access =
+        postfix.postfix_operation().member_access();
+    if (!access || access.template_keyword() ||
+        !access.member().is_identifier())
+        return {};
+    return access;
+}
+
+} // namespace
+
 bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
 {
     if (c.is_token()) {
@@ -111,6 +132,18 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
                expression_of_constraint(t, c[2]);
     }
     case syntax_kind::postfix_expression:
+        /* [abi:expressions] e.name, e->name: dt <expression>
+           <unresolved-name>, pt <expression> <unresolved-name>
+           (V8's requires(kTagRange.Size() == 1)) */
+        if (PostfixOperationMemberAccess access = member_access_written(c)) {
+            if (access.op().is(preprocessing_op_or_punc::DOT))
+                enc.write(terminal::dt_member_access);
+            else
+                enc.write(itanium_operator::pt_arrow);
+            return expression_of_constraint(t, access.object()) &&
+                   source_name(
+                       analysis.token_identifier(access.member().token()));
+        }
         if (c.size() == 4 &&
             punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
             return call_of_constraint(t, c);
@@ -121,7 +154,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             !punctuator(c[1], preprocessing_op_or_punc::LEFT_PARENTHESIS))
             return false;
         enc.write(itanium_operator::cl_call);
-        if (c[0].is(syntax_kind::qualified_id)) {
+        if (c[0].is(syntax_kind::qualified_id) || member_access_written(c[0])) {
             if (!expression_of_constraint(t, c[0]))
                 return false;
         } else if (!function_id_of_constraint(t, c[0])) {
