@@ -41,6 +41,10 @@ bool is_comparison(preprocessing_op_or_punc op)
     case preprocessing_op_or_punc::GREATER:
     case preprocessing_op_or_punc::LESS_EQUAL:
     case preprocessing_op_or_punc::GREATER_EQUAL:
+    /* [over.built]/19: <=> has the relational operators' built-in
+       candidates (arithmetic, enumeration and pointer operands), of a
+       comparison category type */
+    case preprocessing_op_or_punc::SPACESHIP:
         return true;
     default:
         return false;
@@ -545,11 +549,10 @@ analysis_result semantic_analysis::overloaded_operator(
             type_kind::class_type)
         return analysis_result::well_formed;
     if (converts && !logical && !unary_prefix && !incdec &&
-        (operands.size() != 2 || (member_only && !subscript) ||
-         op == preprocessing_op_or_punc::SPACESHIP))
+        (operands.size() != 2 || (member_only && !subscript)))
         return not_supported_because(n, "over.built",
-                                     "a class conversion for a member-only, "
-                                     "<=> or non-binary built-in operator");
+                                     "a class conversion for a member-only "
+                                     "or non-binary built-in operator");
     if (member_only && !(subscript && converts) &&
         type_table[operands[0].type.unqualified()].kind !=
             type_kind::class_type)
