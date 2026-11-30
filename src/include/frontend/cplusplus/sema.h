@@ -7713,6 +7713,7 @@ class semantic_analysis
     bool member_enumeration_specialization(SyntaxRef n, SyntaxRef specifier,
                                            analysis_result &result);
     void define_member_enumeration(entity_index e);
+    void complete_static_member_array(entity_index e);
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
     owned_array<entity_index> explicitly_specialized_enumerations;

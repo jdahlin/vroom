@@ -1444,6 +1444,43 @@ void semantic_analysis::define_member_enumeration(entity_index e)
     }
 }
 
+/* [temp.inst]/4: the definition of a static data member of a class
+   template's specialization is instantiated where it is needed, among them
+   where the completeness of its type matters ([basic.types]/6: an array of
+   unknown bound declared in the class may get its bound from the
+   definition): a member e of such a type, its waiting definition made now */
+void semantic_analysis::complete_static_member_array(entity_index e)
+{
+    if (!e || entity_table[e].kind != entity_kind::variable ||
+        entity_table[e].nonstatic_member)
+        return;
+    const struct type &array = type_table[entity_table[e].type.unqualified()];
+    if (array.kind != type_kind::array || array.bound_known)
+        return;
+    entity_index c = entity_table[e].enclosing;
+    if (!c || entity_table[c].kind != entity_kind::class_type ||
+        !entity_table[c].instantiation)
+        return;
+    size_t count = postponed_bodies.size();
+    for (size_t i = 0; i < count; i++) {
+        const postponed_body b = postponed_bodies[i];
+        if (!b.c || b.c != c || !b.member_definition)
+            continue;
+        const template_member_definition o =
+            template_member_definitions[b.member_definition - 1];
+        if (!o.definition.is(syntax_kind::simple_declaration))
+            continue;
+        token_index name = member_definition_name(o);
+        if (!name || tokens.identifier(name) != entity_table[e].name)
+            continue;
+        postponed_bodies[i].c = {};
+        /* the outcome is kept on the member and its refusals */
+        (void)define_template_member(b.member_definition - 1, b.instantiation,
+                                     true);
+        return;
+    }
+}
+
 /* [temp.explicit]/10: an explicit instantiation of a member names it: the
    definitions waiting for it are made now; [temp.expl.spec]/7: an explicit
    specialization of it replaces them (define false) */
