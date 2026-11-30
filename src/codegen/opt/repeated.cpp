@@ -20,12 +20,13 @@ VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != AST_NODE_BINARY ||
-        (x->aux != LEX_TOKEN_MINUS && x->aux != LEX_TOKEN_CARET &&
-         x->aux != LEX_TOKEN_AMPERSAND && x->aux != LEX_TOKEN_PIPE &&
-         x->aux != LEX_TOKEN_EQUAL_EQUAL &&
-         x->aux != LEX_TOKEN_EXCLAMATION_EQUAL && x->aux != LEX_TOKEN_LESS &&
-         x->aux != LEX_TOKEN_GREATER && x->aux != LEX_TOKEN_LESS_EQUAL &&
-         x->aux != LEX_TOKEN_GREATER_EQUAL))
+        (x->aux != lex::LEX_TOKEN_MINUS && x->aux != lex::LEX_TOKEN_CARET &&
+         x->aux != lex::LEX_TOKEN_AMPERSAND && x->aux != lex::LEX_TOKEN_PIPE &&
+         x->aux != lex::LEX_TOKEN_EQUAL_EQUAL &&
+         x->aux != lex::LEX_TOKEN_EXCLAMATION_EQUAL &&
+         x->aux != lex::LEX_TOKEN_LESS && x->aux != lex::LEX_TOKEN_GREATER &&
+         x->aux != lex::LEX_TOKEN_LESS_EQUAL &&
+         x->aux != lex::LEX_TOKEN_GREATER_EQUAL))
         return EM_ID_NONE;
     a = N(x->a);
     b = N(x->b);
@@ -47,15 +48,15 @@ VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
         codegen_symbol_attributes(c, a->a)->asmname)
         return EM_ID_NONE;
     switch (x->aux) {
-    case LEX_TOKEN_MINUS:
-    case LEX_TOKEN_CARET:
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER:
         return EM_ID_ZERO;
-    case LEX_TOKEN_EQUAL_EQUAL:
-    case LEX_TOKEN_LESS_EQUAL:
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         return EM_ID_TRUE;
     default:
         return EM_ID_LEFT;

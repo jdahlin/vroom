@@ -8,11 +8,11 @@ static void cc_declaration_vla_initializer_skip(cc *c)
     int depth = 0;
 
     do {
-        if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+        if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
             depth++;
-        else if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))
+        else if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
             depth--;
-        else if (cc_token_is(c, LEX_TOKEN_EOF))
+        else if (cc_token_is(c, lex::LEX_TOKEN_EOF))
             cc_report_fatal(c, tok(c)->loc, "expected '}'");
         next(c);
     } while (depth > 0);
@@ -476,11 +476,11 @@ static void cc_declaration_kr_parameters_parse(cc *c, const cc_declarator *fd)
     /* tags declared here belong to the function, not the file (approximation: not seen by the body) */
     cc_scope_open(c);
     c->in_proto++;
-    while (!cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+    while (!cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
         cc_declaration_specifiers ds;
 
         if (!cc_declaration_specifiers_parse(c, &ds, true)) {
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER) ||
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
                 cc_token_keyword(tok(c)))
                 cc_report_fatal(c, tok(c)->loc,
                                 "expected ';' after top level declarator");
@@ -517,7 +517,7 @@ static void cc_declaration_kr_parameters_parse(cc *c, const cc_declarator *fd)
                 if (ds.sc == AST_STORAGE_REGISTER)
                     y->sc = AST_STORAGE_REGISTER;
             }
-            if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 break;
         }
         cc_token_expect_semicolon(c, "at end of declaration");
@@ -542,7 +542,7 @@ static void cc_declaration_kr_parameters_parse(cc *c, const cc_declarator *fd)
    declaration starts here, the rest is skipped through the next ';' */
 static void cc_declaration_semicolon_expect(cc *c, bool file)
 {
-    if (likely(cc_token_accept(c, LEX_TOKEN_SEMICOLON)))
+    if (likely(cc_token_accept(c, lex::LEX_TOKEN_SEMICOLON)))
         return;
     if (cc_token_expect_semicolon(c, file ? "after top level declarator"
                                           : "at end of declaration") &&
@@ -579,24 +579,25 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
 {
     cc_declaration_specifiers ds;
     uint32_t dbeg = tok(c)->loc;
-    bool attr_decl = cc_token_is(c, LEX_TOKEN_LEFT_SQUARE) &&
-                     cc_token_peek(c, 1)->kind == LEX_TOKEN_LEFT_SQUARE;
+    bool attr_decl = cc_token_is(c, lex::LEX_TOKEN_LEFT_SQUARE) &&
+                     cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_LEFT_SQUARE;
 
     if (cc_token_is_keyword(c, KW__Static_assert)) {
         cc_static_assert_parse(c);
         return;
     }
     if (!cc_declaration_specifiers_parse(c, &ds, true)) {
-        if (attr_decl && cc_token_accept(c, LEX_TOKEN_SEMICOLON))
+        if (attr_decl && cc_token_accept(c, lex::LEX_TOKEN_SEMICOLON))
             return;
         int k = cc_token_peek(c, 1)->kind;
 
-        if (file && ((cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
-                      !cc_token_keyword(tok(c)) &&
-                      (k == LEX_TOKEN_LEFT_PAREN || k == LEX_TOKEN_SEMICOLON ||
-                       k == LEX_TOKEN_COMMA || k == LEX_TOKEN_EQUAL ||
-                       k == LEX_TOKEN_LEFT_SQUARE)) ||
-                     cc_token_is(c, LEX_TOKEN_STAR))) {
+        if (file &&
+            ((cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+              !cc_token_keyword(tok(c)) &&
+              (k == lex::LEX_TOKEN_LEFT_PAREN ||
+               k == lex::LEX_TOKEN_SEMICOLON || k == lex::LEX_TOKEN_COMMA ||
+               k == lex::LEX_TOKEN_EQUAL || k == lex::LEX_TOKEN_LEFT_SQUARE)) ||
+             cc_token_is(c, lex::LEX_TOKEN_STAR))) {
             /* C89 implicit int: "f(x) { ... }", "x;" at file scope */
             memset(&ds, 0, sizeof(ds));
             ds.ty = cc_type_basic(AST_TYPE_INT);
@@ -604,26 +605,27 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             if (!c->o->implicit_int) {
                 uint32_t i = 0;
 
-                while (cc_token_peek(c, static_cast<int>(i))->kind ==
-                       LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
+                while (
+                    cc_token_peek(c, static_cast<int>(i))->kind ==
+                    lex::LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
                     i++;
                 cc_report_error(
                     c,
                     cc_token_peek(c, static_cast<int>(i))->kind ==
-                            LEX_TOKEN_IDENTIFIER
+                            lex::LEX_TOKEN_IDENTIFIER
                         ? cc_token_peek(c, static_cast<int>(i))->loc
                         : ds.loc,
                     "type specifier missing, defaults to 'int'; ISO C99 and "
                     "later do not support implicit int [-Wimplicit-int]");
             }
-        } else if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+        } else if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                    !cc_token_keyword(tok(c))) {
             cc_declaration_specifiers_unknown_type_report(c, &ds, true);
         } else {
             cc_report_fatal(c, tok(c)->loc, "expected identifier or '('");
         }
     }
-    if (cc_token_accept(c, LEX_TOKEN_SEMICOLON)) {
+    if (cc_token_accept(c, lex::LEX_TOKEN_SEMICOLON)) {
         if (ds.constexpr_)
             cc_report_error(
                 c, ds.loc,
@@ -673,7 +675,8 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
         if (ds.auto_type) {
             uint32_t v;
 
-            if (!cc_token_is(c, LEX_TOKEN_EQUAL) && c->o->std == 23 && d.name) {
+            if (!cc_token_is(c, lex::LEX_TOKEN_EQUAL) && c->o->std == 23 &&
+                d.name) {
                 /* clang's text for C23 'auto' (vcc cannot tell it from __auto_type here) */
                 cc_declaration_specifiers d2 = ds;
 
@@ -686,12 +689,12 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                 cc_declaration_bind(
                     c, &d2, &d, d2.ty,
                     file); /* (invalid: its uses say nothing more) */
-                if (cc_token_accept(c, LEX_TOKEN_COMMA))
+                if (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                     continue;
                 cc_declaration_semicolon_expect(c, file);
                 return;
             }
-            cc_token_expect(c, LEX_TOKEN_EQUAL,
+            cc_token_expect(c, lex::LEX_TOKEN_EQUAL,
                             "'=' (__auto_type requires an initializer)");
             v = cc_conversion_decay(c, cc_assignment_parse(c));
             t = AST_QUALIFIED_TYPE(
@@ -731,15 +734,15 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             }
             if (cc_declaration_comma_typo(c))
                 return;
-            if (cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 continue;
             cc_declaration_semicolon_expect(c, file);
             return;
         }
         if (file && d.kr && cc_type_is_function(c, t) &&
-            !cc_token_is(c, LEX_TOKEN_SEMICOLON) &&
-            !cc_token_is(c, LEX_TOKEN_COMMA) &&
-            !cc_token_is(c, LEX_TOKEN_EQUAL))
+            !cc_token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
+            !cc_token_is(c, lex::LEX_TOKEN_COMMA) &&
+            !cc_token_is(c, lex::LEX_TOKEN_EQUAL))
             cc_declaration_kr_parameters_parse(c, &d);
         else if (d.kr)
             cc_report_error(c, d.plb,
@@ -800,7 +803,8 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             d.at.fnabi || ds.at.fnabi)
             t = c->syms[s]
                     .ty; /* declare made it a vector / applied mode or ms_abi/sysv_abi: initialize that */
-        if (cc_type_is_function(c, t) && cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+        if (cc_type_is_function(c, t) &&
+            cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
             if (!file)
                 cc_report_fatal(c, tok(c)->loc,
                                 "function definition is not allowed here");
@@ -818,9 +822,9 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             return;
         }
         if (unlikely(file && d.has_func) && cc_type_is_function(c, t) &&
-            !cc_token_is(c, LEX_TOKEN_SEMICOLON) &&
-            !cc_token_is(c, LEX_TOKEN_COMMA) &&
-            !cc_token_is(c, LEX_TOKEN_EQUAL) && !cc_token_at_asm(c) &&
+            !cc_token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
+            !cc_token_is(c, lex::LEX_TOKEN_COMMA) &&
+            !cc_token_is(c, lex::LEX_TOKEN_EQUAL) && !cc_token_at_asm(c) &&
             !cc_token_is_keyword(c, KW___attribute__) &&
             !cc_token_is_keyword(c, KW___attribute) &&
             !cc_token_is_declaration_start(
@@ -832,7 +836,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             cc_recovery_skip_statement(c, true);
             return;
         }
-        if (cc_token_accept(c, LEX_TOKEN_EQUAL)) {
+        if (cc_token_accept(c, lex::LEX_TOKEN_EQUAL)) {
             sym *y = &c->syms[s];
             /* int a[]: the size of an earlier declaration (the composite type), if it had one */
             ast_qualified_type it =
@@ -860,11 +864,11 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                                 "linkage cannot have an initializer");
             if (unlikely(AST_TYPE(c, t)->flags & AST_TYPE_FLAG_VLA)) {
                 /* only = {} (C23, a GNU extension before): zero it at run time (emit gen_vla_decl) */
-                if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE) &&
-                    cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_BRACE) {
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE) &&
+                    cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE) {
                     next(c), next(c);
                     v = cc_node_new(c, AST_NODE_ZERO, t, d.loc);
-                } else if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+                } else if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
                     /* clang: at the outermost size, no range */
                     cc_report_error(
                         c, AST_NODE(AST_TYPE(c, t)->n)->loc,
@@ -891,7 +895,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
                     AST_TYPE_KIND(c, t) == AST_TYPE_ENUM)
                     cc_report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
                                    "forward declaration of '%s'", tyname(c, t));
-                if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
                     cc_declaration_vla_initializer_skip(c);
                 else
                     (void)cc_assignment_parse(c);
@@ -1051,7 +1055,7 @@ CC_PRIVATE void cc_declaration_parse(cc *c, cc_id_list *out, bool file)
             c->syms[s].plb = dbeg, c->syms[s].ple = c->prevloc;
         if (cc_declaration_comma_typo(c))
             return;
-        if (cc_token_accept(c, LEX_TOKEN_COMMA))
+        if (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
             continue;
         cc_declaration_semicolon_expect(c, file);
         return;

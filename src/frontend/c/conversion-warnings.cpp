@@ -442,10 +442,10 @@ static void cc_conversion_literal_check(cc *c, uint32_t n,
 
     while (AST_NODE(e)->op == AST_NODE_CAST && !c->span[e].e && AST_NODE(e)->a)
         e = AST_NODE(e)->a;
-    lit =
-        AST_NODE(e)->op == AST_NODE_UNARY && AST_NODE(e)->aux == LEX_TOKEN_MINUS
-            ? AST_NODE(e)->a
-            : e;
+    lit = AST_NODE(e)->op == AST_NODE_UNARY &&
+                  AST_NODE(e)->aux == lex::LEX_TOKEN_MINUS
+              ? AST_NODE(e)->a
+              : e;
     if (AST_NODE(lit)->op != AST_NODE_FLOAT_NUMBER ||
         cc_type_is_float128(c, AST_NODE(lit)->ty) ||
         cc_type_size(c, AST_NODE(lit)->ty) > 8)

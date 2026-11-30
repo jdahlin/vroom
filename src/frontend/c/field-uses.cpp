@@ -312,7 +312,7 @@ static void fu_line(cc *c, const char *kind, const fu_use *x, const char *owner,
     static const char *const roles[] = {"decl", "member", "designator",
                                         "offsetof"};
     static const char *const wheres[] = {"file", "macro", "none", "dirty"};
-    const lex_file *f = nullptr;
+    const lex::File *f = nullptr;
     const char *name;
     uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
     char ex[600];

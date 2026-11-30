@@ -35,11 +35,11 @@ static bool pp_embed_tokens_read(pp *p, const ptok **out, uint32_t *n, bool exp)
             pp_token_expanded_next(p, &t);
         else
             pp_token_raw_next(p, &t);
-        if (t.kind == LEX_TOKEN_EOF)
+        if (t.kind == lex::LEX_TOKEN_EOF)
             return false;
-        if (t.kind == LEX_TOKEN_LEFT_PAREN)
+        if (t.kind == lex::LEX_TOKEN_LEFT_PAREN)
             depth++;
-        else if (t.kind == LEX_TOKEN_RIGHT_PAREN && depth-- == 0)
+        else if (t.kind == lex::LEX_TOKEN_RIGHT_PAREN && depth-- == 0)
             break;
         if (k < 256)
             buf[k++] = t;
@@ -63,7 +63,7 @@ static bool pp_embed_integer_read(pp *p, uint64_t *v)
 
     if (!pp_embed_tokens_read(p, &l, &n, true))
         return false;
-    if (n != 1 || l[0].kind != LEX_TOKEN_NUMBER || l[0].len >= sizeof s)
+    if (n != 1 || l[0].kind != lex::LEX_TOKEN_NUMBER || l[0].len >= sizeof s)
         return pp_if_tokens_evaluate(p, l, n,
                                      v); /* a constant expression (clang) */
     memcpy(s, l[0].s, l[0].len), s[l[0].len] = 0;
@@ -89,22 +89,23 @@ static void pp_embed_parameters_read(pp *p, pp_embed_parameters *m, bool paren,
         size_t nl = 0;
 
         pp_token_expanded_next(p, &t);
-        if (t.kind == LEX_TOKEN_EOF ||
-            (paren && t.kind == LEX_TOKEN_RIGHT_PAREN))
+        if (t.kind == lex::LEX_TOKEN_EOF ||
+            (paren && t.kind == lex::LEX_TOKEN_RIGHT_PAREN))
             return;
-        if (t.kind != LEX_TOKEN_IDENTIFIER || t.len >= 40) {
+        if (t.kind != lex::LEX_TOKEN_IDENTIFIER || t.len >= 40) {
             m->bad = true;
             return;
         }
         memcpy(nm, t.s, t.len), nl = t.len;
         pp_token_expanded_next(p, &t);
-        if (t.kind == LEX_TOKEN_COLON_COLON ||
-            t.kind == LEX_TOKEN_COLON) { /* vendor::name */
-            if (t.kind == LEX_TOKEN_COLON)
+        if (t.kind == lex::LEX_TOKEN_COLON_COLON ||
+            t.kind == lex::LEX_TOKEN_COLON) { /* vendor::name */
+            if (t.kind == lex::LEX_TOKEN_COLON)
                 pp_token_expanded_next(p, &t);
             nm[nl++] = ':', nm[nl++] = ':';
             pp_token_expanded_next(p, &t);
-            if (t.kind != LEX_TOKEN_IDENTIFIER || nl + t.len >= sizeof nm) {
+            if (t.kind != lex::LEX_TOKEN_IDENTIFIER ||
+                nl + t.len >= sizeof nm) {
                 m->bad = true;
                 return;
             }
@@ -116,7 +117,7 @@ static void pp_embed_parameters_read(pp *p, pp_embed_parameters *m, bool paren,
         if (nl > 4 && nm[0] == '_' && nm[1] == '_' && nm[nl - 1] == '_' &&
             nm[nl - 2] == '_')
             memmove(nm, nm + 2, nl - 4), nm[nl - 4] = 0;
-        if (t.kind != LEX_TOKEN_LEFT_PAREN) {
+        if (t.kind != lex::LEX_TOKEN_LEFT_PAREN) {
             m->bad = true;
             return;
         }
@@ -156,12 +157,12 @@ static void pp_embed_parameters_read(pp *p, pp_embed_parameters *m, bool paren,
 
 /* clang's #embed search: an absolute name; "x" in the includer's directory,
    then the working directory; finally --embed-dir in order (-I is not searched). */
-static const lex_file *pp_embed_file_find(pp *p, const pp_context *from,
-                                          const char *name, size_t nlen,
-                                          bool angled, const char **path)
+static const lex::File *pp_embed_file_find(pp *p, const pp_context *from,
+                                           const char *name, size_t nlen,
+                                           bool angled, const char **path)
 {
     char buf[4096];
-    const lex_file *f;
+    const lex::File *f;
     const char *fp;
     const char *sl;
     size_t dl;
@@ -267,7 +268,7 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     size_t n = 0;
     bool angled = false, ok;
     const char *path;
-    const lex_file *f;
+    const lex::File *f;
     int d = p->context_depth;
     ptok t;
     uint32_t floc;
@@ -286,8 +287,8 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     pp_token_raw_next(p, &t);
     floc = t.loc;
     p->in_directive++;
-    ok = (t.kind == LEX_TOKEN_STRING || t.kind == LEX_TOKEN_LESS ||
-          t.kind == LEX_TOKEN_IDENTIFIER) &&
+    ok = (t.kind == lex::LEX_TOKEN_STRING || t.kind == lex::LEX_TOKEN_LESS ||
+          t.kind == lex::LEX_TOKEN_IDENTIFIER) &&
          pp_header_name_read(p, buf, sizeof(buf), &n, &angled, &t);
     if (ok)
         pp_embed_parameters_read(p, &m, false, loc);
@@ -345,14 +346,14 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                 unsigned char v = raw_.p[ob + i];
 
                 if (i) {
-                    *w++ = VCC_LITERAL(ptok, ",", 1, 0, loc, LEX_TOKEN_COMMA, 0,
-                                       0);
+                    *w++ = VCC_LITERAL(ptok, ",", 1, 0, loc,
+                                       lex::LEX_TOKEN_COMMA, 0, 0);
                 }
                 *w++ = VCC_LITERAL(
                     ptok, pp_embed_digit_spellings + 4 * v,
                     (uint32_t)strlen(pp_embed_digit_spellings + 4 * v), 0, loc,
-                    LEX_TOKEN_NUMBER,
-                    (uint8_t)(i ? LEX_TOKEN_FLAG_SPACE_BEFORE : 0), 0);
+                    lex::LEX_TOKEN_NUMBER,
+                    (uint8_t)(i ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE : 0), 0);
             }
             w[-1].flags |= PP_TOKEN_FLAG_EMBED_END;
             if (m.suffix_count)
@@ -380,13 +381,13 @@ VPRIV int pp_embed_has_query(pp *p, const pp_context *fc, uint32_t loc)
     size_t n;
     bool angled;
     const char *path;
-    const lex_file *f;
+    const lex::File *f;
     ptok r;
     pp_embed_parameters m = {0};
     uint64_t ob, on;
 
     pp_token_raw_next(p, &r);
-    if (r.kind != LEX_TOKEN_LEFT_PAREN) {
+    if (r.kind != lex::LEX_TOKEN_LEFT_PAREN) {
         PP_ERROR(p, loc, "missing '(' after __has_embed");
         return 0;
     }

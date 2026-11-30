@@ -4,20 +4,20 @@
 
 /* ---------------- tokens ---------------- */
 
-_Static_assert(offsetof(lex_token, id) == offsetof(lex_token, len) + 4 &&
+_Static_assert(offsetof(lex::Token, id) == offsetof(lex::Token, len) + 4 &&
                    offsetof(ptok, id) == offsetof(ptok, len) + 4 &&
-                   offsetof(lex_token, flags) ==
-                       offsetof(lex_token, kind) + 1 &&
+                   offsetof(lex::Token, flags) ==
+                       offsetof(lex::Token, kind) + 1 &&
                    offsetof(ptok, kind) == offsetof(ptok, loc) + 4 &&
                    offsetof(ptok, flags) == offsetof(ptok, kind) + 1 &&
                    offsetof(ptok, ctr) == offsetof(ptok, kind) + 2 &&
-                   sizeof(lex_token) == offsetof(lex_token, kind) + 4,
+                   sizeof(lex::Token) == offsetof(lex::Token, kind) + 4,
                "vfill's layout");
 
 static inline void pp_token_eof_make(ptok *t)
 {
     memset(t, 0, sizeof(*t));
-    t->kind = LEX_TOKEN_EOF;
+    t->kind = lex::LEX_TOKEN_EOF;
 }
 
 static size_t pp_splice_length(const char *s, size_t i, size_t n)
@@ -41,7 +41,7 @@ const char *pp_token_spell(const ptok *t, char *buf, size_t *len)
 {
     size_t n = 0, l;
 
-    if (!(t->flags & LEX_TOKEN_FLAG_SPLICED)) {
+    if (!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED)) {
         *len = t->len;
         return t->s;
     }
@@ -151,7 +151,7 @@ VPRIV __attribute__((noinline)) void pp_token_raw_next(pp *p, ptok *t)
             if (c->type == PP_CONTEXT_TOKENS) {
                 *t = c->tokens[c->index++];
             } else if (c->type == PP_CONTEXT_LEXED) {
-                const lex_token *v = &c->lexed_tokens[c->index++];
+                const lex::Token *v = &c->lexed_tokens[c->index++];
 
                 pp_token_fill_from_lexer(
                     t, v, c->source,
@@ -161,10 +161,10 @@ VPRIV __attribute__((noinline)) void pp_token_raw_next(pp *p, ptok *t)
                     continue;
                 pp_header_cache_serve_token(p, c, t);
             } else {
-                const lex_token *v = &c->lexed_tokens[c->index];
+                const lex::Token *v = &c->lexed_tokens[c->index];
 
-                if (unlikely((v->flags & LEX_TOKEN_FLAG_LINE_START) &&
-                             v->kind == LEX_TOKEN_HASH)) {
+                if (unlikely((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                             v->kind == lex::LEX_TOKEN_HASH)) {
                     if (pp_directive_run(p, c, t))
                         return;
                     continue;
@@ -173,8 +173,8 @@ VPRIV __attribute__((noinline)) void pp_token_raw_next(pp *p, ptok *t)
                 pp_token_fill_from_lexer(t, v, c->source, c->location + v->off);
             }
             if (c->first_flags) {
-                t->flags = (t->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                         LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                         lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                            (c->first_flags & 3);
                 c->first_flags = 0;
             }
@@ -224,7 +224,7 @@ VPRIV __attribute__((noinline)) void pp_token_raw_next(pp *p, ptok *t)
         if (c->first_flags)
             p->owed_spacing |= c->first_flags & 3;
         if (c->type == PP_CONTEXT_TOKENS && c->trailing_space)
-            p->owed_spacing |= LEX_TOKEN_FLAG_SPACE_BEFORE;
+            p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         p->context_depth--;
         if (unlikely(p->line_start_name_active) &&
             p->context_depth <= p->line_start_context_depth &&
@@ -247,7 +247,7 @@ VPRIV __attribute__((noinline)) void pp_token_raw_pop(pp *p, ptok *t)
         if (c->first_flags)
             p->owed_spacing |= c->first_flags & 3;
         if (c->type == PP_CONTEXT_TOKENS && c->trailing_space)
-            p->owed_spacing |= LEX_TOKEN_FLAG_SPACE_BEFORE;
+            p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         p->context_depth--;
         if (unlikely(p->line_start_name_active) &&
             p->context_depth <= p->line_start_context_depth &&
@@ -272,7 +272,7 @@ static bool pp_next_is_left_paren(const pp *p)
                     : c->type == PP_CONTEXT_SERVED
                         ? c->stored_tokens[c->index].kind
                         : c->lexed_tokens[c->index].kind) ==
-                   LEX_TOKEN_LEFT_PAREN;
+                   lex::LEX_TOKEN_LEFT_PAREN;
         if (c->type == PP_CONTEXT_FILE || c->barrier)
             return false;
     }
@@ -302,7 +302,7 @@ VPRIV __attribute__((noinline)) void pp_token_expanded_next_slow(pp *p, ptok *t,
         default:
             break; /* t is the next raw token */
         }
-        if (t->kind != LEX_TOKEN_IDENTIFIER ||
+        if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
             (t->flags & PP_TOKEN_FLAG_NO_EXPAND))
             return;
         e = pp_macro_read_token(p, t, 0);
@@ -320,8 +320,9 @@ VPRIV __attribute__((noinline, cold)) void pp_dollar_split(pp *p, ptok *t)
 {
     uint32_t id;
 
-    if (t->len < 2 || t->s[0] != '$' || (t->flags & LEX_TOKEN_FLAG_SPLICED) ||
-        t->s[1] == '$' || (t->s[1] >= '0' && t->s[1] <= '9'))
+    if (t->len < 2 || t->s[0] != '$' ||
+        (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) || t->s[1] == '$' ||
+        (t->s[1] >= '0' && t->s[1] <= '9'))
         return;
     id = vintern_find(t->s + 1, t->len - 1, vintern_hash(t->s + 1, t->len - 1));
     if (!id || !pp_macro_table_get(p, id))
@@ -332,9 +333,9 @@ VPRIV __attribute__((noinline, cold)) void pp_dollar_split(pp *p, ptok *t)
 
         *n = *t;
         n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;
-        n->flags &= static_cast<uint8_t>(
-            ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE));
+        n->flags &= static_cast<uint8_t>(~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                           lex::LEX_TOKEN_FLAG_SPACE_BEFORE));
         pp_context_tokens_push(p, n, 1, 0, 0, 0);
-        t->len = 1, t->id = 0, t->kind = LEX_TOKEN_UNKNOWN;
+        t->len = 1, t->id = 0, t->kind = lex::LEX_TOKEN_UNKNOWN;
     }
 }

@@ -69,7 +69,7 @@ void pp_token_next(pp *p, ptok *t)
             p->tokens_delivered++;
             pp_header_cache_token_load(t, &c->stored_tokens[c->index++],
                                        c->tokens, c->source, c->location);
-            if (t->kind == LEX_TOKEN_IDENTIFIER)
+            if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
                 t->flags |= PP_TOKEN_FLAG_NO_EXPAND;
             if (unlikely(p->recording.on) && !c->unrecorded)
                 pp_header_cache_token_record(p, t);
@@ -84,16 +84,16 @@ void pp_token_next(pp *p, ptok *t)
         if (c->type == PP_CONTEXT_TOKENS) {
             *t = c->tokens[c->index++];
         } else if (c->type == PP_CONTEXT_LEXED) {
-            const lex_token *v = &c->lexed_tokens[c->index++];
+            const lex::Token *v = &c->lexed_tokens[c->index++];
 
             pp_token_fill_from_lexer(
                 t, v, c->source,
                 c->location_per_token ? c->location + v->off : c->location);
         } else if (c->type == PP_CONTEXT_FILE &&
                    !((c->lexed_tokens[c->index].flags &
-                      LEX_TOKEN_FLAG_LINE_START) &&
-                     c->lexed_tokens[c->index].kind == LEX_TOKEN_HASH)) {
-            const lex_token *v = &c->lexed_tokens[c->index++];
+                      lex::LEX_TOKEN_FLAG_LINE_START) &&
+                     c->lexed_tokens[c->index].kind == lex::LEX_TOKEN_HASH)) {
+            const lex::Token *v = &c->lexed_tokens[c->index++];
 
             if (p->context_depth == p->file_context_count &&
                 !p->scratch_token_count && !p->temporary_held)
@@ -105,7 +105,7 @@ void pp_token_next(pp *p, ptok *t)
             pp_token_next_slow(p, t);
             return;
         }
-        if (t->kind == LEX_TOKEN_IDENTIFIER &&
+        if (t->kind == lex::LEX_TOKEN_IDENTIFIER &&
             !(t->flags & PP_TOKEN_FLAG_NO_EXPAND) &&
             (m = pp_macro_table_get(p, t->id))) {
             pp_token_next_macro(p, t, m);

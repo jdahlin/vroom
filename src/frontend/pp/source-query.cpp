@@ -73,17 +73,17 @@ void pp_macro_text_keep(pp *p)
 }
 
 /* pp_token_spelling_find (pp.h): the file whose text holds the token's bytes, by pointer */
-int pp_token_spelling_find(const pp *p, const ptok *t, const lex_file **file,
+int pp_token_spelling_find(const pp *p, const ptok *t, const lex::File **file,
                            uint32_t *offset)
 {
     const pp_file_entry *e;
-    const lex_file *f = nullptr;
+    const lex::File *f = nullptr;
 
-    if (t->flags & LEX_TOKEN_FLAG_SPLICED)
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
         return PP_SPELLING_DIRTY;
     for (uint32_t i = p->file_count;
          i-- > 0 && !f;) { /* (the newest file first: uses cluster) */
-        const lex_file *g = p->files[i].lex_file;
+        const lex::File *g = p->files[i].lex_file;
 
         if (g && t->s >= g->src && t->s < g->src + g->size)
             f = g;

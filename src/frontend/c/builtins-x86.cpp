@@ -36,17 +36,19 @@ CC_PRIVATE uint32_t cc_builtin_x86_addcarry_build(cc *c, const cc_builtin *b,
     uint32_t carry_in =
         cc_conversion_apply(c, saved[0], cc_type_basic(AST_TYPE_BOOL));
     uint32_t first =
-        cc_binary_build(c, LEX_TOKEN_PLUS, saved[1], saved[2], loc);
+        cc_binary_build(c, lex::LEX_TOKEN_PLUS, saved[1], saved[2], loc);
     first = cc_lowering_save(c, first, &assign);
     pre = cc_lowering_sequence(c, pre, assign);
-    uint32_t sum = cc_binary_build(c, LEX_TOKEN_PLUS, first, carry_in, loc);
+    uint32_t sum =
+        cc_binary_build(c, lex::LEX_TOKEN_PLUS, first, carry_in, loc);
     sum = cc_lowering_save(c, sum, &assign);
     pre = cc_lowering_sequence(c, pre, assign);
     uint32_t carry_first =
-        cc_binary_build(c, LEX_TOKEN_LESS, first, saved[1], loc);
-    uint32_t carry_second = cc_binary_build(c, LEX_TOKEN_LESS, sum, first, loc);
+        cc_binary_build(c, lex::LEX_TOKEN_LESS, first, saved[1], loc);
+    uint32_t carry_second =
+        cc_binary_build(c, lex::LEX_TOKEN_LESS, sum, first, loc);
     uint32_t carry =
-        cc_binary_build(c, LEX_TOKEN_PIPE, carry_first, carry_second, loc);
+        cc_binary_build(c, lex::LEX_TOKEN_PIPE, carry_first, carry_second, loc);
     carry = cc_lowering_save(
         c, cc_conversion_apply(c, carry, cc_type_basic(AST_TYPE_UNSIGNED_CHAR)),
         &assign);
@@ -274,14 +276,14 @@ CC_PRIVATE uint32_t cc_builtin_x86_simd_build(cc *c, const cc_builtin *b,
                 cc_conversion_apply(c, cc_node_rvalue(c, saved[1]),
                                     cc_type_basic(AST_TYPE_UNSIGNED_INT));
             uint32_t valid = cc_node_binary_new(
-                c, LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT), count,
+                c, lex::LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT), count,
                 cc_node_integer_new(c, 16, cc_type_basic(AST_TYPE_UNSIGNED_INT),
                                     loc),
                 loc);
             value = cc_node_binary_new(
                 c,
-                name[2] == 'l' ? LEX_TOKEN_LESS_LESS
-                               : LEX_TOKEN_GREATER_GREATER,
+                name[2] == 'l' ? lex::LEX_TOKEN_LESS_LESS
+                               : lex::LEX_TOKEN_GREATER_GREATER,
                 cc_type_basic(AST_TYPE_UNSIGNED_INT),
                 cc_conversion_apply(c, a, cc_type_basic(AST_TYPE_UNSIGNED_INT)),
                 count, loc);
@@ -295,12 +297,12 @@ CC_PRIVATE uint32_t cc_builtin_x86_simd_build(cc *c, const cc_builtin *b,
             uint32_t rhs = cc_node_rvalue(
                 c, cc_builtin_vector_lane(
                        c, saved[1], cc_type_basic(AST_TYPE_FLOAT), i, loc));
-            uint32_t cond =
-                cc_node_binary_new(c,
-                                   cmp ? LEX_TOKEN_LESS_EQUAL
-                                   : !strcmp(name, "maxps") ? LEX_TOKEN_GREATER
-                                                            : LEX_TOKEN_LESS,
-                                   cc_type_basic(AST_TYPE_INT), a, rhs, loc);
+            uint32_t cond = cc_node_binary_new(
+                c,
+                cmp                      ? lex::LEX_TOKEN_LESS_EQUAL
+                : !strcmp(name, "maxps") ? lex::LEX_TOKEN_GREATER
+                                         : lex::LEX_TOKEN_LESS,
+                cc_type_basic(AST_TYPE_INT), a, rhs, loc);
             value = cmp ? cc_conditional_build(
                               c, cond, cc_node_integer_new(c, 0, et, loc),
                               cc_node_integer_new(c, -1, et, loc), loc)

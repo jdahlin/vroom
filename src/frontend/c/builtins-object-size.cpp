@@ -245,15 +245,16 @@ CC_PRIVATE bool cc_builtin_object_size_pointer_bound(cc *c, uint32_t n,
     if (cc_type_is_array(c, x->ty))
         return cc_builtin_object_size_lvalue_bound(c, n, b, depth + 1, mode);
     if (x->op == AST_NODE_BINARY &&
-        (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS)) {
+        (x->aux == lex::LEX_TOKEN_PLUS || x->aux == lex::LEX_TOKEN_MINUS)) {
         uint32_t p = x->a, i = x->b;
-        if (!cc_type_is_pointer(c, AST_NODE(p)->ty) && x->aux == LEX_TOKEN_PLUS)
+        if (!cc_type_is_pointer(c, AST_NODE(p)->ty) &&
+            x->aux == lex::LEX_TOKEN_PLUS)
             p = x->b, i = x->a;
         if (!cc_type_is_pointer(c, AST_NODE(p)->ty) ||
             !cc_builtin_object_size_pointer_bound(c, p, b, depth + 1, mode) ||
             !cc_constant_eval(c, i, &index) || index.kind != CC_VALUE_INTEGER)
             return false;
-        b->offset += (x->aux == LEX_TOKEN_MINUS ? -index.i : index.i) *
+        b->offset += (x->aux == lex::LEX_TOKEN_MINUS ? -index.i : index.i) *
                      cc_pointer_element_size(c, AST_NODE(p)->ty);
         return true;
     }

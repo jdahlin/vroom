@@ -7,19 +7,19 @@ CC_PRIVATE uint32_t cc_builtin_arguments_parse(cc *c, cc_id_list *args)
     uint32_t open = tok(c)->loc;
 
     cc_id_list_init(args);
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-    if (!cc_token_is(c, LEX_TOKEN_RIGHT_PAREN)) {
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+    if (!cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
         do
             cc_id_list_append(c, args, cc_assignment_parse(c));
-        while (cc_token_accept(c, LEX_TOKEN_COMMA));
+        while (cc_token_accept(c, lex::LEX_TOKEN_COMMA));
     }
     c->args_rp = tok(c)->loc;
-    if (unlikely(!cc_token_is(c, LEX_TOKEN_RIGHT_PAREN))) {
+    if (unlikely(!cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN))) {
         /* clang: a call without its ')' is invalid; the last argument says so */
         if (args->n && AST_NODE_IS_ERROR(args->v[args->n - 1]))
-            cc_recovery_skip_close(c, LEX_TOKEN_RIGHT_PAREN);
+            cc_recovery_skip_close(c, lex::LEX_TOKEN_RIGHT_PAREN);
         else
-            cc_recovery_expect_match_fail(c, LEX_TOKEN_RIGHT_PAREN, open);
+            cc_recovery_expect_match_fail(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
         if (args->n)
             args->v[args->n - 1] = cc_node_error_new(c, open);
         else
@@ -81,7 +81,7 @@ CC_PRIVATE uint32_t cc_builtin_node_new(cc *c, int id, ast_qualified_type ty,
                     c, cc_node_rvalue(c, member(c, base, count, loc)),
                     c->t_size);
                 return cc_node_binary_new(
-                    c, LEX_TOKEN_STAR, c->t_size, cnt,
+                    c, lex::LEX_TOKEN_STAR, c->t_size, cnt,
                     cc_node_integer_new(c, size, c->t_size, loc), loc);
             }
         }
@@ -104,15 +104,15 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
     i128 off = 0;
     uint32_t dyn = 0; /* non-constant part (node), 0 if none */
 
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
     t = cc_type_name_parse(c);
-    cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+    cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
     for (bool first = true;; first = false) {
-        if (first || cc_token_accept(c, LEX_TOKEN_PERIOD)) {
+        if (first || cc_token_accept(c, lex::LEX_TOKEN_PERIOD)) {
             uint32_t path[CC_MEMBER_FIND_DEPTH_MAX], ti;
             int d;
 
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                 cc_report_fatal(c, tok(c)->loc, "expected identifier");
             if (!cc_type_is_record(c, t)) {
                 cc_report_error(c, tok(c)->loc,
@@ -142,11 +142,11 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
                     ti = AST_TYPE(c, t)->aux;
             }
             next(c);
-        } else if (cc_token_accept(c, LEX_TOKEN_LEFT_SQUARE)) {
+        } else if (cc_token_accept(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
             uint32_t ix = expr(c);
             i128 k;
 
-            cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
+            cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
             if (!cc_type_is_array(c, t)) {
                 cc_report_error(
                     c, loc, "subscripted value is not an array ('%s' invalid)",
@@ -160,22 +160,23 @@ CC_PRIVATE uint32_t cc_builtin_offsetof_build(cc *c, uint32_t loc)
                 uint32_t sz = cc_node_integer_new(
                     c, static_cast<i128>(cc_type_size(c, t)), c->t_size, loc);
                 uint32_t term = cc_node_binary_new(
-                    c, LEX_TOKEN_STAR, c->t_size,
+                    c, lex::LEX_TOKEN_STAR, c->t_size,
                     cc_conversion_apply(c, cc_node_rvalue(c, ix), c->t_size),
                     sz, loc);
 
-                dyn = dyn ? cc_node_binary_new(c, LEX_TOKEN_PLUS, c->t_size,
-                                               dyn, term, loc)
+                dyn = dyn ? cc_node_binary_new(c, lex::LEX_TOKEN_PLUS,
+                                               c->t_size, dyn, term, loc)
                           : term;
             }
         } else {
             break;
         }
     }
-    cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+    cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
     res = cc_node_integer_new(c, off, c->t_size, loc);
     if (dyn)
-        res = cc_node_binary_new(c, LEX_TOKEN_PLUS, c->t_size, res, dyn, loc);
+        res = cc_node_binary_new(c, lex::LEX_TOKEN_PLUS, c->t_size, res, dyn,
+                                 loc);
     return res;
 }
 
@@ -288,13 +289,13 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
         uint32_t cond, x, y;
         i128 v = 0;
 
-        cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+        cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
         cond = cc_assignment_parse(c);
-        cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+        cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
         x = cc_assignment_parse(c);
-        cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+        cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
         y = cc_assignment_parse(c);
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         if (!cc_constant_integer(c, cc_conversion_decay(c, cond), &v))
             cc_report_error(
                 c, AST_NODE(cond)->loc,
@@ -304,11 +305,11 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
     case CC_BUILTIN_TYPES_COMPATIBLE: {
         ast_qualified_type a, t;
 
-        cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+        cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
         a = cc_type_name_parse(c);
-        cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+        cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
         t = cc_type_name_parse(c);
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         return cc_node_integer_new(
             c,
             cc_type_is_compatible(c, cc_type_unqualified_array(c, a),
@@ -321,12 +322,12 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
         uint32_t ap, n, first_bound;
         ast_qualified_type t;
 
-        cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+        cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
         ap = cc_assignment_parse(c);
-        cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+        cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
         first_bound = c->nnode;
         t = cc_type_name_parse(c);
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         n = cc_node_new(c, AST_NODE_VA_ARG, t, loc);
         AST_NODE(n)->a = ap;
         return cc_vla_bounds_capture(c, t, first_bound, n, loc);
@@ -425,7 +426,7 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
         }
         a = cc_conversion_apply(c, cc_node_rvalue(c, args.v[0]), ct);
         if (b->id == CC_BUILTIN_CONJ)
-            return cc_complex_unary(c, LEX_TOKEN_TILDE, a, loc);
+            return cc_complex_unary(c, lex::LEX_TOKEN_TILDE, a, loc);
         return cc_node_rvalue(c,
                               cc_complex_part(c, a, b->id == CC_BUILTIN_CIMAG));
     }
@@ -494,8 +495,8 @@ CC_PRIVATE uint32_t cc_builtin_call_build(cc *c, const cc_builtin *b,
             }
             if (args.n != 2)
                 return cc_node_error_new(c, loc);
-            int op = b->id == CC_BUILTIN_ARM_FP16_ADD ? LEX_TOKEN_PLUS
-                                                      : LEX_TOKEN_MINUS;
+            int op = b->id == CC_BUILTIN_ARM_FP16_ADD ? lex::LEX_TOKEN_PLUS
+                                                      : lex::LEX_TOKEN_MINUS;
             return cc_node_binary_new(c, op, rt, args.v[0], args.v[1], loc);
         }
         if (b->id == CC_BUILTIN_X86_PCMPSTR)

@@ -156,7 +156,7 @@ CC_PRIVATE void cc_pragma_parse(cc *c, const ptok *t)
                 memcpy(keep, a, n);
                 keep[n] = 0;
                 c->strs[c->nstr] = VCC_LITERAL(cstr, keep, (uint32_t)(n + 1), 1,
-                                               LEX_TOKEN_STRING);
+                                               lex::LEX_TOKEN_STRING);
                 c->visstk[c->nvis++] =
                     ++c->nstr; /* (string index + 1, as attrs.visibility) */
             }

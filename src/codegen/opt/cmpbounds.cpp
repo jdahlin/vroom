@@ -35,16 +35,22 @@ static bool em_bound_pure(cc *c, uint32_t n, unsigned *budget)
                 x->aux == AST_CAST_BOOL) &&
                em_bound_pure(c, x->a, budget);
     case AST_NODE_UNARY:
-        return (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS ||
-                x->aux == LEX_TOKEN_TILDE || x->aux == LEX_TOKEN_EXCLAMATION) &&
+        return (x->aux == lex::LEX_TOKEN_PLUS ||
+                x->aux == lex::LEX_TOKEN_MINUS ||
+                x->aux == lex::LEX_TOKEN_TILDE ||
+                x->aux == lex::LEX_TOKEN_EXCLAMATION) &&
                em_bound_pure(c, x->a, budget);
     case AST_NODE_BINARY:
-        return (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS ||
-                x->aux == LEX_TOKEN_STAR || x->aux == LEX_TOKEN_SLASH ||
-                x->aux == LEX_TOKEN_PERCENT || x->aux == LEX_TOKEN_LESS_LESS ||
-                x->aux == LEX_TOKEN_GREATER_GREATER ||
-                x->aux == LEX_TOKEN_AMPERSAND || x->aux == LEX_TOKEN_PIPE ||
-                x->aux == LEX_TOKEN_CARET) &&
+        return (x->aux == lex::LEX_TOKEN_PLUS ||
+                x->aux == lex::LEX_TOKEN_MINUS ||
+                x->aux == lex::LEX_TOKEN_STAR ||
+                x->aux == lex::LEX_TOKEN_SLASH ||
+                x->aux == lex::LEX_TOKEN_PERCENT ||
+                x->aux == lex::LEX_TOKEN_LESS_LESS ||
+                x->aux == lex::LEX_TOKEN_GREATER_GREATER ||
+                x->aux == lex::LEX_TOKEN_AMPERSAND ||
+                x->aux == lex::LEX_TOKEN_PIPE ||
+                x->aux == lex::LEX_TOKEN_CARET) &&
                em_bound_pure(c, x->a, budget) && em_bound_pure(c, x->b, budget);
     default:
         return false;
@@ -87,8 +93,8 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
         x->op != AST_NODE_BINARY)
         return -1;
     op = x->aux;
-    if (op != LEX_TOKEN_LESS && op != LEX_TOKEN_LESS_EQUAL &&
-        op != LEX_TOKEN_GREATER && op != LEX_TOKEN_GREATER_EQUAL)
+    if (op != lex::LEX_TOKEN_LESS && op != lex::LEX_TOKEN_LESS_EQUAL &&
+        op != lex::LEX_TOKEN_GREATER && op != lex::LEX_TOKEN_GREATER_EQUAL)
         return -1;
     a = N(x->a);
     b = N(x->b);
@@ -103,10 +109,10 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
         *operand = x->a;
     } else if (em_bound_constant(c, x->a, &v)) {
         *operand = x->b;
-        op = op == LEX_TOKEN_LESS         ? LEX_TOKEN_GREATER
-             : op == LEX_TOKEN_LESS_EQUAL ? LEX_TOKEN_GREATER_EQUAL
-             : op == LEX_TOKEN_GREATER    ? LEX_TOKEN_LESS
-                                          : LEX_TOKEN_LESS_EQUAL;
+        op = op == lex::LEX_TOKEN_LESS         ? lex::LEX_TOKEN_GREATER
+             : op == lex::LEX_TOKEN_LESS_EQUAL ? lex::LEX_TOKEN_GREATER_EQUAL
+             : op == lex::LEX_TOKEN_GREATER    ? lex::LEX_TOKEN_LESS
+                                               : lex::LEX_TOKEN_LESS_EQUAL;
     } else {
         return -1;
     }
@@ -118,9 +124,11 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
         min = 0;
         max = static_cast<i128>((static_cast<u128>(1) << (sz * 8)) - 1);
     }
-    if (v == min && (op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER_EQUAL))
-        return op == LEX_TOKEN_GREATER_EQUAL;
-    if (v == max && (op == LEX_TOKEN_GREATER || op == LEX_TOKEN_LESS_EQUAL))
-        return op == LEX_TOKEN_LESS_EQUAL;
+    if (v == min &&
+        (op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER_EQUAL))
+        return op == lex::LEX_TOKEN_GREATER_EQUAL;
+    if (v == max &&
+        (op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL))
+        return op == lex::LEX_TOKEN_LESS_EQUAL;
     return -1;
 }

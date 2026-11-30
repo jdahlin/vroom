@@ -1019,7 +1019,7 @@ static inline u128 cc_float_pool_float128(const cc *c, uint32_t a)
 
 static inline int cc_token_keyword(const ptok *t)
 {
-    return t->kind == LEX_TOKEN_IDENTIFIER && t->id < KW_END
+    return t->kind == lex::LEX_TOKEN_IDENTIFIER && t->id < KW_END
                ? static_cast<int>(cc_keyword_map[t->id])
                : 0;
 }
@@ -1043,7 +1043,7 @@ static inline ptok *tok(cc *c)
 /* clang's nullability qualifiers: no meaning for code generation */
 static inline bool cc_token_is_nullability(const cc *c, const ptok *t)
 {
-    return t->kind == LEX_TOKEN_IDENTIFIER &&
+    return t->kind == lex::LEX_TOKEN_IDENTIFIER &&
            (t->id == c->id_null[0] || t->id == c->id_null[1] ||
             t->id == c->id_null[2] || t->id == c->id_null[3]);
 }
@@ -1097,7 +1097,7 @@ cc_token_expect_left_paren(cc *c)
 {
     uint32_t l = c->tk[0].loc;
 
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
     return l;
 }
 
@@ -1226,9 +1226,9 @@ static inline uint32_t cc_conversion_apply(cc *c, uint32_t n,
 static inline bool cc_token_starts_postfix(uint8_t kind)
 {
     static const uint8_t starts[256] = {
-        [LEX_TOKEN_LEFT_SQUARE] = 1, [LEX_TOKEN_LEFT_PAREN] = 1,
-        [LEX_TOKEN_PERIOD] = 1,      [LEX_TOKEN_ARROW] = 1,
-        [LEX_TOKEN_PLUS_PLUS] = 1,   [LEX_TOKEN_MINUS_MINUS] = 1};
+        [lex::LEX_TOKEN_LEFT_SQUARE] = 1, [lex::LEX_TOKEN_LEFT_PAREN] = 1,
+        [lex::LEX_TOKEN_PERIOD] = 1,      [lex::LEX_TOKEN_ARROW] = 1,
+        [lex::LEX_TOKEN_PLUS_PLUS] = 1,   [lex::LEX_TOKEN_MINUS_MINUS] = 1};
     return starts[kind];
 }
 
@@ -1249,8 +1249,8 @@ static inline bool cc_token_at_attribute(cc *c)
 /* C23 "[[" starts an attribute specifier */
 static inline bool cc_token_at_standard_attribute(cc *c)
 {
-    return cc_token_is(c, LEX_TOKEN_LEFT_SQUARE) &&
-           cc_token_peek(c, 1)->kind == LEX_TOKEN_LEFT_SQUARE;
+    return cc_token_is(c, lex::LEX_TOKEN_LEFT_SQUARE) &&
+           cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_LEFT_SQUARE;
 }
 
 /* most declarators have none: keep the check inline */

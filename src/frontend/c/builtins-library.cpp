@@ -137,13 +137,14 @@ CC_PRIVATE uint32_t cc_builtin_fp_sign_build(cc *c, const char *name,
         AST_NODE(raw[i])->flags = AST_NODE_FLAG_LVALUE;
     }
     uint32_t value = cc_node_binary_new(
-        c, LEX_TOKEN_AMPERSAND, bits, cc_node_rvalue(c, raw[0]),
+        c, lex::LEX_TOKEN_AMPERSAND, bits, cc_node_rvalue(c, raw[0]),
         cc_node_integer_new(c, sign - 1, bits, loc), loc);
     if (copy) {
         uint32_t source = cc_node_binary_new(
-            c, LEX_TOKEN_AMPERSAND, bits, cc_node_rvalue(c, raw[1]),
+            c, lex::LEX_TOKEN_AMPERSAND, bits, cc_node_rvalue(c, raw[1]),
             cc_node_integer_new(c, sign, bits, loc), loc);
-        value = cc_node_binary_new(c, LEX_TOKEN_PIPE, bits, value, source, loc);
+        value = cc_node_binary_new(c, lex::LEX_TOKEN_PIPE, bits, value, source,
+                                   loc);
     }
     uint32_t result = cc_lowering_sequence(
         c, cc_node_new_operands(c, AST_NODE_ASSIGN, bits, loc, raw[0], value),
@@ -229,16 +230,17 @@ CC_PRIVATE uint32_t cc_builtin_fast_math_build(cc *c, const char *name,
             cc_node_new_operands(c, AST_NODE_ASSIGN, t, loc, tmp, value);
         value = cc_node_rvalue(c, tmp);
         if (n & 1)
-            result =
-                cc_node_binary_new(c, LEX_TOKEN_STAR, t, result, value, loc);
+            result = cc_node_binary_new(c, lex::LEX_TOKEN_STAR, t, result,
+                                        value, loc);
         n >>= 1;
         if (!n)
             break;
-        value = cc_node_binary_new(c, LEX_TOKEN_STAR, t, value, value, loc);
+        value =
+            cc_node_binary_new(c, lex::LEX_TOKEN_STAR, t, value, value, loc);
     }
     if (e < 0)
         result =
-            cc_node_binary_new(c, LEX_TOKEN_SLASH, t,
+            cc_node_binary_new(c, lex::LEX_TOKEN_SLASH, t,
                                cc_node_float_new(c, 1.0, t, loc), result, loc);
     while (np)
         result = cc_lowering_sequence(c, pre[--np], result);
@@ -352,7 +354,7 @@ CC_PRIVATE uint32_t cc_library_forward_build(cc *c, const char *name,
 
             if (!end)
                 return 0;
-            end = cc_node_binary_new(c, LEX_TOKEN_PLUS, bytes,
+            end = cc_node_binary_new(c, lex::LEX_TOKEN_PLUS, bytes,
                                      cc_conversion_apply(c, end, bytes), count,
                                      loc);
             return cc_lowering_sequence(c, pre,

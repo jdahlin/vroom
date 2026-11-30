@@ -140,10 +140,10 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op, ast_qualified_type t,
                              codegen_value a, codegen_value b)
 {
     cc *c = e->compile_context;
-    int k = op == LEX_TOKEN_PLUS    ? 0
-            : op == LEX_TOKEN_MINUS ? 1
-            : op == LEX_TOKEN_STAR  ? 2
-                                    : 3;
+    int k = op == lex::LEX_TOKEN_PLUS    ? 0
+            : op == lex::LEX_TOKEN_MINUS ? 1
+            : op == lex::LEX_TOKEN_STAR  ? 2
+                                         : 3;
 
     if (x64_isq(c, t))
         return x64_qbin(e, k, a, b);
@@ -248,11 +248,13 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
 {
     cc *c = e->compile_context;
     bool swap =
-        op == LEX_TOKEN_LESS ||
+        op == lex::LEX_TOKEN_LESS ||
         op ==
-            LEX_TOKEN_LESS_EQUAL; /* a < b is b > a: "above" is false for NaN */
-    int cc = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER ? X64_CONDITION_A
-                                                             : X64_CONDITION_AE;
+            lex::
+                LEX_TOKEN_LESS_EQUAL; /* a < b is b > a: "above" is false for NaN */
+    int cc = op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER
+                 ? X64_CONDITION_A
+                 : X64_CONDITION_AE;
     int rd;
 
     if (x64_isq(c, t))
@@ -290,10 +292,11 @@ VPRIV codegen_value x64_fcmp(codegen_context *e, int op, ast_qualified_type t,
         x64_tfree(e, b.register_number);
     }
     rd = x64_treg(e);
-    if (op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL)
+    if (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+        op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)
         x64_record_emit_three_registers(e, X64_OP_FSETCC, 4, rd,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
-            ->condition = op == LEX_TOKEN_EXCLAMATION_EQUAL;
+            ->condition = op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
     else
         x64_record_emit_three_registers(e, X64_OP_SETCC, 4, rd,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
@@ -482,27 +485,28 @@ static codegen_value x64_qcmp(codegen_context *e, int op, codegen_value a,
         int ac = x64_treg(e), bc = x64_treg(e);
         x64_mov(e, ac, ar);
         x64_mov(e, bc, br);
-        codegen_value lt = x64_qcmp(e, LEX_TOKEN_LESS, x64_vr(ac), x64_vr(bc));
-        codegen_value gt = x64_qcmp(e, LEX_TOKEN_GREATER, a, b);
+        codegen_value lt =
+            x64_qcmp(e, lex::LEX_TOKEN_LESS, x64_vr(ac), x64_vr(bc));
+        codegen_value gt = x64_qcmp(e, lex::LEX_TOKEN_GREATER, a, b);
         x64_record_emit_three_registers(e, X64_OP_OR, 4, lt.register_number,
                                         lt.register_number, gt.register_number);
         x64_tfree(e, gt.register_number);
         return lt;
     }
-    int fn = op == WALK_FLOAT_COMPARE_UNORDERED  ? CODEGEN_LIBRARY_UNORDTF2
-             : op == LEX_TOKEN_EQUAL_EQUAL       ? CODEGEN_LIBRARY_EQTF2
-             : op == LEX_TOKEN_EXCLAMATION_EQUAL ? CODEGEN_LIBRARY_NETF2
-             : op == LEX_TOKEN_LESS              ? CODEGEN_LIBRARY_LTTF2
-             : op == LEX_TOKEN_LESS_EQUAL        ? CODEGEN_LIBRARY_LETF2
-             : op == LEX_TOKEN_GREATER           ? CODEGEN_LIBRARY_GTTF2
-                                                 : CODEGEN_LIBRARY_GETF2;
-    int cc = op == WALK_FLOAT_COMPARE_UNORDERED  ? X64_CONDITION_NE
-             : op == LEX_TOKEN_EQUAL_EQUAL       ? X64_CONDITION_E
-             : op == LEX_TOKEN_EXCLAMATION_EQUAL ? X64_CONDITION_NE
-             : op == LEX_TOKEN_LESS              ? X64_CONDITION_L
-             : op == LEX_TOKEN_LESS_EQUAL        ? X64_CONDITION_LE
-             : op == LEX_TOKEN_GREATER           ? X64_CONDITION_G
-                                                 : X64_CONDITION_GE;
+    int fn = op == WALK_FLOAT_COMPARE_UNORDERED       ? CODEGEN_LIBRARY_UNORDTF2
+             : op == lex::LEX_TOKEN_EQUAL_EQUAL       ? CODEGEN_LIBRARY_EQTF2
+             : op == lex::LEX_TOKEN_EXCLAMATION_EQUAL ? CODEGEN_LIBRARY_NETF2
+             : op == lex::LEX_TOKEN_LESS              ? CODEGEN_LIBRARY_LTTF2
+             : op == lex::LEX_TOKEN_LESS_EQUAL        ? CODEGEN_LIBRARY_LETF2
+             : op == lex::LEX_TOKEN_GREATER           ? CODEGEN_LIBRARY_GTTF2
+                                                      : CODEGEN_LIBRARY_GETF2;
+    int cc = op == WALK_FLOAT_COMPARE_UNORDERED       ? X64_CONDITION_NE
+             : op == lex::LEX_TOKEN_EQUAL_EQUAL       ? X64_CONDITION_E
+             : op == lex::LEX_TOKEN_EXCLAMATION_EQUAL ? X64_CONDITION_NE
+             : op == lex::LEX_TOKEN_LESS              ? X64_CONDITION_L
+             : op == lex::LEX_TOKEN_LESS_EQUAL        ? X64_CONDITION_LE
+             : op == lex::LEX_TOKEN_GREATER           ? X64_CONDITION_G
+                                                      : X64_CONDITION_GE;
     tfarg ar[2] = {{TQ, x64_toreg(e, &a)}, {TQ, x64_toreg(e, &b)}};
     codegen_value r = x64_tfcall(e, fn, ar, 2, TI);
 
@@ -757,7 +761,7 @@ VPRIV codegen_value x64_cvt(codegen_context *e, codegen_value v,
                              v, from, to);
     }
     if (x64_isq(c, from) && KIND(c, to) == AST_TYPE_BOOL)
-        return x64_qcmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, v, x64_qzero(e));
+        return x64_qcmp(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, v, x64_qzero(e));
     if (x64_isq(c, from) || x64_isq(c, to))
         return x64_qcvt(e, v, from, to);
     if (KIND(c, to) == AST_TYPE_BOOL) {

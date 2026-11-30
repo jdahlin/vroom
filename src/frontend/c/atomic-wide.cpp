@@ -238,7 +238,7 @@ CC_PRIVATE uint32_t cc_atomic_wide_assignment_build(cc *c, uint32_t lhs,
     uint32_t cas = cc_atomic_wide_memory_build(c, CC_BUILTIN_ATOMIC_CMPXCHG, t,
                                                &args, loc);
     uint32_t retry = cc_node_binary_new(
-        c, LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
+        c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
         cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc), loc);
     cc_id_list_append(c, &body,
                       cc_statement_new(c, AST_NODE_DO, loc, retry,
@@ -298,9 +298,10 @@ CC_PRIVATE uint32_t cc_atomic_wide_builtin_build(cc *c, int id,
         bool post = id < CC_BUILTIN_ATOMIC_ADD_FETCH;
         int k = id - (post ? CC_BUILTIN_ATOMIC_FETCH_ADD
                            : CC_BUILTIN_ATOMIC_ADD_FETCH);
-        static const int ops[] = {LEX_TOKEN_PLUS,      LEX_TOKEN_MINUS,
-                                  LEX_TOKEN_AMPERSAND, LEX_TOKEN_PIPE,
-                                  LEX_TOKEN_CARET,     LEX_TOKEN_AMPERSAND};
+        static const int ops[] = {
+            lex::LEX_TOKEN_PLUS,      lex::LEX_TOKEN_MINUS,
+            lex::LEX_TOKEN_AMPERSAND, lex::LEX_TOKEN_PIPE,
+            lex::LEX_TOKEN_CARET,     lex::LEX_TOKEN_AMPERSAND};
         uint32_t old = cc_atomic_wide_buffer_new(c, &body, t, loc),
                  desired = cc_atomic_wide_buffer_new(c, &body, t, loc);
         cc_id_list_append(c, &args, a[0]);
@@ -319,11 +320,11 @@ CC_PRIVATE uint32_t cc_atomic_wide_builtin_build(cc *c, int id,
                                     cc_node_rvalue(c, a[1]), loc);
             if (k == 5)
                 value =
-                    cc_binary_build(c, LEX_TOKEN_CARET, value,
+                    cc_binary_build(c, lex::LEX_TOKEN_CARET, value,
                                     cc_node_integer_new(c, -1, t, loc), loc);
         } else {
             uint32_t cond = cc_binary_build(
-                c, k == 6 ? LEX_TOKEN_GREATER : LEX_TOKEN_LESS,
+                c, k == 6 ? lex::LEX_TOKEN_GREATER : lex::LEX_TOKEN_LESS,
                 cc_node_rvalue(c, old), cc_node_rvalue(c, a[1]), loc);
             value = cc_node_new(c, AST_NODE_CONDITIONAL, t, loc);
             AST_NODE(value)->a = cond;
@@ -348,7 +349,7 @@ CC_PRIVATE uint32_t cc_atomic_wide_builtin_build(cc *c, int id,
         uint32_t cas = cc_atomic_wide_memory_build(c, CC_BUILTIN_ATOMIC_CMPXCHG,
                                                    t, &args, loc);
         uint32_t retry = cc_node_binary_new(
-            c, LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
+            c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
             cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc), loc);
         cc_id_list_append(
             c, &body,
@@ -420,7 +421,7 @@ CC_PRIVATE uint32_t cc_atomic_wide_builtin_build(cc *c, int id,
     if (expected) {
         uint32_t ok = cc_atomic_wide_value_save(c, &body, call, loc);
         uint32_t failed = cc_node_binary_new(
-            c, LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT),
+            c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT),
             cc_node_rvalue(c, ok),
             cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc), loc);
         uint32_t copy = cc_assignment_build(c, 0, expected_lvalue,

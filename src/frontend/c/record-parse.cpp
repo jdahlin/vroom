@@ -29,7 +29,7 @@ cc_record_member_semicolon_expect(cc *c)
     uint32_t e = pp_token_end_find(c->p, c->prevloc);
     diag_fixit fx = {e, e, ";",
                      static_cast<uint8_t>(cc_token_semicolon_approximate(c))};
-    bool end = cc_token_is(c, LEX_TOKEN_RIGHT_BRACE);
+    bool end = cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE);
 
     report(c, end ? "warning" : "error", e, nullptr, 0, &fx, 1,
            "expected ';' at end of declaration list");
@@ -58,7 +58,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
     c->in_struct++;
     if (unlikely(c->field_uses))
         cc_field_uses_def(c, ti);
-    cc_token_expect(c, LEX_TOKEN_LEFT_BRACE, "'{'");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_BRACE, "'{'");
     cc_recovery_point rv;
 
     if (CC_RECOVERY_ARM(c, &rv)) {
@@ -67,15 +67,15 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
             CC_RECOVERY_BLOCK); /* after a parse error: on with the next member */
         nf = x->n - base;
     }
-    while (!cc_token_is(c, LEX_TOKEN_RIGHT_BRACE)) {
+    while (!cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE)) {
         cc_declaration_specifiers ds;
 
-        if (cc_token_is(c, LEX_TOKEN_EOF)) {
+        if (cc_token_is(c, lex::LEX_TOKEN_EOF)) {
             cc_report_error(c, pp_token_end_find(c->p, c->prevloc),
                             "expected '}'");
             longjmp(c->bail, 1);
         }
-        if (cc_token_is(c, LEX_TOKEN_SEMICOLON)) {
+        if (cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
             CC_REPORT_EXTENSION_DELETE(
                 c, ";", tok(c)->flags, "extra-semi", cc_warning_group_pedantic,
                 tok(c)->loc, "extra ';' inside a %s",
@@ -90,11 +90,11 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
         if (!cc_declaration_specifiers_parse(c, &ds, false)) {
             int k = cc_token_peek(c, 1)->kind;
 
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                 cc_report_fatal(c, tok(c)->loc, "expected member declaration");
             if (!cc_token_keyword(tok(c)) &&
-                (k == LEX_TOKEN_COMMA || k == LEX_TOKEN_SEMICOLON ||
-                 k == LEX_TOKEN_COLON)) {
+                (k == lex::LEX_TOKEN_COMMA || k == lex::LEX_TOKEN_SEMICOLON ||
+                 k == lex::LEX_TOKEN_COLON)) {
                 /* clang: "struct { a, b; }": int members */
                 cc_report_error(c, tok(c)->loc,
                                 "type name requires a specifier or qualifier");
@@ -106,7 +106,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
                 cc_declaration_specifiers_unknown_type_report(c, &ds, false);
             }
         }
-        if (cc_token_is(c, LEX_TOKEN_SEMICOLON)) {
+        if (cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
             /* anonymous struct/union member (written as one: a typedef name of an unnamed
 			 * record declares nothing, as in clang); with -fms-anonymous-structs also a
 			 * tagged or typedef'd complete record */
@@ -133,7 +133,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
             ast_qualified_type t = ds.ty;
             field f = {0};
 
-            if (!cc_token_is(c, LEX_TOKEN_COLON)) {
+            if (!cc_token_is(c, lex::LEX_TOKEN_COLON)) {
                 cc_declarator_parse(c, &d, false, &first, &nops);
                 t = cc_declarator_apply(c, ds.ty, first, nops);
                 c->ndops = first;
@@ -143,7 +143,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
             }
             f.name = d.name;
             f.loc = d.loc;
-            if (cc_token_accept(c, LEX_TOKEN_COLON)) {
+            if (cc_token_accept(c, lex::LEX_TOKEN_COLON)) {
                 i128 w;
                 uint32_t wn = 0;
                 uint64_t bits = AST_TYPE_KIND(c, t) == AST_TYPE_BOOL
@@ -240,10 +240,10 @@ __attribute__((noinline)) CC_PRIVATE void cc_record_body_parse(cc *c,
             if (unlikely(c->field_uses) && f.name)
                 cc_field_uses_decl(c, ti, nf, f.name, d.loc);
             x->n = base + ++nf;
-            if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 break;
         }
-        if (unlikely(!cc_token_accept(c, LEX_TOKEN_SEMICOLON)))
+        if (unlikely(!cc_token_accept(c, lex::LEX_TOKEN_SEMICOLON)))
             cc_record_member_semicolon_expect(c);
     }
     CC_RECOVERY_POP(c, &rv);
@@ -296,7 +296,7 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
 
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
     cc_id_list_init(&cs);
-    if (cc_token_accept(c, LEX_TOKEN_COLON)) {
+    if (cc_token_accept(c, lex::LEX_TOKEN_COLON)) {
         cc_declaration_specifiers ds;
         uint32_t baseloc = tok(c)->loc, colon = c->prevloc;
         tag *r = &c->tags[ti];
@@ -357,8 +357,8 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
                               "enumeration types with a fixed underlying type "
                               "are incompatible with C standards before C23");
         }
-        if (!cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
-            if (!cc_token_is(c, LEX_TOKEN_SEMICOLON))
+        if (!cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
+            if (!cc_token_is(c, lex::LEX_TOKEN_SEMICOLON))
                 cc_report_error(c, colon,
                                 "non-defining declaration of enumeration with "
                                 "a fixed underlying type must be standalone "
@@ -376,19 +376,20 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         cc_report_error(c, loc, "redefinition of enumeration");
         cc_report_note(c, c->tags[ti].loc, "previous definition is here");
     }
-    cc_token_expect(c, LEX_TOKEN_LEFT_BRACE, "'{'");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_BRACE, "'{'");
     c->tags[ti].flags |= AST_RECORD_FLAG_BEING_DEFINED;
-    while (!cc_token_is(c, LEX_TOKEN_RIGHT_BRACE)) {
+    while (!cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE)) {
         uint32_t name, loc2, s;
         attrs ea = {0};
 
-        if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER) || cc_token_keyword(tok(c)))
+        if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
+            cc_token_keyword(tok(c)))
             cc_report_fatal(c, tok(c)->loc, "expected identifier");
         name = tok(c)->id;
         loc2 = tok(c)->loc;
         next(c);
         cc_attribute_list_parse(c, &ea);
-        bool explicit_value = cc_token_accept(c, LEX_TOKEN_EQUAL);
+        bool explicit_value = cc_token_accept(c, lex::LEX_TOKEN_EQUAL);
         if (explicit_value)
             cc_constant_expression_parse(c, &v, nullptr);
         else
@@ -470,10 +471,10 @@ CC_PRIVATE void cc_enum_body_parse(cc *c, uint32_t ti, attrs *after,
         cc_symbol_bind(c, s);
         cc_scope_prototype_bindings_save(c, s);
         cc_id_list_append(c, &cs, s);
-        if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+        if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
             break;
     }
-    cc_token_expect(c, LEX_TOKEN_RIGHT_BRACE, "'}'");
+    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_BRACE, "'}'");
     cc_attribute_list_parse(c, after);
     {
         ast_qualified_type best;

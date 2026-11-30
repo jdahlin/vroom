@@ -170,8 +170,8 @@ enum {
  * content (pp_macro_canonical_get), and the builtin macros are process-wide.
  */
 struct pp_macro {
-    const lex_token *body;
-    const lex_token *
+    const lex::Token *body;
+    const lex::Token *
         parameter_list; /* function-like: "(" ... ")" (plist[0, nplist)), for -dM */
     const char *source;
     const uint8_t
@@ -209,13 +209,13 @@ struct pp_context {
     uint32_t
         location; /* PP_CONTEXT_FILE: file base; PP_CONTEXT_LEXED: expansion loc */
     uint32_t macro_to_enable; /* macro to re-enable when popped */
-    const lex_token *lexed_tokens;
+    const lex::Token *lexed_tokens;
     const ptok *tokens;
     const struct pp_header_cache_token *
         stored_tokens; /* PP_CONTEXT_SERVED: the entry's own tokens (pt: its escapes) */
     const char *source; /* (PP_CONTEXT_SERVED: the shared region's base) */
     /* PP_CONTEXT_FILE */
-    const lex_file *lex_file;
+    const lex::File *lex_file;
     const pp_skeleton *skeleton;
     uint32_t next_directive;  /* next directive */
     int32_t search_directory; /* search dir it was found in, -1 if none */
@@ -237,7 +237,7 @@ struct pp_context {
 
 struct pp_file_entry {
     uint32_t location_base;
-    const lex_file *lex_file;
+    const lex::File *lex_file;
     const pp_skeleton *skeleton;
     const char *name; /* for __FILE__ (prefix map applied) */
     uint32_t name_length;
@@ -349,7 +349,7 @@ struct pp {
     int argument_preexpansion; /* in argument pre-expansion */
     int error_count;
     unsigned counter_value;
-    const lex_file **once_files;
+    const lex::File **once_files;
     uint32_t once_file_count, once_file_capacity;
     struct {
         uint32_t id;
@@ -373,7 +373,7 @@ struct pp {
     const void *warning_cache_options; /* the options wc[] was computed for */
     bool warning_cache
         [PP_WARNING_COUNT]; /* -pedantic warnings on hot paths: on (command line) */
-    lex_file builtin_file;
+    lex::File builtin_file;
     const char *base_file_name;
     uint32_t base_file_name_length;
     jmp_buf *fatal_jump;  /* fatal errors end the TU here */
@@ -505,9 +505,9 @@ VPRIV void pp_header_cache_mode_set(pp *p, int mode);
 extern _Atomic size_t pp_shared_region_used;
 VPRIV void *pp_shared_allocate(size_t n);
 VPRIV const char *pp_shared_base(void);
-VPRIV const pp_skeleton *pp_skeleton_get(const lex_file *f, bool *fresh);
-VPRIV uint32_t pp_file_line_of_offset(const lex_file *f, const pp_skeleton *cfi,
-                                      uint32_t off);
+VPRIV const pp_skeleton *pp_skeleton_get(const lex::File *f, bool *fresh);
+VPRIV uint32_t pp_file_line_of_offset(const lex::File *f,
+                                      const pp_skeleton *cfi, uint32_t off);
 /* header-cache-store.c */
 VPRIV void *pp_header_cache_allocate(pp *p, size_t n);
 VPRIV pp_header_cache_vector pp_header_cache_vector_store(pp *p, const void *a,
@@ -633,12 +633,12 @@ extern size_t pp_header_cache_memory_limit;
 VPRIV bool pp_header_cache_signatures_get(const pp_opts *o, uint32_t *sig,
                                           uint32_t *psig);
 VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
-                                                   const lex_file *f,
+                                                   const lex::File *f,
                                                    int32_t sdir, uint32_t nfile,
                                                    const char *spath,
                                                    uint8_t sys, bool make);
 /* token.c */
-static inline void pp_token_fill_from_lexer(ptok *t, const lex_token *v,
+static inline void pp_token_fill_from_lexer(ptok *t, const lex::Token *v,
                                             const char *src, uint32_t loc);
 const char *pp_token_spell(const ptok *t, char *buf, size_t *len);
 VPRIV char *pp_token_spell_to(char *dst, const ptok *t);
@@ -692,26 +692,26 @@ VPRIV void pp_embed_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                         uint32_t loc, uint32_t nloc);
 VPRIV int pp_embed_has_query(pp *p, const pp_context *fc, uint32_t loc);
 /* directive.c */
-VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
+VPRIV const char *pp_define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                   pp_macro *m, void *(*mem)(void *, size_t),
                                   void *mc, uint32_t *eoff);
 VPRIV void *pp_memory_permanent_allocate(void *a, size_t n);
 VPRIV void *pp_memory_shared_allocate(void *a, size_t n);
 /* macro.c */
-extern const lex_token pp_macro_empty_body[1];
+extern const lex::Token pp_macro_empty_body[1];
 VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e);
 /* include.c */
-VPRIV const lex_file *pp_path_try(const pp_opts *o, const char *path,
-                                  size_t len);
-VPRIV const lex_file *pp_include_find(pp *p, const pp_context *from,
-                                      const char *name, size_t nlen,
-                                      bool angled, bool next, int32_t *sdir,
-                                      const char **path,
-                                      const pp_include_answer **ie);
+VPRIV const lex::File *pp_path_try(const pp_opts *o, const char *path,
+                                   size_t len);
+VPRIV const lex::File *pp_include_find(pp *p, const pp_context *from,
+                                       const char *name, size_t nlen,
+                                       bool angled, bool next, int32_t *sdir,
+                                       const char **path,
+                                       const pp_include_answer **ie);
 VPRIV bool pp_header_cache_lookups_match(pp *p, const pp_header_cache_entry *e);
 /* header-cache-key.c: the #pragma once set; header-cache-validate.c; header-cache-serve.c */
-VPRIV int pp_once_file_find(const pp *p, const lex_file *f);
-VPRIV void pp_once_file_add(pp *p, const lex_file *f);
+VPRIV int pp_once_file_find(const pp *p, const lex::File *f);
+VPRIV void pp_once_file_add(pp *p, const lex::File *f);
 VPRIV bool pp_header_cache_region_is_allowed(const pp *p);
 VPRIV bool pp_header_cache_entry_is_valid(pp *p,
                                           const pp_header_cache_entry *e);
@@ -730,7 +730,7 @@ VPRIV void pp_header_cache_region_begin(pp *p, pp_header_cache_key *k);
 VPRIV void pp_header_cache_region_end(pp *p);
 VPRIV void pp_header_cache_child_attach(pp *p, const pp_header_cache_entry *e);
 /* include.c */
-VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
+VPRIV void pp_file_enter(pp *p, const lex::File *f, const char *path,
                          int32_t sdir);
 VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                           int kind, uint32_t loc);
@@ -905,7 +905,7 @@ static inline void pp_output_append_character(pp *p, char ch)
 }
 
 /* three stores: s, len|id, loc|kind|flags|ctr (little endian) */
-static inline void pp_token_fill_from_lexer(ptok *t, const lex_token *v,
+static inline void pp_token_fill_from_lexer(ptok *t, const lex::Token *v,
                                             const char *src, uint32_t loc)
 {
     uint64_t li, lk;
@@ -913,9 +913,10 @@ static inline void pp_token_fill_from_lexer(ptok *t, const lex_token *v,
 
     memcpy(&li, &v->len, 8);
     memcpy(&kf, &v->kind, 4);
-    kf &= 0xffu | static_cast<uint32_t>(
-                      LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE |
-                      LEX_TOKEN_FLAG_SPLICED | LEX_TOKEN_FLAG_RAW_STRING)
+    kf &= 0xffu | static_cast<uint32_t>(lex::LEX_TOKEN_FLAG_LINE_START |
+                                        lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                                        lex::LEX_TOKEN_FLAG_SPLICED |
+                                        lex::LEX_TOKEN_FLAG_RAW_STRING)
                       << 8; /* ctr = 0 */
     lk = loc | static_cast<uint64_t>(kf) << 32;
     t->s = src + v->off;
@@ -930,7 +931,7 @@ static inline void pp_token_fill_from_lexer(ptok *t, const lex_token *v,
  */
 static inline char *pp_token_spell_to_padded(char *dst, const ptok *t)
 {
-    if (likely(!(t->flags & LEX_TOKEN_FLAG_SPLICED) && t->len <= 16)) {
+    if (likely(!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED) && t->len <= 16)) {
         memcpy(dst, t->s, 16);
         return dst + t->len;
     }
@@ -965,7 +966,7 @@ pp_token_raw_plain_next(pp *p, pp_context *c, ptok *t)
             return true;
         }
         if (c->type == PP_CONTEXT_LEXED) {
-            const lex_token *v = &c->lexed_tokens[c->index++];
+            const lex::Token *v = &c->lexed_tokens[c->index++];
 
             pp_token_fill_from_lexer(
                 t, v, c->source,
@@ -973,10 +974,10 @@ pp_token_raw_plain_next(pp *p, pp_context *c, ptok *t)
             return true;
         }
         if (c->type == PP_CONTEXT_FILE) {
-            const lex_token *v = &c->lexed_tokens[c->index];
+            const lex::Token *v = &c->lexed_tokens[c->index];
 
-            if (likely(!((v->flags & LEX_TOKEN_FLAG_LINE_START) &&
-                         v->kind == LEX_TOKEN_HASH))) {
+            if (likely(!((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                         v->kind == lex::LEX_TOKEN_HASH))) {
                 c->index++;
                 pp_token_fill_from_lexer(t, v, c->source, c->location + v->off);
                 return true;
@@ -1005,7 +1006,8 @@ pp_token_expanded_next(pp *p, ptok *t)
     uintptr_t e;
 
     pp_token_raw_fast_next(p, t);
-    if (t->kind != LEX_TOKEN_IDENTIFIER || (t->flags & PP_TOKEN_FLAG_NO_EXPAND))
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
+        (t->flags & PP_TOKEN_FLAG_NO_EXPAND))
         return;
     e = pp_macro_read_token(p, t, 0);
     if (likely(!e)) {

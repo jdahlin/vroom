@@ -269,7 +269,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         c, ns,
         ast_builder_string(c, element, bytes.data(),
                            static_cast<uint32_t>(bytes.size()), 1,
-                           LEX_TOKEN_STRING));
+                           lex::LEX_TOKEN_STRING));
     ast_builder_symbol_flags_add(c, ns, AST_SYMBOL_FLAG_DEFINED);
 
     owned_array<uint32_t> runs;
@@ -451,7 +451,7 @@ bool c_lowering::fundamental_typeinfos()
                     c, ns,
                     ast_builder_string(c, element, bytes.data(),
                                        static_cast<uint32_t>(bytes.size()), 1,
-                                       LEX_TOKEN_STRING));
+                                       lex::LEX_TOKEN_STRING));
                 ast_builder_symbol_flags_add(c, ns, AST_SYMBOL_FLAG_DEFINED);
                 owned_array<uint32_t> runs;
                 auto entry = [&](uint32_t index, uint32_t value) {

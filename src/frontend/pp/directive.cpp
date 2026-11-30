@@ -23,7 +23,7 @@ pp_directive_extra_token_warn(pp *p, const pp_context *c, uint32_t name,
     diag_span r = {loc, loc};
     diag_fixit fx = {loc, loc, "//", 0};
     diag_info di = {"warning", loc, &r, 0, &fx, 1, nullptr, 0};
-    const lex_token *n = &c->lexed_tokens[name];
+    const lex::Token *n = &c->lexed_tokens[name];
 
     diag_warning_report(p, "extra-tokens", true, nullptr, &di,
                         "extra tokens at end of #%.*s directive",
@@ -54,7 +54,8 @@ static inline void pp_directive_extra_tokens_check(pp *p, const pp_context *c,
     case PP_DIRECTIVE_UNDEF:
         i = d->hash_token + 3;
         if (d->hash_token + 2 >= d->end_token ||
-            c->lexed_tokens[d->hash_token + 2].kind != LEX_TOKEN_IDENTIFIER)
+            c->lexed_tokens[d->hash_token + 2].kind !=
+                lex::LEX_TOKEN_IDENTIFIER)
             return;
         break;
     default:
@@ -77,7 +78,7 @@ static bool pp_conditional_is_true(pp *p, const pp_context *c,
         bool def;
 
         if (b >= d->end_token ||
-            c->lexed_tokens[b].kind != LEX_TOKEN_IDENTIFIER) {
+            c->lexed_tokens[b].kind != lex::LEX_TOKEN_IDENTIFIER) {
             PP_ERROR(p, c->location + c->lexed_tokens[d->hash_token].off,
                      "macro name missing");
             return false;
@@ -133,7 +134,7 @@ static void pp_conditional_group_skip(pp *p, pp_context *c, uint32_t k)
  * Parse "#define" tokens vt[b, e) into *m (pidx in memory from mem).
  * Returns 0, or an error message (*eoff: the token it is at).
  */
-VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
+VPRIV const char *pp_define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                   pp_macro *m, void *(*mem)(void *, size_t),
                                   void *mc, uint32_t *eoff)
 {
@@ -145,32 +146,34 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
     m->name = vt[b].id;
     m->kind = PP_MACRO_OBJECT_LIKE;
     *eoff = b;
-    if (i < e && vt[i].kind == LEX_TOKEN_LEFT_PAREN &&
-        !(vt[i].flags & LEX_TOKEN_FLAG_SPACE_BEFORE)) {
+    if (i < e && vt[i].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+        !(vt[i].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) {
         m->kind = PP_MACRO_FUNCTION_LIKE;
         i++;
-        if (i < e && vt[i].kind == LEX_TOKEN_RIGHT_PAREN) {
+        if (i < e && vt[i].kind == lex::LEX_TOKEN_RIGHT_PAREN) {
             i++;
         } else {
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
-                if (vt[i].kind == LEX_TOKEN_ELLIPSIS) {
+                if (vt[i].kind == lex::LEX_TOKEN_ELLIPSIS) {
                     params[np++] = KW_VA_ARGS;
                     va = true;
                     i++;
-                } else if (vt[i].kind == LEX_TOKEN_IDENTIFIER && np < 256) {
+                } else if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
+                           np < 256) {
                     params[np++] = vt[i++].id;
-                    if (i < e && vt[i].kind == LEX_TOKEN_ELLIPSIS) {
+                    if (i < e && vt[i].kind == lex::LEX_TOKEN_ELLIPSIS) {
                         va = true; /* GNU named variadic */
                         i++;
                     }
                 } else {
                     return "invalid macro parameter list";
                 }
-                if (i < e && vt[i].kind == LEX_TOKEN_RIGHT_PAREN && (i++, 1))
+                if (i < e && vt[i].kind == lex::LEX_TOKEN_RIGHT_PAREN &&
+                    (i++, 1))
                     break;
-                if (va || i >= e || vt[i].kind != LEX_TOKEN_COMMA)
+                if (va || i >= e || vt[i].kind != lex::LEX_TOKEN_COMMA)
                     return "invalid macro parameter list";
                 i++;
             }
@@ -187,24 +190,24 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
     if (va)
         m->flags |= PP_MACRO_FLAG_VARIADIC;
     for (uint32_t j = i; j < e; j++) {
-        if (vt[j].kind == LEX_TOKEN_HASH_HASH)
+        if (vt[j].kind == lex::LEX_TOKEN_HASH_HASH)
             m->flags |= PP_MACRO_FLAG_PASTE;
-        if (vt[j].kind == LEX_TOKEN_IDENTIFIER && vt[j].id == KW_VA_OPT)
+        if (vt[j].kind == lex::LEX_TOKEN_IDENTIFIER && vt[j].id == KW_VA_OPT)
             m->flags |= PP_MACRO_FLAG_VA_OPT;
-        if (vt[j].kind == LEX_TOKEN_HASH)
+        if (vt[j].kind == lex::LEX_TOKEN_HASH)
             m->flags |= PP_MACRO_FLAG_HAS_HASH;
-        if (vt[j].kind == LEX_TOKEN_UNKNOWN)
+        if (vt[j].kind == lex::LEX_TOKEN_UNKNOWN)
             m->flags |= PP_MACRO_FLAG_UNKNOWN_TOKEN;
     }
     if (m->body_count &&
-        (m->body[0].kind == LEX_TOKEN_HASH_HASH ||
-         m->body[m->body_count - 1].kind == LEX_TOKEN_HASH_HASH))
+        (m->body[0].kind == lex::LEX_TOKEN_HASH_HASH ||
+         m->body[m->body_count - 1].kind == lex::LEX_TOKEN_HASH_HASH))
         return "'##' cannot appear at either end of a macro expansion";
     if (np) {
         pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
-            if (m->body[j].kind != LEX_TOKEN_IDENTIFIER)
+            if (m->body[j].kind != lex::LEX_TOKEN_IDENTIFIER)
                 continue;
             for (uint32_t k = 0; k < np; k++)
                 if (params[k] == m->body[j].id) {
@@ -216,10 +219,10 @@ VPRIV const char *pp_define_parse(const lex_token *vt, uint32_t b, uint32_t e,
     }
     if (m->kind == PP_MACRO_FUNCTION_LIKE)
         for (uint32_t j = 0; j < m->body_count; j++)
-            if (m->body[j].kind == LEX_TOKEN_HASH &&
+            if (m->body[j].kind == lex::LEX_TOKEN_HASH &&
                 !(j + 1 < m->body_count && pidx && pidx[j + 1]) &&
                 !(j + 1 < m->body_count &&
-                  m->body[j + 1].kind == LEX_TOKEN_IDENTIFIER &&
+                  m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
                   m->body[j + 1].id == KW_VA_OPT)) {
                 m->flags |= PP_MACRO_FLAG_BAD_HASH;
                 *eoff = i + j;
@@ -426,7 +429,7 @@ VPRIV int pp_pragma_run(pp *p, const char *s, size_t n, uint32_t loc, ptok *out,
     out->s = s;
     out->len = static_cast<uint32_t>(n);
     out->loc = loc;
-    out->flags = LEX_TOKEN_FLAG_LINE_START;
+    out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
     return 1;
 }
 
@@ -435,7 +438,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                                   bool expand_line, uint32_t loc)
 {
     int d = p->context_depth;
-    const lex_token *last = &c->lexed_tokens[e - 1];
+    const lex::Token *last = &c->lexed_tokens[e - 1];
     pp_line_mark *m;
     ptok n, f;
     pp_if_value v;
@@ -450,7 +453,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
         pp_token_raw_next(p, &n);
         pp_token_raw_next(p, &f);
     }
-    if (n.kind != LEX_TOKEN_NUMBER) {
+    if (n.kind != lex::LEX_TOKEN_NUMBER) {
         pp_context_pop_to(p, d);
         PP_ERROR(p, loc,
                  "#line directive requires a positive integer argument");
@@ -468,7 +471,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
         pp_file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
-    if (f.kind == LEX_TOKEN_STRING) {
+    if (f.kind == lex::LEX_TOKEN_STRING) {
         char tmp[f.len + 1], *w;
         size_t l;
         const char *s = pp_token_spell(&f, tmp, &l);
@@ -487,7 +490,7 @@ static void pp_line_directive_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
             p->in_directive++;
             pp_token_expanded_next(p, &x);
             p->in_directive--;
-            if (x.kind != LEX_TOKEN_EOF)
+            if (x.kind != lex::LEX_TOKEN_EOF)
                 pp_directive_extra_tokens_location(p, x.loc, "line", 4);
         }
     }
@@ -517,8 +520,9 @@ pp_imacros_run(pp *p, pp_context *c, uint32_t b, uint32_t e, uint32_t loc)
     pp_include_run(p, c, b + 1, e, PP_DIRECTIVE_INCLUDE, loc);
     do
         pp_token_expanded_next(p, &t);
-    while (t.kind != LEX_TOKEN_EOF &&
-           !(t.kind == LEX_TOKEN_HASH_HASH && p->file_context_count == nfile));
+    while (t.kind != lex::LEX_TOKEN_EOF &&
+           !(t.kind == lex::LEX_TOKEN_HASH_HASH &&
+             p->file_context_count == nfile));
 }
 
 /* run the directive at c->i; 1 if it produced a token in *out */
@@ -574,7 +578,8 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
         return 0;
     case PP_DIRECTIVE_UNDEF:
         pp_directive_extra_tokens_check(p, c, d);
-        if (b + 1 < e && c->lexed_tokens[b + 1].kind == LEX_TOKEN_IDENTIFIER) {
+        if (b + 1 < e &&
+            c->lexed_tokens[b + 1].kind == lex::LEX_TOKEN_IDENTIFIER) {
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
@@ -629,25 +634,25 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
         PP_ERROR(p, loc, "invalid preprocessing directive");
         return 0;
     case PP_DIRECTIVE_PRAGMA: {
-        const lex_token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
+        const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         return pp_pragma_run(p, c->source + f->off, l->off + l->len - f->off,
                              loc, out, c->location + f->off);
     }
     case PP_DIRECTIVE_IDENT: {
-        const lex_token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
+        const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         memset(out, 0, sizeof(*out));
         out->kind = PP_TOKEN_KIND_DIRECTIVE_LINE;
         out->s = c->source + f->off;
         out->len = l->off + l->len - f->off;
         out->loc = loc;
-        out->flags = LEX_TOKEN_FLAG_LINE_START;
+        out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
         return 1;
     }
     case PP_DIRECTIVE_ERROR:
     case PP_DIRECTIVE_WARNING: {
-        const lex_token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
+        const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         /* clang: the text after the directive name, at the name */
         uint32_t nloc = loc + (f->off - c->lexed_tokens[b - 1].off);
@@ -695,14 +700,14 @@ VPRIV int pp_directive_run(pp *p, pp_context *c, ptok *out)
 pass:
     {
         /* assembler: the line as written ("# comment") */
-        const lex_token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
+        const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         memset(out, 0, sizeof(*out));
         out->kind = PP_TOKEN_KIND_DIRECTIVE_LINE;
         out->s = c->source + f->off;
         out->len = l->off + l->len - f->off;
         out->loc = loc;
-        out->flags = LEX_TOKEN_FLAG_LINE_START;
+        out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
         if (unlikely(p->output_text_mode)) {
             /* clang -E re-lexes the line as tokens: one space where there was
 		 * any, and one before the end of the line if a blank or comment is */
@@ -714,7 +719,8 @@ pass:
 
             for (uint32_t i = b; i < e; i++) {
                 if (c->lexed_tokens[i].flags &
-                    (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_LINE_START))
+                    (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                     lex::LEX_TOKEN_FLAG_LINE_START))
                     s[n++] = ' ';
                 memcpy(s + n, c->source + c->lexed_tokens[i].off,
                        c->lexed_tokens[i].len);

@@ -250,9 +250,9 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
         uint32_t held = first;
         if (r.symbol)
             held = read_again(r);
-        uint32_t adj =
-            make(AST_NODE_BINARY, d, ast_builder_member(c, read_again(r), 1, d),
-                 ast_builder_integer(c, d, 2 * offset), 0, LEX_TOKEN_PLUS, 0);
+        uint32_t adj = make(
+            AST_NODE_BINARY, d, ast_builder_member(c, read_again(r), 1, d),
+            ast_builder_integer(c, d, 2 * offset), 0, lex::LEX_TOKEN_PLUS, 0);
         uint32_t pair = member_function_pointer_of(
             ast_builder_member(c, held, 0, pointer_to(void_type)), adj, n.at);
         if (!r.symbol)
@@ -271,10 +271,10 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
     uint32_t null = ast_builder_integer(c, d, -1);
     uint32_t test =
         make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), first,
-             ast_builder_integer(c, d, -1), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+             ast_builder_integer(c, d, -1), 0, lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     uint32_t moved =
         make(AST_NODE_BINARY, d, read_again(r),
-             ast_builder_integer(c, d, offset), 0, LEX_TOKEN_PLUS, 0);
+             ast_builder_integer(c, d, offset), 0, lex::LEX_TOKEN_PLUS, 0);
     return make(AST_NODE_CONDITIONAL, d, test, null, moved, 0, 0);
 }
 
@@ -337,7 +337,7 @@ uint32_t c_lowering::member_pointer_test(uint32_t n, token_index at)
             return 0;
         return to_bool(make(AST_NODE_BINARY, i, p,
                             ast_builder_integer(c, d, -1), 0,
-                            LEX_TOKEN_EXCLAMATION_EQUAL, 0));
+                            lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0));
     }
     ast_qualified_type vp = pointer_to(void_type);
     reread r;
@@ -349,7 +349,7 @@ uint32_t c_lowering::member_pointer_test(uint32_t n, token_index at)
     uint32_t ptr = ast_builder_member(c, first, 0, vp);
     uint32_t adj = ast_builder_member(c, read_again(r), 1, d);
     uint32_t odd = make(AST_NODE_BINARY, d, adj, ast_builder_integer(c, d, 1),
-                        0, LEX_TOKEN_AMPERSAND, 0);
+                        0, lex::LEX_TOKEN_AMPERSAND, 0);
     return to_bool(make(AST_NODE_LOGICAL_OR, i, ptr, odd, 0, 0, 0));
 }
 
@@ -390,27 +390,28 @@ uint32_t c_lowering::member_pointer_equality(const semantic_node &n, int op)
     };
     uint32_t same_ptr =
         binary_int(ast_builder_member(c, a, 0, vp),
-                   ast_builder_member(c, b, 0, vp), LEX_TOKEN_EQUAL_EQUAL);
+                   ast_builder_member(c, b, 0, vp), lex::LEX_TOKEN_EQUAL_EQUAL);
     uint32_t same_adj = binary_int(ast_builder_member(c, read_again(ra), 1, d),
                                    ast_builder_member(c, read_again(rb), 1, d),
-                                   LEX_TOKEN_EQUAL_EQUAL);
+                                   lex::LEX_TOKEN_EQUAL_EQUAL);
     uint32_t null_ptr =
         make(AST_NODE_UNARY, i, ast_builder_member(c, read_again(ra), 0, vp), 0,
-             0, LEX_TOKEN_EXCLAMATION, 0);
-    uint32_t both =
-        make(AST_NODE_BINARY, d, ast_builder_member(c, read_again(ra), 1, d),
-             ast_builder_member(c, read_again(rb), 1, d), 0, LEX_TOKEN_PIPE, 0);
+             0, lex::LEX_TOKEN_EXCLAMATION, 0);
+    uint32_t both = make(
+        AST_NODE_BINARY, d, ast_builder_member(c, read_again(ra), 1, d),
+        ast_builder_member(c, read_again(rb), 1, d), 0, lex::LEX_TOKEN_PIPE, 0);
     uint32_t even =
         binary_int(make(AST_NODE_BINARY, d, both, ast_builder_integer(c, d, 1),
-                        0, LEX_TOKEN_AMPERSAND, 0),
-                   ast_builder_integer(c, d, 0), LEX_TOKEN_EQUAL_EQUAL);
+                        0, lex::LEX_TOKEN_AMPERSAND, 0),
+                   ast_builder_integer(c, d, 0), lex::LEX_TOKEN_EQUAL_EQUAL);
     uint32_t equal = make(
         AST_NODE_LOGICAL_AND, i, same_ptr,
         make(AST_NODE_LOGICAL_OR, i, same_adj,
              make(AST_NODE_LOGICAL_AND, i, null_ptr, even, 0, 0, 0), 0, 0, 0),
         0, 0, 0);
-    if (op == LEX_TOKEN_EXCLAMATION_EQUAL)
-        equal = make(AST_NODE_UNARY, i, equal, 0, 0, LEX_TOKEN_EXCLAMATION, 0);
+    if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)
+        equal =
+            make(AST_NODE_UNARY, i, equal, 0, 0, lex::LEX_TOKEN_EXCLAMATION, 0);
     return to_bool(equal);
 }
 
@@ -460,7 +461,7 @@ uint32_t c_lowering::member_function_call(const semantic_node &n,
     uint32_t moved =
         make(AST_NODE_INDEX, byte, read(address, bytes),
              make(AST_NODE_BINARY, d, adj(), ast_builder_integer(c, d, 1), 0,
-                  LEX_TOKEN_GREATER_GREATER, 0),
+                  lex::LEX_TOKEN_GREATER_GREATER, 0),
              0, 0, AST_NODE_FLAG_LVALUE);
     uint32_t adjusted =
         assign(bytes, read(address, bytes),
@@ -489,7 +490,7 @@ uint32_t c_lowering::member_function_call(const semantic_node &n,
     uint32_t direct_callee = cast(ast_builder_member(c, read(pair, t), 0, vp),
                                   fp, AST_CAST_POINTER_TO_POINTER);
     uint32_t odd = make(AST_NODE_BINARY, d, adj(), ast_builder_integer(c, d, 1),
-                        0, LEX_TOKEN_AMPERSAND, 0);
+                        0, lex::LEX_TOKEN_AMPERSAND, 0);
     object = cast(read(address, bytes), pointer_to(type(class_type_, n.at)),
                   AST_CAST_POINTER_TO_POINTER);
     return make(AST_NODE_CONDITIONAL, fp, odd, virtual_callee, direct_callee, 0,

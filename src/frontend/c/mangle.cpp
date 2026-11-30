@@ -194,7 +194,7 @@ static uint32_t cc_mangle_overload(cc *c, uint32_t s)
     keep[b.n] = 0;
     si = c->nstr++;
     c->strs[si] =
-        VCC_LITERAL(cstr, keep, (uint32_t)b.n + 1, 1, LEX_TOKEN_STRING);
+        VCC_LITERAL(cstr, keep, (uint32_t)b.n + 1, 1, lex::LEX_TOKEN_STRING);
     return si + 1;
 }
 

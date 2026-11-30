@@ -968,17 +968,17 @@ static void walk_switch_tree_emit_t(codegen_context *e,
     codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
                        .register_number = static_cast<uint8_t>(r)};
     if (n == 1 && k->lo == k->hi) {
-        Target::op_cmpbr(e, LEX_TOKEN_EQUAL_EQUAL, w, sg, v,
+        Target::op_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, w, sg, v,
                          codegen_value_constant(k->lo), k->target);
         Target::op_tkeep(e, r);
         Target::op_jump(e, dflt);
         return;
     }
     uint32_t left = mid ? walk_label_new_t<Target>(e) : dflt;
-    Target::op_cmpbr(e, LEX_TOKEN_LESS, w, sg, v, codegen_value_constant(k->lo),
-                     left);
+    Target::op_cmpbr(e, lex::LEX_TOKEN_LESS, w, sg, v,
+                     codegen_value_constant(k->lo), left);
     Target::op_tkeep(e, r);
-    Target::op_cmpbr(e, LEX_TOKEN_LESS_EQUAL, w, sg, v,
+    Target::op_cmpbr(e, lex::LEX_TOKEN_LESS_EQUAL, w, sg, v,
                      codegen_value_constant(k->hi), k->target);
     Target::op_tkeep(e, r);
     walk_switch_tree_emit_t<Target>(e, k + 1, n - mid - 1, r, w, sg, dflt);
@@ -1140,8 +1140,8 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
                 codegen_type_is_bitint_big(c, ct)
                     ? Target::op_bigcmp(
                           e,
-                          k->low == k->high ? LEX_TOKEN_EQUAL_EQUAL
-                                            : LEX_TOKEN_GREATER_EQUAL,
+                          k->low == k->high ? lex::LEX_TOKEN_EQUAL_EQUAL
+                                            : lex::LEX_TOKEN_GREATER_EQUAL,
                           ct,
                           VCC_LITERAL(codegen_value,
                                       .kind = CODEGEN_VALUE_REGISTER,
@@ -1149,8 +1149,8 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
                           codegen_value_constant(k->low))
                     : Target::op_wcmp(
                           e,
-                          k->low == k->high ? LEX_TOKEN_EQUAL_EQUAL
-                                            : LEX_TOKEN_GREATER_EQUAL,
+                          k->low == k->high ? lex::LEX_TOKEN_EQUAL_EQUAL
+                                            : lex::LEX_TOKEN_GREATER_EQUAL,
                           sg,
                           VCC_LITERAL(codegen_value,
                                       .kind = CODEGEN_VALUE_REGISTER,
@@ -1166,13 +1166,13 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
             Target::op_brz(e, t, 4, false, skip);
             t = codegen_type_is_bitint_big(c, ct)
                     ? Target::op_bigcmp(
-                          e, LEX_TOKEN_LESS_EQUAL, ct,
+                          e, lex::LEX_TOKEN_LESS_EQUAL, ct,
                           VCC_LITERAL(codegen_value,
                                       .kind = CODEGEN_VALUE_REGISTER,
                                       .register_number = (uint8_t)r),
                           codegen_value_constant(k->high))
                     : Target::op_wcmp(
-                          e, LEX_TOKEN_LESS_EQUAL, sg,
+                          e, lex::LEX_TOKEN_LESS_EQUAL, sg,
                           VCC_LITERAL(codegen_value,
                                       .kind = CODEGEN_VALUE_REGISTER,
                                       .register_number = (uint8_t)r),
@@ -1181,7 +1181,7 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
             Target::op_brz(e, t, 4, true, l);
             walk_label_place_t<Target>(e, skip);
         } else if (k->low == k->high) {
-            Target::op_cmpbr(e, LEX_TOKEN_EQUAL_EQUAL, w, sg,
+            Target::op_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, w, sg,
                              VCC_LITERAL(codegen_value,
                                          .kind = CODEGEN_VALUE_REGISTER,
                                          .register_number = (uint8_t)r),
@@ -1191,13 +1191,13 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
             /* lo <= v <= hi */
             uint32_t skip = walk_label_new_t<Target>(e);
 
-            Target::op_cmpbr(e, LEX_TOKEN_LESS, w, sg,
+            Target::op_cmpbr(e, lex::LEX_TOKEN_LESS, w, sg,
                              VCC_LITERAL(codegen_value,
                                          .kind = CODEGEN_VALUE_REGISTER,
                                          .register_number = (uint8_t)r),
                              codegen_value_constant(k->low), skip);
             Target::op_tkeep(e, r);
-            Target::op_cmpbr(e, LEX_TOKEN_LESS_EQUAL, w, sg,
+            Target::op_cmpbr(e, lex::LEX_TOKEN_LESS_EQUAL, w, sg,
                              VCC_LITERAL(codegen_value,
                                          .kind = CODEGEN_VALUE_REGISTER,
                                          .register_number = (uint8_t)r),
@@ -1462,7 +1462,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
         while ((N(tc)->op == AST_NODE_CAST && N(tc)->a) ||
                (N(tc)->op == AST_NODE_UNARY &&
-                N(tc)->aux == LEX_TOKEN_EXCLAMATION))
+                N(tc)->aux == lex::LEX_TOKEN_EXCLAMATION))
             tc = N(tc)->a;
         /* (a call too: an inlined function or a folded builtin may give a constant,
 		   if (!__builtin_strcmp(op, "<")), if (dax_mapping(m))) */

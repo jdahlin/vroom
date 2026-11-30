@@ -276,22 +276,22 @@ uint32_t c_lowering::string_literal(const semantic_node &n)
     qualified_type element = record(n.type).operand;
     const struct type &e = record(element);
     uint8_t size = 1;
-    uint8_t kind = LEX_TOKEN_STRING;
+    uint8_t kind = lex::LEX_TOKEN_STRING;
     switch (e.fundamental) {
     case fundamental_type::char16_t_:
         size = 2;
-        kind = LEX_TOKEN_UTF16_STRING;
+        kind = lex::LEX_TOKEN_UTF16_STRING;
         break;
     case fundamental_type::char32_t_:
         size = 4;
-        kind = LEX_TOKEN_UTF32_STRING;
+        kind = lex::LEX_TOKEN_UTF32_STRING;
         break;
     case fundamental_type::wchar_t_:
         size = 4;
-        kind = LEX_TOKEN_WIDE_STRING;
+        kind = lex::LEX_TOKEN_WIDE_STRING;
         break;
     case fundamental_type::char8_t_:
-        kind = LEX_TOKEN_UTF8_STRING;
+        kind = lex::LEX_TOKEN_UTF8_STRING;
         break;
     default:
         break;
@@ -342,7 +342,7 @@ uint32_t c_lowering::source_location(const semantic_node &n)
             c, ast_builder_type_basic(AST_TYPE_CHAR), AST_QUALIFIER_CONST);
         uint32_t array = ast_builder_string(c, ch, bytes.data(),
                                             static_cast<uint32_t>(bytes.size()),
-                                            1, LEX_TOKEN_STRING);
+                                            1, lex::LEX_TOKEN_STRING);
         return cast(array, ptr_t, AST_CAST_ARRAY_DECAY);
     };
     if (which == source_location_builtin::object) {
@@ -413,7 +413,7 @@ uint32_t c_lowering::predefined_name(const semantic_node &n)
     qualified_type element = record(n.type).operand;
     return ast_builder_string(c, type(element, n.at), bytes.data(),
                               static_cast<uint32_t>(bytes.size()), 1,
-                              LEX_TOKEN_STRING);
+                              lex::LEX_TOKEN_STRING);
 }
 
 /* [dcl.fct.default]/5: the argument's builtins are those of the call */
@@ -609,7 +609,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                                  AST_CAST_INTEGER_TO_POINTER);
         uint32_t nonnull =
             make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), first,
-                 null_src, 0, LEX_TOKEN_EXCLAMATION_EQUAL, 0);
+                 null_src, 0, lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0);
         return make(AST_NODE_CONDITIONAL, ast_unqualified_type(t), nonnull,
                     cast(call, t, AST_CAST_POINTER_TO_POINTER), null_dst, 0, 0);
     }

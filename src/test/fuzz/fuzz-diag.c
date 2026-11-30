@@ -35,10 +35,10 @@
 #define MAXREC 24
 
 static const char *const name = "/fuzz/main.c";
-static lex_file file;
+static lex::File file;
 static int devnull, print;
 
-static const lex_file *hook(const char *path, size_t len)
+static const lex::File *hook(const char *path, size_t len)
 {
 	return strlen(name) == len && !memcmp(name, path, len) ? &file : NULL;
 }
@@ -51,7 +51,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 	print = getenv("FUZZ_DIAG_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	vintern_init();
-	lex_file_get_hook = hook;
+	lex::file_get_hook = hook;
 	return 0;
 }
 
@@ -156,7 +156,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	uint32_t before = vintern_count();
 	size_t cn, sn;
 	char *src;
-	lex_token *tk;
+	lex::Token *tk;
 	void *scr;
 
 	if (!sep || n > MAXIN || before > INTERN_MAX)
@@ -165,10 +165,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 	src = static_cast<char *>(malloc(sn + 128));
 	memcpy(src, sep + 1, sn);
 	memset(src + sn, 0, 128);
-	tk = static_cast<lex_token *>(malloc((sn + 2) * sizeof(lex_token)));
-	scr = malloc(lex_scratch_size(sn));
-	file = (lex_file){ .path = name, .src = src, .size = (uint32_t)sn };
-	file.ntok = lex_tokenize(src, sn, tk, scr);
+	tk = static_cast<lex::Token *>(malloc((sn + 2) * sizeof(lex::Token)));
+	scr = malloc(lex::scratch_size(sn));
+	file = (lex::File){ .path = name, .src = src, .size = (uint32_t)sn };
+	file.ntok = lex::tokenize(src, sn, tk, scr);
 	file.tok = tk;
 	free(scr);
 
@@ -197,7 +197,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 
 			do
 				pp_token_next(p, &t);
-			while (t.kind != LEX_TOKEN_EOF);
+			while (t.kind != lex::LEX_TOKEN_EOF);
 			eof = pp_main_file_end(p);
 			base = eof - (sn && src[sn - 1] == '\n' ? (uint32_t)sn - 1 : (uint32_t)sn);
 			records(p, d, cn, src, base, (uint32_t)sn);

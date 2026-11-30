@@ -189,13 +189,14 @@ CC_PRIVATE uint32_t cc_token_skip_balanced(cc *c)
         int k = tok(c)->kind;
 
         last = tok(c)->loc;
-        if (k == LEX_TOKEN_LEFT_PAREN || k == LEX_TOKEN_LEFT_SQUARE ||
-            k == LEX_TOKEN_LEFT_BRACE)
+        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE ||
+            k == lex::LEX_TOKEN_LEFT_BRACE)
             depth++;
-        else if (k == LEX_TOKEN_RIGHT_PAREN || k == LEX_TOKEN_RIGHT_SQUARE ||
-                 k == LEX_TOKEN_RIGHT_BRACE)
+        else if (k == lex::LEX_TOKEN_RIGHT_PAREN ||
+                 k == lex::LEX_TOKEN_RIGHT_SQUARE ||
+                 k == lex::LEX_TOKEN_RIGHT_BRACE)
             depth--;
-        else if (cc_token_is(c, LEX_TOKEN_EOF))
+        else if (cc_token_is(c, lex::LEX_TOKEN_EOF))
             cc_report_fatal(c, tok(c)->loc,
                             "unexpected end of file in attribute");
         next(c);
@@ -219,12 +220,12 @@ CC_PRIVATE uint32_t cc_attribute_string_parse(cc *c, uint32_t attr)
                 c, tok(c)->loc,
                 "expected string literal as argument of '%.*s' attribute", l,
                 s);
-            for (int d = 0; !cc_token_is(c, LEX_TOKEN_EOF) &&
-                            !cc_token_is(c, LEX_TOKEN_SEMICOLON) &&
-                            (d || !cc_token_is(c, LEX_TOKEN_RIGHT_PAREN));
+            for (int d = 0; !cc_token_is(c, lex::LEX_TOKEN_EOF) &&
+                            !cc_token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
+                            (d || !cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN));
                  next(c))
-                d += cc_token_is(c, LEX_TOKEN_LEFT_PAREN) -
-                     cc_token_is(c, LEX_TOKEN_RIGHT_PAREN);
+                d += cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN) -
+                     cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
         } else {
             cc_report_error(c, tok(c)->loc, "expected string literal");
         }
@@ -434,7 +435,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
 {
     for (;;) {
         bool std = cc_token_at_standard_attribute(c);
-        int close = std ? LEX_TOKEN_RIGHT_SQUARE : LEX_TOKEN_RIGHT_PAREN;
+        int close =
+            std ? lex::LEX_TOKEN_RIGHT_SQUARE : lex::LEX_TOKEN_RIGHT_PAREN;
         const char *cs = std ? "']'" : "')'";
 
         if (!std && !cc_token_is_keyword(c, KW___attribute__) &&
@@ -448,8 +450,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
         if (std) {
             next(c);
         } else {
-            cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-            cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+            cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+            cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
         }
         while (!cc_token_is(c, close)) {
             ptok *t = tok(c);
@@ -459,12 +461,12 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                         : -1; /* cc_attribute_scopes index; -1: GNU syntax */
             uint32_t loc = t->loc, sloc = t->loc, sid = 0, aid;
 
-            if (cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 continue;
-            if (std && t->kind == LEX_TOKEN_NUMBER && t->len == 1 &&
+            if (std && t->kind == lex::LEX_TOKEN_NUMBER && t->len == 1 &&
                 t->s[0] == '1' && (t->flags & PP_TOKEN_FLAG_FROM_MACRO) &&
-                cc_token_peek(c, 1)->kind == LEX_TOKEN_COLON_COLON && srcbr &&
-                pp_location_spells(c->p, loc, "__clang__", 9)) {
+                cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON &&
+                srcbr && pp_location_spells(c->p, loc, "__clang__", 9)) {
                 /* [[__clang__::x]] as written (not through a macro): clang warns and takes it as clang:: */
                 diag_span r = {loc, pp_token_end_find(c->p, loc)};
                 diag_fixit fx = {
@@ -479,12 +481,14 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     c->p, "ignored-attributes", true, nullptr, &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
-                t->kind = LEX_TOKEN_IDENTIFIER, t->id = vintern_cstr("_Clang");
+                t->kind = lex::LEX_TOKEN_IDENTIFIER,
+                t->id = vintern_cstr("_Clang");
             }
-            if (t->kind != LEX_TOKEN_IDENTIFIER &&
+            if (t->kind != lex::LEX_TOKEN_IDENTIFIER &&
                 !(std && cc_token_keyword(t)))
                 cc_token_expect(c, close, cs); /* clang: expected ']' or ')' */
-            if (std && cc_token_peek(c, 1)->kind == LEX_TOKEN_COLON_COLON) {
+            if (std &&
+                cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON) {
                 /* vendor::name: gnu and clang name GNU attributes, others are ignored */
                 const vident *ns = &vintern_ents[t->id];
                 bool cl = (ns->len == 5 && !memcmp(ns->s, "clang", 5)) ||
@@ -499,7 +503,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 next(c);
                 t = tok(c);
                 loc = t->loc;
-                if (t->kind != LEX_TOKEN_IDENTIFIER && !cc_token_keyword(t))
+                if (t->kind != lex::LEX_TOKEN_IDENTIFIER &&
+                    !cc_token_keyword(t))
                     cc_report_fatal(c, loc, "expected attribute name");
                 if (!gnu) { /* other vendors: ignored, with clang's warning */
                     uint32_t end = t->loc;
@@ -507,7 +512,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                  *nm = &vintern_ents[t->id];
 
                     next(c);
-                    if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN))
+                    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
                         end = cc_token_skip_balanced(c);
                     {
                         diag_span r = {sloc, pp_token_end_find(c->p, end)};
@@ -537,11 +542,11 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             next(c);
             switch (an) {
             case CC_ATTRIBUTE_ALIGNED:
-                if (cc_token_accept(c, LEX_TOKEN_LEFT_PAREN)) {
+                if (cc_token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                     i128 v;
 
                     cc_constant_expression_parse(c, &v, nullptr);
-                    cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                     if (v <= 0 || (v & (v - 1)))
                         cc_report_error(
                             c, loc, "requested alignment is not a power of 2");
@@ -552,9 +557,9 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 }
                 continue;
             case CC_ATTRIBUTE_TARGET: {
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 uint32_t ts = cc_attribute_string_parse(c, aid);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 cc_x86_target_attribute_parse(c, a, ts, loc);
                 continue;
             }
@@ -565,7 +570,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_SECTION:
             case CC_ATTRIBUTE_ALIAS:
             case CC_ATTRIBUTE_VISIBILITY:
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 {
                     uint32_t sloc2 = tok(c)->loc;
                     uint32_t s = cc_attribute_string_parse(c, aid);
@@ -586,26 +591,26 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     else
                         a->visibility = s;
                 }
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             case CC_ATTRIBUTE_TLS_MODEL: {
-                if (!cc_token_accept(c, LEX_TOKEN_LEFT_PAREN)) {
+                if (!cc_token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                     cc_report_error(c, loc,
                                     "'tls_model' attribute takes one argument");
                     continue;
                 }
                 uint32_t argloc = tok(c)->loc, si = 0;
-                bool empty = cc_token_is(c, LEX_TOKEN_RIGHT_PAREN);
+                bool empty = cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
 
                 if (!empty)
                     si = cc_attribute_string_parse(c, aid);
-                if (empty || cc_token_is(c, LEX_TOKEN_COMMA)) {
+                if (empty || cc_token_is(c, lex::LEX_TOKEN_COMMA)) {
                     cc_report_error(c, loc,
                                     "'tls_model' attribute takes one argument");
-                    while (!cc_token_is(c, LEX_TOKEN_RIGHT_PAREN) &&
-                           !cc_token_is(c, LEX_TOKEN_EOF) &&
-                           !cc_token_is(c, LEX_TOKEN_SEMICOLON)) {
-                        if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN))
+                    while (!cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN) &&
+                           !cc_token_is(c, lex::LEX_TOKEN_EOF) &&
+                           !cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
+                        if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
                             cc_token_skip_balanced(c);
                         else
                             next(c);
@@ -622,19 +627,19 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     else
                         a->tlsmodel = model, a->tlsloc = loc;
                 }
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             }
             case CC_ATTRIBUTE_MODE:
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                     a->mode = tok(c)->id;
                 next(c);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             case CC_ATTRIBUTE_CLEANUP:
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc_token_is(c, LEX_TOKEN_IDENTIFIER)) {
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
                     uint32_t s = cc_symbol_lookup(c, tok(c)->id);
 
                     if (!s || c->syms[s].kind != AST_SYMBOL_FUNCTION)
@@ -647,7 +652,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                             AST_SYMBOL_FLAG_REFERENCED | AST_SYMBOL_FLAG_USED;
                 }
                 next(c);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             case CC_ATTRIBUTE_VCC_CATCH: {
                 /* vcc_catch(exception, type, &&label, ...): a try block's catch scope (doc/PLAN-vir-eh.md E3), the
@@ -656,23 +661,24 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                    pointer stored in the variable `exception` (void *) */
                 uint32_t items[1 + 2 * 16], n = 0;
 
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 items[n++] = cc_symbol_lookup(c, tok(c)->id);
                 next(c);
-                while (cc_token_accept(c, LEX_TOKEN_COMMA) &&
+                while (cc_token_accept(c, lex::LEX_TOKEN_COMMA) &&
                        n + 2 <= 1 + 2 * 16) {
                     uint32_t ty = 0;
 
-                    if (cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+                    if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                         ty = cc_symbol_lookup(c, tok(c)->id);
                     next(c);
-                    cc_token_expect(c, LEX_TOKEN_COMMA, "','");
-                    cc_token_expect(c, LEX_TOKEN_AMPERSAND_AMPERSAND, "'&&'");
+                    cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
+                    cc_token_expect(c, lex::LEX_TOKEN_AMPERSAND_AMPERSAND,
+                                    "'&&'");
                     items[n++] = ty;
                     items[n++] = cc_label_reference(c, tok(c)->id, tok(c)->loc);
                     next(c);
                 }
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->catch_list = ast_builder_list(c, items, n);
                 a->catch_count = (n - 1) / 2;
                 a->cleanup = items[0];
@@ -682,11 +688,11 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 continue;
             }
             case CC_ATTRIBUTE_COUNTED_BY:
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                     a->counted_by = tok(c)->id;
                 next(c);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             case CC_ATTRIBUTE_MUSTTAIL:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
@@ -696,7 +702,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                                       "ignored");
                     break;
                 }
-                if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                     cc_report_error(c, loc,
                                     "'musttail' attribute takes no arguments");
                     cc_token_skip_balanced(c);
@@ -710,9 +716,9 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_VECTOR_SIZE: {
                 i128 v;
 
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 cc_constant_expression_parse(c, &v, nullptr);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 if (v <= 0 || (v & (v - 1)) || v > 1024)
                     cc_report_error(c, loc, "invalid vector size");
                 else
@@ -723,26 +729,26 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_UNAVAILABLE: /* unavailable or unavailable("msg") */
                 a->depr = loc, a->deprmsg = 0,
                 a->unavail = an == CC_ATTRIBUTE_UNAVAILABLE;
-                if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN) &&
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
                     cc_token_kind_is_string(cc_token_peek(c, 1)->kind)) {
                     next(c);
                     a->deprmsg = cc_attribute_string_parse(c, aid);
-                    if (cc_token_accept(c, LEX_TOKEN_COMMA) &&
+                    if (cc_token_accept(c, lex::LEX_TOKEN_COMMA) &&
                         cc_token_kind_is_string(tok(c)->kind))
                         cc_attribute_string_parse(
                             c, aid); /* (the replacement, for a fix-it) */
-                    cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 }
                 break;
             case CC_ATTRIBUTE_WUR:
                 a->wur = 1;
                 break;
             case CC_ATTRIBUTE_NONNULL: /* nonnull or nonnull(i, ...) */
-                if (!cc_token_accept(c, LEX_TOKEN_LEFT_PAREN)) {
+                if (!cc_token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                     a->nonnull |= 1;
                     continue;
                 }
-                if (cc_token_accept(c, LEX_TOKEN_RIGHT_PAREN)) {
+                if (cc_token_accept(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
                     a->nonnull |= 1;
                     continue;
                 }
@@ -752,17 +758,17 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     cc_constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
                         a->nonnull |= 1u << v;
-                    if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+                    if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                         break;
                 }
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 continue;
             case CC_ATTRIBUTE_FORMAT_ARG: { /* format_arg(i): the call returns its i-th argument's format */
                 i128 v = 0;
 
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 cc_constant_expression_parse(c, &v, nullptr);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->fmtarg = v >= 1 && v <= 255 ? static_cast<uint8_t>(v) : 0;
                 continue;
             }
@@ -770,8 +776,8 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 uint32_t arch = 0;
                 i128 fi = 0, fa = 0;
 
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc_token_is(c, LEX_TOKEN_IDENTIFIER)) {
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
                     size_t l =
                         static_cast<size_t>(cc_identifier_length(tok(c)->id));
                     const char *n = cc_identifier_string(tok(c)->id);
@@ -783,12 +789,12 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                         arch = 1;
                     next(c);
                 }
-                if (cc_token_accept(c, LEX_TOKEN_COMMA)) {
+                if (cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
                     cc_constant_expression_parse(c, &fi, nullptr);
-                    if (cc_token_accept(c, LEX_TOKEN_COMMA))
+                    if (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                         cc_constant_expression_parse(c, &fa, nullptr);
                 }
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 a->fmt = arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255
                              ? arch << 16 | static_cast<uint32_t>(fi) << 8 |
                                    static_cast<uint32_t>(fa)
@@ -801,9 +807,9 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
             case CC_ATTRIBUTE_EXT_VECTOR: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
                 i128 v;
 
-                cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+                cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
                 cc_constant_expression_parse(c, &v, nullptr);
-                cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 if (v <= 0 || v > 4096)
                     cc_report_error(c, loc, "invalid vector size");
                 else
@@ -935,13 +941,13 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                     a->constructor = 1;
                 else
                     a->destructor = 1;
-                if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                     /* the priority: lower runs first */
                     i128 v;
 
                     next(c);
                     cc_constant_expression_parse(c, &v, nullptr);
-                    cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                     if (v < 0 || v > 65535)
                         cc_report_error(c, loc, "'%s' priority out of range",
                                         an == CC_ATTRIBUTE_CONSTRUCTOR
@@ -962,11 +968,11 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 break;
             case CC_ATTRIBUTE_ERROR: /* a call left after folding is a build error */
                 a->error_fn = 1;
-                if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN) &&
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
                     cc_token_kind_is_string(cc_token_peek(c, 1)->kind)) {
                     next(c);
                     a->errmsg = cc_attribute_string_parse(c, aid);
-                    cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
                 }
                 break;
             default:
@@ -976,7 +982,7 @@ __attribute__((noinline)) CC_PRIVATE void cc_attribute_list_parse_slow(cc *c,
                 uint32_t end = loc;
                 const vident *nm = &vintern_ents[tid];
 
-                if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN))
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
                     end = cc_token_skip_balanced(c);
                 if (an == CC_ATTRIBUTE_NONE &&
                     !cc_attribute_is_known(c, scope, nm->s, nm->len)) {
@@ -1111,7 +1117,7 @@ CC_PRIVATE void cc_asm_label_parse(cc *c, attrs *a)
                                       cc_warning_group_pedantic, tok(c)->loc,
                                       "extension used");
     next(c);
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
     a->asmname = cc_attribute_string_parse(c, 0);
-    cc_token_expect(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
 }

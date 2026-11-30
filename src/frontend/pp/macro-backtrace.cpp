@@ -10,10 +10,10 @@
 #include <unistd.h>
 
 /* the token of file entry e at offset off, or NULL */
-static const lex_token *pp_expansion_token_at(const pp_file_entry *e,
-                                              uint32_t off, uint32_t *ix)
+static const lex::Token *pp_expansion_token_at(const pp_file_entry *e,
+                                               uint32_t off, uint32_t *ix)
 {
-    const lex_file *f = e->lex_file;
+    const lex::File *f = e->lex_file;
     uint32_t n = f && f->tok ? f->ntok : 0, lo = 0, hi = n;
 
     while (lo < hi) {
@@ -40,7 +40,7 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
                                          uint32_t *ee)
 {
     const pp_file_entry *e;
-    const lex_token *t;
+    const lex::Token *t;
     uint32_t i;
     uintptr_t m;
 
@@ -48,13 +48,13 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
         !(t = pp_expansion_token_at(e, loc - e->location_base, &i)))
         return nullptr;
     *ee = loc + t->len;
-    if (t->kind == LEX_TOKEN_RIGHT_PAREN) {
+    if (t->kind == lex::LEX_TOKEN_RIGHT_PAREN) {
         int depth = 0;
 
         for (;; i--) {
-            if (e->lex_file->tok[i].kind == LEX_TOKEN_RIGHT_PAREN)
+            if (e->lex_file->tok[i].kind == lex::LEX_TOKEN_RIGHT_PAREN)
                 depth++;
-            else if (e->lex_file->tok[i].kind == LEX_TOKEN_LEFT_PAREN &&
+            else if (e->lex_file->tok[i].kind == lex::LEX_TOKEN_LEFT_PAREN &&
                      !--depth)
                 break;
             if (!i)
@@ -64,7 +64,7 @@ static const pp_macro *pp_expansion_find(pp *p, uint32_t loc, uint32_t *b,
             return nullptr;
         t = &e->lex_file->tok[i - 1];
     }
-    if (t->kind != LEX_TOKEN_IDENTIFIER ||
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
         !(m = pp_macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
         return nullptr;
     *b = e->location_base + t->off;
@@ -95,8 +95,8 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
     uint32_t loc = 0, len = 0;
 
     for (uint32_t i = 0; i < p->file_count; i++) {
-        const lex_file *f = p->files[i].lex_file;
-        const lex_token *q;
+        const lex::File *f = p->files[i].lex_file;
+        const lex::Token *q;
 
         if (!f || !f->tok)
             continue;
@@ -104,30 +104,31 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
         for (uint32_t k = 2; k < f->ntok; k++) {
             uint32_t b = k + 1, pb = 0, pe = 0, hit = 0, first = 0;
 
-            if (!(q[k].kind == LEX_TOKEN_IDENTIFIER && q[k].id == m->name &&
-                  q[k - 1].id == KW_define && q[k - 2].kind == LEX_TOKEN_HASH &&
-                  (q[k - 2].flags & LEX_TOKEN_FLAG_LINE_START) &&
+            if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
+                  q[k].id == m->name && q[k - 1].id == KW_define &&
+                  q[k - 2].kind == lex::LEX_TOKEN_HASH &&
+                  (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
                   (p->files[i].location_base + q[k].off < before ||
                    f == &p->builtin_file))) /* <built-in> comes first */
                 continue;
-            if (b < f->ntok && q[b].kind == LEX_TOKEN_LEFT_PAREN &&
-                !(q[b].flags & LEX_TOKEN_FLAG_SPACE_BEFORE) &&
-                !(q[b].flags & LEX_TOKEN_FLAG_LINE_START)) {
+            if (b < f->ntok && q[b].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+                !(q[b].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+                !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START)) {
                 pb = b + 1;
-                while (b < f->ntok && q[b].kind != LEX_TOKEN_RIGHT_PAREN &&
-                       !(q[b].flags & LEX_TOKEN_FLAG_LINE_START))
+                while (b < f->ntok && q[b].kind != lex::LEX_TOKEN_RIGHT_PAREN &&
+                       !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START))
                     b++;
                 pe = b++;
             }
             for (uint32_t t = b;
-                 t < f->ntok && !(q[t].flags & LEX_TOKEN_FLAG_LINE_START);
+                 t < f->ntok && !(q[t].flags & lex::LEX_TOKEN_FLAG_LINE_START);
                  t++) {
                 bool param = false;
 
                 if (!first)
                     first = t + 1;
                 for (uint32_t a = pb;
-                     a < pe && q[t].kind == LEX_TOKEN_IDENTIFIER; a++)
+                     a < pe && q[t].kind == lex::LEX_TOKEN_IDENTIFIER; a++)
                     param |= q[a].id == q[t].id;
                 if (!param && q[t].len == mlen &&
                     !memcmp(f->src + q[t].off, ms, mlen)) {
@@ -164,7 +165,7 @@ static void pp_expansion_note_scan(pp *p, diag_record *top, diag_record *after,
  */
 struct pp_expansion_frame {
     const pp_macro *m;
-    const lex_token *ft;
+    const lex::Token *ft;
     uint32_t base, bi, loc, len;
 };
 
@@ -190,18 +191,18 @@ static void pp_macro_definition_index_update(pp *p)
     if (p->macro_definition_site_files == p->file_count)
         return;
     for (uint32_t i = p->macro_definition_site_files; i < p->file_count; i++) {
-        const lex_file *f = p->files[i].lex_file;
+        const lex::File *f = p->files[i].lex_file;
 
         if (!f || !f->tok)
             continue;
         for (uint32_t k = 2; k < f->ntok; k++) {
-            const lex_token *q = f->tok;
+            const lex::Token *q = f->tok;
 
-            if (!(q[k].kind == LEX_TOKEN_IDENTIFIER &&
+            if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
                   q[k - 1].id == KW_define &&
-                  q[k - 1].kind == LEX_TOKEN_IDENTIFIER &&
-                  q[k - 2].kind == LEX_TOKEN_HASH &&
-                  (q[k - 2].flags & LEX_TOKEN_FLAG_LINE_START)))
+                  q[k - 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
+                  q[k - 2].kind == lex::LEX_TOKEN_HASH &&
+                  (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START)))
                 continue;
             if (p->macro_definition_site_count ==
                 p->macro_definition_site_capacity) {
@@ -230,8 +231,8 @@ static void pp_macro_definition_index_update(pp *p)
 
 /* m's body in the source: the file tokens of the last #define of its name whose tokens are
    m's (m->body is a shared copy; locations do not order files, so not "the last before") */
-static const lex_token *pp_macro_definition_body(pp *p, const pp_macro *m,
-                                                 const pp_file_entry **ep)
+static const lex::Token *pp_macro_definition_body(pp *p, const pp_macro *m,
+                                                  const pp_file_entry **ep)
 {
     size_t lo = 0, hi;
 
@@ -248,22 +249,22 @@ static const lex_token *pp_macro_definition_body(pp *p, const pp_macro *m,
     for (size_t x = lo;
          x-- > 0 && p->macro_definition_sites[x].name == m->name;) {
         const pp_file_entry *e = &p->files[p->macro_definition_sites[x].fe];
-        const lex_token *q = e->lex_file->tok;
+        const lex::Token *q = e->lex_file->tok;
         uint32_t b = p->macro_definition_sites[x].k + 1, n = e->lex_file->ntok,
                  i;
 
-        if (b < n && q[b].kind == LEX_TOKEN_LEFT_PAREN &&
-            !(q[b].flags &
-              (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_LINE_START))) {
-            while (b < n && q[b].kind != LEX_TOKEN_RIGHT_PAREN &&
-                   !(q[b].flags & LEX_TOKEN_FLAG_LINE_START))
+        if (b < n && q[b].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+            !(q[b].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                            lex::LEX_TOKEN_FLAG_LINE_START))) {
+            while (b < n && q[b].kind != lex::LEX_TOKEN_RIGHT_PAREN &&
+                   !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START))
                 b++;
             b++;
         }
         if (b + m->body_count > n ||
-            (m->body_count && (q[b].flags & LEX_TOKEN_FLAG_LINE_START)) ||
+            (m->body_count && (q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START)) ||
             (b + m->body_count < n &&
-             !(q[b + m->body_count].flags & LEX_TOKEN_FLAG_LINE_START)))
+             !(q[b + m->body_count].flags & lex::LEX_TOKEN_FLAG_LINE_START)))
             continue;
         for (i = 0; i < m->body_count; i++)
             if (q[b + i].kind != m->body[i].kind ||
@@ -285,14 +286,14 @@ static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
                                     int *budget)
 {
     const pp_file_entry *e;
-    const lex_token *ft;
+    const lex::Token *ft;
 
     if (n >= cap || !m->body_count || --*budget < 0 ||
         !(ft = pp_macro_definition_body(p, m, &e)))
         return -1;
     for (uint32_t i = m->body_count;
          i-- > 0;) { /* the last one: clang agrees more often (kernel) */
-        const lex_token *t = &m->body[i];
+        const lex::Token *t = &m->body[i];
 
         if ((!m->parameter_indices || !m->parameter_indices[i]) &&
             t->len == mlen && !memcmp(m->source + t->off, ms, mlen)) {
@@ -302,12 +303,12 @@ static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
         }
     }
     for (uint32_t i = 0; i < m->body_count; i++) {
-        const lex_token *t = &m->body[i];
+        const lex::Token *t = &m->body[i];
         uintptr_t v;
         const pp_macro *x;
         int r;
 
-        if (t->kind != LEX_TOKEN_IDENTIFIER ||
+        if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
             (m->parameter_indices && m->parameter_indices[i]) ||
             !(v = pp_macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
             continue;
@@ -315,7 +316,7 @@ static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
         if (x == m || x->kind == PP_MACRO_BUILTIN ||
             (x->kind == PP_MACRO_FUNCTION_LIKE &&
              (i + 1 >= m->body_count ||
-              m->body[i + 1].kind != LEX_TOKEN_LEFT_PAREN)))
+              m->body[i + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)))
             continue;
         if ((r = pp_expansion_chain_build(p, x, ms, mlen, before, out, n + 1,
                                           cap, budget)) > 0) {
@@ -326,8 +327,8 @@ static int pp_expansion_chain_build(pp *p, const pp_macro *m, const char *ms,
                 int depth = 0;
 
                 for (uint32_t k = i + 1; k < m->body_count; k++) {
-                    depth += ft[k].kind == LEX_TOKEN_LEFT_PAREN;
-                    if (ft[k].kind == LEX_TOKEN_RIGHT_PAREN && !--depth) {
+                    depth += ft[k].kind == lex::LEX_TOKEN_LEFT_PAREN;
+                    if (ft[k].kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) {
                         len = ft[k].off + ft[k].len - ft[i].off;
                         break;
                     }
@@ -348,24 +349,24 @@ static void pp_expansion_argument_spans(pp *p, diag_record *k,
                                         const diag_record_span *os, int nos)
 {
     const pp_file_entry *e;
-    const lex_token *t;
+    const lex::Token *t;
     uint32_t ix, ab[64], ae[64], na = 0;
     int depth = 0;
 
     if (!f->m->parameter_indices || !pp_location_is_valid(p, b, &e) ||
         !(t = pp_expansion_token_at(e, b - e->location_base, &ix)) ||
         ix + 1 >= e->lex_file->ntok ||
-        e->lex_file->tok[ix + 1].kind != LEX_TOKEN_LEFT_PAREN)
+        e->lex_file->tok[ix + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)
         return;
     for (uint32_t i = ix + 1; i < e->lex_file->ntok && na < 64; i++) {
-        const lex_token *q = &e->lex_file->tok[i];
+        const lex::Token *q = &e->lex_file->tok[i];
 
-        if (q->kind == LEX_TOKEN_LEFT_PAREN && !depth++) {
+        if (q->kind == lex::LEX_TOKEN_LEFT_PAREN && !depth++) {
             ab[na] = UINT32_MAX;
             continue;
         }
-        if ((q->kind == LEX_TOKEN_RIGHT_PAREN && !--depth) ||
-            (q->kind == LEX_TOKEN_COMMA && depth == 1)) {
+        if ((q->kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) ||
+            (q->kind == lex::LEX_TOKEN_COMMA && depth == 1)) {
             na++;
             if (!depth)
                 break;
@@ -396,8 +397,8 @@ static void pp_expansion_argument_spans(pp *p, diag_record *k,
             uint32_t lo = best, hi = best;
 
             if (lo > 0 && hi + 1 < f->m->body_count &&
-                f->ft[lo - 1].kind == LEX_TOKEN_LEFT_PAREN &&
-                f->ft[hi + 1].kind == LEX_TOKEN_RIGHT_PAREN)
+                f->ft[lo - 1].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+                f->ft[hi + 1].kind == lex::LEX_TOKEN_RIGHT_PAREN)
                 lo--, hi++;
             diag_record_label_add(p, k, f->base + f->ft[lo].off,
                                   f->base + f->ft[hi].off + f->ft[hi].len,
@@ -434,20 +435,21 @@ static void pp_expansion_text_build(const pp_expansion_frame *f, uint32_t lo,
     bool pp_paste_tokens = false;
 
     for (uint32_t i = lo; i < hi; i++) {
-        const lex_token *t = &f->ft[i];
+        const lex::Token *t = &f->ft[i];
         uint32_t pi = m->parameter_indices ? m->parameter_indices[i] : 0;
 
-        if (t->kind == LEX_TOKEN_HASH_HASH &&
+        if (t->kind == lex::LEX_TOKEN_HASH_HASH &&
             m->kind == PP_MACRO_FUNCTION_LIKE) {
             pp_paste_tokens = true;
             continue;
         }
-        if (i > lo && (t->flags & LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+        if (i > lo && (t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
             !pp_paste_tokens && out->n)
             pp_expansion_text_append(out, " ", 1);
         pp_paste_tokens = false;
-        if (t->kind == LEX_TOKEN_HASH && m->kind == PP_MACRO_FUNCTION_LIKE &&
-            i + 1 < hi && m->parameter_indices && m->parameter_indices[i + 1]) {
+        if (t->kind == lex::LEX_TOKEN_HASH &&
+            m->kind == PP_MACRO_FUNCTION_LIKE && i + 1 < hi &&
+            m->parameter_indices && m->parameter_indices[i + 1]) {
             uint32_t k = m->parameter_indices[i + 1] - 1;
 
             pp_expansion_text_append(out, "\"", 1);
@@ -469,7 +471,7 @@ static void pp_expansion_text_build(const pp_expansion_frame *f, uint32_t lo,
 
 /* the arguments of the invocation in tokens [b, e) of q (b: the '('), each as text: from the
    source (f NULL, spaces collapsed) or from f's body with f's arguments in */
-static uint32_t xargs(const lex_token *q, const char *src, uint32_t b,
+static uint32_t xargs(const lex::Token *q, const char *src, uint32_t b,
                       uint32_t e, const pp_expansion_frame *f, const xstr *fa,
                       uint32_t fna, const pp_macro *callee, xstr *out)
 {
@@ -477,10 +479,10 @@ static uint32_t xargs(const lex_token *q, const char *src, uint32_t b,
     int depth = 0;
 
     for (uint32_t i = b; i < e; i++) {
-        if (q[i].kind == LEX_TOKEN_LEFT_PAREN)
+        if (q[i].kind == lex::LEX_TOKEN_LEFT_PAREN)
             depth++;
-        if ((q[i].kind == LEX_TOKEN_RIGHT_PAREN && !--depth) ||
-            (q[i].kind == LEX_TOKEN_COMMA && depth == 1 &&
+        if ((q[i].kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) ||
+            (q[i].kind == lex::LEX_TOKEN_COMMA && depth == 1 &&
              !((callee->flags & PP_MACRO_FLAG_VARIADIC) &&
                na + 1 >= callee->parameter_count))) {
             if (na == PP_EXPANSION_ARGUMENTS_MAX)
@@ -490,8 +492,9 @@ static uint32_t xargs(const lex_token *q, const char *src, uint32_t b,
                 pp_expansion_text_build(f, s0, i, fa, fna, &out[na]);
             else
                 for (uint32_t k = s0; k < i; k++) {
-                    if (k > s0 && (q[k].flags & (LEX_TOKEN_FLAG_SPACE_BEFORE |
-                                                 LEX_TOKEN_FLAG_LINE_START)))
+                    if (k > s0 &&
+                        (q[k].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                                       lex::LEX_TOKEN_FLAG_LINE_START)))
                         pp_expansion_text_append(&out[na], " ", 1);
                     pp_expansion_text_append(&out[na], src + q[k].off,
                                              q[k].len);
@@ -521,7 +524,7 @@ static bool pp_expansion_help_build(pp *p, diag_record *k,
         return false;
     if (fr[0].m->kind == PP_MACRO_FUNCTION_LIKE) {
         if (ix + 1 >= e->lex_file->ntok ||
-            e->lex_file->tok[ix + 1].kind != LEX_TOKEN_LEFT_PAREN)
+            e->lex_file->tok[ix + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)
             return false;
         na = xargs(e->lex_file->tok, e->lex_file->src, ix + 1,
                    e->lex_file->ntok, nullptr, nullptr, 0, fr[0].m, a[cur]);

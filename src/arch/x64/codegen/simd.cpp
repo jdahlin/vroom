@@ -39,33 +39,33 @@ static x64_simd_plan x64_simd_float_plan(int op, bool single)
 {
     x64_simd_plan p = {};
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         p.op = single ? "addps" : "addpd";
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         p.op = single ? "subps" : "subpd";
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         p.op = single ? "mulps" : "mulpd";
         break;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         p.op = single ? "divps" : "divpd";
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         p.op = single ? "cmpeqps" : "cmpeqpd";
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         p.op = single ? "cmpneqps" : "cmpneqpd";
         break;
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER:
         p.op = single ? "cmpltps" : "cmpltpd";
-        p.swap = op == LEX_TOKEN_GREATER;
+        p.swap = op == lex::LEX_TOKEN_GREATER;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         p.op = single ? "cmpleps" : "cmplepd";
-        p.swap = op == LEX_TOKEN_GREATER_EQUAL;
+        p.swap = op == lex::LEX_TOKEN_GREATER_EQUAL;
         break;
     default:
         break;
@@ -78,46 +78,48 @@ static x64_simd_plan x64_simd_integer_plan(int op, unsigned size,
 {
     x64_simd_plan p = {};
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         p.op = x64_simd_by_width(size, "paddb", "paddw", "paddd", "paddq");
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         p.op = x64_simd_by_width(size, "psubb", "psubw", "psubd", "psubq");
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         /* SSE2 has no pmulld: x64_simd_multiply_dwords */
         p.op = x64_simd_by_width(size, nullptr, "pmullw", "pmuludq", nullptr);
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         p.op = "pand";
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         p.op = "por";
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         p.op = "pxor";
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         p.op =
             x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", nullptr);
-        p.invert = op == LEX_TOKEN_EXCLAMATION_EQUAL;
+        p.invert = op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
         break;
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
-    case LEX_TOKEN_LESS_EQUAL:
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         /* only "greater" exists: a < b is b > a, a <= b is not a > b */
         p.op =
             x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", nullptr);
-        p.swap = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER_EQUAL;
-        p.invert = op == LEX_TOKEN_LESS_EQUAL || op == LEX_TOKEN_GREATER_EQUAL;
+        p.swap =
+            op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER_EQUAL;
+        p.invert = op == lex::LEX_TOKEN_LESS_EQUAL ||
+                   op == lex::LEX_TOKEN_GREATER_EQUAL;
         p.bias = !is_signed;
         break;
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         p.op = x64_simd_by_width(size, nullptr, "psllw", "pslld", "psllq");
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         if (is_signed)
             p.op = x64_simd_by_width(size, nullptr, "psraw", "psrad", nullptr);
         else
@@ -138,7 +140,8 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
     x64_simd_plan none = {};
     ast_qualified_type et = T(c, vt)->base;
     unsigned size = static_cast<unsigned>(codegen_type_size(c, et));
-    bool shift = op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER;
+    bool shift =
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
 
     if (x64_target_has_no_simd(e) || codegen_type_size(c, vt) != width ||
         codegen_type_is_bool_vector(c, vt) || walk_type_is_wide(c, et))
@@ -152,10 +155,10 @@ static x64_simd_plan x64_simd_plan_for(codegen_context *e, int op,
     }
     if (unary) {
         x64_simd_plan p = {};
-        if (op == LEX_TOKEN_TILDE)
-            p = x64_simd_integer_plan(LEX_TOKEN_CARET, size, true);
-        else if (op == LEX_TOKEN_MINUS)
-            p = x64_simd_integer_plan(LEX_TOKEN_MINUS, size, true);
+        if (op == lex::LEX_TOKEN_TILDE)
+            p = x64_simd_integer_plan(lex::LEX_TOKEN_CARET, size, true);
+        else if (op == lex::LEX_TOKEN_MINUS)
+            p = x64_simd_integer_plan(lex::LEX_TOKEN_MINUS, size, true);
         return p;
     }
     /* a shift takes one count for every lane */
@@ -288,12 +291,13 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
         return false;
     unsigned size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
     int x = x64_ftreg(e), y = x64_ftreg(e), t = x64_ftreg(e);
-    bool shift = op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER;
+    bool shift =
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER;
 
     if (unary) {
         /* -a is 0 - a, ~a is a ^ -1 */
         x64_simd_operand(e, y, ra, true, size);
-        x64_simd_two(e, op == LEX_TOKEN_TILDE ? "pcmpeqd" : "pxor", x, x);
+        x64_simd_two(e, op == lex::LEX_TOKEN_TILDE ? "pcmpeqd" : "pxor", x, x);
         x64_simd_two(e, p.op, y, x);
     } else {
         x64_simd_operand(e, x, ra, a_vector, size);
@@ -321,7 +325,7 @@ VPRIV bool x64_vector_operation(codegen_context *e, int op,
             x = y;
             y = s;
         }
-        if (op == LEX_TOKEN_STAR && size == 4 &&
+        if (op == lex::LEX_TOKEN_STAR && size == 4 &&
             !codegen_type_is_float(c, T(c, vt)->base))
             x64_simd_multiply_dwords(e, x, y, t);
         else
@@ -1286,12 +1290,12 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
     x64_simd_plan p = x64_simd_plan_for(
         e, op, vt, true, true, false,
         static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
-    bool dwords = op == LEX_TOKEN_STAR &&
+    bool dwords = op == lex::LEX_TOKEN_STAR &&
                   codegen_type_size(c, T(c, vt)->base) == 4 &&
                   !codegen_type_is_float(c, T(c, vt)->base);
 
-    if (!p.op || p.invert || p.bias || dwords || op == LEX_TOKEN_LESS_LESS ||
-        op == LEX_TOKEN_GREATER_GREATER)
+    if (!p.op || p.invert || p.bias || dwords ||
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return false;
     if (!x64_x86_operator_find(p.op, code))
         return false;

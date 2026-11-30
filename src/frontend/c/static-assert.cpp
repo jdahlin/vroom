@@ -195,7 +195,7 @@ cc_static_assert_failure_report(cc *c, uint32_t e, const char *msg)
     while (AST_NODE(e)->op == AST_NODE_CAST && !c->span[e].e)
         e = AST_NODE(e)->a;
     if (AST_NODE(e)->op == AST_NODE_BINARY &&
-        lex_token_is_comparison(AST_NODE(e)->aux)) {
+        lex::token_is_comparison(AST_NODE(e)->aux)) {
         i128 a, b;
 
         if (cc_constant_integer(c, AST_NODE(e)->a, &a) &&
@@ -235,7 +235,7 @@ CC_PRIVATE void cc_static_assert_parse(cc *c)
                         "constant expression");
         v = 1;
     }
-    if (cc_token_accept(c, LEX_TOKEN_COMMA)) {
+    if (cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
         size_t k = 0;
 
         while (cc_token_kind_is_string(tok(c)->kind)) {
@@ -259,6 +259,6 @@ CC_PRIVATE void cc_static_assert_parse(cc *c)
     if (!v &&
         !AST_NODE_IS_ERROR(e)) /* (clang: nothing for an invalid condition) */
         cc_static_assert_failure_report(c, e, msg);
-    cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+    cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
     cc_token_expect_semicolon(c, "after static_assert");
 }

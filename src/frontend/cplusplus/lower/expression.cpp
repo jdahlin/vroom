@@ -111,10 +111,10 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!a)
             return 0;
         int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
-        if (op == LEX_TOKEN_EXCLAMATION)
+        if (op == lex::LEX_TOKEN_EXCLAMATION)
             return to_bool(make(AST_NODE_UNARY,
                                 ast_builder_type_basic(AST_TYPE_INT), truth(a),
-                                0, 0, LEX_TOKEN_EXCLAMATION, 0));
+                                0, 0, lex::LEX_TOKEN_EXCLAMATION, 0));
         if (!op)
             return fail("a unary operator", n.at);
         return make(AST_NODE_UNARY, ast_unqualified_type(type(n.type, n.at)), a,

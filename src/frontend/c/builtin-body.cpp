@@ -110,24 +110,24 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
                                   uint32_t *first)
 {
     char src[BODY_TEXT_MAX + 160];
-    lex_token toks[BODY_TEXT_MAX + 2];
+    lex::Token toks[BODY_TEXT_MAX + 2];
     uint64_t scratch[512];
     size_t n = strlen(text);
     uint32_t count;
 
-    if (n >= BODY_TEXT_MAX || lex_scratch_size(n) > sizeof scratch)
+    if (n >= BODY_TEXT_MAX || lex::scratch_size(n) > sizeof scratch)
         VBUG("a builtin body is too long");
     memset(src, 0, sizeof src);
     memcpy(src, text, n);
     /* src is this frame's: the intern table keeps the pointer of the first
        spelling it sees, so identifiers are interned as copies */
-    int not_interned = lex_identifiers_not_interned;
+    int not_interned = lex::identifiers_not_interned;
 
-    lex_identifiers_not_interned = 1;
-    count = lex_tokenize(src, n, toks, scratch);
-    lex_identifiers_not_interned = not_interned;
+    lex::identifiers_not_interned = 1;
+    count = lex::tokenize(src, n, toks, scratch);
+    lex::identifiers_not_interned = not_interned;
     for (auto &token : vspan(toks, count))
-        if (token.kind == LEX_TOKEN_IDENTIFIER)
+        if (token.kind == lex::LEX_TOKEN_IDENTIFIER)
             token.id = vintern_copy(src + token.off, token.len);
     *first = c->nlzt;
     for (const auto &token : vspan(toks, count)) {
@@ -139,7 +139,8 @@ static void cc_body_tokens_append(cc *c, const char *text, uint32_t loc,
         t.id = token.id;
         t.loc = loc;
         t.kind = token.kind;
-        t.flags = token.flags & static_cast<uint8_t>(~LEX_TOKEN_FLAG_SPLICED);
+        t.flags =
+            token.flags & static_cast<uint8_t>(~lex::LEX_TOKEN_FLAG_SPLICED);
         cc_lazy_body_token_append(c, &t);
     }
 }
@@ -177,7 +178,7 @@ static uint32_t cc_body_parse(cc *c, const char *text, uint32_t loc)
     n = expr(c);
     c->in_body--;
     c->fn = fn;
-    if (!cc_token_is(c, LEX_TOKEN_EOF))
+    if (!cc_token_is(c, lex::LEX_TOKEN_EOF))
         cc_report_error(
             c, loc, "internal error: builtin body '%s' is not one expression",
             text);

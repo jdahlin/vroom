@@ -398,7 +398,7 @@ static void a64_switch_tree(codegen_context *e, const em_switch_case *cases,
     uint32_t left = mid ? a64_label_new(e) : dflt;
     codegen_value a = codegen_value_register(r),
                   b = codegen_value_constant(p->lo);
-    int cond = emit_cmp(e, LEX_TOKEN_LESS, cx, sg, &a, &b);
+    int cond = emit_cmp(e, lex::LEX_TOKEN_LESS, cx, sg, &a, &b);
 
     val_free(e, &b);
     a64_branch_condition_emit(e, cond, left);
@@ -407,7 +407,7 @@ static void a64_switch_tree(codegen_context *e, const em_switch_case *cases,
         a64_branch_condition_emit(e, A64_CONDITION_EQ, p->target);
     } else {
         b = codegen_value_constant(p->hi);
-        cond = emit_cmp(e, LEX_TOKEN_LESS_EQUAL, cx, sg, &a, &b);
+        cond = emit_cmp(e, lex::LEX_TOKEN_LESS_EQUAL, cx, sg, &a, &b);
         val_free(e, &b);
         a64_branch_condition_emit(e, cond, p->target);
     }
@@ -445,7 +445,7 @@ static void a64_switch_table(codegen_context *e, const em_switch_case *cases,
     }
     codegen_value a = codegen_value_register(t),
                   b = codegen_value_constant(static_cast<i128>(span));
-    int cond = emit_cmp(e, LEX_TOKEN_GREATER, cx, false, &a, &b);
+    int cond = emit_cmp(e, lex::LEX_TOKEN_GREATER, cx, false, &a, &b);
     val_free(e, &b);
     a64_branch_condition_emit(e, cond, dflt);
     if (e->jump_table_label_count + static_cast<uint32_t>(span) + 1 >
@@ -575,14 +575,16 @@ static void gen_switch(codegen_context *e, uint32_t n)
             int copy = treg(e);
             a64_record_emit_move(e, 1, copy, source);
             codegen_value test = a64_bigcmp(
-                e, lo == hi ? LEX_TOKEN_EQUAL_EQUAL : LEX_TOKEN_GREATER_EQUAL,
+                e,
+                lo == hi ? lex::LEX_TOKEN_EQUAL_EQUAL
+                         : lex::LEX_TOKEN_GREATER_EQUAL,
                 ct, codegen_value_register(copy), codegen_value_constant(lo));
             a64_branch_compare_zero_emit(e, false, 1, toreg(e, &test), next);
             val_free(e, &test);
             if (lo != hi) {
                 copy = treg(e);
                 a64_record_emit_move(e, 1, copy, source);
-                test = a64_bigcmp(e, LEX_TOKEN_LESS_EQUAL, ct,
+                test = a64_bigcmp(e, lex::LEX_TOKEN_LESS_EQUAL, ct,
                                   codegen_value_register(copy),
                                   codegen_value_constant(hi));
                 a64_branch_compare_zero_emit(e, false, 1, toreg(e, &test),
@@ -650,7 +652,7 @@ static void gen_switch(codegen_context *e, uint32_t n)
                     codegen_value a = codegen_value_register(r),
                                   b = codegen_value_constant(lo);
 
-                    emit_cmp(e, LEX_TOKEN_EQUAL_EQUAL, cx, false, &a, &b);
+                    emit_cmp(e, lex::LEX_TOKEN_EQUAL_EQUAL, cx, false, &a, &b);
                     val_free(e, &b);
                     a64_branch_condition_emit(e, A64_CONDITION_EQ,
                                               e->case_labels[e->cases[k]]);

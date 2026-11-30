@@ -315,31 +315,31 @@ VPRIV codegen_value a64w_bin(codegen_context *e, int op, int size, bool sgn,
     int ra = toreg(e, &a), rb = toreg(e, &b), x = size == 8, code;
 
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         code = A64_OP_ADD;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         code = A64_OP_SUB;
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         code = A64_OP_AND;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         code = A64_OP_ORR;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         code = A64_OP_EOR;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         a64_record_emit_four_registers(e, A64_OP_MADD, x, ra, ra, rb, ZR);
         tfree(e, rb);
         return a;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         code = A64_OP_UDIV;
         if (sgn)
             code = A64_OP_SDIV;
         break;
-    case LEX_TOKEN_PERCENT: {
+    case lex::LEX_TOKEN_PERCENT: {
         int quotient = treg(e), divide = A64_OP_UDIV;
 
         if (sgn)
@@ -349,10 +349,10 @@ VPRIV codegen_value a64w_bin(codegen_context *e, int op, int size, bool sgn,
         tfree(e, quotient), tfree(e, rb);
         return a;
     }
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         code = A64_OP_LSLV;
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         code = A64_OP_LSRV;
         if (sgn)
             code = A64_OP_ASRV;
@@ -370,9 +370,9 @@ VPRIV codegen_value a64w_un(codegen_context *e, int op, int size,
 {
     int r = toreg(e, &a), code = A64_OP_ORN;
 
-    if (op == LEX_TOKEN_MINUS)
+    if (op == lex::LEX_TOKEN_MINUS)
         code = A64_OP_SUB;
-    else if (op != LEX_TOKEN_TILDE)
+    else if (op != lex::LEX_TOKEN_TILDE)
         a64w_bail(e, "un: operator");
     a64_record_emit_three_registers(e, code, size == 8, r, ZR, r);
     return a;

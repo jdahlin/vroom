@@ -203,7 +203,7 @@ VPRIV int generation_enter(uint32_t pgrp)
                     atomic_store(&vccd::generation_restart_pending, 1);
                     return 2;
                 }
-                lex_cache_flush();
+                lex::cache_flush();
                 pp_directory_cache_flush();
                 vccd::diagnostics_build_new();
                 pp_include_cache_flush();
@@ -211,7 +211,7 @@ VPRIV int generation_enter(uint32_t pgrp)
             } else if (
                 vccd::
                     generation_group_count) { /* jobs are running: keep the caches, but check each answer once before it is reused */
-                vcache_new_epoch();
+                lex::vcache_new_epoch();
             }
             for (int j = 0; j < vccd::generation_group_count;
                  j++) /* forget the groups long gone */

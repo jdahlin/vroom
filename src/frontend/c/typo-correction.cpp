@@ -269,7 +269,7 @@ CC_PRIVATE uint32_t cc_undeclared_report(cc *c, const char *msg, uint32_t id,
 
 CC_PRIVATE bool cc_token_is_typedef_name(cc *c, const ptok *t)
 {
-    if (t->kind != LEX_TOKEN_IDENTIFIER || cc_token_keyword(t))
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER || cc_token_keyword(t))
         return false;
     return cc_symbol_is_typedef_identifier(c, t->id);
 }

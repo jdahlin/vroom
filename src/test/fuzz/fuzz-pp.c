@@ -9,7 +9,7 @@
  * /fuzz/sys is the only search directory (a system one), so "a.h", "b.h"
  * resolve next to the includer and <c.h>, "sys/c.h" through the path.  A
  * leading \x02 byte selects assembler-with-cpp mode.  Nothing touches the
- * file system: lex_file_get_hook serves the files, the header cache is off.
+ * file system: lex::file_get_hook serves the files, the header cache is off.
  *
  * Oracles: ASan/UBSan, the fuzzer's timeout (hangs), and a few invariants
  * on every delivered token (spelling, location).  Output is cut off after
@@ -32,7 +32,7 @@
 
 enum { NFILE = 4 };
 static const char *const names[NFILE] = { "/fuzz/main.c", "/fuzz/a.h", "/fuzz/b.h", "/fuzz/sys/c.h" };
-static lex_file files[NFILE];
+static lex::File files[NFILE];
 static bool present[NFILE];
 static int devnull, print;	/* FUZZ_PP_PRINT=1: tokens and diagnostics to stderr */
 
@@ -48,7 +48,7 @@ static const char predef[] =
 	"#define __ARM_ACLE_VERSION(year,quarter,patch) (100 * (year) + 10 * (quarter) + (patch))\n"
 	"#define __has_include_fuzz(x) __has_include(x)\n";
 
-static const lex_file *hook(const char *path, size_t len)
+static const lex::File *hook(const char *path, size_t len)
 {
 	for (int i = 0; i < NFILE; i++)
 		if (present[i] && strlen(names[i]) == len && !memcmp(names[i], path, len))
@@ -64,7 +64,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 	print = getenv("FUZZ_PP_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	vintern_init();
-	lex_file_get_hook = hook;
+	lex::file_get_hook = hook;
 	return 0;
 }
 
@@ -72,12 +72,12 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 static char *load(int i, const uint8_t *d, size_t n, void *scr)
 {
 	char *s = static_cast<char *>(malloc(n + 128));
-	lex_token *t = static_cast<lex_token *>(malloc((n + 2) * sizeof(lex_token)));
+	lex::Token *t = static_cast<lex::Token *>(malloc((n + 2) * sizeof(lex::Token)));
 
 	memcpy(s, d, n);
 	memset(s + n, 0, 128);
-	files[i] = (lex_file){ .path = names[i], .src = s, .size = (uint32_t)n };
-	files[i].ntok = lex_tokenize(s, n, t, scr);
+	files[i] = (lex::File){ .path = names[i], .src = s, .size = (uint32_t)n };
+	files[i].ntok = lex::tokenize(s, n, t, scr);
 	files[i].tok = t;
 	present[i] = true;
 	return s;
@@ -100,7 +100,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		o.asm_mode = 1;
 		d++, n--;
 	}
-	scr = malloc(lex_scratch_size(n));
+	scr = malloc(lex::scratch_size(n));
 	for (int i = 0; i < NFILE; i++) {
 		const uint8_t *e = static_cast<const uint8_t *>(i < NFILE - 1 ? memchr(d, 1, n) : NULL);
 		size_t l = e ? (size_t)(e - d) : n;
@@ -136,17 +136,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 			size_t l;
 
 			pp_token_next(p, &t);
-			if (t.kind == LEX_TOKEN_EOF)
+			if (t.kind == lex::LEX_TOKEN_EOF)
 				break;
 			FUZZ_CHECK(t.kind <= PP_TOKEN_KIND_DIRECTIVE_LINE, "kind %u", t.kind);
-			FUZZ_CHECK(t.kind == LEX_TOKEN_IDENTIFIER ? t.id != 0 : 1, "identifier without id");
+			FUZZ_CHECK(t.kind == lex::LEX_TOKEN_IDENTIFIER ? t.id != 0 : 1, "identifier without id");
 			if (t.len <= MAXIN) {
 				const char *s = pp_token_spell(&t, sp, &l);
 
 				FUZZ_CHECK(l <= t.len, "spelling %zu > %u", l, t.len);
 				if (print)
-					fprintf(stderr, "%s%.*s", t.flags & LEX_TOKEN_FLAG_LINE_START ? "\n" : t.flags & LEX_TOKEN_FLAG_SPACE_BEFORE ? " " : "", (int)l, s);
-				if (t.kind == LEX_TOKEN_IDENTIFIER)
+					fprintf(stderr, "%s%.*s", t.flags & lex::LEX_TOKEN_FLAG_LINE_START ? "\n" : t.flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE ? " " : "", (int)l, s);
+				if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
 					FUZZ_CHECK(vintern_ents[t.id].len == l && !memcmp(vintern_ents[t.id].s, s, l),
 						   "identifier spelling vs id %u", t.id);
 			}

@@ -275,7 +275,7 @@ CC_PRIVATE uint32_t cc_builtin_os_log_build(cc *c, int id, uint32_t loc)
     cc_dereference_build(                                                      \
         c,                                                                     \
         cc_binary_build(                                                       \
-            c, LEX_TOKEN_PLUS, cc_node_rvalue(c, p),                           \
+            c, lex::LEX_TOKEN_PLUS, cc_node_rvalue(c, p),                      \
             cc_node_integer_new(c, (OFF), cc_type_basic(AST_TYPE_LONG), loc),  \
             loc),                                                              \
         loc)
@@ -307,7 +307,7 @@ CC_PRIVATE uint32_t cc_builtin_os_log_build(cc *c, int id, uint32_t loc)
                           loc);
             ast_qualified_type t = AST_NODE(v)->ty;
             uint32_t at = cc_binary_build(
-                c, LEX_TOKEN_PLUS, cc_node_rvalue(c, p),
+                c, lex::LEX_TOKEN_PLUS, cc_node_rvalue(c, p),
                 cc_node_integer_new(c, static_cast<i128>(off),
                                     cc_type_basic(AST_TYPE_LONG), loc),
                 loc);

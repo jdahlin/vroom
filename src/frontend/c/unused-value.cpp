@@ -86,8 +86,9 @@ static bool cc_unused_value_walk(cc *c, uint32_t e, cc_unused_value_state *w)
     case AST_NODE_NONE:
         return false;
     case AST_NODE_UNARY:
-        if (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS ||
-            x->aux == LEX_TOKEN_TILDE || x->aux == LEX_TOKEN_EXCLAMATION)
+        if (x->aux == lex::LEX_TOKEN_PLUS || x->aux == lex::LEX_TOKEN_MINUS ||
+            x->aux == lex::LEX_TOKEN_TILDE ||
+            x->aux == lex::LEX_TOKEN_EXCLAMATION)
             goto unop;
         return false;
     case AST_NODE_DEREFERENCE:
@@ -187,7 +188,7 @@ static bool cc_unused_value_walk(cc *c, uint32_t e, cc_unused_value_state *w)
 CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e)
 {
     if (AST_NODE(e)->op != AST_NODE_BINARY ||
-        !lex_token_is_comparison(AST_NODE(e)->aux) ||
+        !lex::token_is_comparison(AST_NODE(e)->aux) ||
         (AST_NODE(e)->flags & (AST_NODE_FLAG_PARENTHESIZED |
                                AST_NODE_FLAG_FROM_MACRO | AST_NODE_FLAG_ERROR)))
         return false;
@@ -196,14 +197,14 @@ CC_PRIVATE bool cc_unused_comparison_check(cc *c, uint32_t e)
         uint32_t op = AST_NODE(e)->loc;
         diag_span r = {cc_node_range_bare(c, AST_NODE(e)->a).b,
                        cc_node_range_bare(c, AST_NODE(e)->b).e};
-        bool eq =
-            k == LEX_TOKEN_EQUAL_EQUAL || k == LEX_TOKEN_EXCLAMATION_EQUAL;
+        bool eq = k == lex::LEX_TOKEN_EQUAL_EQUAL ||
+                  k == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
 
         if (cc_report_warning(c, "unused-comparison", true,
                               cc_warning_group_all, op, &r, 1, nullptr, 0,
                               "%s comparison result unused",
                               eq ? "equality" : "relational") &&
-            k == LEX_TOKEN_EQUAL_EQUAL) {
+            k == lex::LEX_TOKEN_EQUAL_EQUAL) {
             diag_span orr = {op, op + 2};
             diag_fixit fx = {op, op + 2, "=", 0};
             diag_info d = {"note", op, &orr, 1, &fx, 1, nullptr, 0};
@@ -252,7 +253,7 @@ CC_PRIVATE void cc_unused_value_check(cc *c, uint32_t e, bool comma)
     if (!c->fn || !e || (AST_NODE(e)->flags & AST_NODE_FLAG_ERROR))
         return;
     if (comma && AST_NODE(e)->op == AST_NODE_BINARY &&
-        lex_token_is_comparison(AST_NODE(e)->aux) &&
+        lex::token_is_comparison(AST_NODE(e)->aux) &&
         !(AST_NODE(e)->flags &
           (AST_NODE_FLAG_PARENTHESIZED | AST_NODE_FLAG_FROM_MACRO)) &&
         (c->in_stmtexpr || cc_unused_comparison_check(c, e)))

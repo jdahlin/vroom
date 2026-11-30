@@ -463,16 +463,16 @@ CC_PRIVATE void cc_translation_unit_parse(cc *c)
             cc_replay_coverage_boundary(c);
         if (unlikely(c->dr) && cc_replay_boundary(c))
             continue; /* replayed: at a boundary again */
-        if (cc_token_is(c, LEX_TOKEN_EOF))
+        if (cc_token_is(c, lex::LEX_TOKEN_EOF))
             break;
-        if (cc_token_is(c, LEX_TOKEN_SEMICOLON)) {
+        if (cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
             CC_REPORT_EXTENSION_DELETE(c, ";", tok(c)->flags, "extra-semi",
                                        cc_warning_group_pedantic, tok(c)->loc,
                                        "extra ';' outside of a function");
             next(c);
             continue;
         }
-        if (unlikely(cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))) {
+        if (unlikely(cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))) {
             cc_report_error(c, tok(c)->loc, "extraneous closing brace ('}')");
             next(c);
             continue;

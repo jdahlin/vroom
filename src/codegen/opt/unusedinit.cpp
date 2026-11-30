@@ -45,24 +45,25 @@ static bool em_unused_pure(cc *c, uint32_t n, unsigned *left)
             return false;
         return em_unused_pure(c, x->a, left);
     case AST_NODE_UNARY:
-        if (x->aux != LEX_TOKEN_PLUS && x->aux != LEX_TOKEN_MINUS &&
-            x->aux != LEX_TOKEN_TILDE && x->aux != LEX_TOKEN_EXCLAMATION)
+        if (x->aux != lex::LEX_TOKEN_PLUS && x->aux != lex::LEX_TOKEN_MINUS &&
+            x->aux != lex::LEX_TOKEN_TILDE &&
+            x->aux != lex::LEX_TOKEN_EXCLAMATION)
             return false;
         return em_unused_pure(c, x->a, left);
     case AST_NODE_BINARY:
         switch (x->aux) {
-        case LEX_TOKEN_PLUS:
-        case LEX_TOKEN_MINUS:
-        case LEX_TOKEN_STAR:
-        case LEX_TOKEN_AMPERSAND:
-        case LEX_TOKEN_PIPE:
-        case LEX_TOKEN_CARET:
-        case LEX_TOKEN_LESS:
-        case LEX_TOKEN_LESS_EQUAL:
-        case LEX_TOKEN_GREATER:
-        case LEX_TOKEN_GREATER_EQUAL:
-        case LEX_TOKEN_EQUAL_EQUAL:
-        case LEX_TOKEN_EXCLAMATION_EQUAL:
+        case lex::LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_AMPERSAND:
+        case lex::LEX_TOKEN_PIPE:
+        case lex::LEX_TOKEN_CARET:
+        case lex::LEX_TOKEN_LESS:
+        case lex::LEX_TOKEN_LESS_EQUAL:
+        case lex::LEX_TOKEN_GREATER:
+        case lex::LEX_TOKEN_GREATER_EQUAL:
+        case lex::LEX_TOKEN_EQUAL_EQUAL:
+        case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
             break;
         default:
             return false;

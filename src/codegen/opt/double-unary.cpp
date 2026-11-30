@@ -14,7 +14,7 @@ VPRIV uint32_t em_double_unary(codegen_context *e, uint32_t n)
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != AST_NODE_UNARY ||
-        (x->aux != LEX_TOKEN_MINUS && x->aux != LEX_TOKEN_TILDE))
+        (x->aux != lex::LEX_TOKEN_MINUS && x->aux != lex::LEX_TOKEN_TILDE))
         return 0;
     inner = N(x->a);
     if (inner->op != AST_NODE_UNARY || inner->aux != x->aux)

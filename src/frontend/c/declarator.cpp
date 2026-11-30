@@ -64,24 +64,24 @@ static bool cc_declarator_parameter_list_parse(cc *c,
     op->kr = false;
     if (!c->in_proto)
         c->nptag = 0;
-    if (cc_token_is(c, LEX_TOKEN_RIGHT_PAREN)) {
+    if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
         if (cc_keyword_map != cc_keyword_map_c23)
             fl |= AST_TYPE_FLAG_NO_PROTOTYPE;
     } else if (cc_token_is_keyword(c, KW_void) &&
-               cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_PAREN) {
+               cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_PAREN) {
         next(c);
-    } else if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+    } else if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                !cc_token_keyword(tok(c)) &&
                !cc_token_is_typedef_name(c, tok(c)) &&
-               (cc_token_peek(c, 1)->kind == LEX_TOKEN_COMMA ||
-                cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_PAREN)) {
+               (cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_COMMA ||
+                cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_PAREN)) {
         /* K&R identifier list: int for now, the declarations before the body set the types */
         fl |= AST_TYPE_FLAG_NO_PROTOTYPE;
         op->kr = true;
         for (;;) {
             uint32_t s;
 
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER) ||
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
                 cc_token_keyword(tok(c)))
                 cc_report_fatal(c, tok(c)->loc, "expected identifier");
             s = cc_symbol_new(c, AST_SYMBOL_VARIABLE, tok(c)->id,
@@ -90,7 +90,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
             c->syms[s].sc = AST_STORAGE_AUTO;
             cc_id_list_append(c, &psyms, s);
             next(c);
-            if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 break;
         }
     } else {
@@ -103,19 +103,19 @@ static bool cc_declarator_parameter_list_parse(cc *c,
             uint32_t first, nops, s;
             ast_qualified_type t;
 
-            if (cc_token_accept(c, LEX_TOKEN_ELLIPSIS)) {
+            if (cc_token_accept(c, lex::LEX_TOKEN_ELLIPSIS)) {
                 fl |= AST_TYPE_FLAG_VARIADIC;
                 break;
             }
             if (!cc_declaration_specifiers_parse(c, &ds, true)) {
                 /* clang: an implicit-int parameter is only an error outside system headers */
-                if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+                if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                     !cc_token_keyword(tok(c)) &&
                     pp_location_is_in_system_header(c->p, tok(c)->loc)) {
                     memset(&ds, 0, sizeof(ds));
                     ds.ty = cc_type_basic(AST_TYPE_INT);
                     ds.loc = tok(c)->loc;
-                } else if (cc_token_is(c, LEX_TOKEN_IDENTIFIER)) {
+                } else if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
                     cc_declaration_specifiers_unknown_type_report(c, &ds, true);
                 } else {
                     cc_report_fatal(c, tok(c)->loc,
@@ -185,7 +185,8 @@ static bool cc_declarator_parameter_list_parse(cc *c,
             } else if (pk == AST_TYPE_FUNCTION) {
                 t = cc_type_pointer(c, t);
             } else if (unlikely(pk == AST_TYPE_VOID)) {
-                if (!d.name && !ptys.n && !cc_token_is(c, LEX_TOKEN_COMMA) &&
+                if (!d.name && !ptys.n &&
+                    !cc_token_is(c, lex::LEX_TOKEN_COMMA) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
                 /* "(int a, void)", "(void x)": clang's errors (where the name would be);
@@ -227,7 +228,7 @@ static bool cc_declarator_parameter_list_parse(cc *c,
                                                           : AST_STORAGE_AUTO;
             cc_symbol_bind(c, s);
             cc_id_list_append(c, &psyms, s);
-            if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+            if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
                 break;
         }
         c->in_proto--;
@@ -237,9 +238,9 @@ static bool cc_declarator_parameter_list_parse(cc *c,
             c, voidat,
             "'void' must be the first and only parameter if specified");
     cc_scope_close_prototype(c);
-    bool ok = cc_token_is(c, LEX_TOKEN_RIGHT_PAREN);
+    bool ok = cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
 
-    cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+    cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
     op->kind = 2;
     op->fl = static_cast<uint16_t>(fl);
     op->a = cc_id_list_freeze(c, &ptys);
@@ -281,12 +282,12 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
     op->np =
         tok(c)
             ->loc; /* where the size is written (an array of VLAs: its size node) */
-    if (cc_token_accept(c, LEX_TOKEN_RIGHT_SQUARE)) {
+    if (cc_token_accept(c, lex::LEX_TOKEN_RIGHT_SQUARE)) {
         op->fl = AST_TYPE_FLAG_INCOMPLETE;
         return;
     }
-    if (cc_token_is(c, LEX_TOKEN_STAR) &&
-        cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_SQUARE) {
+    if (cc_token_is(c, lex::LEX_TOKEN_STAR) &&
+        cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
         next(c), next(c);
         op->fl = AST_TYPE_FLAG_VLA;
         op->a = 0;
@@ -297,7 +298,7 @@ static void cc_declarator_array_suffix_parse(cc *c, cc_declarator_operation *op,
         i128 v;
         cc_value bound;
 
-        cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
+        cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
         if (!cc_type_is_integer(c, AST_NODE(n)->ty)) {
             diag_span r = cc_node_range(c, n);
 
@@ -343,15 +344,15 @@ static bool cc_declarator_nested_parse(cc *c, bool abstract_ok)
     const ptok *t = cc_token_peek(c, 1);
     int kw = cc_token_keyword(t);
 
-    if (t->kind == LEX_TOKEN_STAR || t->kind == LEX_TOKEN_CARET)
+    if (t->kind == lex::LEX_TOKEN_STAR || t->kind == lex::LEX_TOKEN_CARET)
         return true;
-    if (t->kind == LEX_TOKEN_LEFT_PAREN)
+    if (t->kind == lex::LEX_TOKEN_LEFT_PAREN)
         return true; /* "((": only a nested declarator (an abstract one or a named one) */
-    if (t->kind == LEX_TOKEN_LEFT_SQUARE)
+    if (t->kind == lex::LEX_TOKEN_LEFT_SQUARE)
         return abstract_ok;
     if (kw == KW___attribute__ || kw == KW___attribute)
         return true;
-    if (t->kind == LEX_TOKEN_IDENTIFIER && !kw &&
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !kw &&
         !cc_token_is_typedef_name(c, t))
         return true;
     return false;
@@ -399,11 +400,12 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
     memset(d, 0, sizeof(*d));
     d->loc = tok(c)->loc;
     for (;;) {
-        if (cc_token_is(c, LEX_TOKEN_STAR) ||
+        if (cc_token_is(c, lex::LEX_TOKEN_STAR) ||
             cc_token_is(
                 c,
-                LEX_TOKEN_CARET)) { /* ^: a block pointer (Darwin SDK prototypes) */
-            int q = 0, blk = cc_token_is(c, LEX_TOKEN_CARET);
+                lex::
+                    LEX_TOKEN_CARET)) { /* ^: a block pointer (Darwin SDK prototypes) */
+            int q = 0, blk = cc_token_is(c, lex::LEX_TOKEN_CARET);
 
             next(c);
 
@@ -423,8 +425,9 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
                 else if (cc_token_is_nullability(c, tok(c)))
                     ;
                 else if (kw == KW___attribute__ || kw == KW___attribute ||
-                         (cc_token_is(c, LEX_TOKEN_LEFT_SQUARE) &&
-                          cc_token_peek(c, 1)->kind == LEX_TOKEN_LEFT_SQUARE)) {
+                         (cc_token_is(c, lex::LEX_TOKEN_LEFT_SQUARE) &&
+                          cc_token_peek(c, 1)->kind ==
+                              lex::LEX_TOKEN_LEFT_SQUARE)) {
                     cc_attribute_list_parse(c, &d->at);
                     continue;
                 } else
@@ -446,7 +449,7 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
         }
         break;
     }
-    if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN) &&
+    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
         cc_declarator_nested_parse(c, abstract_ok)) {
         uint32_t plb0 = tok(c)->loc;
 
@@ -466,7 +469,7 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
             ns++;
         } else {
             cc_declarator_parse(c, &id, abstract_ok, &ifirst, &inops);
-            cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, plb0);
+            cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, plb0);
             d->name = id.name;
             d->loc = id.loc;
             cc_attribute_merge(&d->at, &id.at);
@@ -477,7 +480,7 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
             }
             inner = true;
         }
-    } else if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+    } else if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                !cc_token_keyword(tok(c))) {
         d->name = tok(c)->id;
         d->loc = tok(c)->loc;
@@ -492,8 +495,8 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
 		   declarator, and the name was expected after it */
         cc_report_fatal(
             c,
-            cc_token_is(c, LEX_TOKEN_LEFT_PAREN) ? cc_token_peek(c, 1)->loc
-                                                 : tok(c)->loc,
+            cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN) ? cc_token_peek(c, 1)->loc
+                                                      : tok(c)->loc,
             c->in_struct
                 ? "expected member name or ';' after declaration specifiers"
                 : "expected identifier or '('");
@@ -502,12 +505,12 @@ CC_PRIVATE void cc_declarator_parse(cc *c, cc_declarator *d, bool abstract_ok,
     }
     cc_attribute_list_parse(c, &d->at);
     for (;;) {
-        if (cc_token_accept(c, LEX_TOKEN_LEFT_SQUARE)) {
+        if (cc_token_accept(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
             if (static_cast<uint32_t>(ns) == scap)
                 sufs = cc_declarator_operations_grow(
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             cc_declarator_array_suffix_parse(c, &sufs[ns++], d->name);
-        } else if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
+        } else if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
             uint32_t plb;
 
             next(c);

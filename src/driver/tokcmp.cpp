@@ -30,46 +30,46 @@ namespace driver
 {
 
 /* the tokens of a file (whole, zero padded), lexed */
-static lex_file tokens_lex_string(const char *s, size_t n)
+static lex::File tokens_lex_string(const char *s, size_t n)
 {
-    lex_file f = {nullptr};
+    lex::File f = {nullptr};
     char *src =
         static_cast<char *>(mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
                                  MAP_PRIVATE | MAP_ANON, -1, 0));
-    lex_token *tok = static_cast<lex_token *>(
-        mmap(nullptr, (n + 2) * sizeof(lex_token), PROT_READ | PROT_WRITE,
+    lex::Token *tok = static_cast<lex::Token *>(
+        mmap(nullptr, (n + 2) * sizeof(lex::Token), PROT_READ | PROT_WRITE,
              MAP_PRIVATE | MAP_ANON, -1, 0));
-    size_t sn = lex_scratch_size(n) + 4096;
+    size_t sn = lex::scratch_size(n) + 4096;
     void *scr = mmap(nullptr, sn, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANON, -1, 0);
 
     memcpy(src, s, n);
     f.src = src;
     f.size = static_cast<uint32_t>(n);
-    f.ntok = lex_tokenize(src, n, tok, scr);
+    f.ntok = lex::tokenize(src, n, tok, scr);
     f.tok = tok;
     munmap(scr, sn);
     return f;
 }
 
-static void tokens_lex_free(lex_file *f)
+static void tokens_lex_free(lex::File *f)
 {
     munmap(const_cast<void *>(static_cast<const void *>(f->src)),
            f->size + 4096);
     munmap(const_cast<void *>(static_cast<const void *>(f->tok)),
-           (f->size + 2) * sizeof(lex_token));
+           (f->size + 2) * sizeof(lex::Token));
 }
 
-static size_t tokens_spelling_get(const lex_file *f, const lex_token *t,
+static size_t tokens_spelling_get(const lex::File *f, const lex::Token *t,
                                   char *b)
 {
-    if (t->flags & LEX_TOKEN_FLAG_SPLICED)
-        return lex_token_spell(f->src, t, b);
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
+        return lex::token_spell(f->src, t, b);
     memcpy(b, f->src + t->off, t->len);
     return t->len;
 }
 
-static unsigned tokens_line_number(const lex_file *f, uint32_t off)
+static unsigned tokens_line_number(const lex::File *f, uint32_t off)
 {
     unsigned l = 1;
 
@@ -78,7 +78,7 @@ static unsigned tokens_line_number(const lex_file *f, uint32_t off)
     return l;
 }
 
-static void tokens_context_print(const char *what, const lex_file *f,
+static void tokens_context_print(const char *what, const lex::File *f,
                                  uint32_t i)
 {
     uint32_t a = i > 12 ? i - 12 : 0, e = i + 12 < f->ntok ? i + 12 : f->ntok;
@@ -95,12 +95,12 @@ static void tokens_context_print(const char *what, const lex_file *f,
     fputc('\n', stderr);
 }
 
-static int tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
+static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
                                   char *ba, char *bb);
 
 /* XXH3 of a token stream: per token the kind, the clean spelling's length and
  * the spelling (what driver_tokens_compare_buffers compares) */
-static uint64_t tokens_hash(const lex_file *f)
+static uint64_t tokens_hash(const lex::File *f)
 {
     size_t cap = static_cast<size_t>(f->size) +
                  static_cast<size_t>(f->ntok) * 5 + 64,
@@ -110,7 +110,7 @@ static uint64_t tokens_hash(const lex_file *f)
     uint64_t h;
 
     for (auto &token : vspan(f->tok, f->ntok)) {
-        const lex_token *t = &token;
+        const lex::Token *t = &token;
         size_t l;
 
         if (n + 5 + t->len + 64 >
@@ -180,7 +180,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     vintern_init();
     VAUTOCLOSE int fd = open(refpath, O_RDONLY);
     struct stat st;
-    lex_file A, B;
+    lex::File A, B;
     static _Thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
@@ -193,14 +193,14 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
         ba = static_cast<char *>(malloc(1 << 20));
         bb = static_cast<char *>(malloc(1 << 20));
     }
-    lex_identifiers_not_interned =
+    lex::identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
     A = driver::tokens_lex_string(ours, on);
     /* VPP_CMP_NOCACHE=1: always lex and compare the reference */
     cached = !getenv("VPP_CMP_NOCACHE") &&
              driver::tokens_hash_cache_read(refpath, &st, &rh);
     if (cached && driver::tokens_hash(&A) == rh) {
-        lex_identifiers_not_interned = 0;
+        lex::identifiers_not_interned = 0;
         printf("same: %u tokens\n", A.ntok);
         driver::tokens_lex_free(&A);
         return 0;
@@ -212,7 +212,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
 
         VCLOSE(fd);
         B = driver::tokens_lex_string(m, static_cast<size_t>(st.st_size));
-        lex_identifiers_not_interned = 0;
+        lex::identifiers_not_interned = 0;
         munmap(m, static_cast<size_t>(st.st_size) + 1);
     }
     if (!cached)
@@ -224,13 +224,13 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     return r;
 }
 
-static int tokens_compare_buffers(const lex_file *pa, const lex_file *pb,
+static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
                                   char *ba, char *bb)
 {
-    const lex_file A = *pa, B = *pb;
+    const lex::File A = *pa, B = *pb;
 
     for (uint32_t i = 0;; i++) {
-        const lex_token *x = &A.tok[i], *y = &B.tok[i];
+        const lex::Token *x = &A.tok[i], *y = &B.tok[i];
         size_t nx, ny;
 
         if (i == A.ntok || i == B.ntok) {
@@ -281,13 +281,14 @@ VPRIV void tokens_hash_run(driver::Job *job, pp *p,
             unsigned char kf[2];
 
             pp_token_next(p, &t);
-            if (t.kind == LEX_TOKEN_EOF)
+            if (t.kind == lex::LEX_TOKEN_EOF)
                 break;
             n++;
             if (count_only)
                 continue;
-            kf[0] = t.kind, kf[1] = t.flags & (LEX_TOKEN_FLAG_LINE_START |
-                                               LEX_TOKEN_FLAG_SPACE_BEFORE);
+            kf[0] = t.kind,
+            kf[1] = t.flags & (lex::LEX_TOKEN_FLAG_LINE_START |
+                               lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
             DRIVER_TOKENS_HASH_BYTES(kf, 2);
             DRIVER_TOKENS_HASH_BYTES(
                 &t.loc,
@@ -295,7 +296,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp *p,
             sp = t.len < sizeof(tmp) ? pp_token_spell(&t, tmp, &sl)
                                      : (sl = 0, "");
             DRIVER_TOKENS_HASH_BYTES(sp, sl);
-            if (t.kind == LEX_TOKEN_IDENTIFIER)
+            if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
                 DRIVER_TOKENS_HASH_BYTES(vintern_ents[t.id].s,
                                          vintern_ents[t.id].len);
         }

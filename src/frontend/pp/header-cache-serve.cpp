@@ -61,7 +61,7 @@ pp_header_cache_counter_spell(pp *p, const pp_header_cache_entry *e,
     memset(w, 0, 16);
     t->s = b;
     t->len = static_cast<uint32_t>(w - b);
-    if (t->kind == LEX_TOKEN_IDENTIFIER)
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
         t->id = vintern_copy(b, t->len);
 }
 
@@ -73,7 +73,7 @@ VPRIV void pp_header_cache_serve_token(pp *p, pp_context *c, ptok *t)
                                c->source, c->location);
     t->ctr = 0;
     p->token_unrecorded = c->unrecorded;
-    if (t->kind == LEX_TOKEN_IDENTIFIER)
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
         t->flags |=
             PP_TOKEN_FLAG_NO_EXPAND; /* handed out as recorded: expanded already */
     if (unlikely(c->next_counter_run < e->counter_run_count &&
@@ -92,12 +92,12 @@ int pp_lazy_body_skip(pp *p, const ptok *lb, pp_lazy *z)
     uint32_t k, lo, hi;
 
     if (c->type != PP_CONTEXT_SERVED || !c->index ||
-        lb->kind != LEX_TOKEN_LEFT_BRACE || p->owed_spacing ||
+        lb->kind != lex::LEX_TOKEN_LEFT_BRACE || p->owed_spacing ||
         (p->recording.on && !c->unrecorded))
         return 0;
     e = c->entry;
     k = c->index - 1;
-    if (e->own_tokens[k].kind != LEX_TOKEN_LEFT_BRACE ||
+    if (e->own_tokens[k].kind != lex::LEX_TOKEN_LEFT_BRACE ||
         !e->own_tokens[k].loc ||
         lb->loc != c->location + e->own_tokens[k].loc - 1)
         return 0;
@@ -134,7 +134,7 @@ void pp_lazy_body_token_get(pp *p, pp_lazy *z, ptok *t)
 
     pp_header_cache_token_load(t, &e->own_tokens[k], e->escape_tokens,
                                pp_shared_base(), z->base);
-    if (t->kind == LEX_TOKEN_IDENTIFIER)
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
         t->flags |= PP_TOKEN_FLAG_NO_EXPAND;
     while (z->ci < e->counter_run_count && e->counter_runs[z->ci].off < k)
         z->ci++;

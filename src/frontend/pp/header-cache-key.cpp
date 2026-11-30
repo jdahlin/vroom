@@ -93,7 +93,7 @@ VPRIV bool pp_header_cache_signatures_get(const pp_opts *o, uint32_t *sig,
 }
 
 VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
-                                                   const lex_file *f,
+                                                   const lex::File *f,
                                                    int32_t sdir, uint32_t nfile,
                                                    const char *spath,
                                                    uint8_t sys, bool make)
@@ -146,7 +146,7 @@ VPRIV pp_header_cache_key *pp_header_cache_key_get(uint32_t sig,
     return nullptr;
 }
 
-VPRIV int pp_once_file_find(const pp *p, const lex_file *f)
+VPRIV int pp_once_file_find(const pp *p, const lex::File *f)
 {
     /* the same file by any path (symlink, hard link, a/../a): clang's FileEntry */
     for (uint32_t i = 0; i < p->once_file_count; i++)
@@ -157,10 +157,10 @@ VPRIV int pp_once_file_find(const pp *p, const lex_file *f)
     return -1;
 }
 
-VPRIV void pp_once_file_add(pp *p, const lex_file *f)
+VPRIV void pp_once_file_add(pp *p, const lex::File *f)
 {
     if (p->once_file_count == p->once_file_capacity) {
-        const lex_file **n = static_cast<const lex_file **>(varena_alloc(
+        const lex::File **n = static_cast<const lex::File **>(varena_alloc(
             &p->permanent_region, 2 * p->once_file_capacity * sizeof(*n)));
 
         memcpy(n, p->once_files, p->once_file_count * sizeof(*n));

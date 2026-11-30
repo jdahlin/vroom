@@ -27,7 +27,7 @@ struct pp_include_answer {
     uint32_t used, used_signature; /* directories looked at, psig[used] */
     int32_t search_directory;
     uint32_t epoch; /* the cache epoch (lex.h) it was computed in */
-    const lex_file *f;
+    const lex::File *f;
     const char *path;
     /* includer's directory, '\0', name; zero padded to 8 */
 };
@@ -57,8 +57,8 @@ _Atomic unsigned long pp_include_guard_skip_count; /* VPP_TIME */
  * build-tree directory an include search can look in before compiling
  * (PostgreSQL: all of them exist right after `meson setup`).
  */
-static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
-                                         size_t len)
+static const lex::File *pp_path_try_inner(const char *cwd, const char *path,
+                                          size_t len)
 {
     static _Atomic int off_ = -1;
     int off = atomic_load_explicit(&off_, memory_order_relaxed);
@@ -68,7 +68,7 @@ static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
                               memory_order_relaxed);
     atomic_fetch_add_explicit(&pp_include_lookup_count, 1,
                               memory_order_relaxed);
-    const lex_file *f;
+    const lex::File *f;
 
     if (!off && (!cwd || path[0] == '/') && !pp_directory_exists(path, len)) {
         atomic_fetch_add_explicit(&pp_include_guard_skip_count, 1,
@@ -91,36 +91,36 @@ static const lex_file *pp_path_try_inner(const char *cwd, const char *path,
                                       memory_order_relaxed);
             return nullptr;
         }
-        return lex_file_get(abs, cl + 1 + len);
+        return lex::file_get(abs, cl + 1 + len);
     }
-    f = lex_file_get(path, len);
+    f = lex::file_get(path, len);
     return f;
 }
 
 /* trigraph mode reads a private, translated copy (lex_file_trigraphs_replace) */
-VPRIV const lex_file *pp_path_try(const pp_opts *o, const char *path,
-                                  size_t len)
+VPRIV const lex::File *pp_path_try(const pp_opts *o, const char *path,
+                                   size_t len)
 {
-    const lex_file *f = pp_path_try_inner(o->cwd, path, len);
+    const lex::File *f = pp_path_try_inner(o->cwd, path, len);
 
     if (f && o->trigraphs)
-        f = lex_file_trigraphs_replace(f);
+        f = lex::file_trigraphs_replace(f);
     if (f && o->c89)
-        f = lex_file_c89_convert(f);
+        f = lex::file_c89_convert(f);
     if (f && o->no_digraphs)
-        f = lex_file_without_digraphs(f);
-    return f && pp_digit_separators(o) ? lex_file_digit_separators_remove(f)
+        f = lex::file_without_digraphs(f);
+    return f && pp_digit_separators(o) ? lex::file_digit_separators_remove(f)
                                        : f;
 }
 
-static const lex_file *pp_include_find_inner(pp *p, const pp_context *from,
-                                             const char *name, size_t nlen,
-                                             bool angled, bool next,
-                                             int32_t *sdir, const char **path,
-                                             uint32_t *used)
+static const lex::File *pp_include_find_inner(pp *p, const pp_context *from,
+                                              const char *name, size_t nlen,
+                                              bool angled, bool next,
+                                              int32_t *sdir, const char **path,
+                                              uint32_t *used)
 {
     char buf[4096];
-    const lex_file *f;
+    const lex::File *f;
     int32_t start;
 
     *sdir = -1;
@@ -231,7 +231,7 @@ static inline bool pp_include_answer_is_valid(const pp *p,
 {
     return e->used <= static_cast<uint32_t>(p->options->ndirs) &&
            p->search_path_signatures[e->used] == e->used_signature &&
-           e->epoch == vcache_epoch();
+           e->epoch == lex::vcache_epoch();
 }
 
 /* the search path prefix the lookup depended on is an input of the open regions */
@@ -277,8 +277,8 @@ static inline uint8_t pp_include_directory_is_system(const pp *p, int32_t sdir)
 /* the innermost recording level made a lookup that depended on the first used search directories */
 static void pp_include_lookup_record(pp *p, const pp_context *from,
                                      const char *name, size_t nlen, bool angled,
-                                     bool next, const lex_file *f, int32_t sdir,
-                                     const char *path)
+                                     bool next, const lex::File *f,
+                                     int32_t sdir, const char *path)
 {
     pp_recording *r = &p->recording;
     pp_header_cache_lookup *l;
@@ -297,21 +297,21 @@ static void pp_include_lookup_record(pp *p, const pp_context *from,
                     (uint8_t)(f ? pp_include_directory_is_system(p, sdir) : 0));
 }
 
-static const lex_file *
+static const lex::File *
 pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
                    bool angled, bool next, int32_t *sdir, const char **path,
                    const pp_include_answer **ie, uint32_t *usedp);
 
 /* *ie: the cache entry of the answer, if it has one */
-VPRIV const lex_file *pp_include_find(pp *p, const pp_context *from,
-                                      const char *name, size_t nlen,
-                                      bool angled, bool next, int32_t *sdir,
-                                      const char **path,
-                                      const pp_include_answer **ie)
+VPRIV const lex::File *pp_include_find(pp *p, const pp_context *from,
+                                       const char *name, size_t nlen,
+                                       bool angled, bool next, int32_t *sdir,
+                                       const char **path,
+                                       const pp_include_answer **ie)
 {
     uint32_t used;
-    const lex_file *f = pp_include_find_at(p, from, name, nlen, angled, next,
-                                           sdir, path, ie, &used);
+    const lex::File *f = pp_include_find_at(p, from, name, nlen, angled, next,
+                                            sdir, path, ie, &used);
 
     pp_include_search_prefix_record(p, used);
     if (unlikely(p->recording.on) && used)
@@ -329,7 +329,7 @@ VPRIV bool pp_header_cache_lookups_match(pp *p, const pp_header_cache_entry *e)
         int32_t sd = -1;
         const char *path = nullptr;
         uint32_t used;
-        const lex_file *f;
+        const lex::File *f;
 
         if (l->from) {
             memset(&fc, 0, sizeof(fc));
@@ -351,13 +351,13 @@ VPRIV bool pp_header_cache_lookups_match(pp *p, const pp_header_cache_entry *e)
     return true;
 }
 
-static const lex_file *
+static const lex::File *
 pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
                    bool angled, bool next, int32_t *sdir, const char **path,
                    const pp_include_answer **ie, uint32_t *usedp)
 {
     uint32_t used, i, sig = p->options_signature, fsig;
-    const lex_file *f;
+    const lex::File *f;
     char kb[4096 + 16];
     const char *fp;
     size_t dl, kl, kp;
@@ -389,7 +389,7 @@ pp_include_find_at(pp *p, const pp_context *from, const char *name, size_t nlen,
         h = (h ^ w) * 0x9E3779B97F4A7C15ull;
         h ^= h >> 29;
     }
-    ep = vcache_epoch();
+    ep = lex::vcache_epoch();
     for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
          i = (i + 1) & ((1u << PP_INCLUDE_ANSWER_TABLE_BITS) - 1)) {
         e = atomic_load_explicit(&pp_include_answer_table[i],
@@ -458,7 +458,7 @@ done:
     return f;
 }
 
-static void pp_file_entry_add(pp *p, pp_context *c, const lex_file *f,
+static void pp_file_entry_add(pp *p, pp_context *c, const lex::File *f,
                               const char *name)
 {
     size_t nl = strlen(name);
@@ -494,7 +494,7 @@ static void pp_file_entry_add(pp *p, pp_context *c, const lex_file *f,
 /* would clang skip f by its guard: it learns a guard at the end of the file,
  * so f must have been read to its end in this TU (not open now).  Otherwise
  * clang enters f, and -H shows it. */
-static bool pp_include_guard_is_known(const pp *p, const lex_file *f)
+static bool pp_include_guard_is_known(const pp *p, const lex::File *f)
 {
     bool seen = false;
 
@@ -587,7 +587,7 @@ static int pp_prefetch_enabled = -1;
 static void pp_include_prefetch(pp *p, const pp_context *c)
 {
     const pp_skeleton *fi = c->skeleton;
-    const lex_token *vt = c->lexed_tokens;
+    const lex::Token *vt = c->lexed_tokens;
     const char *cwd = p->options->cwd;
     size_t cl = cwd ? strlen(cwd) : 0;
     char buf[4096 + 16];
@@ -617,14 +617,14 @@ static void pp_include_prefetch(pp *p, const pp_context *c)
              d->kind != PP_DIRECTIVE_IMPORT) ||
             b >= d->end_token || depth != (fi->guard_macro ? 1u : 0u))
             continue;
-        if (vt[b].kind == LEX_TOKEN_STRING &&
-            !(vt[b].flags & LEX_TOKEN_FLAG_SPLICED) && vt[b].len > 2) {
+        if (vt[b].kind == lex::LEX_TOKEN_STRING &&
+            !(vt[b].flags & lex::LEX_TOKEN_FLAG_SPLICED) && vt[b].len > 2) {
             name = c->source + vt[b].off + 1;
             nl = vt[b].len - 2;
             angled = false;
-        } else if (vt[b].kind == LEX_TOKEN_LESS) {
-            for (j = b + 1; j < d->end_token && vt[j].kind != LEX_TOKEN_GREATER;
-                 j++)
+        } else if (vt[b].kind == lex::LEX_TOKEN_LESS) {
+            for (j = b + 1;
+                 j < d->end_token && vt[j].kind != lex::LEX_TOKEN_GREATER; j++)
                 ;
             if (j == d->end_token)
                 continue;
@@ -646,7 +646,7 @@ static void pp_include_prefetch(pp *p, const pp_context *c)
                 memcpy(buf + o + dl, name, nl);
                 buf[o + dl + nl] = 0;
                 if (pp_directory_exists(buf, o + dl + nl)) {
-                    lex_file_prefetch(buf, o + dl + nl);
+                    lex::file_prefetch(buf, o + dl + nl);
                     n++;
                 }
             }
@@ -663,14 +663,14 @@ static void pp_include_prefetch(pp *p, const pp_context *c)
             memcpy(buf + o + l, name, nl);
             buf[o + l + nl] = 0;
             if (pp_directory_exists(buf, o + l + nl)) {
-                lex_file_prefetch(buf, o + l + nl);
+                lex::file_prefetch(buf, o + l + nl);
                 n++;
             }
         }
     }
 }
 
-VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
+VPRIV void pp_file_enter(pp *p, const lex::File *f, const char *path,
                          int32_t sdir)
 {
     bool fresh;
@@ -771,7 +771,7 @@ VPRIV void pp_file_enter(pp *p, const lex_file *f, const char *path,
             : 0;
     if (unlikely(fi->unbalanced)) {
         /* clang's message at the directive; the file is not processed */
-        const lex_token *t = &f->tok[fi->unbalanced_token];
+        const lex::Token *t = &f->tok[fi->unbalanced_token];
 
         if (fi->unbalanced == 2)
             PP_ERROR(p, p->files[c->file_index].location_base + t->off,
@@ -803,7 +803,7 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     bool angled;
     int32_t sd;
     const char *path;
-    const lex_file *f;
+    const lex::File *f;
     uint32_t floc;
     int d = p->context_depth;
     ptok t;
@@ -811,29 +811,31 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     /* "x" or <x> as written: the name is the site's, so is the answer while the options and directory are */
     _Atomic(const pp_include_answer *) *site =
         b < e &&
-                (c->lexed_tokens[b].kind == LEX_TOKEN_STRING ||
-                 c->lexed_tokens[b].kind == LEX_TOKEN_LESS) &&
+                (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
+                 c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS) &&
                 p->options_signature != PP_HEADER_CACHE_NONE
             ? &VUNCONST(pp_skeleton *, c->skeleton)
                    ->include_answers[c->next_directive - 1]
             : nullptr;
 
     if (b < e &&
-        (c->lexed_tokens[b].kind == LEX_TOKEN_STRING ||
-         c->lexed_tokens[b].kind == LEX_TOKEN_LESS)) { /* -Wextra-tokens */
+        (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
+         c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS)) { /* -Wextra-tokens */
         uint32_t i = b + 1;
 
-        if (c->lexed_tokens[b].kind == LEX_TOKEN_LESS)
-            while (i < e && c->lexed_tokens[i - 1].kind != LEX_TOKEN_GREATER)
+        if (c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS)
+            while (i < e &&
+                   c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_GREATER)
                 i++;
-        if (unlikely(i < e && c->lexed_tokens[i - 1].kind != LEX_TOKEN_LESS))
+        if (unlikely(i < e &&
+                     c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_LESS))
             pp_directive_extra_token_warn(p, c, b - 1, i);
     }
     if (site && (ie = atomic_load_explicit(site, memory_order_acquire))) {
         const char *fp;
         size_t dl;
         int32_t mode = pp_include_lookup_mode(
-            p, c, c->lexed_tokens[b].kind == LEX_TOKEN_LESS,
+            p, c, c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS,
             kind == PP_DIRECTIVE_INCLUDE_NEXT, &fp, &dl);
 
         if (ie->signature == p->options_signature && ie->mode == mode &&
@@ -845,7 +847,7 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
                 pp_include_lookup_record(
                     p, c, pp_include_answer_key(ie) + dl + 1,
                     ie->key_length - dl - 1,
-                    c->lexed_tokens[b].kind == LEX_TOKEN_LESS,
+                    c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS,
                     kind == PP_DIRECTIVE_INCLUDE_NEXT, ie->f,
                     ie->search_directory, ie->path);
             pp_file_enter(p, ie->f, ie->path, ie->search_directory);
@@ -855,8 +857,8 @@ VPRIV void pp_include_run(pp *p, pp_context *c, uint32_t b, uint32_t e,
     pp_context_directive_line_push(p, c, b, e);
     pp_token_raw_next(p, &t);
     floc = t.loc;
-    if (t.kind == LEX_TOKEN_STRING || t.kind == LEX_TOKEN_LESS ||
-        t.kind == LEX_TOKEN_IDENTIFIER) {
+    if (t.kind == lex::LEX_TOKEN_STRING || t.kind == lex::LEX_TOKEN_LESS ||
+        t.kind == lex::LEX_TOKEN_IDENTIFIER) {
         bool ok;
 
         p->in_directive++;

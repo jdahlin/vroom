@@ -93,7 +93,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
         break;
     }
     case AST_NODE_UNARY:
-        if (x->aux != LEX_TOKEN_TILDE)
+        if (x->aux != lex::LEX_TOKEN_TILDE)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         *k = ka, *v = ~va & ka;
@@ -102,20 +102,22 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
         codegen_expression_known_bits(e, x->a, &ka, &va);
         codegen_expression_known_bits(e, x->b, &kb, &vb);
         switch (x->aux) {
-        case LEX_TOKEN_AMPERSAND: /* known where both are known or either is a known 0 */
+        case lex::
+            LEX_TOKEN_AMPERSAND: /* known where both are known or either is a known 0 */
             *k = (ka & kb) | (ka & ~va) | (kb & ~vb);
             *v = va & vb;
             break;
-        case LEX_TOKEN_PIPE: /* known where both are known or either is a known 1 */
+        case lex::
+            LEX_TOKEN_PIPE: /* known where both are known or either is a known 1 */
             *k = (ka & kb) | (ka & va) | (kb & vb);
             *v = va | vb;
             break;
-        case LEX_TOKEN_CARET:
+        case lex::LEX_TOKEN_CARET:
             *k = ka & kb;
             *v = (va ^ vb) & *k;
             break;
-        case LEX_TOKEN_LESS_LESS:
-        case LEX_TOKEN_GREATER_GREATER: {
+        case lex::LEX_TOKEN_LESS_LESS:
+        case lex::LEX_TOKEN_GREATER_GREATER: {
             int bw = static_cast<int>(codegen_type_size(c, N(x->b)->ty)) * 8;
             uint64_t s = vb;
 
@@ -126,7 +128,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
                 return; /* negative */
             if (s >= static_cast<uint64_t>(w))
                 return;
-            if (x->aux == LEX_TOKEN_LESS_LESS) {
+            if (x->aux == lex::LEX_TOKEN_LESS_LESS) {
                 *k = ka << s | ((1ull << s) - 1);
                 *v = va << s;
             } else {
@@ -150,15 +152,15 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             }
             break;
         }
-        case LEX_TOKEN_PLUS:
-        case LEX_TOKEN_MINUS:
-        case LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_STAR:
             if ((ka & wm) != wm || (kb & wm) != wm)
                 return;
             *k = ~0ull;
-            *v = x->aux == LEX_TOKEN_PLUS    ? va + vb
-                 : x->aux == LEX_TOKEN_MINUS ? va - vb
-                                             : va * vb;
+            *v = x->aux == lex::LEX_TOKEN_PLUS    ? va + vb
+                 : x->aux == lex::LEX_TOKEN_MINUS ? va - vb
+                                                  : va * vb;
             break;
         default:
             return;

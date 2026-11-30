@@ -210,11 +210,12 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
     int ra, rb, rd;
     int64_t slot;
 
-    if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) {
+    if (op == lex::LEX_TOKEN_LESS_LESS ||
+        op == lex::LEX_TOKEN_GREATER_GREATER) {
         /* inline, as clang (a freestanding vDSO has no libgcc): the words in slots, the count
 		   masked to 0..127, three cases (0, below 64, 64 and over) */
         int32_t w0, w1;
-        bool shl = op == LEX_TOKEN_LESS_LESS;
+        bool shl = op == lex::LEX_TOKEN_LESS_LESS;
         uint32_t lge = walk_label_new(e), lzero = walk_label_new(e),
                  ldone = walk_label_new(e);
         codegen_lvalue L0, L1, LC;
@@ -225,7 +226,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
         w0 = static_cast<int32_t>(x64_wword(e, ra, 0));
         w1 = static_cast<int32_t>(x64_wword(e, ra, 8));
         x64_tfree(e, ra);
-        v = x64_bin(e, LEX_TOKEN_AMPERSAND, 8, false, b,
+        v = x64_bin(e, lex::LEX_TOKEN_AMPERSAND, 8, false, b,
                     codegen_value_constant(127));
         r = x64_toreg(e, &v);
         LC = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME,
@@ -248,45 +249,49 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
         x64_record_emit_memory(e, X64_OP_ST, 8, rt_, &d_, false);              \
         x64_tfree(e, rt_);                                                     \
     } while (0)
-        x64_cmpbr(e, LEX_TOKEN_EQUAL_EQUAL, 8, false, WLD(LC),
+        x64_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, 8, false, WLD(LC),
                   codegen_value_constant(0), lzero);
-        x64_cmpbr(e, LEX_TOKEN_GREATER_EQUAL, 8, false, WLD(LC),
+        x64_cmpbr(e, lex::LEX_TOKEN_GREATER_EQUAL, 8, false, WLD(LC),
                   codegen_value_constant(64), lge);
         if (shl) { /* lo << c, hi << c | lo >> (64 - c) */
-            WST(x64_bin(e, LEX_TOKEN_LESS_LESS, 8, false, WLD(L0), WLD(LC)), 0);
-            WST(x64_bin(
-                    e, LEX_TOKEN_PIPE, 8, false,
-                    x64_bin(e, LEX_TOKEN_LESS_LESS, 8, false, WLD(L1), WLD(LC)),
-                    x64_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false, WLD(L0),
-                            x64_bin(e, LEX_TOKEN_MINUS, 8, false,
-                                    codegen_value_constant(64), WLD(LC)))),
+            WST(x64_bin(e, lex::LEX_TOKEN_LESS_LESS, 8, false, WLD(L0),
+                        WLD(LC)),
+                0);
+            WST(x64_bin(e, lex::LEX_TOKEN_PIPE, 8, false,
+                        x64_bin(e, lex::LEX_TOKEN_LESS_LESS, 8, false, WLD(L1),
+                                WLD(LC)),
+                        x64_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false,
+                                WLD(L0),
+                                x64_bin(e, lex::LEX_TOKEN_MINUS, 8, false,
+                                        codegen_value_constant(64), WLD(LC)))),
                 8);
         } else { /* lo >> c | hi << (64 - c), hi >> c */
-            WST(x64_bin(e, LEX_TOKEN_PIPE, 8, false,
-                        x64_bin(e, LEX_TOKEN_GREATER_GREATER, 8, false, WLD(L0),
-                                WLD(LC)),
-                        x64_bin(e, LEX_TOKEN_LESS_LESS, 8, false, WLD(L1),
-                                x64_bin(e, LEX_TOKEN_MINUS, 8, false,
+            WST(x64_bin(e, lex::LEX_TOKEN_PIPE, 8, false,
+                        x64_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false,
+                                WLD(L0), WLD(LC)),
+                        x64_bin(e, lex::LEX_TOKEN_LESS_LESS, 8, false, WLD(L1),
+                                x64_bin(e, lex::LEX_TOKEN_MINUS, 8, false,
                                         codegen_value_constant(64), WLD(LC)))),
                 0);
-            WST(x64_bin(e, LEX_TOKEN_GREATER_GREATER, 8, sgn, WLD(L1), WLD(LC)),
+            WST(x64_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, sgn, WLD(L1),
+                        WLD(LC)),
                 8);
         }
         x64_jump(e, ldone);
         x64_label(e, lge);
         if (shl) {
             WST(codegen_value_constant(0), 0);
-            WST(x64_bin(e, LEX_TOKEN_LESS_LESS, 8, false, WLD(L0),
-                        x64_bin(e, LEX_TOKEN_MINUS, 8, false, WLD(LC),
+            WST(x64_bin(e, lex::LEX_TOKEN_LESS_LESS, 8, false, WLD(L0),
+                        x64_bin(e, lex::LEX_TOKEN_MINUS, 8, false, WLD(LC),
                                 codegen_value_constant(64))),
                 8);
         } else {
-            WST(x64_bin(e, LEX_TOKEN_GREATER_GREATER, 8, sgn, WLD(L1),
-                        x64_bin(e, LEX_TOKEN_MINUS, 8, false, WLD(LC),
+            WST(x64_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, sgn, WLD(L1),
+                        x64_bin(e, lex::LEX_TOKEN_MINUS, 8, false, WLD(LC),
                                 codegen_value_constant(64))),
                 0);
-            WST(sgn ? x64_bin(e, LEX_TOKEN_GREATER_GREATER, 8, true, WLD(L1),
-                              codegen_value_constant(63))
+            WST(sgn ? x64_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, true,
+                              WLD(L1), codegen_value_constant(63))
                     : codegen_value_constant(0),
                 8);
         }
@@ -306,7 +311,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
     }
     ra = x64_waddr(e, &a);
     rb = x64_waddr(e, &b);
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT) {
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         int64_t w[4] = {x64_wword(e, ra, 0), x64_wword(e, ra, 8),
                         x64_wword(e, rb, 0), x64_wword(e, rb, 8)};
 
@@ -315,7 +320,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
         rd = x64_wnew(e, &slot);
         x64_lcall(
             e,
-            op == LEX_TOKEN_SLASH
+            op == lex::LEX_TOKEN_SLASH
                 ? (sgn ? CODEGEN_LIBRARY_DIVTI3 : CODEGEN_LIBRARY_UDIVTI3)
                 : (sgn ? CODEGEN_LIBRARY_MODTI3 : CODEGEN_LIBRARY_UMODTI3),
             w, 4, -1, slot, 2, false);
@@ -328,7 +333,7 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
         codegen_lvalue dlo = x64_wat(rd, 0), dhi = x64_wat(rd, 8);
         int t = x64_treg(e);
 
-        if (op == LEX_TOKEN_STAR) {
+        if (op == lex::LEX_TOKEN_STAR) {
             /*
 			 * hi = alo * bhi + ahi * blo + high(alo * blo), lo = low(alo * blo).  Everything
 			 * through frame slots: mul writes rdx:rax, and any operand register may be one
@@ -372,22 +377,22 @@ VPRIV codegen_value x64_wbin(codegen_context *e, int op, bool sgn,
             x64_record_emit_memory(e, X64_OP_ST, 8, R11, &fhi, false);
             x64_restore(e, sv);
         } else {
-            static const int lo_op[] = {[LEX_TOKEN_PLUS] = X64_OP_ADD,
-                                        [LEX_TOKEN_MINUS] = X64_OP_SUB,
-                                        [LEX_TOKEN_AMPERSAND] = X64_OP_AND,
-                                        [LEX_TOKEN_PIPE] = X64_OP_OR,
-                                        [LEX_TOKEN_CARET] = X64_OP_XOR};
+            static const int lo_op[] = {[lex::LEX_TOKEN_PLUS] = X64_OP_ADD,
+                                        [lex::LEX_TOKEN_MINUS] = X64_OP_SUB,
+                                        [lex::LEX_TOKEN_AMPERSAND] = X64_OP_AND,
+                                        [lex::LEX_TOKEN_PIPE] = X64_OP_OR,
+                                        [lex::LEX_TOKEN_CARET] = X64_OP_XOR};
             int xo, xhi;
 
-            if (op != LEX_TOKEN_PLUS && op != LEX_TOKEN_MINUS &&
-                op != LEX_TOKEN_AMPERSAND && op != LEX_TOKEN_PIPE &&
-                op != LEX_TOKEN_CARET)
+            if (op != lex::LEX_TOKEN_PLUS && op != lex::LEX_TOKEN_MINUS &&
+                op != lex::LEX_TOKEN_AMPERSAND && op != lex::LEX_TOKEN_PIPE &&
+                op != lex::LEX_TOKEN_CARET)
                 codegen_fatal_report(e, e->current_location,
                                      "x86-64: __int128 operator %d", op);
             xo = lo_op[op];
-            xhi = op == LEX_TOKEN_PLUS    ? X64_OP_ADC
-                  : op == LEX_TOKEN_MINUS ? X64_OP_SBB
-                                          : xo;
+            xhi = op == lex::LEX_TOKEN_PLUS    ? X64_OP_ADC
+                  : op == lex::LEX_TOKEN_MINUS ? X64_OP_SBB
+                                               : xo;
             x64_record_emit_memory(e, X64_OP_LD, 8, t, &alo, false);
             x64_record_emit_memory(e, X64_OP_LD, 8, R11, &blo, false);
             x64_record_emit_three_registers(e, xo, 8, t, t, R11);
@@ -411,7 +416,7 @@ VPRIV codegen_value x64_wun(codegen_context *e, int op, codegen_value a)
     codegen_lvalue alo = x64_wat(ra, 0), ahi = x64_wat(ra, 8),
                    dlo = x64_wat(rd, 0), dhi = x64_wat(rd, 8);
 
-    if (op == LEX_TOKEN_TILDE) {
+    if (op == lex::LEX_TOKEN_TILDE) {
         x64_record_emit_memory(e, X64_OP_LD, 8, t, &alo, false);
         x64_record_emit_three_registers(e, X64_OP_NOT, 8, t, t,
                                         X64_REGISTER_NONE);
@@ -441,12 +446,13 @@ VPRIV codegen_value x64_wcmp(codegen_context *e, int op, bool sgn,
                              codegen_value a, codegen_value b)
 {
     int ra = x64_waddr(e, &a), rb = x64_waddr(e, &b), t = x64_treg(e);
-    bool swap = op == LEX_TOKEN_GREATER || op == LEX_TOKEN_LESS_EQUAL;
+    bool swap = op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL;
     int pa = swap ? rb : ra, pb = swap ? ra : rb, cc;
     codegen_lvalue alo = x64_wat(pa, 0), ahi = x64_wat(pa, 8),
                    blo = x64_wat(pb, 0), bhi = x64_wat(pb, 8);
 
-    if (op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL) {
+    if (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+        op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) {
         int u = x64_treg(e);
 
         x64_record_emit_memory(e, X64_OP_LD, 8, t, &alo, false);
@@ -457,7 +463,8 @@ VPRIV codegen_value x64_wcmp(codegen_context *e, int op, bool sgn,
         x64_record_emit_three_registers(e, X64_OP_XOR, 8, u, u, R11);
         x64_record_emit_three_registers(e, X64_OP_OR, 8, t, t, u);
         x64_tfree(e, u);
-        cc = op == LEX_TOKEN_EQUAL_EQUAL ? X64_CONDITION_E : X64_CONDITION_NE;
+        cc = op == lex::LEX_TOKEN_EQUAL_EQUAL ? X64_CONDITION_E
+                                              : X64_CONDITION_NE;
     } else {
         /* x < y as the flags of the 128-bit x - y: cmp the low words, sbb the high ones */
         x64_record_emit_memory(e, X64_OP_LD, 8, t, &alo, false);
@@ -468,7 +475,7 @@ VPRIV codegen_value x64_wcmp(codegen_context *e, int op, bool sgn,
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &bhi, false);
         x64_record_emit_three_registers(e, X64_OP_SBB, 8, t, t, R11);
         /* <: x=a, y=b; >: x=b, y=a; >=: !(a < b); <=: !(b < a) */
-        cc = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER
+        cc = op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER
                  ? (sgn ? X64_CONDITION_L : X64_CONDITION_B)
                  : (sgn ? X64_CONDITION_GE : X64_CONDITION_AE);
     }
@@ -689,7 +696,7 @@ static codegen_value x64_bigword(codegen_context *e, int ra, unsigned n, int i,
                                  bool right, bool sgn, int64_t whole)
 {
     codegen_value index =
-        x64_bin(e, right ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, 8, false,
+        x64_bin(e, right ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, 8, false,
                 codegen_value_constant(i), x64_bigslot(e, whole));
     int ri = x64_toreg(e, &index), r = x64_treg(e), cmp = x64_treg(e);
     uint32_t done = walk_label_new(e);
@@ -702,7 +709,7 @@ static codegen_value x64_bigword(codegen_context *e, int ra, unsigned n, int i,
     } else
         x64_record_emit_move_immediate(e, r, 0);
     x64_mov(e, cmp, ri);
-    x64_cmpbr(e, LEX_TOKEN_GREATER_EQUAL, 8, false, x64_wv(cmp),
+    x64_cmpbr(e, lex::LEX_TOKEN_GREATER_EQUAL, 8, false, x64_wv(cmp),
               codegen_value_constant(n), done);
     x64_record_emit_three_registers(e, X64_OP_SHLI, 8, ri, ri,
                                     X64_REGISTER_NONE)
@@ -719,7 +726,7 @@ static codegen_value x64_bigshift(codegen_context *e, int op,
                                   ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
-    bool right = op == LEX_TOKEN_GREATER_GREATER;
+    bool right = op == lex::LEX_TOKEN_GREATER_GREATER;
     unsigned n =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     int ra = x64_toreg(e, &a), rd = x64_bignew(e, t);
@@ -735,7 +742,7 @@ static codegen_value x64_bigshift(codegen_context *e, int op,
         ->immediate = 6;
     x64_record_emit_memory(e, X64_OP_ST, 8, r, &wl, false);
     x64_tfree(e, r);
-    b = x64_bin(e, LEX_TOKEN_AMPERSAND, 8, false, b,
+    b = x64_bin(e, lex::LEX_TOKEN_AMPERSAND, 8, false, b,
                 codegen_value_constant(63));
     x64_record_emit_memory(e, X64_OP_ST, 8, b.register_number, &bl, false);
     x64_tfree(e, b.register_number);
@@ -753,9 +760,11 @@ static codegen_value x64_bigshift(codegen_context *e, int op,
                         right && walk_type_is_signed(e->compile_context, t),
                         whole);
         codegen_value count =
-            x64_bin(e, LEX_TOKEN_MINUS, 8, false, codegen_value_constant(64),
-                    x64_bigslot(e, bits));
-        v = x64_bin(e, right ? LEX_TOKEN_LESS_LESS : LEX_TOKEN_GREATER_GREATER,
+            x64_bin(e, lex::LEX_TOKEN_MINUS, 8, false,
+                    codegen_value_constant(64), x64_bigslot(e, bits));
+        v = x64_bin(e,
+                    right ? lex::LEX_TOKEN_LESS_LESS
+                          : lex::LEX_TOKEN_GREATER_GREATER,
                     8, false, v, count);
         x64_record_emit_memory(e, X64_OP_LD, 8, R11, &out, false);
         x64_record_emit_three_registers(e, X64_OP_OR, 8, v.register_number,
@@ -889,13 +898,13 @@ static codegen_value x64_bigdiv(codegen_context *e, int op,
     x64_tfree(e, count);
     x64_tfree(e, r);
     x64_tfree(e, d);
-    int result = op == LEX_TOKEN_SLASH ? q : rem;
-    x64_tfree(e, op == LEX_TOKEN_SLASH ? rem : q);
+    int result = op == lex::LEX_TOKEN_SLASH ? q : rem;
+    x64_tfree(e, op == lex::LEX_TOKEN_SLASH ? rem : q);
     if (walk_type_is_signed(e->compile_context, t)) {
         codegen_value sign = x64_bigslot(e, sa);
-        if (op == LEX_TOKEN_SLASH)
-            sign =
-                x64_bin(e, LEX_TOKEN_CARET, 8, false, sign, x64_bigslot(e, sb));
+        if (op == lex::LEX_TOKEN_SLASH)
+            sign = x64_bin(e, lex::LEX_TOKEN_CARET, 8, false, sign,
+                           x64_bigslot(e, sb));
         x64_bigneg_if(e, result, n, sign);
     }
     x64_bignorm(e, result, t);
@@ -907,18 +916,18 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = x64_bigconst(e, t, nullptr, a.integer);
-    if (b.kind == CODEGEN_VALUE_CONSTANT && op != LEX_TOKEN_LESS_LESS &&
-        op != LEX_TOKEN_GREATER_GREATER)
+    if (b.kind == CODEGEN_VALUE_CONSTANT && op != lex::LEX_TOKEN_LESS_LESS &&
+        op != lex::LEX_TOKEN_GREATER_GREATER)
         b = x64_bigconst(e, t, nullptr, b.integer);
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)
         return x64_bigdiv(e, op, t, a, b);
-    if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
+    if (op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return x64_bigshift(e, op, t, a, b);
     cc *c = e->compile_context;
     unsigned n = static_cast<unsigned>(codegen_type_size(c, t)) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b);
     int rd = x64_bignew(e, t), r = x64_treg(e);
-    if (op == LEX_TOKEN_STAR) {
+    if (op == lex::LEX_TOKEN_STAR) {
         int carry = x64_treg(e);
         x64_zero(e, rd, codegen_type_size(c, t));
         for (unsigned i = 0; i < 2 * n; i++) {
@@ -941,15 +950,15 @@ VPRIV codegen_value x64_bigbin(codegen_context *e, int op, ast_qualified_type t,
         }
         x64_tfree(e, carry);
     } else {
-        int first = op == LEX_TOKEN_PLUS        ? X64_OP_ADD
-                    : op == LEX_TOKEN_MINUS     ? X64_OP_SUB
-                    : op == LEX_TOKEN_AMPERSAND ? X64_OP_AND
-                    : op == LEX_TOKEN_PIPE      ? X64_OP_OR
-                    : op == LEX_TOKEN_CARET     ? X64_OP_XOR
-                                                : 0;
-        int next = op == LEX_TOKEN_PLUS    ? X64_OP_ADC
-                   : op == LEX_TOKEN_MINUS ? X64_OP_SBB
-                                           : first;
+        int first = op == lex::LEX_TOKEN_PLUS        ? X64_OP_ADD
+                    : op == lex::LEX_TOKEN_MINUS     ? X64_OP_SUB
+                    : op == lex::LEX_TOKEN_AMPERSAND ? X64_OP_AND
+                    : op == lex::LEX_TOKEN_PIPE      ? X64_OP_OR
+                    : op == lex::LEX_TOKEN_CARET     ? X64_OP_XOR
+                                                     : 0;
+        int next = op == lex::LEX_TOKEN_PLUS    ? X64_OP_ADC
+                   : op == lex::LEX_TOKEN_MINUS ? X64_OP_SBB
+                                                : first;
         if (!first)
             codegen_fatal_report(e, 0,
                                  "wide _BitInt operation not implemented");
@@ -980,8 +989,9 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
     unsigned n =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     int ra = x64_toreg(e, &a), rb = x64_toreg(e, &b), r = x64_treg(e), cc;
-    bool eq = op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL;
-    bool swap = op == LEX_TOKEN_GREATER || op == LEX_TOKEN_LESS_EQUAL;
+    bool eq = op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+              op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
+    bool swap = op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL;
     int u = eq ? x64_treg(e) : -1;
     if (eq)
         x64_record_emit_move_immediate(e, r, 0);
@@ -1000,10 +1010,11 @@ VPRIV codegen_value x64_bigcmp(codegen_context *e, int op, ast_qualified_type t,
     }
     if (eq) {
         x64_tfree(e, u);
-        cc = op == LEX_TOKEN_EQUAL_EQUAL ? X64_CONDITION_E : X64_CONDITION_NE;
+        cc = op == lex::LEX_TOKEN_EQUAL_EQUAL ? X64_CONDITION_E
+                                              : X64_CONDITION_NE;
     } else {
         bool s = walk_type_is_signed(e->compile_context, t);
-        cc = op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER
+        cc = op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER
                  ? (s ? X64_CONDITION_L : X64_CONDITION_B)
                  : (s ? X64_CONDITION_GE : X64_CONDITION_AE);
     }

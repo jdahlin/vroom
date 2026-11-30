@@ -39,7 +39,7 @@ CC_PRIVATE int cc_reach_condition_constant(cc_reach_state *f, uint32_t n)
         return b == 0 ? 0 : a == 1 && b == 1 ? 1 : -1;
     }
     case AST_NODE_UNARY:
-        if (AST_NODE(n)->aux == LEX_TOKEN_EXCLAMATION) {
+        if (AST_NODE(n)->aux == lex::LEX_TOKEN_EXCLAMATION) {
             int a = cc_reach_condition_constant(f, AST_NODE(n)->a);
 
             return a < 0 ? -1 : !a;

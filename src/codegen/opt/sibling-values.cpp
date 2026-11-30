@@ -71,14 +71,17 @@ static uint32_t em_sibling_value(cc *c, em_sibling_state *s, uint32_t n)
         key.operation = UINT32_C(0x80000000) | x->aux;
         key.left = left;
     } else if (x->op == AST_NODE_BINARY &&
-               (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS ||
-                x->aux == LEX_TOKEN_STAR || x->aux == LEX_TOKEN_AMPERSAND ||
-                x->aux == LEX_TOKEN_PIPE || x->aux == LEX_TOKEN_CARET)) {
+               (x->aux == lex::LEX_TOKEN_PLUS ||
+                x->aux == lex::LEX_TOKEN_MINUS ||
+                x->aux == lex::LEX_TOKEN_STAR ||
+                x->aux == lex::LEX_TOKEN_AMPERSAND ||
+                x->aux == lex::LEX_TOKEN_PIPE ||
+                x->aux == lex::LEX_TOKEN_CARET)) {
         left = em_sibling_value(c, s, x->a);
         right = em_sibling_value(c, s, x->b);
         if (!left || !right)
             return 0;
-        if (x->aux != LEX_TOKEN_MINUS && left > right) {
+        if (x->aux != lex::LEX_TOKEN_MINUS && left > right) {
             value = left;
             left = right;
             right = value;
@@ -131,9 +134,9 @@ VPRIV bool em_sibling_values(codegen_context *e, uint32_t n)
     const node *x = N(n), *a, *b;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != AST_NODE_BINARY ||
-        (x->aux != LEX_TOKEN_PLUS && x->aux != LEX_TOKEN_MINUS &&
-         x->aux != LEX_TOKEN_STAR && x->aux != LEX_TOKEN_AMPERSAND &&
-         x->aux != LEX_TOKEN_PIPE && x->aux != LEX_TOKEN_CARET))
+        (x->aux != lex::LEX_TOKEN_PLUS && x->aux != lex::LEX_TOKEN_MINUS &&
+         x->aux != lex::LEX_TOKEN_STAR && x->aux != lex::LEX_TOKEN_AMPERSAND &&
+         x->aux != lex::LEX_TOKEN_PIPE && x->aux != lex::LEX_TOKEN_CARET))
         return false;
     a = N(x->a);
     b = N(x->b);
@@ -228,10 +231,12 @@ VPRIV bool em_decl_reuse_values(codegen_context *e, uint32_t decl,
         const node *assign = N(r->a), *lhs;
         const sym *out;
         if (assign->op != AST_NODE_ASSIGN || !assign->a || !assign->b ||
-            (assign->aux && assign->aux != LEX_TOKEN_PLUS &&
-             assign->aux != LEX_TOKEN_MINUS && assign->aux != LEX_TOKEN_STAR &&
-             assign->aux != LEX_TOKEN_AMPERSAND &&
-             assign->aux != LEX_TOKEN_PIPE && assign->aux != LEX_TOKEN_CARET))
+            (assign->aux && assign->aux != lex::LEX_TOKEN_PLUS &&
+             assign->aux != lex::LEX_TOKEN_MINUS &&
+             assign->aux != lex::LEX_TOKEN_STAR &&
+             assign->aux != lex::LEX_TOKEN_AMPERSAND &&
+             assign->aux != lex::LEX_TOKEN_PIPE &&
+             assign->aux != lex::LEX_TOKEN_CARET))
             return false;
         lhs = N(assign->a);
         if (lhs->op != AST_NODE_VARIABLE)
@@ -316,9 +321,10 @@ static bool em_value_local_write(codegen_context *e, uint32_t n,
         a->op == AST_NODE_POST_INCREMENT || a->op == AST_NODE_POST_DECREMENT;
     if (!increment &&
         (a->op != AST_NODE_ASSIGN || !a->b ||
-         (a->aux && a->aux != LEX_TOKEN_PLUS && a->aux != LEX_TOKEN_MINUS &&
-          a->aux != LEX_TOKEN_STAR && a->aux != LEX_TOKEN_AMPERSAND &&
-          a->aux != LEX_TOKEN_PIPE && a->aux != LEX_TOKEN_CARET)))
+         (a->aux && a->aux != lex::LEX_TOKEN_PLUS &&
+          a->aux != lex::LEX_TOKEN_MINUS && a->aux != lex::LEX_TOKEN_STAR &&
+          a->aux != lex::LEX_TOKEN_AMPERSAND && a->aux != lex::LEX_TOKEN_PIPE &&
+          a->aux != lex::LEX_TOKEN_CARET)))
         return false;
     if (!a->a)
         return false;

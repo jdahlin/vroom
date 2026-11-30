@@ -346,26 +346,26 @@ static codegen_value gen_vbin(codegen_context *e, int op, int ra, int rb,
     if (size != 8 && size != 16)
         codegen_fatal_report(e, loc, "unsupported vector size");
     switch (op) {
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         mn = "and";
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         mn = "orr";
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         mn = "eor";
         break;
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         mn = "add";
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         mn = "sub";
         break;
     default:
         codegen_fatal_report(e, loc, "unsupported vector operator");
     }
-    if (op == LEX_TOKEN_AMPERSAND || op == LEX_TOKEN_PIPE ||
-        op == LEX_TOKEN_CARET) {
+    if (op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
+        op == lex::LEX_TOKEN_CARET) {
         arr = q ? "16b" : "8b";
     } else {
         snprintf(ab, sizeof ab, "%u%c", static_cast<unsigned>(size / es),
@@ -463,20 +463,20 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
                                                                 : bt;
 
         if (unary) {
-            if (op == LEX_TOKEN_MINUS)
+            if (op == lex::LEX_TOKEN_MINUS)
                 r = codegen_type_is_float(c, et) ? f_neg(e, x, et)
                     : codegen_type_is_wide(c, et)
-                        ? arith2(e, LEX_TOKEN_MINUS, et,
+                        ? arith2(e, lex::LEX_TOKEN_MINUS, et,
                                  codegen_value_constant(0), x)
-                        : arith(e, LEX_TOKEN_MINUS, et,
+                        : arith(e, lex::LEX_TOKEN_MINUS, et,
                                 codegen_value_constant(0), x);
             else
                 r = codegen_type_is_wide(c, et)
-                        ? arith2(e, LEX_TOKEN_CARET, et, x,
+                        ? arith2(e, lex::LEX_TOKEN_CARET, et, x,
                                  codegen_value_constant(-1))
-                        : arith(e, LEX_TOKEN_CARET, et, x,
+                        : arith(e, lex::LEX_TOKEN_CARET, et, x,
                                 codegen_value_constant(-1));
-        } else if (lex_token_is_comparison(op)) {
+        } else if (lex::token_is_comparison(op)) {
             if (codegen_type_is_float(c, et)) {
                 r = f_compare(e, op, et, x, y);
             } else {
@@ -505,8 +505,8 @@ static codegen_value gen_vlanes(codegen_context *e, int op,
                 r.kind = CODEGEN_VALUE_REGISTER_PAIR;
                 r.register_high = static_cast<uint8_t>(h);
             } else {
-                r = arith(e, LEX_TOKEN_MINUS, rte, codegen_value_constant(0),
-                          r);
+                r = arith(e, lex::LEX_TOKEN_MINUS, rte,
+                          codegen_value_constant(0), r);
             }
         } else if (codegen_type_is_float(c, et)) {
             r = f_arith(e, op, et, x, y);
@@ -545,9 +545,9 @@ static bool vbin_fast(cc *c, int op, ast_qualified_type lt,
            codegen_type_is_vector(c, lt) && codegen_type_is_vector(c, rt) &&
            (size == 8 || size == 16) &&
            !codegen_type_is_float(c, T(c, ty)->base) &&
-           (op == LEX_TOKEN_AMPERSAND || op == LEX_TOKEN_PIPE ||
-            op == LEX_TOKEN_CARET || op == LEX_TOKEN_PLUS ||
-            op == LEX_TOKEN_MINUS);
+           (op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
+            op == lex::LEX_TOKEN_CARET || op == lex::LEX_TOKEN_PLUS ||
+            op == lex::LEX_TOKEN_MINUS);
 }
 
 static codegen_value gen_binary(codegen_context *e, uint32_t n)
@@ -556,7 +556,8 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
     const node *x = N(n);
     int op = x->aux;
     ast_qualified_type lt = N(x->a)->ty, rt = N(x->b)->ty, ty = x->ty;
-    int known = lex_token_is_comparison(op) ? codegen_condition_fold(e, n) : -1;
+    int known =
+        lex::token_is_comparison(op) ? codegen_condition_fold(e, n) : -1;
     codegen_value a, b;
     uint32_t operand;
     int bound = em_cmpbounds(e, n, &operand);
@@ -634,25 +635,26 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         return r;
     }
 
-    if ((op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) &&
+    if ((op == lex::LEX_TOKEN_LESS_LESS ||
+         op == lex::LEX_TOKEN_GREATER_GREATER) &&
         (codegen_type_is_bitint_big(c, rt) || codegen_type_is_wide(c, rt)))
         b = cast(e, b, rt, codegen_type_primitive(AST_TYPE_INT),
                  AST_CAST_INTEGER);
     if (codegen_type_is_bitint_big(c, lt))
-        return lex_token_is_comparison(op) ? a64_bigcmp(e, op, lt, a, b)
-                                           : a64_bigbin(e, op, ty, a, b);
+        return lex::token_is_comparison(op) ? a64_bigcmp(e, op, lt, a, b)
+                                            : a64_bigbin(e, op, ty, a, b);
     if (codegen_type_is_float(c, lt) || codegen_type_is_float(c, ty))
-        return lex_token_is_comparison(op) ? f_compare(e, op, lt, a, b)
-                                           : f_arith(e, op, ty, a, b);
+        return lex::token_is_comparison(op) ? f_compare(e, op, lt, a, b)
+                                            : f_arith(e, op, ty, a, b);
     /* pointer arithmetic */
     if (codegen_type_is_pointer(c, ty) &&
-        (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS) &&
+        (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
         codegen_type_is_pointer(c, lt))
         return codegen_type_is_pointer_to_vla(c, lt)
-                   ? ptr_add_vla(e, a, b, lt, op == LEX_TOKEN_MINUS)
+                   ? ptr_add_vla(e, a, b, lt, op == lex::LEX_TOKEN_MINUS)
                    : ptr_add(e, a, b, static_cast<int64_t>(elem_size(c, lt)),
-                             op == LEX_TOKEN_MINUS);
-    if (op == LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
+                             op == lex::LEX_TOKEN_MINUS);
+    if (op == lex::LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
         codegen_type_is_pointer(c, rt) &&
         codegen_type_is_pointer_to_vla(c, lt)) {
         /* (p - q) / the element size, which is known only now */
@@ -665,7 +667,7 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         val_free(e, &es);
         return a;
     }
-    if (op == LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
+    if (op == lex::LEX_TOKEN_MINUS && codegen_type_is_pointer(c, lt) &&
         codegen_type_is_pointer(c, rt)) {
         int64_t es = static_cast<int64_t>(elem_size(c, lt));
 
@@ -691,7 +693,7 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
             return a;
         }
     }
-    if (lex_token_is_comparison(op)) {
+    if (lex::token_is_comparison(op)) {
         bool sg =
             !codegen_type_is_pointer(c, lt) && codegen_type_is_signed(c, lt);
         int cond, r;
@@ -723,16 +725,17 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
                                     codegen_type_primitive(AST_TYPE_LONG), ty,
                                     a.integer, b.integer, &ok);
             }
-            if (op == LEX_TOKEN_EQUAL_EQUAL)
+            if (op == lex::LEX_TOKEN_EQUAL_EQUAL)
                 return codegen_value_constant(0);
-            if (op == LEX_TOKEN_EXCLAMATION_EQUAL)
+            if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)
                 return codegen_value_constant(1);
         }
-        if ((op == LEX_TOKEN_EQUAL_EQUAL ||
-             op == LEX_TOKEN_EXCLAMATION_EQUAL) &&
+        if ((op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+             op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) &&
             b.kind == CODEGEN_VALUE_CONSTANT && b.integer == 0 &&
             a64_record_condition_set_last(e, &a) >= 0) {
-            if (op == LEX_TOKEN_EQUAL_EQUAL) /* (cond) == 0: the inverse cset */
+            if (op ==
+                lex::LEX_TOKEN_EQUAL_EQUAL) /* (cond) == 0: the inverse cset */
                 e->records[e->record_count - 1].condition ^= 1;
             return a;
         }
@@ -752,25 +755,28 @@ static codegen_value gen_binary(codegen_context *e, uint32_t n)
         codegen_value v =
             fold_int_bin(e, op, ty, ty, a.integer, b.integer, &ok);
 
-        if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
+        if (op == lex::LEX_TOKEN_LESS_LESS ||
+            op == lex::LEX_TOKEN_GREATER_GREATER)
             v = fold_int_bin(e, op, lt, ty, a.integer, b.integer, &ok);
         if (ok)
             return v;
     }
     /* 0 << x, 0 >> x, -1 >> x (signed): the constant, whatever x is */
-    if ((op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) &&
+    if ((op == lex::LEX_TOKEN_LESS_LESS ||
+         op == lex::LEX_TOKEN_GREATER_GREATER) &&
         a.kind == CODEGEN_VALUE_CONSTANT && b.kind != CODEGEN_VALUE_CONSTANT &&
         (codegen_integer_truncate(c, a.integer, ty) == 0 ||
-         (op == LEX_TOKEN_GREATER_GREATER && codegen_type_is_signed(c, ty) &&
+         (op == lex::LEX_TOKEN_GREATER_GREATER &&
+          codegen_type_is_signed(c, ty) &&
           codegen_integer_truncate(c, a.integer, ty) == -1))) {
         val_free(e, &b);
         return codegen_value_constant(
             codegen_integer_truncate(c, a.integer, ty));
     }
     if (a.kind == CODEGEN_VALUE_ADDRESS && b.kind == CODEGEN_VALUE_CONSTANT &&
-        (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS) &&
+        (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
         codegen_type_size(c, ty) == 8) {
-        a.integer += op == LEX_TOKEN_PLUS ? b.integer : -b.integer;
+        a.integer += op == lex::LEX_TOKEN_PLUS ? b.integer : -b.integer;
         return a;
     }
     if (codegen_type_is_wide(c, ty))
@@ -791,14 +797,14 @@ static codegen_value gen_unary(codegen_context *e, uint32_t n)
     v = gen(e, x->a);
 
     if (codegen_type_is_vector(c, x->ty) &&
-        (x->aux == LEX_TOKEN_MINUS || x->aux == LEX_TOKEN_TILDE))
+        (x->aux == lex::LEX_TOKEN_MINUS || x->aux == lex::LEX_TOKEN_TILDE))
         return gen_vlanes(e, x->aux, t, &v, t, nullptr, x->ty, true);
     switch (x->aux) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         return v;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         if (codegen_type_is_bitint_big(c, x->ty))
-            return a64_bigbin(e, LEX_TOKEN_MINUS, x->ty,
+            return a64_bigbin(e, lex::LEX_TOKEN_MINUS, x->ty,
                               codegen_value_constant(0), v);
         if (codegen_type_is_float(c, x->ty))
             return f_neg(e, v, x->ty);
@@ -821,9 +827,9 @@ static codegen_value gen_unary(codegen_context *e, uint32_t n)
                                         v.register_number, ZR,
                                         v.register_number);
         return v;
-    case LEX_TOKEN_TILDE:
+    case lex::LEX_TOKEN_TILDE:
         if (codegen_type_is_bitint_big(c, x->ty))
-            return a64_bigbin(e, LEX_TOKEN_CARET, x->ty, v,
+            return a64_bigbin(e, lex::LEX_TOKEN_CARET, x->ty, v,
                               codegen_value_constant(-1));
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return codegen_value_constant(
@@ -841,7 +847,7 @@ static codegen_value gen_unary(codegen_context *e, uint32_t n)
                                         v.register_number, ZR,
                                         v.register_number);
         return v;
-    case LEX_TOKEN_EXCLAMATION:
+    case lex::LEX_TOKEN_EXCLAMATION:
         v = tobool(e, v, t);
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return codegen_value_constant(!v.integer);
@@ -914,7 +920,8 @@ static codegen_value assign_op(codegen_context *e, const node *x,
             old = a64_bigcopy(e, old, lt);
         old = a64_bigcvt(e, old, lt, pt);
         ast_qualified_type rt = N(x->b)->ty;
-        if ((op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) &&
+        if ((op == lex::LEX_TOKEN_LESS_LESS ||
+             op == lex::LEX_TOKEN_GREATER_GREATER) &&
             (codegen_type_is_bitint_big(c, rt) || codegen_type_is_wide(c, rt)))
             v = cast(e, v, rt, codegen_type_primitive(AST_TYPE_INT),
                      AST_CAST_INTEGER);
@@ -923,9 +930,9 @@ static codegen_value assign_op(codegen_context *e, const node *x,
     }
     if (codegen_type_is_pointer(c, lt)) {
         old = codegen_type_is_pointer_to_vla(c, lt)
-                  ? ptr_add_vla(e, old, v, lt, op == LEX_TOKEN_MINUS)
+                  ? ptr_add_vla(e, old, v, lt, op == lex::LEX_TOKEN_MINUS)
                   : ptr_add(e, old, v, static_cast<int64_t>(elem_size(c, lt)),
-                            op == LEX_TOKEN_MINUS);
+                            op == lex::LEX_TOKEN_MINUS);
     } else if (codegen_type_is_float(c, pt) || codegen_type_is_float(c, lt)) {
         old = cast(e, old, lt, pt, AST_CAST_INTEGER);
         old = codegen_type_is_float(c, pt) ? f_arith(e, op, pt, old, v)
@@ -936,12 +943,13 @@ static codegen_value assign_op(codegen_context *e, const node *x,
         if (old.kind == CODEGEN_VALUE_CONSTANT &&
             v.kind == CODEGEN_VALUE_CONSTANT) {
             bool ok;
-            codegen_value f = fold_int_bin(
-                e, op,
-                (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
-                    ? pt
-                    : pt,
-                pt, old.integer, v.integer, &ok);
+            codegen_value f =
+                fold_int_bin(e, op,
+                             (op == lex::LEX_TOKEN_LESS_LESS ||
+                              op == lex::LEX_TOKEN_GREATER_GREATER)
+                                 ? pt
+                                 : pt,
+                             pt, old.integer, v.integer, &ok);
 
             if (ok)
                 old = f;
@@ -1200,16 +1208,17 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
 
     if (codegen_type_is_bitint_big(c, t)) {
         if (post) {
-            *old = a64_bigbin(e, LEX_TOKEN_PLUS, t, *old,
+            *old = a64_bigbin(e, lex::LEX_TOKEN_PLUS, t, *old,
                               codegen_value_constant(0));
             codegen_value copy = codegen_value_register(treg(e));
             a64_record_emit_move(e, 1, copy.register_number,
                                  old->register_number);
-            return a64_bigbin(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t,
-                              copy, codegen_value_constant(1));
+            return a64_bigbin(e,
+                              inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS,
+                              t, copy, codegen_value_constant(1));
         }
-        nv = a64_bigbin(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, *old,
-                        codegen_value_constant(1));
+        nv = a64_bigbin(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                        *old, codegen_value_constant(1));
         *old = nv;
         return nv;
     }
@@ -1232,11 +1241,13 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
             nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
-            nv = f_arith(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, nv, one);
+            nv = f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                         nv, one);
             *old = cp;
         } else {
             nv = *old =
-                f_arith(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, cp, one);
+                f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                        cp, one);
         }
     } else if (codegen_type_is_float(c, t)) {
         toreg(e, old);
@@ -1244,11 +1255,12 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
             int r = treg(e);
 
             a64_record_emit_move(e, 1, r, old->register_number);
-            nv = f_arith(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t,
+            nv = f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
                          codegen_value_register(r), f_const_t(e, t, 1.0));
         } else {
-            nv = *old = f_arith(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t,
-                                *old, f_const_t(e, t, 1.0));
+            nv = *old =
+                f_arith(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                        *old, f_const_t(e, t, 1.0));
         }
     } else if (codegen_type_is_wide(c, t)) {
         codegen_value one = codegen_value_constant(1), cp = *old;
@@ -1260,10 +1272,12 @@ static codegen_value incdec_op(codegen_context *e, ast_qualified_type t,
             nv.register_high = static_cast<uint8_t>(treg(e));
             a64_record_emit_move(e, 1, nv.register_number, cp.register_number);
             a64_record_emit_move(e, 1, nv.register_high, cp.register_high);
-            nv = arith2(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, nv, one);
+            nv = arith2(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                        nv, one);
             *old = cp;
         } else {
-            nv = arith2(e, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, t, cp, one);
+            nv = arith2(e, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, t,
+                        cp, one);
             *old = nv;
         }
     } else if (codegen_type_is_pointer(c, t) &&

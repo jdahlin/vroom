@@ -11,62 +11,62 @@ int c_operator(preprocessing_op_or_punc op)
 {
     switch (preprocessing_op_or_punc_primary(op)) {
     case preprocessing_op_or_punc::PLUS:
-        return LEX_TOKEN_PLUS;
+        return lex::LEX_TOKEN_PLUS;
     case preprocessing_op_or_punc::MINUS:
-        return LEX_TOKEN_MINUS;
+        return lex::LEX_TOKEN_MINUS;
     case preprocessing_op_or_punc::STAR:
-        return LEX_TOKEN_STAR;
+        return lex::LEX_TOKEN_STAR;
     case preprocessing_op_or_punc::SLASH:
-        return LEX_TOKEN_SLASH;
+        return lex::LEX_TOKEN_SLASH;
     case preprocessing_op_or_punc::PERCENT:
-        return LEX_TOKEN_PERCENT;
+        return lex::LEX_TOKEN_PERCENT;
     case preprocessing_op_or_punc::CARET:
-        return LEX_TOKEN_CARET;
+        return lex::LEX_TOKEN_CARET;
     case preprocessing_op_or_punc::AMPERSAND:
-        return LEX_TOKEN_AMPERSAND;
+        return lex::LEX_TOKEN_AMPERSAND;
     case preprocessing_op_or_punc::BAR:
-        return LEX_TOKEN_PIPE;
+        return lex::LEX_TOKEN_PIPE;
     case preprocessing_op_or_punc::LESS_LESS:
-        return LEX_TOKEN_LESS_LESS;
+        return lex::LEX_TOKEN_LESS_LESS;
     case preprocessing_op_or_punc::GREATER_GREATER:
-        return LEX_TOKEN_GREATER_GREATER;
+        return lex::LEX_TOKEN_GREATER_GREATER;
     case preprocessing_op_or_punc::EQUAL_EQUAL:
-        return LEX_TOKEN_EQUAL_EQUAL;
+        return lex::LEX_TOKEN_EQUAL_EQUAL;
     case preprocessing_op_or_punc::EXCLAMATION_EQUAL:
-        return LEX_TOKEN_EXCLAMATION_EQUAL;
+        return lex::LEX_TOKEN_EXCLAMATION_EQUAL;
     case preprocessing_op_or_punc::LESS:
-        return LEX_TOKEN_LESS;
+        return lex::LEX_TOKEN_LESS;
     case preprocessing_op_or_punc::GREATER:
-        return LEX_TOKEN_GREATER;
+        return lex::LEX_TOKEN_GREATER;
     case preprocessing_op_or_punc::LESS_EQUAL:
-        return LEX_TOKEN_LESS_EQUAL;
+        return lex::LEX_TOKEN_LESS_EQUAL;
     case preprocessing_op_or_punc::GREATER_EQUAL:
-        return LEX_TOKEN_GREATER_EQUAL;
+        return lex::LEX_TOKEN_GREATER_EQUAL;
     case preprocessing_op_or_punc::TILDE:
-        return LEX_TOKEN_TILDE;
+        return lex::LEX_TOKEN_TILDE;
     case preprocessing_op_or_punc::EXCLAMATION:
-        return LEX_TOKEN_EXCLAMATION;
+        return lex::LEX_TOKEN_EXCLAMATION;
     /* a compound assignment's operator is the binary one */
     case preprocessing_op_or_punc::PLUS_EQUAL:
-        return LEX_TOKEN_PLUS;
+        return lex::LEX_TOKEN_PLUS;
     case preprocessing_op_or_punc::MINUS_EQUAL:
-        return LEX_TOKEN_MINUS;
+        return lex::LEX_TOKEN_MINUS;
     case preprocessing_op_or_punc::STAR_EQUAL:
-        return LEX_TOKEN_STAR;
+        return lex::LEX_TOKEN_STAR;
     case preprocessing_op_or_punc::SLASH_EQUAL:
-        return LEX_TOKEN_SLASH;
+        return lex::LEX_TOKEN_SLASH;
     case preprocessing_op_or_punc::PERCENT_EQUAL:
-        return LEX_TOKEN_PERCENT;
+        return lex::LEX_TOKEN_PERCENT;
     case preprocessing_op_or_punc::CARET_EQUAL:
-        return LEX_TOKEN_CARET;
+        return lex::LEX_TOKEN_CARET;
     case preprocessing_op_or_punc::AMPERSAND_EQUAL:
-        return LEX_TOKEN_AMPERSAND;
+        return lex::LEX_TOKEN_AMPERSAND;
     case preprocessing_op_or_punc::BAR_EQUAL:
-        return LEX_TOKEN_PIPE;
+        return lex::LEX_TOKEN_PIPE;
     case preprocessing_op_or_punc::LESS_LESS_EQUAL:
-        return LEX_TOKEN_LESS_LESS;
+        return lex::LEX_TOKEN_LESS_LESS;
     case preprocessing_op_or_punc::GREATER_GREATER_EQUAL:
-        return LEX_TOKEN_GREATER_GREATER;
+        return lex::LEX_TOKEN_GREATER_GREATER;
     default:
         return 0;
     }
@@ -74,9 +74,11 @@ int c_operator(preprocessing_op_or_punc op)
 
 bool is_comparison(int op)
 {
-    return op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL ||
-           op == LEX_TOKEN_LESS || op == LEX_TOKEN_GREATER ||
-           op == LEX_TOKEN_LESS_EQUAL || op == LEX_TOKEN_GREATER_EQUAL;
+    return op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+           op == lex::LEX_TOKEN_EXCLAMATION_EQUAL ||
+           op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER ||
+           op == lex::LEX_TOKEN_LESS_EQUAL ||
+           op == lex::LEX_TOKEN_GREATER_EQUAL;
 }
 
 /* [ext:gnu_vector_size] v[i]: the lane through a pointer to the first, as
@@ -194,12 +196,13 @@ uint32_t c_lowering::binary(const semantic_node &n)
        an object or function: the address of a variable or function that is
        not weak compared with one is known, as clang's code generator folds
        it (the variable is then not referenced) */
-    if ((op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL) &&
+    if ((op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+         op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) &&
         ((nonnull_address(n.a) && null_pointer(n.b)) ||
          (null_pointer(n.a) && nonnull_address(n.b))))
         return to_bool(ast_builder_integer(
             c, ast_builder_type_basic(AST_TYPE_INT),
-            static_cast<int64_t>(op == LEX_TOKEN_EXCLAMATION_EQUAL)));
+            static_cast<int64_t>(op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)));
     if (record(node(n.a).type).kind == type_kind::pointer_to_member)
         return member_pointer_equality(n, op);
     uint32_t a = expression(n.a), b = expression(n.b);
@@ -418,7 +421,7 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
     /* ~x and x - 1 of x's type */
     auto inverse = [&] {
         return cast(binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, -1),
-                           LEX_TOKEN_CARET, wide),
+                           lex::LEX_TOKEN_CARET, wide),
                     x_type, AST_CAST_INTEGER);
     };
     auto count = [&](const char *name, uint32_t value, int64_t fallback) {
@@ -427,10 +430,10 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
                                         operands, 2);
     };
     auto plus_one = [&](uint32_t value) {
-        return binary(value, number(integer, 1), LEX_TOKEN_PLUS, integer);
+        return binary(value, number(integer, 1), lex::LEX_TOKEN_PLUS, integer);
     };
     auto power = [&](uint32_t shift) {
-        return binary(number(wide, 1), shift, LEX_TOKEN_LESS_LESS, wide);
+        return binary(number(wide, 1), shift, lex::LEX_TOKEN_LESS_LESS, wide);
     };
     uint32_t r = 0;
     switch (static_cast<builtin_stdc_op>(row.which)) {
@@ -459,46 +462,48 @@ uint32_t c_lowering::stdc_bits(const semantic_node &n, ast_qualified_type t,
         uint32_t ones = x();
         ones = ast_builder_builtin_call(c, "__builtin_popcountg", 19, integer,
                                         &ones, 1);
-        r = binary(number(integer, width), ones, LEX_TOKEN_MINUS, integer);
+        r = binary(number(integer, width), ones, lex::LEX_TOKEN_MINUS, integer);
         break;
     }
     case builtin_stdc_op::bit_width:
         r = binary(number(integer, width), count("__builtin_clzg", x(), width),
-                   LEX_TOKEN_MINUS, integer);
+                   lex::LEX_TOKEN_MINUS, integer);
         break;
     case builtin_stdc_op::has_single_bit: {
         uint32_t ones = x();
         ones = ast_builder_builtin_call(c, "__builtin_popcountg", 19, integer,
                                         &ones, 1);
-        r = to_bool(
-            binary(ones, number(integer, 1), LEX_TOKEN_EQUAL_EQUAL, integer));
+        r = to_bool(binary(ones, number(integer, 1), lex::LEX_TOKEN_EQUAL_EQUAL,
+                           integer));
         return comma(t, stored, r);
     }
     case builtin_stdc_op::bit_floor: {
         uint32_t shift =
             binary(number(integer, width - 1), count("__builtin_clzg", x(), 0),
-                   LEX_TOKEN_MINUS, integer);
+                   lex::LEX_TOKEN_MINUS, integer);
         uint32_t zero =
-            binary(x(), number(x_type, 0), LEX_TOKEN_EQUAL_EQUAL, integer);
+            binary(x(), number(x_type, 0), lex::LEX_TOKEN_EQUAL_EQUAL, integer);
         r = make(AST_NODE_CONDITIONAL, wide, zero, number(wide, 0),
                  power(shift), 0, 0);
         break;
     }
     case builtin_stdc_op::bit_ceil: {
         auto shift = [&] {
-            uint32_t less = cast(binary(cast(x(), wide, AST_CAST_INTEGER),
-                                        number(wide, 1), LEX_TOKEN_MINUS, wide),
-                                 x_type, AST_CAST_INTEGER);
+            uint32_t less =
+                cast(binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, 1),
+                            lex::LEX_TOKEN_MINUS, wide),
+                     x_type, AST_CAST_INTEGER);
             return binary(number(integer, width),
-                          count("__builtin_clzg", less, 0), LEX_TOKEN_MINUS,
-                          integer);
+                          count("__builtin_clzg", less, 0),
+                          lex::LEX_TOKEN_MINUS, integer);
         };
-        uint32_t fits =
-            binary(shift(), number(integer, width), LEX_TOKEN_LESS, integer);
+        uint32_t fits = binary(shift(), number(integer, width),
+                               lex::LEX_TOKEN_LESS, integer);
         uint32_t above = make(AST_NODE_CONDITIONAL, wide, fits, power(shift()),
                               number(wide, 0), 0, 0);
-        uint32_t small = binary(cast(x(), wide, AST_CAST_INTEGER),
-                                number(wide, 1), LEX_TOKEN_LESS_EQUAL, integer);
+        uint32_t small =
+            binary(cast(x(), wide, AST_CAST_INTEGER), number(wide, 1),
+                   lex::LEX_TOKEN_LESS_EQUAL, integer);
         r = make(AST_NODE_CONDITIONAL, wide, small, number(wide, 1), above, 0,
                  0);
         break;
@@ -748,7 +753,7 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                 ptr = make(
                     AST_NODE_BINARY, u8p, ptr,
                     ast_builder_integer(c, sz_t, static_cast<int64_t>(off)), 0,
-                    LEX_TOKEN_PLUS, 0);
+                    lex::LEX_TOKEN_PLUS, 0);
             stmts.append(
                 c_statement(c, assign(u8, dereference(ptr, u8), zero)));
         }
@@ -817,22 +822,22 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                 return ast_builder_integer(c, wide,
                                            static_cast<int64_t>(av - 1));
             return binary(c_variable(c, held, wide),
-                          ast_builder_integer(c, wide, 1), LEX_TOKEN_MINUS,
+                          ast_builder_integer(c, wide, 1), lex::LEX_TOKEN_MINUS,
                           wide);
         };
         auto high = [&] {
             return binary(low(), ast_builder_integer(c, wide, -1),
-                          LEX_TOKEN_CARET, wide);
+                          lex::LEX_TOKEN_CARET, wide);
         };
         uint32_t r = 0;
         if (row.which == 2) {
-            uint32_t rest = binary(x, low(), LEX_TOKEN_AMPERSAND, wide);
+            uint32_t rest = binary(x, low(), lex::LEX_TOKEN_AMPERSAND, wide);
             r = to_bool(binary(rest, ast_builder_integer(c, wide, 0),
-                               LEX_TOKEN_EQUAL_EQUAL, narrow));
+                               lex::LEX_TOKEN_EQUAL_EQUAL, narrow));
         } else {
             if (row.which == 0)
-                x = binary(x, low(), LEX_TOKEN_PLUS, wide);
-            x = binary(x, high(), LEX_TOKEN_AMPERSAND, wide);
+                x = binary(x, low(), lex::LEX_TOKEN_PLUS, wide);
+            x = binary(x, high(), lex::LEX_TOKEN_AMPERSAND, wide);
             if (pointer)
                 r = cast(x, t, AST_CAST_INTEGER_TO_POINTER);
             else

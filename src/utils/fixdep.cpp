@@ -129,9 +129,9 @@ static char *fixdep_configs_scan(const char *text)
 }
 
 /* f's names, computed once per file (the cache entry is immortal); a racing thread may scan too */
-static const char *fixdep_file_configs(const lex_file *f)
+static const char *fixdep_file_configs(const lex::File *f)
 {
-    lex_file *w = VUNCONST(lex_file *, f);
+    lex::File *w = VUNCONST(lex::File *, f);
     char *names = __atomic_load_n(&w->fixdep, __ATOMIC_ACQUIRE), *exp = nullptr;
 
     if (names)
@@ -169,14 +169,14 @@ struct fixdep_job {
 static int fixdep_file_use(fixdep_job *j, const char *path)
 {
     char abs[4096];
-    const lex_file *f;
+    const lex::File *f;
     const char *names;
 
     if (path[0] != '/' && j->cwd)
         snprintf(abs, sizeof(abs), "%s/%s", j->cwd, path);
     else
         snprintf(abs, sizeof(abs), "%s", path);
-    f = lex_file_get(abs, strlen(abs));
+    f = lex::file_get(abs, strlen(abs));
     if (!f) {
         snprintf(j->error_message, sizeof(j->error_message),
                  "fixdep: error opening file: %s: %s\n", path,

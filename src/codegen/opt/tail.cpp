@@ -285,7 +285,7 @@ VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
                                         AST_QUALIFIED_TYPE_UNQUALIFIED(pt))
             return false;
         if (a->op == AST_NODE_NUMBER ||
-            (a->op == AST_NODE_UNARY && a->aux == LEX_TOKEN_MINUS &&
+            (a->op == AST_NODE_UNARY && a->aux == lex::LEX_TOKEN_MINUS &&
              N(a->a)->op == AST_NODE_NUMBER))
             continue;
         if (a->op != AST_NODE_VARIABLE)

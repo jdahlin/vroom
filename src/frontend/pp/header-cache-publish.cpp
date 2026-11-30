@@ -29,8 +29,8 @@ static const char *pp_header_cache_spelling_blob(pp *p, const char *s,
     uint32_t h;
     const char *d;
 
-    if (kind >= LEX_TOKEN_LEFT_SQUARE && kind < LEX_TOKEN_KIND_COUNT &&
-        len <= 4) {
+    if (kind >= lex::LEX_TOKEN_LEFT_SQUARE &&
+        kind < lex::LEX_TOKEN_KIND_COUNT && len <= 4) {
         /* punctuators: one spelling per kind (digraphs aside) */
         uint32_t x, y, mk = len == 4 ? ~0u : (1u << (8 * len)) - 1;
 
@@ -111,13 +111,13 @@ static void pp_header_cache_tokens_collect(pp *p,
             *h = VCC_LITERAL(pp_header_cache_token, 0, t.loc, t.kind, t.flags,
                              (uint16_t)t.len);
             /* (a clean identifier is spelled as its id: --vcc-tokhash checks both) */
-            if (t.kind == LEX_TOKEN_IDENTIFIER && t.id &&
-                !(t.flags & LEX_TOKEN_FLAG_SPLICED) && t.len <= 0xffff) {
+            if (t.kind == lex::LEX_TOKEN_IDENTIFIER && t.id &&
+                !(t.flags & lex::LEX_TOKEN_FLAG_SPLICED) && t.len <= 0xffff) {
                 h->spelling = t.id;
                 continue;
             }
-            if (t.kind != LEX_TOKEN_IDENTIFIER && !t.id && t.len <= 0xffff &&
-                !(t.flags & PP_HEADER_CACHE_TOKEN_ESCAPE)) {
+            if (t.kind != lex::LEX_TOKEN_IDENTIFIER && !t.id &&
+                t.len <= 0xffff && !(t.flags & PP_HEADER_CACHE_TOKEN_ESCAPE)) {
                 const char *d =
                     pp_header_cache_spelling_blob(p, t.s, t.len, t.kind);
 
@@ -159,15 +159,15 @@ static void pp_header_cache_tokens_collect(pp *p,
         uint32_t nb = 0, depth = 0, open = 0, si = 0, *br;
 
         for (size_t k = 0; k < w; k++)
-            nb += tk[k].kind == LEX_TOKEN_LEFT_BRACE;
+            nb += tk[k].kind == lex::LEX_TOKEN_LEFT_BRACE;
         br = static_cast<uint32_t *>(
             pp_header_cache_allocate(p, (nb ? nb : 1) * 2 * sizeof(uint32_t)));
         nb = 0;
         for (size_t k = 0; k < w; k++) {
-            if (tk[k].kind == LEX_TOKEN_LEFT_BRACE) {
+            if (tk[k].kind == lex::LEX_TOKEN_LEFT_BRACE) {
                 if (!depth++)
                     open = static_cast<uint32_t>(k);
-            } else if (tk[k].kind == LEX_TOKEN_RIGHT_BRACE && depth &&
+            } else if (tk[k].kind == lex::LEX_TOKEN_RIGHT_BRACE && depth &&
                        !--depth) {
                 while (si < ns && sg[si].at <= open)
                     si++;
@@ -368,7 +368,7 @@ pp_header_cache_entry_publish(pp *p, const pp_header_cache_level *L, size_t end)
                              (r->once_mark_count - L->once_marks_at_start) *
                                  sizeof(pp_header_cache_once_mark)));
     e->once_mark_count = r->once_mark_count - L->once_marks_at_start;
-    e->once_additions = static_cast<const lex_file *const *>(
+    e->once_additions = static_cast<const lex::File *const *>(
         pp_header_cache_copy(p, p->once_files + L->once_files_at_start,
                              (p->once_file_count - L->once_files_at_start) *
                                  sizeof(*p->once_files)));

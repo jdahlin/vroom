@@ -24,16 +24,17 @@ VPRIV void pp_macro_note_at(pp *p, const pp_macro *m, uint32_t before,
 
     /* the last "#define NAME" seen (a redefinition replaces the earlier one) */
     for (uint32_t i = 0; i < p->file_count; i++) {
-        const lex_file *f = p->files[i].lex_file;
-        const lex_token *q;
+        const lex::File *f = p->files[i].lex_file;
+        const lex::Token *q;
 
         if (!f || !f->tok)
             continue;
         q = f->tok;
         for (uint32_t k = 2; k < f->ntok; k++)
-            if (q[k].kind == LEX_TOKEN_IDENTIFIER && q[k].id == m->name &&
-                q[k - 1].id == KW_define && q[k - 2].kind == LEX_TOKEN_HASH &&
-                (q[k - 2].flags & LEX_TOKEN_FLAG_LINE_START) &&
+            if (q[k].kind == lex::LEX_TOKEN_IDENTIFIER && q[k].id == m->name &&
+                q[k - 1].id == KW_define &&
+                q[k - 2].kind == lex::LEX_TOKEN_HASH &&
+                (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
                 p->files[i].location_base + q[k].off < before)
                 loc = p->files[i].location_base + q[k].off, len = q[k].len,
                 src = f->src + q[k].off;
@@ -94,9 +95,9 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
             for (uint32_t i = 0; i < e; i++) {
                 uint8_t kd = pt[i].kind;
 
-                if (kd == LEX_TOKEN_LEFT_PAREN) {
+                if (kd == lex::LEX_TOKEN_LEFT_PAREN) {
                     depth++;
-                } else if (kd == LEX_TOKEN_RIGHT_PAREN) {
+                } else if (kd == lex::LEX_TOKEN_RIGHT_PAREN) {
                     if (depth) {
                         depth--;
                         continue;
@@ -106,7 +107,7 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                     tok = pt;
                     end = i;
                     goto done;
-                } else if (kd == LEX_TOKEN_COMMA && !depth &&
+                } else if (kd == lex::LEX_TOKEN_COMMA && !depth &&
                            !(va && k + 1 >= np)) {
                     if (k + 1 >= slots) {
                         k++; /* too many: counted, reported below */
@@ -140,13 +141,14 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                 for (; i < e; i++) {
                     uint8_t kd = pt[i].kind;
 
-                    if (kd == LEX_TOKEN_LEFT_PAREN) {
+                    if (kd == lex::LEX_TOKEN_LEFT_PAREN) {
                         depth++;
-                    } else if (kd == LEX_TOKEN_RIGHT_PAREN) {
+                    } else if (kd == lex::LEX_TOKEN_RIGHT_PAREN) {
                         if (!depth)
                             break;
                         depth--;
-                    } else if (kd == LEX_TOKEN_COMMA && !depth && stop_comma) {
+                    } else if (kd == lex::LEX_TOKEN_COMMA && !depth &&
+                               stop_comma) {
                         break;
                     }
                     *w++ = pt[i];
@@ -155,25 +157,27 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                     static_cast<size_t>(w - p->scratch_tokens);
                 e = c->count;
             } else {
-                const lex_token *vt = c->lexed_tokens;
+                const lex::Token *vt = c->lexed_tokens;
                 bool file = c->type == PP_CONTEXT_FILE;
                 uint32_t loc = c->location,
                          offloc = file || c->location_per_token;
 
                 for (; i < e; i++) {
-                    const lex_token *v = &vt[i];
+                    const lex::Token *v = &vt[i];
                     uint8_t kd = v->kind;
 
-                    if (kd == LEX_TOKEN_LEFT_PAREN) {
+                    if (kd == lex::LEX_TOKEN_LEFT_PAREN) {
                         depth++;
-                    } else if (kd == LEX_TOKEN_RIGHT_PAREN) {
+                    } else if (kd == lex::LEX_TOKEN_RIGHT_PAREN) {
                         if (!depth)
                             break;
                         depth--;
-                    } else if (kd == LEX_TOKEN_COMMA && !depth && stop_comma) {
+                    } else if (kd == lex::LEX_TOKEN_COMMA && !depth &&
+                               stop_comma) {
                         break;
-                    } else if (file && (v->flags & LEX_TOKEN_FLAG_LINE_START) &&
-                               kd == LEX_TOKEN_HASH) {
+                    } else if (file &&
+                               (v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                               kd == lex::LEX_TOKEN_HASH) {
                         break;
                     }
                     if (unlikely(p->scratch_token_count ==
@@ -190,7 +194,7 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                 continue;
         }
         pp_token_raw_fast_next(p, &t);
-        if (unlikely(t.kind == LEX_TOKEN_EOF)) {
+        if (unlikely(t.kind == lex::LEX_TOKEN_EOF)) {
             PP_ERROR(p, name->loc,
                      "unterminated function-like macro invocation");
             p->scratch_token_count = base;
@@ -198,13 +202,13 @@ static bool pp_macro_arguments_collect_inner(pp *p, const pp_macro *m,
                 t; /* the end of the file: clang drops the invocation, its name too */
             return false;
         }
-        if (t.kind == LEX_TOKEN_LEFT_PAREN) {
+        if (t.kind == lex::LEX_TOKEN_LEFT_PAREN) {
             depth++;
-        } else if (t.kind == LEX_TOKEN_RIGHT_PAREN) {
+        } else if (t.kind == lex::LEX_TOKEN_RIGHT_PAREN) {
             if (!depth)
                 break;
             depth--;
-        } else if (t.kind == LEX_TOKEN_COMMA && !depth &&
+        } else if (t.kind == lex::LEX_TOKEN_COMMA && !depth &&
                    !(va && k + 1 >= np)) {
             if (k + 1 >= slots) {
                 k++;
@@ -262,17 +266,19 @@ done:
         for (ptok *q = p->scratch_tokens + base, *qe = q + end; q < qe;
              q++) { /* clang -E prints an argument on its invocation's line */
             if (q->flags &
-                LEX_TOKEN_FLAG_LINE_START) /* the line break is no space, the indentation is */
-                q->flags = (q->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                         LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                lex::
+                    LEX_TOKEN_FLAG_LINE_START) /* the line break is no space, the indentation is */
+                q->flags = (q->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                         lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                            (pp_token_column(p, q->loc) > 1
-                                ? LEX_TOKEN_FLAG_SPACE_BEFORE
+                                ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE
                                 : 0);
             if (unlikely(p->output_text_mode > 1) &&
-                (q->flags & LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+                (q->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                 !(q->flags & PP_TOKEN_FLAG_FROM_MACRO) && q->s[-1] == '/')
                 q->flags &=
-                    ~LEX_TOKEN_FLAG_SPACE_BEFORE; /* -C: right after a comment (which is dropped) */
+                    ~lex::
+                        LEX_TOKEN_FLAG_SPACE_BEFORE; /* -C: right after a comment (which is dropped) */
         }
     a->tokens = tok;
     a->base = base;
@@ -284,7 +290,7 @@ done:
 static __attribute__((noinline, cold)) int
 pp_macro_arguments_collect_fail(ptok *t, const ptok *rp)
 {
-    if (rp->kind == LEX_TOKEN_EOF)
+    if (rp->kind == lex::LEX_TOKEN_EOF)
         *t = *rp;
     return 1;
 }
@@ -308,7 +314,7 @@ static bool pp_macro_argument_needs_preexpansion(pp *p, const ptok *t,
                                                  uint32_t n)
 {
     for (uint32_t i = 0; i < n; i++)
-        if (t[i].kind == LEX_TOKEN_IDENTIFIER &&
+        if (t[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
             pp_macro_read_token(p, &t[i], 1))
             return true;
     return false;
@@ -348,7 +354,7 @@ pp_macro_argument_preexpand_run(pp *p, pp_macro_arguments *a, uint32_t k,
                 uintptr_t me;
 
                 *w = pt[i];
-                if (pt[i].kind == LEX_TOKEN_IDENTIFIER &&
+                if (pt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
                     !(pt[i].flags & PP_TOKEN_FLAG_NO_EXPAND) &&
                     (me = pp_macro_table_get(p, pt[i].id))) {
                     if (!(me & 1))
@@ -361,7 +367,7 @@ pp_macro_argument_preexpand_run(pp *p, pp_macro_arguments *a, uint32_t k,
             c->index = i;
         }
         pp_token_expanded_next(p, &t);
-        if (t.kind == LEX_TOKEN_EOF)
+        if (t.kind == lex::LEX_TOKEN_EOF)
             break;
         pp_scratch_token_push(p, &t);
     }
@@ -396,7 +402,7 @@ static inline void pp_macro_argument_preexpand(pp *p, pp_macro_arguments *a,
 
 VPRIV bool pp_kind_is_string_literal(int k)
 {
-    return k >= LEX_TOKEN_CHARACTER && k <= LEX_TOKEN_UTF32_STRING;
+    return k >= lex::LEX_TOKEN_CHARACTER && k <= lex::LEX_TOKEN_UTF32_STRING;
 }
 
 /* "#x" (clang's MacroArgs::StringifyArgument) */
@@ -417,8 +423,8 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
     for (uint32_t i = 0; i < n; i++) {
         uint16_t rc = unlikely(t[i].ctr) && p->recording.on ? t[i].ctr : 0;
 
-        if (i && (t[i].flags &
-                  (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_LINE_START)))
+        if (i && (t[i].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                                lex::LEX_TOKEN_FLAG_LINE_START)))
             *w++ = ' ';
         if (pp_kind_is_string_literal(t[i].kind)) {
             char tmp[t[i].len + 1];
@@ -474,7 +480,7 @@ static void pp_macro_argument_stringify(pp *p, const ptok *t, uint32_t n,
     memset(out, 0, sizeof(*out));
     out->s = b;
     out->len = static_cast<uint32_t>(w - b);
-    out->kind = LEX_TOKEN_STRING;
+    out->kind = lex::LEX_TOKEN_STRING;
     out->loc = n ? t[0].loc : 0;
     for (uint32_t k = nr; k-- > 0;) {
         const pp_header_cache_counter_provenance c =
@@ -491,60 +497,60 @@ static const struct {
     const char *s;
     uint8_t k;
 } pp_punctuator_table[] = {
-    {"[", LEX_TOKEN_LEFT_SQUARE},
-    {"]", LEX_TOKEN_RIGHT_SQUARE},
-    {"(", LEX_TOKEN_LEFT_PAREN},
-    {")", LEX_TOKEN_RIGHT_PAREN},
-    {"{", LEX_TOKEN_LEFT_BRACE},
-    {"}", LEX_TOKEN_RIGHT_BRACE},
-    {".", LEX_TOKEN_PERIOD},
-    {"...", LEX_TOKEN_ELLIPSIS},
-    {"&", LEX_TOKEN_AMPERSAND},
-    {"&&", LEX_TOKEN_AMPERSAND_AMPERSAND},
-    {"&=", LEX_TOKEN_AMPERSAND_EQUAL},
-    {"*", LEX_TOKEN_STAR},
-    {"*=", LEX_TOKEN_STAR_EQUAL},
-    {"+", LEX_TOKEN_PLUS},
-    {"++", LEX_TOKEN_PLUS_PLUS},
-    {"+=", LEX_TOKEN_PLUS_EQUAL},
-    {"-", LEX_TOKEN_MINUS},
-    {"->", LEX_TOKEN_ARROW},
-    {"--", LEX_TOKEN_MINUS_MINUS},
-    {"-=", LEX_TOKEN_MINUS_EQUAL},
-    {"~", LEX_TOKEN_TILDE},
-    {"!", LEX_TOKEN_EXCLAMATION},
-    {"!=", LEX_TOKEN_EXCLAMATION_EQUAL},
-    {"/", LEX_TOKEN_SLASH},
-    {"/=", LEX_TOKEN_SLASH_EQUAL},
-    {"%", LEX_TOKEN_PERCENT},
-    {"%=", LEX_TOKEN_PERCENT_EQUAL},
-    {"<", LEX_TOKEN_LESS},
-    {"<<", LEX_TOKEN_LESS_LESS},
-    {"<=", LEX_TOKEN_LESS_EQUAL},
-    {"<<=", LEX_TOKEN_LESS_LESS_EQUAL},
-    {">", LEX_TOKEN_GREATER},
-    {">>", LEX_TOKEN_GREATER_GREATER},
-    {">=", LEX_TOKEN_GREATER_EQUAL},
-    {">>=", LEX_TOKEN_GREATER_GREATER_EQUAL},
-    {"^", LEX_TOKEN_CARET},
-    {"^=", LEX_TOKEN_CARET_EQUAL},
-    {"|", LEX_TOKEN_PIPE},
-    {"||", LEX_TOKEN_PIPE_PIPE},
-    {"|=", LEX_TOKEN_PIPE_EQUAL},
-    {"?", LEX_TOKEN_QUESTION},
-    {":", LEX_TOKEN_COLON},
-    {";", LEX_TOKEN_SEMICOLON},
-    {"=", LEX_TOKEN_EQUAL},
-    {"==", LEX_TOKEN_EQUAL_EQUAL},
-    {",", LEX_TOKEN_COMMA},
-    {"#", LEX_TOKEN_HASH},
-    {"##", LEX_TOKEN_HASH_HASH},
-    {"<:", LEX_TOKEN_LEFT_SQUARE},
-    {":>", LEX_TOKEN_RIGHT_SQUARE},
-    {"<%", LEX_TOKEN_LEFT_BRACE},
-    {"%>", LEX_TOKEN_RIGHT_BRACE},
-    {"%:", LEX_TOKEN_HASH},
-    {"%:%:", LEX_TOKEN_HASH_HASH},
+    {"[", lex::LEX_TOKEN_LEFT_SQUARE},
+    {"]", lex::LEX_TOKEN_RIGHT_SQUARE},
+    {"(", lex::LEX_TOKEN_LEFT_PAREN},
+    {")", lex::LEX_TOKEN_RIGHT_PAREN},
+    {"{", lex::LEX_TOKEN_LEFT_BRACE},
+    {"}", lex::LEX_TOKEN_RIGHT_BRACE},
+    {".", lex::LEX_TOKEN_PERIOD},
+    {"...", lex::LEX_TOKEN_ELLIPSIS},
+    {"&", lex::LEX_TOKEN_AMPERSAND},
+    {"&&", lex::LEX_TOKEN_AMPERSAND_AMPERSAND},
+    {"&=", lex::LEX_TOKEN_AMPERSAND_EQUAL},
+    {"*", lex::LEX_TOKEN_STAR},
+    {"*=", lex::LEX_TOKEN_STAR_EQUAL},
+    {"+", lex::LEX_TOKEN_PLUS},
+    {"++", lex::LEX_TOKEN_PLUS_PLUS},
+    {"+=", lex::LEX_TOKEN_PLUS_EQUAL},
+    {"-", lex::LEX_TOKEN_MINUS},
+    {"->", lex::LEX_TOKEN_ARROW},
+    {"--", lex::LEX_TOKEN_MINUS_MINUS},
+    {"-=", lex::LEX_TOKEN_MINUS_EQUAL},
+    {"~", lex::LEX_TOKEN_TILDE},
+    {"!", lex::LEX_TOKEN_EXCLAMATION},
+    {"!=", lex::LEX_TOKEN_EXCLAMATION_EQUAL},
+    {"/", lex::LEX_TOKEN_SLASH},
+    {"/=", lex::LEX_TOKEN_SLASH_EQUAL},
+    {"%", lex::LEX_TOKEN_PERCENT},
+    {"%=", lex::LEX_TOKEN_PERCENT_EQUAL},
+    {"<", lex::LEX_TOKEN_LESS},
+    {"<<", lex::LEX_TOKEN_LESS_LESS},
+    {"<=", lex::LEX_TOKEN_LESS_EQUAL},
+    {"<<=", lex::LEX_TOKEN_LESS_LESS_EQUAL},
+    {">", lex::LEX_TOKEN_GREATER},
+    {">>", lex::LEX_TOKEN_GREATER_GREATER},
+    {">=", lex::LEX_TOKEN_GREATER_EQUAL},
+    {">>=", lex::LEX_TOKEN_GREATER_GREATER_EQUAL},
+    {"^", lex::LEX_TOKEN_CARET},
+    {"^=", lex::LEX_TOKEN_CARET_EQUAL},
+    {"|", lex::LEX_TOKEN_PIPE},
+    {"||", lex::LEX_TOKEN_PIPE_PIPE},
+    {"|=", lex::LEX_TOKEN_PIPE_EQUAL},
+    {"?", lex::LEX_TOKEN_QUESTION},
+    {":", lex::LEX_TOKEN_COLON},
+    {";", lex::LEX_TOKEN_SEMICOLON},
+    {"=", lex::LEX_TOKEN_EQUAL},
+    {"==", lex::LEX_TOKEN_EQUAL_EQUAL},
+    {",", lex::LEX_TOKEN_COMMA},
+    {"#", lex::LEX_TOKEN_HASH},
+    {"##", lex::LEX_TOKEN_HASH_HASH},
+    {"<:", lex::LEX_TOKEN_LEFT_SQUARE},
+    {":>", lex::LEX_TOKEN_RIGHT_SQUARE},
+    {"<%", lex::LEX_TOKEN_LEFT_BRACE},
+    {"%>", lex::LEX_TOKEN_RIGHT_BRACE},
+    {"%:", lex::LEX_TOKEN_HASH},
+    {"%:%:", lex::LEX_TOKEN_HASH_HASH},
 };
 
 #define PP_IDENTIFIER_CHARACTER_ROW(b)                                         \
@@ -631,7 +637,7 @@ static int pp_paste_result_classify(const char *s, size_t n, int rkind)
                 break;
         }
         if (i == n)
-            return LEX_TOKEN_IDENTIFIER;
+            return lex::LEX_TOKEN_IDENTIFIER;
         /* encoding prefix + literal */
         if (pp_kind_is_string_literal(rkind)) {
             size_t pl = i;
@@ -640,17 +646,17 @@ static int pp_paste_result_classify(const char *s, size_t n, int rkind)
                 bool ch = s[pl] == '\'';
 
                 if (pl == 1 && s[0] == 'L')
-                    return ch ? LEX_TOKEN_WIDE_CHARACTER
-                              : LEX_TOKEN_WIDE_STRING;
+                    return ch ? lex::LEX_TOKEN_WIDE_CHARACTER
+                              : lex::LEX_TOKEN_WIDE_STRING;
                 if (pl == 1 && s[0] == 'u')
-                    return ch ? LEX_TOKEN_UTF16_CHARACTER
-                              : LEX_TOKEN_UTF16_STRING;
+                    return ch ? lex::LEX_TOKEN_UTF16_CHARACTER
+                              : lex::LEX_TOKEN_UTF16_STRING;
                 if (pl == 1 && s[0] == 'U')
-                    return ch ? LEX_TOKEN_UTF32_CHARACTER
-                              : LEX_TOKEN_UTF32_STRING;
+                    return ch ? lex::LEX_TOKEN_UTF32_CHARACTER
+                              : lex::LEX_TOKEN_UTF32_STRING;
                 if (pl == 2 && s[0] == 'u' && s[1] == '8')
-                    return ch ? LEX_TOKEN_UTF8_CHARACTER
-                              : LEX_TOKEN_UTF8_STRING;
+                    return ch ? lex::LEX_TOKEN_UTF8_CHARACTER
+                              : lex::LEX_TOKEN_UTF8_STRING;
             }
         }
         return -1;
@@ -669,7 +675,7 @@ static int pp_paste_result_classify(const char *s, size_t n, int rkind)
             if (!pp_character_is_identifier(c) && c != '.')
                 return -1;
         }
-        return LEX_TOKEN_NUMBER;
+        return lex::LEX_TOKEN_NUMBER;
     }
     for (i = 0;
          i < sizeof(pp_punctuator_table) / sizeof(pp_punctuator_table[0]); i++)
@@ -719,9 +725,9 @@ static ptok pp_paste_tokens(pp *p, const ptok *l, const ptok *r)
     t.kind = static_cast<uint8_t>(k);
     t.flags =
         l->flags &
-        (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE |
+        (lex::LEX_TOKEN_FLAG_LINE_START | lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
          PP_TOKEN_FLAG_FROM_MACRO); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
-    t.id = k == LEX_TOKEN_IDENTIFIER ? vintern_copy(b, t.len) : 0;
+    t.id = k == lex::LEX_TOKEN_IDENTIFIER ? vintern_copy(b, t.len) : 0;
     if (unlikely(r->ctr) && p->recording.on)
         t.ctr = pp_header_cache_counter_provenance_chain(
             p, l->ctr, 0,
@@ -733,7 +739,7 @@ static ptok pp_paste_tokens(pp *p, const ptok *l, const ptok *r)
 
 static inline bool pp_paste_operator_is(const ptok *t)
 {
-    return t->kind == LEX_TOKEN_HASH_HASH &&
+    return t->kind == lex::LEX_TOKEN_HASH_HASH &&
            !(t->flags & PP_TOKEN_FLAG_NO_PASTE);
 }
 
@@ -741,7 +747,8 @@ static inline bool pp_paste_operator_is(const ptok *t)
 static void pp_variadic_comma_remove(pp *p, size_t base, bool *ngs)
 {
     if (p->scratch_token_count == base ||
-        p->scratch_tokens[p->scratch_token_count - 1].kind != LEX_TOKEN_COMMA)
+        p->scratch_tokens[p->scratch_token_count - 1].kind !=
+            lex::LEX_TOKEN_COMMA)
         return;
     p->scratch_token_count--;
     if (p->scratch_token_count > base &&
@@ -761,7 +768,7 @@ static size_t pp_tokens_append_unpasted(pp *p, const ptok *t, uint32_t n)
     }
     for (uint32_t i = 0; i < n; i++) {
         w[i] = t[i];
-        if (unlikely(t[i].kind == LEX_TOKEN_HASH_HASH))
+        if (unlikely(t[i].kind == lex::LEX_TOKEN_HASH_HASH))
             w[i].flags |= PP_TOKEN_FLAG_NO_PASTE;
     }
     p->scratch_token_count = first + n;
@@ -780,7 +787,7 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
                                            uint32_t to, size_t base,
                                            uint32_t eloc, bool *ngsp)
 {
-    const lex_token *body = m->body;
+    const lex::Token *body = m->body;
     const uint8_t *pidx = m->parameter_indices;
     uint32_t np = m->parameter_count;
     bool ngs = *ngsp, va = m->flags & PP_MACRO_FLAG_VARIADIC;
@@ -789,35 +796,36 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
     bool special = m->flags & (PP_MACRO_FLAG_VA_OPT | PP_MACRO_FLAG_HAS_HASH);
 
     for (uint32_t i = from; i < to; i++) {
-        const lex_token *cur = &body[i];
+        const lex::Token *cur = &body[i];
         uint32_t k = pidx ? pidx[i] : 0;
         bool before_nonempty, before, after;
 
-        if (i && (cur->flags & LEX_TOKEN_FLAG_SPACE_BEFORE))
+        if (i && (cur->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
             ngs = true;
         if (!special)
             goto plain; /* no __VA_OPT__, no '#' */
-        if (unlikely(cur->kind == LEX_TOKEN_IDENTIFIER &&
+        if (unlikely(cur->kind == lex::LEX_TOKEN_IDENTIFIER &&
                      cur->id == KW_VA_OPT && va)) {
             i = pp_va_opt_expand(p, m, a, i, to, base, eloc, &ngs, false);
             continue;
         }
-        if (unlikely(cur->kind == LEX_TOKEN_HASH &&
+        if (unlikely(cur->kind == lex::LEX_TOKEN_HASH &&
                      m->kind == PP_MACRO_FUNCTION_LIKE && i + 1 < to &&
-                     body[i + 1].kind == LEX_TOKEN_IDENTIFIER &&
+                     body[i + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
                      body[i + 1].id == KW_VA_OPT && va)) {
             i = pp_va_opt_expand(p, m, a, i + 1, to, base, eloc, &ngs, true);
             continue;
         }
-        if (cur->kind == LEX_TOKEN_HASH && m->kind == PP_MACRO_FUNCTION_LIKE &&
-            i + 1 < to && pidx && pidx[i + 1]) {
+        if (cur->kind == lex::LEX_TOKEN_HASH &&
+            m->kind == PP_MACRO_FUNCTION_LIKE && i + 1 < to && pidx &&
+            pidx[i + 1]) {
             uint32_t j = pidx[i + 1] - 1;
 
             pp_macro_argument_stringify(p, a->tokens + a->starts[j],
                                         a->lengths[j], &t);
             t.loc = eloc;
             if (ngs)
-                t.flags |= LEX_TOKEN_FLAG_SPACE_BEFORE;
+                t.flags |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
             pp_scratch_token_push(p, &t);
             i++;
             ngs = false;
@@ -832,9 +840,9 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
             }
             w = &p->scratch_tokens[p->scratch_token_count++];
             pp_token_fill_from_lexer(w, cur, m->source, eloc);
-            w->flags = (w->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                     LEX_TOKEN_FLAG_SPACE_BEFORE)) |
-                       (ngs ? LEX_TOKEN_FLAG_SPACE_BEFORE : 0) |
+            w->flags = (w->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                     lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                       (ngs ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE : 0) |
                        PP_TOKEN_FLAG_FROM_MACRO;
             ngs = false;
             continue;
@@ -842,8 +850,8 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
         before_nonempty = p->scratch_token_count > base &&
                           pp_paste_operator_is(
                               &p->scratch_tokens[p->scratch_token_count - 1]);
-        before = i && body[i - 1].kind == LEX_TOKEN_HASH_HASH;
-        after = i + 1 < to && body[i + 1].kind == LEX_TOKEN_HASH_HASH;
+        before = i && body[i - 1].kind == lex::LEX_TOKEN_HASH_HASH;
+        after = i + 1 < to && body[i + 1].kind == lex::LEX_TOKEN_HASH_HASH;
         k--;
         if (!before && !after) {
             const ptok *at = a->preexpanded[k];
@@ -854,9 +862,9 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
 
                 p->scratch_tokens[f].flags =
                     (p->scratch_tokens[f].flags &
-                     ~(LEX_TOKEN_FLAG_LINE_START |
-                       LEX_TOKEN_FLAG_SPACE_BEFORE)) |
-                    (ngs ? LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
+                     ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                       lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                    (ngs ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
                 ngs = false;
             }
             continue;
@@ -868,7 +876,7 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
 
             if (before_nonempty && p->scratch_token_count - base >= 2 &&
                 p->scratch_tokens[p->scratch_token_count - 2].kind ==
-                    LEX_TOKEN_COMMA &&
+                    lex::LEX_TOKEN_COMMA &&
                 va && k == np - 1) {
                 pseudo = true; /* GNU ", ## __VA_ARGS__" with arguments */
                 p->scratch_token_count--;
@@ -883,9 +891,9 @@ static void pp_macro_body_substitute_range(pp *p, const pp_macro *m,
             if (!pseudo)
                 p->scratch_tokens[f].flags =
                     (p->scratch_tokens[f].flags &
-                     ~(LEX_TOKEN_FLAG_LINE_START |
-                       LEX_TOKEN_FLAG_SPACE_BEFORE)) |
-                    (ngs && !before ? LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
+                     ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                       lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                    (ngs && !before ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
             ngs = false;
             continue;
         }
@@ -914,18 +922,19 @@ static uint32_t pp_va_opt_expand(pp *p, const pp_macro *m,
                                  size_t base, uint32_t eloc, bool *ngsp,
                                  bool str)
 {
-    const lex_token *body = m->body;
+    const lex::Token *body = m->body;
     uint32_t k = m->parameter_count - 1, b = i + 2, e = b, depth = 0;
     size_t start = p->scratch_token_count;
-    bool before = i && body[i - 1].kind == LEX_TOKEN_HASH_HASH && !str;
+    bool before = i && body[i - 1].kind == lex::LEX_TOKEN_HASH_HASH && !str;
 
     for (; e < to; e++) {
-        if (body[e].kind == LEX_TOKEN_LEFT_PAREN)
+        if (body[e].kind == lex::LEX_TOKEN_LEFT_PAREN)
             depth++;
-        else if (body[e].kind == LEX_TOKEN_RIGHT_PAREN && !depth--)
+        else if (body[e].kind == lex::LEX_TOKEN_RIGHT_PAREN && !depth--)
             break;
     }
-    if (i + 1 >= to || body[i + 1].kind != LEX_TOKEN_LEFT_PAREN || e >= to) {
+    if (i + 1 >= to || body[i + 1].kind != lex::LEX_TOKEN_LEFT_PAREN ||
+        e >= to) {
         PP_ERROR(p, eloc,
                  "__VA_OPT__ must be followed by a parenthesized list");
         return to;
@@ -945,11 +954,11 @@ static uint32_t pp_va_opt_expand(pp *p, const pp_macro *m,
         pp_macro_argument_stringify(p, r, n, &t);
         t.loc = eloc;
         if (*ngsp)
-            t.flags |= LEX_TOKEN_FLAG_SPACE_BEFORE;
+            t.flags |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         pp_scratch_token_push(p, &t);
     } else if (p->scratch_token_count == start) {
         /* placemarker: a ## pm ## d is a ## d; pm ## d is d; a ## pm is a */
-        if (e + 1 < to && body[e + 1].kind == LEX_TOKEN_HASH_HASH)
+        if (e + 1 < to && body[e + 1].kind == lex::LEX_TOKEN_HASH_HASH)
             e++;
         else if (before && p->scratch_token_count > base &&
                  pp_paste_operator_is(
@@ -958,8 +967,9 @@ static uint32_t pp_va_opt_expand(pp *p, const pp_macro *m,
     } else {
         p->scratch_tokens[start].flags =
             (p->scratch_tokens[start].flags &
-             ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) |
-            (*ngsp ? LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
+             ~(lex::LEX_TOKEN_FLAG_LINE_START |
+               lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+            (*ngsp ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE : 0);
     }
     *ngsp = false;
     return e;
@@ -974,7 +984,7 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
                                             pp_macro_arguments *a, uint8_t nf,
                                             uint32_t eloc)
 {
-    const lex_token *body = m->body;
+    const lex::Token *body = m->body;
     const uint8_t *pidx = m->parameter_indices;
     const char *src = m->source;
     uint32_t nb = m->body_count, n = 0;
@@ -998,7 +1008,7 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
     }
     if (!n) {
         p->owed_spacing |= nf,
-            p->comment_starts_line |= nf & LEX_TOKEN_FLAG_LINE_START,
+            p->comment_starts_line |= nf & lex::LEX_TOKEN_FLAG_LINE_START,
             p->line_start_name_active =
                 p->line_start_name_active &&
                 p->line_start_context_depth != p->context_depth;
@@ -1007,17 +1017,17 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
     r = w = static_cast<ptok *>(
         varena_alloc(&p->temporary_region, n * sizeof(ptok)));
     for (uint32_t i = 0; i < nb; i++) {
-        const lex_token *cur = &body[i];
+        const lex::Token *cur = &body[i];
         uint32_t k = pidx ? pidx[i] : 0;
 
-        if (i && (cur->flags & LEX_TOKEN_FLAG_SPACE_BEFORE))
+        if (i && (cur->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
             ngs = true;
         if (!k) {
             pp_token_fill_from_lexer(w, cur, src, eloc);
-            w->flags = (w->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                     LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+            w->flags = (w->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                     lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                        (w == r ? nf
-                        : ngs  ? LEX_TOKEN_FLAG_SPACE_BEFORE
+                        : ngs  ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE
                                : 0) |
                        PP_TOKEN_FLAG_FROM_MACRO;
             ngs = false;
@@ -1032,13 +1042,13 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
                 continue;
             for (uint32_t j = 0; j < an; j++) {
                 w[j] = at[j];
-                if (unlikely(at[j].kind == LEX_TOKEN_HASH_HASH))
+                if (unlikely(at[j].kind == lex::LEX_TOKEN_HASH_HASH))
                     w[j].flags |= PP_TOKEN_FLAG_NO_PASTE;
             }
-            w->flags = (w->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                     LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+            w->flags = (w->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                     lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                        (w == r ? nf
-                        : ngs  ? LEX_TOKEN_FLAG_SPACE_BEFORE
+                        : ngs  ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE
                                : 0);
             ngs = false;
             w += an;
@@ -1054,11 +1064,11 @@ static void pp_macro_body_substitute_simple(pp *p, const pp_macro *m,
 static int pp_macro_body_substitute(pp *p, const pp_macro *m, const ptok *name,
                                     pp_macro_arguments *a, uint32_t eloc)
 {
-    const lex_token *body = m->body;
+    const lex::Token *body = m->body;
     const uint8_t *pidx = m->parameter_indices;
     uint32_t nb = m->body_count, n;
-    uint8_t nf =
-        name->flags & (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE);
+    uint8_t nf = name->flags & (lex::LEX_TOKEN_FLAG_LINE_START |
+                                lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
     bool ngs = false;
     size_t base;
     ptok *r;
@@ -1075,10 +1085,10 @@ static int pp_macro_body_substitute(pp *p, const pp_macro *m, const ptok *name,
 
             if (!k || a->preexpanded_state[k - 1])
                 continue;
-            if (i && body[i - 1].kind == LEX_TOKEN_HASH)
+            if (i && body[i - 1].kind == lex::LEX_TOKEN_HASH)
                 continue;
-            if ((i && body[i - 1].kind == LEX_TOKEN_HASH_HASH) ||
-                (i + 1 < nb && body[i + 1].kind == LEX_TOKEN_HASH_HASH))
+            if ((i && body[i - 1].kind == lex::LEX_TOKEN_HASH_HASH) ||
+                (i + 1 < nb && body[i + 1].kind == lex::LEX_TOKEN_HASH_HASH))
                 continue;
             pp_macro_argument_preexpand(p, a, k - 1, true);
         }
@@ -1124,15 +1134,15 @@ static int pp_macro_body_substitute(pp *p, const pp_macro *m, const ptok *name,
     r = pp_scratch_tokens_take(p, base, &n);
     if (!n) {
         p->owed_spacing |= nf,
-            p->comment_starts_line |= nf & LEX_TOKEN_FLAG_LINE_START,
+            p->comment_starts_line |= nf & lex::LEX_TOKEN_FLAG_LINE_START,
             p->line_start_name_active =
                 p->line_start_name_active &&
                 p->line_start_context_depth != p->context_depth;
         return 0;
     }
     /* the context's "first" (the name's SOL/SPACE), applied now: r is ours */
-    r[0].flags = (r[0].flags &
-                  ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+    r[0].flags = (r[0].flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                 lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                  nf;
     pp_context_tokens_push(p, r, n, m->name, 0, 0);
     p->contexts[p->context_depth - 1].trailing_space = ngs;
@@ -1143,10 +1153,10 @@ static int pp_macro_body_substitute(pp *p, const pp_macro *m, const ptok *name,
 /* clang's isTrivialSingleTokenExpansion */
 static bool pp_macro_is_trivial(pp *p, const pp_macro *m)
 {
-    const lex_token *v = &m->body[0];
+    const lex::Token *v = &m->body[0];
     uintptr_t e;
 
-    if (v->kind != LEX_TOKEN_IDENTIFIER)
+    if (v->kind != lex::LEX_TOKEN_IDENTIFIER)
         return true;
     e = pp_macro_read(p, v->id);
     if (e && !(e & 1) && v->id != m->name)
@@ -1163,10 +1173,10 @@ static void pp_macro_single_token_expand(pp *p, const pp_macro *m, ptok *t,
 
     pp_token_fill_from_lexer(t, &m->body[0], m->source, eloc);
     t->flags |= PP_TOKEN_FLAG_FROM_MACRO;
-    t->flags = (t->flags &
-                ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+    t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                             lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                nf;
-    if (t->kind == LEX_TOKEN_IDENTIFIER && (e = pp_macro_read(p, t->id)) &&
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && (e = pp_macro_read(p, t->id)) &&
         ((e & 1) || reinterpret_cast<const pp_macro *>(
                         e & ~static_cast<uintptr_t>(1)) == m))
         t->flags |= PP_TOKEN_FLAG_NO_EXPAND;
@@ -1181,11 +1191,13 @@ static __attribute__((noinline, cold)) void pp_macro_text_position_note(pp *p,
     p->expansion_location =
         t->loc; /* clang's expansion location: where the outermost name is */
     if ((t->flags &
-         (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) ==
-            (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+         (lex::LEX_TOKEN_FLAG_LINE_START | lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) ==
+            (lex::LEX_TOKEN_FLAG_LINE_START |
+             lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
         !p->line_start_name_active && pp_token_column(p, t->loc) == 1)
         t->flags &=
-            ~LEX_TOKEN_FLAG_SPACE_BEFORE; /* clang: a line break is no leading space */
+            ~lex::
+                LEX_TOKEN_FLAG_SPACE_BEFORE; /* clang: a line break is no leading space */
     if (unlikely(p->output_text_mode > 1) &&
         !(t->flags & PP_TOKEN_FLAG_FROM_MACRO) &&
         p->files[fc->file_index].comment_position &&
@@ -1197,7 +1209,7 @@ static __attribute__((noinline, cold)) void pp_macro_text_position_note(pp *p,
         p->files[fc->file_index].comment_position = t->s + t->len;
         if (p->previous_end == t->s)
             t->flags &=
-                ~LEX_TOKEN_FLAG_SPACE_BEFORE; /* right after a comment */
+                ~lex::LEX_TOKEN_FLAG_SPACE_BEFORE; /* right after a comment */
     }
 }
 
@@ -1222,10 +1234,10 @@ VPRIV int pp_macro_expand(pp *p, const pp_macro *m, ptok *t)
     if (unlikely(p->output_text_mode) && !p->in_directive &&
         p->contexts[p->context_depth - 1].type == PP_CONTEXT_FILE)
         pp_macro_text_position_note(p, t);
-    uint8_t nf =
-        t->flags & (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE);
+    uint8_t nf = t->flags & (lex::LEX_TOKEN_FLAG_LINE_START |
+                             lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
 
-    if ((nf & LEX_TOKEN_FLAG_LINE_START) && !p->line_start_name_active &&
+    if ((nf & lex::LEX_TOKEN_FLAG_LINE_START) && !p->line_start_name_active &&
         !p->in_directive &&
         p->contexts[p->context_depth - 1].type == PP_CONTEXT_FILE)
         p->line_start_location = t->loc, p->line_start_name_active = 1,
@@ -1242,7 +1254,7 @@ VPRIV int pp_macro_expand(pp *p, const pp_macro *m, ptok *t)
 
         if (!m->body_count) {
             p->owed_spacing |= nf,
-                p->comment_starts_line |= nf & LEX_TOKEN_FLAG_LINE_START,
+                p->comment_starts_line |= nf & lex::LEX_TOKEN_FLAG_LINE_START,
                 p->line_start_name_active =
                     p->line_start_name_active &&
                     p->line_start_context_depth != p->context_depth;
@@ -1265,8 +1277,8 @@ VPRIV int pp_macro_expand(pp *p, const pp_macro *m, ptok *t)
         /* its first token, as pp_token_raw_next() would read it next (the context's "first" applied) */
         c->index = 1;
         pp_token_fill_from_lexer(t, &m->body[0], m->source, c->location);
-        t->flags = (t->flags & ~(LEX_TOKEN_FLAG_LINE_START |
-                                 LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+        t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                                 lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                    nf | p->owed_spacing;
         p->owed_spacing = 0;
         return 2;
@@ -1282,7 +1294,7 @@ VPRIV int pp_macro_expand(pp *p, const pp_macro *m, ptok *t)
     if (!m->body_count) {
         p->scratch_token_count = a.base;
         p->owed_spacing |= nf,
-            p->comment_starts_line |= nf & LEX_TOKEN_FLAG_LINE_START,
+            p->comment_starts_line |= nf & lex::LEX_TOKEN_FLAG_LINE_START,
             p->line_start_name_active =
                 p->line_start_name_active &&
                 p->line_start_context_depth != p->context_depth;

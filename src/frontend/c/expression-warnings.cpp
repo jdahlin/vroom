@@ -9,37 +9,39 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
     diag_span rr;
 
     if (c->dead ||
-        (op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT &&
-         op != LEX_TOKEN_LESS_LESS && op != LEX_TOKEN_GREATER_GREATER) ||
+        (op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT &&
+         op != lex::LEX_TOKEN_LESS_LESS &&
+         op != lex::LEX_TOKEN_GREATER_GREATER) ||
         !cc_type_is_integer(c, AST_NODE(l)->ty) ||
         !cc_type_is_integer(c, AST_NODE(r)->ty) || !cc_eval(c, r, &cv) ||
         cv.kind != CC_VALUE_INTEGER)
         return;
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT
             ? cv.i != 0
             : cv.i >= 0 && cv.i < static_cast<i128>(cc_type_size(
                                       c, cc_node_promoted_type(c, l))) *
                                       8)
         return; /* no warning: no range (pp_token_end_find) either */
     rr = cc_node_range(c, r);
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT) {
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         if (!cv.i && c->unevaluated)
             ; /* (sizeof, typeof: never runs) */
         else if (!cv.i && c->defer_rt) {
             if (c->ndefer < 8)
                 c->defer[c->ndefer].loc = loc, c->defer[c->ndefer].r = rr,
-                c->defer[c->ndefer++].rem = op == LEX_TOKEN_PERCENT;
+                c->defer[c->ndefer++].rem = op == lex::LEX_TOKEN_PERCENT;
         } else if (
             !cv.i &&
             c->fn) /* (clang's DiagRuntimeBehavior: at the end of the function) */
             cc_report_runtime_defer(c, "division-by-zero", nullptr, loc, &rr, 1,
                                     nullptr, 0, "%s by zero is undefined",
-                                    op == LEX_TOKEN_SLASH ? "division"
-                                                          : "remainder");
+                                    op == lex::LEX_TOKEN_SLASH ? "division"
+                                                               : "remainder");
         else if (!cv.i)
             cc_report_warning(c, "division-by-zero", true, nullptr, loc, &rr, 1,
                               nullptr, 0, "%s by zero is undefined",
-                              op == LEX_TOKEN_SLASH ? "division" : "remainder");
+                              op == lex::LEX_TOKEN_SLASH ? "division"
+                                                         : "remainder");
         return;
     }
     {
@@ -66,7 +68,7 @@ CC_PRIVATE void cc_expression_runtime_warn(cc *c, int op, uint32_t l,
                 "undefined%s",
                 tyname(c, pt), static_cast<unsigned long long>(w),
                 static_cast<long long>(w),
-                w < 64 && cv.i < 64 && op == LEX_TOKEN_LESS_LESS
+                w < 64 && cv.i < 64 && op == lex::LEX_TOKEN_LESS_LESS
                     ? "; shift a 64-bit value (1ULL << n)"
                     : "");
         cc_report_runtime(c, d);
@@ -79,8 +81,8 @@ static __attribute__((cold, noinline)) void
 cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
                                     uint32_t loc, i128 v)
 {
-    const char *o = op == LEX_TOKEN_AMPERSAND_AMPERSAND ? "&&" : "||",
-               *bo = op == LEX_TOKEN_AMPERSAND_AMPERSAND ? "&" : "|";
+    const char *o = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&&" : "||",
+               *bo = op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ? "&" : "|";
     diag_span lr = cc_node_range(c, l), rr = cc_node_range(c, r);
     diag_record *d = cc_report_warning_begin(
                     c, "constant-logical-operand", true, nullptr, loc,
@@ -96,7 +98,7 @@ cc_expression_logical_constant_warn(cc *c, int op, uint32_t l, uint32_t r,
     if (n)
         diag_record_fixit_add(c->p, n, loc, loc + 2, bo,
                               DIAG_APPLICABILITY_MAYBE);
-    if (op == LEX_TOKEN_AMPERSAND_AMPERSAND) {
+    if (op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND) {
         n = diag_record_note_add(c->p, d, loc,
                                  "remove constant to silence this warning");
         if (n)
@@ -176,8 +178,9 @@ CC_PRIVATE __attribute__((cold, noinline)) void
 cc_expression_self_compare_warn(cc *c, int op, uint32_t l, uint32_t r,
                                 uint32_t loc)
 {
-    bool t = op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_LESS_EQUAL ||
-             op == LEX_TOKEN_GREATER_EQUAL;
+    bool t = op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+             op == lex::LEX_TOKEN_LESS_EQUAL ||
+             op == lex::LEX_TOKEN_GREATER_EQUAL;
     diag_record *d;
 
     (void)l, (void)r;
@@ -240,7 +243,7 @@ cc_expression_null_compare_warn(cc *c, int op, uint32_t x, uint32_t nul)
     uint32_t n = cc_node_without_implicit(c, x), at;
     const node *y = AST_NODE(n);
     const char *what;
-    bool fn = false, eq = op == LEX_TOKEN_EQUAL_EQUAL;
+    bool fn = false, eq = op == lex::LEX_TOKEN_EQUAL_EQUAL;
     char nm[160];
     size_t nl = 0;
     diag_span xr, nr = cc_node_range(c, nul);
@@ -351,20 +354,20 @@ cc_expression_range_compare_warn(cc *c, uint32_t n, int nk, uint32_t loc)
         return;
     above = v.i > hi;
     if (!nk) /* constant on the left: K op X is X op' K */
-        op = op == LEX_TOKEN_LESS            ? LEX_TOKEN_GREATER
-             : op == LEX_TOKEN_GREATER       ? LEX_TOKEN_LESS
-             : op == LEX_TOKEN_LESS_EQUAL    ? LEX_TOKEN_GREATER_EQUAL
-             : op == LEX_TOKEN_GREATER_EQUAL ? LEX_TOKEN_LESS_EQUAL
-                                             : op;
+        op = op == lex::LEX_TOKEN_LESS            ? lex::LEX_TOKEN_GREATER
+             : op == lex::LEX_TOKEN_GREATER       ? lex::LEX_TOKEN_LESS
+             : op == lex::LEX_TOKEN_LESS_EQUAL    ? lex::LEX_TOKEN_GREATER_EQUAL
+             : op == lex::LEX_TOKEN_GREATER_EQUAL ? lex::LEX_TOKEN_LESS_EQUAL
+                                                  : op;
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         res = false;
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         res = true;
         break;
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         res = above;
         break;
     default:
@@ -444,9 +447,9 @@ CC_PRIVATE void cc_expression_overflow_warn(cc *c, int op, uint32_t n,
         return;
     if (!sub1)
         v = -a.i;
-    else if (op == LEX_TOKEN_PLUS)
+    else if (op == lex::LEX_TOKEN_PLUS)
         v = a.i + b.i;
-    else if (op == LEX_TOKEN_MINUS)
+    else if (op == lex::LEX_TOKEN_MINUS)
         v = a.i - b.i;
     else
         v = a.i * b.i;

@@ -114,10 +114,10 @@ CC_PRIVATE uint32_t cc_complex_to_bool(cc *c, uint32_t n)
     ast_qualified_type et = cc_complex_element_type(c, AST_NODE(n)->ty);
 
     cc_complex_parts(c, n, &re, &im, &pre);
-    re = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+    re = cc_node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL,
                             cc_type_basic(AST_TYPE_INT), re,
                             cc_lowering_zero(c, et, loc), loc);
-    im = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+    im = cc_node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL,
                             cc_type_basic(AST_TYPE_INT), im,
                             cc_lowering_zero(c, et, loc), loc);
     return cc_lowering_sequence(
@@ -356,7 +356,7 @@ static uint32_t cc_complex_helper_call(cc *c, int op, ast_qualified_type ct,
         format = 1;
     else if (cc_float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
         format = 2;
-    const char *name = names[op == LEX_TOKEN_SLASH][format];
+    const char *name = names[op == lex::LEX_TOKEN_SLASH][format];
     uint32_t id = vintern_cstr(name), s, fn, n;
     ast_qualified_type params[4] = {et, et, et, et};
     ast_qualified_type ft = cc_type_function(c, ct, params, 4, 0);
@@ -405,16 +405,16 @@ static uint32_t cc_complex_multiply(cc *c, ast_qualified_type ct,
     uint32_t save_x, save_y;
     x = cc_lowering_save(c, x, &save_x);
     y = cc_lowering_save(c, y, &save_y);
-    uint32_t x_nan = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+    uint32_t x_nan = cc_node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL,
                                         cc_type_basic(AST_TYPE_INT), x, x, loc);
-    uint32_t y_nan = cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL,
+    uint32_t y_nan = cc_node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL,
                                         cc_type_basic(AST_TYPE_INT), y, y, loc);
     uint32_t n = cc_node_new(c, AST_NODE_CONDITIONAL, ct, loc);
     AST_NODE(n)->a =
         cc_node_new_operands(c, AST_NODE_LOGICAL_AND,
                              cc_type_basic(AST_TYPE_INT), loc, x_nan, y_nan);
     AST_NODE(n)->b =
-        cc_complex_helper_call(c, LEX_TOKEN_STAR, ct, et, args, loc);
+        cc_complex_helper_call(c, lex::LEX_TOKEN_STAR, ct, et, args, loc);
     AST_NODE(n)->c = cc_complex_node_new(c, ct, x, y, loc);
     return cc_lowering_sequence(c, save_x, cc_lowering_sequence(c, save_y, n));
 }
@@ -430,9 +430,10 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
     uint32_t a, b = 0, cr, d = 0, p1 = 0, p2 = 0, x, y;
 
     if (!cc_type_is_arithmetic(c, le) || !cc_type_is_arithmetic(c, re_) ||
-        !(op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS ||
-          op == LEX_TOKEN_STAR || op == LEX_TOKEN_SLASH ||
-          op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL)) {
+        !(op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS ||
+          op == lex::LEX_TOKEN_STAR || op == lex::LEX_TOKEN_SLASH ||
+          op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+          op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)) {
         cc_operands_invalid_report(c, op, l, r, loc);
         return cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
@@ -450,27 +451,28 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
         cr = cc_lowering_once(c, cc_conversion_apply(c, r, et), &p2);
 #define CC_COMPLEX_BINARY(o, u, v) cc_node_binary_new(c, o, et, u, v, loc)
     switch (op) {
-    case LEX_TOKEN_PLUS:
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_MINUS:
         x = CC_COMPLEX_BINARY(op, a, cr);
-        y = !lc   ? (op == LEX_TOKEN_MINUS ? neg(c, d) : d)
+        y = !lc   ? (op == lex::LEX_TOKEN_MINUS ? neg(c, d) : d)
             : !rc ? b
                   : CC_COMPLEX_BINARY(op, b, d);
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         if (!lc)
-            x = CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, cr),
-            y = CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, d);
+            x = CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, cr),
+            y = CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, d);
         else if (!rc)
-            x = CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, cr),
-            y = CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, cr);
+            x = CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, cr),
+            y = CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, b, cr);
         else
-            x = CC_COMPLEX_BINARY(LEX_TOKEN_MINUS,
-                                  CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, cr),
-                                  CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, d)),
-            y = CC_COMPLEX_BINARY(LEX_TOKEN_PLUS,
-                                  CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, d),
-                                  CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, cr));
+            x = CC_COMPLEX_BINARY(lex::LEX_TOKEN_MINUS,
+                                  CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, cr),
+                                  CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, b, d)),
+            y = CC_COMPLEX_BINARY(
+                lex::LEX_TOKEN_PLUS,
+                CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, d),
+                CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, b, cr));
         /* _Float16 products are exact enough in the plain formula's wider
          * evaluation and have no helper here */
         if (lc && rc && cc_type_is_float(c, et) && !c->o->fast_math &&
@@ -482,10 +484,10 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
                                         cc_lowering_sequence(c, p2, result));
         }
         break;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         if (!rc) {
-            x = CC_COMPLEX_BINARY(LEX_TOKEN_SLASH, a, cr),
-            y = CC_COMPLEX_BINARY(LEX_TOKEN_SLASH, b, cr);
+            x = CC_COMPLEX_BINARY(lex::LEX_TOKEN_SLASH, a, cr),
+            y = CC_COMPLEX_BINARY(lex::LEX_TOKEN_SLASH, b, cr);
         } else {
             if (cc_type_is_float(c, et)) {
                 uint32_t args[4] = {a, lc ? b : cc_lowering_zero(c, et, loc),
@@ -499,35 +501,38 @@ CC_PRIVATE uint32_t cc_complex_binary(cc *c, int op, uint32_t l, uint32_t r,
                     c, p1, cc_lowering_sequence(c, p2, result));
             }
             uint32_t den = CC_COMPLEX_BINARY(
-                LEX_TOKEN_PLUS, CC_COMPLEX_BINARY(LEX_TOKEN_STAR, cr, cr),
-                CC_COMPLEX_BINARY(LEX_TOKEN_STAR, d, d));
+                lex::LEX_TOKEN_PLUS,
+                CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, cr, cr),
+                CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, d, d));
 
             if (!lc) {
-                x = CC_COMPLEX_BINARY(LEX_TOKEN_SLASH,
-                                      CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, cr),
-                                      den);
+                x = CC_COMPLEX_BINARY(
+                    lex::LEX_TOKEN_SLASH,
+                    CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, cr), den);
                 y = CC_COMPLEX_BINARY(
-                    LEX_TOKEN_SLASH,
-                    neg(c, CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, d)), den);
+                    lex::LEX_TOKEN_SLASH,
+                    neg(c, CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, d)), den);
             } else {
                 x = CC_COMPLEX_BINARY(
-                    LEX_TOKEN_SLASH,
-                    CC_COMPLEX_BINARY(LEX_TOKEN_PLUS,
-                                      CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, cr),
-                                      CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, d)),
+                    lex::LEX_TOKEN_SLASH,
+                    CC_COMPLEX_BINARY(
+                        lex::LEX_TOKEN_PLUS,
+                        CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, cr),
+                        CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, b, d)),
                     den);
                 y = CC_COMPLEX_BINARY(
-                    LEX_TOKEN_SLASH,
-                    CC_COMPLEX_BINARY(LEX_TOKEN_MINUS,
-                                      CC_COMPLEX_BINARY(LEX_TOKEN_STAR, b, cr),
-                                      CC_COMPLEX_BINARY(LEX_TOKEN_STAR, a, d)),
+                    lex::LEX_TOKEN_SLASH,
+                    CC_COMPLEX_BINARY(
+                        lex::LEX_TOKEN_MINUS,
+                        CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, b, cr),
+                        CC_COMPLEX_BINARY(lex::LEX_TOKEN_STAR, a, d)),
                     den);
             }
         }
         break;
     default: { /* == != */
-        int lop = op == LEX_TOKEN_EQUAL_EQUAL ? AST_NODE_LOGICAL_AND
-                                              : AST_NODE_LOGICAL_OR;
+        int lop = op == lex::LEX_TOKEN_EQUAL_EQUAL ? AST_NODE_LOGICAL_AND
+                                                   : AST_NODE_LOGICAL_OR;
         uint32_t z = cc_lowering_zero(c, et, loc);
 
         x = cc_node_binary_new(c, op, cc_type_basic(AST_TYPE_INT), a, cr, loc);
@@ -553,12 +558,12 @@ CC_PRIVATE uint32_t cc_complex_unary(cc *c, int op, uint32_t n, uint32_t loc)
     uint32_t re, im, pre;
     ast_qualified_type t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
 
-    if (op == LEX_TOKEN_PLUS)
+    if (op == lex::LEX_TOKEN_PLUS)
         return n;
     cc_complex_parts(c, n, &re, &im, &pre);
     return cc_lowering_sequence(
         c, pre,
-        cc_complex_node_new(c, t, op == LEX_TOKEN_MINUS ? neg(c, re) : re,
+        cc_complex_node_new(c, t, op == lex::LEX_TOKEN_MINUS ? neg(c, re) : re,
                             neg(c, im), loc));
 }
 
@@ -614,7 +619,7 @@ static uint32_t cc_complex_atomic_increment(cc *c, uint32_t n, int op,
     cc_id_list_append(
         c, &body, cc_statement_new(c, AST_NODE_EXPRESSION, loc, load, 0, 0));
     uint32_t re = cc_binary_build(
-        c, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS,
+        c, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS,
         cc_node_rvalue(c, cc_complex_part(c, vars[0], 0)),
         cc_node_integer_new(c, 1, cc_type_basic(AST_TYPE_INT), loc), loc);
     uint32_t desired = cc_complex_node_new(
@@ -634,7 +639,7 @@ static uint32_t cc_complex_atomic_increment(cc *c, uint32_t n, int op,
     uint32_t cas = cc_builtin_node_new(
         c, CC_BUILTIN_ATOMIC_CMPXCHG, cc_type_basic(AST_TYPE_BOOL), loc, &args);
     uint32_t retry = cc_node_binary_new(
-        c, LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
+        c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_type_basic(AST_TYPE_INT), cas,
         cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc), loc);
     cc_id_list_append(c, &body,
                       cc_statement_new(c, AST_NODE_DO, loc, retry,
@@ -674,7 +679,8 @@ CC_PRIVATE uint32_t cc_complex_increment(cc *c, uint32_t n, int op,
     if (AST_TYPE(c, AST_NODE(n)->ty)->flags & AST_TYPE_FLAG_ATOMIC) {
         if (cc_atomic_wide_type_is_wide(c, AST_NODE(n)->ty))
             return cc_atomic_wide_assignment_build(
-                c, n, 0, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS, post, loc);
+                c, n, 0, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS, post,
+                loc);
         if (cc_type_size(c, t) <= 8)
             return cc_complex_atomic_increment(c, n, op, loc);
         cc_report_error(
@@ -698,7 +704,7 @@ CC_PRIVATE uint32_t cc_complex_increment(cc *c, uint32_t n, int op,
     save = cc_node_new_operands(c, AST_NODE_ASSIGN, t, loc, tmp,
                                 cc_node_rvalue(c, n));
     value = cc_binary_build(
-        c, inc ? LEX_TOKEN_PLUS : LEX_TOKEN_MINUS,
+        c, inc ? lex::LEX_TOKEN_PLUS : lex::LEX_TOKEN_MINUS,
         cc_node_rvalue(c, cc_complex_part(c, tmp, 0)),
         cc_node_integer_new(c, 1, cc_type_basic(AST_TYPE_INT), loc), loc);
     value = cc_conversion_apply(c, value, et);

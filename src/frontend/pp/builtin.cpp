@@ -27,10 +27,10 @@ static void pp_token_number_make(pp *p, ptok *t, unsigned long long v)
     memset(b + n, 0, 16);
     t->s = b;
     t->len = static_cast<uint32_t>(n);
-    t->kind = LEX_TOKEN_NUMBER;
+    t->kind = lex::LEX_TOKEN_NUMBER;
     t->id = 0;
     t->ctr = 0;
-    t->flags &= ~(LEX_TOKEN_FLAG_SPLICED | LEX_TOKEN_FLAG_RAW_STRING |
+    t->flags &= ~(lex::LEX_TOKEN_FLAG_SPLICED | lex::LEX_TOKEN_FLAG_RAW_STRING |
                   PP_TOKEN_FLAG_NO_EXPAND);
 }
 
@@ -50,10 +50,10 @@ static void pp_token_string_make(pp *p, ptok *t, const char *s, size_t n)
     memset(w, 0, 16);
     t->s = b;
     t->len = static_cast<uint32_t>(w - b);
-    t->kind = LEX_TOKEN_STRING;
+    t->kind = lex::LEX_TOKEN_STRING;
     t->id = 0;
     t->ctr = 0;
-    t->flags &= ~(LEX_TOKEN_FLAG_SPLICED | LEX_TOKEN_FLAG_RAW_STRING |
+    t->flags &= ~(lex::LEX_TOKEN_FLAG_SPLICED | lex::LEX_TOKEN_FLAG_RAW_STRING |
                   PP_TOKEN_FLAG_NO_EXPAND);
 }
 
@@ -77,12 +77,12 @@ VPRIV bool pp_header_name_read(pp *p, char *buf, size_t cap, size_t *len,
     size_t n = 0;
     bool expanded = false;
 
-    if (t->kind == LEX_TOKEN_IDENTIFIER) {
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER) {
         pp_token_unread(p, t);
         pp_token_expanded_next(p, t);
         expanded = true;
     }
-    if (t->kind == LEX_TOKEN_STRING) {
+    if (t->kind == lex::LEX_TOKEN_STRING) {
         size_t l;
         const char *s = pp_token_spell(t, buf, &l);
 
@@ -93,7 +93,7 @@ VPRIV bool pp_header_name_read(pp *p, char *buf, size_t cap, size_t *len,
         *angled = false;
         return true;
     }
-    if (t->kind != LEX_TOKEN_LESS)
+    if (t->kind != lex::LEX_TOKEN_LESS)
         return false;
     {
         const ptok lt = *t;
@@ -106,13 +106,13 @@ VPRIV bool pp_header_name_read(pp *p, char *buf, size_t cap, size_t *len,
                 pp_token_expanded_next(p, t);
             else
                 pp_token_raw_next(p, t);
-            if (t->kind == LEX_TOKEN_EOF)
+            if (t->kind == lex::LEX_TOKEN_EOF)
                 return false;
-            if (t->kind == LEX_TOKEN_GREATER)
+            if (t->kind == lex::LEX_TOKEN_GREATER)
                 break;
             if (n &&
-                (t->flags &
-                 (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_LINE_START)) &&
+                (t->flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                             lex::LEX_TOKEN_FLAG_LINE_START)) &&
                 n < cap)
                 buf[n++] = ' ';
             if (t->s < prev_end || t->s > prev_end + 256)
@@ -142,17 +142,17 @@ static bool pp_feature_argument_read(pp *p, char *buf, size_t cap, uint32_t loc)
     ptok t;
 
     pp_token_raw_next(p, &t);
-    if (t.kind != LEX_TOKEN_LEFT_PAREN) {
+    if (t.kind != lex::LEX_TOKEN_LEFT_PAREN) {
         PP_ERROR(p, loc, "missing '(' after feature-test macro");
         return false;
     }
     for (;;) {
         pp_token_raw_next(p, &t);
-        if (t.kind == LEX_TOKEN_EOF)
+        if (t.kind == lex::LEX_TOKEN_EOF)
             return false;
-        if (t.kind == LEX_TOKEN_LEFT_PAREN)
+        if (t.kind == lex::LEX_TOKEN_LEFT_PAREN)
             depth++;
-        if (t.kind == LEX_TOKEN_RIGHT_PAREN && !depth--)
+        if (t.kind == lex::LEX_TOKEN_RIGHT_PAREN && !depth--)
             break;
         if (n + t.len + 1 >= cap)
             return false;
@@ -341,8 +341,8 @@ pp_counter_extension_warn(pp *p, uint32_t loc)
 
 VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
 {
-    uint8_t nf =
-        t->flags & (LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE);
+    uint8_t nf = t->flags & (lex::LEX_TOKEN_FLAG_LINE_START |
+                             lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
     const pp_context *fc = pp_file_context_current(p);
     char buf[4096];
 
@@ -453,7 +453,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
             return 1; /* runs when the result is rescanned */
         pp_token_expanded_next(p, &r);
         pp_token_expanded_next(p, &s);
-        if (r.kind != LEX_TOKEN_LEFT_PAREN ||
+        if (r.kind != lex::LEX_TOKEN_LEFT_PAREN ||
             !pp_kind_is_string_literal(s.kind)) {
             PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
             return 1;
@@ -461,7 +461,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
         if (s.ctr)
             PP_HEADER_CACHE_REGION_REJECT(p);
         pp_token_expanded_next(p, &r);
-        if (r.kind != LEX_TOKEN_RIGHT_PAREN)
+        if (r.kind != lex::LEX_TOKEN_RIGHT_PAREN)
             PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
         {
             char tmp[s.len + 1];
@@ -481,7 +481,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
             }
         }
         if (pp_pragma_run(p, d, dn, t->loc, t, 0)) {
-            t->flags = LEX_TOKEN_FLAG_LINE_START;
+            t->flags = lex::LEX_TOKEN_FLAG_LINE_START;
             return 1;
         }
         return 0;
@@ -495,7 +495,7 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
         const char *path;
 
         pp_token_raw_next(p, &r);
-        if (r.kind != LEX_TOKEN_LEFT_PAREN) {
+        if (r.kind != lex::LEX_TOKEN_LEFT_PAREN) {
             PP_ERROR(p, t->loc, "missing '(' after __has_include");
             return 1;
         }
@@ -505,10 +505,10 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
             return 1;
         }
         pp_token_raw_next(p, &r);
-        if (r.kind != LEX_TOKEN_RIGHT_PAREN)
+        if (r.kind != lex::LEX_TOKEN_RIGHT_PAREN)
             PP_ERROR(p, t->loc, "missing ')' after __has_include");
         {
-            const lex_file *hf = pp_include_find(
+            const lex::File *hf = pp_include_find(
                 p, fc, buf, n, angled,
                 m->builtin == PP_BUILTIN_HAS_INCLUDE_NEXT, &sd, &path, nullptr);
 
@@ -547,8 +547,8 @@ VPRIV int pp_builtin_macro_expand(pp *p, const pp_macro *m, ptok *t)
                 pp_feature_query_answer(p, m->builtin, buf, t->loc)));
         break;
     }
-    t->flags = (t->flags &
-                ~(LEX_TOKEN_FLAG_LINE_START | LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+    t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
+                             lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
                nf;
     return 1;
 }

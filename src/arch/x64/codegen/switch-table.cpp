@@ -15,9 +15,9 @@ VPRIV void x64_switch_table(codegen_context *e, int source, int size,
     x64_record_emit_three_registers(e, X64_OP_MOV, size, index, source,
                                     X64_REGISTER_NONE);
     if (lo)
-        offset = x64_bin(e, LEX_TOKEN_MINUS, size, false, offset,
+        offset = x64_bin(e, lex::LEX_TOKEN_MINUS, size, false, offset,
                          codegen_value_constant(lo));
-    x64_cmpbr(e, LEX_TOKEN_GREATER, size, false, offset,
+    x64_cmpbr(e, lex::LEX_TOKEN_GREATER, size, false, offset,
               codegen_value_constant(span), dflt);
     if (size ==
         4) /* the 32-bit result is zero-extended; the compare saw it unsigned */

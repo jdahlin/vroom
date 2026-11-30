@@ -977,15 +977,16 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
         *v = a;
         if (a.kind == CC_VALUE_FLOAT) {
             v->ice = false;
-            if (x->aux == LEX_TOKEN_MINUS)
+            if (x->aux == lex::LEX_TOKEN_MINUS)
                 v->f = -a.f, v->q = a.q ^ Q_SIGN;
-            else if (x->aux == LEX_TOKEN_EXCLAMATION)
+            else if (x->aux == lex::LEX_TOKEN_EXCLAMATION)
                 v->kind = CC_VALUE_INTEGER, v->i = !cc_value_is_nonzero(c, &a),
                 v->ld = false;
             return true;
         }
         if (a.kind == CC_VALUE_ADDRESS) {
-            if (x->aux == LEX_TOKEN_EXCLAMATION && !cc_value_is_weak(c, &a)) {
+            if (x->aux == lex::LEX_TOKEN_EXCLAMATION &&
+                !cc_value_is_weak(c, &a)) {
                 v->kind = CC_VALUE_INTEGER, v->i = 0, v->ice = false,
                 v->sym = v->str = v->label = 0;
                 return true;
@@ -993,17 +994,17 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             return false;
         }
         switch (x->aux) {
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             v->i =
                 cc_constant_truncate(c,
                                      static_cast<i128>(static_cast<u128>(0) -
                                                        static_cast<u128>(a.i)),
                                      x->ty);
             break;
-        case LEX_TOKEN_TILDE:
+        case lex::LEX_TOKEN_TILDE:
             v->i = cc_constant_truncate(c, ~a.i, x->ty);
             break;
-        case LEX_TOKEN_EXCLAMATION:
+        case lex::LEX_TOKEN_EXCLAMATION:
             v->i = a.i == 0;
             break;
         }
@@ -1043,11 +1044,11 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                     return false;
                 *v = *pv;
                 v->ice = false;
-                v->i += (op == LEX_TOKEN_MINUS ? -iv->i : iv->i) *
+                v->i += (op == lex::LEX_TOKEN_MINUS ? -iv->i : iv->i) *
                         static_cast<i128>(es);
                 return true;
             }
-            if (op == LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
+            if (op == lex::LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
                 cc_type_is_pointer(c, rt) && a.kind == CC_VALUE_ADDRESS &&
                 b.kind == CC_VALUE_ADDRESS && a.label && b.label &&
                 a.label != b.label && !a.sublabel && !b.sublabel) {
@@ -1058,7 +1059,7 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 v->i = a.i - b.i;
                 return true;
             }
-            if (op == LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
+            if (op == lex::LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
                 cc_type_is_pointer(c, rt)) {
                 if (a.kind != b.kind || a.sym != b.sym || a.str != b.str ||
                     a.label != b.label)
@@ -1068,14 +1069,14 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 return true;
             }
             /* an address cast to a 64-bit integer, plus or minus an integer: a relocation */
-            if ((op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS) &&
+            if ((op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
                 cc_type_size(c, x->ty) == 8 &&
                 ((a.kind == CC_VALUE_ADDRESS && b.kind == CC_VALUE_INTEGER) ||
-                 (op == LEX_TOKEN_PLUS && a.kind == CC_VALUE_INTEGER &&
+                 (op == lex::LEX_TOKEN_PLUS && a.kind == CC_VALUE_INTEGER &&
                   b.kind == CC_VALUE_ADDRESS))) {
                 const cc_value *pv = a.kind == CC_VALUE_ADDRESS ? &a : &b,
                                *iv = a.kind == CC_VALUE_ADDRESS ? &b : &a;
-                i128 d = op == LEX_TOKEN_MINUS ? -iv->i : iv->i;
+                i128 d = op == lex::LEX_TOKEN_MINUS ? -iv->i : iv->i;
 
                 *v = *pv;
                 v->ice = false;
@@ -1092,11 +1093,11 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                     if (((a.kind == CC_VALUE_INTEGER && a.i == 0) ||
                          (b.kind == CC_VALUE_INTEGER && b.i == 0)) &&
                         !cc_value_is_weak(c, &a) && !cc_value_is_weak(c, &b)) {
-                        if (op == LEX_TOKEN_EQUAL_EQUAL) {
+                        if (op == lex::LEX_TOKEN_EQUAL_EQUAL) {
                             v->i = 0;
                             return true;
                         }
-                        if (op == LEX_TOKEN_EXCLAMATION_EQUAL) {
+                        if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) {
                             v->i = 1;
                             return true;
                         }
@@ -1105,29 +1106,29 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                 }
             }
             switch (op) {
-            case LEX_TOKEN_EQUAL_EQUAL:
+            case lex::LEX_TOKEN_EQUAL_EQUAL:
                 v->i = a.i == b.i;
                 return true;
-            case LEX_TOKEN_EXCLAMATION_EQUAL:
+            case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
                 v->i = a.i != b.i;
                 return true;
-            case LEX_TOKEN_LESS:
+            case lex::LEX_TOKEN_LESS:
                 v->i = static_cast<u128>(a.i) < static_cast<u128>(b.i);
                 return true;
-            case LEX_TOKEN_LESS_EQUAL:
+            case lex::LEX_TOKEN_LESS_EQUAL:
                 v->i = static_cast<u128>(a.i) <= static_cast<u128>(b.i);
                 return true;
-            case LEX_TOKEN_GREATER:
+            case lex::LEX_TOKEN_GREATER:
                 v->i = static_cast<u128>(a.i) > static_cast<u128>(b.i);
                 return true;
-            case LEX_TOKEN_GREATER_EQUAL:
+            case lex::LEX_TOKEN_GREATER_EQUAL:
                 v->i = static_cast<u128>(a.i) >= static_cast<u128>(b.i);
                 return true;
-            case LEX_TOKEN_AMPERSAND:
-            case LEX_TOKEN_PIPE:
-            case LEX_TOKEN_CARET:
-            case LEX_TOKEN_PLUS:
-            case LEX_TOKEN_MINUS:
+            case lex::LEX_TOKEN_AMPERSAND:
+            case lex::LEX_TOKEN_PIPE:
+            case lex::LEX_TOKEN_CARET:
+            case lex::LEX_TOKEN_PLUS:
+            case lex::LEX_TOKEN_MINUS:
                 if (a.kind == CC_VALUE_INTEGER && b.kind == CC_VALUE_INTEGER)
                     break; /* integers cast from pointers */
                 return false;
@@ -1156,38 +1157,38 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
             v->ice = false;
             v->ld = false;
             switch (op) {
-            case LEX_TOKEN_PLUS:
+            case lex::LEX_TOKEN_PLUS:
                 cc_constant_float128_set(
                     v, vsoftfloat_add_with_precision(l, r, p));
                 break;
-            case LEX_TOKEN_MINUS:
+            case lex::LEX_TOKEN_MINUS:
                 cc_constant_float128_set(
                     v, vsoftfloat_subtract_with_precision(l, r, p));
                 break;
-            case LEX_TOKEN_STAR:
+            case lex::LEX_TOKEN_STAR:
                 cc_constant_float128_set(
                     v, vsoftfloat_multiply_with_precision(l, r, p));
                 break;
-            case LEX_TOKEN_SLASH:
+            case lex::LEX_TOKEN_SLASH:
                 cc_constant_float128_set(
                     v, vsoftfloat_divide_with_precision(l, r, p));
                 break;
-            case LEX_TOKEN_LESS:
+            case lex::LEX_TOKEN_LESS:
                 v->i = k == -1;
                 break;
-            case LEX_TOKEN_LESS_EQUAL:
+            case lex::LEX_TOKEN_LESS_EQUAL:
                 v->i = k == -1 || k == 0;
                 break;
-            case LEX_TOKEN_GREATER:
+            case lex::LEX_TOKEN_GREATER:
                 v->i = k == 1;
                 break;
-            case LEX_TOKEN_GREATER_EQUAL:
+            case lex::LEX_TOKEN_GREATER_EQUAL:
                 v->i = k == 1 || k == 0;
                 break;
-            case LEX_TOKEN_EQUAL_EQUAL:
+            case lex::LEX_TOKEN_EQUAL_EQUAL:
                 v->i = k == 0;
                 break;
-            case LEX_TOKEN_EXCLAMATION_EQUAL:
+            case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
                 v->i = k != 0;
                 break;
             default:
@@ -1205,34 +1206,34 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
 
             v->ice = false;
             switch (op) {
-            case LEX_TOKEN_PLUS:
+            case lex::LEX_TOKEN_PLUS:
                 v->kind = CC_VALUE_FLOAT, v->f = l + r;
                 break;
-            case LEX_TOKEN_MINUS:
+            case lex::LEX_TOKEN_MINUS:
                 v->kind = CC_VALUE_FLOAT, v->f = l - r;
                 break;
-            case LEX_TOKEN_STAR:
+            case lex::LEX_TOKEN_STAR:
                 v->kind = CC_VALUE_FLOAT, v->f = l * r;
                 break;
-            case LEX_TOKEN_SLASH:
+            case lex::LEX_TOKEN_SLASH:
                 v->kind = CC_VALUE_FLOAT, v->f = l / r;
                 break;
-            case LEX_TOKEN_LESS:
+            case lex::LEX_TOKEN_LESS:
                 v->i = l < r;
                 break;
-            case LEX_TOKEN_LESS_EQUAL:
+            case lex::LEX_TOKEN_LESS_EQUAL:
                 v->i = l <= r;
                 break;
-            case LEX_TOKEN_GREATER:
+            case lex::LEX_TOKEN_GREATER:
                 v->i = l > r;
                 break;
-            case LEX_TOKEN_GREATER_EQUAL:
+            case lex::LEX_TOKEN_GREATER_EQUAL:
                 v->i = l >= r;
                 break;
-            case LEX_TOKEN_EQUAL_EQUAL:
+            case lex::LEX_TOKEN_EQUAL_EQUAL:
                 v->i = l == r;
                 break;
-            case LEX_TOKEN_EXCLAMATION_EQUAL:
+            case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
                 v->i = l != r;
                 break;
             default:
@@ -1260,28 +1261,28 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
 
             ok = true;
             switch (op) {
-            case LEX_TOKEN_PLUS:
+            case lex::LEX_TOKEN_PLUS:
                 v->i = static_cast<i128>(static_cast<u128>(l) +
                                          static_cast<u128>(r));
                 break;
-            case LEX_TOKEN_MINUS:
+            case lex::LEX_TOKEN_MINUS:
                 v->i = static_cast<i128>(static_cast<u128>(l) -
                                          static_cast<u128>(r));
                 break;
-            case LEX_TOKEN_STAR:
+            case lex::LEX_TOKEN_STAR:
                 v->i = sg ? l * r
                           : static_cast<i128>(static_cast<u128>(l) *
                                               static_cast<u128>(r));
                 break;
-            case LEX_TOKEN_SLASH:
-            case LEX_TOKEN_PERCENT:
+            case lex::LEX_TOKEN_SLASH:
+            case lex::LEX_TOKEN_PERCENT:
                 if (r == 0)
                     return false;
                 if (sg)
-                    v->i = op == LEX_TOKEN_SLASH ? l / r : l % r;
+                    v->i = op == lex::LEX_TOKEN_SLASH ? l / r : l % r;
                 else
                     v->i = static_cast<i128>(
-                        op == LEX_TOKEN_SLASH
+                        op == lex::LEX_TOKEN_SLASH
                             ? static_cast<u128>(cc_constant_truncate(
                                   c, l, cc_type_unsigned(c, ot))) /
                                   static_cast<u128>(cc_constant_truncate(
@@ -1291,12 +1292,12 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                                   static_cast<u128>(cc_constant_truncate(
                                       c, r, cc_type_unsigned(c, ot))));
                 break;
-            case LEX_TOKEN_LESS_LESS:
-            case LEX_TOKEN_GREATER_GREATER: {
+            case lex::LEX_TOKEN_LESS_LESS:
+            case lex::LEX_TOKEN_GREATER_GREATER: {
                 /* as clang's C folding (shift-count-overflow warns): a count over the
 				   width is width - 1, a negative count shifts the other way */
                 uint64_t w = cc_type_integer_bits(c, x->ty);
-                bool left = op == LEX_TOKEN_LESS_LESS;
+                bool left = op == lex::LEX_TOKEN_LESS_LESS;
 
                 if (r < 0) {
                     left = !left;
@@ -1315,48 +1316,48 @@ CC_PRIVATE bool cc_constant_eval(cc *c, uint32_t n, cc_value *v)
                                      r);
                 break;
             }
-            case LEX_TOKEN_AMPERSAND:
+            case lex::LEX_TOKEN_AMPERSAND:
                 v->i = l & r;
                 break;
-            case LEX_TOKEN_PIPE:
+            case lex::LEX_TOKEN_PIPE:
                 v->i = l | r;
                 break;
-            case LEX_TOKEN_CARET:
+            case lex::LEX_TOKEN_CARET:
                 v->i = l ^ r;
                 break;
-            case LEX_TOKEN_LESS:
+            case lex::LEX_TOKEN_LESS:
                 v->i = sg ? l < r
                           : static_cast<u128>(cc_constant_truncate(
                                 c, l, cc_type_unsigned(c, ot))) <
                                 static_cast<u128>(cc_constant_truncate(
                                     c, r, cc_type_unsigned(c, ot)));
                 break;
-            case LEX_TOKEN_LESS_EQUAL:
+            case lex::LEX_TOKEN_LESS_EQUAL:
                 v->i = sg ? l <= r
                           : static_cast<u128>(cc_constant_truncate(
                                 c, l, cc_type_unsigned(c, ot))) <=
                                 static_cast<u128>(cc_constant_truncate(
                                     c, r, cc_type_unsigned(c, ot)));
                 break;
-            case LEX_TOKEN_GREATER:
+            case lex::LEX_TOKEN_GREATER:
                 v->i = sg ? l > r
                           : static_cast<u128>(cc_constant_truncate(
                                 c, l, cc_type_unsigned(c, ot))) >
                                 static_cast<u128>(cc_constant_truncate(
                                     c, r, cc_type_unsigned(c, ot)));
                 break;
-            case LEX_TOKEN_GREATER_EQUAL:
+            case lex::LEX_TOKEN_GREATER_EQUAL:
                 v->i = sg ? l >= r
                           : static_cast<u128>(cc_constant_truncate(
                                 c, l, cc_type_unsigned(c, ot))) >=
                                 static_cast<u128>(cc_constant_truncate(
                                     c, r, cc_type_unsigned(c, ot)));
                 break;
-            case LEX_TOKEN_EQUAL_EQUAL:
+            case lex::LEX_TOKEN_EQUAL_EQUAL:
                 v->i = cc_constant_truncate(c, l, ot) ==
                        cc_constant_truncate(c, r, ot);
                 break;
-            case LEX_TOKEN_EXCLAMATION_EQUAL:
+            case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
                 v->i = cc_constant_truncate(c, l, ot) !=
                        cc_constant_truncate(c, r, ot);
                 break;

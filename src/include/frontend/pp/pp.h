@@ -22,7 +22,7 @@
 #include "frontend/lex/lex.h"
 
 enum {
-    PP_TOKEN_KIND_DIRECTIVE_LINE =
+    PP_TOKEN_KIND_DIRECTIVE_LINE = lex::
         LEX_TOKEN_KIND_COUNT, /* a line to pass through: s = "pragma ...", "ident ..." */
 };
 
@@ -408,9 +408,12 @@ enum {
     PP_SPELLING_NONE,
     PP_SPELLING_DIRTY
 };
-struct lex_file;
+namespace lex
+{
+struct File;
+}
 int pp_token_spelling_find(const pp *p, const ptok *t,
-                           const struct lex_file **file, uint32_t *offset);
+                           const struct lex::File **file, uint32_t *offset);
 /* the source text from loc b to the end of its file, NULL if unknown */
 const char *pp_source_rest(const pp *p, uint32_t b, size_t *len);
 /* loc is on a macro name: where an object-like macro's body tokens are (vcc gives them the

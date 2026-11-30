@@ -59,7 +59,7 @@ VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
 VPRIV bool em_udivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
                         em_udivconst_recipe *r)
 {
-    if ((op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
@@ -67,10 +67,10 @@ VPRIV bool em_udivconst(cc *c, ast_qualified_type ty, int op, i128 rhs,
     if (size == 4)
         return em_udivconst32(
             static_cast<uint32_t>(codegen_integer_truncate(c, rhs, ty)),
-            op == LEX_TOKEN_PERCENT, r);
+            op == lex::LEX_TOKEN_PERCENT, r);
     if (size == 8)
         return em_udivconst64(
             static_cast<uint64_t>(codegen_integer_truncate(c, rhs, ty)),
-            op == LEX_TOKEN_PERCENT, r);
+            op == lex::LEX_TOKEN_PERCENT, r);
     return false;
 }

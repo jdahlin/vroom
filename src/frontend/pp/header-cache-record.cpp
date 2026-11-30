@@ -117,7 +117,7 @@ VPRIV void pp_header_cache_token_record(pp *p, const ptok *t)
     const pp_header_cache_level *L = &r->levels[r->level_count - 1];
     ptok *d;
 
-    if (t->kind == LEX_TOKEN_EOF)
+    if (t->kind == lex::LEX_TOKEN_EOF)
         return;
     if (unlikely(r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
                  (t->loc && t->loc < L->location_base_at_start))) {
@@ -138,7 +138,7 @@ VPRIV void pp_header_cache_token_record(pp *p, const ptok *t)
         r->spelling_bytes += t->len + 16;
     }
     if (unlikely(t->ctr)) {
-        if (t->flags & LEX_TOKEN_FLAG_SPLICED)
+        if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
             PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint16_t q = t->ctr; q; q = r->counter_provenance[q].next_run) {
             const pp_header_cache_counter_provenance *c =

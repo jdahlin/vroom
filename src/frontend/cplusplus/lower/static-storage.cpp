@@ -333,9 +333,9 @@ void c_lowering::guarded_initialization(const semantic_node &n,
             return;
         inner.append(c_statement(c, assign(i64, c_variable(c, guard, i64),
                                            ast_builder_integer(c, i64, 1))));
-        uint32_t unmade =
-            make(AST_NODE_BINARY, int_type, c_variable(c, guard, i64),
-                 ast_builder_integer(c, i64, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+        uint32_t unmade = make(
+            AST_NODE_BINARY, int_type, c_variable(c, guard, i64),
+            ast_builder_integer(c, i64, 0), 0, lex::LEX_TOKEN_EQUAL_EQUAL, 0);
         out.append(if_statement(unmade, block(inner), 0));
         return;
     }
@@ -361,10 +361,11 @@ void c_lowering::guarded_initialization(const semantic_node &n,
     argument = guard_address();
     uint32_t acquire = runtime_call(guard_acquire, "__cxa_guard_acquire",
                                     int_type, &i64p, &argument, 1);
-    uint32_t acquired = if_statement(make(AST_NODE_BINARY, int_type, acquire,
-                                          ast_builder_integer(c, int_type, 0),
-                                          0, LEX_TOKEN_EXCLAMATION_EQUAL, 0),
-                                     block(inner), 0);
+    uint32_t acquired =
+        if_statement(make(AST_NODE_BINARY, int_type, acquire,
+                          ast_builder_integer(c, int_type, 0), 0,
+                          lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0),
+                     block(inner), 0);
     /* the guard's first byte, read with acquire semantics
        (__atomic_load_n(p, __ATOMIC_ACQUIRE)) */
     ast_qualified_type byte = ast_builder_type_basic(AST_TYPE_UNSIGNED_CHAR);
@@ -374,7 +375,7 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         ast_builder_integer(c, int_type, 2));
     uint32_t test = make(
         AST_NODE_BINARY, int_type, cast(loaded, int_type, AST_CAST_INTEGER),
-        ast_builder_integer(c, int_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+        ast_builder_integer(c, int_type, 0), 0, lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     out.append(if_statement(test, acquired, 0));
 }
 
@@ -438,10 +439,11 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
                                   ast_builder_integer(c, guard_type, 1))));
         for (uint32_t st : statements)
             guarded.append(st);
-        uint32_t test = make(
-            AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT),
-            c_variable(c, guard, guard_type),
-            ast_builder_integer(c, guard_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+        uint32_t test =
+            make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT),
+                 c_variable(c, guard, guard_type),
+                 ast_builder_integer(c, guard_type, 0), 0,
+                 lex::LEX_TOKEN_EQUAL_EQUAL, 0);
         uint32_t body = if_statement(test, block(guarded), 0);
         statements.clear();
         statements.append(body);
@@ -586,7 +588,7 @@ size_t c_lowering::thread_entry(entity_index e, token_index at)
             pointer_to(ft), AST_CAST_NULL_POINTER);
         uint32_t there =
             make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), address,
-                 null, 0, LEX_TOKEN_EXCLAMATION_EQUAL, 0);
+                 null, 0, lex::LEX_TOKEN_EXCLAMATION_EQUAL, 0);
         uint32_t call = call_void(made.init);
         statements.append(if_statement(there, call, 0));
     }
@@ -626,10 +628,10 @@ uint32_t c_lowering::guarded_by_thread(uint32_t guard,
                                        ast_builder_integer(c, byte, 1))));
     for (uint32_t call : calls)
         inner.append(call);
-    uint32_t unmade =
-        make(AST_NODE_BINARY, int_type,
-             cast(c_variable(c, guard, byte), int_type, AST_CAST_INTEGER),
-             ast_builder_integer(c, int_type, 0), 0, LEX_TOKEN_EQUAL_EQUAL, 0);
+    uint32_t unmade = make(
+        AST_NODE_BINARY, int_type,
+        cast(c_variable(c, guard, byte), int_type, AST_CAST_INTEGER),
+        ast_builder_integer(c, int_type, 0), 0, lex::LEX_TOKEN_EQUAL_EQUAL, 0);
     return if_statement(unmade, block(inner), 0);
 }
 

@@ -149,11 +149,12 @@ CC_PRIVATE uint32_t cc_builtin_abs_build(cc *c, const char *name, size_t length,
             continue;
         ast_qualified_type t = cc_type_basic(f.kind);
         uint32_t pre, x = cc_lowering_once(c, arg, &pre);
-        uint32_t neg = cc_node_binary_new(
-            c, LEX_TOKEN_MINUS, t, cc_node_integer_new(c, 0, t, loc), x, loc);
-        uint32_t lt =
-            cc_node_binary_new(c, LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT),
-                               x, cc_node_integer_new(c, 0, t, loc), loc);
+        uint32_t neg =
+            cc_node_binary_new(c, lex::LEX_TOKEN_MINUS, t,
+                               cc_node_integer_new(c, 0, t, loc), x, loc);
+        uint32_t lt = cc_node_binary_new(
+            c, lex::LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT), x,
+            cc_node_integer_new(c, 0, t, loc), loc);
 
         return cc_lowering_sequence(c, pre,
                                     cc_conditional_build(c, lt, neg, x, loc));
@@ -217,7 +218,7 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
         if (!c->o->no_math_errno) {
             c->lists[first] = x;
             uint32_t negative =
-                cc_node_binary_new(c, LEX_TOKEN_LESS, truth, x,
+                cc_node_binary_new(c, lex::LEX_TOKEN_LESS, truth, x,
                                    cc_node_float_new(c, 0.0, t, loc), loc);
 
             result = cc_conditional_build(c, negative, call, result, loc);
@@ -228,14 +229,16 @@ CC_PRIVATE uint32_t cc_builtin_math_inline_build(cc *c, const char *name,
        x != x ? y : y < x ? y : x (fmax: y > x) */
     uint32_t pre_x, pre_y, x = cc_lowering_once(c, arg[0], &pre_x),
                            y = cc_lowering_once(c, arg[1], &pre_y);
-    int better = LEX_TOKEN_LESS;
+    int better = lex::LEX_TOKEN_LESS;
 
     if (high)
-        better = LEX_TOKEN_GREATER;
+        better = lex::LEX_TOKEN_GREATER;
     uint32_t pick = cc_conditional_build(
         c, cc_node_binary_new(c, better, truth, y, x, loc), y, x, loc);
     uint32_t result = cc_conditional_build(
-        c, cc_node_binary_new(c, LEX_TOKEN_EXCLAMATION_EQUAL, truth, x, x, loc),
+        c,
+        cc_node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL, truth, x, x,
+                           loc),
         y, pick, loc);
 
     return cc_lowering_sequence(c, pre_x,

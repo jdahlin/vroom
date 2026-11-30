@@ -8,7 +8,8 @@ static inline void cc_initializer_empty_extension_check(cc *c)
 {
     if (unlikely(cc_extension_is_enabled(c, "c23-extensions",
                                          cc_warning_group_pedantic)) &&
-        c->o->std != 23 && cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_BRACE)
+        c->o->std != 23 &&
+        cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE)
         cc_report_extension(c, "c23-extensions", cc_warning_group_pedantic,
                             tok(c)->loc,
                             "use of an empty initializer is a C23 extension");
@@ -366,11 +367,11 @@ static diag_span cc_initializer_braces_skip(cc *c)
 
     do {
         r.e = tok(c)->loc;
-        if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+        if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
             depth++;
-        else if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))
+        else if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
             depth--;
-        else if (cc_token_is(c, LEX_TOKEN_EOF))
+        else if (cc_token_is(c, lex::LEX_TOKEN_EOF))
             cc_report_fatal(c, tok(c)->loc, "expected '}'");
         next(c);
     } while (depth > 0);
@@ -479,10 +480,10 @@ static bool cc_initializer_is_braced_string(cc *c)
     if (!cc_token_kind_is_string(cc_token_peek(c, 1)->kind))
         return false;
     k = cc_token_peek(c, 2)->kind;
-    if (cc_token_kind_is_string(k) || k == LEX_TOKEN_RIGHT_BRACE)
+    if (cc_token_kind_is_string(k) || k == lex::LEX_TOKEN_RIGHT_BRACE)
         return true;
-    return k == LEX_TOKEN_COMMA &&
-           cc_token_peek(c, 3)->kind == LEX_TOKEN_RIGHT_BRACE;
+    return k == lex::LEX_TOKEN_COMMA &&
+           cc_token_peek(c, 3)->kind == lex::LEX_TOKEN_RIGHT_BRACE;
 }
 
 /* one element at pos: braces, a value, or brace elision into a sub-aggregate */
@@ -491,15 +492,15 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
 {
     ast_qualified_type et = cc_initializer_list_element_type(c, l, pos);
 
-    if (!v && cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+    if (!v && cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
         if (cc_type_is_char_array(c, et) &&
             cc_initializer_is_braced_string(c)) { /* { "string" } */
             uint32_t sv;
 
             next(c), c->ibr++;
             sv = cc_literal_string_parse(c);
-            cc_token_accept(c, LEX_TOKEN_COMMA);
-            cc_token_expect(c, LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
+            cc_token_accept(c, lex::LEX_TOKEN_COMMA);
+            cc_token_expect(c, lex::LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
             cc_initializer_string_fit_check(c, et, sv);
             cc_initializer_list_set(c, l, pos, sv, nullptr);
             return;
@@ -512,7 +513,7 @@ static void cc_initializer_list_element_parse(cc *c, cc_initializer_list *l,
             cc_initializer_empty_extension_check(c);
             next(c), c->ibr++;
             cc_initializer_list_fill(c, s, 0, true, 0, st);
-            cc_token_expect_match(c, LEX_TOKEN_RIGHT_BRACE, ob), c->ibr--;
+            cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_BRACE, ob), c->ibr--;
             cc_initializer_list_set(c, l, pos, 0, s);
         } else {
             cc_initializer_list_set(
@@ -560,9 +561,9 @@ static bool cc_token_at_designator(cc *c, int k)
 {
     int t = cc_token_peek(c, k)->kind;
 
-    return t == LEX_TOKEN_PERIOD || t == LEX_TOKEN_LEFT_SQUARE ||
-           (t == LEX_TOKEN_IDENTIFIER &&
-            cc_token_peek(c, k + 1)->kind == LEX_TOKEN_COLON);
+    return t == lex::LEX_TOKEN_PERIOD || t == lex::LEX_TOKEN_LEFT_SQUARE ||
+           (t == lex::LEX_TOKEN_IDENTIFIER &&
+            cc_token_peek(c, k + 1)->kind == lex::LEX_TOKEN_COLON);
 }
 
 /* after an element of an unbraced (elided) list: go on with the next one if it belongs here */
@@ -570,10 +571,11 @@ static void cc_initializer_list_continue(cc *c, cc_initializer_list *l,
                                          uint64_t pos, bool st)
 {
     pos = cc_initializer_list_next_position(c, l, pos);
-    if (cc_initializer_list_is_full(l, pos) || !cc_token_is(c, LEX_TOKEN_COMMA))
+    if (cc_initializer_list_is_full(l, pos) ||
+        !cc_token_is(c, lex::LEX_TOKEN_COMMA))
         return;
     {
-        if (cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_BRACE ||
+        if (cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE ||
             cc_token_at_designator(c, 1))
             return;
     }
@@ -591,13 +593,13 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
     uint32_t path[CC_MEMBER_FIND_DEPTH_MAX];
     int depth = 1;
 
-    if (cc_token_accept(c, LEX_TOKEN_PERIOD) ||
-        (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
-         cc_token_peek(c, 1)->kind == LEX_TOKEN_COLON)) {
+    if (cc_token_accept(c, lex::LEX_TOKEN_PERIOD) ||
+        (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+         cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON)) {
         uint32_t name;
         int d;
 
-        if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+        if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
             cc_report_fatal(
                 c, tok(c)->loc,
                 "expected a field designator, such as '.field = 4'");
@@ -629,12 +631,12 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
     } else {
         i128 a, b;
 
-        cc_token_expect(c, LEX_TOKEN_LEFT_SQUARE, "'['");
+        cc_token_expect(c, lex::LEX_TOKEN_LEFT_SQUARE, "'['");
         cc_constant_expression_parse(c, &a, nullptr);
         b = a;
-        if (cc_token_accept(c, LEX_TOKEN_ELLIPSIS))
+        if (cc_token_accept(c, lex::LEX_TOKEN_ELLIPSIS))
             cc_constant_expression_parse(c, &b, nullptr);
-        cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
+        cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
         if (!l->array) {
             cc_report_error(
                 c, tok(c)->loc,
@@ -675,20 +677,20 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
         {
             uint64_t last = path[depth - 1];
 
-            if (cc_token_is(c, LEX_TOKEN_PERIOD) ||
-                cc_token_is(c, LEX_TOKEN_LEFT_SQUARE)) {
+            if (cc_token_is(c, lex::LEX_TOKEN_PERIOD) ||
+                cc_token_is(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
                 cc_initializer_list *t = cc_initializer_list_child(c, s, last);
                 cc_initializer_list_designation_path(c, t, st, cursor);
             } else {
-                if (!cc_token_accept(c, LEX_TOKEN_EQUAL))
-                    cc_token_accept(c, LEX_TOKEN_COLON);
+                if (!cc_token_accept(c, lex::LEX_TOKEN_EQUAL))
+                    cc_token_accept(c, lex::LEX_TOKEN_COLON);
                 cc_initializer_list_element_parse(c, s, last, 0, st);
             }
         }
         return lo + 1;
     }
-    if (cc_token_is(c, LEX_TOKEN_PERIOD) ||
-        cc_token_is(c, LEX_TOKEN_LEFT_SQUARE)) {
+    if (cc_token_is(c, lex::LEX_TOKEN_PERIOD) ||
+        cc_token_is(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
         cc_initializer_list *t = cc_initializer_list_child(c, l, lo);
         cc_initializer_list_designation_path(c, t, st, cursor);
         if (lo != hi)
@@ -698,8 +700,8 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
                                     t); /* range of the same sub-object */
         return hi + 1;
     }
-    if (!cc_token_accept(c, LEX_TOKEN_EQUAL))
-        cc_token_accept(c, LEX_TOKEN_COLON); /* old GNU "field: value" */
+    if (!cc_token_accept(c, lex::LEX_TOKEN_EQUAL))
+        cc_token_accept(c, lex::LEX_TOKEN_COLON); /* old GNU "field: value" */
     if (lo == hi) {
         cc_initializer_list_element_parse(c, l, lo, 0, st);
     } else {
@@ -707,7 +709,7 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
         ast_qualified_type et = cc_initializer_list_element_type(c, l, lo);
         uint32_t v;
 
-        if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+        if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
             if (cc_type_is_initializer_aggregate(c, et)) {
                 cc_initializer_list *s = cc_initializer_list_new(c, et);
 
@@ -716,7 +718,8 @@ static uint64_t cc_initializer_list_designation_path(cc *c,
                 cc_initializer_empty_extension_check(c);
                 next(c), c->ibr++;
                 cc_initializer_list_fill(c, s, 0, true, 0, st);
-                cc_token_expect_match(c, LEX_TOKEN_RIGHT_BRACE, ob), c->ibr--;
+                cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_BRACE, ob),
+                    c->ibr--;
                 cc_initializer_list_run_set(c, l, lo, hi, 0, s);
             } else {
                 cc_initializer_list_run_set(
@@ -811,17 +814,17 @@ static void cc_initializer_list_fill(cc *c, cc_initializer_list *l,
         pos = cc_initializer_list_next_position(c, l, pos + 1);
         if (!braced) {
             if (cc_initializer_list_is_full(l, pos) ||
-                !cc_token_is(c, LEX_TOKEN_COMMA) ||
-                cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_BRACE ||
+                !cc_token_is(c, lex::LEX_TOKEN_COMMA) ||
+                cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE ||
                 cc_token_at_designator(c, 1))
                 return;
             next(c);
-        } else if (!cc_token_accept(c, LEX_TOKEN_COMMA)) {
+        } else if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
             return;
         }
     }
     for (;;) {
-        if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))
+        if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
             return;
         if (cc_token_at_designator(c, 0)) {
             if (!braced)
@@ -832,7 +835,7 @@ static void cc_initializer_list_fill(cc *c, cc_initializer_list *l,
                 return;
             if (cc_initializer_list_is_full(l, pos)) {
                 /* excess elements: clang warns and drops them */
-                if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+                if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
                     cc_initializer_excess_warn(c, l->ty, &excess,
                                                cc_initializer_braces_skip(c));
                 } else {
@@ -849,14 +852,14 @@ static void cc_initializer_list_fill(cc *c, cc_initializer_list *l,
         pos = cc_initializer_list_next_position(c, l, pos);
         if (!braced) {
             if (cc_initializer_list_is_full(l, pos) ||
-                !cc_token_is(c, LEX_TOKEN_COMMA) ||
-                cc_token_peek(c, 1)->kind == LEX_TOKEN_RIGHT_BRACE ||
+                !cc_token_is(c, lex::LEX_TOKEN_COMMA) ||
+                cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE ||
                 cc_token_at_designator(c, 1))
                 return;
             next(c);
             continue;
         }
-        if (!cc_token_accept(c, LEX_TOKEN_COMMA))
+        if (!cc_token_accept(c, lex::LEX_TOKEN_COMMA))
             return;
     }
 }
@@ -906,14 +909,14 @@ static uint32_t cc_initializer_braced_scalar_parse(cc *c, ast_qualified_type ty,
     uint32_t v = 0, loc = tok(c)->loc;
 
     cc_initializer_empty_extension_check(c);
-    cc_token_expect(c, LEX_TOKEN_LEFT_BRACE, "'{'");
-    if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE)) {
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_BRACE, "'{'");
+    if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE)) {
         next(c);
         return cc_node_new(c, AST_NODE_ZERO, AST_QUALIFIED_TYPE_UNQUALIFIED(ty),
                            loc);
     }
     c->ibr++;
-    if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
         v = cc_initializer_braced_scalar_parse(c, ty, st);
     else
         v = cc_conversion_apply_as(
@@ -925,10 +928,10 @@ static uint32_t cc_initializer_braced_scalar_parse(cc *c, ast_qualified_type ty,
     {
         bool excess = false;
 
-        while (cc_token_accept(c, LEX_TOKEN_COMMA)) {
-            if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE))
+        while (cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
+            if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
                 break;
-            if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+            if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
                 cc_initializer_excess_warn(c, ty, &excess,
                                            cc_initializer_braces_skip(c));
             else
@@ -936,7 +939,7 @@ static uint32_t cc_initializer_braced_scalar_parse(cc *c, ast_qualified_type ty,
                     c, ty, &excess, cc_node_range(c, cc_assignment_parse(c)));
         }
     }
-    cc_token_expect(c, LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
+    cc_token_expect(c, lex::LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
     return v;
 }
 
@@ -1017,14 +1020,14 @@ CC_PRIVATE uint32_t cc_initializer_parse(cc *c, ast_qualified_type *ty, bool st)
     uint32_t loc = tok(c)->loc;
     ast_qualified_type t = *ty;
 
-    if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
         if (cc_type_is_char_array(c, t) && cc_initializer_is_braced_string(c)) {
             uint32_t s;
 
             next(c), c->ibr++;
             s = cc_literal_string_parse(c);
-            cc_token_accept(c, LEX_TOKEN_COMMA);
-            cc_token_expect(c, LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
+            cc_token_accept(c, lex::LEX_TOKEN_COMMA);
+            cc_token_expect(c, lex::LEX_TOKEN_RIGHT_BRACE, "'}'"), c->ibr--;
             cc_initializer_string_fit_check(c, t, s);
             if (AST_TYPE(c, t)->flags & AST_TYPE_FLAG_INCOMPLETE)
                 *ty = AST_QUALIFIED_TYPE(
@@ -1053,7 +1056,7 @@ CC_PRIVATE uint32_t cc_initializer_parse(cc *c, ast_qualified_type *ty, bool st)
             cc_initializer_empty_extension_check(c);
             next(c), c->ibr++;
             cc_initializer_list_fill(c, l, 0, true, 0, st);
-            cc_token_expect_match(c, LEX_TOKEN_RIGHT_BRACE, ob), c->ibr--;
+            cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_BRACE, ob), c->ibr--;
             n = cc_initializer_list_finish(c, l, loc);
             *ty = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(AST_NODE(n)->ty),
                                      AST_QUALIFIED_TYPE_QUALIFIERS(t));

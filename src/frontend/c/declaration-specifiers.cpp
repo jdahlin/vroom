@@ -44,7 +44,7 @@ CC_PRIVATE void cc_declaration_specifiers_unknown_type_report(
 
 CC_PRIVATE bool cc_token_is_type_start(cc *c, const ptok *t)
 {
-    if (t->kind != LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
     if (t->id < KW_END && cc_keyword_map[t->id])
         return cc_keyword_class[cc_keyword_map[t->id]] &
@@ -54,7 +54,7 @@ CC_PRIVATE bool cc_token_is_type_start(cc *c, const ptok *t)
 
 CC_PRIVATE bool cc_token_is_declaration_start(cc *c, const ptok *t)
 {
-    if (t->kind != LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
     if (t->id < KW_END && cc_keyword_map[t->id])
         return cc_keyword_class[cc_keyword_map[t->id]] &
@@ -220,7 +220,7 @@ static ast_qualified_type cc_declaration_specifiers_typeof_parse(cc *c,
         t = cc_declaration_specifiers_typeof_evaluated(c, AST_NODE(n)->ty, &n,
                                                        loc);
     }
-    cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+    cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
     return unqual ? AST_QUALIFIED_TYPE_UNQUALIFIED(t) : t;
 }
 
@@ -231,14 +231,14 @@ static bool cc_token_is_valid_after_declarator_identifier(const ptok *t)
     int kw = cc_token_keyword(t);
 
     switch (t->kind) {
-    case LEX_TOKEN_LEFT_SQUARE:
-    case LEX_TOKEN_LEFT_PAREN:
-    case LEX_TOKEN_RIGHT_PAREN:
-    case LEX_TOKEN_SEMICOLON:
-    case LEX_TOKEN_COMMA:
-    case LEX_TOKEN_EQUAL:
-    case LEX_TOKEN_LEFT_BRACE:
-    case LEX_TOKEN_COLON:
+    case lex::LEX_TOKEN_LEFT_SQUARE:
+    case lex::LEX_TOKEN_LEFT_PAREN:
+    case lex::LEX_TOKEN_RIGHT_PAREN:
+    case lex::LEX_TOKEN_SEMICOLON:
+    case lex::LEX_TOKEN_COMMA:
+    case lex::LEX_TOKEN_EQUAL:
+    case lex::LEX_TOKEN_LEFT_BRACE:
+    case lex::LEX_TOKEN_COLON:
         return true;
     default:
         return kw == KW_asm || kw == KW___asm__ || kw == KW___asm;
@@ -311,7 +311,7 @@ static bool
 cc_declaration_specifiers_tag_ends_line(cc *c,
                                         const cc_declaration_specifiers *ds)
 {
-    if (!ds->tag_bare || !(tok(c)->flags & LEX_TOKEN_FLAG_LINE_START) ||
+    if (!ds->tag_bare || !(tok(c)->flags & lex::LEX_TOKEN_FLAG_LINE_START) ||
         c->in_tyname)
         return false;
     cc_declaration_specifiers_tag_semicolon_recover(
@@ -381,20 +381,20 @@ cc_declaration_specifiers_is_valid_after_tag(cc *c)
     int kw;
 
     switch (t->kind) {
-    case LEX_TOKEN_SEMICOLON:
-    case LEX_TOKEN_STAR:
-    case LEX_TOKEN_AMPERSAND:
-    case LEX_TOKEN_AMPERSAND_AMPERSAND:
-    case LEX_TOKEN_RIGHT_PAREN:
-    case LEX_TOKEN_LEFT_PAREN:
-    case LEX_TOKEN_COMMA:
-    case LEX_TOKEN_LEFT_SQUARE:
-    case LEX_TOKEN_ELLIPSIS:
-    case LEX_TOKEN_RIGHT_BRACE:
+    case lex::LEX_TOKEN_SEMICOLON:
+    case lex::LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND_AMPERSAND:
+    case lex::LEX_TOKEN_RIGHT_PAREN:
+    case lex::LEX_TOKEN_LEFT_PAREN:
+    case lex::LEX_TOKEN_COMMA:
+    case lex::LEX_TOKEN_LEFT_SQUARE:
+    case lex::LEX_TOKEN_ELLIPSIS:
+    case lex::LEX_TOKEN_RIGHT_BRACE:
         return true;
-    case LEX_TOKEN_COLON:
+    case lex::LEX_TOKEN_COLON:
         return c->in_struct;
-    case LEX_TOKEN_IDENTIFIER:
+    case lex::LEX_TOKEN_IDENTIFIER:
         break;
     default:
         return false;
@@ -427,7 +427,7 @@ cc_declaration_specifiers_is_valid_after_tag(cc *c)
     case KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
         const ptok *n = cc_token_peek(c, 1);
-        int k = n->kind == LEX_TOKEN_IDENTIFIER ? cc_token_keyword(n) : 0;
+        int k = n->kind == lex::LEX_TOKEN_IDENTIFIER ? cc_token_keyword(n) : 0;
 
         return !(k && (cc_keyword_class[k] & CC_KEYWORD_CLASS_STARTS_TYPE) &&
                  !(k == KW_const || k == KW___const__ || k == KW___const ||
@@ -469,7 +469,7 @@ cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
     memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
     t[0] = VCC_LITERAL(ptok, .s = ";", .len = 1, .loc = e,
-                       .kind = LEX_TOKEN_SEMICOLON);
+                       .kind = lex::LEX_TOKEN_SEMICOLON);
 }
 
 /* after a struct, union or enum body: clang's missing ';' when what follows cannot
@@ -477,7 +477,7 @@ cc_declaration_specifiers_tag_semicolon_recover(cc *c, int kind)
 static __attribute__((noinline)) void
 cc_declaration_specifiers_tag_body_end(cc *c, int kind)
 {
-    if (likely(cc_token_is(c, LEX_TOKEN_SEMICOLON)) || c->in_tyname ||
+    if (likely(cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)) || c->in_tyname ||
         cc_declaration_specifiers_is_valid_after_tag(c))
         return;
     cc_declaration_specifiers_tag_semicolon_recover(c, kind);
@@ -516,9 +516,10 @@ cc_declaration_specifiers_clash_report(cc *c,
         attrs a = {0};
 
         cc_attribute_list_parse(c, &a);
-        if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) && !cc_token_keyword(tok(c)))
+        if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+            !cc_token_keyword(tok(c)))
             next(c);
-        if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE))
+        if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
             cc_token_skip_balanced(c);
     }
 }
@@ -555,14 +556,15 @@ cc_declaration_specifiers_implicit_int_error(cc *c)
 {
     uint32_t i = 0, at = tok(c)->loc;
 
-    while (
-        i < 16 &&
-        (cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_STAR ||
-         cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_LEFT_PAREN ||
-         cc_token_kind_is_qualifier(
-             cc_token_keyword(cc_token_peek(c, static_cast<int>(i))))))
+    while (i < 16 && (cc_token_peek(c, static_cast<int>(i))->kind ==
+                          lex::LEX_TOKEN_STAR ||
+                      cc_token_peek(c, static_cast<int>(i))->kind ==
+                          lex::LEX_TOKEN_LEFT_PAREN ||
+                      cc_token_kind_is_qualifier(cc_token_keyword(
+                          cc_token_peek(c, static_cast<int>(i))))))
         i++;
-    if (cc_token_peek(c, static_cast<int>(i))->kind == LEX_TOKEN_IDENTIFIER &&
+    if (cc_token_peek(c, static_cast<int>(i))->kind ==
+            lex::LEX_TOKEN_IDENTIFIER &&
         !cc_token_keyword(cc_token_peek(c, static_cast<int>(i))))
         at = cc_token_peek(c, static_cast<int>(i))->loc;
     if (c->o->std == 23)
@@ -607,7 +609,7 @@ again:
                 continue;
             }
             if (!have_named && !base && !nlong && !sgn &&
-                t->kind == LEX_TOKEN_IDENTIFIER &&
+                t->kind == lex::LEX_TOKEN_IDENTIFIER &&
                 cc_symbol_is_typedef_identifier(c, t->id)) {
                 uint32_t ts = cc_symbol_lookup(c, t->id);
 
@@ -695,7 +697,7 @@ again:
             uint32_t aloc = t->loc;
 
             next(c);
-            if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
+            if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
                 uint32_t open = tok(c)->loc;
 
                 next(c);
@@ -718,7 +720,7 @@ again:
                 named = cc_type_atomic(c, operand, aloc);
                 ds->invalid |= c->errors != errors;
                 have_named = true;
-                cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+                cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
                 any = true;
             } else {
                 atomic = aloc
@@ -753,7 +755,7 @@ again:
                 }
                 a = v < 0 || (v & (v - 1)) ? 0 : static_cast<uint32_t>(v);
             }
-            cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+            cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
             if (a > ds->align)
                 ds->align = a;
             continue;
@@ -776,7 +778,7 @@ again:
             next(c);
             open = cc_token_expect_left_paren(c);
             cc_constant_expression_parse(c, &width, nullptr);
-            cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+            cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
             if (width < 1 || width > 8388608) {
                 cc_report_error(c, loc,
                                 "_BitInt width must be between 1 and 8388608");
@@ -902,17 +904,19 @@ again:
             }
             next(c);
             cc_attribute_list_parse(c, &pre);
-            if (cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+            if (cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
                 !cc_token_keyword(tok(c))) {
                 name = tok(c)->id;
                 loc = tok(c)->loc;
                 next(c);
             }
-            body = cc_token_is(c, LEX_TOKEN_LEFT_BRACE) ||
-                   (kind == AST_TYPE_ENUM && cc_token_is(c, LEX_TOKEN_COLON));
+            body =
+                cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE) ||
+                (kind == AST_TYPE_ENUM && cc_token_is(c, lex::LEX_TOKEN_COLON));
             ti = cc_tag_lookup_or_new(
                 c, kind, name, loc, body,
-                !body && cc_token_is(c, LEX_TOKEN_SEMICOLON) && !c->in_struct);
+                !body && cc_token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
+                    !c->in_struct);
             if (!body && c->tags[ti].depr)
                 cc_deprecated_use_report(
                     c, loc, name, &c->attr[c->tags[ti].depr], c->tags[ti].loc);
@@ -998,7 +1002,7 @@ again:
     }
 done:
     /* any: also a base, width, sign, _Complex or named type */
-    if (unlikely(!any) && cc_token_is(c, LEX_TOKEN_IDENTIFIER) &&
+    if (unlikely(!any) && cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
         (q || atomic || ds->sc || ds->inline_ || ds->noreturn || ds->thread)) {
         ast_qualified_type it =
             cc_declaration_specifiers_implicit_int_name(c, ds);

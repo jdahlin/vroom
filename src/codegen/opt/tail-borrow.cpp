@@ -91,7 +91,8 @@ static bool em_borrow_derived(em_borrow *B, uint32_t n)
     case AST_NODE_ADDRESS:
         return em_borrow_rooted(B, x->a);
     case AST_NODE_BINARY: /* pointer arithmetic */
-        return (x->aux == LEX_TOKEN_PLUS || x->aux == LEX_TOKEN_MINUS) &&
+        return (x->aux == lex::LEX_TOKEN_PLUS ||
+                x->aux == lex::LEX_TOKEN_MINUS) &&
                codegen_type_is_pointer(c, x->ty) &&
                (em_borrow_derived(B, x->a) || em_borrow_derived(B, x->b));
     case AST_NODE_CONDITIONAL:

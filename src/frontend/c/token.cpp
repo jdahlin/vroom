@@ -98,14 +98,14 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c, ptok *t)
     }
     if (c->lz_hc) {
         memset(t, 0, sizeof(*t));
-        t->kind = LEX_TOKEN_EOF;
+        t->kind = lex::LEX_TOKEN_EOF;
         t->s = "";
         t->loc = c->lze;
         return;
     }
     if (c->lzc >= c->lze) {
         memset(t, 0, sizeof(*t));
-        t->kind = LEX_TOKEN_EOF;
+        t->kind = lex::LEX_TOKEN_EOF;
         t->s = "";
         t->loc = c->lze ? c->lzt[c->lze - 1].loc : 0;
         return;
@@ -116,7 +116,7 @@ CC_PRIVATE __attribute__((noinline)) void cc_token_fetch_lazy(cc *c, ptok *t)
     t->loc = z->loc;
     t->ctr = 0;
     t->len = z->len;
-    if (z->kind == LEX_TOKEN_IDENTIFIER) {
+    if (z->kind == lex::LEX_TOKEN_IDENTIFIER) {
         t->id = z->v;
         t->s = vintern_ents[z->v].s;
     } else {
@@ -160,7 +160,7 @@ CC_PRIVATE const char *cc_token_spelling(const ptok *t, char *buf, size_t cap)
     char tmp[t->len + 1];
     const char *s;
 
-    if (t->kind == LEX_TOKEN_EOF)
+    if (t->kind == lex::LEX_TOKEN_EOF)
         return "end of file";
     s = pp_token_spell(t, tmp, &n);
     if (n >= cap)
@@ -217,8 +217,8 @@ cc_token_expect_left_paren_fail(cc *c, const char *kw)
    ("struct s a b", "int fint x)": the mutation corpus, D6) */
 CC_PRIVATE int cc_token_semicolon_approximate(cc *c)
 {
-    return (c->tk[0].flags & LEX_TOKEN_FLAG_LINE_START) &&
-                   c->tk[0].kind != LEX_TOKEN_LEFT_BRACE
+    return (c->tk[0].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                   c->tk[0].kind != lex::LEX_TOKEN_LEFT_BRACE
                ? DIAG_APPLICABILITY_MACHINE
                : DIAG_APPLICABILITY_MAYBE;
 }
@@ -228,13 +228,13 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
     uint32_t e;
     diag_fixit fx;
 
-    if (likely(c->tk[0].kind == LEX_TOKEN_SEMICOLON)) {
+    if (likely(c->tk[0].kind == lex::LEX_TOKEN_SEMICOLON)) {
         next(c);
         return false;
     }
-    if ((c->tk[0].kind == LEX_TOKEN_RIGHT_PAREN ||
-         c->tk[0].kind == LEX_TOKEN_RIGHT_SQUARE) &&
-        cc_token_peek(c, 1)->kind == LEX_TOKEN_SEMICOLON) {
+    if ((c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN ||
+         c->tk[0].kind == lex::LEX_TOKEN_RIGHT_SQUARE) &&
+        cc_token_peek(c, 1)->kind == lex::LEX_TOKEN_SEMICOLON) {
         /* clang: "f);": the stray ')' (or ']') and the ';' are consumed */
         diag_fixit fx2 = {c->tk[0].loc, c->tk[0].loc + 1, "",
                           DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
@@ -242,7 +242,7 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
         report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
                !(c->tk[0].flags & PP_TOKEN_FLAG_FROM_MACRO),
                "extraneous '%s' before ';'",
-               c->tk[0].kind == LEX_TOKEN_RIGHT_PAREN ? ")" : "]");
+               c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")" : "]");
         next(c), next(c);
         return false;
     }
@@ -252,7 +252,8 @@ CC_PRIVATE bool cc_token_expect_semicolon(cc *c, const char *after)
                "expected ';' in 'for' statement specifier");
         return false;
     }
-    if (c->tk[0].kind == LEX_TOKEN_COMMA || c->tk[0].kind == LEX_TOKEN_COLON) {
+    if (c->tk[0].kind == lex::LEX_TOKEN_COMMA ||
+        c->tk[0].kind == lex::LEX_TOKEN_COLON) {
         /* clang's common typo: ',' or ':' for ';', replaced; parsing goes on after it */
         e = c->tk[0].loc;
         fx = VCC_LITERAL(diag_fixit, e, pp_token_end_find(c->p, e), ";",
@@ -274,9 +275,10 @@ CC_PRIVATE bool cc_token_is_not_expression_start(cc *c, const ptok *t)
 {
     int kw;
 
-    if (t->kind == LEX_TOKEN_LEFT_BRACE || t->kind == LEX_TOKEN_RIGHT_BRACE)
+    if (t->kind == lex::LEX_TOKEN_LEFT_BRACE ||
+        t->kind == lex::LEX_TOKEN_RIGHT_BRACE)
         return true;
-    if (t->kind != LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
     kw = cc_token_keyword(t);
     if (kw == KW_for || kw == KW_while || kw == KW_if || kw == KW_else ||
@@ -293,10 +295,11 @@ static bool cc_token_might_be_declarator(cc *c, const ptok *t)
 {
     int kw;
 
-    if (t->kind == LEX_TOKEN_STAR || t->kind == LEX_TOKEN_LEFT_PAREN ||
-        t->kind == LEX_TOKEN_LEFT_SQUARE)
+    if (t->kind == lex::LEX_TOKEN_STAR ||
+        t->kind == lex::LEX_TOKEN_LEFT_PAREN ||
+        t->kind == lex::LEX_TOKEN_LEFT_SQUARE)
         return true;
-    if (t->kind != LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
         return false;
     kw = cc_token_keyword(t);
     if (kw == KW___attribute__ || kw == KW___attribute)
@@ -312,10 +315,10 @@ CC_PRIVATE bool cc_declaration_comma_typo(cc *c)
     const ptok *t;
     diag_fixit fx;
 
-    if (c->tk[0].kind != LEX_TOKEN_COMMA)
+    if (c->tk[0].kind != lex::LEX_TOKEN_COMMA)
         return false;
     t = cc_token_peek(c, 1);
-    if (!(t->flags & LEX_TOKEN_FLAG_LINE_START) ||
+    if (!(t->flags & lex::LEX_TOKEN_FLAG_LINE_START) ||
         cc_token_might_be_declarator(c, t))
         return false;
     fx = VCC_LITERAL(diag_fixit, l, pp_token_end_find(c->p, l), ";",

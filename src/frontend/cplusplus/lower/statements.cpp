@@ -855,9 +855,10 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
         if (!lvalue)
             return 0;
         ast_qualified_type pointer = pointer_to(type(each.type, each.at));
-        uint32_t first = make(
-            AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
-            to_ptrdiff(c_variable(c, i, index_type)), 0, LEX_TOKEN_MINUS, 0);
+        uint32_t first =
+            make(AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
+                 to_ptrdiff(c_variable(c, i, index_type)), 0,
+                 lex::LEX_TOKEN_MINUS, 0);
         built = c_statement(c, partial_array_set(elements, first,
                                                  c_variable(c, i, index_type)));
     }

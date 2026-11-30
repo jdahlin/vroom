@@ -11,7 +11,7 @@ VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
     i128 d;
     uint64_t mag;
 
-    if ((op != LEX_TOKEN_SLASH && op != LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty) || !codegen_type_size(c, ty) ||
         codegen_type_size(c, ty) > 8)
@@ -21,9 +21,10 @@ VPRIV bool em_sdivpow2(cc *c, ast_qualified_type ty, int op, i128 rhs,
     mag = static_cast<uint64_t>(d < 0 ? -d : d);
     if (!mag || (mag & (mag - 1)))
         return false;
-    *r = VCC_LITERAL(em_sdivpow2_recipe,
-                     .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
-                     .shift = (uint8_t)(__builtin_ctzll(mag)),
-                     .negative = d < 0, .remainder = op == LEX_TOKEN_PERCENT);
+    *r =
+        VCC_LITERAL(em_sdivpow2_recipe,
+                    .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
+                    .shift = (uint8_t)(__builtin_ctzll(mag)), .negative = d < 0,
+                    .remainder = op == lex::LEX_TOKEN_PERCENT);
     return true;
 }

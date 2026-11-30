@@ -256,7 +256,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                 uint32_t cond =
                     virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
                                          virbuild_integer_condition_code(
-                                             LEX_TOKEN_EQUAL_EQUAL, false),
+                                             lex::LEX_TOKEN_EQUAL_EQUAL, false),
                                          sel, id, 0);
 
                 virbuild_branch_if(e, cond, target, true);

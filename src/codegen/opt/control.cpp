@@ -89,7 +89,7 @@ static bool em_control_int(codegen_context *e, uint32_t n,
                                        : codegen_integer_truncate(c, a, x->ty);
         return true;
     case AST_NODE_UNARY:
-        if (x->aux != LEX_TOKEN_EXCLAMATION ||
+        if (x->aux != lex::LEX_TOKEN_EXCLAMATION ||
             !em_control_int(e, x->a, constant_p, left, &a))
             return false;
         *out = !a;

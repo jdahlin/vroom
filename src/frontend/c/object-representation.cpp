@@ -13,11 +13,11 @@ static u128 cc_bit_cast_mask(unsigned n)
 
 CC_PRIVATE uint32_t cc_bit_cast_build(cc *c, uint32_t loc)
 {
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
     ast_qualified_type to = cc_type_name_parse(c);
-    cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+    cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
     uint32_t a = cc_assignment_parse(c);
-    cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+    cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
     ast_qualified_type from = AST_NODE(a)->ty;
     if (!cc_type_complete(c, to) || !cc_type_complete(c, from) ||
         AST_TYPE_KIND(c, to) == AST_TYPE_VOID ||
@@ -1001,18 +1001,18 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
         if (!cc_bit_cast_lane_read(state, c, x->a, lane, v, depth + 1))
             return false;
         if (v->kind == CC_VALUE_FLOAT) {
-            if (x->aux == LEX_TOKEN_MINUS)
+            if (x->aux == lex::LEX_TOKEN_MINUS)
                 v->f = -v->f, v->q ^= Q_SIGN;
-            else if (x->aux != LEX_TOKEN_PLUS)
+            else if (x->aux != lex::LEX_TOKEN_PLUS)
                 return false;
         } else {
-            if (x->aux == LEX_TOKEN_MINUS)
+            if (x->aux == lex::LEX_TOKEN_MINUS)
                 v->i = static_cast<i128>(-static_cast<u128>(v->i));
-            else if (x->aux == LEX_TOKEN_TILDE)
+            else if (x->aux == lex::LEX_TOKEN_TILDE)
                 v->i = AST_TYPE_KIND(c, et) == AST_TYPE_BOOL ? !v->i : ~v->i;
-            else if (x->aux == LEX_TOKEN_EXCLAMATION)
+            else if (x->aux == lex::LEX_TOKEN_EXCLAMATION)
                 v->i = (vector ? -1 : 1) * (v->i == 0);
-            else if (x->aux != LEX_TOKEN_PLUS)
+            else if (x->aux != lex::LEX_TOKEN_PLUS)
                 return false;
             v->i = cc_constant_truncate(c, v->i, et);
         }
@@ -1024,10 +1024,12 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
             !cc_bit_cast_lane_read(state, c, x->b, lane, &b, depth + 1))
             return false;
         int op = x->aux;
-        bool compare =
-            op == LEX_TOKEN_LESS || op == LEX_TOKEN_LESS_EQUAL ||
-            op == LEX_TOKEN_GREATER || op == LEX_TOKEN_GREATER_EQUAL ||
-            op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL;
+        bool compare = op == lex::LEX_TOKEN_LESS ||
+                       op == lex::LEX_TOKEN_LESS_EQUAL ||
+                       op == lex::LEX_TOKEN_GREATER ||
+                       op == lex::LEX_TOKEN_GREATER_EQUAL ||
+                       op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+                       op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
         ast_qualified_type at = cc_type_is_vector(c, AST_NODE(x->a)->ty)
                                     ? AST_TYPE(c, AST_NODE(x->a)->ty)->base
                                     : AST_NODE(x->a)->ty;
@@ -1038,24 +1040,24 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
             int cmp = vsoftfloat_compare(l, r),
                 p = cc_float_precision_bits(c, at);
             if (compare) {
-                bool yes = op == LEX_TOKEN_LESS         ? cmp == -1
-                           : op == LEX_TOKEN_LESS_EQUAL ? cmp == -1 || cmp == 0
-                           : op == LEX_TOKEN_GREATER    ? cmp == 1
-                           : op == LEX_TOKEN_GREATER_EQUAL
-                               ? cmp == 1 || cmp == 0
-                           : op == LEX_TOKEN_EQUAL_EQUAL ? cmp == 0
+                bool yes =
+                    op == lex::LEX_TOKEN_LESS            ? cmp == -1
+                    : op == lex::LEX_TOKEN_LESS_EQUAL    ? cmp == -1 || cmp == 0
+                    : op == lex::LEX_TOKEN_GREATER       ? cmp == 1
+                    : op == lex::LEX_TOKEN_GREATER_EQUAL ? cmp == 1 || cmp == 0
+                    : op == lex::LEX_TOKEN_EQUAL_EQUAL   ? cmp == 0
                                                          : cmp != 0;
                 v->kind = CC_VALUE_INTEGER;
                 v->i = yes ? (vector ? -1 : 1) : 0;
                 return true;
             }
-            if (op == LEX_TOKEN_PLUS)
+            if (op == lex::LEX_TOKEN_PLUS)
                 q = vsoftfloat_add_with_precision(l, r, p);
-            else if (op == LEX_TOKEN_MINUS)
+            else if (op == lex::LEX_TOKEN_MINUS)
                 q = vsoftfloat_subtract_with_precision(l, r, p);
-            else if (op == LEX_TOKEN_STAR)
+            else if (op == lex::LEX_TOKEN_STAR)
                 q = vsoftfloat_multiply_with_precision(l, r, p);
-            else if (op == LEX_TOKEN_SLASH)
+            else if (op == lex::LEX_TOKEN_SLASH)
                 q = vsoftfloat_divide_with_precision(l, r, p);
             else
                 return false;
@@ -1069,60 +1071,62 @@ static bool cc_bit_cast_lane_read(cc_bit_cast_state *state, cc *c, uint32_t n,
         bool sg = cc_type_is_signed(c, at);
         v->kind = CC_VALUE_INTEGER;
         switch (op) {
-        case LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_PLUS:
             result = l + r;
             break;
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             result = l - r;
             break;
-        case LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_STAR:
             result = l * r;
             break;
-        case LEX_TOKEN_AMPERSAND:
+        case lex::LEX_TOKEN_AMPERSAND:
             result = l & r;
             break;
-        case LEX_TOKEN_PIPE:
+        case lex::LEX_TOKEN_PIPE:
             result = l | r;
             break;
-        case LEX_TOKEN_CARET:
+        case lex::LEX_TOKEN_CARET:
             result = l ^ r;
             break;
-        case LEX_TOKEN_LESS_LESS:
-        case LEX_TOKEN_GREATER_GREATER:
+        case lex::LEX_TOKEN_LESS_LESS:
+        case lex::LEX_TOKEN_GREATER_GREATER:
             if (b.i < 0 || r >= cc_type_integer_bits(c, at))
                 return false;
-            result = op == LEX_TOKEN_LESS_LESS ? l << static_cast<unsigned>(r)
+            result = op == lex::LEX_TOKEN_LESS_LESS
+                         ? l << static_cast<unsigned>(r)
                      : sg ? static_cast<u128>(a.i >> static_cast<unsigned>(r))
                           : l >> static_cast<unsigned>(r);
             break;
-        case LEX_TOKEN_SLASH:
-        case LEX_TOKEN_PERCENT:
+        case lex::LEX_TOKEN_SLASH:
+        case lex::LEX_TOKEN_PERCENT:
             if (!r ||
                 (sg &&
                  a.i == (static_cast<i128>(static_cast<u128>(1) << 127)) &&
                  b.i == -1))
                 return false;
-            result = sg ? static_cast<u128>(op == LEX_TOKEN_SLASH ? a.i / b.i
+            result =
+                sg ? static_cast<u128>(op == lex::LEX_TOKEN_SLASH ? a.i / b.i
                                                                   : a.i % b.i)
-                     : op == LEX_TOKEN_SLASH ? l / r
+                : op == lex::LEX_TOKEN_SLASH ? l / r
                                              : l % r;
             break;
-        case LEX_TOKEN_EQUAL_EQUAL:
+        case lex::LEX_TOKEN_EQUAL_EQUAL:
             result = static_cast<u128>(-(l == r));
             break;
-        case LEX_TOKEN_EXCLAMATION_EQUAL:
+        case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
             result = static_cast<u128>(-(l != r));
             break;
-        case LEX_TOKEN_LESS:
+        case lex::LEX_TOKEN_LESS:
             result = static_cast<u128>(-(sg ? a.i < b.i : l < r));
             break;
-        case LEX_TOKEN_LESS_EQUAL:
+        case lex::LEX_TOKEN_LESS_EQUAL:
             result = static_cast<u128>(-(sg ? a.i <= b.i : l <= r));
             break;
-        case LEX_TOKEN_GREATER:
+        case lex::LEX_TOKEN_GREATER:
             result = static_cast<u128>(-(sg ? a.i > b.i : l > r));
             break;
-        case LEX_TOKEN_GREATER_EQUAL:
+        case lex::LEX_TOKEN_GREATER_EQUAL:
             result = static_cast<u128>(-(sg ? a.i >= b.i : l >= r));
             break;
         default:

@@ -100,20 +100,21 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
         AST_CAST_NOP);
     uint32_t word = cc_node_rvalue(
         c, cc_dereference_build(c,
-                                cc_binary_build(c, LEX_TOKEN_PLUS, address,
+                                cc_binary_build(c, lex::LEX_TOKEN_PLUS, address,
                                                 cc_node_rvalue(c, index), loc),
                                 loc));
     if (bits & 63) {
         uint32_t top = cc_binary_build(
-            c, LEX_TOKEN_EQUAL_EQUAL, cc_node_rvalue(c, index),
+            c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_node_rvalue(c, index),
             cc_node_integer_new(c, limbs - 1, cc_type_basic(AST_TYPE_INT), loc),
             loc);
         uint32_t mask = cc_node_integer_new(
             c, static_cast<i128>(UINT64_MAX >> (64 - (bits & 63))),
             cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG), loc);
         word = cc_conditional_build(
-            c, top, cc_binary_build(c, LEX_TOKEN_AMPERSAND, word, mask, loc),
-            word, loc);
+            c, top,
+            cc_binary_build(c, lex::LEX_TOKEN_AMPERSAND, word, mask, loc), word,
+            loc);
     }
     word = cc_lowering_local_new(
         c, &loop, cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG), word, loc);
@@ -122,11 +123,13 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
     if (id == CC_BUILTIN_POPCOUNTG) {
         cc_lowering_statement_append(
             c, &loop,
-            cc_assignment_build(c, LEX_TOKEN_PLUS, result, count, loc), loc);
+            cc_assignment_build(c, lex::LEX_TOKEN_PLUS, result, count, loc),
+            loc);
     } else {
         cc_lowering_statement_append(
             c, &found,
-            cc_assignment_build(c, LEX_TOKEN_PLUS, result, count, loc), loc);
+            cc_assignment_build(c, lex::LEX_TOKEN_PLUS, result, count, loc),
+            loc);
         cc_id_list_append(c, &found,
                           cc_statement_new(c, AST_NODE_BREAK, loc, 0, 0, 0));
         uint32_t block = cc_statement_new(
@@ -137,7 +140,7 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
         cc_lowering_statement_append(
             c, &loop,
             cc_assignment_build(
-                c, LEX_TOKEN_PLUS, result,
+                c, lex::LEX_TOKEN_PLUS, result,
                 cc_node_integer_new(c, 64, cc_type_basic(AST_TYPE_INT), loc),
                 loc),
             loc);
@@ -145,11 +148,15 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
     cc_lowering_statement_append(
         c, &loop,
         cc_assignment_build(
-            c, id == CC_BUILTIN_CLZG ? LEX_TOKEN_MINUS : LEX_TOKEN_PLUS, index,
-            cc_node_integer_new(c, 1, cc_type_basic(AST_TYPE_INT), loc), loc),
+            c,
+            id == CC_BUILTIN_CLZG ? lex::LEX_TOKEN_MINUS : lex::LEX_TOKEN_PLUS,
+            index, cc_node_integer_new(c, 1, cc_type_basic(AST_TYPE_INT), loc),
+            loc),
         loc);
     uint32_t cond = cc_binary_build(
-        c, id == CC_BUILTIN_CLZG ? LEX_TOKEN_GREATER_EQUAL : LEX_TOKEN_LESS,
+        c,
+        id == CC_BUILTIN_CLZG ? lex::LEX_TOKEN_GREATER_EQUAL
+                              : lex::LEX_TOKEN_LESS,
         cc_node_rvalue(c, index),
         cc_node_integer_new(c, id == CC_BUILTIN_CLZG ? 0 : limbs,
                             cc_type_basic(AST_TYPE_INT), loc),
@@ -160,14 +167,14 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_bitint(cc *c, int id, uint32_t x,
                       cc_statement_new(c, AST_NODE_WHILE, loc, cond, block, 0));
     uint32_t out = cc_node_rvalue(c, result);
     if (id == CC_BUILTIN_CLZG && (bits & 63))
-        out = cc_binary_build(c, LEX_TOKEN_MINUS, out,
+        out = cc_binary_build(c, lex::LEX_TOKEN_MINUS, out,
                               cc_node_integer_new(c, limbs * 64 - bits,
                                                   cc_type_basic(AST_TYPE_INT),
                                                   loc),
                               loc);
     if (fb) {
         uint32_t zero = cc_binary_build(
-            c, LEX_TOKEN_EQUAL_EQUAL, cc_node_rvalue(c, result),
+            c, lex::LEX_TOKEN_EQUAL_EQUAL, cc_node_rvalue(c, result),
             cc_node_integer_new(c, limbs * 64, cc_type_basic(AST_TYPE_INT),
                                 loc),
             loc);
@@ -247,26 +254,26 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_lower(cc *c, int id, uint32_t x,
         uint32_t hi = cc_conversion_apply(
             c,
             cc_binary_build(
-                c, LEX_TOKEN_GREATER_GREATER, w,
+                c, lex::LEX_TOKEN_GREATER_GREATER, w,
                 cc_node_integer_new(c, 64, cc_type_basic(AST_TYPE_INT), loc),
                 loc),
             cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG));
         uint32_t low = cc_builtin_bit_count_fixed(c, id, lo, true, loc);
         uint32_t high = cc_builtin_bit_count_fixed(c, id, hi, true, loc);
         if (id == CC_BUILTIN_POPCOUNTG)
-            r = cc_binary_build(c, LEX_TOKEN_PLUS, low, high, loc);
+            r = cc_binary_build(c, lex::LEX_TOKEN_PLUS, low, high, loc);
         else {
             uint32_t first = id == CC_BUILTIN_CLZG ? hi : lo;
             uint32_t count = id == CC_BUILTIN_CLZG ? high : low;
             uint32_t other = id == CC_BUILTIN_CLZG ? low : high;
             uint32_t cond = cc_binary_build(
-                c, LEX_TOKEN_EXCLAMATION_EQUAL, first,
+                c, lex::LEX_TOKEN_EXCLAMATION_EQUAL, first,
                 cc_node_integer_new(
                     c, 0, cc_type_basic(AST_TYPE_UNSIGNED_LONG_LONG), loc),
                 loc);
             r = cc_conditional_build(
                 c, cond, count,
-                cc_binary_build(c, LEX_TOKEN_PLUS,
+                cc_binary_build(c, lex::LEX_TOKEN_PLUS,
                                 cc_node_integer_new(
                                     c, 64, cc_type_basic(AST_TYPE_INT), loc),
                                 other, loc),
@@ -280,7 +287,7 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_lower(cc *c, int id, uint32_t x,
         r = cc_builtin_bit_count_fixed(c, id, w, width == 64, loc);
     }
     if (id == CC_BUILTIN_CLZG && bits < width)
-        r = cc_binary_build(c, LEX_TOKEN_MINUS, r,
+        r = cc_binary_build(c, lex::LEX_TOKEN_MINUS, r,
                             cc_node_integer_new(c, width - bits,
                                                 cc_type_basic(AST_TYPE_INT),
                                                 loc),
@@ -288,7 +295,7 @@ CC_PRIVATE uint32_t cc_builtin_bit_count_lower(cc *c, int id, uint32_t x,
     if (fb)
         r = cc_conditional_build(
             c,
-            cc_binary_build(c, LEX_TOKEN_EXCLAMATION_EQUAL, x,
+            cc_binary_build(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL, x,
                             cc_node_integer_new(c, 0, xt, loc), loc),
             r, fb, loc);
     return cc_lowering_sequence(c, pre, cc_lowering_sequence(c, fbpre, r));
@@ -340,28 +347,29 @@ CC_PRIVATE uint32_t cc_builtin_rotate_build(cc *c, const cc_builtin *b,
         c, cc_conversion_apply(c, cc_node_rvalue(c, args.v[0]), work), &prex);
     uint32_t count = cc_lowering_once(
         c, cc_conversion_apply(c, cc_node_rvalue(c, args.v[1]), ct), &precount);
-    uint32_t n = cc_binary_build(c, LEX_TOKEN_PERCENT, cc_node_rvalue(c, count),
-                                 cc_node_integer_new(c, bits, ct, loc), loc);
+    uint32_t n =
+        cc_binary_build(c, lex::LEX_TOKEN_PERCENT, cc_node_rvalue(c, count),
+                        cc_node_integer_new(c, bits, ct, loc), loc);
     n = cc_lowering_once(
         c, cc_conversion_apply(c, n, cc_type_basic(AST_TYPE_UNSIGNED_INT)),
         &pren);
     uint32_t reverse = cc_binary_build(
-        c, LEX_TOKEN_MINUS,
+        c, lex::LEX_TOKEN_MINUS,
         cc_node_integer_new(c, bits, cc_type_basic(AST_TYPE_UNSIGNED_INT), loc),
         cc_node_rvalue(c, n), loc);
     reverse = cc_binary_build(
-        c, LEX_TOKEN_PERCENT, reverse,
+        c, lex::LEX_TOKEN_PERCENT, reverse,
         cc_node_integer_new(c, bits, cc_type_basic(AST_TYPE_UNSIGNED_INT), loc),
         loc);
     bool left = b->id == CC_BUILTIN_STDC_ROTL;
     uint32_t a = cc_binary_build(
-        c, left ? LEX_TOKEN_LESS_LESS : LEX_TOKEN_GREATER_GREATER,
+        c, left ? lex::LEX_TOKEN_LESS_LESS : lex::LEX_TOKEN_GREATER_GREATER,
         cc_node_rvalue(c, x), cc_node_rvalue(c, n), loc);
     uint32_t z = cc_binary_build(
-        c, left ? LEX_TOKEN_GREATER_GREATER : LEX_TOKEN_LESS_LESS,
+        c, left ? lex::LEX_TOKEN_GREATER_GREATER : lex::LEX_TOKEN_LESS_LESS,
         cc_node_rvalue(c, x), reverse, loc);
     uint32_t value = cc_conversion_apply(
-        c, cc_binary_build(c, LEX_TOKEN_PIPE, a, z, loc), t);
+        c, cc_binary_build(c, lex::LEX_TOKEN_PIPE, a, z, loc), t);
     return cc_lowering_sequence(
         c, prex,
         cc_lowering_sequence(c, precount,

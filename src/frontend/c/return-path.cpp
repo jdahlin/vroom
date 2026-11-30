@@ -115,8 +115,9 @@ static int cc_condition_value(cc *c, uint32_t n)
         return a == !d && b == !d ? !d : -1;
     }
     case AST_NODE_UNARY: {
-        int a =
-            x->aux == LEX_TOKEN_EXCLAMATION ? cc_condition_value(c, x->a) : -1;
+        int a = x->aux == lex::LEX_TOKEN_EXCLAMATION
+                    ? cc_condition_value(c, x->a)
+                    : -1;
 
         return a < 0 ? -1 : !a;
     }

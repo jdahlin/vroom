@@ -395,7 +395,7 @@ CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
             return true;
         }
     }
-    if (x->op == AST_NODE_UNARY && x->aux == LEX_TOKEN_EXCLAMATION &&
+    if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION &&
         cc_constant_eval(c, x->a, &a) && a.kind == CC_VALUE_BITINT) {
         *v = VCC_LITERAL(cc_value, .kind = CC_VALUE_INTEGER, .ice = a.ice,
                          .i = !cc_bitint_value_is_nonzero(c, &a));
@@ -413,22 +413,22 @@ CC_PRIVATE bool cc_bitint_read_eval(cc *c, uint32_t n, cc_value *v)
                       : vbi_cmp(c->lists + a.big, c->lists + b.big, a.nbig);
         i128 out;
         switch (x->aux) {
-        case LEX_TOKEN_EQUAL_EQUAL:
+        case lex::LEX_TOKEN_EQUAL_EQUAL:
             out = cmp == 0;
             break;
-        case LEX_TOKEN_EXCLAMATION_EQUAL:
+        case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
             out = cmp != 0;
             break;
-        case LEX_TOKEN_LESS:
+        case lex::LEX_TOKEN_LESS:
             out = cmp < 0;
             break;
-        case LEX_TOKEN_LESS_EQUAL:
+        case lex::LEX_TOKEN_LESS_EQUAL:
             out = cmp <= 0;
             break;
-        case LEX_TOKEN_GREATER:
+        case lex::LEX_TOKEN_GREATER:
             out = cmp > 0;
             break;
-        case LEX_TOKEN_GREATER_EQUAL:
+        case lex::LEX_TOKEN_GREATER_EQUAL:
             out = cmp >= 0;
             break;
         default:
@@ -483,13 +483,13 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         memcpy(out, l, n * 4);
     else if (x->op == AST_NODE_UNARY) {
         switch (x->aux) {
-        case LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_PLUS:
             memcpy(out, l, n * 4);
             break;
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             vbi_neg(out, l, n);
             break;
-        case LEX_TOKEN_TILDE:
+        case lex::LEX_TOKEN_TILDE:
             for (size_t i = 0; i < n; i++)
                 out[i] = ~l[i];
             break;
@@ -503,25 +503,25 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         cc_bitint_operand_load(c, r, n, &b, AST_NODE(x->b)->ty);
         ice &= b.ice;
         switch (x->aux) {
-        case LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_PLUS:
             vbi_add(out, l, r, n);
             break;
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             vbi_sub(out, l, r, n);
             break;
-        case LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_STAR:
             vbi_mul(out, l, r, n);
             break;
-        case LEX_TOKEN_AMPERSAND:
-        case LEX_TOKEN_PIPE:
-        case LEX_TOKEN_CARET:
+        case lex::LEX_TOKEN_AMPERSAND:
+        case lex::LEX_TOKEN_PIPE:
+        case lex::LEX_TOKEN_CARET:
             for (size_t i = 0; i < n; i++)
-                out[i] = x->aux == LEX_TOKEN_AMPERSAND ? l[i] & r[i]
-                         : x->aux == LEX_TOKEN_PIPE    ? l[i] | r[i]
-                                                       : l[i] ^ r[i];
+                out[i] = x->aux == lex::LEX_TOKEN_AMPERSAND ? l[i] & r[i]
+                         : x->aux == lex::LEX_TOKEN_PIPE    ? l[i] | r[i]
+                                                            : l[i] ^ r[i];
             break;
-        case LEX_TOKEN_LESS_LESS:
-        case LEX_TOKEN_GREATER_GREATER: {
+        case lex::LEX_TOKEN_LESS_LESS:
+        case lex::LEX_TOKEN_GREATER_GREATER: {
             bool high = false;
             for (size_t i = 2; i < n; i++)
                 high |= r[i] != 0;
@@ -531,12 +531,13 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
                 ok = false;
                 break;
             }
-            vbi_shift(out, l, n, shift, x->aux == LEX_TOKEN_GREATER_GREATER,
+            vbi_shift(out, l, n, shift,
+                      x->aux == lex::LEX_TOKEN_GREATER_GREATER,
                       cc_type_is_signed(c, to) && (l[n - 1] >> 31));
             break;
         }
-        case LEX_TOKEN_SLASH:
-        case LEX_TOKEN_PERCENT: {
+        case lex::LEX_TOKEN_SLASH:
+        case lex::LEX_TOKEN_PERCENT: {
             bool neg = cc_type_is_signed(c, to) && (l[n - 1] >> 31),
                  neg2 = cc_type_is_signed(c, to) && (r[n - 1] >> 31);
             if (!vbi_nz(r, n)) {
@@ -551,9 +552,9 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
             if (!division)
                 cc_report_fatal(c, x->loc, "out of memory");
             vbi_div(out, division, l, r, n, division + n + 1);
-            if (x->aux == LEX_TOKEN_PERCENT)
+            if (x->aux == lex::LEX_TOKEN_PERCENT)
                 memcpy(out, division, n * 4);
-            if (x->aux == LEX_TOKEN_SLASH ? neg != neg2 : neg)
+            if (x->aux == lex::LEX_TOKEN_SLASH ? neg != neg2 : neg)
                 vbi_neg(out, out, n);
             free(division);
             break;
@@ -568,13 +569,13 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
         bool sa = (l[at / 32] >> (at % 32)) & 1,
              sb = (r[at / 32] >> (at % 32)) & 1,
              so = (out[at / 32] >> (at % 32)) & 1;
-        if (x->op == AST_NODE_UNARY && x->aux == LEX_TOKEN_MINUS)
+        if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_MINUS)
             overflow = sa && so;
-        else if (x->op == AST_NODE_BINARY && x->aux == LEX_TOKEN_PLUS)
+        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_PLUS)
             overflow = sa == sb && so != sa;
-        else if (x->op == AST_NODE_BINARY && x->aux == LEX_TOKEN_MINUS)
+        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_MINUS)
             overflow = sa != sb && so != sa;
-        else if (x->op == AST_NODE_BINARY && x->aux == LEX_TOKEN_STAR) {
+        else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_STAR) {
             uint32_t *full = static_cast<uint32_t *>(calloc(n * 6, 4));
             if (!full)
                 cc_report_fatal(c, x->loc, "out of memory");
@@ -585,7 +586,7 @@ CC_PRIVATE uint32_t cc_bitint_node_fold(cc *c, uint32_t node_index)
             vbi_norm(full, n * 2, bits, true);
             overflow = memcmp(full, full + n * 4, n * 8) != 0;
             free(full);
-        } else if (x->op == AST_NODE_BINARY && x->aux == LEX_TOKEN_SLASH) {
+        } else if (x->op == AST_NODE_BINARY && x->aux == lex::LEX_TOKEN_SLASH) {
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
             overflow = cc_type_is_signed(c, AST_NODE(x->a)->ty) &&

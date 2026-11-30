@@ -109,7 +109,7 @@ CC_PRIVATE uint32_t neg(cc *c, uint32_t n)
     uint32_t r =
         cc_node_new(c, AST_NODE_UNARY, AST_NODE(n)->ty, AST_NODE(n)->loc);
 
-    AST_NODE(r)->aux = LEX_TOKEN_MINUS;
+    AST_NODE(r)->aux = lex::LEX_TOKEN_MINUS;
     AST_NODE(r)->a = n;
     return r;
 }

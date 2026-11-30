@@ -321,7 +321,7 @@ static uint32_t ast_builder_attribute_string(cc *c, const char *name,
     memcpy(keep, name, length);
     keep[length] = 0;
     c->strs[i] = VCC_LITERAL(cstr, keep, (uint32_t)length + 1, 1,
-                             (uint8_t)LEX_TOKEN_STRING);
+                             (uint8_t)lex::LEX_TOKEN_STRING);
     return i + 1;
 }
 
@@ -928,7 +928,7 @@ uint32_t ast_builder_complex_part(cc *c, uint32_t v, int op)
     uint32_t im = cc_node_rvalue(c, cc_complex_part(c, v, 1));
     uint32_t neg_im = cc_node_new(c, AST_NODE_UNARY, et, 0);
     AST_NODE(neg_im)->a = im;
-    AST_NODE(neg_im)->aux = LEX_TOKEN_MINUS;
+    AST_NODE(neg_im)->aux = lex::LEX_TOKEN_MINUS;
     return cc_lowering_sequence(c, pre,
                                 cc_complex_node_new(c, vt, re, neg_im, 0));
 }
@@ -1034,8 +1034,8 @@ static uint32_t ast_builder_asm_string(cc *c, ast_builder_asm_text text)
 
     memcpy(keep, text.text, text.length);
     keep[text.length] = 0;
-    c->strs[i] =
-        VCC_LITERAL(cstr, keep, (uint32_t)text.length + 1, 1, LEX_TOKEN_STRING);
+    c->strs[i] = VCC_LITERAL(cstr, keep, (uint32_t)text.length + 1, 1,
+                             lex::LEX_TOKEN_STRING);
     return i + 1;
 }
 

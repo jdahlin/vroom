@@ -45,12 +45,12 @@ struct pp_header_cache_read {
 };
 
 struct pp_header_cache_once_mark {
-    const lex_file *f;
+    const lex::File *f;
     uint32_t was_present;
 };
 
 struct pp_header_cache_file {
-    const lex_file *f;
+    const lex::File *f;
     const pp_skeleton *fi;
     const char *name, *spath;
     uint32_t namelen, record_base;
@@ -109,7 +109,7 @@ static inline void pp_header_cache_token_load(ptok *t,
         t->flags = h->flags;
         t->len = h->len;
         t->ctr = 0;
-        if (h->kind == LEX_TOKEN_IDENTIFIER) {
+        if (h->kind == lex::LEX_TOKEN_IDENTIFIER) {
             t->id = h->spelling;
             t->s = vintern_ents[h->spelling].s;
         } else {
@@ -169,7 +169,7 @@ struct pp_header_cache_lookup {
     const char *name; /* as written */
     const char *from; /* the includer's spath (NULL: no includer) */
     const char *path; /* the answer's spelling (NULL: not found) */
-    const lex_file *f;
+    const lex::File *f;
     int32_t from_search_directory, search_directory;
     uint32_t name_length, from_directory_length;
     uint8_t angled, next, from_builtin, is_system;
@@ -184,7 +184,7 @@ struct pp_header_cache_entry {
     pp_header_cache_vector value_reads; /* inputs: other reads */
     pp_header_cache_vector writes;      /* delta: (id, new value) */
     const pp_header_cache_once_mark *once_marks;
-    const lex_file *const *once_additions;
+    const lex::File *const *once_additions;
     const pp_header_cache_file *files;
     const char *own_text;                    /* own text */
     const pp_header_cache_token *own_tokens; /* token entries: own tokens */
@@ -225,7 +225,7 @@ struct pp_header_cache_entry {
 
 struct pp_header_cache_key {
     uint64_t hash;
-    const lex_file *f;
+    const lex::File *f;
     const char *spath;
     uint32_t signature, file_depth;
     int32_t search_directory;

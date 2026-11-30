@@ -12,7 +12,7 @@
 /* ---------------- fix-its applied: -fdiagnostics-generate-patch, --fix ---------------- */
 
 struct diag_fixit_edit {
-    const lex_file *f;
+    const lex::File *f;
     uint32_t b, e, seq;
     const char *s;
 };
@@ -155,7 +155,7 @@ static uint32_t nlines(const char *s, uint32_t n)
 /* a unified diff of one file's edits v[0, n), 3 lines of context (GCC's -fdiagnostics-generate-patch):
    edits on the same or adjacent lines are one block of - and + lines, blocks less than 7 lines
    apart one hunk */
-static void diag_fixit_patch_format(vbuffer *b, const lex_file *f,
+static void diag_fixit_patch_format(vbuffer *b, const lex::File *f,
                                     const diag_fixit_edit *v, uint32_t n)
 {
     const char *s = f->src;
@@ -212,7 +212,7 @@ static void diag_fixit_patch_format(vbuffer *b, const lex_file *f,
 }
 
 /* --fix: each file's machine-applicable edits written back (a new file renamed over it) */
-static void diag_fixit_file_write(pp *p, int fd, const lex_file *f,
+static void diag_fixit_file_write(pp *p, int fd, const lex::File *f,
                                   const diag_fixit_edit *v, uint32_t n)
 {
     char path[4096], tmp[4200];

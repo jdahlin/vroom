@@ -348,9 +348,9 @@ uint32_t c_lowering::wide_integer(qualified_type t, unsigned __int128 v)
     uint32_t shifted =
         make(AST_NODE_BINARY, u, high,
              ast_builder_integer(c, ast_builder_type_basic(AST_TYPE_INT), 64),
-             0, LEX_TOKEN_LESS_LESS, 0);
+             0, lex::LEX_TOKEN_LESS_LESS, 0);
     uint32_t value =
-        make(AST_NODE_BINARY, u, shifted, low, 0, LEX_TOKEN_PIPE, 0);
+        make(AST_NODE_BINARY, u, shifted, low, 0, lex::LEX_TOKEN_PIPE, 0);
     return cast(value, type(t, 0), AST_CAST_INTEGER);
 }
 

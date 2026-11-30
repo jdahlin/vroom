@@ -25,15 +25,15 @@ static void pp_macro_dump_append(char **b, size_t *n, size_t *cap,
 }
 
 static void pp_macro_dump_token(char **b, size_t *n, size_t *cap,
-                                const char *src, const lex_token *t)
+                                const char *src, const lex::Token *t)
 {
     char tmp[256];
 
-    if (t->flags & LEX_TOKEN_FLAG_SPLICED) {
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) {
         /* without the line splices, as clang (a long string literal: a heap copy) */
         char *w = static_cast<char *>(
             t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
-        size_t l = lex_token_spell(src, t, w);
+        size_t l = lex::token_spell(src, t, w);
 
         pp_macro_dump_append(b, n, cap, w, l);
         if (w != tmp)
@@ -53,23 +53,24 @@ static void pp_macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
     if (m->kind == PP_MACRO_FUNCTION_LIKE) {
         /* spelled from kinds and ids: a canonical copy's src is its body's text only */
         for (uint32_t j = 0; j < m->parameter_list_count; j++) {
-            const lex_token *q = &m->parameter_list[j];
+            const lex::Token *q = &m->parameter_list[j];
 
-            if (q->kind == LEX_TOKEN_IDENTIFIER)
+            if (q->kind == lex::LEX_TOKEN_IDENTIFIER)
                 pp_macro_dump_append(bp, np, capp, vintern_ents[q->id].s,
                                      vintern_ents[q->id].len);
             else
-                pp_macro_dump_append(bp, np, capp,
-                                     q->kind == LEX_TOKEN_LEFT_PAREN    ? "("
-                                     : q->kind == LEX_TOKEN_RIGHT_PAREN ? ")"
-                                     : q->kind == LEX_TOKEN_COMMA       ? ","
-                                                                        : "...",
-                                     q->kind == LEX_TOKEN_ELLIPSIS ? 3 : 1);
+                pp_macro_dump_append(
+                    bp, np, capp,
+                    q->kind == lex::LEX_TOKEN_LEFT_PAREN    ? "("
+                    : q->kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")"
+                    : q->kind == lex::LEX_TOKEN_COMMA       ? ","
+                                                            : "...",
+                    q->kind == lex::LEX_TOKEN_ELLIPSIS ? 3 : 1);
         }
     }
     pp_macro_dump_append(bp, np, capp, " ", 1);
     for (uint32_t j = 0; j < m->body_count; j++) {
-        if (j && (m->body[j].flags & LEX_TOKEN_FLAG_SPACE_BEFORE))
+        if (j && (m->body[j].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
             pp_macro_dump_append(bp, np, capp, " ", 1);
         pp_macro_dump_token(bp, np, capp, m->source, &m->body[j]);
     }

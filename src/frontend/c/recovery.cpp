@@ -12,19 +12,19 @@ CC_PRIVATE void cc_recovery_jump(cc *c)
 /* clang's "expected ')'" with "to match this '('" at open */
 CC_PRIVATE void cc_recovery_expect_match_fail(cc *c, int kind, uint32_t open)
 {
-    const char *cl = kind == LEX_TOKEN_RIGHT_PAREN    ? ")"
-                     : kind == LEX_TOKEN_RIGHT_SQUARE ? "]"
-                                                      : "}";
-    const char *op = kind == LEX_TOKEN_RIGHT_PAREN    ? "("
-                     : kind == LEX_TOKEN_RIGHT_SQUARE ? "["
-                                                      : "{";
+    const char *cl = kind == lex::LEX_TOKEN_RIGHT_PAREN    ? ")"
+                     : kind == lex::LEX_TOKEN_RIGHT_SQUARE ? "]"
+                                                           : "}";
+    const char *op = kind == lex::LEX_TOKEN_RIGHT_PAREN    ? "("
+                     : kind == lex::LEX_TOKEN_RIGHT_SQUARE ? "["
+                                                           : "{";
 
     if (c->miss_loc !=
         tok(c)->loc) { /* nested ones missing at the same token: once */
         c->miss_loc = tok(c)->loc;
         report(c, "error",
-               tok(c)->kind == LEX_TOKEN_EOF ? pp_main_file_end(c->p)
-                                             : tok(c)->loc,
+               tok(c)->kind == lex::LEX_TOKEN_EOF ? pp_main_file_end(c->p)
+                                                  : tok(c)->loc,
                nullptr, 0, nullptr, 0, "expected '%s'", cl);
         cc_report_note(c, open, "to match this '%s'", op);
     }
@@ -39,13 +39,15 @@ CC_PRIVATE void cc_recovery_skip_close(cc *c, int kind)
 
     for (;; next(c)) {
         k = tok(c)->kind;
-        if (k == LEX_TOKEN_EOF || (!depth && k == LEX_TOKEN_SEMICOLON))
+        if (k == lex::LEX_TOKEN_EOF ||
+            (!depth && k == lex::LEX_TOKEN_SEMICOLON))
             return;
-        if (k == LEX_TOKEN_LEFT_PAREN || k == LEX_TOKEN_LEFT_SQUARE ||
-            k == LEX_TOKEN_LEFT_BRACE) {
+        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE ||
+            k == lex::LEX_TOKEN_LEFT_BRACE) {
             depth++;
-        } else if (k == LEX_TOKEN_RIGHT_PAREN || k == LEX_TOKEN_RIGHT_SQUARE ||
-                   k == LEX_TOKEN_RIGHT_BRACE) {
+        } else if (k == lex::LEX_TOKEN_RIGHT_PAREN ||
+                   k == lex::LEX_TOKEN_RIGHT_SQUARE ||
+                   k == lex::LEX_TOKEN_RIGHT_BRACE) {
             if (depth--)
                 continue;
             if (k == kind)
@@ -112,26 +114,26 @@ static void cc_recovery_skip_nested(cc *c, bool top, int nest, bool blk)
 
     for (;;) {
         switch (tok(c)->kind) {
-        case LEX_TOKEN_EOF:
+        case lex::LEX_TOKEN_EOF:
             return;
-        case LEX_TOKEN_LEFT_PAREN:
-        case LEX_TOKEN_LEFT_SQUARE:
+        case lex::LEX_TOKEN_LEFT_PAREN:
+        case lex::LEX_TOKEN_LEFT_SQUARE:
             par++;
             break;
-        case LEX_TOKEN_RIGHT_PAREN:
-        case LEX_TOKEN_RIGHT_SQUARE:
+        case lex::LEX_TOKEN_RIGHT_PAREN:
+        case lex::LEX_TOKEN_RIGHT_SQUARE:
             par -= par > 0;
             break;
-        case LEX_TOKEN_SEMICOLON:
+        case lex::LEX_TOKEN_SEMICOLON:
             if (!nest && !par) {
                 next(c);
                 return;
             }
             break;
-        case LEX_TOKEN_LEFT_BRACE:
+        case lex::LEX_TOKEN_LEFT_BRACE:
             nest++;
             break;
-        case LEX_TOKEN_RIGHT_BRACE:
+        case lex::LEX_TOKEN_RIGHT_BRACE:
             if (!nest) {
                 if (top)
                     next(c);
@@ -167,12 +169,13 @@ static void cc_recovery_skip_for_head(cc *c)
     for (;; next(c)) {
         int k = tok(c)->kind;
 
-        if (k == LEX_TOKEN_EOF || k == LEX_TOKEN_LEFT_BRACE ||
-            k == LEX_TOKEN_RIGHT_BRACE)
+        if (k == lex::LEX_TOKEN_EOF || k == lex::LEX_TOKEN_LEFT_BRACE ||
+            k == lex::LEX_TOKEN_RIGHT_BRACE)
             return;
-        if (k == LEX_TOKEN_LEFT_PAREN || k == LEX_TOKEN_LEFT_SQUARE)
+        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE)
             depth++;
-        else if ((k == LEX_TOKEN_RIGHT_PAREN || k == LEX_TOKEN_RIGHT_SQUARE) &&
+        else if ((k == lex::LEX_TOKEN_RIGHT_PAREN ||
+                  k == lex::LEX_TOKEN_RIGHT_SQUARE) &&
                  !depth--) {
             next(c);
             return;
@@ -207,7 +210,7 @@ CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
     int open =
-        cc_token_is(c, LEX_TOKEN_SEMICOLON)
+        cc_token_is(c, lex::LEX_TOKEN_SEMICOLON)
             ? 0
             : c->ibr -
                   r->ibr; /* initializer braces left open, unless a ';' ends them */
@@ -236,14 +239,14 @@ CC_PRIVATE void cc_recovery_restore(cc *c, cc_recovery_point *r, int mode)
         c); /* no declaration snapshots after an error */
     if (tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
-        if (cc_token_is(c, LEX_TOKEN_EOF))
+        if (cc_token_is(c, lex::LEX_TOKEN_EOF))
             longjmp(c->bail, 1);
         next(c);
     }
     if (mode == CC_RECOVERY_FOR_HEAD)
         cc_recovery_skip_for_head(c);
     else {
-        if (cc_token_is(c, LEX_TOKEN_RIGHT_BRACE) && !top &&
+        if (cc_token_is(c, lex::LEX_TOKEN_RIGHT_BRACE) && !top &&
             cc_recovery_is_stray_right_brace(c))
             next(c);
         cc_recovery_skip_nested(c, top, open, true);

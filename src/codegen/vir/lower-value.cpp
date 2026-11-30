@@ -290,20 +290,21 @@ VPRIV codegen_value virbuild_bin(codegen_context *e, int op, int size, bool sgn,
 
     at = virbuild_walker_value_type(e, &a),
     bt = virbuild_walker_value_type(e, &b);
-    if (size == 8 && (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS) &&
+    if (size == 8 &&
+        (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
         (at == vir::VIR_TYPE_PTR || bt == vir::VIR_TYPE_PTR)) {
         /* pointer arithmetic */
-        if (op == LEX_TOKEN_PLUS && at != vir::VIR_TYPE_PTR) {
+        if (op == lex::LEX_TOKEN_PLUS && at != vir::VIR_TYPE_PTR) {
             codegen_value t = a;
 
             a = b, b = t;
             at = vir::VIR_TYPE_PTR, bt = virbuild_walker_value_type(e, &b);
         }
         if (at == vir::VIR_TYPE_PTR &&
-            !(op == LEX_TOKEN_MINUS && bt == vir::VIR_TYPE_PTR)) {
+            !(op == lex::LEX_TOKEN_MINUS && bt == vir::VIR_TYPE_PTR)) {
             x = virbuild_walker_value_get(e, &a, vir::VIR_TYPE_PTR);
             y = virbuild_walker_value_get(e, &b, vir::VIR_TYPE_I64);
-            if (op == LEX_TOKEN_MINUS)
+            if (op == lex::LEX_TOKEN_MINUS)
                 y = b.kind == CODEGEN_VALUE_CONSTANT
                         ? virbuild_constant_integer(
                               e, vir::VIR_TYPE_I64,
@@ -318,7 +319,7 @@ VPRIV codegen_value virbuild_bin(codegen_context *e, int op, int size, bool sgn,
             return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                                .register_number = (uint8_t)r);
         }
-        if (op == LEX_TOKEN_MINUS && at == vir::VIR_TYPE_PTR &&
+        if (op == lex::LEX_TOKEN_MINUS && at == vir::VIR_TYPE_PTR &&
             bt == vir::VIR_TYPE_PTR) {
             x = virbuild_walker_value_get(e, &a, vir::VIR_TYPE_PTR);
             y = virbuild_walker_value_get(e, &b, vir::VIR_TYPE_PTR);
@@ -332,34 +333,34 @@ VPRIV codegen_value virbuild_bin(codegen_context *e, int op, int size, bool sgn,
         }
     }
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         vop = vir::VIR_OP_ADD;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         vop = vir::VIR_OP_SUB;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         vop = vir::VIR_OP_MUL;
         break;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         vop = sgn ? vir::VIR_OP_SDIV : vir::VIR_OP_UDIV;
         break;
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_PERCENT:
         vop = sgn ? vir::VIR_OP_SREM : vir::VIR_OP_UREM;
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         vop = vir::VIR_OP_AND;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         vop = vir::VIR_OP_OR;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         vop = vir::VIR_OP_XOR;
         break;
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         vop = vir::VIR_OP_SHL;
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         vop = sgn ? vir::VIR_OP_ASHR : vir::VIR_OP_LSHR;
         break;
     default:
@@ -407,8 +408,8 @@ VPRIV codegen_value virbuild_un(codegen_context *e, int op, int size,
     virbuild_register_write(
         e, r,
         virbuild_insn_append(
-            e, op == LEX_TOKEN_MINUS ? vir::VIR_OP_NEG : vir::VIR_OP_NOT, ty, 0,
-            x, 0, 0));
+            e, op == lex::LEX_TOKEN_MINUS ? vir::VIR_OP_NEG : vir::VIR_OP_NOT,
+            ty, 0, x, 0, 0));
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
@@ -469,15 +470,15 @@ VPRIV void virbuild_ext(codegen_context *e, int r, int from, bool sgn)
 VPRIV uint32_t virbuild_integer_condition_code(int op, bool sgn)
 {
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return 0;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         return 1;
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return sgn ? 2 : 6;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         return sgn ? 3 : 7;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return sgn ? 4 : 8;
     default:
         return sgn ? 5 : 9;
@@ -571,8 +572,8 @@ VPRIV void virbuild_switch_bitset(codegen_context *e, int r, int size,
     /* Compare at the selector width before narrowing the shift count. */
     uint32_t inside = virbuild_insn_append(
         e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
-        virbuild_integer_condition_code(LEX_TOKEN_LESS_EQUAL, false), index,
-        virbuild_constant_integer(e, ty, recipe->span), 0);
+        virbuild_integer_condition_code(lex::LEX_TOKEN_LESS_EQUAL, false),
+        index, virbuild_constant_integer(e, ty, recipe->span), 0);
     virbuild_branch_if(e, inside, dflt, false);
     uint32_t count = virbuild_value_convert(e, index, mask_ty);
     uint32_t member = virbuild_insn_append(
@@ -759,31 +760,31 @@ static bool virbuild_vector_op(codegen_context *e, int op,
         return false;
     *type = virbuild_vector_type(e, vt, lane);
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         *vir_op = vir::VIR_OP_ADD;
         if (real)
             *vir_op = vir::VIR_OP_FADD;
         return true;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         *vir_op = vir::VIR_OP_SUB;
         if (real)
             *vir_op = vir::VIR_OP_FSUB;
         return true;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         *vir_op = vir::VIR_OP_MUL;
         if (real)
             *vir_op = vir::VIR_OP_FMUL;
         return real || *lane == 4; /* (no 64-bit lane multiply) */
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         *vir_op = vir::VIR_OP_FDIV;
         return real;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         *vir_op = vir::VIR_OP_AND;
         return !real;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         *vir_op = vir::VIR_OP_OR;
         return !real;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         *vir_op = vir::VIR_OP_XOR;
         return !real;
     default:
@@ -812,7 +813,8 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
     unsigned size = static_cast<unsigned>(
         codegen_type_size(e->compile_context, T(e->compile_context, vt)->base));
     if (!unary && a_vector && !b_vector &&
-        (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)) {
+        (op == lex::LEX_TOKEN_LESS_LESS ||
+         op == lex::LEX_TOKEN_GREATER_GREATER)) {
         /* a shift: the count in an xmm register */
         if (x64_x86_shift_code(e, op, vt, 0, &code)) {
             code &= 0xfff;
@@ -1186,7 +1188,7 @@ static codegen_value virbuild_wide_divrem(codegen_context *e, int op, bool sgn,
                                           const uint32_t x[2],
                                           const uint32_t y[2])
 {
-    int helper = op == LEX_TOKEN_SLASH
+    int helper = op == lex::LEX_TOKEN_SLASH
                      ? (sgn ? CODEGEN_LIBRARY_DIVTI3 : CODEGEN_LIBRARY_UDIVTI3)
                      : (sgn ? CODEGEN_LIBRARY_MODTI3 : CODEGEN_LIBRARY_UMODTI3);
     uint32_t words[] = {x[0], x[1], y[0], y[1]};
@@ -1244,8 +1246,9 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
     uint32_t x[2], y[2], lo, hi;
     virbuild_wide_target_check(e);
     virbuild_wide_unpack(e, a, x);
-    if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) {
-        bool left = op == LEX_TOKEN_LESS_LESS;
+    if (op == lex::LEX_TOKEN_LESS_LESS ||
+        op == lex::LEX_TOKEN_GREATER_GREATER) {
+        bool left = op == lex::LEX_TOKEN_LESS_LESS;
 
         if (b.kind == CODEGEN_VALUE_CONSTANT &&
             static_cast<uint64_t>(b.integer) < 128)
@@ -1296,9 +1299,9 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
                                   left ? inner : outer);
     }
     virbuild_wide_unpack(e, b, y);
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)
         return virbuild_wide_divrem(e, op, sgn, x, y);
-    if (op == LEX_TOKEN_STAR) {
+    if (op == lex::LEX_TOKEN_STAR) {
         /* Modulo 2^128, only the low product and the two cross terms survive. */
         lo = virbuild_insn_append(e, vir::VIR_OP_MUL, vir::VIR_TYPE_I64, 0,
                                   x[0], y[0], 0);
@@ -1316,19 +1319,19 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
     }
     uint32_t opcode;
     switch (op) {
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         opcode = vir::VIR_OP_AND;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         opcode = vir::VIR_OP_OR;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         opcode = vir::VIR_OP_XOR;
         break;
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         opcode = vir::VIR_OP_ADD;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         opcode = vir::VIR_OP_SUB;
         break;
     default:
@@ -1350,11 +1353,11 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
 
 VPRIV codegen_value virbuild_wun(codegen_context *e, int op, codegen_value a)
 {
-    if (op == LEX_TOKEN_MINUS)
-        return virbuild_wbin(e, LEX_TOKEN_MINUS, false,
+    if (op == lex::LEX_TOKEN_MINUS)
+        return virbuild_wbin(e, lex::LEX_TOKEN_MINUS, false,
                              codegen_value_constant(0), a);
-    if (op == LEX_TOKEN_TILDE)
-        return virbuild_wbin(e, LEX_TOKEN_CARET, false, a,
+    if (op == lex::LEX_TOKEN_TILDE)
+        return virbuild_wbin(e, lex::LEX_TOKEN_CARET, false, a,
                              codegen_value_constant(-1));
     virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
 }
@@ -1549,10 +1552,10 @@ VPRIV codegen_value virbuild_fbin(codegen_context *e, int op,
              x = virbuild_walker_value_get(e, &a, ty),
              y = virbuild_walker_value_get(e, &b, ty);
     int r = virbuild_float_result_register(e, &a, &b);
-    uint32_t vop = op == LEX_TOKEN_PLUS    ? vir::VIR_OP_FADD
-                   : op == LEX_TOKEN_MINUS ? vir::VIR_OP_FSUB
-                   : op == LEX_TOKEN_STAR  ? vir::VIR_OP_FMUL
-                                           : vir::VIR_OP_FDIV;
+    uint32_t vop = op == lex::LEX_TOKEN_PLUS    ? vir::VIR_OP_FADD
+                   : op == lex::LEX_TOKEN_MINUS ? vir::VIR_OP_FSUB
+                   : op == lex::LEX_TOKEN_STAR  ? vir::VIR_OP_FMUL
+                                                : vir::VIR_OP_FDIV;
     uint32_t v, m = 0, fl = 0;
     bool left = true;
 
@@ -1641,22 +1644,22 @@ VPRIV codegen_value virbuild_fcmp(codegen_context *e, int op,
     int r;
 
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         cc = 0;
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         cc = 1;
         break;
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         cc = 2;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         cc = 3;
         break;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         cc = 4;
         break;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         cc = 5;
         break;
     case WALK_FLOAT_COMPARE_UNORDERED:

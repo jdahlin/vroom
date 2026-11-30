@@ -105,7 +105,7 @@ uint32_t c_lowering::element_loop(uint32_t first, ast_qualified_type object,
             built_before = make(
                 AST_NODE_BINARY, size, index(),
                 ast_builder_integer(c, size, static_cast<int64_t>(each_holds)),
-                0, LEX_TOKEN_STAR, 0);
+                0, lex::LEX_TOKEN_STAR, 0);
         body_items.append(c_statement(
             c, partial_array_set(built, c_variable(c, first, pointer),
                                  built_before)));
@@ -150,7 +150,7 @@ uint32_t c_lowering::zero_elements(qualified_type element, uint32_t first,
         make(AST_NODE_BINARY, size, c_variable(c, count, size),
              ast_builder_integer(
                  c, size, static_cast<int64_t>(analysis.size_of_type(element))),
-             0, LEX_TOKEN_STAR, 0);
+             0, lex::LEX_TOKEN_STAR, 0);
     ast_qualified_type pointer = pointer_to(type(element, at));
     uint32_t arguments[3] = {
         cast(c_variable(c, first, pointer), v, AST_CAST_POINTER_TO_POINTER),
@@ -316,14 +316,14 @@ uint32_t c_lowering::array_size(const semantic_node &n)
         return ast_builder_integer(c, t, static_cast<int64_t>(value));
     };
     /* with an array cookie of d bytes: k > (SIZE_MAX - d) / size */
-    uint32_t too_large =
-        make(AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), variable(),
-             constant((UINT64_MAX - n.d) / n.value), 0, LEX_TOKEN_GREATER, 0);
+    uint32_t too_large = make(
+        AST_NODE_BINARY, ast_builder_type_basic(AST_TYPE_INT), variable(),
+        constant((UINT64_MAX - n.d) / n.value), 0, lex::LEX_TOKEN_GREATER, 0);
     uint32_t product = make(AST_NODE_BINARY, t, variable(), constant(n.value),
-                            0, LEX_TOKEN_STAR, 0);
+                            0, lex::LEX_TOKEN_STAR, 0);
     if (n.d)
         product = make(AST_NODE_BINARY, t, product, constant(n.d), 0,
-                       LEX_TOKEN_PLUS, 0);
+                       lex::LEX_TOKEN_PLUS, 0);
     uint32_t chosen = make(AST_NODE_CONDITIONAL, t, too_large,
                            constant(UINT64_MAX), product, 0, 0);
     items.append(

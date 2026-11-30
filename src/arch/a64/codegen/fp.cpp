@@ -158,22 +158,22 @@ VPRIV codegen_value ld_compare(codegen_context *e, int op, ast_qualified_type t,
     codegen_value res;
 
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         fn = CODEGEN_LIBRARY_EQTF2, cond = A64_CONDITION_EQ;
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         fn = CODEGEN_LIBRARY_NETF2, cond = A64_CONDITION_NE;
         break;
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         fn = CODEGEN_LIBRARY_LTTF2, cond = A64_CONDITION_LT;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         fn = CODEGEN_LIBRARY_LETF2, cond = A64_CONDITION_LE;
         break;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         fn = CODEGEN_LIBRARY_GTTF2, cond = A64_CONDITION_GT;
         break;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         fn = CODEGEN_LIBRARY_GETF2, cond = A64_CONDITION_GE;
         break;
     default:
@@ -204,13 +204,13 @@ VPRIV codegen_value f_arith(codegen_context *e, int op, ast_qualified_type ty,
     if (codegen_type_is_long_double(e->compile_context, ty)) {
         codegen_value v[2] = {a, b};
         ast_qualified_type ts[2] = {ty, ty};
-        int fn = op == LEX_TOKEN_PLUS    ? CODEGEN_LIBRARY_ADDTF3
-                 : op == LEX_TOKEN_MINUS ? CODEGEN_LIBRARY_SUBTF3
-                 : op == LEX_TOKEN_STAR  ? CODEGEN_LIBRARY_MULTF3
-                                         : CODEGEN_LIBRARY_DIVTF3;
+        int fn = op == lex::LEX_TOKEN_PLUS    ? CODEGEN_LIBRARY_ADDTF3
+                 : op == lex::LEX_TOKEN_MINUS ? CODEGEN_LIBRARY_SUBTF3
+                 : op == lex::LEX_TOKEN_STAR  ? CODEGEN_LIBRARY_MULTF3
+                                              : CODEGEN_LIBRARY_DIVTF3;
 
-        if (op != LEX_TOKEN_PLUS && op != LEX_TOKEN_MINUS &&
-            op != LEX_TOKEN_STAR && op != LEX_TOKEN_SLASH)
+        if (op != lex::LEX_TOKEN_PLUS && op != lex::LEX_TOKEN_MINUS &&
+            op != lex::LEX_TOKEN_STAR && op != lex::LEX_TOKEN_SLASH)
             codegen_fatal_report(e, e->current_location,
                                  "unsupported floating point operator");
         return ld_call(e, fn, v, ts, 2, ty);
@@ -220,35 +220,35 @@ VPRIV codegen_value f_arith(codegen_context *e, int op, ast_qualified_type ty,
         double x = f_val(d, a.integer), y = f_val(d, b.integer);
 
         switch (op) {
-        case LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_PLUS:
             return f_const(d, d ? x + y
                                 : static_cast<double>(static_cast<float>(x) +
                                                       static_cast<float>(y)));
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             return f_const(d, d ? x - y
                                 : static_cast<double>(static_cast<float>(x) -
                                                       static_cast<float>(y)));
-        case LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_STAR:
             return f_const(d, d ? x * y
                                 : static_cast<double>(static_cast<float>(x) *
                                                       static_cast<float>(y)));
-        case LEX_TOKEN_SLASH:
+        case lex::LEX_TOKEN_SLASH:
             return f_const(d, d ? x / y
                                 : static_cast<double>(static_cast<float>(x) /
                                                       static_cast<float>(y)));
         }
     }
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         w = 0x1e202800u;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         w = 0x1e203800u;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         w = 0x1e200800u;
         break;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         w = 0x1e201800u;
         break;
     default:
@@ -279,17 +279,17 @@ VPRIV int f_cmp(codegen_context *e, int op, int d, codegen_value *a,
                                     FV0 << 5);
     }
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return A64_CONDITION_EQ;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         return A64_CONDITION_NE; /* true when unordered */
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return A64_CONDITION_MI;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         return A64_CONDITION_LS;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return A64_CONDITION_GT;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         return A64_CONDITION_GE;
     }
     codegen_fatal_report(e, e->current_location,
@@ -315,17 +315,17 @@ VPRIV codegen_value f_compare(codegen_context *e, int op, ast_qualified_type t,
         double x = f_val(d, a.integer), y = f_val(d, b.integer);
 
         switch (op) {
-        case LEX_TOKEN_EQUAL_EQUAL:
+        case lex::LEX_TOKEN_EQUAL_EQUAL:
             return codegen_value_constant(x == y);
-        case LEX_TOKEN_EXCLAMATION_EQUAL:
+        case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
             return codegen_value_constant(x != y);
-        case LEX_TOKEN_LESS:
+        case lex::LEX_TOKEN_LESS:
             return codegen_value_constant(x < y);
-        case LEX_TOKEN_LESS_EQUAL:
+        case lex::LEX_TOKEN_LESS_EQUAL:
             return codegen_value_constant(x <= y);
-        case LEX_TOKEN_GREATER:
+        case lex::LEX_TOKEN_GREATER:
             return codegen_value_constant(x > y);
-        case LEX_TOKEN_GREATER_EQUAL:
+        case lex::LEX_TOKEN_GREATER_EQUAL:
             return codegen_value_constant(x >= y);
         }
     }
@@ -351,14 +351,14 @@ VPRIV codegen_value f_tobool(codegen_context *e, codegen_value v,
         if (v.kind == CODEGEN_VALUE_CONSTANT)
             return codegen_value_constant((static_cast<u128>(v.integer) << 1) !=
                                           0);
-        return ld_compare(e, LEX_TOKEN_EXCLAMATION_EQUAL, t, v,
+        return ld_compare(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, t, v,
                           codegen_value_constant(0));
     }
     d = fpk(e, t);
 
     if (v.kind == CODEGEN_VALUE_CONSTANT)
         return codegen_value_constant(f_val(d, v.integer) != 0);
-    f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, &v, nullptr);
+    f_cmp(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, d, &v, nullptr);
     a64_record_emit_condition_set(e, v.register_number, A64_CONDITION_NE);
     return v;
 }

@@ -495,7 +495,7 @@ static codegen_value x64_div(codegen_context *e, int op, int size, bool sgn,
     }
     x64_record_emit_three_registers(e, sgn ? X64_OP_IDIV : X64_OP_DIV, size,
                                     X64_REGISTER_NONE, d, X64_REGISTER_NONE);
-    x64_mov(e, ra, op == LEX_TOKEN_SLASH ? RAX : RDX);
+    x64_mov(e, ra, op == lex::LEX_TOKEN_SLASH ? RAX : RDX);
     for (int k = 1; k >= 0; k--)
         if (sv[k]) {
             x64_record_emit_three_registers(
@@ -547,59 +547,59 @@ VPRIV codegen_value x64_bin(codegen_context *e, int op, int size, bool sgn,
     int ra, rb, xop, xopi;
 
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         xop = X64_OP_ADD, xopi = X64_OP_ADDI;
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         xop = X64_OP_SUB, xopi = X64_OP_SUBI;
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         xop = X64_OP_AND, xopi = X64_OP_ANDI;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         xop = X64_OP_OR, xopi = X64_OP_ORI;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         xop = X64_OP_XOR, xopi = X64_OP_XORI;
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         xop = X64_OP_IMUL, xopi = X64_OP_IMULI;
         break;
-    case LEX_TOKEN_SLASH:
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_PERCENT:
         return x64_div(e, op, size, sgn, a, b);
-    case LEX_TOKEN_LESS_LESS:
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         if (b.kind == CODEGEN_VALUE_CONSTANT) {
             record *i;
 
             ra = x64_toreg(e, &a);
             i = x64_record_emit_three_registers(
                 e,
-                op == LEX_TOKEN_LESS_LESS ? X64_OP_SHLI
-                : sgn                     ? X64_OP_SARI
-                                          : X64_OP_SHRI,
+                op == lex::LEX_TOKEN_LESS_LESS ? X64_OP_SHLI
+                : sgn                          ? X64_OP_SARI
+                                               : X64_OP_SHRI,
                 size, ra, ra, X64_REGISTER_NONE);
             i->immediate = static_cast<int64_t>(b.integer & (size * 8 - 1));
             return a;
         }
         return x64_shift(e,
-                         op == LEX_TOKEN_LESS_LESS ? X64_OP_SHL
-                         : sgn                     ? X64_OP_SAR
-                                                   : X64_OP_SHR,
+                         op == lex::LEX_TOKEN_LESS_LESS ? X64_OP_SHL
+                         : sgn                          ? X64_OP_SAR
+                                                        : X64_OP_SHR,
                          size, a, b);
     default:
         codegen_fatal_report(e, e->current_location, "x86-64: operator %d", op);
     }
     /* a constant on the left of a commutative operation goes right */
     if (a.kind != CODEGEN_VALUE_REGISTER && b.kind == CODEGEN_VALUE_REGISTER &&
-        op != LEX_TOKEN_MINUS) {
+        op != lex::LEX_TOKEN_MINUS) {
         codegen_value t = a;
 
         a = b, b = t;
     }
     ra = x64_toreg(e, &a);
-    if (op == LEX_TOKEN_STAR && b.kind == CODEGEN_VALUE_CONSTANT &&
+    if (op == lex::LEX_TOKEN_STAR && b.kind == CODEGEN_VALUE_CONSTANT &&
         x64_mulconst(e, size, ra, b.integer))
         return a;
     if (x64_imm32(b)) {
@@ -622,7 +622,7 @@ VPRIV codegen_value x64_un(codegen_context *e, int op, int size,
     int ra = x64_toreg(e, &a);
 
     x64_record_emit_three_registers(
-        e, op == LEX_TOKEN_MINUS ? X64_OP_NEG : X64_OP_NOT, size, ra, ra,
+        e, op == lex::LEX_TOKEN_MINUS ? X64_OP_NEG : X64_OP_NOT, size, ra, ra,
         X64_REGISTER_NONE);
     return a;
 }
@@ -632,15 +632,15 @@ VPRIV codegen_value x64_un(codegen_context *e, int op, int size,
 static int x64_cc(int op, bool sgn)
 {
     switch (op) {
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return sgn ? X64_CONDITION_L : X64_CONDITION_B;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         return sgn ? X64_CONDITION_LE : X64_CONDITION_BE;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return sgn ? X64_CONDITION_G : X64_CONDITION_A;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         return sgn ? X64_CONDITION_GE : X64_CONDITION_AE;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return X64_CONDITION_E;
     default:
         return X64_CONDITION_NE;
@@ -649,11 +649,11 @@ static int x64_cc(int op, bool sgn)
 
 static int x64_swapop(int op)
 {
-    return op == LEX_TOKEN_LESS            ? LEX_TOKEN_GREATER
-           : op == LEX_TOKEN_LESS_EQUAL    ? LEX_TOKEN_GREATER_EQUAL
-           : op == LEX_TOKEN_GREATER       ? LEX_TOKEN_LESS
-           : op == LEX_TOKEN_GREATER_EQUAL ? LEX_TOKEN_LESS_EQUAL
-                                           : op;
+    return op == lex::LEX_TOKEN_LESS            ? lex::LEX_TOKEN_GREATER
+           : op == lex::LEX_TOKEN_LESS_EQUAL    ? lex::LEX_TOKEN_GREATER_EQUAL
+           : op == lex::LEX_TOKEN_GREATER       ? lex::LEX_TOKEN_LESS
+           : op == lex::LEX_TOKEN_GREATER_EQUAL ? lex::LEX_TOKEN_LESS_EQUAL
+                                                : op;
 }
 
 /* flags for a op b; the condition code, and a's register (still live) */
@@ -669,7 +669,8 @@ static int x64_flags(codegen_context *e, int op, int size, bool sgn,
     }
     *ra = x64_toreg(e, a);
     if (x64_imm32(*b) && b->integer == 0 &&
-        (op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL)) {
+        (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+         op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)) {
         x64_record_emit_three_registers(e, X64_OP_TEST, size, X64_REGISTER_NONE,
                                         *ra, X64_REGISTER_NONE);
     } else if (x64_imm32(*b)) {

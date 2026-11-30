@@ -1582,12 +1582,13 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                 : codegen_type_primitive(AST_TYPE_FLOAT);
         codegen_value a = cast(e, gen(e, arg[0]), at, ct, AST_CAST_INTEGER);
         codegen_value b = cast(e, gen(e, arg[1]), bt, ct, AST_CAST_INTEGER);
-        int op = x->aux == CC_BUILTIN_ISGREATER        ? LEX_TOKEN_GREATER
-                 : x->aux == CC_BUILTIN_ISGREATEREQUAL ? LEX_TOKEN_GREATER_EQUAL
-                 : x->aux == CC_BUILTIN_ISLESS         ? LEX_TOKEN_LESS
+        int op = x->aux == CC_BUILTIN_ISGREATER ? lex::LEX_TOKEN_GREATER
+                 : x->aux == CC_BUILTIN_ISGREATEREQUAL
+                     ? lex::LEX_TOKEN_GREATER_EQUAL
+                 : x->aux == CC_BUILTIN_ISLESS ? lex::LEX_TOKEN_LESS
                  : x->aux == CC_BUILTIN_ISLESSEQUAL
-                     ? LEX_TOKEN_LESS_EQUAL
-                     : LEX_TOKEN_EXCLAMATION_EQUAL;
+                     ? lex::LEX_TOKEN_LESS_EQUAL
+                     : lex::LEX_TOKEN_EXCLAMATION_EQUAL;
 
         if (!codegen_type_is_long_double(c, ct)) {
             int cond = f_cmp(e, op, fpk(e, ct), &a, &b);
@@ -1627,7 +1628,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                 hi = operands[i].register_high;
             a64_record_emit_immediate(e, A64_OP_SUBSI, 1, ZR, lo, 0);
             a64_record_emit_condition_set(e, lo, A64_CONDITION_NE);
-            shift_imm(e, LEX_TOKEN_LESS_LESS, 1, hi, hi, 1);
+            shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, hi, hi, 1);
             a64_record_emit_three_registers(e, A64_OP_ORR, 1, hi, hi, lo);
             tfree(e, lo);
             a64_record_emit_immediate(
@@ -1644,7 +1645,8 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
         a64_record_emit_immediate(e, A64_OP_EORI, 0, nanregs[0], nanregs[0], 1);
         a = load(e, &saved[0], ct);
         b = load(e, &saved[1], ct);
-        codegen_value ne = f_compare(e, LEX_TOKEN_EXCLAMATION_EQUAL, ct, a, b);
+        codegen_value ne =
+            f_compare(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, ct, a, b);
         toreg(e, &ne);
         a64_record_emit_three_registers(e, A64_OP_AND, 0, ne.register_number,
                                         ne.register_number, nanregs[0]);
@@ -1670,7 +1672,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                                       0);
             a64_record_emit_condition_set(e, a.register_number,
                                           A64_CONDITION_NE);
-            shift_imm(e, LEX_TOKEN_LESS_LESS, 1, r, r, 1);
+            shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, r, r, 1);
             a64_record_emit_three_registers(e, A64_OP_ORR, 1, r, r,
                                             a.register_number);
             tfree(e, a.register_number);
@@ -1678,13 +1680,13 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
         } else {
             r = toreg(e, &a);
             if (half) {
-                shift_imm(e, LEX_TOKEN_LESS_LESS, 0, sign, r, 16);
+                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 0, sign, r, 16);
                 shift_imm(e, A64_OP_ASRV, 0, sign, sign, 31);
                 a64_record_emit_immediate(e, A64_OP_ANDI, 0, r, r, 0x7fff);
                 inf = bf ? 0x7f80 : 0x7c00;
             } else {
                 shift_imm(e, A64_OP_ASRV, d, sign, r, d ? 63 : 31);
-                shift_imm(e, LEX_TOKEN_LESS_LESS, d, r, r, 1);
+                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, d, r, r, 1);
                 inf = d ? UINT64_C(0xffe0000000000000) : UINT64_C(0xff000000);
             }
         }
@@ -1710,7 +1712,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                                       0);
             a64_record_emit_condition_set(e, a.register_number,
                                           A64_CONDITION_NE);
-            shift_imm(e, LEX_TOKEN_LESS_LESS, 1, r, r, 1);
+            shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, r, r, 1);
             a64_record_emit_three_registers(e, A64_OP_ORR, 1, r, r,
                                             a.register_number);
             tfree(e, a.register_number);
@@ -1766,7 +1768,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                                           v.register_number, 0);
                 a64_record_emit_condition_set(e, v.register_number,
                                               A64_CONDITION_NE);
-                shift_imm(e, LEX_TOKEN_LESS_LESS, 1, r, r, 1);
+                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, r, r, 1);
                 a64_record_emit_three_registers(e, A64_OP_ORR, 1, r, r,
                                                 v.register_number);
                 tfree(e, v.register_number);
@@ -1822,7 +1824,7 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
             shift_imm(e, A64_OP_LSRV, d, r, r, bits - 1);
             return codegen_value_register(r);
         }
-        shift_imm(e, LEX_TOKEN_LESS_LESS, d, r, r, 1);
+        shift_imm(e, lex::LEX_TOKEN_LESS_LESS, d, r, r, 1);
         if (x->aux == CC_BUILTIN_ISNORMAL) {
             shift_imm(e, A64_OP_LSRV, d, r, r, mant + 1);
             a64_record_emit_immediate(e, A64_OP_SUBI, d, r, r, 1);

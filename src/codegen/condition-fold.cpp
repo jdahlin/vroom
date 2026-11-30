@@ -16,8 +16,8 @@
 static uint32_t codegen_expression_shift_zero_strip(cc *c, uint32_t n)
 {
     while (N(n)->op == AST_NODE_BINARY &&
-           (N(n)->aux == LEX_TOKEN_LESS_LESS ||
-            N(n)->aux == LEX_TOKEN_GREATER_GREATER) &&
+           (N(n)->aux == lex::LEX_TOKEN_LESS_LESS ||
+            N(n)->aux == lex::LEX_TOKEN_GREATER_GREATER) &&
            N(N(n)->b)->op == AST_NODE_NUMBER && c->ipool[N(N(n)->b)->a] == 0 &&
            AST_QUALIFIED_TYPE_UNQUALIFIED(N(n)->ty) ==
                AST_QUALIFIED_TYPE_UNQUALIFIED(N(N(n)->a)->ty))
@@ -53,8 +53,9 @@ static bool codegen_expression_is_same_pure(cc *c, uint32_t a, uint32_t b)
         return x->aux == y->aux &&
                codegen_expression_is_same_pure(c, x->a, y->a);
     case AST_NODE_BINARY:
-        return x->aux == y->aux && !lex_token_is_comparison(x->aux) &&
-               x->aux != LEX_TOKEN_SLASH && x->aux != LEX_TOKEN_PERCENT &&
+        return x->aux == y->aux && !lex::token_is_comparison(x->aux) &&
+               x->aux != lex::LEX_TOKEN_SLASH &&
+               x->aux != lex::LEX_TOKEN_PERCENT &&
                codegen_expression_is_same_pure(c, x->a, y->a) &&
                codegen_expression_is_same_pure(c, x->b, y->b);
     }
@@ -68,24 +69,24 @@ static int codegen_comparison_outcomes(cc *c, uint32_t n, uint32_t *l,
     const node *x = N(n);
     int m;
 
-    if (x->op != AST_NODE_BINARY || !lex_token_is_comparison(x->aux) ||
+    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
         codegen_type_is_float(c, N(x->a)->ty) ||
         codegen_type_is_wide(c, N(x->a)->ty))
         return 0;
     switch (x->aux) {
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         m = 1;
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         m = 2;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         m = 3;
         break;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         m = 4;
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         m = 5;
         break;
     default:
@@ -145,11 +146,11 @@ static bool codegen_expression_range(cc *c, uint32_t n, uint32_t s, i128 slo,
             return false;
         break;
     case AST_NODE_BINARY:
-        if ((x->aux != LEX_TOKEN_PLUS && x->aux != LEX_TOKEN_MINUS) ||
+        if ((x->aux != lex::LEX_TOKEN_PLUS && x->aux != lex::LEX_TOKEN_MINUS) ||
             !codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi) ||
             !codegen_expression_range(c, x->b, s, slo, shi, &blo, &bhi))
             return false;
-        if (x->aux == LEX_TOKEN_PLUS)
+        if (x->aux == lex::LEX_TOKEN_PLUS)
             alo += blo, ahi += bhi;
         else
             alo -= bhi, ahi -= blo;
@@ -171,24 +172,24 @@ static int codegen_expression_range_compare(cc *c, uint32_t n, uint32_t s,
     const node *x = N(n);
     i128 alo, ahi, blo, bhi;
 
-    if (x->op != AST_NODE_BINARY || !lex_token_is_comparison(x->aux) ||
+    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
         !codegen_expression_range(c, x->a, s, slo, shi, &alo, &ahi) ||
         !codegen_expression_range(c, x->b, s, slo, shi, &blo, &bhi))
         return -1;
     switch (x->aux) {
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return ahi < blo ? 1 : alo >= bhi ? 0 : -1;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         return ahi <= blo ? 1 : alo > bhi ? 0 : -1;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return alo > bhi ? 1 : ahi <= blo ? 0 : -1;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         return alo >= bhi ? 1 : ahi < blo ? 0 : -1;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return alo == ahi && blo == bhi && alo == blo ? 1
                : ahi < blo || bhi < alo               ? 0
                                                       : -1;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         return alo == ahi && blo == bhi && alo == blo ? 0
                : ahi < blo || bhi < alo               ? 1
                                                       : -1;
@@ -204,7 +205,7 @@ static bool codegen_comparison_variable_range(cc *c, uint32_t n, bool t,
     int op;
     i128 k;
 
-    if (x->op != AST_NODE_BINARY || !lex_token_is_comparison(x->aux) ||
+    if (x->op != AST_NODE_BINARY || !lex::token_is_comparison(x->aux) ||
         N(x->a)->op != AST_NODE_VARIABLE || N(x->b)->op != AST_NODE_NUMBER ||
         !codegen_type_range(c, N(x->a)->ty, lo, hi) ||
         (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->a)->ty) & AST_QUALIFIER_VOLATILE) ||
@@ -213,27 +214,28 @@ static bool codegen_comparison_variable_range(cc *c, uint32_t n, bool t,
     op = x->aux,
     k = codegen_integer_truncate(c, c->ipool[N(x->b)->a], N(x->a)->ty);
     if (!t)
-        op = op == LEX_TOKEN_LESS            ? LEX_TOKEN_GREATER_EQUAL
-             : op == LEX_TOKEN_LESS_EQUAL    ? LEX_TOKEN_GREATER
-             : op == LEX_TOKEN_GREATER       ? LEX_TOKEN_LESS_EQUAL
-             : op == LEX_TOKEN_GREATER_EQUAL ? LEX_TOKEN_LESS
-             : op == LEX_TOKEN_EQUAL_EQUAL   ? LEX_TOKEN_EXCLAMATION_EQUAL
-                                             : LEX_TOKEN_EQUAL_EQUAL;
+        op = op == lex::LEX_TOKEN_LESS            ? lex::LEX_TOKEN_GREATER_EQUAL
+             : op == lex::LEX_TOKEN_LESS_EQUAL    ? lex::LEX_TOKEN_GREATER
+             : op == lex::LEX_TOKEN_GREATER       ? lex::LEX_TOKEN_LESS_EQUAL
+             : op == lex::LEX_TOKEN_GREATER_EQUAL ? lex::LEX_TOKEN_LESS
+             : op == lex::LEX_TOKEN_EQUAL_EQUAL
+                 ? lex::LEX_TOKEN_EXCLAMATION_EQUAL
+                 : lex::LEX_TOKEN_EQUAL_EQUAL;
     *s = N(x->a)->a;
     switch (op) {
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         *hi = k - 1;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         *hi = k;
         break;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         *lo = k + 1;
         break;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         *lo = k;
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         *lo = *hi = k;
         break;
     default:
@@ -284,7 +286,7 @@ VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
         if (x->op == AST_NODE_LOGICAL_AND && k == 0)
             return 0;
     }
-    if (x->op == AST_NODE_UNARY && x->aux == LEX_TOKEN_EXCLAMATION) {
+    if (x->op == AST_NODE_UNARY && x->aux == lex::LEX_TOKEN_EXCLAMATION) {
         int k = codegen_condition_fold(e, x->a);
 
         return k < 0 ? -1 : !k;
@@ -306,13 +308,15 @@ VPRIV int codegen_condition_fold(codegen_context *e, uint32_t n)
     }
     /* fabs(x) < 0.0 (through locals): false, NaN included */
     if (x->op == AST_NODE_BINARY &&
-        (x->aux == LEX_TOKEN_LESS || x->aux == LEX_TOKEN_GREATER) &&
+        (x->aux == lex::LEX_TOKEN_LESS || x->aux == lex::LEX_TOKEN_GREATER) &&
         codegen_type_is_float(c, N(x->a)->ty) &&
         !codegen_type_is_long_double(c, N(x->a)->ty) &&
-        codegen_float_local_has_fact(e, x->aux == LEX_TOKEN_LESS ? x->a : x->b,
-                                     CODEGEN_FLOAT_FACT_NONNEGATIVE) &&
-        codegen_float_local_has_fact(e, x->aux == LEX_TOKEN_LESS ? x->b : x->a,
-                                     CODEGEN_FLOAT_FACT_ZERO))
+        codegen_float_local_has_fact(
+            e, x->aux == lex::LEX_TOKEN_LESS ? x->a : x->b,
+            CODEGEN_FLOAT_FACT_NONNEGATIVE) &&
+        codegen_float_local_has_fact(
+            e, x->aux == lex::LEX_TOKEN_LESS ? x->b : x->a,
+            CODEGEN_FLOAT_FACT_ZERO))
         return 0;
     m = codegen_comparison_outcomes(c, n, &l1, &r1);
     if (m && codegen_expression_is_same_pure(c, l1, r1))

@@ -78,18 +78,18 @@ static vjob_region_pool pp_translation_unit_pool = VJOB_REGION_POOL_INIT(8);
 static _Thread_local vjob_region *pp_translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */
-static __attribute__((noinline, cold)) const lex_file *
+static __attribute__((noinline, cold)) const lex::File *
 pp_stdin_file_lex(pp *p, const pp_opts *o)
 {
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp_shared_allocate(ml + 129));
-    lex_file *f =
-        static_cast<lex_file *>(varena_alloc(&p->permanent_region, sizeof(*f)));
-    lex_token *mt = static_cast<lex_token *>(
-        varena_alloc(&p->permanent_region, (ml + 2) * sizeof(lex_token)));
+    lex::File *f = static_cast<lex::File *>(
+        varena_alloc(&p->permanent_region, sizeof(*f)));
+    lex::Token *mt = static_cast<lex::Token *>(
+        varena_alloc(&p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         vjob_region_acquire(&pp_translation_unit_regions[7],
-                            lex_scratch_size(ml) + 4096, "pp.lexscratch");
+                            lex::scratch_size(ml) + 4096, "pp.lexscratch");
 
     memcpy(ms, o->main_src, ml);
     memset(ms + ml, 0, 129);
@@ -97,7 +97,7 @@ pp_stdin_file_lex(pp *p, const pp_opts *o)
     f->path = o->main;
     f->src = ms;
     f->size = static_cast<uint32_t>(ml);
-    f->ntok = lex_tokenize(ms, ml, mt, lex_scratch);
+    f->ntok = lex::tokenize(ms, ml, mt, lex_scratch);
     f->tok = mt;
     vjob_region_release(&pp_translation_unit_regions[7], VJOB_REGION_SCRATCH);
     return f;
@@ -109,10 +109,10 @@ pp *pp_open(const pp_opts *o)
         &(pp_translation_unit_regions =
               vjob_region_pool_take(&pp_translation_unit_pool))[0],
         sizeof(pp), "pp"));
-    const lex_file *mf;
+    const lex::File *mf;
     size_t n = strlen(o->predef);
     char *src;
-    lex_token *tok;
+    lex::Token *tok;
     void *lex_scratch;
 
     vintern_init();
@@ -154,7 +154,7 @@ pp *pp_open(const pp_opts *o)
     p->files = static_cast<pp_file_entry *>(
         vjob_region_acquire(&pp_translation_unit_regions[5],
                             (1u << 20) * sizeof(pp_file_entry), "pp.fe"));
-    p->once_files = static_cast<const lex_file **>(
+    p->once_files = static_cast<const lex::File **>(
         varena_alloc(&p->permanent_region, 256 * sizeof(*p->once_files)));
     p->once_file_capacity = 256;
     p->pushed_macros = static_cast<__typeof__(p->pushed_macros)>(
@@ -179,13 +179,13 @@ pp *pp_open(const pp_opts *o)
     if (o->main_src) {
         mf = pp_stdin_file_lex(p, o);
         if (o->trigraphs)
-            mf = lex_file_trigraphs_replace(mf);
+            mf = lex::file_trigraphs_replace(mf);
         if (o->c89)
-            mf = lex_file_c89_convert(mf);
+            mf = lex::file_c89_convert(mf);
         if (o->no_digraphs)
-            mf = lex_file_without_digraphs(mf);
+            mf = lex::file_without_digraphs(mf);
         if (pp_digit_separators(o))
-            mf = lex_file_digit_separators_remove(mf);
+            mf = lex::file_digit_separators_remove(mf);
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
@@ -240,19 +240,19 @@ pp *pp_open(const pp_opts *o)
         n + 129)); /* interned identifiers point into it: immortal */
     memcpy(src, o->predef, n);
     memset(src + n, 0, 129);
-    tok = static_cast<lex_token *>(
-        varena_alloc(&p->permanent_region, (n + 2) * sizeof(lex_token)));
+    tok = static_cast<lex::Token *>(
+        varena_alloc(&p->permanent_region, (n + 2) * sizeof(lex::Token)));
     lex_scratch =
         vjob_region_acquire(&pp_translation_unit_regions[7],
-                            lex_scratch_size(n) + 4096, "pp.lexscratch");
+                            lex::scratch_size(n) + 4096, "pp.lexscratch");
     p->builtin_file.path = "<built-in>";
     p->builtin_file.src = src;
     p->builtin_file.size = static_cast<uint32_t>(n);
-    p->builtin_file.ntok = lex_tokenize(src, n, tok, lex_scratch);
+    p->builtin_file.ntok = lex::tokenize(src, n, tok, lex_scratch);
     p->builtin_file.tok = tok;
     vjob_region_release(&pp_translation_unit_regions[7], VJOB_REGION_SCRATCH);
     if (o->no_digraphs)
-        p->builtin_file = *lex_file_without_digraphs(&p->builtin_file);
+        p->builtin_file = *lex::file_without_digraphs(&p->builtin_file);
     pp_file_enter(p, &p->builtin_file, "<built-in>", -1);
     return p;
 }

@@ -51,7 +51,7 @@ static void x64_eh_dispatch(codegen_context *e, uint32_t scope, int64_t exc,
 
         r = x64_treg(e);
         x64_load(e, r, &sl, 4, false);
-        x64_cmpbr(e, LEX_TOKEN_EQUAL_EQUAL, 4, false,
+        x64_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, 4, false,
                   VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                               .register_number = (uint8_t)r),
                   codegen_value_constant(idx), target);

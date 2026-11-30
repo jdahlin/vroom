@@ -45,34 +45,35 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
     }
     *ok = true;
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         v = static_cast<i128>(static_cast<u128>(l) + static_cast<u128>(r));
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         v = static_cast<i128>(static_cast<u128>(l) - static_cast<u128>(r));
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         v = static_cast<i128>(static_cast<u128>(l) * static_cast<u128>(r));
         break;
-    case LEX_TOKEN_SLASH:
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_PERCENT:
         if (r == 0 || (sg && r == -1)) {
             *ok = false;
             return codegen_value_none();
         }
         if (sg)
-            v = op == LEX_TOKEN_SLASH ? l / r : l % r;
+            v = op == lex::LEX_TOKEN_SLASH ? l / r : l % r;
         else
-            v = static_cast<i128>(op == LEX_TOKEN_SLASH ? ul / ur : ul % ur);
+            v = static_cast<i128>(op == lex::LEX_TOKEN_SLASH ? ul / ur
+                                                             : ul % ur);
         break;
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         if (r < 0 || static_cast<uint64_t>(r) >= codegen_type_size(c, rt) * 8) {
             *ok = false;
             return codegen_value_none();
         }
         v = static_cast<i128>(static_cast<u128>(l) << r);
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         if (r < 0 || static_cast<uint64_t>(r) >= codegen_type_size(c, rt) * 8) {
             *ok = false;
             return codegen_value_none();
@@ -81,39 +82,39 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
                 ? codegen_integer_truncate(c, l, rt) >> r
                 : static_cast<i128>(ul >> r);
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         v = l & r;
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         v = l | r;
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         v = l ^ r;
         break;
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         v = sg ? codegen_integer_truncate(c, l, ot) <
                      codegen_integer_truncate(c, r, ot)
                : ul < ur;
         break;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         v = sg ? codegen_integer_truncate(c, l, ot) <=
                      codegen_integer_truncate(c, r, ot)
                : ul <= ur;
         break;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         v = sg ? codegen_integer_truncate(c, l, ot) >
                      codegen_integer_truncate(c, r, ot)
                : ul > ur;
         break;
-    case LEX_TOKEN_GREATER_EQUAL:
+    case lex::LEX_TOKEN_GREATER_EQUAL:
         v = sg ? codegen_integer_truncate(c, l, ot) >=
                      codegen_integer_truncate(c, r, ot)
                : ul >= ur;
         break;
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         v = ul == ur;
         break;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         v = ul != ur;
         break;
     default:
@@ -126,15 +127,15 @@ VPRIV codegen_value fold_int_bin(codegen_context *e, int op,
 static int cmp_cond(int op, bool sg)
 {
     switch (op) {
-    case LEX_TOKEN_EQUAL_EQUAL:
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
         return A64_CONDITION_EQ;
-    case LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
         return A64_CONDITION_NE;
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return sg ? A64_CONDITION_LT : A64_CONDITION_LO;
-    case LEX_TOKEN_LESS_EQUAL:
+    case lex::LEX_TOKEN_LESS_EQUAL:
         return sg ? A64_CONDITION_LE : A64_CONDITION_LS;
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return sg ? A64_CONDITION_GT : A64_CONDITION_HI;
     default:
         return sg ? A64_CONDITION_GE : A64_CONDITION_HS;
@@ -169,7 +170,8 @@ VPRIV int emit_cmp2(codegen_context *e, int op, bool sg, codegen_value *a,
 {
     toreg2(e, a, sg);
     toreg2(e, b, sg);
-    if (op == LEX_TOKEN_EQUAL_EQUAL || op == LEX_TOKEN_EXCLAMATION_EQUAL) {
+    if (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+        op == lex::LEX_TOKEN_EXCLAMATION_EQUAL) {
         a64_record_emit_three_registers(e, A64_OP_EOR, 1, a->register_number,
                                         a->register_number, b->register_number);
         a64_record_emit_three_registers(e, A64_OP_EOR, 1, a->register_high,
@@ -178,15 +180,16 @@ VPRIV int emit_cmp2(codegen_context *e, int op, bool sg, codegen_value *a,
                                         a->register_number, a->register_high);
         a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR,
                                         a->register_number, ZR);
-        return op == LEX_TOKEN_EQUAL_EQUAL ? A64_CONDITION_EQ
-                                           : A64_CONDITION_NE;
+        return op == lex::LEX_TOKEN_EQUAL_EQUAL ? A64_CONDITION_EQ
+                                                : A64_CONDITION_NE;
     }
-    if (op == LEX_TOKEN_GREATER || op == LEX_TOKEN_LESS_EQUAL) {
+    if (op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL) {
         codegen_value t = *a;
 
         *a = *b;
         *b = t;
-        op = op == LEX_TOKEN_GREATER ? LEX_TOKEN_LESS : LEX_TOKEN_GREATER_EQUAL;
+        op = op == lex::LEX_TOKEN_GREATER ? lex::LEX_TOKEN_LESS
+                                          : lex::LEX_TOKEN_GREATER_EQUAL;
     }
     a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, a->register_number,
                                     b->register_number);
@@ -225,14 +228,14 @@ VPRIV int test_zero(codegen_context *e, codegen_value *v, ast_qualified_type t,
     if (v->kind == CODEGEN_VALUE_NONE)
         return -1;
     if (codegen_type_is_long_double(c, t)) {
-        *v = ld_compare(e, LEX_TOKEN_EXCLAMATION_EQUAL, t, *v,
+        *v = ld_compare(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, t, *v,
                         codegen_value_constant(0));
         t = codegen_type_primitive(AST_TYPE_INT);
         sz = 4;
     }
     if (codegen_type_is_float(c, t)) {
         int d = fpk(e, t),
-            cond = f_cmp(e, LEX_TOKEN_EXCLAMATION_EQUAL, d, v, nullptr);
+            cond = f_cmp(e, lex::LEX_TOKEN_EXCLAMATION_EQUAL, d, v, nullptr);
 
         a64_branch_condition_emit(e, nz ? cond : A64_CONDITION_EQ, l);
         val_free(e, v);
@@ -404,7 +407,7 @@ VPRIV void shift_imm(codegen_context *e, int op, int x, int rd, int rn, int k)
     int w = x ? 64 : 32;
 
     k &= w - 1;
-    if (op == LEX_TOKEN_LESS_LESS)
+    if (op == lex::LEX_TOKEN_LESS_LESS)
         a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, rn, (w - k) % w,
                                  w - 1 - k);
     else if (op == A64_OP_ASRV)
@@ -422,9 +425,9 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
 
     /* commutative: constant on the right */
     if (a.kind == CODEGEN_VALUE_CONSTANT && b.kind != CODEGEN_VALUE_CONSTANT &&
-        (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_STAR ||
-         op == LEX_TOKEN_AMPERSAND || op == LEX_TOKEN_PIPE ||
-         op == LEX_TOKEN_CARET)) {
+        (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_STAR ||
+         op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
+         op == lex::LEX_TOKEN_CARET)) {
         codegen_value t = a;
 
         a = b;
@@ -457,7 +460,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
         }
 
         if (e->unit->options->opt && !e->unit->cleanups_disabled &&
-            (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)) {
+            (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)) {
             em_udivconst_recipe recipe;
             em_sdivconst_recipe signed_recipe;
 
@@ -484,46 +487,48 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
         uint64_t m = x ? static_cast<uint64_t>(k) : static_cast<uint32_t>(k);
 
         switch (op) {
-        case LEX_TOKEN_PLUS:
+        case lex::LEX_TOKEN_PLUS:
             a64_record_emit_immediate(e, A64_OP_ADDI, x, ra, ra,
                                       x ? k : static_cast<int32_t>(k));
             return a;
-        case LEX_TOKEN_MINUS:
+        case lex::LEX_TOKEN_MINUS:
             a64_record_emit_immediate(e, A64_OP_SUBI, x, ra, ra,
                                       x ? k : static_cast<int32_t>(k));
             return a;
-        case LEX_TOKEN_STAR:
+        case lex::LEX_TOKEN_STAR:
             if (a64_mulconst(e, ty, ra, b.integer))
                 return a;
             if (m && !(m & (m - 1))) {
-                shift_imm(e, LEX_TOKEN_LESS_LESS, x, ra, ra,
+                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
                           __builtin_ctzll(m));
                 return a;
             }
             break;
-        case LEX_TOKEN_AMPERSAND:
-        case LEX_TOKEN_PIPE:
-        case LEX_TOKEN_CARET:
+        case lex::LEX_TOKEN_AMPERSAND:
+        case lex::LEX_TOKEN_PIPE:
+        case lex::LEX_TOKEN_CARET:
             if (a64_logical_immediate_is_encodable(m, x)) {
-                a64_record_emit_immediate(e,
-                                          op == LEX_TOKEN_AMPERSAND
-                                              ? A64_OP_ANDI
-                                          : op == LEX_TOKEN_PIPE ? A64_OP_ORRI
-                                                                 : A64_OP_EORI,
-                                          x, ra, ra, static_cast<int64_t>(m));
+                a64_record_emit_immediate(
+                    e,
+                    op == lex::LEX_TOKEN_AMPERSAND ? A64_OP_ANDI
+                    : op == lex::LEX_TOKEN_PIPE    ? A64_OP_ORRI
+                                                   : A64_OP_EORI,
+                    x, ra, ra, static_cast<int64_t>(m));
                 return a;
             }
-            if (op == LEX_TOKEN_AMPERSAND && m == 0) {
+            if (op == lex::LEX_TOKEN_AMPERSAND && m == 0) {
                 a64_record_emit_move_immediate(e, x, ra, 0);
                 return a;
             }
-            if ((op == LEX_TOKEN_PIPE || op == LEX_TOKEN_CARET) && m == 0)
+            if ((op == lex::LEX_TOKEN_PIPE || op == lex::LEX_TOKEN_CARET) &&
+                m == 0)
                 return a;
             break;
-        case LEX_TOKEN_LESS_LESS:
-            shift_imm(e, LEX_TOKEN_LESS_LESS, x, ra, ra, static_cast<int>(k));
+        case lex::LEX_TOKEN_LESS_LESS:
+            shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
+                      static_cast<int>(k));
             return a;
-        case LEX_TOKEN_GREATER_GREATER:
+        case lex::LEX_TOKEN_GREATER_GREATER:
             shift_imm(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x, ra, ra,
                       static_cast<int>(k));
             return a;
@@ -531,37 +536,37 @@ VPRIV codegen_value arith(codegen_context *e, int op, ast_qualified_type ty,
     }
     rb = toreg(e, &b);
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         a64_record_emit_three_registers(e, A64_OP_ADD, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         a64_record_emit_three_registers(e, A64_OP_SUB, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         a64_record_emit_four_registers(e, A64_OP_MADD, x, ra, ra, rb, ZR);
         break;
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         a64_record_emit_three_registers(e, sg ? A64_OP_SDIV : A64_OP_UDIV, x,
                                         ra, ra, rb);
         break;
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_PERCENT:
         a64_record_emit_three_registers(e, sg ? A64_OP_SDIV : A64_OP_UDIV, x,
                                         R_X16, ra, rb);
         a64_record_emit_four_registers(e, A64_OP_MSUB, x, ra, R_X16, rb, ra);
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         a64_record_emit_three_registers(e, A64_OP_AND, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         a64_record_emit_three_registers(e, A64_OP_ORR, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         a64_record_emit_three_registers(e, A64_OP_EOR, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_LESS_LESS:
         a64_record_emit_three_registers(e, A64_OP_LSLV, x, ra, ra, rb);
         break;
-    case LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_GREATER_GREATER:
         a64_record_emit_three_registers(e, sg ? A64_OP_ASRV : A64_OP_LSRV, x,
                                         ra, ra, rb);
         break;
@@ -579,27 +584,28 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
     cc *c = e->compile_context;
     bool sg = codegen_type_is_signed(c, ty);
 
-    if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) {
+    if (op == lex::LEX_TOKEN_LESS_LESS ||
+        op == lex::LEX_TOKEN_GREATER_GREATER) {
         if (b.kind == CODEGEN_VALUE_CONSTANT) {
             int k = static_cast<int>(b.integer & 127);
 
             toreg2(e, &a, sg);
             if (k == 0)
                 return a;
-            if (op == LEX_TOKEN_LESS_LESS) {
+            if (op == lex::LEX_TOKEN_LESS_LESS) {
                 if (k >= 64) {
-                    shift_imm(e, LEX_TOKEN_LESS_LESS, 1, a.register_high,
+                    shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, a.register_high,
                               a.register_number, k - 64);
                     a64_record_emit_move_immediate(e, 1, a.register_number, 0);
                 } else {
-                    shift_imm(e, LEX_TOKEN_LESS_LESS, 1, a.register_high,
+                    shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, a.register_high,
                               a.register_high, k);
                     shift_imm(e, A64_OP_LSRV, 1, R_X16, a.register_number,
                               64 - k);
                     a64_record_emit_three_registers(e, A64_OP_ORR, 1,
                                                     a.register_high,
                                                     a.register_high, R_X16);
-                    shift_imm(e, LEX_TOKEN_LESS_LESS, 1, a.register_number,
+                    shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, a.register_number,
                               a.register_number, k);
                 }
             } else {
@@ -615,8 +621,8 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
                 } else {
                     shift_imm(e, A64_OP_LSRV, 1, a.register_number,
                               a.register_number, k);
-                    shift_imm(e, LEX_TOKEN_LESS_LESS, 1, R_X16, a.register_high,
-                              64 - k);
+                    shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, R_X16,
+                              a.register_high, 64 - k);
                     a64_record_emit_three_registers(e, A64_OP_ORR, 1,
                                                     a.register_number,
                                                     a.register_number, R_X16);
@@ -633,7 +639,7 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
             toreg2(e, &a, sg);
             n = toreg(e, &b);
             t1 = treg(e), t2 = treg(e), t3 = treg(e);
-            if (op == LEX_TOKEN_LESS_LESS) {
+            if (op == lex::LEX_TOKEN_LESS_LESS) {
                 shift_imm(e, A64_OP_LSRV, 1, t1, a.register_number, 1);
                 a64_record_emit_three_registers(e, A64_OP_ORN, 0, t2, ZR, n);
                 a64_record_emit_three_registers(e, A64_OP_LSLV, 1, t3,
@@ -651,7 +657,8 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
                     e, A64_OP_CSEL, 1, a.register_number, ZR, t2,
                     A64_CONDITION_NE, 0);
             } else {
-                shift_imm(e, LEX_TOKEN_LESS_LESS, 1, t1, a.register_high, 1);
+                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, t1, a.register_high,
+                          1);
                 a64_record_emit_three_registers(e, A64_OP_ORN, 0, t2, ZR, n);
                 a64_record_emit_three_registers(e, A64_OP_LSRV, 1, t3,
                                                 a.register_number, n);
@@ -676,10 +683,10 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
             return a;
         }
     }
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT) {
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT) {
         codegen_value args[2] = {a, b};
         ast_qualified_type tys[2] = {ty, ty};
-        int fn = op == LEX_TOKEN_SLASH
+        int fn = op == lex::LEX_TOKEN_SLASH
                      ? (sg ? CODEGEN_LIBRARY_DIVTI3 : CODEGEN_LIBRARY_UDIVTI3)
                      : (sg ? CODEGEN_LIBRARY_MODTI3 : CODEGEN_LIBRARY_UMODTI3);
 
@@ -689,37 +696,37 @@ VPRIV codegen_value arith2(codegen_context *e, int op, ast_qualified_type ty,
     toreg2(e, &a, sg);
     toreg2(e, &b, sg);
     switch (op) {
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         a64_record_emit_three_registers(e, A64_OP_ADDS, 1, a.register_number,
                                         a.register_number, b.register_number);
         a64_record_emit_three_registers(e, A64_OP_ADC, 1, a.register_high,
                                         a.register_high, b.register_high);
         break;
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         a64_record_emit_three_registers(e, A64_OP_SUBS, 1, a.register_number,
                                         a.register_number, b.register_number);
         a64_record_emit_three_registers(e, A64_OP_SBC, 1, a.register_high,
                                         a.register_high, b.register_high);
         break;
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         a64_record_emit_three_registers(e, A64_OP_AND, 1, a.register_number,
                                         a.register_number, b.register_number);
         a64_record_emit_three_registers(e, A64_OP_AND, 1, a.register_high,
                                         a.register_high, b.register_high);
         break;
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         a64_record_emit_three_registers(e, A64_OP_ORR, 1, a.register_number,
                                         a.register_number, b.register_number);
         a64_record_emit_three_registers(e, A64_OP_ORR, 1, a.register_high,
                                         a.register_high, b.register_high);
         break;
-    case LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_CARET:
         a64_record_emit_three_registers(e, A64_OP_EOR, 1, a.register_number,
                                         a.register_number, b.register_number);
         a64_record_emit_three_registers(e, A64_OP_EOR, 1, a.register_high,
                                         a.register_high, b.register_high);
         break;
-    case LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_STAR:
         /* hi = umulh(alo, blo) + alo * bhi + ahi * blo; lo = alo * blo */
         a64_record_emit_three_registers(e, A64_OP_UMULH, 1, R_X16,
                                         a.register_number, b.register_number);
@@ -946,7 +953,7 @@ static void a64_bigword(codegen_context *e, int rd, int ptr, unsigned n,
     a64_record_emit_immediate(e, A64_OP_SUBSI, 1, ZR, index, n);
     a64_branch_condition_emit(e, A64_CONDITION_HS, done);
     int addr = treg(e);
-    shift_imm(e, LEX_TOKEN_LESS_LESS, 1, addr, index, 3);
+    shift_imm(e, lex::LEX_TOKEN_LESS_LESS, 1, addr, index, 3);
     a64_record_emit_three_registers(e, A64_OP_ADD, 1, addr, ptr, addr);
     a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, addr, 0);
     tfree(e, addr);
@@ -959,7 +966,7 @@ static codegen_value a64_bigshift(codegen_context *e, int op,
 {
     unsigned n =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
-    bool right = op == LEX_TOKEN_GREATER_GREATER,
+    bool right = op == lex::LEX_TOKEN_GREATER_GREATER,
          sign = right && codegen_type_is_signed(e->compile_context, t);
     int64_t sl = a64_frame_slot_allocate(e, n * 8, 8);
     int pa = toreg(e, &a), count = toreg(e, &b);
@@ -1085,16 +1092,16 @@ static codegen_value a64_bigdiv(codegen_context *e, int op,
     deflabel(e, less);
     a64_record_emit_immediate(e, A64_OP_SUBSI, 1, count, count, 1);
     a64_branch_condition_emit(e, A64_CONDITION_NE, loop);
-    int result = op == LEX_TOKEN_SLASH ? q : rem;
+    int result = op == lex::LEX_TOKEN_SLASH ? q : rem;
     if (codegen_type_is_signed(e->compile_context, t)) {
-        if (op == LEX_TOKEN_SLASH)
+        if (op == lex::LEX_TOKEN_SLASH)
             a64_record_emit_three_registers(e, A64_OP_EOR, 1, sa, sa, sb);
         a64_bigneg_if(e, result, n, sa);
     }
     a64_record_emit_memory(e, A64_OP_LD, 3, 0, r, result, 8 * (n - 1));
     a64_bignorm(e, t, r);
     a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, result, 8 * (n - 1));
-    tfree(e, op == LEX_TOKEN_SLASH ? rem : q);
+    tfree(e, op == lex::LEX_TOKEN_SLASH ? rem : q);
     tfree(e, d);
     tfree(e, r);
     tfree(e, divisor);
@@ -1109,17 +1116,17 @@ VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
 {
     if (a.kind == CODEGEN_VALUE_CONSTANT)
         a = a64_bigconst(e, t, nullptr, a.integer);
-    if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER)
+    if (op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return a64_bigshift(e, op, t, a, b);
     if (b.kind == CODEGEN_VALUE_CONSTANT)
         b = a64_bigconst(e, t, nullptr, b.integer);
-    if (op == LEX_TOKEN_SLASH || op == LEX_TOKEN_PERCENT)
+    if (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)
         return a64_bigdiv(e, op, t, a, b);
     unsigned count =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t) / 8);
     int64_t sl = a64_frame_slot_allocate(e, count * 8, 8);
     int pa = toreg(e, &a), pb = toreg(e, &b), left = treg(e), right = treg(e);
-    if (op == LEX_TOKEN_STAR) {
+    if (op == lex::LEX_TOKEN_STAR) {
         /* Base 2^32 schoolbook multiplication: product + destination + carry
 			* fits exactly in 64 bits. Discard terms above the result precision. */
         int carry = treg(e), acc = treg(e);
@@ -1153,12 +1160,13 @@ VPRIV codegen_value a64_bigbin(codegen_context *e, int op, ast_qualified_type t,
         for (unsigned i = 0; i < count; i++) {
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, left, pa, 8 * i);
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, right, pb, 8 * i);
-            int insn = op == LEX_TOKEN_PLUS    ? (i ? A64_OP_ADCS : A64_OP_ADDS)
-                       : op == LEX_TOKEN_MINUS ? (i ? A64_OP_SBCS : A64_OP_SUBS)
-                       : op == LEX_TOKEN_AMPERSAND ? A64_OP_AND
-                       : op == LEX_TOKEN_PIPE      ? A64_OP_ORR
-                       : op == LEX_TOKEN_CARET     ? A64_OP_EOR
-                                                   : 0;
+            int insn =
+                op == lex::LEX_TOKEN_PLUS    ? (i ? A64_OP_ADCS : A64_OP_ADDS)
+                : op == lex::LEX_TOKEN_MINUS ? (i ? A64_OP_SBCS : A64_OP_SUBS)
+                : op == lex::LEX_TOKEN_AMPERSAND ? A64_OP_AND
+                : op == lex::LEX_TOKEN_PIPE      ? A64_OP_ORR
+                : op == lex::LEX_TOKEN_CARET     ? A64_OP_EOR
+                                                 : 0;
             if (!insn)
                 codegen_fatal_report(e, 0,
                                      "arbitrary-width ARM integer operator is "

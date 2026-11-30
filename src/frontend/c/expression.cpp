@@ -222,13 +222,14 @@ CC_PRIVATE uint32_t cc_binary_build(cc *c, int op, uint32_t l, uint32_t r,
 {
     ast_qualified_type lt, rt;
 
-    if (op == LEX_TOKEN_AMPERSAND_AMPERSAND || op == LEX_TOKEN_PIPE_PIPE) {
+    if (op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND ||
+        op == lex::LEX_TOKEN_PIPE_PIPE) {
         l = cc_condition_scalar(c, cc_conversion_decay(c, l),
                                 "logical operator");
         r = cc_condition_scalar(c, cc_conversion_decay(c, r),
                                 "logical operator");
         return cc_node_new_operands(c,
-                                    op == LEX_TOKEN_AMPERSAND_AMPERSAND
+                                    op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND
                                         ? AST_NODE_LOGICAL_AND
                                         : AST_NODE_LOGICAL_OR,
                                     cc_type_basic(AST_TYPE_INT), loc, l, r);
@@ -244,20 +245,21 @@ CC_PRIVATE uint32_t cc_binary_build(cc *c, int op, uint32_t l, uint32_t r,
                                cc_type_is_vector(c, lt) ? lt : rt),
                            et = AST_TYPE(c, vt)->base;
         bool both = cc_type_is_vector(c, lt) && cc_type_is_vector(c, rt);
-        bool shift =
-            op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER;
+        bool shift = op == lex::LEX_TOKEN_LESS_LESS ||
+                     op == lex::LEX_TOKEN_GREATER_GREATER;
         ast_qualified_type res = vt;
 
         if (cc_type_is_bool_vector(c, vt) &&
-            !(op == LEX_TOKEN_AMPERSAND || op == LEX_TOKEN_PIPE ||
-              op == LEX_TOKEN_CARET || lex_token_is_comparison(op)))
+            !(op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
+              op == lex::LEX_TOKEN_CARET || lex::token_is_comparison(op)))
             cc_operands_invalid_report(c, op, l, r, loc);
 
         if ((both && AST_TYPE(c, lt)->size != AST_TYPE(c, rt)->size) ||
             (!both &&
              !cc_type_is_arithmetic(c, cc_type_is_vector(c, lt) ? rt : lt)) ||
-            ((op == LEX_TOKEN_PERCENT || op == LEX_TOKEN_AMPERSAND ||
-              op == LEX_TOKEN_PIPE || op == LEX_TOKEN_CARET || shift) &&
+            ((op == lex::LEX_TOKEN_PERCENT || op == lex::LEX_TOKEN_AMPERSAND ||
+              op == lex::LEX_TOKEN_PIPE || op == lex::LEX_TOKEN_CARET ||
+              shift) &&
              !cc_type_is_integer(c, et)))
             cc_operands_invalid_report(c, op, l, r, loc);
         else if (!both && !shift &&
@@ -265,7 +267,7 @@ CC_PRIVATE uint32_t cc_binary_build(cc *c, int op, uint32_t l, uint32_t r,
                                          vt, loc))
             return cc_node_binary_new(
                 c, op,
-                lex_token_is_comparison(op) ? cc_type_vector_mask(c, vt) : vt,
+                lex::token_is_comparison(op) ? cc_type_vector_mask(c, vt) : vt,
                 l, l, loc); /* (stands in; diagnosed) */
         if (both) {
             l = cc_conversion_apply(c, l, vt);
@@ -276,48 +278,49 @@ CC_PRIVATE uint32_t cc_binary_build(cc *c, int op, uint32_t l, uint32_t r,
         } else {
             l = cc_conversion_apply(c, l, et);
         }
-        if (lex_token_is_comparison(op))
+        if (lex::token_is_comparison(op))
             res = cc_type_vector_mask(c, vt);
         return cc_node_binary_new(c, op, res, l, r, loc);
     }
     if (cc_type_is_arithmetic(c, lt) && cc_type_is_arithmetic(c, rt)) {
         ast_qualified_type ct;
 
-        if (op == LEX_TOKEN_LESS_LESS || op == LEX_TOKEN_GREATER_GREATER) {
+        if (op == lex::LEX_TOKEN_LESS_LESS ||
+            op == lex::LEX_TOKEN_GREATER_GREATER) {
             if (!cc_type_is_integer(c, lt) || !cc_type_is_integer(c, rt))
                 cc_operands_invalid_report(c, op, l, r, loc);
             return cc_node_binary_new(c, op, lt, l, r, loc);
         }
-        if ((op == LEX_TOKEN_PERCENT || op == LEX_TOKEN_AMPERSAND ||
-             op == LEX_TOKEN_PIPE || op == LEX_TOKEN_CARET) &&
+        if ((op == lex::LEX_TOKEN_PERCENT || op == lex::LEX_TOKEN_AMPERSAND ||
+             op == lex::LEX_TOKEN_PIPE || op == lex::LEX_TOKEN_CARET) &&
             (!cc_type_is_integer(c, lt) || !cc_type_is_integer(c, rt)))
             cc_operands_invalid_report(c, op, l, r, loc);
         ct = cc_type_arithmetic_conversion(c, lt, rt);
         l = cc_conversion_apply(c, l, ct), r = cc_conversion_apply(c, r, ct);
         return cc_node_binary_new(
             c, op,
-            lex_token_is_comparison(op) ? cc_type_basic(AST_TYPE_INT) : ct, l,
+            lex::token_is_comparison(op) ? cc_type_basic(AST_TYPE_INT) : ct, l,
             r, loc);
     }
-    if (op == LEX_TOKEN_PLUS && cc_type_is_pointer(c, rt) &&
+    if (op == lex::LEX_TOKEN_PLUS && cc_type_is_pointer(c, rt) &&
         cc_type_is_integer(c, lt)) {
         uint32_t t = l;
 
         l = r, r = t;
         lt = AST_NODE(l)->ty, rt = AST_NODE(r)->ty;
     }
-    if ((op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS) &&
+    if ((op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS) &&
         cc_type_is_pointer(c, lt) && cc_type_is_integer(c, rt)) {
         cc_pointer_void_arithmetic_check(c, lt, loc, false);
         r = cc_conversion_apply(c, r, c->t_ptrdiff);
         return cc_node_binary_new(c, op, lt, l, r, loc);
     }
-    if (op == LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
+    if (op == lex::LEX_TOKEN_MINUS && cc_type_is_pointer(c, lt) &&
         cc_type_is_pointer(c, rt)) {
         cc_pointer_void_arithmetic_check(c, lt, loc, true);
         return cc_node_binary_new(c, op, c->t_ptrdiff, l, r, loc);
     }
-    if (lex_token_is_comparison(op) &&
+    if (lex::token_is_comparison(op) &&
         (cc_type_is_pointer(c, lt) || cc_type_is_pointer(c, rt))) {
         ast_qualified_type ot = cc_type_is_pointer(c, lt) ? rt : lt;
 
@@ -376,13 +379,14 @@ CC_PRIVATE uint32_t cc_assignment_build(cc *c, int op, uint32_t l, uint32_t r,
         r = cc_node_rvalue(c, r);
         rt = AST_NODE(r)->ty;
         if (cc_type_is_pointer(c, lt) &&
-            (op == LEX_TOKEN_PLUS || op == LEX_TOKEN_MINUS)) {
+            (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_MINUS)) {
             cc_pointer_void_arithmetic_check(c, lt, loc, false);
             r = cc_conversion_apply(c, r, c->t_ptrdiff);
             pt = lt;
         } else if (cc_type_is_vector(c, lt)) {
-            if (cc_type_is_bool_vector(c, lt) && op != LEX_TOKEN_AMPERSAND &&
-                op != LEX_TOKEN_PIPE && op != LEX_TOKEN_CARET)
+            if (cc_type_is_bool_vector(c, lt) &&
+                op != lex::LEX_TOKEN_AMPERSAND && op != lex::LEX_TOKEN_PIPE &&
+                op != lex::LEX_TOKEN_CARET)
                 cc_report_error(c, loc,
                                 "invalid operands to compound assignment");
             if (cc_type_is_vector(c, rt)
@@ -390,8 +394,9 @@ CC_PRIVATE uint32_t cc_assignment_build(cc *c, int op, uint32_t l, uint32_t r,
                     : !cc_type_is_arithmetic(c, rt))
                 cc_report_error(c, loc,
                                 "invalid operands to compound assignment");
-            else if (!cc_type_is_vector(c, rt) && op != LEX_TOKEN_LESS_LESS &&
-                     op != LEX_TOKEN_GREATER_GREATER)
+            else if (!cc_type_is_vector(c, rt) &&
+                     op != lex::LEX_TOKEN_LESS_LESS &&
+                     op != lex::LEX_TOKEN_GREATER_GREATER)
                 cc_vector_scalar_check(c, r, AST_QUALIFIED_TYPE_UNQUALIFIED(lt),
                                        loc);
             r = cc_conversion_apply(c, r,
@@ -399,8 +404,8 @@ CC_PRIVATE uint32_t cc_assignment_build(cc *c, int op, uint32_t l, uint32_t r,
                                         ? AST_QUALIFIED_TYPE_UNQUALIFIED(lt)
                                         : AST_TYPE(c, lt)->base);
             pt = AST_QUALIFIED_TYPE_UNQUALIFIED(lt);
-        } else if (op == LEX_TOKEN_LESS_LESS ||
-                   op == LEX_TOKEN_GREATER_GREATER) {
+        } else if (op == lex::LEX_TOKEN_LESS_LESS ||
+                   op == lex::LEX_TOKEN_GREATER_GREATER) {
             /* computation type is the promoted lhs */
         } else if (cc_type_is_arithmetic(c, pt) &&
                    cc_type_is_arithmetic(c, rt)) {
@@ -440,12 +445,12 @@ CC_PRIVATE uint32_t cc_conditional_build(cc *c, uint32_t cond, uint32_t a,
         uint32_t pre = 0;
         cond = cc_lowering_once(c, cc_node_rvalue(c, cond), &pre);
         uint32_t neg = cc_node_new(c, AST_NODE_UNARY, vt, loc);
-        AST_NODE(neg)->aux = LEX_TOKEN_TILDE, AST_NODE(neg)->a = cond;
+        AST_NODE(neg)->aux = lex::LEX_TOKEN_TILDE, AST_NODE(neg)->a = cond;
         uint32_t result = cc_binary_build(
-            c, LEX_TOKEN_PIPE,
-            cc_binary_build(c, LEX_TOKEN_AMPERSAND, cond,
+            c, lex::LEX_TOKEN_PIPE,
+            cc_binary_build(c, lex::LEX_TOKEN_AMPERSAND, cond,
                             cc_conversion_apply(c, ra, vt), loc),
-            cc_binary_build(c, LEX_TOKEN_AMPERSAND, neg,
+            cc_binary_build(c, lex::LEX_TOKEN_AMPERSAND, neg,
                             cc_conversion_apply(c, rb, vt), loc),
             loc);
         return cc_lowering_sequence(c, pre, result);
@@ -751,18 +756,18 @@ static uint32_t cc_generic_selection_parse(cc *c, uint32_t loc)
     c->unevaluated--;
     ct = AST_QUALIFIED_TYPE_UNQUALIFIED(
         AST_NODE(ctl)->ty); /* lvalue conversion: no qualifiers, no promotion */
-    while (cc_token_accept(c, LEX_TOKEN_COMMA)) {
+    while (cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
         uint32_t e;
 
         if (cc_token_is_keyword(c, KW_default)) {
             next(c);
-            cc_token_expect(c, LEX_TOKEN_COLON, "':'");
+            cc_token_expect(c, lex::LEX_TOKEN_COLON, "':'");
             e = cc_assignment_parse(c);
             def = e;
         } else {
             ast_qualified_type t = cc_type_name_parse(c);
 
-            cc_token_expect(c, LEX_TOKEN_COLON, "':'");
+            cc_token_expect(c, lex::LEX_TOKEN_COLON, "':'");
             e = cc_assignment_parse(c);
             if (!chosen &&
                 cc_type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
@@ -771,7 +776,7 @@ static uint32_t cc_generic_selection_parse(cc *c, uint32_t loc)
                 chosen = e;
         }
     }
-    cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, open);
+    cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
     if (!chosen)
         chosen = def;
     if (!chosen) {
@@ -800,7 +805,7 @@ static uint32_t cc_function_name_build(cc *c, uint32_t loc)
     memcpy(buf, s, static_cast<size_t>(len));
     buf[len] = 0;
     c->strs[si] =
-        VCC_LITERAL(cstr, buf, (uint32_t)len + 1, 1, LEX_TOKEN_STRING);
+        VCC_LITERAL(cstr, buf, (uint32_t)len + 1, 1, lex::LEX_TOKEN_STRING);
     n = cc_node_new(
         c, AST_NODE_STRING,
         cc_type_array(c, AST_QUALIFIED_TYPE(AST_TYPE_CHAR, AST_QUALIFIER_CONST),
@@ -859,14 +864,14 @@ cc_primary_symbol_build(cc *c, uint32_t s, uint32_t id, uint32_t loc)
         /* (clang: a function's references from its own body do not use it) */
         if ((!c->unevaluated || c->bcp) &&
             !((y->flags & AST_SYMBOL_FLAG_OVERLOAD) &&
-              cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) &&
+              cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) &&
             s != c->fn)
             y->flags |= AST_SYMBOL_FLAG_USED;
         if (unlikely(y->flags & AST_SYMBOL_FLAG_UNINITIALIZED_PENDING)) {
-            if (tok(c)->kind == LEX_TOKEN_PERIOD)
+            if (tok(c)->kind == lex::LEX_TOKEN_PERIOD)
                 y->flags &= static_cast<uint32_t>(
                     ~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* s.m: initializes it for the analysis */
-            else if (tok(c)->kind != LEX_TOKEN_EQUAL) {
+            else if (tok(c)->kind != lex::LEX_TOKEN_EQUAL) {
                 y->flags &= static_cast<uint32_t>(
                     ~AST_SYMBOL_FLAG_UNINITIALIZED_PENDING);
                 c->uv_any |=
@@ -974,20 +979,20 @@ static __attribute__((noinline)) uint32_t cc_primary_unbound_parse(cc *c,
     {
         const cc_builtin *b = cc_builtin_lookup(id);
 
-        if (b && cc_token_is(c, LEX_TOKEN_LEFT_PAREN))
+        if (b && cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
             return cc_builtin_call_build(c, b, loc);
     }
     if (id == c->id_func || id == c->id_FUNCTION || id == c->id_PRETTY)
         return cc_function_name_build(c, loc);
     {
-        uint32_t s = cc_token_is(c, LEX_TOKEN_LEFT_PAREN)
+        uint32_t s = cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)
                          ? cc_library_builtin_declare(c, id, loc)
                          : 0;
 
         if (s)
             return cc_primary_symbol_build(c, s, id, loc);
     }
-    if (cc_token_is(c, LEX_TOKEN_LEFT_PAREN)) {
+    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
         uint32_t ls = cc_library_function_declare(c, id, loc);
         ast_qualified_type lt;
 
@@ -1086,7 +1091,7 @@ cc_statement_expression_parse(cc *c, uint32_t loc)
     b = cc_compound_statement_parse(c, &last);
     c->for_head = fh;
     c->in_stmtexpr--;
-    cc_token_expect_match(c, LEX_TOKEN_RIGHT_PAREN, loc);
+    cc_token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, loc);
     n = cc_node_new(c, AST_NODE_STATEMENT_EXPRESSION, last, loc);
     AST_NODE(n)->a = b;
     if (!c->in_stmtexpr)
@@ -1100,7 +1105,7 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
 {
     uint32_t n;
 
-    if (cc_token_is(c, LEX_TOKEN_LEFT_BRACE)) {
+    if (cc_token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
         static const char *const g[] = {"gnu-statement-expression", "gnu",
                                         "pedantic", nullptr};
         bool mac = tok(c)->flags & PP_TOKEN_FLAG_FROM_MACRO;
@@ -1128,7 +1133,7 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
         return n;
     }
     n = expr(c);
-    if (likely(cc_token_is(c, LEX_TOKEN_RIGHT_PAREN)) &&
+    if (likely(cc_token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) &&
         !AST_NODE_IS_ERROR(n)) {
         /* the parentheses around it, as distances (no location fix-up in the caches) */
         uint32_t b = c->span[n].e ? c->span[n].b : AST_NODE(n)->loc,
@@ -1139,7 +1144,7 @@ CC_PRIVATE uint32_t cc_parenthesized_parse(cc *c, uint32_t loc)
             c->paren[n] = VCC_LITERAL(struct cc_node_parentheses,
                                       (uint16_t)(b - loc), (uint16_t)(rp - e));
     }
-    cc_token_expect_close(c, LEX_TOKEN_RIGHT_PAREN, loc, n);
+    cc_token_expect_close(c, lex::LEX_TOKEN_RIGHT_PAREN, loc, n);
     AST_NODE(n)->flags |= AST_NODE_FLAG_PARENTHESIZED;
     return n;
 }
@@ -1149,28 +1154,28 @@ static uint32_t cc_primary_parse(cc *c)
     uint32_t loc = t->loc;
 
     switch (t->kind) {
-    case LEX_TOKEN_NUMBER: {
+    case lex::LEX_TOKEN_NUMBER: {
         uint32_t n = cc_literal_number_parse(c, t);
 
         next(c);
         return n;
     }
-    case LEX_TOKEN_CHARACTER:
-    case LEX_TOKEN_WIDE_CHARACTER:
-    case LEX_TOKEN_UTF8_CHARACTER:
-    case LEX_TOKEN_UTF16_CHARACTER:
-    case LEX_TOKEN_UTF32_CHARACTER:
+    case lex::LEX_TOKEN_CHARACTER:
+    case lex::LEX_TOKEN_WIDE_CHARACTER:
+    case lex::LEX_TOKEN_UTF8_CHARACTER:
+    case lex::LEX_TOKEN_UTF16_CHARACTER:
+    case lex::LEX_TOKEN_UTF32_CHARACTER:
         return cc_literal_character_build(c);
-    case LEX_TOKEN_STRING:
-    case LEX_TOKEN_WIDE_STRING:
-    case LEX_TOKEN_UTF8_STRING:
-    case LEX_TOKEN_UTF16_STRING:
-    case LEX_TOKEN_UTF32_STRING:
+    case lex::LEX_TOKEN_STRING:
+    case lex::LEX_TOKEN_WIDE_STRING:
+    case lex::LEX_TOKEN_UTF8_STRING:
+    case lex::LEX_TOKEN_UTF16_STRING:
+    case lex::LEX_TOKEN_UTF32_STRING:
         return cc_literal_string_parse(c);
-    case LEX_TOKEN_LEFT_PAREN:
+    case lex::LEX_TOKEN_LEFT_PAREN:
         next(c);
         return cc_parenthesized_parse(c, loc);
-    case LEX_TOKEN_IDENTIFIER: {
+    case lex::LEX_TOKEN_IDENTIFIER: {
         uint32_t id = t->id, s;
         int kw = cc_token_keyword(t);
 
@@ -1181,9 +1186,9 @@ static uint32_t cc_primary_parse(cc *c)
             /* C23 u8'a': the lexer gives u8 and 'a' (C17 tokens) */
             ptok *q = cc_token_peek(c, 1);
 
-            if (q->kind == LEX_TOKEN_CHARACTER && q->loc == loc + 2) {
+            if (q->kind == lex::LEX_TOKEN_CHARACTER && q->loc == loc + 2) {
                 next(c);
-                tok(c)->kind = LEX_TOKEN_UTF8_CHARACTER, tok(c)->loc = loc;
+                tok(c)->kind = lex::LEX_TOKEN_UTF8_CHARACTER, tok(c)->loc = loc;
                 return cc_literal_character_build(c);
             }
         }
@@ -1316,26 +1321,26 @@ cc_postfix_error_parse(cc *c, uint32_t n)
 {
     for (;;) {
         switch (tok(c)->kind) {
-        case LEX_TOKEN_LEFT_SQUARE:
+        case lex::LEX_TOKEN_LEFT_SQUARE:
             next(c);
             expr(c);
-            cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
+            cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
             break;
-        case LEX_TOKEN_LEFT_PAREN: {
+        case lex::LEX_TOKEN_LEFT_PAREN: {
             cc_id_list args;
 
             cc_builtin_arguments_parse(c, &args);
             break;
         }
-        case LEX_TOKEN_PERIOD:
-        case LEX_TOKEN_ARROW:
+        case lex::LEX_TOKEN_PERIOD:
+        case lex::LEX_TOKEN_ARROW:
             next(c);
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                 cc_report_fatal(c, tok(c)->loc, "expected identifier");
             next(c);
             break;
-        case LEX_TOKEN_PLUS_PLUS:
-        case LEX_TOKEN_MINUS_MINUS:
+        case lex::LEX_TOKEN_PLUS_PLUS:
+        case lex::LEX_TOKEN_MINUS_MINUS:
             next(c);
             break;
         default: /* an error node of no type a conversion would look at (decay drops the flag) */
@@ -1355,7 +1360,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
         if (unlikely(AST_NODE_IS_ERROR(n)))
             return cc_postfix_error_parse(c, n);
         switch (tok(c)->kind) {
-        case LEX_TOKEN_LEFT_SQUARE: {
+        case lex::LEX_TOKEN_LEFT_SQUARE: {
             uint32_t ix, r;
             ast_qualified_type at, it;
             ast_qualified_type vector_type =
@@ -1363,7 +1368,7 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
 
             next(c);
             ix = expr(c);
-            cc_token_expect(c, LEX_TOKEN_RIGHT_SQUARE, "']'");
+            cc_token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
             if (unlikely(AST_NODE_IS_ERROR(ix))) {
                 n = cc_node_error_new(c, loc);
                 continue;
@@ -1438,12 +1443,12 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
             n = r;
             continue;
         }
-        case LEX_TOKEN_LEFT_PAREN:
+        case lex::LEX_TOKEN_LEFT_PAREN:
             n = call(c, n, loc);
             continue;
-        case LEX_TOKEN_PERIOD:
+        case lex::LEX_TOKEN_PERIOD:
             next(c);
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                 cc_report_fatal(c, tok(c)->loc, "expected identifier");
             {
                 uint32_t id = tok(c)->id, nloc = tok(c)->loc;
@@ -1482,9 +1487,9 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                     cc_field_uses_member(c, n, id);
             }
             continue;
-        case LEX_TOKEN_ARROW:
+        case lex::LEX_TOKEN_ARROW:
             next(c);
-            if (!cc_token_is(c, LEX_TOKEN_IDENTIFIER))
+            if (!cc_token_is(c, lex::LEX_TOKEN_IDENTIFIER))
                 cc_report_fatal(c, tok(c)->loc, "expected identifier");
             {
                 uint32_t id = tok(c)->id;
@@ -1516,9 +1521,9 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                     cc_field_uses_member(c, n, id);
             }
             continue;
-        case LEX_TOKEN_PLUS_PLUS:
-        case LEX_TOKEN_MINUS_MINUS: {
-            int op = tok(c)->kind == LEX_TOKEN_PLUS_PLUS
+        case lex::LEX_TOKEN_PLUS_PLUS:
+        case lex::LEX_TOKEN_MINUS_MINUS: {
+            int op = tok(c)->kind == lex::LEX_TOKEN_PLUS_PLUS
                          ? AST_NODE_POST_INCREMENT
                          : AST_NODE_POST_DECREMENT;
             uint32_t r;
@@ -1533,8 +1538,8 @@ cc_postfix_operators_parse(cc *c, uint32_t n)
                 cc_atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
                 n = cc_atomic_wide_assignment_build(
                     c, n, 0,
-                    op == AST_NODE_POST_INCREMENT ? LEX_TOKEN_PLUS
-                                                  : LEX_TOKEN_MINUS,
+                    op == AST_NODE_POST_INCREMENT ? lex::LEX_TOKEN_PLUS
+                                                  : lex::LEX_TOKEN_MINUS,
                     true, loc);
                 continue;
             }

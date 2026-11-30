@@ -71,11 +71,12 @@ CC_PRIVATE void cc_lazy_body_token_append(cc *c, const ptok *t)
     z->loc = t->loc;
     z->kind = t->kind;
     z->len = t->len;
-    if (t->kind == LEX_TOKEN_IDENTIFIER) {
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER) {
         z->v = t->id;
         z->flags =
             t->flags &
-            ~LEX_TOKEN_FLAG_SPLICED; /* (the interned spelling has no splices) */
+            ~lex::
+                LEX_TOKEN_FLAG_SPLICED; /* (the interned spelling has no splices) */
         z->len = vintern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
@@ -137,13 +138,13 @@ CC_PRIVATE void cc_lazy_body_capture(cc *c, uint32_t s, const cc_declarator *d)
         pp_token_next(
             c->p,
             &t); /* raw: #pragma comes along as PP_TOKEN_KIND_DIRECTIVE_LINE, applied when parsed */
-        if (t.kind == LEX_TOKEN_EOF) {
+        if (t.kind == lex::LEX_TOKEN_EOF) {
             eof = true;
             break;
         }
         cc_lazy_body_token_append(c, &t);
-        depth += t.kind == LEX_TOKEN_LEFT_BRACE;
-        depth -= t.kind == LEX_TOKEN_RIGHT_BRACE;
+        depth += t.kind == lex::LEX_TOKEN_LEFT_BRACE;
+        depth -= t.kind == lex::LEX_TOKEN_RIGHT_BRACE;
         if (!depth)
             break;
     }
@@ -201,7 +202,7 @@ static void cc_lazy_body_parse(cc *c, uint32_t i)
     c->rec = nullptr; /* another token stream: no recovery outside the body */
     cc_function_definition_parse(c, s, &d);
     c->rec = rec;
-    if (!cc_token_is(c, LEX_TOKEN_EOF))
+    if (!cc_token_is(c, lex::LEX_TOKEN_EOF))
         cc_report_error(c, tok(c)->loc, "expected end of function body");
     atomic_fetch_add_explicit(&cc_lazy_body_parsed_functions, 1,
                               memory_order_relaxed);

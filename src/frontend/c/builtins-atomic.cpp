@@ -301,7 +301,7 @@ CC_PRIVATE uint32_t cc_builtin_atomic_apply(cc *c, const cc_builtin *b,
             uint64_t size = cc_type_size(c, AST_TYPE(c, t)->base);
             if (size > 1)
                 args.v[1] = cc_node_binary_new(
-                    c, LEX_TOKEN_STAR, c->t_ptrdiff, args.v[1],
+                    c, lex::LEX_TOKEN_STAR, c->t_ptrdiff, args.v[1],
                     cc_node_integer_new(c, size, c->t_ptrdiff, loc), loc);
         }
         rt = t;

@@ -10,7 +10,7 @@
 
 VPRIV bool em_mulshift(cc *c, ast_qualified_type ty, int *op, i128 *rhs)
 {
-    if (*op != LEX_TOKEN_STAR || !codegen_type_is_integer(c, ty) ||
+    if (*op != lex::LEX_TOKEN_STAR || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
     uint64_t size = codegen_type_size(c, ty);
@@ -20,7 +20,7 @@ VPRIV bool em_mulshift(cc *c, ast_qualified_type ty, int *op, i128 *rhs)
         size == 4 ? static_cast<uint32_t>(*rhs) : static_cast<uint64_t>(*rhs);
     if (factor < 2 || (factor & (factor - 1)))
         return false;
-    *op = LEX_TOKEN_LESS_LESS;
+    *op = lex::LEX_TOKEN_LESS_LESS;
     *rhs = __builtin_ctzll(factor);
     return true;
 }

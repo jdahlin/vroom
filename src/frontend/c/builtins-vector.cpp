@@ -37,13 +37,13 @@ CC_PRIVATE uint32_t cc_builtin_vector_build(cc *c, bool shuffle, uint32_t loc)
     ast_qualified_type at, rt;
 
     cc_id_list_init(&args);
-    cc_token_expect(c, LEX_TOKEN_LEFT_PAREN, "'('");
+    cc_token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
     a = cc_node_rvalue(c, cc_assignment_parse(c));
     at = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
-    cc_token_expect(c, LEX_TOKEN_COMMA, "','");
+    cc_token_expect(c, lex::LEX_TOKEN_COMMA, "','");
     if (!shuffle) {
         rt = cc_type_name_parse(c);
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         if (!cc_type_is_vector(c, at) || !cc_type_is_vector(c, rt) ||
             (AST_TYPE(c, at)->ext ?: AST_TYPE(c, at)->n) !=
                 (AST_TYPE(c, rt)->ext ?: AST_TYPE(c, rt)->n)) {
@@ -63,16 +63,16 @@ CC_PRIVATE uint32_t cc_builtin_vector_build(cc *c, bool shuffle, uint32_t loc)
         cc_report_error(c, loc,
                         "first two arguments to '__builtin_shufflevector' must "
                         "have the same type");
-        while (cc_token_accept(c, LEX_TOKEN_COMMA))
+        while (cc_token_accept(c, lex::LEX_TOKEN_COMMA))
             cc_assignment_parse(c);
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         return cc_node_integer_new(c, 0, cc_type_basic(AST_TYPE_INT), loc);
     }
     {
         ast_qualified_type et = AST_TYPE(c, at)->base;
         uint64_t n = AST_TYPE(c, at)->ext ?: AST_TYPE(c, at)->n, k = 0;
 
-        while (cc_token_accept(c, LEX_TOKEN_COMMA)) {
+        while (cc_token_accept(c, lex::LEX_TOKEN_COMMA)) {
             uint32_t ix = cc_assignment_parse(c);
             i128 v = 0;
 
@@ -87,7 +87,7 @@ CC_PRIVATE uint32_t cc_builtin_vector_build(cc *c, bool shuffle, uint32_t loc)
                                                   AST_NODE(ix)->loc));
             k++;
         }
-        cc_token_expect_here(c, LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc_token_expect_here(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
         if (k == 0 || (cc_type_is_bool_vector(c, at)
                            ? k > 4096
                            : ((k & (k - 1)) || k * cc_type_size(c, et) > 64))) {
@@ -136,13 +136,13 @@ static uint32_t cc_builtin_elementwise_abs_lane(cc *c, uint32_t a,
         ast_qualified_type u = cc_type_unsigned(c, et);
         uint32_t neg = cc_conversion_apply(
             c,
-            cc_node_binary_new(c, LEX_TOKEN_MINUS, u,
+            cc_node_binary_new(c, lex::LEX_TOKEN_MINUS, u,
                                cc_node_integer_new(c, 0, u, loc),
                                cc_conversion_apply(c, a, u), loc),
             et);
-        uint32_t cond =
-            cc_node_binary_new(c, LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT),
-                               a, cc_node_integer_new(c, 0, et, loc), loc);
+        uint32_t cond = cc_node_binary_new(
+            c, lex::LEX_TOKEN_LESS, cc_type_basic(AST_TYPE_INT), a,
+            cc_node_integer_new(c, 0, et, loc), loc);
         return cc_conversion_apply(
             c, cc_conditional_build(c, cond, neg, a, loc), et);
     }
@@ -164,7 +164,7 @@ static uint32_t cc_builtin_elementwise_abs_lane(cc *c, uint32_t a,
         AST_NODE(bits)->a = p;
         AST_NODE(bits)->flags = AST_NODE_FLAG_LVALUE;
         uint32_t masked = cc_node_binary_new(
-            c, LEX_TOKEN_AMPERSAND, cc_type_basic(AST_TYPE_UNSIGNED_SHORT),
+            c, lex::LEX_TOKEN_AMPERSAND, cc_type_basic(AST_TYPE_UNSIGNED_SHORT),
             cc_node_rvalue(c, bits),
             cc_node_integer_new(c, 0x7fff,
                                 cc_type_basic(AST_TYPE_UNSIGNED_SHORT), loc),
@@ -407,14 +407,14 @@ CC_PRIVATE uint32_t cc_vector_minmax(cc *c, bool max, uint32_t a, uint32_t b,
                                       values[i]);
     }
     uint32_t x = cc_node_rvalue(c, saved[0]), y = cc_node_rvalue(c, saved[1]);
-    uint32_t mask =
-        cc_node_binary_new(c, max ? LEX_TOKEN_GREATER : LEX_TOKEN_LESS,
-                           cc_type_vector_mask(c, vt), x, y, loc);
+    uint32_t mask = cc_node_binary_new(
+        c, max ? lex::LEX_TOKEN_GREATER : lex::LEX_TOKEN_LESS,
+        cc_type_vector_mask(c, vt), x, y, loc);
     mask = cc_cast_insert(c, mask, vt, AST_CAST_NOP);
-    uint32_t diff = cc_node_binary_new(c, LEX_TOKEN_CARET, vt, x, y, loc);
-    diff = cc_node_binary_new(c, LEX_TOKEN_AMPERSAND, vt, diff, mask, loc);
+    uint32_t diff = cc_node_binary_new(c, lex::LEX_TOKEN_CARET, vt, x, y, loc);
+    diff = cc_node_binary_new(c, lex::LEX_TOKEN_AMPERSAND, vt, diff, mask, loc);
     uint32_t result = cc_node_binary_new(
-        c, LEX_TOKEN_CARET, vt, cc_node_rvalue(c, saved[1]), diff, loc);
+        c, lex::LEX_TOKEN_CARET, vt, cc_node_rvalue(c, saved[1]), diff, loc);
     return cc_lowering_sequence(c, pre[0],
                                 cc_lowering_sequence(c, pre[1], result));
 }
@@ -458,21 +458,24 @@ CC_PRIVATE uint32_t cc_vector_reduce(cc *c, int op, uint32_t arg, uint32_t loc)
         if (i > 0) {
             uint32_t cur = cc_node_rvalue(c, acc);
             if (op == 0)
-                next = cc_node_binary_new(c, LEX_TOKEN_PLUS, et, cur, val, loc);
+                next = cc_node_binary_new(c, lex::LEX_TOKEN_PLUS, et, cur, val,
+                                          loc);
             else if (op == 1 || op == 2) {
-                int cmp_tok = op == 1 ? LEX_TOKEN_GREATER : LEX_TOKEN_LESS;
+                int cmp_tok =
+                    op == 1 ? lex::LEX_TOKEN_GREATER : lex::LEX_TOKEN_LESS;
                 uint32_t cond = cc_node_binary_new(
                     c, cmp_tok, cc_type_basic(AST_TYPE_INT), cur, val, loc);
                 next = cc_conversion_apply(
                     c, cc_conditional_build(c, cond, cur, val, loc), et);
             } else if (op == 3)
-                next = cc_node_binary_new(c, LEX_TOKEN_AMPERSAND, et, cur, val,
-                                          loc);
+                next = cc_node_binary_new(c, lex::LEX_TOKEN_AMPERSAND, et, cur,
+                                          val, loc);
             else if (op == 4)
-                next = cc_node_binary_new(c, LEX_TOKEN_PIPE, et, cur, val, loc);
+                next = cc_node_binary_new(c, lex::LEX_TOKEN_PIPE, et, cur, val,
+                                          loc);
             else
-                next =
-                    cc_node_binary_new(c, LEX_TOKEN_CARET, et, cur, val, loc);
+                next = cc_node_binary_new(c, lex::LEX_TOKEN_CARET, et, cur, val,
+                                          loc);
         }
         uint32_t assign =
             cc_node_new_operands(c, AST_NODE_ASSIGN, et, loc, acc, next);
@@ -588,8 +591,9 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
     uint32_t other = cc_node_rvalue(c, held);
 
     if (zero)
-        other = cc_vector_op(c, LEX_TOKEN_CARET, from, cc_node_rvalue(c, held),
-                             cc_node_rvalue(c, held), loc);
+        other =
+            cc_vector_op(c, lex::LEX_TOKEN_CARET, from, cc_node_rvalue(c, held),
+                         cc_node_rvalue(c, held), loc);
     int picked[16];
 
     for (uint32_t i = 0; i < lanes; i++) {
@@ -610,7 +614,7 @@ static uint32_t cc_vector_widen_half_build(cc *c, ast_qualified_type rt,
         ast_qualified_type work = cc_type_vector(c, shorts, 16);
 
         mixed =
-            cc_vector_op(c, LEX_TOKEN_GREATER_GREATER, work,
+            cc_vector_op(c, lex::LEX_TOKEN_GREATER_GREATER, work,
                          cc_cast_insert(c, mixed, work, AST_CAST_NOP),
                          cc_node_integer_new(c, 8 * width, shorts, loc), loc);
     }
@@ -632,9 +636,9 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
     uint32_t y = cc_vector_hold(c, b, et, &pre, loc);
     uint32_t result;
     if (what < 2) {
-        uint32_t cmp =
-            cc_binary_build(c, what ? LEX_TOKEN_GREATER : LEX_TOKEN_LESS,
-                            cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc);
+        uint32_t cmp = cc_binary_build(
+            c, what ? lex::LEX_TOKEN_GREATER : lex::LEX_TOKEN_LESS,
+            cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc);
         result = cc_conditional_build(c, cmp, cc_node_rvalue(c, x),
                                       cc_node_rvalue(c, y), loc);
         result = cc_cast_insert(c, result, et, AST_CAST_INTEGER);
@@ -643,7 +647,7 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
     bool sub = what == 3;
     uint32_t sum = cc_cast_insert(
         c,
-        cc_binary_build(c, sub ? LEX_TOKEN_MINUS : LEX_TOKEN_PLUS,
+        cc_binary_build(c, sub ? lex::LEX_TOKEN_MINUS : lex::LEX_TOKEN_PLUS,
                         cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc),
         et, AST_CAST_INTEGER);
     uint32_t held = cc_vector_hold(c, sum, et, &pre, loc);
@@ -651,12 +655,13 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
         i128 top = (static_cast<i128>(1) << bits) - 1;
         uint32_t wrapped;
         if (sub) {
-            wrapped = cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, x),
-                                      cc_node_rvalue(c, y), loc);
+            wrapped =
+                cc_binary_build(c, lex::LEX_TOKEN_LESS, cc_node_rvalue(c, x),
+                                cc_node_rvalue(c, y), loc);
             top = 0;
         } else {
             wrapped =
-                cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, held),
+                cc_binary_build(c, lex::LEX_TOKEN_LESS, cc_node_rvalue(c, held),
                                 cc_node_rvalue(c, x), loc);
         }
         result = cc_conditional_build(c, wrapped,
@@ -667,18 +672,18 @@ static uint32_t cc_scalar_elementwise(cc *c, int what, uint32_t a, uint32_t b,
         uint32_t zero = cc_node_integer_new(c, 0, et, loc);
         /* overflow: add ((x ^ r) & (y ^ r)) < 0, sub ((x ^ y) & (x ^ r)) < 0 */
         uint32_t left = cc_binary_build(
-            c, LEX_TOKEN_CARET, cc_node_rvalue(c, x),
+            c, lex::LEX_TOKEN_CARET, cc_node_rvalue(c, x),
             sub ? cc_node_rvalue(c, y) : cc_node_rvalue(c, held), loc);
         uint32_t right =
-            cc_binary_build(c, LEX_TOKEN_CARET,
+            cc_binary_build(c, lex::LEX_TOKEN_CARET,
                             sub ? cc_node_rvalue(c, x) : cc_node_rvalue(c, y),
                             cc_node_rvalue(c, held), loc);
         uint32_t overflow = cc_binary_build(
-            c, LEX_TOKEN_LESS,
-            cc_binary_build(c, LEX_TOKEN_AMPERSAND, left, right, loc), zero,
-            loc);
-        uint32_t negative =
-            cc_binary_build(c, LEX_TOKEN_LESS, cc_node_rvalue(c, x), zero, loc);
+            c, lex::LEX_TOKEN_LESS,
+            cc_binary_build(c, lex::LEX_TOKEN_AMPERSAND, left, right, loc),
+            zero, loc);
+        uint32_t negative = cc_binary_build(c, lex::LEX_TOKEN_LESS,
+                                            cc_node_rvalue(c, x), zero, loc);
         uint32_t clamp = cc_conditional_build(
             c, negative, cc_node_integer_new(c, -top - 1, et, loc),
             cc_node_integer_new(c, top, et, loc), loc);
@@ -724,59 +729,61 @@ CC_PRIVATE uint32_t cc_vector_saturate(cc *c, bool sub, uint32_t a, uint32_t b,
     uint32_t x = cc_vector_hold(c, a, vt, &pre, loc);
     uint32_t y = cc_vector_hold(c, b, vt, &pre, loc);
     uint32_t xr = cc_node_rvalue(c, x), yr = cc_node_rvalue(c, y);
-    uint32_t r = cc_vector_op(c, sub ? LEX_TOKEN_MINUS : LEX_TOKEN_PLUS, vt, xr,
-                              yr, loc);
+    uint32_t r = cc_vector_op(
+        c, sub ? lex::LEX_TOKEN_MINUS : lex::LEX_TOKEN_PLUS, vt, xr, yr, loc);
     ast_qualified_type mask_type = cc_type_vector_mask(c, vt);
     uint32_t result;
     if (!cc_type_is_signed(c, et)) {
         uint32_t held = cc_vector_hold(c, r, vt, &pre, loc);
         uint32_t m;
         if (sub)
-            m = cc_vector_op(c, LEX_TOKEN_GREATER_EQUAL, mask_type,
+            m = cc_vector_op(c, lex::LEX_TOKEN_GREATER_EQUAL, mask_type,
                              cc_node_rvalue(c, x), cc_node_rvalue(c, y), loc);
         else
-            m = cc_vector_op(c, LEX_TOKEN_LESS, mask_type,
+            m = cc_vector_op(c, lex::LEX_TOKEN_LESS, mask_type,
                              cc_node_rvalue(c, held), cc_node_rvalue(c, x),
                              loc);
         m = cc_cast_insert(c, m, vt, AST_CAST_NOP);
-        result = cc_vector_op(c, sub ? LEX_TOKEN_AMPERSAND : LEX_TOKEN_PIPE, vt,
-                              cc_node_rvalue(c, held), m, loc);
+        result = cc_vector_op(
+            c, sub ? lex::LEX_TOKEN_AMPERSAND : lex::LEX_TOKEN_PIPE, vt,
+            cc_node_rvalue(c, held), m, loc);
     } else {
         uint32_t rr;
         uint32_t held = cc_vector_hold(c, r, vt, &pre, loc);
         rr = cc_node_rvalue(c, held);
         uint32_t ovf;
         if (sub)
-            ovf = cc_vector_op(c, LEX_TOKEN_AMPERSAND, vt,
-                               cc_vector_op(c, LEX_TOKEN_CARET, vt,
+            ovf = cc_vector_op(c, lex::LEX_TOKEN_AMPERSAND, vt,
+                               cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
                                             cc_node_rvalue(c, x),
                                             cc_node_rvalue(c, y), loc),
-                               cc_vector_op(c, LEX_TOKEN_CARET, vt,
+                               cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
                                             cc_node_rvalue(c, x), rr, loc),
                                loc);
         else
-            ovf = cc_vector_op(c, LEX_TOKEN_AMPERSAND, vt,
-                               cc_vector_op(c, LEX_TOKEN_CARET, vt,
+            ovf = cc_vector_op(c, lex::LEX_TOKEN_AMPERSAND, vt,
+                               cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
                                             cc_node_rvalue(c, x), rr, loc),
-                               cc_vector_op(c, LEX_TOKEN_CARET, vt,
+                               cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
                                             cc_node_rvalue(c, y),
                                             cc_node_rvalue(c, held), loc),
                                loc);
-        ovf = cc_vector_op(c, LEX_TOKEN_GREATER_GREATER, vt, ovf,
+        ovf = cc_vector_op(c, lex::LEX_TOKEN_GREATER_GREATER, vt, ovf,
                            cc_node_integer_new(c, bits - 1, et, loc), loc);
         i128 top = (static_cast<i128>(1) << (bits - 1)) - 1;
         uint32_t sat = cc_vector_op(
-            c, LEX_TOKEN_CARET, vt,
-            cc_vector_op(c, LEX_TOKEN_GREATER_GREATER, vt, cc_node_rvalue(c, x),
+            c, lex::LEX_TOKEN_CARET, vt,
+            cc_vector_op(c, lex::LEX_TOKEN_GREATER_GREATER, vt,
+                         cc_node_rvalue(c, x),
                          cc_node_integer_new(c, bits - 1, et, loc), loc),
             cc_node_integer_new(c, top, et, loc), loc);
         uint32_t diff =
-            cc_vector_op(c, LEX_TOKEN_AMPERSAND, vt,
-                         cc_vector_op(c, LEX_TOKEN_CARET, vt,
+            cc_vector_op(c, lex::LEX_TOKEN_AMPERSAND, vt,
+                         cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
                                       cc_node_rvalue(c, held), sat, loc),
                          ovf, loc);
-        result = cc_vector_op(c, LEX_TOKEN_CARET, vt, cc_node_rvalue(c, held),
-                              diff, loc);
+        result = cc_vector_op(c, lex::LEX_TOKEN_CARET, vt,
+                              cc_node_rvalue(c, held), diff, loc);
     }
     return cc_lowering_sequence(c, pre, result);
 }
@@ -864,7 +871,7 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
                                           bytes, AST_CAST_NOP),
                            bytes, &pre, loc);
         uint32_t zero =
-            cc_vector_op(c, LEX_TOKEN_CARET, bytes, cc_node_rvalue(c, v),
+            cc_vector_op(c, lex::LEX_TOKEN_CARET, bytes, cc_node_rvalue(c, v),
                          cc_node_rvalue(c, v), loc);
         uint32_t shifted =
             cc_vector_pick(c, bytes, zero, cc_node_rvalue(c, v), idx, loc);
@@ -891,9 +898,9 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
             pair, &pre, loc);
         for (int i = 0; i < 4; i++)
             idx[i] = i;
-        uint32_t zero =
-            cc_vector_op(c, LEX_TOKEN_CARET, pair, cc_node_rvalue(c, narrowed),
-                         cc_node_rvalue(c, narrowed), loc);
+        uint32_t zero = cc_vector_op(c, lex::LEX_TOKEN_CARET, pair,
+                                     cc_node_rvalue(c, narrowed),
+                                     cc_node_rvalue(c, narrowed), loc);
         *out = cc_lowering_sequence(c, pre,
                                     cc_vector_pick(c, rt,
                                                    cc_node_rvalue(c, narrowed),
@@ -951,7 +958,8 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
             work = cc_type_vector(c, cc_type_unsigned(c, et), 16);
         ast_qualified_type wet = AST_TYPE(c, work)->base;
         int bits = static_cast<int>(cc_type_size(c, et)) * 8;
-        int op = left ? LEX_TOKEN_LESS_LESS : LEX_TOKEN_GREATER_GREATER;
+        int op =
+            left ? lex::LEX_TOKEN_LESS_LESS : lex::LEX_TOKEN_GREATER_GREATER;
         uint32_t pre = 0;
         uint32_t v =
             cc_vector_hold(c,
@@ -966,37 +974,37 @@ CC_PRIVATE bool cc_builtin_x86_sse2_build(cc *c, const char *name,
         uint32_t cnt = cc_node_rvalue(c, held);
         ast_qualified_type ut = cc_type_basic(AST_TYPE_UNSIGNED_INT);
         uint32_t valid =
-            cc_node_binary_new(c, LEX_TOKEN_LESS, it, cnt,
+            cc_node_binary_new(c, lex::LEX_TOKEN_LESS, it, cnt,
                                cc_node_integer_new(c, bits, ut, loc), loc);
         /* all ones where the count is below the width, else 0; without a branch, so that a
            count that is constant after inlining folds away (the shift takes an immediate) */
         uint32_t mask = cc_node_binary_new(
-            c, LEX_TOKEN_MINUS, ut, cc_node_integer_new(c, 0, ut, loc),
+            c, lex::LEX_TOKEN_MINUS, ut, cc_node_integer_new(c, 0, ut, loc),
             cc_conversion_apply(c, valid, ut), loc);
         uint32_t result;
         if (arithmetic) {
             /* the count clamped to bits - 1 */
             uint32_t apart = cc_node_binary_new(
-                c, LEX_TOKEN_CARET, ut, cc_node_rvalue(c, held),
+                c, lex::LEX_TOKEN_CARET, ut, cc_node_rvalue(c, held),
                 cc_node_integer_new(c, bits - 1, ut, loc), loc);
             uint32_t clamped = cc_node_binary_new(
-                c, LEX_TOKEN_CARET, ut,
-                cc_node_binary_new(c, LEX_TOKEN_AMPERSAND, ut, apart, mask,
+                c, lex::LEX_TOKEN_CARET, ut,
+                cc_node_binary_new(c, lex::LEX_TOKEN_AMPERSAND, ut, apart, mask,
                                    loc),
                 cc_node_integer_new(c, bits - 1, ut, loc), loc);
             result = cc_vector_op(c, op, work, cc_node_rvalue(c, v),
                                   cc_conversion_apply(c, clamped, wet), loc);
         } else {
             uint32_t low = cc_node_binary_new(
-                c, LEX_TOKEN_AMPERSAND, ut, cc_node_rvalue(c, held),
+                c, lex::LEX_TOKEN_AMPERSAND, ut, cc_node_rvalue(c, held),
                 cc_node_integer_new(c, bits - 1, ut, loc), loc);
             uint32_t moved =
                 cc_vector_op(c, op, work, cc_node_rvalue(c, v),
                              cc_conversion_apply(c, low, wet), loc);
             uint32_t keep =
                 cc_conversion_apply(c, cc_conversion_apply(c, mask, it), wet);
-            result =
-                cc_vector_op(c, LEX_TOKEN_AMPERSAND, work, moved, keep, loc);
+            result = cc_vector_op(c, lex::LEX_TOKEN_AMPERSAND, work, moved,
+                                  keep, loc);
         }
         *out = cc_lowering_sequence(
             c, pre, cc_cast_insert(c, result, rt, AST_CAST_NOP));

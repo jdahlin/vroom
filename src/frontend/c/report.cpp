@@ -40,7 +40,7 @@ static void cc_report_unknown_tokens(cc *c)
     for (const auto &entry : vspan(c->tk, c->ntk)) {
         const ptok *t = &entry;
 
-        if (t->kind == LEX_TOKEN_UNKNOWN &&
+        if (t->kind == lex::LEX_TOKEN_UNKNOWN &&
             !(t->flags & PP_TOKEN_FLAG_FROM_MACRO) && t->loc != c->unk_loc) {
             c->unk_loc = t->loc;
             pp_token_invalid_report(c->p, t->s, t->len, t->loc);
@@ -106,10 +106,10 @@ CC_PRIVATE const char *cc_punctuator_spelling(int k)
         "?",   ":", "::", ";",  "=",   "==", ",",  "#",   "##",
     };
     _Static_assert(sizeof(s) / sizeof(s[0]) ==
-                       LEX_TOKEN_KIND_COUNT - LEX_TOKEN_LEFT_SQUARE,
+                       lex::LEX_TOKEN_KIND_COUNT - lex::LEX_TOKEN_LEFT_SQUARE,
                    "punctuators");
-    return k >= LEX_TOKEN_LEFT_SQUARE && k < LEX_TOKEN_KIND_COUNT
-               ? s[k - LEX_TOKEN_LEFT_SQUARE]
+    return k >= lex::LEX_TOKEN_LEFT_SQUARE && k < lex::LEX_TOKEN_KIND_COUNT
+               ? s[k - lex::LEX_TOKEN_LEFT_SQUARE]
                : "";
 }
 

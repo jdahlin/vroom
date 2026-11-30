@@ -7,7 +7,7 @@
 #define PP_MACRO_CANONICAL_TABLE_BITS 18
 static _Atomic(const pp_macro *)
     pp_macro_canonical_table[1u << PP_MACRO_CANONICAL_TABLE_BITS];
-const lex_token pp_macro_empty_body[1] = {0};
+const lex::Token pp_macro_empty_body[1] = {0};
 
 static uint32_t pp_macro_hash(const pp_macro *m)
 {
@@ -16,10 +16,11 @@ static uint32_t pp_macro_hash(const pp_macro *m)
                   static_cast<uint64_t>(m->parameter_count) << 16);
 
     for (uint32_t j = 0; j < m->body_count; j++) {
-        const lex_token *v = &m->body[j];
+        const lex::Token *v = &m->body[j];
         uint32_t x = static_cast<uint32_t>(
             v->kind |
-            (v->flags & (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_SPLICED))
+            (v->flags &
+             (lex::LEX_TOKEN_FLAG_SPACE_BEFORE | lex::LEX_TOKEN_FLAG_SPLICED))
                 << 8 |
             (m->parameter_indices ? m->parameter_indices[j] : 0) << 16);
 
@@ -37,11 +38,11 @@ static bool pp_macro_is_same(const pp_macro *a, const pp_macro *b)
         !a->parameter_indices != !b->parameter_indices)
         return false;
     for (uint32_t j = 0; j < a->body_count; j++) {
-        const lex_token *x = &a->body[j], *y = &b->body[j];
+        const lex::Token *x = &a->body[j], *y = &b->body[j];
 
         if (x->kind != y->kind || x->len != y->len ||
-            ((x->flags ^ y->flags) &
-             (LEX_TOKEN_FLAG_SPACE_BEFORE | LEX_TOKEN_FLAG_SPLICED)) ||
+            ((x->flags ^ y->flags) & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                                      lex::LEX_TOKEN_FLAG_SPLICED)) ||
             (a->parameter_indices &&
              a->parameter_indices[j] != b->parameter_indices[j]) ||
             memcmp(a->source + x->off, b->source + y->off, x->len))
@@ -69,10 +70,10 @@ static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
                                                   m->body[m->body_count - 1].len
                                             : 0;
                 char *t = static_cast<char *>(pp_shared_allocate(hi - lo + 64));
-                lex_token *v = static_cast<lex_token *>(
+                lex::Token *v = static_cast<lex::Token *>(
                     m->body_count
-                        ? pp_shared_allocate(m->body_count * sizeof(lex_token))
-                        : VUNCONST(lex_token *, pp_macro_empty_body));
+                        ? pp_shared_allocate(m->body_count * sizeof(lex::Token))
+                        : VUNCONST(lex::Token *, pp_macro_empty_body));
 
                 memcpy(t, m->source + lo, hi - lo);
                 memset(t + (hi - lo), 0, 64);
@@ -106,13 +107,13 @@ static const pp_macro *pp_macro_canonical_get(const pp_macro *m)
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */
 static __attribute__((noinline, cold)) void
-pp_macro_named_variadic_warn(pp *p, pp_context *c, const lex_token *vt,
+pp_macro_named_variadic_warn(pp *p, pp_context *c, const lex::Token *vt,
                              uint32_t b, uint32_t e)
 {
-    for (uint32_t i = b + 2; i + 1 < e && vt[i].kind != LEX_TOKEN_RIGHT_PAREN;
-         i++)
-        if (vt[i].kind == LEX_TOKEN_IDENTIFIER &&
-            vt[i + 1].kind == LEX_TOKEN_ELLIPSIS) {
+    for (uint32_t i = b + 2;
+         i + 1 < e && vt[i].kind != lex::LEX_TOKEN_RIGHT_PAREN; i++)
+        if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
+            vt[i + 1].kind == lex::LEX_TOKEN_ELLIPSIS) {
             static const char *const g[] = {"pedantic", nullptr};
             diag_info d = {"warning", c->location + vt[i + 1].off,
                            nullptr,   0,
@@ -130,7 +131,7 @@ pp_macro_named_variadic_warn(pp *p, pp_context *c, const lex_token *vt,
 
 VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
 {
-    const lex_token *vt = c->lexed_tokens;
+    const lex::Token *vt = c->lexed_tokens;
     const pp_macro *m;
     const char *err;
     uint32_t eoff;
@@ -141,7 +142,7 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
                     ->macros[c->next_directive - 1]
              : nullptr;
 
-    if (b >= e || vt[b].kind != LEX_TOKEN_IDENTIFIER) {
+    if (b >= e || vt[b].kind != lex::LEX_TOKEN_IDENTIFIER) {
         PP_ERROR(p, c->location + vt[b - 1].off,
                  "macro name must be an identifier");
         return;
@@ -157,7 +158,7 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
             m->flags &
             PP_MACRO_FLAG_UNKNOWN_TOKEN)) /* -Winvalid-pp-token (a cached site knows it has none) */
         for (uint32_t i = b + 1; i < e; i++)
-            if (unlikely(vt[i].kind == LEX_TOKEN_UNKNOWN))
+            if (unlikely(vt[i].kind == lex::LEX_TOKEN_UNKNOWN))
                 pp_token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                         c->location + vt[i].off);
     if (!m) {
@@ -207,11 +208,11 @@ VPRIV void pp_macro_define(pp *p, pp_context *c, uint32_t b, uint32_t e)
         uint32_t j = 0;
 
         while (j < m->body_count &&
-               !(m->body[j].kind == LEX_TOKEN_HASH &&
+               !(m->body[j].kind == lex::LEX_TOKEN_HASH &&
                  !(j + 1 < m->body_count && m->parameter_indices &&
                    m->parameter_indices[j + 1]) &&
                  !(j + 1 < m->body_count &&
-                   m->body[j + 1].kind == LEX_TOKEN_IDENTIFIER &&
+                   m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
                    m->body[j + 1].id == KW_VA_OPT)))
             j++;
         PP_ERROR(p,

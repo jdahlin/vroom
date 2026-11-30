@@ -21,7 +21,7 @@ VPRIV bool a64_switch_values(codegen_context *e, uint32_t n)
     uint32_t fallback = a64_label_new(e), done = a64_label_new(e);
     codegen_value a = codegen_value_register(r),
                   b = codegen_value_constant(p.slots - 1);
-    int cond = emit_cmp(e, LEX_TOKEN_GREATER, cx, false, &a, &b);
+    int cond = emit_cmp(e, lex::LEX_TOKEN_GREATER, cx, false, &a, &b);
     val_free(e, &b);
     a64_branch_condition_emit(e, cond, fallback);
     if (!cx)

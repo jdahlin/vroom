@@ -215,7 +215,7 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
             int ri = toreg(e, &i), rb = treg(e);
             a64_record_emit_move(e, 1, rb, ri);
             codegen_value bit =
-                arith(e, LEX_TOKEN_AMPERSAND,
+                arith(e, lex::LEX_TOKEN_AMPERSAND,
                       codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
                       codegen_value_register(rb), codegen_value_constant(7));
             codegen_lvalue bs = {.kind = CODEGEN_LVALUE_FRAME,
@@ -223,7 +223,7 @@ VPRIV codegen_lvalue gen_lval(codegen_context *e, uint32_t n)
                                  .offset = a64_frame_slot_allocate(e, 8, 8)};
             store(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), &bit);
             val_free(e, &bit);
-            i = arith(e, LEX_TOKEN_GREATER_GREATER,
+            i = arith(e, lex::LEX_TOKEN_GREATER_GREATER,
                       codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
                       codegen_value_register(ri), codegen_value_constant(3));
             l = lfromval(e, ptr_add(e, p, i, 1, false), 1);
@@ -586,11 +586,11 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
         r = treg(e);
         a64_lvalue_load(e, r, l, 1, 0);
         codegen_value v =
-            arith(e, LEX_TOKEN_GREATER_GREATER,
+            arith(e, lex::LEX_TOKEN_GREATER_GREATER,
                   codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
                   codegen_value_register(r),
                   load(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG)));
-        return arith(e, LEX_TOKEN_AMPERSAND,
+        return arith(e, lex::LEX_TOKEN_AMPERSAND,
                      codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), v,
                      codegen_value_constant(1));
     }
@@ -749,7 +749,7 @@ static void store1(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
                              .align = 8,
                              .offset = l->dynamic_bit_slot};
         codegen_value mask =
-            arith(e, LEX_TOKEN_LESS_LESS,
+            arith(e, lex::LEX_TOKEN_LESS_LESS,
                   codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
                   codegen_value_constant(1),
                   load(e, &bs, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG)));
@@ -757,20 +757,21 @@ static void store1(codegen_context *e, codegen_lvalue *l, ast_qualified_type t,
         a64_record_emit_move(e, 1, rm, mask.register_number);
         a64_lvalue_load(e, ro, l, 1, 0);
         codegen_value old =
-            arith(e, LEX_TOKEN_AMPERSAND,
+            arith(e, lex::LEX_TOKEN_AMPERSAND,
                   codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
                   codegen_value_register(ro),
-                  arith(e, LEX_TOKEN_CARET,
+                  arith(e, lex::LEX_TOKEN_CARET,
                         codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), mask,
                         codegen_value_constant(-1)));
         a64_record_emit_move(e, 1, rn, rv);
-        codegen_value nv = arith(
-            e, LEX_TOKEN_MINUS, codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
-            codegen_value_constant(0), codegen_value_register(rn));
-        nv = arith(e, LEX_TOKEN_AMPERSAND,
+        codegen_value nv =
+            arith(e, lex::LEX_TOKEN_MINUS,
+                  codegen_type_primitive(AST_TYPE_UNSIGNED_LONG),
+                  codegen_value_constant(0), codegen_value_register(rn));
+        nv = arith(e, lex::LEX_TOKEN_AMPERSAND,
                    codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), nv,
                    codegen_value_register(rm));
-        old = arith(e, LEX_TOKEN_PIPE,
+        old = arith(e, lex::LEX_TOKEN_PIPE,
                     codegen_type_primitive(AST_TYPE_UNSIGNED_LONG), old, nv);
         codegen_lvalue byte = *l;
         byte.is_bitfield = 0, byte.dynamic_bit_slot = 0;

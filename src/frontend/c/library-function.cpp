@@ -280,7 +280,7 @@ CC_PRIVATE uint32_t cc_library_builtin_declare(cc *c, uint32_t id, uint32_t loc)
             memset(&a, 0, sizeof(a));
             a.asmname = c->nstr + 1;
             c->strs[c->nstr++] = VCC_LITERAL(
-                cstr, keep, (uint32_t)(ll + pre + 1), 1, LEX_TOKEN_STRING);
+                cstr, keep, (uint32_t)(ll + pre + 1), 1, lex::LEX_TOKEN_STRING);
             cc_attribute_apply_symbol(c, &c->syms[s], &a);
             return s;
         }

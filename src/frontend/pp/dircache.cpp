@@ -127,7 +127,7 @@ static int pp_directory_state_probe(pp_directory_node *n)
     int s = atomic_load_explicit(&n->state, memory_order_acquire);
     struct stat st;
 
-    uint32_t cur = vcache_epoch();
+    uint32_t cur = lex::vcache_epoch();
 
     if (s == PP_DIRECTORY_EXISTS)
         return s;

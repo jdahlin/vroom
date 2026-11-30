@@ -40,7 +40,7 @@ VPRIV const char *pp_shared_base(void)
     return __atomic_load_n(&pp_shared_region_base, __ATOMIC_ACQUIRE);
 }
 
-static int pp_token_spelling_equals(const lex_file *f, const lex_token *v,
+static int pp_token_spelling_equals(const lex::File *f, const lex::Token *v,
                                     const char *s)
 {
     size_t n = strlen(s);
@@ -48,16 +48,16 @@ static int pp_token_spelling_equals(const lex_file *f, const lex_token *v,
     return v->len == n && !memcmp(f->src + v->off, s, n);
 }
 
-static uint32_t pp_directive_kind_find(const lex_file *f, uint32_t i,
+static uint32_t pp_directive_kind_find(const lex::File *f, uint32_t i,
                                        uint32_t end)
 {
-    const lex_token *v = &f->tok[i];
+    const lex::Token *v = &f->tok[i];
 
     if (i >= end)
         return PP_DIRECTIVE_NULL;
-    if (v->kind == LEX_TOKEN_NUMBER)
+    if (v->kind == lex::LEX_TOKEN_NUMBER)
         return PP_DIRECTIVE_LINE_MARKER;
-    if (v->kind != LEX_TOKEN_IDENTIFIER)
+    if (v->kind != lex::LEX_TOKEN_IDENTIFIER)
         return PP_DIRECTIVE_OTHER;
     switch (v->id) {
     case KW_if:
@@ -107,25 +107,26 @@ static uint32_t pp_directive_kind_find(const lex_file *f, uint32_t i,
 
 /* Kind and flags occupy adjacent bytes. Check both with one unaligned
  * word load while scanning every token for preprocessing directives. */
-static inline bool pp_token_starts_directive(const lex_token *t)
+static inline bool pp_token_starts_directive(const lex::Token *t)
 {
-    _Static_assert(offsetof(lex_token, flags) == offsetof(lex_token, kind) + 1,
+    _Static_assert(offsetof(lex::Token, flags) ==
+                       offsetof(lex::Token, kind) + 1,
                    "token header layout");
     uint16_t tag;
     memcpy(&tag,
            reinterpret_cast<const unsigned char *>(t) +
-               offsetof(lex_token, kind),
+               offsetof(lex::Token, kind),
            sizeof tag);
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
     tag = __builtin_bswap16(tag);
 #endif
-    return (tag & (0xffu | (LEX_TOKEN_FLAG_LINE_START << 8))) ==
-           (LEX_TOKEN_HASH | (LEX_TOKEN_FLAG_LINE_START << 8));
+    return (tag & (0xffu | (lex::LEX_TOKEN_FLAG_LINE_START << 8))) ==
+           (lex::LEX_TOKEN_HASH | (lex::LEX_TOKEN_FLAG_LINE_START << 8));
 }
 
-static pp_skeleton *pp_skeleton_build(const lex_file *f)
+static pp_skeleton *pp_skeleton_build(const lex::File *f)
 {
-    const lex_token *t = f->tok;
+    const lex::Token *t = f->tok;
     uint32_t n = f->ntok, count = 0, sp = 0, *stk;
     pp_skeleton *fi =
         static_cast<pp_skeleton *>(pp_shared_allocate(sizeof(*fi)));
@@ -145,7 +146,8 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
     for (uint32_t nd = 0; nd < count; nd++) {
         uint32_t i = positions[nd], e, k;
 
-        for (e = i + 1; e < n && !(t[e].flags & LEX_TOKEN_FLAG_LINE_START); e++)
+        for (e = i + 1; e < n && !(t[e].flags & lex::LEX_TOKEN_FLAG_LINE_START);
+             e++)
             ;
         k = pp_directive_kind_find(f, i + 1, e);
         d[nd] = VCC_LITERAL(pp_directive_span, i, e, 0, k);
@@ -198,16 +200,17 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
         uint32_t g = 0, e = d[0].end_token;
 
         if (d[0].kind == PP_DIRECTIVE_IFNDEF && e == 3 &&
-            t[2].kind == LEX_TOKEN_IDENTIFIER)
+            t[2].kind == lex::LEX_TOKEN_IDENTIFIER)
             g = t[2].id;
         else if (d[0].kind == PP_DIRECTIVE_IF &&
-                 t[2].kind == LEX_TOKEN_EXCLAMATION &&
-                 t[3].kind == LEX_TOKEN_IDENTIFIER && t[3].id == KW_defined) {
-            if (e == 5 && t[4].kind == LEX_TOKEN_IDENTIFIER)
+                 t[2].kind == lex::LEX_TOKEN_EXCLAMATION &&
+                 t[3].kind == lex::LEX_TOKEN_IDENTIFIER &&
+                 t[3].id == KW_defined) {
+            if (e == 5 && t[4].kind == lex::LEX_TOKEN_IDENTIFIER)
                 g = t[4].id;
-            else if (e == 7 && t[4].kind == LEX_TOKEN_LEFT_PAREN &&
-                     t[5].kind == LEX_TOKEN_IDENTIFIER &&
-                     t[6].kind == LEX_TOKEN_RIGHT_PAREN)
+            else if (e == 7 && t[4].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+                     t[5].kind == lex::LEX_TOKEN_IDENTIFIER &&
+                     t[6].kind == lex::LEX_TOKEN_RIGHT_PAREN)
                 g = t[5].id;
         }
         if (g) {
@@ -221,9 +224,9 @@ static pp_skeleton *pp_skeleton_build(const lex_file *f)
 }
 
 /* *fresh: built by this call (the file's first entry in the process) */
-VPRIV const pp_skeleton *pp_skeleton_get(const lex_file *f, bool *fresh)
+VPRIV const pp_skeleton *pp_skeleton_get(const lex::File *f, bool *fresh)
 {
-    lex_file *w = VUNCONST(lex_file *, f);
+    lex::File *w = VUNCONST(lex::File *, f);
     void *fi = __atomic_load_n(&w->pp, __ATOMIC_ACQUIRE), *z = nullptr;
 
     *fresh = false;
@@ -239,8 +242,8 @@ VPRIV const pp_skeleton *pp_skeleton_get(const lex_file *f, bool *fresh)
 }
 
 /* 1-based line of byte offset off */
-VPRIV uint32_t pp_file_line_of_offset(const lex_file *f, const pp_skeleton *cfi,
-                                      uint32_t off)
+VPRIV uint32_t pp_file_line_of_offset(const lex::File *f,
+                                      const pp_skeleton *cfi, uint32_t off)
 {
     pp_skeleton *fi = VUNCONST(pp_skeleton *, cfi);
     uint32_t *l = __atomic_load_n(&fi->line_offsets, __ATOMIC_ACQUIRE), n, lo,

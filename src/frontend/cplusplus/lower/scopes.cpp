@@ -163,11 +163,11 @@ uint32_t c_lowering::counted_loop(uint32_t i, ast_qualified_type t,
         init = assign(t, index(), count);
         cond = make(AST_NODE_BINARY, truth,
                     make(AST_NODE_POST_DECREMENT, t, index(), 0, 0, 0, 0), zero,
-                    0, LEX_TOKEN_GREATER, 0);
+                    0, lex::LEX_TOKEN_GREATER, 0);
     } else {
         init = assign(t, index(), zero);
-        cond =
-            make(AST_NODE_BINARY, truth, index(), count, 0, LEX_TOKEN_LESS, 0);
+        cond = make(AST_NODE_BINARY, truth, index(), count, 0,
+                    lex::LEX_TOKEN_LESS, 0);
         step = make(AST_NODE_POST_INCREMENT, t, index(), 0, 0, 0, 0);
     }
     uint32_t step_body[2] = {step, body};

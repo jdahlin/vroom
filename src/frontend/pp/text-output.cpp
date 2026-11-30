@@ -352,7 +352,7 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
             pp_output_append_character(p, ' ');
         }
     } else if (space ||
-               (p->output_column && p->previous_kind == LEX_TOKEN_SLASH &&
+               (p->output_column && p->previous_kind == lex::LEX_TOKEN_SLASH &&
                 p->previous_end != s)) {
         pp_output_append_character(p, ' ');
     }
@@ -360,7 +360,7 @@ static void pp_comment_print(pp *p, const pp_context *c, const char *s,
     for (const char *q = s; q < e; q++)
         p->output_line += *q == '\n';
     p->output_column = 1, p->line_start_name_active = 0;
-    p->previous_kind = LEX_TOKEN_EOF, p->previous_end = e;
+    p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = e;
 }
 
 /* -C: print the comments of file context c from its position up to upto */
@@ -424,62 +424,63 @@ VPRIV void pp_comments_skip_to(pp *p, const ptok *rp)
 static bool pp_output_avoids_concatenation(const pp *p, const ptok *t, char fc)
 {
     switch (p->previous_kind) {
-    case LEX_TOKEN_AMPERSAND:
-    case LEX_TOKEN_PLUS:
-    case LEX_TOKEN_MINUS:
-    case LEX_TOKEN_SLASH:
-    case LEX_TOKEN_LESS:
-    case LEX_TOKEN_GREATER:
-    case LEX_TOKEN_PIPE:
-    case LEX_TOKEN_PERCENT:
-    case LEX_TOKEN_STAR:
-    case LEX_TOKEN_EXCLAMATION:
-    case LEX_TOKEN_LESS_LESS:
-    case LEX_TOKEN_GREATER_GREATER:
-    case LEX_TOKEN_CARET:
-    case LEX_TOKEN_EQUAL:
-        if (t->kind == LEX_TOKEN_EQUAL || t->kind == LEX_TOKEN_EQUAL_EQUAL)
+    case lex::LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_STAR:
+    case lex::LEX_TOKEN_EXCLAMATION:
+    case lex::LEX_TOKEN_LESS_LESS:
+    case lex::LEX_TOKEN_GREATER_GREATER:
+    case lex::LEX_TOKEN_CARET:
+    case lex::LEX_TOKEN_EQUAL:
+        if (t->kind == lex::LEX_TOKEN_EQUAL ||
+            t->kind == lex::LEX_TOKEN_EQUAL_EQUAL)
             return true;
         break;
     }
     switch (p->previous_kind) {
-    case LEX_TOKEN_IDENTIFIER:
-        if (t->kind == LEX_TOKEN_NUMBER)
+    case lex::LEX_TOKEN_IDENTIFIER:
+        if (t->kind == lex::LEX_TOKEN_NUMBER)
             return fc != '.';
-        if (t->kind == LEX_TOKEN_IDENTIFIER ||
-            (t->kind >= LEX_TOKEN_WIDE_CHARACTER &&
-             t->kind <= LEX_TOKEN_UTF32_CHARACTER) ||
-            (t->kind >= LEX_TOKEN_WIDE_STRING &&
-             t->kind <= LEX_TOKEN_UTF32_STRING))
+        if (t->kind == lex::LEX_TOKEN_IDENTIFIER ||
+            (t->kind >= lex::LEX_TOKEN_WIDE_CHARACTER &&
+             t->kind <= lex::LEX_TOKEN_UTF32_CHARACTER) ||
+            (t->kind >= lex::LEX_TOKEN_WIDE_STRING &&
+             t->kind <= lex::LEX_TOKEN_UTF32_STRING))
             return true;
-        return (t->kind == LEX_TOKEN_CHARACTER ||
-                t->kind == LEX_TOKEN_STRING) &&
+        return (t->kind == lex::LEX_TOKEN_CHARACTER ||
+                t->kind == lex::LEX_TOKEN_STRING) &&
                p->previous_is_wide_prefix;
-    case LEX_TOKEN_NUMBER:
+    case lex::LEX_TOKEN_NUMBER:
         return pp_character_is_identifier(static_cast<unsigned char>(fc)) ||
                fc == '.' || fc == '+' || fc == '-' || fc == '\\';
-    case LEX_TOKEN_PERIOD:
+    case lex::LEX_TOKEN_PERIOD:
         return (fc == '.' && p->previous_after_period) ||
                (fc >= '0' && fc <= '9');
-    case LEX_TOKEN_AMPERSAND:
+    case lex::LEX_TOKEN_AMPERSAND:
         return fc == '&';
-    case LEX_TOKEN_PLUS:
+    case lex::LEX_TOKEN_PLUS:
         return fc == '+';
-    case LEX_TOKEN_MINUS:
+    case lex::LEX_TOKEN_MINUS:
         return fc == '-' || fc == '>';
-    case LEX_TOKEN_SLASH:
+    case lex::LEX_TOKEN_SLASH:
         return fc == '*' || fc == '/';
-    case LEX_TOKEN_LESS:
+    case lex::LEX_TOKEN_LESS:
         return fc == '<' || fc == ':' || fc == '%';
-    case LEX_TOKEN_GREATER:
+    case lex::LEX_TOKEN_GREATER:
         return fc == '>';
-    case LEX_TOKEN_PIPE:
+    case lex::LEX_TOKEN_PIPE:
         return fc == '|';
-    case LEX_TOKEN_PERCENT:
+    case lex::LEX_TOKEN_PERCENT:
         return fc == '>' || fc == ':';
-    case LEX_TOKEN_COLON:
+    case lex::LEX_TOKEN_COLON:
         return fc == '>';
-    case LEX_TOKEN_HASH:
+    case lex::LEX_TOKEN_HASH:
         return fc == '#' || fc == '@' || fc == '%';
     default:
         return false;
@@ -697,7 +698,7 @@ pp_pragma_message_render(const char *s, size_t n, char *out, size_t cap)
 static inline void pp_token_render(pp *p, const ptok *t)
 {
     bool sol = t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE ||
-               (t->flags & LEX_TOKEN_FLAG_LINE_START);
+               (t->flags & lex::LEX_TOKEN_FLAG_LINE_START);
     size_t l;
     const char *sp;
     char fc;
@@ -740,7 +741,7 @@ static inline void pp_token_render(pp *p, const ptok *t)
         memcpy(p->output + p->output_length, t->s, t->len);
         p->output_length += t->len;
         p->output_column = 1, p->line_start_name_active = 0;
-        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = nullptr;
+        p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = nullptr;
         return;
     }
     if (t->kind == PP_TOKEN_KIND_DIRECTIVE_LINE) {
@@ -767,7 +768,7 @@ static inline void pp_token_render(pp *p, const ptok *t)
         }
         p->output_column = 1, p->directive_on_line = 1,
         p->line_start_name_active = 0;
-        p->previous_kind = LEX_TOKEN_EOF, p->previous_end = nullptr;
+        p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = nullptr;
         return;
     }
     fc = t->s[0]; /* a token never starts with a splice */
@@ -792,7 +793,7 @@ static inline void pp_token_render(pp *p, const ptok *t)
         uint32_t line = pp_location_line(p, loc);
         unsigned c = pp_token_column(p, loc);
         /* clang's leading space: not the line break before a token in column 1 */
-        bool space = (t->flags & LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+        bool space = (t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                      (p->line_start_name_active || c > 1) &&
                      p->previous_end != t->s;
 
@@ -801,19 +802,19 @@ static inline void pp_token_render(pp *p, const ptok *t)
             if (c == 1 && space)
                 c = 2; /* after an empty expansion in column 1 */
             pp_output_reserve(p, c + 1);
-            if (c <= 1 && t->kind == LEX_TOKEN_HASH)
+            if (c <= 1 && t->kind == lex::LEX_TOKEN_HASH)
                 p->output[p->output_length++] = ' ';
             for (; c > 1; c--)
                 p->output[p->output_length++] = ' ';
         } else if (space || (p->output_column && p->previous_end != t->s &&
-                             p->previous_kind != LEX_TOKEN_EOF &&
+                             p->previous_kind != lex::LEX_TOKEN_EOF &&
                              pp_output_avoids_concatenation(p, t, fc))) {
             pp_output_append_character(p, ' ');
         }
-    } else if (((t->flags & LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+    } else if (((t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                 p->previous_end != t->s) ||
                (p->output_column && p->previous_end != t->s &&
-                p->previous_kind != LEX_TOKEN_EOF &&
+                p->previous_kind != lex::LEX_TOKEN_EOF &&
                 pp_output_avoids_concatenation(p, t, fc))) {
         pp_output_append_character(p, ' ');
     }
@@ -822,7 +823,7 @@ spaced:
     sp = pp_token_spell(t, p->output + p->output_length, &l);
     if (sp != p->output + p->output_length)
         memcpy(p->output + p->output_length, sp, l);
-    if (t->kind == LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
+    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
         unlikely(memchr(p->output + p->output_length, '\\', l) != nullptr))
         l = pp_identifier_ucn_to_utf8(p->output + p->output_length, l);
     if (unlikely(t->ctr) && p->recording.on)
@@ -842,12 +843,12 @@ spaced:
                 PP_HEADER_CACHE_REGION_REJECT(p);
         }
     p->line_start_name_active = 0;
-    p->previous_after_period = p->previous_kind == LEX_TOKEN_PERIOD;
+    p->previous_after_period = p->previous_kind == lex::LEX_TOKEN_PERIOD;
     p->previous_kind = t->kind;
-    p->previous_is_wide_prefix = t->kind == LEX_TOKEN_IDENTIFIER && l == 1 &&
-                                 p->output[p->output_length] == 'L';
+    p->previous_is_wide_prefix = t->kind == lex::LEX_TOKEN_IDENTIFIER &&
+                                 l == 1 && p->output[p->output_length] == 'L';
     p->previous_end =
-        t->flags & LEX_TOKEN_FLAG_SPLICED ? nullptr : t->s + t->len;
+        t->flags & lex::LEX_TOKEN_FLAG_SPLICED ? nullptr : t->s + t->len;
     p->output_length += l;
     p->output_column++;
 }
@@ -876,7 +877,7 @@ int pp_text_render(pp *p, const char **out, size_t *len)
         if (unlikely(p->options->dump_defines) && !p->define_events_printed)
             pp_macro_define_events_flush(
                 p); /* the predefined macros before the first token */
-        if (t.kind == LEX_TOKEN_EOF)
+        if (t.kind == lex::LEX_TOKEN_EOF)
             break;
         pp_token_render(p, &t);
     }

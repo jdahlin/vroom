@@ -33,7 +33,7 @@ static uint32_t cc_pragma_weak_identifier_string(cc *c, uint32_t id)
     memcpy(k, s, static_cast<size_t>(l));
     memset(k + l, 0, 16);
     c->strs[c->nstr++] =
-        VCC_LITERAL(cstr, k, (uint32_t)l + 1, 1, LEX_TOKEN_STRING);
+        VCC_LITERAL(cstr, k, (uint32_t)l + 1, 1, lex::LEX_TOKEN_STRING);
     return c->nstr; /* (attrs hold index + 1) */
 }
 
