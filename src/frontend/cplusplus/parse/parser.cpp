@@ -229,6 +229,35 @@ node_index parser::violates_whatever_the_names(const char *rule,
 }
 
 /*
+ * [basic.lookup.unqual]/1: unqualified lookup of name finds no declaration,
+ * and the parser knows every declaration lookup could find: no declaration
+ * so far was kept as tokens (it may declare the name), the members of a
+ * class are not being collected (a later member may declare it), the
+ * lookup is not the parser's partial one after a qualified declarator-id
+ * (lookup_in_member_scope), the name
+ * is not in a template (a dependent base class may declare it,
+ * [temp.dep]/3), not declared only by a friend declaration, not a
+ * builtin the compiler declares at its first use, and not in clang's
+ * Microsoft compatibility, which declares names of its own (size_t) and
+ * looks up more [impl.clang].
+ */
+bool parser::undeclared_for_certain(uint32_t name)
+{
+    if (tree.count(syntax_kind::unparsed) || collecting_members ||
+        lookup_in_member_scope || names.within_template() ||
+        names_compiler_builtin(name) ||
+        tokens.files.behavior.microsoft_compatibility)
+        return false;
+    for (uint32_t declared : friend_names)
+        if (declared == name)
+            return false;
+    scope_index found = 0;
+    bool dependent = false;
+    return names.lookup_unqualified(name, found, dependent) ==
+           name_kind::not_declared;
+}
+
+/*
  * [implimits]/1: "Because computers are finite, C++ implementations are
  * inevitably limited in the size of the programs they can successfully
  * process."  /2's "Nesting levels of parenthesized expressions within a

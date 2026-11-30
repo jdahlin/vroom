@@ -788,8 +788,18 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
                      at_attribute_specifier(length) ||
                      at(preprocessing_op_or_punc::COMMA, length) ||
                      at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, length) ||
-                     at(preprocessing_op_or_punc::SEMICOLON, length)))
+                     at(preprocessing_op_or_punc::SEMICOLON, length))) {
+                    /* [dcl.type.simple]/2: a type-name is a name lookup
+                       finds declared as a type; one declared nowhere is
+                       clang's "unknown type name" */
+                    if (length == 1 && at_identifier() &&
+                        undeclared_for_certain(tokens.identifier(position)))
+                        return violates_whatever_the_names(
+                            "a type-name that lookup finds declared, not "
+                            "an undeclared name",
+                            "basic.lookup.unqual", position);
                     return beyond_this_step();
+                }
                 /* in an expression's type-id (a cast, new T[n]), what
                    follows is read by what the name is */
                 if (facts.type_specifier_seq)

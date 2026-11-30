@@ -406,7 +406,9 @@ node_index parser::id_expression(bool member)
         size_t id_mark = begin_node();
         token_index id_first = position;
         add_token();
-        if (kind == name_kind::not_declared && !template_keyword)
+        /* (a name declared nowhere is analysis's to diagnose) */
+        if (kind == name_kind::not_declared && !template_keyword &&
+            (qualifier || member || !known || !undeclared_for_certain(name)))
             unknown_name = true;
         /* [temp.names]/5: "A name prefixed by the keyword template shall be
            a template-id or the name shall refer to a class template or an

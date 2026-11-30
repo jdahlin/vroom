@@ -155,7 +155,7 @@ class/class.friend.3.cpp:10	pass
 class/class.friend.3.cpp:14	pass
 class/class.friend.4.cpp:5	pass
 class/class.friend.5.cpp:12	pass
-class/class.friend.5.cpp:13	refused
+class/class.friend.5.cpp:13	pass
 class/class.friend.5.cpp:14	pass
 class/class.friend.5.cpp:22	pass
 class/class.friend.5.cpp:8	pass
@@ -169,7 +169,7 @@ class/class.friend.9.cpp:13	pass
 class/class.friend.9.cpp:14	pass
 class/class.friend.9.cpp:15	pass
 class/class.friend.9.cpp:17	pass
-class/class.friend.9.cpp:18	refused
+class/class.friend.9.cpp:18	pass
 class/class.inhctor.init.2.cpp:23	pass
 class/class.inhctor.init.2.cpp:24	pass
 class/class.inhctor.init.2.cpp:31	pass
@@ -180,7 +180,7 @@ class/class.local.1.cpp:17	pass
 class/class.local.1.cpp:18	pass
 class/class.local.1.cpp:19	pass
 class/class.local.1.cpp:20	pass
-class/class.local.1.cpp:24	refused
+class/class.local.1.cpp:24	pass
 class/class.mem.1.cpp:6	pass
 class/class.mem.1.cpp:7	pass
 class/class.mem.2.cpp:10	pass
@@ -223,11 +223,11 @@ class/class.nest.1.cpp:15	pass
 class/class.nest.1.cpp:16	pass
 class/class.nest.1.cpp:17	pass
 class/class.nest.1.cpp:20	pass
-class/class.nest.1.cpp:25	refused
+class/class.nest.1.cpp:25	pass
 class/class.nest.2.cpp:0	pass
 class/class.nest.3.cpp:0	pass
-class/class.nested.type.1.cpp:10	refused
-class/class.nested.type.1.cpp:11	refused
+class/class.nested.type.1.cpp:10	pass
+class/class.nested.type.1.cpp:11	pass
 class/class.nested.type.1.cpp:12	pass
 class/class.nested.type.1.cpp:13	pass
 class/class.paths.1.cpp:8	pass
@@ -336,7 +336,7 @@ dcl/dcl.enum.4.cpp:17	pass
 dcl/dcl.enum.4.cpp:7	pass
 dcl/dcl.enum.4.cpp:8	pass
 dcl/dcl.enum.4.cpp:9	pass
-dcl/dcl.enum.5.cpp:10	refused
+dcl/dcl.enum.5.cpp:10	pass
 dcl/dcl.enum.5.cpp:12	refused
 dcl/dcl.enum.5.cpp:13	pass
 dcl/dcl.enum.5.cpp:14	pass

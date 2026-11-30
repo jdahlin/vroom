@@ -1279,6 +1279,14 @@ class parser
     bool spelled(const char *word);
     bool at_word(const char *word, unsigned ahead = 0);
     bool names_compiler_builtin(uint32_t name);
+    /* unqualified lookup of name finds nothing, and nothing the parser did
+       not read could declare it: the name is undeclared, not a later
+       step's */
+    bool undeclared_for_certain(uint32_t name);
+    /* the names of a qualified declarator-id's class are looked up now
+       ([basic.lookup.qual]/3), without the scopes around the declaration
+       (a friend's class) the parser does not chain to them */
+    bool lookup_in_member_scope = false;
     /* ( at tokens[ahead] begins a constructor's parameters ([class.ctor]) */
     bool constructor_parameters_follow(unsigned ahead);
     node_index ctor_initializer();
