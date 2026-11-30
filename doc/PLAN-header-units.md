@@ -291,6 +291,44 @@ at the 73% the headers share; only sharing per header can.
   standalone `vpp` of one TU records and gains nothing, and loses nothing
   measurable (recording is off unless `-fcxx-header-units`).
 
+### The design chosen (2026-11-30): precompiled headers as decision trees
+
+The user's direction: compile a header down the way a precompiled header
+is, to a decision tree.  Two parts:
+
+1. **A decision tree per header file** (file identity, options key): each
+   node tests one input of the header (a macro's definition and place,
+   whether a name is a macro, `__FILE__`, `__INCLUDE_LEVEL__`, later the
+   kind of a name for the parser and the declarations a lookup found for
+   the analysis); each leaf is one compiled variant.  Variants share the
+   tests they have in common (a header's inputs are read in the same order
+   until its variants part), so an `#include` evaluates each input once.
+   A leaf carries the result at every level that has one: the tokens
+   (HU1), the syntax tree (parsed units), the analysis (precompiled
+   units).  The tree is HU1's variant list made a trie.
+2. **The analysis leaf as an object file**: the header's records (its
+   entities, types, declarations) with local indices, and every reference
+   outside the header (`std::size_t` from `<cstddef>`, a base class from
+   another header) as a relocation: name, kind, signature, resolved
+   against the TU's state when the unit is loaded, then the records
+   appended with an index offset.  No index space per build, no layers in
+   sema: the analysis keeps its per-TU arrays and only loading is new.  A
+   later write to a loaded record (a class completed, a member defined) is
+   a write to the TU's copy.  The front end's indices are typed
+   (`table_index<entity_tag>`, `<type_tag>`, `<token_tag>`), so which field
+   points into which table is in the types: the relocation schema can be
+   listed per record and checked by the compiler.  What the analysis of the
+   header depended on in the TU (the declarations its lookups found
+   outside it) becomes inputs of the tree, so a TU that declares an
+   overload earlier gets another leaf or the text.
+
+Order: the tree (HU1's cache on it); parsed leaves (parser only: a
+header's syntax tree depends on its tokens and on the kinds of the names
+it looked up); the inventory of the analysis records (index fields by
+type, references out of the header) and one experiment, `<cstddef>`
+loaded into TUs and every analysis output compared; then the analysis
+leaf.  HU2-HU6 below are the earlier plan, kept for the record.
+
 ### HU2. Build-wide identifiers and types.  Status: not started.
 Identifier numbers and hash-consed types shared by all TUs of a build
 (concurrent insert, immutable records), so tokens and types of one unit mean
