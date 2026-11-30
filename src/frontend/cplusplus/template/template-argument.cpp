@@ -1910,8 +1910,47 @@ analysis_result semantic_analysis::default_template_arguments(
         if (!form.has_default) {
             if (substituting)
                 return analysis_result::ill_formed;
-            return not_supported_because(
-                at, "temp.arg", "a parameter with no argument and no default");
+            /* (a parameter the function's parameter list names may be
+               deduced from a type the deduction here does not follow:
+               void () noexcept(B)) */
+            uint32_t own_name =
+                entity_table[template_parameter_entities[ft.first_parameter +
+                                                         i]]
+                    .name;
+            bool in_function_parameters = false;
+            owned_array<SyntaxElement> pending;
+            for (auto child : ft.declaration.elements())
+                pending.append(child);
+            while (!pending.empty()) {
+                SyntaxElement x = pending.back();
+                pending.resize(pending.size() - 1);
+                if (x.is_token())
+                    continue;
+                if (x.is(syntax_kind::parameters_and_qualifiers)) {
+                    for (token_index k = x.first_token(); k < x.end_token();
+                         k++)
+                        in_function_parameters =
+                            in_function_parameters ||
+                            (own_name &&
+                             tokens[k].kind == token_kind::identifier &&
+                             tokens.identifier(k) == own_name);
+                    continue;
+                }
+                for (auto child : x.elements())
+                    pending.append(child);
+            }
+            if (in_function_parameters)
+                return not_supported_because(
+                    at, "temp.arg",
+                    "a parameter with no argument and no default");
+            /* [temp.arg]/4: "a template argument list can be empty" only
+               with defaults; [temp.deduct]/5: a parameter neither deduced
+               nor defaulted has no value, and the deduction fails
+               ([temp.deduct]/1) */
+            return ill_formed(at,
+                              "a template parameter has no argument, no "
+                              "default and cannot be deduced",
+                              "temp.deduct");
         }
         /* the names of the declaration that gave the default
            ([temp.param]/12, merged: they may differ from the

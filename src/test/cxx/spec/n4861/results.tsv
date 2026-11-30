@@ -874,8 +874,8 @@ temp/temp.arg.6.cpp:8	pass
 temp/temp.arg.6.cpp:9	pass
 temp/temp.arg.7.cpp:0	pass
 temp/temp.arg.explicit.2.cpp:10	refused
-temp/temp.arg.explicit.2.cpp:8	refused
-temp/temp.arg.explicit.3.cpp:10	refused
+temp/temp.arg.explicit.2.cpp:8	pass
+temp/temp.arg.explicit.3.cpp:10	pass
 temp/temp.arg.explicit.3.cpp:11	pass
 temp/temp.arg.explicit.4.cpp:0	refused
 temp/temp.arg.nontype.1.cpp:25	pass
