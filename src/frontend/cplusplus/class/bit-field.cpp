@@ -85,6 +85,10 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                           "class.bit");
     expression_meaning w;
     VTRY(r, expression(width_expression, w));
+    /* [expr.const]/10: a class object is implicitly converted */
+    if (type_table[w.type.unqualified()].kind == type_kind::class_type) {
+        VTRY_SET(r, switch_class_condition(declaration, w));
+    }
     VTRY_SET(r, operand_value(declaration, w));
     promote_enumeration(w);
     if (!is_integral(w.type))

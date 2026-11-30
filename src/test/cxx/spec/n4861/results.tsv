@@ -68,7 +68,7 @@ basic/namespace.qual.3.cpp:19	pass
 basic/namespace.qual.3.cpp:20	pass
 basic/namespace.qual.3.cpp:21	pass
 basic/namespace.qual.3.cpp:22	pass
-basic/namespace.qual.5.cpp:10	refused
+basic/namespace.qual.5.cpp:10	pass
 basic/namespace.qual.6.cpp:18	pass
 class/class.abstract.1.cpp:0	pass
 class/class.abstract.2.cpp:5	pass
@@ -298,7 +298,7 @@ dcl/dcl.attr.grammar.1.cpp:8	pass
 dcl/dcl.attr.grammar.2.cpp:10	pass
 dcl/dcl.attr.grammar.2.cpp:7	pass
 dcl/dcl.attr.grammar.2.cpp:9	pass
-dcl/dcl.attr.likelihood.1.cpp:0	refused
+dcl/dcl.attr.likelihood.1.cpp:0	pass
 dcl/dcl.attr.nodiscard.1.cpp:0	pass
 dcl/dcl.attr.noreturn.1.cpp:5	pass
 dcl/dcl.constexpr.1.cpp:12	pass
@@ -639,8 +639,8 @@ expr/expr.const.3.cpp:28	wrong
 expr/expr.const.3.cpp:33	pass
 expr/expr.const.3.cpp:36	pass
 expr/expr.const.3.cpp:9	pass
-expr/expr.const.4.cpp:12	refused
-expr/expr.const.4.cpp:13	refused
+expr/expr.const.4.cpp:12	pass
+expr/expr.const.4.cpp:13	pass
 expr/expr.const.5.cpp:7	pass
 expr/expr.const.5.cpp:8	refused
 expr/expr.const.6.cpp:0	pass

@@ -473,10 +473,12 @@ analysis_result semantic_analysis::declare(
                     "using declaration or directive");
             for (entity_index y = in; y != scope; y = entity_table[y].enclosing)
                 if (!y || !entity_table[y].inline_)
-                    return not_supported_because(
-                        declaration, "dcl.meaning",
-                        "a qualified redeclaration of a "
-                        "member of a nested namespace");
+                    return ill_formed_at_token(
+                        id,
+                        "the nested-name-specifier of a declarator-id shall "
+                        "nominate the namespace the declared name is a "
+                        "member of (not one of a nested namespace)",
+                        "dcl.meaning");
             scope = in;
         }
     } else {

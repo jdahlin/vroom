@@ -4276,6 +4276,10 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     }
     expression_meaning e;
     VTRY(r, expression(n[2], e));
+    /* [expr.const]/8: a class object is contextually implicitly converted */
+    if (type_table[e.type.unqualified()].kind == type_kind::class_type) {
+        VTRY_SET(r, switch_class_condition(n, e));
+    }
     /* [expr.const]/8: "An integral constant expression is an expression of
        integral or unscoped enumeration type, implicitly converted to a
        prvalue": a constexpr variable's value, an enumerator's promoted */
