@@ -2217,8 +2217,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                constant expression": the default-initialization of a class
                with no user-provided constructor leaves a member without a
                default member initializer indeterminate
-               ([dcl.init.general]/7.2, [expr.const]/5.8), so none is
-               const-default-constructible ([dcl.init.general]/7) */
+               ([dcl.init]/7.2, [expr.const]/5.8), so none is
+               const-default-constructible ([dcl.init]/7) */
             if (!by_constructor && !c.details().dynamic &&
                 !c.details().first_constructor && c.member_count &&
                 !const_default_constructible(record.entity))

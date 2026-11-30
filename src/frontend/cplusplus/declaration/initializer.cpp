@@ -1304,7 +1304,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        cause); other forms not analysed */
     /* (outside a substitution, one from a scalar, and in a translation unit
        with no error yet: a class source's conversion functions are not all
-       analysed here, and clang does not follow an error with this one when
+       analysed here, and clang [impl.clang] does not follow an error with this one when
        a class it names is broken) */
     bool scalar_source =
         type_table[m.type.unqualified()].kind == type_kind::fundamental ||
