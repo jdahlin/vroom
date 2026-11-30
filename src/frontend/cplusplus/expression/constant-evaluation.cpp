@@ -5926,9 +5926,12 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
            declaration of a block variable with static or thread storage
            duration, unless that variable is usable in constant
            expressions" */
+        /* (closure.7's `static int s;` in a generic lambda's call
+           operator: no specialization of it is constexpr, its call is
+           none, [expr.prim.lambda.closure]/4, [expr.const]/5.2) */
         if (!e.automatic) {
             if (!e.constexpr_ && !(e.type.cv() & cv_const))
-                return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
         /* [basic.scope.pdecl]/1: the variable is in scope in its own
