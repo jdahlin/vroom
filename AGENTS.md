@@ -32,6 +32,8 @@ relative to it); `TODO.md` stays at the top.
   `src/include/`, `frontend/`, `bin/`, ...) before a C++ front end.
 - `PLAN-build.md` (steps B0-B6): `vbuild`, a drop-in `ninja` that compiles,
   schedules and links in-process (Stockfish, Skia, then OpenTTD and V8).
+- `PLAN-header-units.md` (steps HU0-HU7): each C++ header analysed once per
+  build and composed into the TUs that include it (vbuild's B5).
 - `PLAN-release.md`: what vcc 1.0 is and its release gates G0-G9;
   work toward the release should move a gate, and update its status there.
 - `RESEARCH-preprocessor.md`: preprocessor design and prior art.

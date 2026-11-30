@@ -208,7 +208,13 @@ run.
 started.
 
 ### B5: shared state across TUs, and compile-to-link pipelining
-Header snapshots and instantiations shared within a run under B0's keys;
+The user chose real header units (2026-11-30) over PLAN-cxx-snapshot's
+prefix fork: each header analysed once per build and composed into each TU
+that includes it, keeping the TU's own include structure; the plan is
+`doc/PLAN-header-units.md` (HU0-HU7, decisions D1-D4 open).  Within a cold
+build, where a unit's header list must be learned, the first TU of each key
+compiles normally and its dependencies say what the others can share.
+Header units and instantiations shared within a run under B0's keys;
 links that start as objects arrive; objects written only when needed.
 **Validation:** outputs byte-identical to B3's; cold time and memory reported
 against B4.  **Status:** not started.
