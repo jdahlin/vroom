@@ -790,6 +790,23 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
         function_templates[f].parameter_count !=
             function_templates[g].parameter_count)
         return 0;
+    /* (the function parameters' types of the same form at least: T against
+       const T & are not equivalent, PR53640) */
+    {
+        qualified_type ft = entity_table[function_templates[f].entity].type;
+        qualified_type gt = entity_table[function_templates[g].entity].type;
+        checked_span<const qualified_type> fl =
+            type_table.parameters(ft.unqualified());
+        checked_span<const qualified_type> gl =
+            type_table.parameters(gt.unqualified());
+        if (fl.size() != gl.size())
+            return 0;
+        for (size_t i = 0; i < fl.size(); i++)
+            if (fl[i].cv() != gl[i].cv() ||
+                type_table[fl[i].unqualified()].kind !=
+                    type_table[gl[i].unqualified()].kind)
+                return 0;
+    }
     bool fc = ordering_constrained(f);
     bool gc = ordering_constrained(g);
     if (fc && gc)
@@ -802,7 +819,10 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
 bool semantic_analysis::ordering_constrained(template_ref f)
 {
     const function_template &ft = function_templates[f];
-    if (template_head_constrained(ft.declaration))
+    /* ([temp.constr.decl]/3: the template-head's constraints and the
+       trailing requires-clause's) */
+    if (template_head_constrained(ft.declaration) ||
+        trailing_constraint(ft.declaration))
         return true;
     if (!ft.implicit_guide || !ft.guide_constructor)
         return false;
