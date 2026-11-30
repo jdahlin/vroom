@@ -425,7 +425,19 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             bool declares_only = !item.is(syntax_kind::init_declarator);
             if (!declares_only)
                 item = item[0];
-            VTRY(nr, nested_name_specifier(item[0].index(), ns));
+            /* (the qualified-id behind ptr-operators and before an array's
+               bound: T *C<A>::m, T C<A>::m[N], as out_of_class_variable_member
+               reads it) */
+            SyntaxElement q = item;
+            while (q.is(syntax_kind::ptr_declarator,
+                        syntax_kind::noptr_declarator) &&
+                   q.size()) {
+                if (q.is(syntax_kind::ptr_declarator))
+                    q = q[q.size() - 1];
+                else
+                    q = q[0];
+            }
+            VTRY(nr, nested_name_specifier(q[0].index(), ns));
             entity_index v = 0;
             if (is_class_entity(ns.entity)) {
                 define_waiting_members(ns.entity, member_name, false);
@@ -445,6 +457,16 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 !entity_table[v].constexpr_ && !entity_table[v].type.cv()) {
                 entity_table[v].defined = false;
                 entity_table[v].definition = 0;
+                /* [temp.static]/2: a member the class declares an array of
+                   unknown bound has the specialization's bound, not the
+                   one the template's definition gave it */
+                const struct type &now =
+                    type_table[entity_table[v].type.unqualified()];
+                if (now.kind == type_kind::array &&
+                    declared_unknown_bound(v, member_name))
+                    entity_table[v].type = qualified_type::make(
+                        type_table.array_of_unknown_bound_of(now.operand),
+                        entity_table[v].type.cv());
                 /* (not the template's weak, inline copy) */
                 entity_table[v].inline_ = false;
                 if (declares_only) {
@@ -2207,6 +2229,31 @@ entity_index semantic_analysis::most_constrained_of_type(entity_index first,
     if (!best)
         return match;
     return best;
+}
+
+/* whether the first declaration of the static data member v, named
+   name, declares it an array of unknown bound: name [ ] */
+bool semantic_analysis::declared_unknown_bound(entity_index v,
+                                               token_index name) const
+{
+    uint32_t d = entity_table[v].first_declaration;
+    if (!d)
+        return false;
+    SyntaxRef node = entity_table.declaration(d).node;
+    if (!node)
+        return false;
+    uint32_t spelled = tokens.identifier(name);
+    token_index end = tree[node.index()].end_token;
+    for (token_index t = node.first_token(); t + 2 < end; t++)
+        if (tokens[t].kind == token_kind::identifier &&
+            tokens.identifier(t) == spelled &&
+            tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+            tokens[t + 1].op_or_punc ==
+                preprocessing_op_or_punc::LEFT_BRACKET &&
+            tokens[t + 2].kind == token_kind::operator_or_punctuator &&
+            tokens[t + 2].op_or_punc == preprocessing_op_or_punc::RIGHT_BRACKET)
+            return true;
+    return false;
 }
 
 entity_index semantic_analysis::explicit_instantiation_target(

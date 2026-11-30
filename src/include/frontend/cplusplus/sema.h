@@ -8072,6 +8072,7 @@ class semantic_analysis
     bool ordering_constrained(template_ref f);
     int constraint_subsumption_order(template_ref f, template_ref g);
     int member_constraint_order(entity_index f, entity_index g);
+    bool declared_unknown_bound(entity_index v, token_index name) const;
     entity_index most_constrained_of_type(entity_index first,
                                           entity_index match,
                                           qualified_type type, uint32_t cv);

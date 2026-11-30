@@ -1080,7 +1080,7 @@ temp/temp.res.8.cpp:10	pass
 temp/temp.spec.1.cpp:0	pass
 temp/temp.spec.2.cpp:0	pass
 temp/temp.static.1.cpp:0	pass
-temp/temp.static.2.cpp:8	refused
+temp/temp.static.2.cpp:8	pass
 temp/temp.variadic.1.cpp:9	pass
 temp/temp.variadic.4.cpp:0	pass
 temp/temp.variadic.6.cpp:9	pass
