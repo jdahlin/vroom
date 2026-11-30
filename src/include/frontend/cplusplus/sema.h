@@ -4027,7 +4027,26 @@ class semantic_analysis
     /* the function whose default argument is analysed: a lambda in it
        belongs to the function ([abi:closure-types]) */
     entity_index default_argument_function = 0;
+    /* the entities made before the default argument was analysed are
+       below this */
+    entity_index default_argument_entities_from = 0;
+    /* an init-capture's initializer in a default argument is analysed */
+    bool init_capture_in_default = false;
     analysis_result member_default_arguments(entity_index c);
+    /* [dcl.fct.default]/4: "a function declaration in block scope has its
+       own set of default arguments": a function declared in the block
+       block_defaults_scope has its set emptied for that block (what the
+       declarations of the block add is the set), and the set it had is
+       put back where the block ends (block_defaults_restore) */
+    entity_index block_defaults_scope = 0;
+    struct block_default_save {
+        entity_index scope = 0, function = 0;
+        uint32_t first = 0, count = 0;
+        bool unknown = false;
+    };
+    owned_array<block_default_save> block_default_saves;
+    void block_defaults_open(entity_index f);
+    void block_defaults_restore(entity_index scope);
     /* ... of the member function f declared by declaration: kept for then */
     void defer_default_arguments(entity_index f, SyntaxRef declaration,
                                  const owned_array<parameter_meaning> &list);

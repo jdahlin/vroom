@@ -326,6 +326,15 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
                                                     token_index name,
                                                     bool by_reference)
 {
+    /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
+       default argument shall not implicitly or explicitly capture any local
+       entity" */
+    if (default_argument_function && e < default_argument_entities_from)
+        return ill_formed_at_token(name,
+                                   "a lambda-expression appearing in a "
+                                   "default argument shall not capture any "
+                                   "local entity",
+                                   "expr.prim.lambda.capture");
     capture_record record;
     record.by_reference = by_reference;
     const entity x = entity_table[e];
@@ -456,6 +465,10 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         analysis_result r = analysis_result::well_formed;
         {
             expansion_scope scope(*this, pack, k);
+            /* ([dcl.fct.default]/7: the initializer is in the default
+               argument, not in the lambda's body) */
+            scoped_value<bool> in_default(init_capture_in_default,
+                                          default_argument_function != 0);
             r = deduced_initializer(n[i + 1], v, type, value);
         }
         declaration_deduced = outer_deduced;
@@ -665,6 +678,15 @@ analysis_result semantic_analysis::capture_variable(lambda_context &l,
     /* a generic lambda's closure is complete: the names its body had
        when the lambda-expression was analysed are captured
        (implicit_captures) */
+    /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
+       default argument shall not implicitly or explicitly capture any local
+       entity" */
+    if (default_argument_function && e < default_argument_entities_from)
+        return ill_formed_at_token(t,
+                                   "a lambda-expression appearing in a "
+                                   "default argument shall not capture any "
+                                   "local entity",
+                                   "expr.prim.lambda.capture");
     if (l.sealed && l.default_capture != capture_default::none)
         return not_supported_because(
             current_declaration, "expr.prim.lambda.capture",
