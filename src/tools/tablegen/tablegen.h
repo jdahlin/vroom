@@ -211,7 +211,9 @@ struct Record {
     std::string name;
     std::vector<Layer> layers;
     std::vector<const ClassDef *> classes; /* all superclasses, base first */
-    const LetFrame *lets = nullptr;        /* innermost */
+    const LetFrame *lets = nullptr;        /* innermost: lets around the def */
+    const LetFrame *site_lets = nullptr; /* lets around the defm that made it */
+    size_t own = 0;                      /* index of the body's layer */
     std::string location;
     bool anonymous = false;
     mutable std::unordered_map<std::string, Value> cache;
@@ -221,6 +223,7 @@ struct Record {
 struct ExecContext {
     Scope *scope = nullptr;
     const LetFrame *lets = nullptr;
+    const LetFrame *site_lets = nullptr; /* the defm's, applied after `lets` */
     bool in_multiclass = false;
     std::string prefix; /* the defm's name inside a multiclass */
     /* classes a defm adds to every record it makes, with their argument scope */

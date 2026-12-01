@@ -284,6 +284,7 @@ void Database::define(const Stmt &s, ExecContext &context)
     Record &record = record_store.emplace_back();
     record.name = name;
     record.lets = context.lets;
+    record.site_lets = context.site_lets;
     record.location = s.body->location;
     record.anonymous = s.name == nullptr;
     Scope *own = new_scope(context.scope);
@@ -294,6 +295,7 @@ void Database::define(const Stmt &s, ExecContext &context)
     for (const FieldStmt &f : s.body->fields)
         if (f.kind == FieldStmt::defvar)
             bind_thunk(own, f.name, f.value, own, nullptr, &record);
+    record.own = record.layers.size();
     record.layers.push_back({s.body, own});
     for (const auto &[parent, where] : context.extra)
         inherit(record, *parent->cls, parent->args, parent->names, where,
@@ -367,7 +369,8 @@ void Database::instantiate_multiclass(const ParentRef &parent,
         instantiate_multiclass(base, name, context, s, location);
     ExecContext inner;
     inner.scope = s;
-    inner.lets = combine_lets(context.lets, mc.lets);
+    inner.lets = mc.lets;
+    inner.site_lets = combine_lets(context.lets, context.site_lets);
     inner.extra = context.extra;
     inner.in_multiclass = true;
     inner.prefix = name;
@@ -625,7 +628,11 @@ Value Database::resolve_field(const Record &record,
             }
         }
     };
-    for (const Layer &layer : record.layers) {
+    /* parents, the lets around the def, the body, the lets around the defm */
+    for (size_t at = 0; at < record.layers.size(); ++at) {
+        const Layer &layer = record.layers[at];
+        if (at == record.own)
+            apply_lets(record.lets);
         auto it = layer.cls->index.find(name);
         if (it != layer.cls->index.end())
             for (unsigned i : it->second)
@@ -633,7 +640,7 @@ Value Database::resolve_field(const Record &record,
         if (layer.cls->lets)
             apply_lets(layer.cls->lets);
     }
-    apply_lets(record.lets);
+    apply_lets(record.site_lets);
     if (!type)
         throw Error("record " + record.name + " has no field " + name);
     Value result;
