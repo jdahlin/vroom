@@ -163,7 +163,10 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors,
            trivially copyable: libc++'s __find_first_set casts a vector of
            bool to an integer) */
+        /* ([basic.types]/9: an enumeration is a scalar type,
+           trivially copyable: std::bit_cast of a V8 enum class) */
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
+            x.kind == type_kind::enumeration ||
             (x.kind == type_kind::fundamental &&
              x.fundamental == fundamental_type::bfloat16))
             continue;

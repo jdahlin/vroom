@@ -21,7 +21,10 @@ Each TU of d8 is compiled by vpp with clang's own arguments (without the
 dependency file); the summary groups the TUs that fail by their first error,
 as bench/cxx-json.py does.  bench/v8/link.py links and runs them.
 
-  bench/v8/run.py [-j N] [--timeout S] [--force] [-v] [PAT]
+  bench/v8/run.py [-j N] [--timeout S] [--force] [--failing] [-v] [PAT]
+
+--failing compiles only the TUs that failed in the last run (a loop on the
+failures; a full run afterwards checks that nothing that compiled broke).
 
 Results are cached in build/v8/cache.json (key: command line, source and vpp
 size and mtime); a change to a header alone needs --force.
@@ -107,6 +110,9 @@ def main():
     ap.add_argument('--timeout', type=int, default=120)
     ap.add_argument('--force', action='store_true')
     ap.add_argument('-v', action='store_true')
+    ap.add_argument('--failing', action='store_true',
+                    help='only the TUs that did not compile in the last run '
+                    '(their results are refreshed; the others keep theirs)')
     ap.add_argument('--bin-dir', default=os.path.join(R, 'build/linux/src'))
     a = ap.parse_args()
     vpp = os.path.abspath(os.path.join(a.bin_dir, 'vpp'))
@@ -119,6 +125,10 @@ def main():
     todo, results = [], {}
     for src, _, args in commands():
         if a.pattern not in src:
+            continue
+        if a.failing and cache.get(src, {}).get('result', {}).get(
+                'state') == 'ok':
+            results[src] = cache[src]['result']
             continue
         s = os.stat(os.path.join(BUILD, src))
         key = json.dumps([args, s.st_size, s.st_mtime, st.st_size,
