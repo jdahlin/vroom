@@ -78,6 +78,17 @@ same place, `llvm/include/llvm/CodeGen/ValueTypes.td:72`: `defset` is not
 supported.  Expected further gaps: `defvar`, `!`-operators beyond what the
 builtins use (`!if`, `!foreach`, `!listconcat`, `!strconcat`, `!cast`,
 `!subst`), `let` blocks over many defs, `Inst{..}` bit-range assignment.
+Progress: `defset` and `assert` (skipped) are in; both targets now stop at
+`Intrinsics.td:402`, `!filter(iit, IIT_all, !or(!isa<IIT_VT>(iit), ...))`:
+`!filter`, `!isa` and friends need the evaluator to run over lists of
+records, which today it does not (it evaluates builtins' fields lazily and
+skips dag bodies).  Each further error is of that kind (dags, `bits<N>`
+and `Inst{..}`, `!foreach`, `!cast`), so a full reader is a TableGen
+re-implementation, not a patch: estimate it before IB1 (decision for IB0:
+a reader of the whole backend `.td`, or a reader of only what the
+generator needs by a narrower path, e.g. `llvm-tblgen --dump-json` run by
+the developer who regenerates, checked in as `.inc`; the build is free of
+LLVM either way).
 The work is the loop: run, take the next error, add the construct, compare
 the records with `llvm-tblgen --dump-json`.  Vendoring: the clang `.td` are
 checked in under `contrib/clang-builtins/` (unmodified upstream paths,
