@@ -83,6 +83,22 @@ nothing tells the reader which names exist (typos compile).
    `opt.cpp`, VIR lowering): predicates from the traits above
    (`is_move`, `sets_flags`, `commutes`) instead of name compares.
 
+7. **Costs, so a target picks the right instruction** (not needed yet; the
+   schema must not rule it out).  LLVM's scheduling models
+   (`SchedMachineModel`, `SchedWriteRes`, `InstrItineraries`, per CPU:
+   Apple M1, Cortex-A53/A76, Skylake, Zen) give each instruction latency,
+   reciprocal throughput, micro-ops and ports; `--dump-json` exposes them,
+   `llvm-mca` and `llvm-exegesis` can cross-check.  Each row has a stable
+   index (`x64_op`/`a64_op`); costs live in a separate generated table per
+   CPU, `cost[cpu][op]` (packed: latency, throughput, uops, 3 bytes), so
+   a target pays only for the CPUs it ships and rows stay unchanged.
+   Query: `isa_cost(cpu, op)`; a selector asks for the cheapest of several
+   equivalent forms (`madd` vs `mul`+`add`, `cmov` vs branch, `lea` vs
+   `add`, NEON vs SVE forms, `-mcpu=`/`-mtune=`).  Selection stays in the
+   walker/VIR lowering; the generated data only answers "what does this
+   cost on CPU X".  Defaults come from `-mcpu`; unknown CPUs use a generic
+   model.
+
 Open decisions (to settle in IB0, default: follow clang/LLVM):
 - Fetch pinned `llvm/lib/Target/{X86,AArch64}` + `llvm/include/llvm/IR` +
   `llvm/include/llvm/Target` by `fetch-testsuites.sh llvm-td`, same commit
@@ -105,6 +121,7 @@ Open decisions (to settle in IB0, default: follow clang/LLVM):
 | IB4 | x86 builtins: `x86_builtin` enum from the builtin `.td`; `simd.cpp`'s `x64_instructions[]`, operator list and every `strcmp` on builtin names become table lookups and traits.  `gen-x86stencils.py` emits against the enums. | `vcc-x86intrinsics.py`, `stockfish/run.py`, `gen-x86stencils.py` output unchanged apart from names |
 | IB5 | Registers: `x64_reg`/`a64_reg` tables; inline-asm clobbers, `"rsp"`/`"st(1)"` compares in `codegen/walk` and `arch/*/codegen`. | `vcc-ctests` (inline asm), kernel build `vccd-kbuild.sh` |
 | IB6 | Typed emit API and compile-time operand checks; migrate `rec.h`/`ins.h` op lists and the optimizer predicates to traits. | all C suites at -O1/-O2/-O3, `record-passes.py`, `vbench.py gate` (compile time not worse than 1 %) |
+| IB8 | Costs: `gen-isa-cost.py` from the `SchedModel` records, one table per CPU the driver knows (`-mcpu`/`-mtune`), `isa_cost()`; first user: one choice in the lowering (e.g. `madd` vs `mul`+`add`), measured with `vbench.py` on that CPU. Decide at IB0 whether row layout needs a reserved scheduling-class id. | `llvm-mca` agrees on sample blocks; `vbench.py gate` |
 | IB7 | Guard: `bench/quality.py` rule (no `strcmp` family in `codegen/`, `arch/*/codegen`, VIR); `--check` regeneration step in `ci/premerge.sh` when the `.td` are present. | CI |
 
 Order: IB0 first.  IB1 before IB3 because a64 encodings are fixed-width and
@@ -115,6 +132,6 @@ the assemblers once the enums exist.
 ## Non-goals
 
 - Instruction selection from `.td` patterns (we keep our own walker/VIR
-  lowering); only the instruction *description* is generated.
+  lowering); only the instruction *description* and its costs are generated.
 - Running tblgen or reading `.td` at run time.
 - WebAssembly (disabled; its `.s` text path is unchanged).
