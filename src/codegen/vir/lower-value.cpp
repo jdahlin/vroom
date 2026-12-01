@@ -1084,9 +1084,21 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
     auto constant = [&](unsigned i, int64_t *out) {
         cc::Value value;
-        if (!cc::eval(c, arg[i], &value) || value.kind != cc::CC_VALUE_INTEGER)
+        if (cc::eval(c, arg[i], &value) && value.kind == cc::CC_VALUE_INTEGER) {
+            *out = static_cast<int64_t>(value.i);
+            return true;
+        }
+        /* a parameter of an inlined header function (`_mm512_mask_floor_ps`'s
+           mask) that the walker holds as a constant: its value */
+        const cc::node *a = N(arg[i]);
+        if (a->op != cc::AST_NODE_VARIABLE)
             return false;
-        *out = static_cast<int64_t>(value.i);
+        codegen_value known;
+        if (!walk_symbol_constant_get_t<virbuild_walk_target>(e, a->a,
+                                                              &known) ||
+            known.kind != CODEGEN_VALUE_CONSTANT)
+            return false;
+        *out = static_cast<int64_t>(known.integer);
         return true;
     };
     /* a name's spelling at this width: ymm 256, zmm 512 */
