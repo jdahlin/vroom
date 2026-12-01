@@ -38,10 +38,13 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
         return false;
     uint32_t id = analysis.token_identifier(name.token());
     entity_index target = 0;
-    for (entity_index s = analysis.entity_table[t].enclosing;;
+    /* (a member's own requires-clause: its class's members first) */
+    if (constraint_members)
+        target = analysis.entity_table.find(constraint_members, id);
+    for (entity_index s = analysis.entity_table[t].enclosing; !target;
          s = analysis.entity_table[s].enclosing) {
         target = analysis.entity_table.find(s, id);
-        if (target || !s)
+        if (!s)
             break;
     }
     if (!target || analysis.entity_table[target].kind != entity_kind::variable)
