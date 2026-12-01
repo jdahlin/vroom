@@ -535,6 +535,12 @@ bool c_lowering::constant_initializer(uint32_t n) const
         int64_t adjustment = 0;
         if (member_pointer_value(n, member, adjustment))
             return true;
+        /* integer-to-pointer cast of a constant integer (e.g.
+           reinterpret_cast<T*>(1)) is emitted as constant data */
+        if (record(x.type).kind == type_kind::pointer && x.a &&
+            node(x.a).evaluation == constness::constant &&
+            record(node(x.a).type).kind == type_kind::fundamental)
+            return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == constness::constant &&
                (static_cast<conversion_kind>(x.op) !=
