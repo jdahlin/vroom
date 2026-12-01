@@ -925,7 +925,7 @@ analysis_result semantic_analysis::unary(SyntaxRef n, expression_meaning &m)
                                   "integer elements",
                                   "ext.gnu");
             m.type = qualified_type::make(m.type.unqualified(), cv_none);
-            m.evaluation = constness::not_constant;
+            m.evaluation = constness::unknown;
             m.beyond_integral_constant = true;
             break;
         }
