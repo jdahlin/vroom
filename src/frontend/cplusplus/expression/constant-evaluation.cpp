@@ -4678,6 +4678,16 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             place_value(state, place) = constant_value();
         return c;
     }
+    case semantic_kind::constant:
+        /* A null pointer constant of pointer type (e.g. a function pointer
+           non-type template parameter defaulted to nullptr). */
+        if (type_table[x.type.unqualified()].kind == type_kind::pointer &&
+            x.value == 0) {
+            v = constant_value();
+            v.kind = constant_value_kind::pointer;
+            return constness::constant;
+        }
+        return CONST_UNKNOWN;
     /* initialization: [dcl.init], [class.dtor] */
     case semantic_kind::bind_reference:
     default:
