@@ -422,6 +422,7 @@ verdict CXX/class/class.compare/class.spaceship/p2.cpp -std=c++2a: ill-formed fo
 verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 432 (1 declarations)
 verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++20: ill-formed for us, accepted by clang: line 432 (1 declarations)
 verdict CXX/class/class.init/class.copy.elision/p3.cpp -std=c++23: ill-formed for us, accepted by clang: line 432 (1 declarations)
+verdict CXX/class/class.local/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 3 (1 declarations)
 verdict CXX/class/class.static/class.static.data/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 48 (1 declarations)
 verdict CXX/class/class.static/class.static.data/p3.cpp -std=c++1z: ill-formed for us, accepted by clang: line 48 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp -std=c++20 -DCXX14 -DCXX2A: ill-formed for us, accepted by clang: line 146 (1 declarations)

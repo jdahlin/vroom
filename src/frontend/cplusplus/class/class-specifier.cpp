@@ -506,9 +506,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
            previous declaration."  A member of a namespace; a nested class
            defined outside its class has no rules yet */
         if (outer || at_block_scope() || function_state.active)
-            return not_supported_because(
-                n, "class.pre",
-                "a qualified class definition inside a class or function");
+            return ill_formed(
+                n, "a qualified class definition inside a class or function",
+                "class.pre");
         nominated_scope q;
         VTRY(qr, nested_name_specifier(head_qualifier, q));
         if (!is_namespace(q.entity)) {
@@ -723,9 +723,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         if (prior.kind != entity_kind::class_type)
             /* a class and a variable or function of one name
                ([basic.scope.hiding]/2) */
-            return not_supported_because(
-                n, "basic.scope.hiding",
-                "a class with the name of an entity that is no class");
+            return ill_formed(
+                n, "a class with the name of an entity that is no class",
+                "basic.scope.hiding");
         /* [basic.def.odr]/1: "No translation unit shall contain more than
            one definition of any variable, function, class type,
            enumeration type, template, default argument for a parameter
@@ -2855,9 +2855,10 @@ analysis_result semantic_analysis::member_declarator(
     }
     if (!s.has_type && declares_special_member(c, d))
         /* a cv-qualifier or another specifier with a constructor */
-        return not_supported_because(declaration, "class.ctor",
-                                     "a constructor declared with a specifier "
-                                     "or cv-qualifier but no type");
+        return ill_formed(declaration,
+                          "a constructor declared with a specifier "
+                          "or cv-qualifier but no type",
+                          "class.ctor");
     if (s.cxx_thread_local && !is_static)
         /* [dcl.stc]/3: "It shall be applied only to the declaration of a
            variable of namespace or block scope, to a structured binding
@@ -4305,9 +4306,10 @@ analysis_result semantic_analysis::static_member_definition(
             "an inline static data member definition before C++17");
     /* static or extern on the definition: clang's error */
     if (s.static_ || s.extern_)
-        return not_supported_because(
-            declaration, "class.static.data",
-            "a static data member definition declared static or extern");
+        return ill_formed(
+            declaration,
+            "a static data member definition declared static or extern",
+            "class.static.data");
     entity_index e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == entity_kind::none)
         return not_supported_because(declaration, "class.static.data",
