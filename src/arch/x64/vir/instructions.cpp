@@ -726,6 +726,23 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_text_append(L, text);
             return;
         }
+        if (vir::type_is_vector(i->type) &&
+            vir::type_size(L->function->insns[i->a].type) <
+                vir::type_size(i->type)) {
+            /* a vector of a wider one from a narrower one (vcvtph2ps) */
+            char text[96];
+            const char *source = "xmm", *result = "ymm";
+
+            if (vir::type_size(L->function->insns[i->a].type) == 32)
+                source = "ymm";
+            if (vir::type_size(i->type) == 64)
+                result = "zmm";
+            snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+                     x64_x86_code_mnemonic(i->c), source, x64_vector_index(a),
+                     result, x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
         if (L->vector_load &&
             (i->a == L->vector_load || i->b == L->vector_load)) {
             int first = a;

@@ -1195,7 +1195,7 @@ static const char *const x64_x86_operators[] = {
     "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
     "rcp14ps",    "cvtdq2ps",    "cvttps2dq",   "extractf128", "extracti64x4",
     "permq",      "perm2i128",   "perm2f128",   "pgatherdd",   "gatherdps",
-    "pgatherdq",  "gatherdpd"};
+    "pgatherdq",  "gatherdpd",   "cvtph2ps",    "cvtps2ph"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1378,7 +1378,9 @@ VPRIV bool x64_vector_plan_get(codegen_context *e, int op,
                                bool b_vector, bool unary, x64_vector_plan *out)
 {
     cc::Context *c = e->compile_context;
-    x64_simd_plan p = x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary);
+    x64_simd_plan p =
+        x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary,
+                          static_cast<unsigned>(codegen_type_size(c, vt)));
 
     if (!p.op || codegen_type_is_float(c, T(c, vt)->base) ||
         op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)

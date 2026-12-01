@@ -125,6 +125,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {"vfmadd231ps", 1, 2, 0xb8, 0, 0, 0, 0},
             {"vsqrtps", 0, 1, 0x51, 1, 0, 0, 0},
             {"vcvtps2dq", 1, 1, 0x5b, 1, 0, 0, 0},
+            {"vcvtph2ps", 1, 2, 0x13, 1, 0, 0, 0},
             {"vcvtdq2ps", 0, 1, 0x5b, 1, 0, 0, 0},
             {"vcvttps2dq", 2, 1, 0x5b, 1, 0, 0, 0},
             {"vrcpps", 0, 1, 0x53, 1, 0, 0, 0},
@@ -388,6 +389,22 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             if (gathered != as::X64_NEXT)
                 return gathered;
         }
+        /* vcvtps2ph $imm, xmm/ymm, xmm/m: 66 0f3a 1d /r ib (reg = the source) */
+        if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XK_IMM &&
+            o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM) {
+            int64_t value;
+            uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
+            as::XForm f =
+                F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
+                  .rm = &o[2], .isz = 1, .vex = 1, .vl = o[1].size == 32);
+
+            if (!as::isconst(a, &o[0].v, &value))
+                return as::error_report(a, "invalid operand for instruction");
+            if (o[2].kind == as::XK_EXPR)
+                o[2].kind = as::XK_MEM;
+            f.imm = value;
+            return as::x64_emit(a, &f);
+        }
         /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a) */
         if (nops == 4 &&
             (!strcmp(mn, "vpblendvb") || !strcmp(mn, "vblendvps"))) {
@@ -427,6 +444,7 @@ enum X64EvexForm {
     UNARY_IMMEDIATE,   /* imm8, r/m, destination */
     INSERT,  /* imm8, narrow r/m, source, destination; tuple: its bytes */
     EXTRACT, /* imm8, source, narrow r/m; tuple: its bytes */
+    WIDEN,   /* half-width r/m, destination; tuple: the r/m bytes */
 };
 
 /* tuple: the bytes of a memory operand, the unit of disp8; 64 stands for the
@@ -469,6 +487,8 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vfmadd231ps", as::BINARY, 2, 0xb8, 1, 0, 64},
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
     {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
+    {"vcvtph2ps", as::WIDEN, 2, 0x13, 1, 0, 32},
+    {"vcvtps2ph", as::EXTRACT, 3, 0x1d, 1, 0, 32},
     {"vcvtdq2ps", as::LOAD, 1, 0x5b, 0, 0, 64},
     {"vcvttps2dq", as::LOAD, 1, 0x5b, 2, 0, 64},
     {"vblendmps", as::BINARY, 2, 0x65, 1, 0, 64},
@@ -712,6 +732,8 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         return rm->kind == as::XK_REG && rm->cls == as::XR_GPR && rm->size == 4;
     case as::COUNT_SHIFT:
         return x64_vector_or_memory(rm, 16);
+    case as::WIDEN:
+        return bytes == 64 && x64_vector_or_memory(rm, 32);
     case as::INSERT:
         return bytes > in->tuple && x64_vector_or_memory(rm, in->tuple);
     case as::LOAD:

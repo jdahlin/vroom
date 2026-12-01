@@ -10,6 +10,10 @@ __attribute__((noinline, target("avx2"))) static void narrow(const int *base, co
     __m128i h = _mm_loadu_si128((const __m128i *)idx);
     _mm256_storeu_si256((__m256i *)qout, _mm256_i32gather_epi64(qbase, h, 8));
 }
+__attribute__((noinline, target("avx2"))) static void floats(const float *base, const int *idx, float *out)
+{
+    _mm256_storeu_ps(out, _mm256_i32gather_ps(base, _mm256_loadu_si256((const __m256i *)idx), 4));
+}
 __attribute__((noinline, target("avx512f,avx512bw"))) static void wide(const int *base, const int *idx, int *out, const float *fbase, float *fout, const long long *qbase, long long *qout)
 {
     __m512i i = _mm512_loadu_si512(idx);
@@ -38,6 +42,9 @@ int main(void)
             printf("%d ", out[i]);
         for (int i = 0; i < 4; i++)
             printf("%lld ", qout[i]);
+        floats(fdata, idx, fout);
+        for (int i = 0; i < 8; i++)
+            printf("%g ", fout[i]);
         printf("\n");
     }
     if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw")) {
