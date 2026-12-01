@@ -510,10 +510,13 @@ analysis_result semantic_analysis::usual_deallocation(
            suitable member 'operator delete' in 'C'" */
         return ill_formed(n, "no suitable member 'operator delete'",
                           "expr.delete");
+    if (!function && all_void_first)
+        return ill_formed(n, "no deallocation function can be selected",
+                          "expr.delete");
     if (!function)
         return not_supported_because(
             n, "expr.delete",
-            "a delete with no deallocation function selected");
+            "a delete with no destroying deallocation function selected");
     return analysis_result::well_formed;
 }
 
