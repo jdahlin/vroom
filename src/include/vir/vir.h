@@ -207,6 +207,8 @@ enum {
     VIR_OP_X86 = 94,      /* an x86 instruction on vectors: c says which */
     VIR_OP_PREFETCH = 96, /* x86-64: prefetch the line at a; b says which */
     VIR_OP_X86_DOT = 95,  /* vpdpbusd: a plus the byte products of b and c */
+    VIR_OP_X86_GATHER =
+        97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256
@@ -223,6 +225,12 @@ enum {
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VIR_INSN_FLAG_DOT_FMA = 1,
+    VIR_INSN_FLAG_DOT_BLEND =
+        2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
+    /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:
+       b where a bit is set, else a */
+    VIR_INSN_FLAG_DOT_MASK_BLEND_PS = 4,
+    VIR_INSN_FLAG_DOT_MASK_BLEND_D = 8,
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,

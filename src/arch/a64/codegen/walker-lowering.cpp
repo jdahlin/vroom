@@ -531,6 +531,15 @@ VPRIV bool a64w_vector_shuffle(codegen_context *e, const int *bytes, int ra,
     a64w_bail(e, "vector_shuffle");
 }
 
+VPRIV bool a64w_vector_convert(codegen_context *e, int ra,
+                               cc::ast_qualified_type from,
+                               cc::ast_qualified_type to,
+                               const codegen_lvalue *d)
+{
+    (void)e, (void)ra, (void)from, (void)to, (void)d;
+    return false; /* (lane by lane) */
+}
+
 VPRIV bool a64w_vector_operation(codegen_context *e, int op,
                                  cc::ast_qualified_type vt, bool a_vector,
                                  bool b_vector, int ra, int rb,
@@ -549,6 +558,12 @@ VPRIV codegen_value a64w_fbin(codegen_context *e, int op,
                               codegen_value b)
 {
     a64w_bail(e, "fbin");
+}
+
+VPRIV codegen_value a64w_fabs(codegen_context *e, cc::ast_qualified_type t,
+                              codegen_value a)
+{
+    a64w_bail(e, "fabs");
 }
 
 VPRIV codegen_value a64w_fneg(codegen_context *e, cc::ast_qualified_type t,

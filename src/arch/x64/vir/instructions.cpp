@@ -606,6 +606,47 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_vir_text_append(L, text);
         return;
     }
+    case vir::VIR_OP_X86_GATHER: {
+        /* the index in a, the base in the second operand's register; into a
+           scratch register when the destination is the index (the
+           instruction wants the two different) */
+        char text[256];
+        uint32_t index_size = vir::type_size(L->function->insns[i->a].type);
+        char index_letter = 'x', letter = 'y';
+        int into = d;
+        const char *name = x64_x86_code_mnemonic(i->c);
+        unsigned scale = i->c >> 16 & 0xff;
+
+        if (index_size == 64)
+            index_letter = 'z';
+        else if (index_size == 32)
+            index_letter = 'y';
+        if (i->type == vir::VIR_TYPE_I64X8)
+            letter = 'z';
+        if (d == a)
+            into = XMM0 + 15;
+        if (letter == 'z') {
+            snprintf(text, sizeof text,
+                     "\tkxnorw\t%%k1, %%k1, %%k1\n\tv%s\t(%%%s,%%%cmm%d,%u), "
+                     "%%zmm%d{%%k1}\n",
+                     name, x64_register_names_64[c], index_letter,
+                     x64_vector_index(a), scale, x64_vector_index(into));
+        } else {
+            snprintf(text, sizeof text,
+                     "\tvpcmpeqd\t%%ymm14, %%ymm14, %%ymm14\n\tv%s\t%%ymm14, "
+                     "(%%%s,%%%cmm%d,%u), %%ymm%d\n",
+                     name, x64_register_names_64[c], index_letter,
+                     x64_vector_index(a), scale, x64_vector_index(into));
+        }
+        x64_vir_text_append(L, text);
+        if (into != d) {
+            snprintf(text, sizeof text, "\tvmovdqa64\t%%%cmm%d, %%%cmm%d\n",
+                     letter, x64_vector_index(into), letter,
+                     x64_vector_index(d));
+            x64_vir_text_append(L, text);
+        }
+        return;
+    }
     case vir::VIR_OP_X86:
         if (vir::type_is_vector(i->type) &&
             !vir::type_is_vector(L->function->insns[i->a].type)) {
@@ -665,6 +706,64 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 snprintf(text, sizeof text, "\t%s\t%%xmm%d, %%%s\n",
                          x64_x86_code_mnemonic(i->c), a - XMM0,
                          x64_register_names_32[d]);
+            x64_vir_text_append(L, text);
+            return;
+        }
+        if (vir::type_is_vector(i->type) &&
+            vir::type_size(L->function->insns[i->a].type) >
+                vir::type_size(i->type)) {
+            /* a half of a wider vector (vextractf128, vextracti64x4) */
+            char text[96];
+            const char *source = "ymm", *result = "xmm";
+
+            if (vir::type_size(L->function->insns[i->a].type) == 64)
+                source = "zmm";
+            if (vir::type_size(i->type) == 32)
+                result = "ymm";
+            if (i->c & X64_X86_IMMEDIATE)
+                snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d\n",
+                         x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, source,
+                         x64_vector_index(a), result, x64_vector_index(d));
+            else
+                snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+                         x64_x86_code_mnemonic(i->c), source,
+                         x64_vector_index(a), result, x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
+        if (vir::type_is_vector(i->type) && (i->c & X64_X86_IMMEDIATE) &&
+            !(i->c & X64_X86_UNARY) &&
+            vir::type_size(L->function->insns[i->b].type) <
+                vir::type_size(i->type)) {
+            /* an insert: a narrower vector into a copy of a wider one */
+            char text[128];
+            const char *narrow = "xmm", *result = "ymm";
+
+            if (vir::type_size(L->function->insns[i->b].type) == 32)
+                narrow = "ymm";
+            if (vir::type_size(i->type) == 64)
+                result = "zmm";
+            snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d, %%%s%d\n",
+                     x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, narrow,
+                     x64_vector_index(c), result, x64_vector_index(a), result,
+                     x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
+        if (vir::type_is_vector(i->type) &&
+            vir::type_size(L->function->insns[i->a].type) <
+                vir::type_size(i->type)) {
+            /* a vector of a wider one from a narrower one (vcvtph2ps) */
+            char text[96];
+            const char *source = "xmm", *result = "ymm";
+
+            if (vir::type_size(L->function->insns[i->a].type) == 32)
+                source = "ymm";
+            if (vir::type_size(i->type) == 64)
+                result = "zmm";
+            snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+                     x64_x86_code_mnemonic(i->c), source, x64_vector_index(a),
+                     result, x64_vector_index(d));
             x64_vir_text_append(L, text);
             return;
         }
@@ -1171,11 +1270,18 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(
             e, X64_OP_FCMP, x64_vir_type_size(L->function->insns[i->a].type),
             X64_REGISTER_NONE, swap ? c : a, swap ? a : c);
-        if (cc < 2)
+        if (cc < 2) {
+            L->fsetcc_value = v;
+            L->fsetcc_block = b;
+            L->fsetcc_record = e->x64_context->record_count;
             x64_record_emit_three_registers(
                 e, X64_OP_FSETCC, 4, d, X64_REGISTER_NONE, X64_REGISTER_NONE)
                 ->condition = static_cast<uint8_t>(cc);
-        else {
+        } else {
+            /* (a branch on it reads the flags the compare made) */
+            L->compare_condition = v;
+            L->compare_block = b;
+            L->setcc_record = e->x64_context->record_count;
             if (cc == 6) {
                 x64_record_emit_three_registers(
                     e, X64_OP_SETCC, 4, d, X64_REGISTER_NONE, X64_REGISTER_NONE)
@@ -1387,6 +1493,30 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         bool memory = L->vector_load && i->c == L->vector_load;
         const char *copy = "vmovdqa64";
         char letter = 'z';
+        if (i->flags & (vir::VIR_INSN_FLAG_DOT_MASK_BLEND_PS |
+                        vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D)) {
+            /* the mask's 16 bits to k1, then b where they are set, else a */
+            const char *blend = "vblendmps";
+
+            if (i->flags & vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D)
+                blend = "vpblendmd";
+            snprintf(text, sizeof text,
+                     "\tkmovw\t%%%s, %%k1\n\t%s\t%%zmm%d, %%zmm%d, "
+                     "%%zmm%d{%%k1}\n",
+                     x64_register_names_32[third], blend, x64_vector_index(c),
+                     x64_vector_index(a), x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_BLEND) {
+            /* the four-operand form writes only its destination */
+            snprintf(text, sizeof text,
+                     "\tvblendvps\t%%ymm%d, %%ymm%d, %%ymm%d, %%ymm%d\n",
+                     x64_vector_index(third), x64_vector_index(c),
+                     x64_vector_index(a), x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
         if ((i->flags & vir::VIR_INSN_FLAG_DOT_FMA) &&
             i->type == vir::VIR_TYPE_I64X4) {
             copy = "vmovaps";
@@ -1775,6 +1905,55 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                  no = x64_vir_edge_target(L, b, 1, i->c), nt = i->c;
         uint32_t next = x64_vir_block_next(L);
         uint8_t cc;
+        /* an equal or unequal float compare in front of this branch, its
+           flags still live: jumps on the flags, not a boolean tested */
+        if (L->fsetcc_value == i->a && L->fsetcc_block == b && v == i->a + 1 &&
+            L->uses[i->a] == 1 && L->allocation->slot[i->a] == VIR_BLOCK_NONE &&
+            L->test_value != v) {
+            bool intact = true;
+
+            for (uint32_t k = L->fsetcc_record + 1;
+                 k < e->x64_context->record_count; k++)
+                if (x64_record_effects(e, &e->x64_context->records[k]).flags &
+                    (RECORD_EFFECT_WRITES_FLAGS | RECORD_EFFECT_BARRIER |
+                     RECORD_EFFECT_CALL)) {
+                    intact = false;
+                    break;
+                }
+            if (intact) {
+                bool unequal =
+                    e->x64_context->records[L->fsetcc_record].condition == 1;
+                uint32_t go = yes, other = no;
+                uint32_t other_target = i->c;
+
+                memmove(&e->x64_context->records[L->fsetcc_record],
+                        &e->x64_context->records[L->fsetcc_record + 1],
+                        (e->x64_context->record_count - L->fsetcc_record - 1) *
+                            sizeof(record));
+                e->x64_context->record_count--;
+                L->fsetcc_value = 0;
+                L->test_value = 0;
+                /* une: not equal or unordered goes to yes; oeq: those go to no */
+                if (!unequal) {
+                    go = no;
+                    other = yes;
+                    other_target = i->b;
+                }
+                record *r1 = x64_record_emit(e, X64_OP_JCC);
+
+                r1->condition = X64_CONDITION_NE;
+                r1->label = go;
+                record *r2 = x64_record_emit(e, X64_OP_JCC);
+
+                r2->condition = X64_CONDITION_P;
+                r2->label = go;
+                if (other == L->label[L->chase[other_target]])
+                    x64_vir_goto_emit(L, b, other_target);
+                else
+                    x64_jump(e, other);
+                return;
+            }
+        }
         if (L->test_value == v) {
             cc = X64_CONDITION_NE;
         } else {

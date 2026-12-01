@@ -246,9 +246,14 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
                               VIRBUILD_FAILURE_emitter_error, nullptr);
+        const char *separator = "";
+
+        if (e->vir_builder->failure_detail[0])
+            separator = ": ";
         if (m & VIRBUILD_MODE_REPORT)
-            fprintf(stderr, "vir: %s: no: %s (%llu instructions)\n", nm,
-                    e->vir_failure_reason,
+            fprintf(stderr, "vir: %s: no: %s%s%s (%llu instructions)\n", nm,
+                    e->vir_failure_reason, separator,
+                    e->vir_builder->failure_detail,
                     static_cast<unsigned long long>(
                         e->unit->vir_statistics ? c1.ins - c0.ins : 0));
         return false;

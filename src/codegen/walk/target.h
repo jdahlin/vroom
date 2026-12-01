@@ -49,6 +49,7 @@ struct x64_walk_target {
     static constexpr auto op_fconst = &x64_fconst;
     static constexpr auto op_finish = &x64_finish;
     static constexpr auto op_fneg = &x64_fneg;
+    static constexpr auto op_fabs = &x64_fabs;
     static constexpr auto op_frame = &x64_frame;
     static constexpr auto op_fsqrt = &x64_fsqrt;
     static constexpr auto op_ftreg = &x64_ftreg;
@@ -80,6 +81,7 @@ struct x64_walk_target {
     static constexpr auto op_va_start = &x64_va_start;
     static constexpr auto op_vector_operation = &x64_vector_operation;
     static constexpr auto op_vector_shuffle = &x64_vector_shuffle;
+    static constexpr auto op_vector_convert = &x64_vector_convert;
     static constexpr auto op_wbin = &x64_wbin;
     static constexpr auto op_wbitint = &x64_wbitint;
     static constexpr auto op_wcmp = &x64_wcmp;
@@ -133,6 +135,7 @@ struct a64_walk_target {
     static constexpr auto op_fconst = &a64w_fconst;
     static constexpr auto op_finish = &a64w_finish;
     static constexpr auto op_fneg = &a64w_fneg;
+    static constexpr auto op_fabs = &a64w_fabs;
     static constexpr auto op_frame = &a64w_frame;
     static constexpr auto op_fsqrt = &a64w_fsqrt;
     static constexpr auto op_ftreg = &a64w_ftreg;
@@ -164,6 +167,7 @@ struct a64_walk_target {
     static constexpr auto op_va_start = &a64w_va_start;
     static constexpr auto op_vector_operation = &a64w_vector_operation;
     static constexpr auto op_vector_shuffle = &a64w_vector_shuffle;
+    static constexpr auto op_vector_convert = &a64w_vector_convert;
     static constexpr auto op_wbin = &a64w_wbin;
     static constexpr auto op_wbitint = &a64w_wbitint;
     static constexpr auto op_wcmp = &a64w_wcmp;
@@ -218,6 +222,7 @@ struct virbuild_walk_target {
     static constexpr auto op_fconst = &virbuild_fconst;
     static constexpr auto op_finish = &virbuild_finish;
     static constexpr auto op_fneg = &virbuild_fneg;
+    static constexpr auto op_fabs = &virbuild_fabs;
     static constexpr auto op_frame = &virbuild_frame;
     static constexpr auto op_fsqrt = &virbuild_fsqrt;
     static constexpr auto op_ftreg = &virbuild_ftreg;
@@ -250,6 +255,7 @@ struct virbuild_walk_target {
     static constexpr auto op_va_start = &virbuild_va_start;
     static constexpr auto op_vector_operation = &virbuild_vector_operation;
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
+    static constexpr auto op_vector_convert = &virbuild_vector_convert;
     static constexpr auto op_wbin = &virbuild_wbin;
     static constexpr auto op_wbitint = &virbuild_wbitint;
     static constexpr auto op_wcmp = &virbuild_wcmp;

@@ -3145,8 +3145,12 @@ static void walk_argument_slot_store_t(codegen_context *e, walk_argument *a,
         int rs = walk_value_to_register_t<Target>(e, &v),
             rd = Target::op_laddr(e, &l);
 
+        /* (a vector argument is one value: promotable) */
+        if (codegen_type_is_vector(c, t))
+            e->copied_vector = t;
         if (a->size)
             Target::op_copy(e, rd, rs, a->size);
+        e->copied_vector = 0;
         Target::op_tfree(e, rs);
         Target::op_tfree(e, rd);
         return;
@@ -3159,6 +3163,41 @@ static void walk_argument_slot_store_t(codegen_context *e, walk_argument *a,
                            walk_type_is_signed_t<Target>(c, t));
         Target::op_store(e, r, &l, 8);
         Target::op_tfree(e, r);
+    }
+}
+
+/* fabs(x) and fabsf(x) of the C library: the sign bit cleared, as clang's
+   library builtin (VIR only) */
+template <class Target>
+static bool walk_fabs_call_t(codegen_context *e, uint32_t n, uint32_t s,
+                             codegen_value *out)
+{
+    if constexpr (!Target::is_vir) {
+        return false;
+    } else {
+        cc::Context *c = e->compile_context;
+        const cc::node *x = N(n);
+        uint32_t id = c->syms[s].name;
+
+        if (x->c != 1 || c->syms[s].body ||
+            c->syms[s].sc == cc::AST_STORAGE_STATIC || !e->unit->options->opt ||
+            e->unit->options->no_builtin ||
+            codegen_symbol_attributes(c, s)->asmname)
+            return false;
+        cc::ast_qualified_type at = N(c->lists[x->b])->ty;
+        bool single = CODEGEN_IDENTIFIER_IS(id, "fabsf");
+
+        if (!single && !CODEGEN_IDENTIFIER_IS(id, "fabs"))
+            return false;
+        int wanted = cc::AST_TYPE_DOUBLE;
+
+        if (single)
+            wanted = cc::AST_TYPE_FLOAT;
+        if (KIND(c, at) != wanted || KIND(c, x->ty) != wanted)
+            return false;
+        *out = Target::op_fabs(e, x->ty,
+                               walk_value_emit_t<Target>(e, c->lists[x->b]));
+        return true;
     }
 }
 
@@ -3200,11 +3239,30 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
     cc::Value cv;
+    int64_t limit = 64;
 
+    /* (a vector of several registers copied whole: its bytes) */
+    if (kind == cc::CC_LIBRARY_KIND_MEMCPY && x->c == 3 &&
+        cc::eval(c, c->lists[x->b + 2], &cv) &&
+        cv.kind == cc::CC_VALUE_INTEGER && cv.i > 64 && cv.i <= 512)
+        for (uint32_t side = 0; side < 2; side++) {
+            uint32_t arg_node = c->lists[x->b + side];
+
+            while (N(arg_node)->op == cc::AST_NODE_CAST &&
+                   codegen_type_is_pointer(c, N(N(arg_node)->a)->ty))
+                arg_node = N(arg_node)->a;
+            if (!codegen_type_is_pointer(c, N(arg_node)->ty))
+                continue;
+            cc::ast_qualified_type pointee = T(c, N(arg_node)->ty)->base;
+
+            if (codegen_type_is_vector(c, pointee) &&
+                static_cast<int64_t>(codegen_type_size(c, pointee)) == cv.i)
+                limit = static_cast<int64_t>(cv.i);
+        }
     if (!(kind >= cc::CC_LIBRARY_KIND_MEMCPY &&
           kind <= cc::CC_LIBRARY_KIND_MEMSET) ||
         !(cc::eval(c, c->lists[x->b + 2], &cv) &&
-          cv.kind == cc::CC_VALUE_INTEGER && cv.i >= 0 && cv.i <= 64) ||
+          cv.kind == cc::CC_VALUE_INTEGER && cv.i >= 0 && cv.i <= limit) ||
         (kind == cc::CC_LIBRARY_KIND_MEMSET &&
          !(cc::eval(c, c->lists[x->b + 1], &cv) &&
            cv.kind == cc::CC_VALUE_INTEGER)))
@@ -3260,7 +3318,27 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
                 Target::op_copy(e, rd, rt, len);
                 Target::op_tfree(e, rt);
             } else if (len) {
+                /* (memcpy of a vector's bytes -- load<F>, store<F>, bit_pun
+                   -- moves one vector value: promotable) */
+                for (uint32_t side = 0; side < 2; side++) {
+                    uint32_t arg_node = c->lists[x->b + side];
+
+                    /* (the pointer converted to void * for the call) */
+                    while (N(arg_node)->op == cc::AST_NODE_CAST &&
+                           codegen_type_is_pointer(c, N(N(arg_node)->a)->ty))
+                        arg_node = N(arg_node)->a;
+                    cc::ast_qualified_type pt = N(arg_node)->ty;
+
+                    if (!codegen_type_is_pointer(c, pt))
+                        continue;
+                    cc::ast_qualified_type pointee = T(c, pt)->base;
+
+                    if (codegen_type_is_vector(c, pointee) &&
+                        codegen_type_size(c, pointee) == len)
+                        e->copied_vector = pointee;
+                }
                 Target::op_copy(e, rd, rs, len);
+                e->copied_vector = 0;
             }
             Target::op_tfree(e, rs);
         }
@@ -3452,6 +3530,10 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
             return KIND(c, f->base) == cc::AST_TYPE_VOID
                        ? codegen_value_constant(0)
                        : codegen_value_constant(0);
+        } else if (walk_fabs_call_t<Target>(e, n, s, &mv)) {
+            if (args != argbuf)
+                free(args);
+            return mv;
         } else if (walk_library_call_shrink_t<Target>(e, n, s)) {
             int k = walk_library_call_shrink_t<Target>(e, n, s) - 1;
             uint32_t an = N(c->lists[x->b])->a; /* the float */
@@ -4617,6 +4699,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             if (Target::op_vector_shuffle(e, bytes, ra, rb, &d))
                 nr = 0;
         }
+        if (!sh && na == nr && Target::op_vector_convert(e, ra, at, x->ty, &d))
+            nr = 0;
         for (int64_t i = 0; i < nr; i++) {
             codegen_lvalue dl = d,
                            sl = {.kind = CODEGEN_LVALUE_REGISTER,

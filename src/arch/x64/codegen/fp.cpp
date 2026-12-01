@@ -216,6 +216,14 @@ VPRIV codegen_value x64_root4(codegen_context *e, codegen_value a)
     return a;
 }
 
+/* (a call of fabs is the library's here) */
+VPRIV codegen_value x64_fabs(codegen_context *e, cc::ast_qualified_type t,
+                             codegen_value a)
+{
+    (void)e, (void)t;
+    return a;
+}
+
 VPRIV codegen_value x64_fneg(codegen_context *e, cc::ast_qualified_type t,
                              codegen_value a)
 {

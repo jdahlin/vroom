@@ -12,6 +12,8 @@
 namespace as
 {
 
+static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops);
+
 VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     char stem[32];
@@ -122,7 +124,16 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {"vminps", 0, 1, 0x5d, 0, 0, 0, 0},
             {"vfmadd231ps", 1, 2, 0xb8, 0, 0, 0, 0},
             {"vsqrtps", 0, 1, 0x51, 1, 0, 0, 0},
+            {"vcvtps2dq", 1, 1, 0x5b, 1, 0, 0, 0},
+            {"vcvtph2ps", 1, 2, 0x13, 1, 0, 0, 0},
+            {"vpmovzxdq", 1, 2, 0x35, 1, 0, 0, 0},
+            {"vpmovsxdq", 1, 2, 0x25, 1, 0, 0, 0},
+            {"vcvtdq2ps", 0, 1, 0x5b, 1, 0, 0, 0},
+            {"vcvttps2dq", 2, 1, 0x5b, 1, 0, 0, 0},
+            {"vrcpps", 0, 1, 0x53, 1, 0, 0, 0},
             {"vroundps", 1, 3, 0x08, 1, 0, 1, 0},
+            {"vcmpps", 0, 1, 0xc2, 0, 0, 1, 0},
+            {"vcmppd", 1, 1, 0xc2, 0, 0, 1, 0},
             {"vaddpd", 1, 1, 0x58, 0, 0, 0, 0},
             {"vsubps", 0, 1, 0x5c, 0, 0, 0, 0},
             {"vsubpd", 1, 1, 0x5c, 0, 0, 0, 0},
@@ -376,9 +387,35 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             f.imm = c;
             return as::x64_emit(a, &f);
         }
-        /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 */
-        if (nops == 4 && !strcmp(mn, "vpblendvb")) {
+        {
+            int gathered = x64_gather(a, mn, o, nops);
+
+            if (gathered != as::X64_NEXT)
+                return gathered;
+        }
+        /* vcvtps2ph $imm, xmm/ymm, xmm/m: 66 0f3a 1d /r ib (reg = the source) */
+        if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XK_IMM &&
+            o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM) {
+            int64_t value;
+            uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
+            as::XForm f =
+                F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
+                  .rm = &o[2], .isz = 1, .vex = 1, .vl = o[1].size == 32);
+
+            if (!as::isconst(a, &o[0].v, &value))
+                return as::error_report(a, "invalid operand for instruction");
+            if (o[2].kind == as::XK_EXPR)
+                o[2].kind = as::XK_MEM;
+            f.imm = value;
+            return as::x64_emit(a, &f);
+        }
+        /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a) */
+        if (nops == 4 &&
+            (!strcmp(mn, "vpblendvb") || !strcmp(mn, "vblendvps"))) {
             uint8_t ops[3] = {0x0f, 0x3a, 0x4c};
+
+            if (!strcmp(mn, "vblendvps"))
+                ops[2] = 0x4a;
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[3].reg,
                             .rm = &o[1], .isz = 1, .vex = 1, .vvvv = o[2].reg,
                             .vl = o[3].size == 32);
@@ -409,8 +446,11 @@ enum X64EvexForm {
     BROADCAST_GENERAL, /* a 64-bit general register to every lane */
     BINARY_IMMEDIATE,  /* imm8, r/m, source, destination */
     UNARY_IMMEDIATE,   /* imm8, r/m, destination */
-    INSERT,  /* imm8, narrow r/m, source, destination; tuple: its bytes */
-    EXTRACT, /* imm8, source, narrow r/m; tuple: its bytes */
+    INSERT,      /* imm8, narrow r/m, source, destination; tuple: its bytes */
+    EXTRACT,     /* imm8, source, narrow r/m; tuple: its bytes */
+    WIDEN,       /* half-width r/m, destination; tuple: the r/m bytes */
+    NARROW,      /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
+    NARROW_FROM, /* wide r/m, half-width destination (vcvtqq2ps) */
 };
 
 /* tuple: the bytes of a memory operand, the unit of disp8; 64 stands for the
@@ -452,6 +492,29 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vminps", as::BINARY, 1, 0x5d, 0, 0, 64},
     {"vfmadd231ps", as::BINARY, 2, 0xb8, 1, 0, 64},
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
+    {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
+    {"vcvtph2ps", as::WIDEN, 2, 0x13, 1, 0, 32},
+    {"vpmovzxdq", as::WIDEN, 2, 0x35, 1, 0, 32},
+    {"vpmovsxdq", as::WIDEN, 2, 0x25, 1, 0, 32},
+    {"vpmovdw", as::NARROW, 2, 0x33, 2, 0, 32},
+    {"vpmovqd", as::NARROW, 2, 0x35, 2, 0, 32},
+    {"vpmovwb", as::NARROW, 2, 0x30, 2, 0, 32},
+    {"vpmovqw", as::NARROW, 2, 0x34, 2, 0, 16},
+    {"vpmovdb", as::NARROW, 2, 0x31, 2, 0, 16},
+    {"vcvtuqq2ps", as::NARROW_FROM, 1, 0x7a, 3, 1, 64},
+    {"vcvtqq2ps", as::NARROW_FROM, 1, 0x5b, 0, 1, 64},
+    {"vcvtuqq2pd", as::LOAD, 1, 0x7a, 2, 1, 64},
+    {"vcvtqq2pd", as::LOAD, 1, 0xe6, 2, 1, 64},
+    {"vpermq", as::BINARY, 2, 0x36, 1, 1, 64},
+    {"vpermpd", as::BINARY, 2, 0x16, 1, 1, 64},
+    {"vpermd", as::BINARY, 2, 0x36, 1, 0, 64},
+    {"vpermps", as::BINARY, 2, 0x16, 1, 0, 64},
+    {"vcvtps2ph", as::EXTRACT, 3, 0x1d, 1, 0, 32},
+    {"vcvtdq2ps", as::LOAD, 1, 0x5b, 0, 0, 64},
+    {"vcvttps2dq", as::LOAD, 1, 0x5b, 2, 0, 64},
+    {"vblendmps", as::BINARY, 2, 0x65, 1, 0, 64},
+    {"vpblendmd", as::BINARY, 2, 0x64, 1, 0, 64},
+    {"vrcp14ps", as::LOAD, 2, 0x4c, 1, 0, 64},
     {"vrndscaleps", as::UNARY_IMMEDIATE, 3, 0x08, 1, 0, 64},
     {"vaddpd", as::BINARY, 1, 0x58, 1, 1, 64},
     {"vsubps", as::BINARY, 1, 0x5c, 0, 0, 64},
@@ -514,6 +577,10 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vpcmpgtd", as::TEST, 1, 0x66, 1, 0, 64},
     {"vpmovm2b", as::FROM_MASK, 2, 0x28, 2, 0, 64},
     {"vpmovm2w", as::FROM_MASK, 2, 0x28, 2, 1, 64},
+    {"vpmovm2d", as::FROM_MASK, 2, 0x38, 2, 0, 64},
+    {"vpmovm2q", as::FROM_MASK, 2, 0x38, 2, 1, 64},
+    {"vcmpps", as::COMPARE, 1, 0xc2, 0, 0, 64},
+    {"vcmppd", as::COMPARE, 1, 0xc2, 1, 1, 64},
     {"vaesenc", as::BINARY, 2, 0xdc, 1, 0, 64},
     {"vaesenclast", as::BINARY, 2, 0xdd, 1, 0, 64},
     {"vaesdec", as::BINARY, 2, 0xde, 1, 0, 64},
@@ -621,6 +688,8 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         break;
     case as::TO_MASK:
     case as::EXTRACT:
+    case as::NARROW:
+    case as::NARROW_FROM:
         wide = rm;
         break;
     case as::VECTOR_STORE:
@@ -657,6 +726,16 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->reg = rm->reg;
         f->rm = dst;
         return !dst->zero && !rm->mask;
+    case as::NARROW:
+        if (rm->mask || bytes <= in->tuple)
+            return false;
+        f->reg = rm->reg;
+        f->rm = dst;
+        if (dst->kind == as::XK_EXPR)
+            dst->kind = as::XK_MEM;
+        if (dst->kind == as::XK_MEM)
+            return !dst->zero;
+        return x64_is_vector(dst) && dst->size == in->tuple;
     case as::EXTRACT:
         if (rm->mask || bytes <= in->tuple)
             return false;
@@ -672,6 +751,9 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     }
     if (form == as::TEST || form == as::COMPARE || form == as::TO_MASK) {
         if (!x64_is_mask(dst) || dst->zero)
+            return false;
+    } else if (form == as::NARROW_FROM) {
+        if (!x64_is_vector(dst) || dst->size * 2 != bytes)
             return false;
     } else if (!x64_is_vector(dst) || dst->size != bytes)
         return false;
@@ -690,6 +772,10 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         return rm->kind == as::XK_REG && rm->cls == as::XR_GPR && rm->size == 4;
     case as::COUNT_SHIFT:
         return x64_vector_or_memory(rm, 16);
+    case as::WIDEN:
+        return bytes == 64 && x64_vector_or_memory(rm, 32);
+    case as::NARROW_FROM:
+        return x64_vector_or_memory(rm, bytes);
     case as::INSERT:
         return bytes > in->tuple && x64_vector_or_memory(rm, in->tuple);
     case as::LOAD:
@@ -850,10 +936,67 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
     return as::x64_emit(a, &f);
 }
 
+/* the gathers: vpgatherdd, vgatherdps (dwords), vpgatherdq, vgatherdpd
+   (qwords) with a vector index.  VEX: mask, vsib, dst; EVEX: vsib, dst{k} */
+static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
+{
+    static const struct {
+        const char *n;
+        uint8_t op, w;
+    } gathers[] = {{"vpgatherdd", 0x90, 0},
+                   {"vgatherdps", 0x92, 0},
+                   {"vpgatherdq", 0x90, 1},
+                   {"vgatherdpd", 0x92, 1}};
+    auto vector_register = [](const as::XOp *r) {
+        return r->kind == as::XK_REG &&
+               (r->cls == as::XR_XMM || r->cls == as::XR_ZMM);
+    };
+    for (const auto &gather : gathers) {
+        if (strcmp(mn, gather.n))
+            continue;
+        as::XOp *mem = nullptr, *gdst = nullptr, *mask = nullptr;
+
+        if (nops == 3) {
+            mask = &o[0], mem = &o[1], gdst = &o[2];
+        } else if (nops == 2) {
+            mem = &o[0], gdst = &o[1];
+        } else {
+            return as::error_report(a, "invalid operand for instruction");
+        }
+        if (mem->kind == as::XK_EXPR)
+            mem->kind = as::XK_MEM;
+        if (mem->kind != as::XK_MEM || !mem->vsib || !vector_register(gdst) ||
+            (mask && !vector_register(mask)))
+            return as::error_report(a, "invalid operand for instruction");
+        uint8_t ops[3] = {0x0f, 0x38, gather.op};
+        as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = gdst->reg,
+                        .rm = mem, .vex = 1, .w = gather.w);
+
+        if (mask) {
+            f.vvvv = mask->reg;
+            f.vl = gdst->size == 32;
+        } else {
+            f.mask = gdst->mask;
+            f.tuple = 4;
+            if (gather.w)
+                f.tuple = 8;
+            if (gdst->size == 32)
+                f.evex_length = 1;
+            if (gdst->size == 64)
+                f.evex_length = 2;
+        }
+        return as::x64_emit(a, &f);
+    }
+    return as::X64_NEXT;
+}
+
 VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 {
     int mask = x64_mask_instruction(a, mn, o, n);
 
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_gather(a, mn, o, n);
     if (mask != as::X64_NEXT)
         return mask;
     for (const struct X64Evex &in : x64_evex_instructions) {

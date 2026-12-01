@@ -410,11 +410,19 @@ mem:
 
                 if (!q)
                     return -1;
-                if (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4) ||
-                    r.reg == 4 || (o->base >= 0 && (r.size == 4) != o->addr32))
-                    return as::error_report(a, "invalid index register");
-                o->addr32 = r.size == 4;
-                o->index = static_cast<int8_t>(r.reg);
+                if (r.cls == as::XR_XMM || r.cls == as::XR_ZMM) {
+                    /* a vector index: the gathers' VSIB */
+                    o->vsib = r.size;
+                    o->index = static_cast<int8_t>(r.reg);
+                    p = as::whitespace_skip(q, e);
+                } else {
+                    if (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4) ||
+                        r.reg == 4 ||
+                        (o->base >= 0 && (r.size == 4) != o->addr32))
+                        return as::error_report(a, "invalid index register");
+                    o->addr32 = r.size == 4;
+                    o->index = static_cast<int8_t>(r.reg);
+                }
                 p = as::whitespace_skip(q, e);
             }
             o->scale = 1;
@@ -822,8 +830,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                                           !(f->reg & 16) << 4 | mm);
             *out++ =
                 static_cast<uint8_t>(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
+            int high = f->vvvv & 16;
+
+            if (rm->kind == as::XK_MEM && rm->vsib)
+                high = rm->index & 16; /* the vector index's bit 4 (V') */
             *out++ = static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
-                                          !(f->vvvv & 16) << 3 | f->mask);
+                                          !high << 3 | f->mask);
         } else if (X && B && !W && mm == 1) {
             *out++ = 0xc5;
             *out++ = static_cast<uint8_t>(R << 7 | tail);

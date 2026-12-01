@@ -153,7 +153,20 @@ VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
             mnemonic = "porq";
         else if (!strcmp(mnemonic, "pxor"))
             mnemonic = "pxorq";
-        else if (!strncmp(mnemonic, "pcmp", 4)) {
+        else if (!strcmp(mnemonic, "cmpps") || !strcmp(mnemonic, "cmppd")) {
+            /* a float compare into a mask register, its bits back to lanes */
+            char lane = 'q';
+
+            if (mnemonic[strlen(mnemonic) - 1] == 's')
+                lane = 'd';
+            snprintf(text, sizeof text,
+                     "\tv%s\t$%u, %%zmm%d, %%zmm%d, %%k1\n"
+                     "\tvpmovm2%c\t%%k1, %%zmm%d\n",
+                     mnemonic, code >> 16 & 0xff, x64_vector_index(b),
+                     x64_vector_index(a), lane, x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        } else if (!strncmp(mnemonic, "pcmp", 4)) {
             /* AVX-512 compares into a mask register: its bits back to lanes
              * (k1 holds nothing across instructions here) */
             snprintf(text, sizeof text,

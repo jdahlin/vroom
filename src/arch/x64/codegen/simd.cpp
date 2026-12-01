@@ -602,6 +602,16 @@ static void x64_simd_even_prepare(codegen_context *e, int x, int width)
     }
 }
 
+/* (the direct emitter converts lane by lane) */
+VPRIV bool x64_vector_convert(codegen_context *e, int ra,
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to,
+                              const codegen_lvalue *d)
+{
+    (void)e, (void)ra, (void)from, (void)to, (void)d;
+    return false;
+}
+
 /* ra, rb: the operands' addresses */
 VPRIV bool x64_vector_shuffle(codegen_context *e, const int *bytes, int ra,
                               int rb, const codegen_lvalue *d)
@@ -1182,7 +1192,14 @@ static const char *const x64_x86_operators[] = {
     "pshufb",     "pminsw",      "pmaxsw",      "movmskps",    "pext",
     "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
     "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
-    "rndscaleps", "roundps"};
+    "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
+    "rcp14ps",    "cvtdq2ps",    "cvttps2dq",   "extractf128", "extracti64x4",
+    "permq",      "perm2i128",   "perm2f128",   "pgatherdd",   "gatherdps",
+    "pgatherdq",  "gatherdpd",   "cvtph2ps",    "cvtps2ph",    "extracti32x8",
+    "insertf128", "insertf32x4", "insertf64x4", "inserti64x4", "pmovdw",
+    "permpd",     "pmulld",      "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",
+    "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd",    "pmovqd",      "pmovwb",
+    "pmovqw",     "pmovdb",      "cmpps",       "cmppd"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1197,7 +1214,8 @@ VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code)
         return false;
     if (!strcmp(name, "pshufb") || !strcmp(name, "pcmpeqb") ||
         !strcmp(name, "pcmpeqw") || !strcmp(name, "pcmpgtb") ||
-        !strcmp(name, "pcmpgtw"))
+        !strcmp(name, "pcmpgtw") || !strcmp(name, "pcmpeqd") ||
+        !strcmp(name, "pcmpgtd"))
         return true;
     for (const char *prefix : without)
         if (!strncmp(name, prefix, strlen(prefix)))
@@ -1270,7 +1288,9 @@ VPRIV uint32_t x64_x86_operator_code(const char *mnemonic)
 {
     uint32_t code = 0;
 
-    x64_x86_operator_find(mnemonic, &code);
+    /* (a mnemonic missing from x64_x86_operators would be paddb) */
+    if (!x64_x86_operator_find(mnemonic, &code))
+        VBUG("x86 operator not in x64_x86_operators");
     return code;
 }
 
@@ -1358,6 +1378,32 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     return true;
 } /* the code of a binary operator on two vectors of type vt that is one
    instruction, its operands swapped when *swapped */
+VPRIV bool x64_vector_plan_get(codegen_context *e, int op,
+                               cc::ast_qualified_type vt, bool a_vector,
+                               bool b_vector, bool unary, X64VectorPlan *out)
+{
+    cc::Context *c = e->compile_context;
+    x64_simd_plan p =
+        x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary,
+                          static_cast<unsigned>(codegen_type_size(c, vt)));
+
+    if (!p.op || codegen_type_is_float(c, T(c, vt)->base) ||
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
+        return false;
+    out->dwords = op == lex::LEX_TOKEN_STAR && !unary &&
+                  codegen_type_size(c, T(c, vt)->base) == 4;
+    if (out->dwords) {
+        if (!x64_x86_operator_find("pmuludq", &out->code))
+            return false;
+    } else if (!x64_x86_operator_find(p.op, &out->code)) {
+        return false;
+    }
+    out->swap = p.swap;
+    out->invert = p.invert;
+    out->bias = p.bias;
+    return true;
+}
+
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
                                   cc::ast_qualified_type vt, uint32_t *code,
                                   bool *swapped)
@@ -1370,12 +1416,39 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
                   codegen_type_size(c, T(c, vt)->base) == 4 &&
                   !codegen_type_is_float(c, T(c, vt)->base);
 
+    if (dwords && p.op && codegen_type_size(c, vt) >= 32) {
+        /* (a ymm or zmm register: AVX2's and AVX-512's vpmulld) */
+        *swapped = false;
+        return x64_x86_operator_find("pmulld", code);
+    }
     if (!p.op || p.invert || p.bias || dwords ||
         op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return false;
     if (!x64_x86_operator_find(p.op, code))
         return false;
     *swapped = p.swap;
+    return true;
+}
+
+/* the integer constant of a builtin's argument: its value, or a parameter of
+   an inlined function that the walker holds as one (`(__mmask16)-1` in
+   clang's `_mm512_mask_floor_ps(a, mask, b)`) */
+VPRIV bool x64_x86_constant_argument(codegen_context *e, uint32_t n,
+                                     cc::Value *out)
+{
+    cc::Context *c = e->compile_context;
+
+    if (cc::eval(c, n, out) && out->kind == cc::CC_VALUE_INTEGER)
+        return true;
+    const cc::node *x = N(n);
+    walk_state *W = e->walk_state;
+
+    if (x->op != cc::AST_NODE_VARIABLE ||
+        W->constant_generations[x->a] != W->generation ||
+        W->constant_values[x->a].kind != CODEGEN_VALUE_CONSTANT)
+        return false;
+    out->kind = cc::CC_VALUE_INTEGER;
+    out->i = static_cast<decltype(out->i)>(W->constant_values[x->a].integer);
     return true;
 }
 
@@ -1414,8 +1487,7 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
     case BINARY_CONTROL:
     case UNARY_CONTROL: {
         cc::Value value;
-        if (!cc::eval(c, arg[count - 1], &value) ||
-            value.kind != cc::CC_VALUE_INTEGER)
+        if (!x64_x86_constant_argument(e, arg[count - 1], &value))
             return false;
         *code |= X64_X86_IMMEDIATE | static_cast<uint32_t>(value.i & 0xff)
                                          << 16;
@@ -1535,16 +1607,22 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
         const uint32_t *argument = &c->lists[x->b];
         cc::Value predicate, mask;
 
-        if (cc::eval(c, argument[2], &predicate) &&
-            cc::eval(c, argument[3], &mask) &&
-            predicate.kind == cc::CC_VALUE_INTEGER &&
-            mask.kind == cc::CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
+        if (x64_x86_constant_argument(e, argument[2], &predicate) &&
+            x64_x86_constant_argument(e, argument[3], &mask) &&
+            (mask.i & 0xffff) == 0xffff) {
             if (predicate.i == 6)
                 return 9;
             if (predicate.i == 0)
                 return 10;
             if (predicate.i == 1)
                 return 11;
+            /* not equal, not greater, not less: the compare's complement */
+            if (predicate.i == 4)
+                return 13;
+            if (predicate.i == 2)
+                return 14;
+            if (predicate.i == 5)
+                return 15;
         }
         return 0;
     }
