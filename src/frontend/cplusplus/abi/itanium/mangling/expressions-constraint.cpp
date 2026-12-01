@@ -707,7 +707,7 @@ bool itanium_mangler::type_constraint(entity_index t, SyntaxElement q)
         named = q.type_constraint().named();
     if (!named || !named.concept_name().is_token())
         return false;
-    entity_index found = 0;
+    entity_index found{};
     if (named.nested_name_specifier()) {
         entity_index scope = 0;
         if (!constraint_namespace(t, named.nested_name_specifier(), scope))

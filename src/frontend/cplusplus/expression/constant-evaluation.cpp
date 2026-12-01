@@ -5042,7 +5042,7 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
             if (b.c != entity_table[f].enclosing || !entity_table[f].implicit)
                 continue;
             const postponed_body taken = b;
-            b.c = 0;
+            b.c = {};
             instantiation_context context;
             enter_instantiation(context, taken.scope, taken.declaration);
             (void)implicit_definitions(taken.c, taken.body);

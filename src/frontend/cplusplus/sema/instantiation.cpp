@@ -1881,7 +1881,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
             if (b.c && b.implicit) {
-                postponed_bodies[i].c = 0;
+                postponed_bodies[i].c = {};
                 instantiation_context context;
                 enter_instantiation(context, b.scope, b.declaration);
                 (void)implicit_definitions(b.c, b.body);

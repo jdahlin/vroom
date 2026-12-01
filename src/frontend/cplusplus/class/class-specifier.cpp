@@ -1166,7 +1166,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 entity_table[body_fn].details().implemented ==
                     preprocessing_op_or_punc::SPACESHIP &&
                 body.function_definition().function_body().defaulted())
-                body_fn = 0;
+                body_fn = {};
             postponed_bodies.append(postponed_body{
                 c, body, postponed_scope, postponed_declaration, body_fn});
         }
