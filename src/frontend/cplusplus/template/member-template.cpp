@@ -677,12 +677,13 @@ analysis_result semantic_analysis::member_template_call(
     bool braced = false;
     if (early.empty())
         for (SyntaxElement a : arguments) {
-            token_index set_at = 0;
-            if (named_overload_set(a, set_at))
-                return not_supported_because(
-                    n, "temp.deduct.call",
-                    "an overload set argument to a member template call");
             expression_meaning e;
+            /* [temp.deduct.call]/6: an overload set stays the set
+               (template_call's) */
+            if (overload_set_operand(a, e)) {
+                early.append(e);
+                continue;
+            }
             if (a.is(syntax_kind::braced_init_list)) {
                 /* [temp.deduct.call]/1, as template_call's */
                 VTRY(r, braced_deduction_elements(a, e));
