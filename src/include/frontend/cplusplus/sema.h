@@ -8728,6 +8728,10 @@ class semantic_analysis
        ([temp.names]/8, [abi:expressions]'s <unresolved-name>), looked up from
        scope outward (0: none) */
     entity_index constraint_template(entity_index scope, token_index i) const;
+    /* ... a static data member template of class c (a member's own
+       requires-clause) */
+    entity_index constraint_member_template(entity_index c,
+                                            token_index i) const;
     /* the class token i names, looked up from scope outward (0: none) */
     entity_index constraint_class(entity_index scope, token_index i) const;
     /* the class template token i names, looked up from scope outward (0:

@@ -1345,6 +1345,13 @@ itanium_mangler::primary_of_written(SyntaxElement expression)
         if (named &&
             analysis.entity_table[named].kind == entity_kind::enumerator)
             return written_form(expr_primary_of_enumerator(named));
+        /* [abi:expressions] a variable of a namespace or a static member of
+           the template's scope, named in a dependent expression: its
+           <expr-primary>, L _Z <encoding> E (a constant k: L_ZL1kE) */
+        if (named &&
+            analysis.entity_table[named].kind == entity_kind::variable &&
+            !analysis.entity_table[named].nonstatic_member)
+            return written_form(expr_primary_external(named));
     }
 
     /* [abi:expressions] true and false: L b 1 E, L b 0 E */
