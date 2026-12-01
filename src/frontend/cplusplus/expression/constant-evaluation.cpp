@@ -2278,6 +2278,16 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                assignment of a class assigns its members, an array's
                elements, one by one */
             type_kind tk = type_table[assigned.unqualified()].kind;
+            if (static_cast<preprocessing_op_or_punc>(x.op) ==
+                    preprocessing_op_or_punc::EQUAL &&
+                tk == type_kind::pointer_to_member &&
+                y.kind == constant_value_kind::member_pointer) {
+                if (!(target & element_place) && state.objects[target].opaque)
+                    return CONST_UNKNOWN;
+                assign_value(state, target, y);
+                object = target;
+                return constness::constant;
+            }
             if (static_cast<preprocessing_op_or_punc>(x.op) !=
                     preprocessing_op_or_punc::EQUAL ||
                 (tk != type_kind::class_type && tk != type_kind::array) ||
