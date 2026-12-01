@@ -2554,7 +2554,11 @@ analysis_result semantic_analysis::ctor_initializer(
                         owned_array<expression_meaning> expanded;
                         VTRY(re, expression_list_meanings(init, expanded));
                         if (expanded.empty() &&
-                            !entity_table[e].base_subobject) {
+                            entity_table[e].base_subobject &&
+                            entity_table[e].field == UINT32_MAX)
+                            continue; /* as ( ) of an empty base */
+                        if (expanded.empty()) {
+                            /* as ( ): value-initialization */
                             expression_meaning zero;
                             zero.type = qualified_type::make(type.unqualified(),
                                                              cv_none);
