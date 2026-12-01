@@ -78,17 +78,28 @@ same place, `llvm/include/llvm/CodeGen/ValueTypes.td:72`: `defset` is not
 supported.  Expected further gaps: `defvar`, `!`-operators beyond what the
 builtins use (`!if`, `!foreach`, `!listconcat`, `!strconcat`, `!cast`,
 `!subst`), `let` blocks over many defs, `Inst{..}` bit-range assignment.
-Progress: `defset` and `assert` (skipped) are in; both targets now stop at
-`Intrinsics.td:402`, `!filter(iit, IIT_all, !or(!isa<IIT_VT>(iit), ...))`:
-`!filter`, `!isa` and friends need the evaluator to run over lists of
-records, which today it does not (it evaluates builtins' fields lazily and
-skips dag bodies).  Each further error is of that kind (dags, `bits<N>`
-and `Inst{..}`, `!foreach`, `!cast`), so a full reader is a TableGen
-re-implementation, not a patch.  Decided 2026-12-02: the `.td` are the
-source, read by our own typed evaluator (`src/tools/tablegen/`), vendored
-under `contrib/llvm-td/` like `contrib/clang-builtins/`, and the generator
-runs in the build (see Layout).  The patched reader stays for
-`Builtins*.td` until the evaluator can replace it.
+Evaluator (2026-12-02): `src/tools/tablegen/` (`tablegen.h`; `parser.cpp`
+lexer and parser, `interpreter.cpp` statements and lazy field resolution,
+`eval.cpp` expressions and !operators, `main.cpp` = `tablegen-dump`, records
+as JSON) replaces extending the old reader: typed values (int, bits with
+variable-bit tracking, string, list, dag, record), records as layers over
+their classes, `let` around defs, classes, multiclasses and includes, file,
+block and lexical scopes.  `bench/tablegen-oracle.py TARGET...` compares
+every field of every record with `llvm-tblgen --dump-json` (anonymous records
+by name only):
+
+| | records | fields compared | differ | unresolved | parse+execute |
+| --- | --- | --- | --- | --- | --- |
+| AArch64 | 38231 | 1102554 | 296 (0.03 %) | 0 | 0.37 s, 490 MB |
+| X86 | 49049 | 2796368 | 8961 (0.3 %) | 415 | 0.44 s, 690 MB |
+
+(llvm-tblgen itself: 0.98 s for X86.)  What is left, from the differences:
+a `let` at a `defm` and the class parents of a `defm` against the
+multiclass's own lets (X86 `Constraints`, `Uses`, `mayRaiseFPException`,
+`OpMap`), `Pattern` dag operand names, NVVM intrinsic properties, the
+unresolved X86 fields.  Then: memory (the intrinsics of every target are
+parsed with each backend), `!match`/`!instances`/`!getdagname`, and moving
+`Builtins*.td` over (IB4b).
 
 ## Constraint: no LLVM at build time
 
