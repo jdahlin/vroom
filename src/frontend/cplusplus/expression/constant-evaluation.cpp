@@ -5613,7 +5613,9 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
             if (c_entity && !entity_table[c_entity].member_count &&
                 bases_construct_nothing(c_entity))
                 return constness::constant;
-            if (!k.definition || !c_entity)
+            if (!k.definition && c_entity)
+                analyse_postponed_body(x.entity_b());
+            if (!entity_table[x.entity_b()].definition || !c_entity)
                 return CONST_UNKNOWN;
         } else {
             if (x.count != 1 || !c_entity ||
@@ -5649,7 +5651,7 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
     bool saved = state.zeroed;
     if (x.op)
         state.zeroed = true;
-    else if (!k.implicit)
+    else if (!entity_table[x.entity_b()].implicit)
         state.zeroed = false;
     constness c = evaluate_invocation(state, x.entity_b(), self, x.first,
                                       x.count, returned, result);
