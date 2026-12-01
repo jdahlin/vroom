@@ -184,6 +184,8 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
                                                const cc::Builtin *b,
                                                const cc::IdList *args,
                                                uint32_t loc);
+CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
+                                          cc::IdList *args, uint32_t loc);
 CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
                                               const cc::Builtin *b,
                                               cc::IdList *args,

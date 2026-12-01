@@ -531,6 +531,9 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             }
             return cc::node_binary_new(c, op, rt, args.v[0], args.v[1], loc);
         }
+        if (b->id == cc::CC_BUILTIN_CPU_SUPPORTS ||
+            b->id == cc::CC_BUILTIN_CPU_IS || b->id == cc::CC_BUILTIN_CPU_INIT)
+            return cc::builtin_x86_cpu_build(c, b, &args, loc);
         if (b->id == cc::CC_BUILTIN_X86_PCMPSTR)
             return cc::builtin_x86_pcmpstr_build(c, b, &args, rt, loc);
         if (b->id == cc::CC_BUILTIN_X86_INSTRUCTION)

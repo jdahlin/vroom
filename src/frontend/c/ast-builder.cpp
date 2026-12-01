@@ -806,6 +806,14 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
         return cc::builtin_bit_count_lower(
             c, b->id, cc::conversion_decay(c, args[0]), fallback, 0);
     }
+    if (b->id == cc::CC_BUILTIN_CPU_SUPPORTS ||
+        b->id == cc::CC_BUILTIN_CPU_IS || b->id == cc::CC_BUILTIN_CPU_INIT) {
+        cc::IdList queried;
+        cc::id_list_init(&queried);
+        for (auto arg : common::vspan(args, count))
+            cc::id_list_append(c, &queried, cc::conversion_decay(c, arg));
+        return cc::builtin_x86_cpu_build(c, b, &queried, 0);
+    }
     /* the x86 vector builtins expanded into lanes, as the parsed call does:
        the arguments converted to the signature's types first */
     if (b->id == cc::CC_BUILTIN_X86_SIMD ||
