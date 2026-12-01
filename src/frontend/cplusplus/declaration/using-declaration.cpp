@@ -723,6 +723,12 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
        is not found either, so this trusts the library's headers) */
     if (if_exists && !found.ambiguous && !found.entity)
         return analysis_result::well_formed;
+    /* [namespace.udecl], [class.member.lookup]: a class's members are all
+       declared, so a name it does not have is none */
+    if (!found.ambiguous && !found.entity && !is_namespace(q.entity) &&
+        entity_table[q.entity].kind == entity_kind::class_type)
+        return ill_formed(n, "a using-declarator names no member of the class",
+                          "namespace.udecl");
     /* the declarations found in more than one namespace, or none (which
        may be ones analysis has no rules for) */
     if (found.ambiguous || !found.entity)
