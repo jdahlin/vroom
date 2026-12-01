@@ -1884,7 +1884,7 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
     if (written.is_token() && written.keyword() == standard_keyword::nullptr_)
         return analysis_result::well_formed;
     expression_meaning m;
-    VTRY(r, expression(written, m));
+    VTRY(r, target_expression(written, to, m));
     if (!written.is(syntax_kind::unary_expression) || written.size() != 2 ||
         !written[0].is(preprocessing_op_or_punc::AMPERSAND))
         return not_supported_because(at, "temp.arg.nontype",
@@ -1900,8 +1900,7 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
     if (!e ||
         (entity_table[e].kind != entity_kind::variable &&
          entity_table[e].kind != entity_kind::function) ||
-        entity_table[e].instantiation ||
-        entity_table[e].details().next_overload || entity_table[e].immediate ||
+        entity_table[e].instantiation || entity_table[e].immediate ||
         (entity_table[e].kind == entity_kind::function &&
          entity_table[e].constexpr_))
         /* (a consteval member function is not recorded: a constexpr one is
