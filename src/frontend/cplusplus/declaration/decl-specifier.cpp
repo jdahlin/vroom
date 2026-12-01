@@ -737,7 +737,16 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
                         facts.implicit_typename) ||
                        (c == name_class::unknown &&
                         (facts.alias_type_id ||
-                         (facts.implicit_typename && length > 1)) &&
+                         (facts.implicit_typename && length > 1) ||
+                         (facts.count > 0 && length > 1 &&
+                          (facts.type_specifier_seq ||
+                           !at(preprocessing_op_or_punc::LEFT_PARENTHESIS,
+                               length))) ||
+                         (facts.type_specifier_seq && length > 1 &&
+                          (at(preprocessing_op_or_punc::STAR, length) ||
+                           at(preprocessing_op_or_punc::AMPERSAND, length) ||
+                           at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+                              length)))) &&
                         !facts.has_defining_type_specifier &&
                         !at(preprocessing_op_or_punc::LESS, length) &&
                         !at(preprocessing_op_or_punc::COLON_COLON, length))) {
