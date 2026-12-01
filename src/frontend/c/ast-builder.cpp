@@ -1125,6 +1125,12 @@ uint32_t ast_builder_asm(cc::Context *c, cc::ast_builder_asm_text tmpl,
     return cc::statement_new(c, cc::AST_NODE_ASM, 0, ai, 0, 0);
 }
 
+void ast_builder_file_asm(cc::Context *c, cc::ast_builder_asm_text tmpl)
+{
+    c->tlasm[c->ntlasm++] = ast_builder_asm(c, tmpl, false, false, false,
+                                            nullptr, 0, 0, nullptr, 0);
+}
+
 uint32_t ast_builder_case_range(cc::Context *c, int64_t lo, int64_t hi,
                                 uint32_t s)
 {

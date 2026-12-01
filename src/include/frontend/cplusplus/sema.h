@@ -2395,6 +2395,8 @@ class semantic_analysis
         unsigned __int128 value = 0;
     };
     owned_array<wide_variable> wide_variables;
+    /* [dcl.asm] each asm-declaration's string-literal token, in order */
+    owned_array<token_index> file_asms;
     unsigned __int128 wide_variable_value(entity_index e) const;
     owned_array<analysed_declaration> declarations;
     owned_array<unsupported_construct> unsupported;
@@ -4979,6 +4981,8 @@ class semantic_analysis
     analysis_result check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
     analysis_result gnu_asm_statement(GnuAsmStatement n, uint32_t &built);
+    /* [dcl.asm] the namespace-scope asm-declaration */
+    analysis_result asm_declaration(AsmDeclaration n);
     analysis_result gnu_asm_operand(GnuAsmOperand n, bool output,
                                     uint32_t &built);
     analysis_result clang_convertvector(SyntaxRef n, expression_meaning &m);

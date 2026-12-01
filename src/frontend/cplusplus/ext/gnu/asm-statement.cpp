@@ -189,6 +189,17 @@ void gnu_asm_string_value(token_stream &tokens, token_index t,
 }
 
 /*
+ * [dcl.asm] asm ( string-literal ) ; at namespace scope: its meaning is
+ * implementation-defined; GNU's is that the characters are assembled with
+ * the translation unit.
+ */
+analysis_result semantic_analysis::asm_declaration(AsmDeclaration n)
+{
+    file_asms.append(n.string_literal().token());
+    return analysis_result::well_formed;
+}
+
+/*
  * [ext:gnu_asm_statements] one operand: an output is a modifiable lvalue
  * whose constraint begins with = or +; an input is a prvalue (an array or
  * function decays), or an lvalue left as it is, for the code generator to

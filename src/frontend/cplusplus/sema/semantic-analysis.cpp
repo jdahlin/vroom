@@ -506,6 +506,7 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
         [&](AliasDeclaration a) { return alias_declaration(a); },
         [&](StaticAssertDeclaration a) { return static_assert_declaration(a); },
         [&](EmptyDeclaration e) { return empty_declaration(e); },
+        [&](AsmDeclaration a) { return asm_declaration(a); },
         [&](ExplicitSpecialization s) { return explicit_specialization(s); },
         [&](ExplicitInstantiation i) { return explicit_instantiation(i); },
         [&](DeductionGuide g) { return plain_deduction_guide(g); },

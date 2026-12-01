@@ -496,6 +496,14 @@ bool c_lowering::translation_unit()
         return false;
     if (!explicit_instantiations_complete())
         return false;
+    for (token_index t : analysis.file_asms) {
+        owned_buffer text;
+        gnu_asm_string_value(tokens, t, text);
+        cc::ast_builder_asm_text asm_text;
+        asm_text.text = text.data();
+        asm_text.length = text.size();
+        cc::ast_builder_file_asm(c, asm_text);
+    }
     /* the namespace-scope functions and variables, in the order they are
        first declared */
     for (const declared_name &d : analysis.declared_names) {
