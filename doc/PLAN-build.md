@@ -276,6 +276,24 @@ links that start as objects arrive; objects written only when needed.
 **Validation:** outputs byte-identical to B3's; cold time and memory reported
 against B4.  **Status:** not started.
 
+**Shared prefix (prototype, 2026-12-01).**  C++ compiles with the same
+options fork from one process (`vpp --cxx-prefix-batch`) that has analysed
+the project headers at least 10 of them depended on in the last build
+(`bin/vbuild/prefix.cpp`; a first build has no log and no prefix;
+`--no-prefix`).  A compile the batch cannot do runs its own command.  Skia
+libskia, -j16, 16 logical cores, shared machine:
+
+| | wall | CPU | peak PSS |
+|---|---|---|---|
+| threads (`--no-prefix`) | 15.1-15.2 s | 188 s | 2.8-2.9 GB |
+| a process per file (`--no-prefix -d spawn`) | 14.4-14.7 s | 208 s | 1.7-1.8 GB |
+| shared prefix | 6.9-8.8 s | 74-81 s | 1.3-1.5 GB |
+
+(with the 4 MB region limit).  Global definitions equal the build without a
+prefix; the objects were not linked or run.  Open: the batch runs before
+other edges, one group at a time; one command per file is not reported with
+its time or memory; the prefix files stay in the build directory.
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

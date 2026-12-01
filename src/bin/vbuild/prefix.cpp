@@ -1,0 +1,279 @@
+// Shared prefixes (doc/PLAN-build.md): C++ compiles with the same options
+// fork from one process that has analysed the headers they share
+// (vpp --cxx-prefix-batch).  Which headers: those enough of them depended on
+// in the last build, from the log; a first build has none.
+#include "vbuild.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <unordered_set>
+
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+
+namespace vbuild
+{
+
+namespace
+{
+
+// the headers a group's prefix takes are in at least this many of its
+// compiles, and a group smaller than twice that is not worth a prefix
+const size_t kShared = 10;
+// headers dropped from a prefix before giving it up
+const int kDrops = 30;
+
+bool ends_with(const std::string &s, const char *suffix)
+{
+    std::string t = suffix;
+    return s.size() >= t.size() &&
+           s.compare(s.size() - t.size(), t.size(), t) == 0;
+}
+
+bool is_header(const std::string &path)
+{
+    return ends_with(path, ".h") || ends_with(path, ".hh") ||
+           ends_with(path, ".hpp") || ends_with(path, ".hxx");
+}
+
+std::string absolute(const std::string &path)
+{
+    char *p = realpath(path.c_str(), nullptr);
+    if (!p)
+        return std::string();
+    std::string out = p;
+    std::free(p);
+    return out;
+}
+
+// starts argv with its output to OUT and ERR; the process, or -1
+pid_t spawn(const std::vector<std::string> &argv, int out, int err)
+{
+    std::vector<char *> a;
+    for (const std::string &s : argv)
+        a.push_back(const_cast<char *>(s.c_str()));
+    a.push_back(nullptr);
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, out, 1);
+    posix_spawn_file_actions_adddup2(&fa, err, 2);
+    pid_t pid = -1;
+    if (posix_spawnp(&pid, a[0], &fa, nullptr, a.data(), environ) != 0)
+        pid = -1;
+    posix_spawn_file_actions_destroy(&fa);
+    return pid;
+}
+
+std::string slurp(const std::string &path)
+{
+    std::ifstream f(path, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+void write_prefix(const std::string &path,
+                  const std::vector<std::string> &headers, size_t count)
+{
+    std::ofstream f(path, std::ios::binary);
+    for (size_t i = 0; i < count; i++)
+        f << "#include \"" << headers[i] << "\"\n";
+}
+
+// whether a file that includes only the prefix compiles; *errors its output
+bool compiles(const PrefixGroup &g, std::string *errors)
+{
+    std::string main = g.header + ".check.cpp", log = g.header + ".log";
+    std::ofstream(main) << "#include \"" << absolute(g.header) << "\"\n";
+    std::vector<std::string> argv = g.common;
+    argv.insert(argv.end(), {"-fsyntax-only", main});
+    int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    pid_t pid = spawn(argv, fd, fd);
+    close(fd);
+    int status = 1;
+    if (pid < 0 || waitpid(pid, &status, 0) < 0)
+        return false;
+    *errors = slurp(log);
+    return status == 0;
+}
+
+// Headers that do not compile after the ones before them are left out: the
+// one the first error names, else the first whose addition fails.
+bool make_prefix(PrefixGroup &g)
+{
+    std::string errors;
+    for (int drops = 0; drops <= kDrops; drops++) {
+        write_prefix(g.header, g.headers, g.headers.size());
+        if (compiles(g, &errors))
+            return true;
+        size_t bad = g.headers.size();
+        std::string first = absolute(errors.substr(0, errors.find(':')));
+        for (size_t i = 0; i < g.headers.size(); i++)
+            if (g.headers[i] == first)
+                bad = i;
+        if (bad == g.headers.size()) {
+            size_t low = 0, high = g.headers.size();
+            while (high - low > 1) {
+                size_t mid = (low + high) / 2;
+                write_prefix(g.header, g.headers, mid);
+                if (compiles(g, &errors))
+                    low = mid;
+                else
+                    high = mid;
+            }
+            bad = low;
+        }
+        if (bad >= g.headers.size())
+            return false;
+        g.headers.erase(g.headers.begin() + long(bad));
+    }
+    return false;
+}
+
+} // namespace
+
+std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
+                                       const BuildLog &log)
+{
+    std::map<std::vector<std::string>, PrefixGroup> groups;
+    for (const PrefixCompile &c : all) {
+        PrefixGroup::Member m{c.edge, "", "", "", ""};
+        std::vector<std::string> common;
+        bool usable = true;
+        for (size_t i = 0; i < c.argv.size(); i++) {
+            const std::string &a = c.argv[i];
+            bool more = i + 1 < c.argv.size();
+            if (a == "-c" && more)
+                m.source = c.argv[++i];
+            else if (a == "-o" && more)
+                m.object = c.argv[++i];
+            else if (a == "-MF" && more)
+                m.depfile = c.argv[++i];
+            else if ((a == "-MT" || a == "-MQ") && more)
+                m.target = c.argv[++i];
+            else if (a != "-MD" && a != "-MMD") {
+                // a prefix's fork takes no debug information, and one
+                // file of its own
+                if (a.rfind("-g", 0) == 0 && a != "-g0")
+                    usable = false;
+                if (a == "-include")
+                    usable = false;
+                common.push_back(a);
+            }
+        }
+        if (!usable || m.object.empty() ||
+            !(ends_with(m.source, ".cpp") || ends_with(m.source, ".cc") ||
+              ends_with(m.source, ".cxx")))
+            continue;
+        if (m.target.empty())
+            m.target = m.object;
+        PrefixGroup &g = groups[common];
+        g.common = common;
+        g.members.push_back(std::move(m));
+    }
+    std::vector<PrefixGroup> out;
+    std::unordered_map<std::string, std::string> real; // dep -> absolute
+    for (auto &entry : groups) {
+        PrefixGroup &g = entry.second;
+        if (g.members.size() < 2 * kShared)
+            continue;
+        // per header: in how many, and the sum of its places.  A log written
+        // by a prefix build has the prefix itself and names a header both
+        // ways it was spelled.
+        std::unordered_map<std::string, std::pair<size_t, size_t>> seen;
+        for (const PrefixGroup::Member &m : g.members) {
+            auto it = log.entries.find(m.edge->outputs[0]->path);
+            if (it == log.entries.end())
+                continue;
+            std::unordered_set<std::string> mine;
+            size_t place = 0;
+            for (const std::string &dep : it->second.deps) {
+                if (!is_header(dep) ||
+                    dep.find(".vbuild-prefix-") != std::string::npos)
+                    continue;
+                auto known = real.find(dep);
+                if (known == real.end())
+                    known = real.emplace(dep, absolute(dep)).first;
+                const std::string &path = known->second;
+                // the system's headers come in through the project's
+                if (path.empty() || path.rfind("/usr/", 0) == 0 ||
+                    !mine.insert(path).second)
+                    continue;
+                auto &h = seen[path];
+                h.first++;
+                h.second += place++;
+            }
+        }
+        std::vector<std::pair<double, std::string>> order;
+        for (const auto &h : seen)
+            if (h.second.first >= kShared)
+                order.emplace_back(
+                    double(h.second.second) / double(h.second.first), h.first);
+        if (order.empty())
+            continue;
+        std::sort(order.begin(), order.end());
+        for (const auto &o : order)
+            g.headers.push_back(o.second);
+        std::string words;
+        for (const std::string &a : g.common)
+            words += a + '\n';
+        g.header =
+            ".vbuild-prefix-" + std::to_string(hash_command(words)) + ".h";
+        out.push_back(std::move(g));
+    }
+    return out;
+}
+
+void run_prefix_group(PrefixGroup &g, int jobs,
+                      void (*done)(void *, size_t, bool, std::string),
+                      void *context)
+{
+    if (!make_prefix(g))
+        return;
+    std::string list = g.header + ".jobs";
+    {
+        std::ofstream f(list, std::ios::binary);
+        for (const PrefixGroup::Member &m : g.members)
+            f << m.source << '\x1f' << m.object << '\x1f' << m.depfile << '\x1f'
+              << m.target << '\n';
+    }
+    std::vector<std::string> argv = {g.common[0], "--cxx-prefix-batch", list,
+                                     "-j", std::to_string(jobs)};
+    argv.insert(argv.end(), g.common.begin() + 1, g.common.end());
+    const PrefixGroup::Member &first = g.members[0];
+    // a depfile asked for here, so the preprocessor keeps the dependencies
+    argv.insert(argv.end(),
+                {"-MD", "-MF", g.header + ".d", "-fcxx-prefix=" + g.header,
+                 "-c", first.source, "-o", g.header + ".o"});
+    int fds[2];
+    if (pipe2(fds, O_CLOEXEC) != 0)
+        return;
+    pid_t pid = spawn(argv, fds[1], 2);
+    close(fds[1]);
+    FILE *from = fdopen(fds[0], "r");
+    char line[128];
+    while (pid >= 0 && from && std::fgets(line, sizeof line, from)) {
+        unsigned long i = 0;
+        int bad = 1;
+        if (std::sscanf(line, "done %lu %d", &i, &bad) != 2 ||
+            i >= g.members.size())
+            continue;
+        std::string log = g.members[i].object + ".vbuild-log";
+        done(context, i, !bad, slurp(log));
+        std::remove(log.c_str());
+    }
+    if (from)
+        std::fclose(from);
+    int status = 0;
+    if (pid >= 0)
+        waitpid(pid, &status, 0);
+}
+
+} // namespace vbuild

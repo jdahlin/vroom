@@ -629,6 +629,46 @@ struct Runner {
         return r;
     }
 
+    // The groups' compiles, one group at a time, each forked from its prefix
+    // (-j wide); a compile the prefix cannot do runs its own command.
+    void start_prefixed(std::vector<PrefixGroup> groups, int jobs)
+    {
+        for (const PrefixGroup &g : groups)
+            running += int(g.members.size());
+        std::thread([this, jobs, groups = std::move(groups)]() mutable {
+            for (PrefixGroup &g : groups) {
+                struct Context {
+                    Runner *runner;
+                    PrefixGroup *group;
+                    std::vector<bool> reported;
+                } c{this, &g, std::vector<bool>(g.members.size())};
+                run_prefix_group(
+                    g, jobs,
+                    [](void *p, size_t i, bool ok, std::string output) {
+                        Context &c = *static_cast<Context *>(p);
+                        if (!ok)
+                            return;
+                        c.reported[i] = true;
+                        c.runner->push(Finished{c.group->members[i].edge, 0,
+                                                std::move(output), 0, 0, 0});
+                    },
+                    &c);
+                size_t again = 0;
+                for (size_t i = 0; i < g.members.size(); i++)
+                    if (!c.reported[i]) {
+                        Edge *e = g.members[i].edge;
+                        push(run(e, e->command(), false));
+                        again++;
+                    }
+                if (again)
+                    std::fprintf(stderr,
+                                 "vbuild: %zu of %zu compiled without the "
+                                 "shared prefix\n",
+                                 again, g.members.size());
+            }
+        }).detach();
+    }
+
     void start(Edge *edge, const std::string &cmd, bool console)
     {
         running++;
@@ -917,6 +957,38 @@ struct Builder {
                          (long long)f.peak_rss_kb);
     }
 
+    // Takes the ready compiles that can share a prefix out of waiting and
+    // starts them (prefix.cpp).
+    template <typename Order>
+    void start_prefix_groups(std::vector<Edge *> &waiting, Runner &runner,
+                             int jobs, Order by_priority)
+    {
+        std::vector<PrefixCompile> compiles;
+        for (Edge *e : waiting) {
+            PrefixCompile c;
+            c.edge = e;
+            if (!e->pool && e->kind() == EdgeKind::compile &&
+                e->get("rspfile").empty() && compile_argv(e, &c.argv, &c.cwd) &&
+                c.cwd.empty())
+                compiles.push_back(std::move(c));
+        }
+        std::vector<PrefixGroup> groups = plan_prefixes(compiles, log);
+        if (groups.empty())
+            return;
+        for (const PrefixGroup &g : groups)
+            for (const PrefixGroup::Member &m : g.members) {
+                waiting.erase(
+                    std::find(waiting.begin(), waiting.end(), m.edge));
+                for (Node *o : m.edge->outputs)
+                    make_parent_dirs(o->path);
+                started++;
+                std::printf("[%d/%d] CXX %s\n", started, total - clean,
+                            m.object.c_str());
+            }
+        std::make_heap(waiting.begin(), waiting.end(), by_priority);
+        runner.start_prefixed(std::move(groups), jobs);
+    }
+
     int run(const std::vector<Node *> &targets)
     {
         std::vector<Node *> stack;
@@ -992,6 +1064,8 @@ struct Builder {
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
             }
+            if (opts.prefix && !opts.dry_run && !stop && runner.running == 0)
+                start_prefix_groups(waiting, runner, jobs, by_priority);
             // start what the job limit and the pools allow
             std::vector<Edge *> held;
             while (!stop && !waiting.empty() && runner.running < jobs) {

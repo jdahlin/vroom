@@ -150,9 +150,40 @@ struct Options {
     bool verbose = false;
     bool explain = false;
     bool in_process = true; // compile edges as vcc jobs here (-d spawn: off)
+    bool prefix = true; // C++ compiles fork from shared headers (--no-prefix)
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };
+
+// One compile of a shared-prefix batch (prefix.cpp): argv is the compiler's.
+struct PrefixCompile {
+    Edge *edge = nullptr;
+    std::vector<std::string> argv;
+    std::string cwd;
+};
+
+// A group of compiles that differ only in their files, and the headers enough
+// of them included last time (the log's dependencies).
+struct PrefixGroup {
+    std::vector<std::string> common; // argv without the per-file words
+    std::string header;              // the prefix file, written and checked
+    struct Member {
+        Edge *edge;
+        std::string source, object, depfile, target;
+    };
+    std::vector<Member> members;
+    std::vector<std::string> headers;
+};
+
+// The groups worth a prefix among the compiles; those not in one are left out.
+std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
+                                       const BuildLog &log);
+// Writes and checks the group's prefix, then compiles its members forked from
+// it, calling done(member index, ok, output) for each.  Members it cannot
+// compile are not reported.
+void run_prefix_group(PrefixGroup &group, int jobs,
+                      void (*done)(void *, size_t, bool, std::string),
+                      void *context);
 
 // Builds targets; returns the exit status.
 int build(State &state, BuildLog &log, const std::vector<Node *> &targets,
