@@ -334,26 +334,28 @@ static const common::cmdlib_option vpp_options[] = {
 #if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) &&                    \
     !defined(__SANITIZE_THREAD__)
 static bool vpp_child_frees_nothing = false;
-static constexpr bool vpp_replaces_free = true;
 extern "C" void vpp_libc_free(void *pointer) __asm__("__libc_free");
 extern "C" void free(void *pointer)
 {
     if (!vpp_child_frees_nothing)
         vpp_libc_free(pointer);
 }
-#else
-static bool vpp_child_frees_nothing = false;
-static constexpr bool vpp_replaces_free = false;
-#endif
-
 namespace
 {
 void vpp_child_keeps_memory()
 {
-    vpp_child_frees_nothing = vpp_replaces_free;
-    cplusplus::process_ends_after_job = vpp_replaces_free;
+    vpp_child_frees_nothing = true;
+    cplusplus::process_ends_after_job = true;
 }
 } // namespace
+#else
+namespace
+{
+void vpp_child_keeps_memory()
+{
+}
+} // namespace
+#endif
 
 struct vpp_fork_batch {
     char **mains, **outputs;
