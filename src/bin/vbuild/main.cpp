@@ -179,6 +179,8 @@ static int tool(State &state, const std::string &name,
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "--prefix-server") == 0)
+        return prefix_server(argc, argv);
     Options opts;
     std::string file = "build.ninja";
     std::string tool_name;

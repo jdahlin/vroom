@@ -265,7 +265,7 @@ $(OUT)/virtest: $(call o,bin/virtest/virtest.cpp $(LIB_SRC)) $(call mod,vir)
 # prototype in hosted C++20 with the standard library, linked with the
 # compiler's objects (as vpp's) to run compile edges in-process (B3)
 VBUILD_SRC = bin/vbuild/main.cpp bin/vbuild/manifest.cpp bin/vbuild/build.cpp \
-	bin/vbuild/prefix.cpp
+	bin/vbuild/prefix.cpp bin/vbuild/server.cpp
 VBUILD_OBJ = $(call o,$(LEX_SRC) $(LIB_SRC)) $(LEX_OBJECT) $(AS_OBJ) $(PP_OBJ)
 $(OUT)/vbuild: $(VBUILD_SRC) bin/vbuild/vbuild.h $(VBUILD_OBJ) | $(OUT)
 	$(HOST_CXX) -std=c++20 -O2 -g -Wall -Wextra -Werror -pthread -Iinclude $(VBUILD_SRC) \

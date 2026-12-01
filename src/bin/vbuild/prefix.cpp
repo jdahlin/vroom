@@ -1,6 +1,6 @@
 // Shared prefixes (doc/PLAN-build.md): C++ compiles with the same options
 // fork from one process that has analysed the headers they share
-// (vpp --cxx-prefix-batch).  Which headers: those enough of them depended on
+// (server.cpp).  Which headers: those enough of them depended on
 // in the last build, from the log; a first build has none.
 #include "vbuild.h"
 
@@ -310,9 +310,9 @@ void run_prefix_group(PrefixGroup &g, int jobs,
             f << m.source << '\x1f' << m.object << '\x1f' << m.depfile << '\x1f'
               << m.target << '\n';
     }
-    std::vector<std::string> argv = {g.common[0], "--cxx-prefix-batch", list,
+    std::vector<std::string> argv = {"/proc/self/exe", "--prefix-server", list,
                                      "-j", std::to_string(jobs)};
-    argv.insert(argv.end(), g.common.begin() + 1, g.common.end());
+    argv.insert(argv.end(), g.common.begin(), g.common.end());
     const PrefixGroup::Member &first = g.members[0];
     // the project's templates are instantiated before the forks: a compile
     // that fails with that runs its own command

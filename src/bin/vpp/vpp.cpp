@@ -323,10 +323,7 @@ static const common::cmdlib_option vpp_options[] = {
 /*
  * --cxx-prefix-batch JOBS -j N ARGS (doc/PLAN-cxx-snapshot.md CS4, Linux and
  * macOS): ARGS is one compile with -fcxx-prefix=; JOBS has a line per TU, main
- * file \x1f object [\x1f depfile \x1f depfile's target].  With a depfile
- * field (it may be empty) the caller is a build runner: a child's output goes
- * to OBJECT.vbuild-log and the parent prints "done INDEX STATUS" for each.
- * The process takes ARGS' job to the stop after the prefix,
+ * file \x1f object.  The process takes ARGS' job to the stop after the prefix,
  * then forks a child per line, N at a time; each child goes on with its file.
  * The parent never compiles past the stop.
  */
@@ -360,25 +357,8 @@ void vpp_child_keeps_memory()
 } // namespace
 #endif
 
-namespace
-{
-/* a child's diagnostics, kept apart from its siblings' */
-void vpp_child_log(const char *object)
-{
-    char path[4096];
-    snprintf(path, sizeof path, "%s.vbuild-log", object);
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd < 0)
-        return;
-    dup2(fd, 1);
-    dup2(fd, 2);
-    close(fd);
-}
-} // namespace
-
 struct vpp_fork_batch {
-    char **mains, **outputs, **depfiles, **targets;
-    pid_t *pids;
+    char **mains, **outputs;
     int count, width;
 };
 
@@ -434,31 +414,17 @@ static void vpp_fork_at_boundary(void *context, driver::Files *files)
                 vpp_child_keeps_memory();
                 files->main_file = b->mains[i];
                 files->output_file = b->outputs[i];
-                if (b->depfiles[i]) {
-                    vpp_child_log(b->outputs[i]);
-                    files->depfile = nullptr;
-                    if (b->depfiles[i][0]) {
-                        files->depfile = b->depfiles[i];
-                        files->depfile_target = b->targets[i];
-                    }
-                }
                 return;
             }
-            b->pids[i] = child;
             running++;
             i++;
             continue;
         }
-        pid_t done = wait(&status);
-        if (done < 0)
+        if (wait(&status) < 0)
             _exit(2);
         running--;
-        bool bad = !WIFEXITED(status) || WEXITSTATUS(status);
-        if (bad)
+        if (!WIFEXITED(status) || WEXITSTATUS(status))
             failed++;
-        for (int k = 0; k < i; k++)
-            if (b->pids[k] == done && b->depfiles[k])
-                dprintf(1, "done %d %d\n", k, static_cast<int>(bad));
     }
     if (failed)
         fprintf(stderr, "vpp: %d of %d jobs failed\n", failed, b->count);
@@ -467,8 +433,7 @@ static void vpp_fork_at_boundary(void *context, driver::Files *files)
 
 static int vpp_fork_batch_run(int argc, char **argv)
 {
-    vpp_fork_batch b = {nullptr, nullptr, nullptr,      nullptr,
-                        nullptr, 0,       atoi(argv[4])};
+    vpp_fork_batch b = {nullptr, nullptr, 0, atoi(argv[4])};
     FILE *f = fopen(argv[2], "r");
     char *line = nullptr;
     size_t room = 0;
@@ -492,27 +457,8 @@ static int vpp_fork_batch_run(int argc, char **argv)
             b.mains, static_cast<size_t>(b.count + 1) * sizeof(char *)));
         b.outputs = static_cast<char **>(realloc(
             b.outputs, static_cast<size_t>(b.count + 1) * sizeof(char *)));
-        b.depfiles = static_cast<char **>(realloc(
-            b.depfiles, static_cast<size_t>(b.count + 1) * sizeof(char *)));
-        b.targets = static_cast<char **>(realloc(
-            b.targets, static_cast<size_t>(b.count + 1) * sizeof(char *)));
-        b.pids = static_cast<pid_t *>(
-            realloc(b.pids, static_cast<size_t>(b.count + 1) * sizeof(pid_t)));
-        char *dep = strchr(tab + 1, 0x1f), *target = nullptr;
-        if (dep) {
-            *dep++ = 0;
-            target = strchr(dep, 0x1f);
-            if (target)
-                *target++ = 0;
-        }
         b.mains[b.count] = strdup(line);
         b.outputs[b.count] = strdup(tab + 1);
-        b.depfiles[b.count] = nullptr;
-        b.targets[b.count] = nullptr;
-        if (dep && target) {
-            b.depfiles[b.count] = strdup(dep);
-            b.targets[b.count] = strdup(target);
-        }
         b.count++;
     }
     free(line);

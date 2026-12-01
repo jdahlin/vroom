@@ -185,6 +185,9 @@ void run_prefix_group(PrefixGroup &group, int jobs,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context);
 
+// `vbuild --prefix-server` (server.cpp).
+int prefix_server(int argc, char **argv);
+
 // Builds targets; returns the exit status.
 int build(State &state, BuildLog &log, const std::vector<Node *> &targets,
           const Options &opts);
