@@ -243,8 +243,10 @@ entity_index semantic_analysis::preferred_pointer_conversion(
     return preferred;
 }
 
-/* whether object is of a class whose non-explicit conversion functions all
-   yield vectors, with no conversion function template */
+/* whether object is of a class with a conversion to a vector whose other
+   non-explicit conversion functions yield vectors or classes, none a type a
+   built-in operator takes beside an arithmetic one; no conversion function
+   template */
 bool semantic_analysis::converts_to_vectors_only(qualified_type object) const
 {
     const struct type &o = type_table[object.unqualified()];
@@ -252,15 +254,20 @@ bool semantic_analysis::converts_to_vectors_only(qualified_type object) const
         return false;
     owned_array<entity_index> functions, templates;
     if (!visible_conversion_functions(o.entity, functions, templates) ||
-        !templates.empty() || functions.empty())
+        !templates.empty())
         return false;
+    bool vector = false;
     for (entity_index f : functions) {
-        qualified_type result = conversion_function_result(f).type;
-        if (!entity_table[f].explicit_ &&
-            !is_vector_kind(type_table[result.unqualified()].kind))
+        if (entity_table[f].explicit_)
+            continue;
+        type_kind k =
+            type_table[conversion_function_result(f).type.unqualified()].kind;
+        if (is_vector_kind(k))
+            vector = true;
+        else if (k != type_kind::class_type)
             return false;
     }
-    return true;
+    return vector;
 }
 
 bool semantic_analysis::subscript_has_no_builtin(qualified_type object,

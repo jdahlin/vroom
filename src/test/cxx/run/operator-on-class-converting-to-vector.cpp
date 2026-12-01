@@ -2,7 +2,10 @@
 // integer operand: no built-in candidate competes (as clang).
 typedef long long V __attribute__((__vector_size__(16)));
 
+struct other {};
+
 struct S {
+    operator other() const { return other(); }
     V value;
     S(const V v) : value(v) {}
     S(unsigned char c) : value{c, c} {}
