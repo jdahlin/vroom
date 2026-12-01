@@ -1061,17 +1061,22 @@ static codegen_value virbuild_halved_builtin(codegen_context *e, uint32_t n,
                        .register_number = (uint8_t)virbuild_laddr(e, &d));
 }
 
-/* the AVX-512 stencils on 16 floats that are one instruction of a whole zmm
-   register: max, min, sqrt, rndscale (all lanes, the current rounding) and
-   the fused multiply-add.  False: not one of them */
-static bool virbuild_zmm_float_builtin(codegen_context *e, uint32_t n,
-                                       codegen_value *result)
+/* the stencils on 8 or 16 floats that are one instruction of a whole ymm or
+   zmm register: max, min, sqrt, round, and the fused multiply-add (all
+   lanes, the current rounding).  False: not one of them */
+static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
+                                   codegen_value *result)
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
     if (x->aux != cc::CC_BUILTIN_X86_STENCIL || !x->c ||
-        !codegen_type_is_vector(c, x->ty) ||
-        codegen_type_size(c, x->ty) != 64 || !virbuild_wide_type(e, 64))
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    uint32_t wide = 0;
+    if (bytes == 32 || bytes == 64)
+        wide = virbuild_wide_type(e, bytes);
+    if (!wide)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
@@ -1084,29 +1089,50 @@ static bool virbuild_zmm_float_builtin(codegen_context *e, uint32_t n,
         *out = static_cast<int64_t>(value.i);
         return true;
     };
+    /* a name's spelling at this width: ymm 256, zmm 512 */
+    char spelled[64];
+    const char *ymm_or_zmm = "512", *lanes = "64";
+    if (bytes == 32) {
+        ymm_or_zmm = "256";
+        lanes = "32";
+    }
+    auto is = [&](const char *pattern) {
+        snprintf(spelled, sizeof spelled, pattern, ymm_or_zmm, lanes);
+        return !strcmp(name, spelled);
+    };
     const char *mnemonic = nullptr;
     unsigned operands = 2;
     uint32_t bits = 0;
     int64_t rounding = 0, mask = 0, control = 0;
     bool fused = false;
-    if ((!strcmp(name, "ia32_maxps512") || !strcmp(name, "ia32_minps512")) &&
-        count == 3 && constant(2, &rounding) && rounding == 4) {
+    /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
+    if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
+        (is("ia32_maxps%s") && count == 3 && constant(2, &rounding) &&
+         rounding == 4)) {
         mnemonic = "maxps";
-        if (name[6] == 'i')
-            mnemonic = "minps";
-    } else if (!strcmp(name, "elementwise_sqrt/64f4/1") && count == 1) {
+    } else if ((is("ia32_minps%s") && bytes == 32 && count == 2) ||
+               (is("ia32_minps%s") && count == 3 && constant(2, &rounding) &&
+                rounding == 4)) {
+        mnemonic = "minps";
+    } else if (is("elementwise_sqrt/%.0s%sf4/1") && count == 1) {
         mnemonic = "sqrtps";
         operands = 1;
         bits = X64_X86_UNARY;
-    } else if (!strcmp(name, "ia32_rndscaleps_mask") && count == 5 &&
-               constant(1, &control) && constant(3, &mask) &&
+    } else if (bytes == 32 && !strcmp(name, "ia32_roundps256") && count == 2 &&
+               constant(1, &control)) {
+        mnemonic = "roundps";
+        operands = 1;
+        bits = X64_X86_UNARY | X64_X86_IMMEDIATE |
+               static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 64 && !strcmp(name, "ia32_rndscaleps_mask") &&
+               count == 5 && constant(1, &control) && constant(3, &mask) &&
                (mask & 0xffff) == 0xffff && constant(4, &rounding) &&
                rounding == 4) {
         mnemonic = "rndscaleps";
         operands = 1;
         bits = X64_X86_UNARY | X64_X86_IMMEDIATE |
                static_cast<uint32_t>(control & 0xff) << 16;
-    } else if (!strcmp(name, "elementwise_fma/64f4/3") && count == 3) {
+    } else if (is("elementwise_fma/%.0s%sf4/3") && count == 3) {
         operands = 3;
         fused = true;
     } else {
@@ -1119,19 +1145,19 @@ static bool virbuild_zmm_float_builtin(codegen_context *e, uint32_t n,
     }
     codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
                         .align = 16,
-                        .offset = virbuild_walk_slot_temporary(e, 64, 16)};
+                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
     if (fused) { /* a * b + c: c accumulates */
         uint32_t value[3];
         for (int i = 0; i < 3; i++)
-            value[i] = virbuild_vector_load(e, vir::VIR_TYPE_I64X8, 8, r[i], 0);
-        uint32_t sum = virbuild_insn_append(
-            e, vir::VIR_OP_X86_DOT, vir::VIR_TYPE_I64X8,
-            vir::VIR_INSN_FLAG_DOT_FMA, value[2], value[0], value[1]);
-        virbuild_vector_store(e, sum, vir::VIR_TYPE_I64X8, &d);
+            value[i] = virbuild_vector_load(e, wide, 8, r[i], 0);
+        uint32_t sum = virbuild_insn_append(e, vir::VIR_OP_X86_DOT, wide,
+                                            vir::VIR_INSN_FLAG_DOT_FMA,
+                                            value[2], value[0], value[1]);
+        virbuild_vector_store(e, sum, wide, &d);
     } else {
         virbuild_vector_binary(e, vir::VIR_OP_X86,
-                               x64_x86_operator_code(mnemonic) | bits,
-                               vir::VIR_TYPE_I64X8, 8, r[0], r[1], &d, 0);
+                               x64_x86_operator_code(mnemonic) | bits, wide, 8,
+                               r[0], r[1], &d, 0);
     }
     for (unsigned i = 0; i < operands; i++)
         virbuild_tfree(e, r[i]);
@@ -1150,7 +1176,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     unsigned operands = 0;
 
     codegen_value whole;
-    if (CODEGEN_IS_X64(c) && virbuild_zmm_float_builtin(e, n, &whole))
+    if (CODEGEN_IS_X64(c) && virbuild_float_builtin(e, n, &whole))
         return whole;
     int crossing = 0;
     if (CODEGEN_IS_X64(c))

@@ -1182,7 +1182,7 @@ static const char *const x64_x86_operators[] = {
     "pshufb",     "pminsw",      "pmaxsw",      "movmskps",    "pext",
     "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
     "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
-    "rndscaleps"};
+    "rndscaleps", "roundps"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */

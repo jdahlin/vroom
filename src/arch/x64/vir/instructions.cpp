@@ -1385,30 +1385,45 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         int third = x64_vir_register_number(p[2]);
         int into = d;
         bool memory = L->vector_load && i->c == L->vector_load;
+        const char *copy = "vmovdqa64";
+        char letter = 'z';
+        if ((i->flags & vir::VIR_INSN_FLAG_DOT_FMA) &&
+            i->type == vir::VIR_TYPE_I64X4) {
+            copy = "vmovaps";
+            letter = 'y';
+        }
 
         if (d != a && (d == c || (!memory && d == third)))
             into = XMM0 + 15;
         if (into != a) {
-            snprintf(text, sizeof text, "\tvmovdqa64\t%%zmm%d, %%zmm%d\n",
-                     x64_vector_index(a), x64_vector_index(into));
+            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
+                     letter, x64_vector_index(a), letter,
+                     x64_vector_index(into));
             x64_vir_text_append(L, text);
         }
         const char *accumulate = "vpdpbusd";
-        if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA)
+        /* (the fused multiply-add of a ymm value is the VEX instruction;
+           a 256-bit vpdpbusd is computed on zmm) */
+        char reg = 'z';
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA) {
             accumulate = "vfmadd231ps";
+            if (i->type == vir::VIR_TYPE_I64X4)
+                reg = 'y';
+        }
         if (memory)
-            snprintf(text, sizeof text, "\t%s\t%s, %%zmm%d, %%zmm%d\n",
-                     accumulate, L->vector_address, x64_vector_index(c),
-                     x64_vector_index(into));
+            snprintf(text, sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
+                     accumulate, L->vector_address, reg, x64_vector_index(c),
+                     reg, x64_vector_index(into));
         else
-            snprintf(text, sizeof text, "\t%s\t%%zmm%d, %%zmm%d, %%zmm%d\n",
-                     accumulate, x64_vector_index(third), x64_vector_index(c),
-                     x64_vector_index(into));
+            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n",
+                     accumulate, reg, x64_vector_index(third), reg,
+                     x64_vector_index(c), reg, x64_vector_index(into));
         L->vector_load = 0;
         x64_vir_text_append(L, text);
         if (into != d) {
-            snprintf(text, sizeof text, "\tvmovdqa64\t%%zmm%d, %%zmm%d\n",
-                     x64_vector_index(into), x64_vector_index(d));
+            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
+                     letter, x64_vector_index(into), letter,
+                     x64_vector_index(d));
             x64_vir_text_append(L, text);
         }
         return;
