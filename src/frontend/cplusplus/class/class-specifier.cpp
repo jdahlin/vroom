@@ -1144,8 +1144,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                     break;
                 }
                 if (!body_fn && entity_table[member.enclosing].kind !=
-                                    entity_kind::class_type)
+                                    entity_kind::class_type) {
                     body_fn = f;
+                    placeholder = member.placeholder_return;
+                }
             }
             if (placeholder && !incomplete_argument) {
                 SyntaxRef taken = body;
@@ -1157,6 +1159,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 current_declaration = outer_declaration;
                 continue;
             }
+            /* [class.compare.default]/5: a defaulted operator<=> also defines
+               the implicitly-declared operator==, so a use of == alone needs
+               this body even if <=> itself is never used */
+            if (body_fn &&
+                entity_table[body_fn].details().implemented ==
+                    preprocessing_op_or_punc::SPACESHIP &&
+                body.function_definition().function_body().defaulted())
+                body_fn = 0;
             postponed_bodies.append(postponed_body{
                 c, body, postponed_scope, postponed_declaration, body_fn});
         }
