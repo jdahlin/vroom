@@ -240,7 +240,24 @@ const Scanner::File &Scanner::read(const std::string &path)
     return f;
 }
 
-std::string Scanner::resolve(const Line &line, const std::string &from) const
+std::string Scanner::resolve(const Line &line, const std::string &from)
+{
+    std::string key = line.name;
+    key += line.angled ? '>' : '"';
+    key += line.next ? '+' : ' ';
+    // (an angled include does not depend on who asks, but include_next does)
+    if (line.next)
+        key += from;
+    else if (!line.angled)
+        key.append(from, 0, from.rfind('/'));
+    auto it = resolved_.find(key);
+    if (it == resolved_.end())
+        it = resolved_.emplace(key, resolve_on_disk(line, from)).first;
+    return it->second;
+}
+
+std::string Scanner::resolve_on_disk(const Line &line,
+                                     const std::string &from) const
 {
     auto in = [&](const std::string &dir) {
         std::string path = dir + "/" + line.name;
@@ -275,14 +292,46 @@ std::string Scanner::follow(const Line &line, const std::string &from)
     return to;
 }
 
-void Scanner::read_system(const std::vector<std::string> &files)
+void Scanner::read_system(const std::vector<std::string> &files,
+                          const std::string &cache)
 {
+    std::unordered_set<std::string> *sets[] = {&system_.words, &system_.code,
+                                               &system_.calls, &system_.tested};
+    std::string list;
+    for (const std::string &f : files)
+        list += f + ' ';
+    // the cache: the list, then each set on a line
+    struct stat kept, now;
+    std::ifstream in(cache);
+    std::string line;
+    bool fresh = stat(cache.c_str(), &kept) == 0 && std::getline(in, line) &&
+                 line == list;
+    for (size_t i = 0; fresh && i < files.size(); i++)
+        fresh =
+            stat(files[i].c_str(), &now) == 0 && now.st_mtime <= kept.st_mtime;
+    if (fresh) {
+        for (auto *set : sets) {
+            fresh = fresh && std::getline(in, line);
+            std::istringstream words(line);
+            for (std::string w; words >> w;)
+                set->insert(w);
+        }
+        if (fresh)
+            return;
+    }
     for (const std::string &f : files) {
         const File &r = read(f);
         system_.words.insert(r.words.begin(), r.words.end());
         system_.code.insert(r.code.begin(), r.code.end());
         system_.calls.insert(r.calls.begin(), r.calls.end());
         system_.tested.insert(r.tested.begin(), r.tested.end());
+    }
+    std::ofstream out(cache, std::ios::trunc);
+    out << list << '\n';
+    for (auto *set : sets) {
+        for (const std::string &w : *set)
+            out << w << ' ';
+        out << '\n';
     }
 }
 

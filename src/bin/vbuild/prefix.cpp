@@ -472,7 +472,7 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
             done(context, i, false, std::string());
         return;
     }
-    scan.read_system(system);
+    scan.read_system(system, g.header + ".compiler-words");
     prefix.erase(absolute_path(g.header));
     std::unordered_set<std::string> names = scan.identifiers(prefix);
     std::vector<size_t> use; // the members compiled with it, by job

@@ -54,8 +54,10 @@ class Scanner
         return system_names_;
     }
     // Every file the compiler includes for those (its -M of them): what a
-    // macro defined before one of them can reach.
-    void read_system(const std::vector<std::string> &files);
+    // macro defined before one of them can reach.  What they name is kept in
+    // cache while the list is the same and no file of it is newer.
+    void read_system(const std::vector<std::string> &files,
+                     const std::string &cache);
 
   private:
     struct Line {
@@ -76,7 +78,12 @@ class Scanner
         std::string guard; // #ifndef NAME and #define NAME first
     };
     const File &read(const std::string &path);
-    std::string resolve(const Line &line, const std::string &from) const;
+    // resolve_on_disk, each question asked once: every source walks much the
+    // same graph
+    std::string resolve(const Line &line, const std::string &from);
+    std::string resolve_on_disk(const Line &line,
+                                const std::string &from) const;
+    std::unordered_map<std::string, std::string> resolved_;
     // resolve, noting a name that is the compiler's
     std::string follow(const Line &line, const std::string &from);
     // the macros the headers walked so far leave defined: name, and whether
