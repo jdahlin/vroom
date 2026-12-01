@@ -29,6 +29,7 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "frontend/cplusplus/owned.h"
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
@@ -325,6 +326,30 @@ static const common::cmdlib_option vpp_options[] = {
  * then forks a child per line, N at a time; each child goes on with its file.
  * The parent never compiles past the stop.
  */
+/* A child forked after the prefix frees nothing: freeing the heap at its
+   end writes into every chunk's header, which copies the parent's pages.
+   Its memory goes with it when it exits.  Not under a sanitizer, whose own
+   free must see every block. */
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) &&                    \
+    !defined(__SANITIZE_THREAD__)
+static bool vpp_child_frees_nothing = false;
+extern "C" void __libc_free(void *pointer);
+extern "C" void free(void *pointer)
+{
+    if (!vpp_child_frees_nothing)
+        __libc_free(pointer);
+}
+static void vpp_child_keeps_memory()
+{
+    vpp_child_frees_nothing = true;
+    cplusplus::process_ends_after_job = true;
+}
+#else
+static void vpp_child_keeps_memory()
+{
+}
+#endif
+
 struct vpp_fork_batch {
     char **mains, **outputs;
     int count, width;
@@ -376,6 +401,7 @@ static void vpp_fork_at_boundary(void *context, driver::Files *files)
                 _exit(2);
             }
             if (!child) {
+                vpp_child_keeps_memory();
                 files->main_file = b->mains[i];
                 files->output_file = b->outputs[i];
                 return;
