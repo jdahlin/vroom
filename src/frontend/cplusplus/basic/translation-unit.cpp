@@ -813,6 +813,12 @@ analysis_result semantic_analysis::declare(
                 /* a class whose definition was not analysed: a lazily
                    declared specialization whose definition failed says why
                    (its instantiation's own refusal, [temp.inst]) */
+                if (c.instantiation &&
+                    instantiations[c.instantiation].class_ill_formed)
+                    return ill_formed(declaration,
+                                      "the class specialization this "
+                                      "declaration needs is ill-formed",
+                                      "temp.inst");
                 analysis_result refused =
                     not_supported(declaration, "class.pre");
                 if (c.instantiation &&

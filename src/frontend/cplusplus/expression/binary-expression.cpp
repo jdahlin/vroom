@@ -567,10 +567,13 @@ analysis_result semantic_analysis::comparison(SyntaxRef n,
                           "expr.rel");
     }
     if (!equality && !(is_pointer(left.type) && is_pointer(right.type)))
-        /* a relational comparison with a null pointer constant */
-        return not_supported_because(
-            n, "expr.rel",
-            "a relational comparison of operands that are not both pointers");
+        /* /2: after the array-to-pointer conversions both operands of a
+           relational operator are of one pointer type: no null pointer
+           conversion is applied (DR583) */
+        return ill_formed(n,
+                          "a relational comparison of a pointer with an "
+                          "operand that is not one",
+                          "expr.rel");
     VTRY(r, composite_pointer_type(n, left, right));
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
     if (fundamental_of(left.type) == fundamental_type::std_nullptr_t &&

@@ -1621,9 +1621,18 @@ analysis_result semantic_analysis::construct(
             "a construction of a type that is not known to be a class");
     /* [class.abstract]/2 (Note 3): "no objects of an abstract class can be
        created except as subobjects of a class derived from it" */
-    if (abstract_class(type) && !constructing_base)
-        return not_supported_because(at, "class.abstract",
-                                     "a construction of an abstract class");
+    if (abstract_class(type) && !constructing_base) {
+        /* [class.abstract]/4's final overrider along every path of a
+           virtual base is not what makes the class abstract here */
+        if (entity_table[c].details().virtual_base_count)
+            return not_supported_because(
+                at, "class.abstract",
+                "a construction of an abstract class with virtual bases");
+        return ill_formed(at,
+                          "no objects of an abstract class can be created "
+                          "except as subobjects of a class derived from it",
+                          "class.abstract");
+    }
     /* [class.copy.ctor]/10.1: which construction from arguments the
        deleted implicit copy constructor takes part in (copy elision,
        [dcl.init]/17.6.2's aggregate) is not analysed */

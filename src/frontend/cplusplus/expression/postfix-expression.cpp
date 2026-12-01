@@ -3308,10 +3308,12 @@ analysis_result semantic_analysis::template_call(
                               "temp.deduct.type");
         if (failed && !substituting &&
             deduction_constraint_failures != constraint_failures)
-            return not_supported_because(
-                n, "temp.deduct",
-                "deduced template arguments that do not satisfy the "
-                "constraints");
+            /* [temp.constr.decl], [over.match.viable]/3: the only
+               candidate is not viable */
+            return ill_formed(n,
+                              "the deduced template arguments of the only "
+                              "candidate do not satisfy its constraints",
+                              "over.match.viable");
         /* [temp.over]/1: the only candidate is no function; [over.match]/3's
            no viable function */
         /* ([temp.deduct.call]/4.2: a function type argument may deduce a

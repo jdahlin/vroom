@@ -6864,6 +6864,9 @@ class semantic_analysis
            construct it could not analyse, for the uses that follow */
         bool has_failure = false;
         unsupported_construct failure;
+        /* ... and one that failed with every construct analysed: the class
+           is ill-formed */
+        bool class_ill_formed = false;
         /* a class named only as a member function's return type
            ([temp.inst]/2: no completely-defined type is needed there):
            declared, defined by complete_instantiation when a use needs it */
