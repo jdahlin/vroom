@@ -712,6 +712,15 @@ analysis_result semantic_analysis::overloaded_operator(
                     n, "over.match.oper",
                     "an operator whose member lookup is unknown or ambiguous");
             }
+            if (!found.entity && templates) {
+                /* the functions a held name of member templates also has
+                   (a base's a using-declaration introduced beside the
+                   templates of another base) are on its record of them */
+                entity_index own = entity_table.find(c, name);
+                for (const template_name_function &x : template_name_functions)
+                    if (x.name == own && own)
+                        members.append(x.function);
+            }
             if (found.entity) {
                 if (entity_table[found.entity].kind != entity_kind::function ||
                     (!entity_table[found.entity].nonstatic_member &&
