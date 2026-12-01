@@ -225,6 +225,10 @@ enum {
     VIR_INSN_FLAG_DOT_FMA = 1,
     VIR_INSN_FLAG_DOT_BLEND =
         2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
+    /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:
+       b where a bit is set, else a */
+    VIR_INSN_FLAG_DOT_MASK_BLEND_PS = 4,
+    VIR_INSN_FLAG_DOT_MASK_BLEND_D = 8,
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,

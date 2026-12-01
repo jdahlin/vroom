@@ -1387,6 +1387,21 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         bool memory = L->vector_load && i->c == L->vector_load;
         const char *copy = "vmovdqa64";
         char letter = 'z';
+        if (i->flags & (vir::VIR_INSN_FLAG_DOT_MASK_BLEND_PS |
+                        vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D)) {
+            /* the mask's 16 bits to k1, then b where they are set, else a */
+            const char *blend = "vblendmps";
+
+            if (i->flags & vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D)
+                blend = "vpblendmd";
+            snprintf(text, sizeof text,
+                     "\tkmovw\t%%%s, %%k1\n\t%s\t%%zmm%d, %%zmm%d, "
+                     "%%zmm%d{%%k1}\n",
+                     x64_register_names_32[third], blend, x64_vector_index(c),
+                     x64_vector_index(a), x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
         if (i->flags & vir::VIR_INSN_FLAG_DOT_BLEND) {
             /* the four-operand form writes only its destination */
             snprintf(text, sizeof text,

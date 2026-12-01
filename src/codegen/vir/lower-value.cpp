@@ -1239,6 +1239,7 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     uint32_t bits = 0;
     int64_t rounding = 0, mask = 0, control = 0;
     bool fused = false, blend = false;
+    uint32_t select = 0;
     /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
     if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
         (is("ia32_maxps%s") && count == 3 && constant(2, &rounding) &&
@@ -1283,6 +1284,15 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
             mnemonic = "rcp14ps";
         operands = 1;
         bits = X64_X86_UNARY;
+    } else if (bytes == 64 && count == 3 &&
+               (!strcmp(name, "ia32_selectps_512") ||
+                !strcmp(name, "ia32_selectd_512"))) {
+        /* mask, the lanes where it is set, the others */
+        operands = 3;
+        fused = true;
+        select = vir::VIR_INSN_FLAG_DOT_MASK_BLEND_PS;
+        if (!strcmp(name, "ia32_selectd_512"))
+            select = vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D;
     } else if (bytes == 32 && !strcmp(name, "ia32_blendvps256") && count == 3) {
         operands = 3;
         fused = true;
@@ -1306,9 +1316,16 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     if (fused) { /* a * b + c: c accumulates */
         uint32_t value[3];
         for (int i = 0; i < 3; i++)
-            value[i] = virbuild_vector_load(e, wide, 8, r[i], 0);
+            if (!select || i) /* (the mask is a number, not a vector) */
+                value[i] = virbuild_vector_load(e, wide, 8, r[i], 0);
         uint32_t sum;
-        if (blend) /* a, b, mask: b where the mask's sign bit is set */
+        if (select) {
+            uint32_t mask_bits =
+                virbuild_register_read(e, r[0], vir::VIR_TYPE_I32);
+
+            sum = virbuild_insn_append(e, vir::VIR_OP_X86_DOT, wide, select,
+                                       value[2], value[1], mask_bits);
+        } else if (blend) /* a, b, mask: b where the mask's sign bit is set */
             sum = virbuild_insn_append(e, vir::VIR_OP_X86_DOT, wide,
                                        vir::VIR_INSN_FLAG_DOT_BLEND, value[0],
                                        value[1], value[2]);

@@ -459,6 +459,8 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vfmadd231ps", as::BINARY, 2, 0xb8, 1, 0, 64},
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
     {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
+    {"vblendmps", as::BINARY, 2, 0x65, 1, 0, 64},
+    {"vpblendmd", as::BINARY, 2, 0x64, 1, 0, 64},
     {"vrcp14ps", as::LOAD, 2, 0x4c, 1, 0, 64},
     {"vrndscaleps", as::UNARY_IMMEDIATE, 3, 0x08, 1, 0, 64},
     {"vaddpd", as::BINARY, 1, 0x58, 1, 1, 64},
