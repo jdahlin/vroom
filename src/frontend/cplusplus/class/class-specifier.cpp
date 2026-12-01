@@ -1178,9 +1178,38 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         scoped_value<owned_array<SyntaxRef> *> waiting(defining_bodies,
                                                        &bodies);
         scoped_value<entity_index> waiting_class(defining_bodies_class, c);
+        /* [class.mem]/6: the bodies of the class and of its nested
+           classes are analysed in the order they are written, as clang
+           parses them at the outermost class's closing brace: a nested
+           class's member with a deduced return type (V8's LoadOp::Kind's
+           defaulted auto operator<=>) is deduced before a later body of
+           the enclosing class uses it */
+        size_t next_nested = nested_start;
+        auto nested_body = [&](size_t i) {
+            deferred_body nested = nested_bodies[i];
+            /* [temp.inst]/4: a nested class's members' too */
+            /* (where an argument was incomplete: an explicit instantiation
+               takes the others' verdicts here) */
+            if (quiet && incomplete_argument &&
+                queue_body_until_used(nested.c, nested.body))
+                return;
+            if (quiet)
+                /* the outcome is kept on the member (defined, unsupported_body) */
+                (void)instantiated_member_body(nested.c, nested.body);
+            else
+                result =
+                    worse(result, member_function_body(nested.c, nested.body));
+            current_declaration = outer_declaration;
+        };
         for (SyntaxRef &queued : bodies) {
             SyntaxRef body = queued;
-            if (!body || queue_body_until_used(c, body))
+            if (!body)
+                continue;
+            while (next_nested < nested_end &&
+                   nested_bodies[next_nested].body.first_token() <
+                       body.first_token())
+                nested_body(next_nested++);
+            if (queue_body_until_used(c, body))
                 continue;
             if (quiet) {
                 queued = nullptr;
@@ -1190,22 +1219,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 result = worse(result, member_function_body(c, body));
             current_declaration = outer_declaration;
         }
-        for (size_t i = nested_start; i < nested_end; i++) {
-            deferred_body nested = nested_bodies[i];
-            /* [temp.inst]/4: a nested class's members' too */
-            /* (where an argument was incomplete: an explicit instantiation
-               takes the others' verdicts here) */
-            if (quiet && incomplete_argument &&
-                queue_body_until_used(nested.c, nested.body))
-                continue;
-            if (quiet)
-                /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(nested.c, nested.body);
-            else
-                result =
-                    worse(result, member_function_body(nested.c, nested.body));
-            current_declaration = outer_declaration;
-        }
+        while (next_nested < nested_end)
+            nested_body(next_nested++);
         nested_bodies.resize(nested_start);
     }
     /* [dcl.meaning]: a class whose members are all declared and only
