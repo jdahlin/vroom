@@ -940,7 +940,16 @@ VPRIV bool virbuild_vector_operation(codegen_context *e, int op,
         return false;
     uint32_t wide = virbuild_wide_type(e, codegen_type_size(c, vt));
 
-    if (wide && !unary && a_vector && b_vector) {
+    /* (a floating comparison goes by halves: its one-instruction form on the
+       whole vector compares with the wrong predicate) */
+    bool floating_compare =
+        codegen_type_is_float(c, T(c, vt)->base) &&
+        (op == lex::LEX_TOKEN_EQUAL_EQUAL ||
+         op == lex::LEX_TOKEN_EXCLAMATION_EQUAL || op == lex::LEX_TOKEN_LESS ||
+         op == lex::LEX_TOKEN_LESS_EQUAL || op == lex::LEX_TOKEN_GREATER ||
+         op == lex::LEX_TOKEN_GREATER_EQUAL);
+
+    if (wide && !unary && a_vector && b_vector && !floating_compare) {
         uint32_t code = 0;
         bool swapped = false;
 
