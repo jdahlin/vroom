@@ -131,10 +131,18 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
         entity_table[record.entity].defined = true;
         return analysis_result::well_formed;
     }
-    if (entity_table.find(outer, name))
+    if (entity_index prior = entity_table.find(outer, name)) {
+        /* [basic.def.odr]: a second definition of a variable template.
+           A redeclaration without one has no rules yet */
+        template_ref vt = variable_template_of(prior);
+        if (vt && function_templates[vt].definition &&
+            (has_init || has_definition))
+            return ill_formed(n, "a variable template is defined again",
+                              "basic.def.odr");
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");
+    }
     /* [temp.local]/6: "A template-parameter shall not have the same name
        as the template name." (clang's error) */
     for (uint32_t i = 0; i < parameters.size(); i++)
