@@ -31,7 +31,6 @@ static void usage()
         "  -v             show all command lines while building\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
-        "  --no-prefix    do not fork C++ compiles from their shared headers\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
         "clean, restat, cleandead\n");
 }
@@ -244,8 +243,6 @@ int main(int argc, char **argv)
             opts.dry_run = true;
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
-        } else if (a == "--no-prefix") {
-            opts.prefix = false;
         } else if (a == "--quiet") {
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
@@ -253,8 +250,6 @@ int main(int argc, char **argv)
                 opts.explain = true;
             } else if (mode.rfind("report=", 0) == 0) {
                 opts.report = mode.substr(7);
-            } else if (mode == "spawn") {
-                opts.in_process = false;
             } else if (mode == "stats" || mode == "keepdepfile" ||
                        mode == "keeprsp") {
             } else {

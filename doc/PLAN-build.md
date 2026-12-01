@@ -320,6 +320,11 @@ No names or paths are built in: which macros the compiler's headers react
 to is read from them, the compiler listing what the sources' system includes
 pull in (`-M`, kept in `.vbuild-prefix-*.compiler-headers`).
 
+**One mode** (2026-12-01).  Compiles in threads of vbuild's process (B3),
+`-d spawn` and `--no-prefix` are gone: a compile forks from its group's
+prefix or runs its command.  The rows above that name those options are the
+measurements that led here.
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

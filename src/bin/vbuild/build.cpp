@@ -1,6 +1,6 @@
 // vbuild: the build log, edge classification and the executor.  Every edge
-// runs as `/bin/sh -c COMMAND` for now (B2); which edges are compiles, links
-// and archives is recorded so B3 can run them in-process.
+// runs as `/bin/sh -c COMMAND`, but the compiles of a prefix group
+// (prefix.cpp).
 //
 // Dirtiness is decided when an edge is ready (all its inputs built), from
 // the files as they are then: an output missing, an input newer than the
@@ -13,8 +13,6 @@
 #include "vbuild.h"
 
 #include "scan.h"
-
-#include "driver/driver.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -292,7 +290,7 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
-// The argv and directory of a compile edge run in-process: its one real
+// The argv and directory of a compile edge: its one real
 // command, after CMake's `cd DIR &&` and `:`.  False when it is not one.
 static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
                          std::string *cwd)
@@ -486,19 +484,6 @@ struct Finished {
     bool prefixed = false; // compiled with a shared prefix
 };
 
-// A compile job's thread: the compiler's recursion wants more than a
-// default thread stack (vccd's workers have 16 MB too).
-static const size_t kCompileStack = size_t(16) << 20;
-
-struct Runner;
-
-struct InProcessJob {
-    Runner *runner;
-    Edge *edge;
-    std::vector<std::string> argv;
-    std::string cwd;
-};
-
 struct Runner {
     std::mutex mu;
     std::condition_variable cv;
@@ -510,125 +495,6 @@ struct Runner {
         std::lock_guard<std::mutex> lock(mu);
         finished.push_back(std::move(r));
         cv.notify_one();
-    }
-
-    // The compile threads, kept for the next job: a thread's reservations
-    // (the compiler's thread-local arrays, port/reserve.h's ranges) are
-    // reused, not made again for every compile.  Never destroyed: idle
-    // workers wait in it until the process ends.
-    struct Workers {
-        std::mutex mu;
-        std::condition_variable cv;
-        std::deque<InProcessJob *> jobs;
-        int idle = 0;
-    };
-    Workers *workers = new Workers;
-
-    // A compile edge as a vcc job in this process (doc/PLAN-build.md B3).
-    void start_in_process(Edge *edge, std::vector<std::string> argv,
-                          std::string cwd)
-    {
-        running++;
-        auto *job =
-            new InProcessJob{this, edge, std::move(argv), std::move(cwd)};
-        {
-            std::lock_guard<std::mutex> lock(workers->mu);
-            workers->jobs.push_back(job);
-            if (workers->idle >= static_cast<int>(workers->jobs.size())) {
-                workers->cv.notify_one();
-                return;
-            }
-        }
-        pthread_attr_t at;
-        pthread_attr_init(&at);
-        pthread_attr_setstacksize(&at, kCompileStack);
-        pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-        pthread_t t;
-        int e = pthread_create(&t, &at, worker_main, workers);
-        pthread_attr_destroy(&at);
-        if (e != 0) {
-            Finished r{
-                edge,
-                1,
-                std::string("pthread_create: ") + std::strerror(e) + "\n",
-                0,
-                0,
-                0};
-            {
-                std::lock_guard<std::mutex> lock(workers->mu);
-                workers->jobs.pop_back();
-            }
-            delete job;
-            push(std::move(r));
-        }
-    }
-
-    static void *worker_main(void *arg)
-    {
-        Workers *w = static_cast<Workers *>(arg);
-        for (;;) {
-            InProcessJob *job;
-            {
-                std::unique_lock<std::mutex> lock(w->mu);
-                w->idle++;
-                w->cv.wait(lock, [w] { return !w->jobs.empty(); });
-                w->idle--;
-                job = w->jobs.front();
-                w->jobs.pop_front();
-            }
-            in_process_main(job);
-        }
-        return nullptr;
-    }
-
-    static void *in_process_main(void *arg)
-    {
-        InProcessJob *job = static_cast<InProcessJob *>(arg);
-        Finished r = run_in_process(*job);
-        Runner *runner = job->runner;
-        delete job;
-        runner->push(std::move(r));
-        return nullptr;
-    }
-
-    static Finished run_in_process(const InProcessJob &job)
-    {
-        Finished r{job.edge, 1, std::string(), 0, -1, 0};
-        int64_t t0 = now_ms();
-        struct timespec c0, c1;
-        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
-        FILE *capture = tmpfile();
-        int fd = -1;
-        if (capture)
-            fd = fileno(capture);
-        std::vector<char *> argv;
-        for (const std::string &a : job.argv)
-            argv.push_back(const_cast<char *>(a.c_str()));
-        argv.push_back(nullptr);
-        driver::Environment env{};
-        if (!job.cwd.empty())
-            env.cwd = job.cwd.c_str();
-        env.outfd = fd;
-        env.errfd = fd;
-        r.status = driver::job_run(int(job.argv.size()), argv.data(), &env);
-        if (capture) {
-            long n = ftell(capture);
-            if (n < 0)
-                n = lseek(fd, 0, SEEK_CUR);
-            if (n > 0) {
-                r.output.resize(size_t(n));
-                ssize_t got = pread(fd, r.output.data(), size_t(n), 0);
-                if (got < 0)
-                    got = 0;
-                r.output.resize(size_t(got));
-            }
-            std::fclose(capture);
-        }
-        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
-        r.duration_ms = now_ms() - t0;
-        r.cpu_ms = (int64_t(c1.tv_sec) - c0.tv_sec) * 1000 +
-                   (c1.tv_nsec - c0.tv_nsec) / 1000000;
-        return r;
     }
 
     // Edges' own commands, run as they are added, at most jobs at a time.
@@ -819,7 +685,6 @@ struct Builder {
     int finished = 0; // of those: ran or found clean
     int started = 0;
     int clean = 0; // wanted edges found up to date
-    int in_process_jobs = 0;
     int failures = 0;
     bool ran_any = false;
     std::string err;
@@ -1161,7 +1026,7 @@ struct Builder {
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
             }
-            if (opts.prefix && !opts.dry_run && !stop && runner.running == 0)
+            if (!opts.dry_run && !stop && runner.running == 0)
                 start_prefix_groups(waiting, runner, jobs, by_priority);
             // start what the job limit and the pools allow
             std::vector<Edge *> held;
@@ -1201,16 +1066,7 @@ struct Builder {
                 }
                 if (e->pool)
                     e->pool->running++;
-                std::vector<std::string> argv;
-                std::string cwd;
-                if (opts.in_process && e->pool != &state.console &&
-                    e->kind() == EdgeKind::compile &&
-                    compile_argv(e, &argv, &cwd)) {
-                    in_process_jobs++;
-                    runner.start_in_process(e, std::move(argv), std::move(cwd));
-                } else {
-                    runner.start(e, e->command(), e->pool == &state.console);
-                }
+                runner.start(e, e->command(), e->pool == &state.console);
             }
             for (Edge *e : held) {
                 waiting.push_back(e);

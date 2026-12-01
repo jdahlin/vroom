@@ -1,11 +1,11 @@
-// vbuild: a drop-in ninja (doc/PLAN-build.md).  Prototype: the manifest
-// reader, the graph and an executor that runs every edge as a subprocess
-// with ninja's semantics (B1, B2), and classifies each edge by what it runs
-// (the input to B3's in-process compiles and links).
+// vbuild: a drop-in ninja (doc/PLAN-build.md).  The manifest reader, the
+// graph and an executor with ninja's semantics.  C++ compiles that share
+// headers fork from one process that has analysed them (prefix.cpp,
+// server.cpp, with the compiler linked in); every other edge runs its
+// command.  There is one mode: nothing selects it.
 //
-// The prototype is hosted C++20 with the standard library, built with the
-// host compiler like the clang-builtin reader (make -C src vbuild); it moves
-// onto common/ and port/ when it links the compiler (B3).
+// A prototype in hosted C++20 with the standard library, built with the host
+// compiler (make -C src vbuild).
 #pragma once
 
 #include <cstdint>
@@ -151,8 +151,6 @@ struct Options {
     bool dry_run = false;
     bool verbose = false;
     bool explain = false;
-    bool in_process = true; // compile edges as vcc jobs here (-d spawn: off)
-    bool prefix = true; // C++ compiles fork from shared headers (--no-prefix)
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };
