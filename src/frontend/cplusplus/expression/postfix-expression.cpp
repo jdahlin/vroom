@@ -1033,7 +1033,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                     "a vector or array subscript that is not of integral type");
             qualified_type lane = type_table[base->type.unqualified()].operand;
             lane = qualified_type::make(lane.unqualified(), base->type.cv());
-            constness evaluation = constness::not_constant;
+            constness evaluation = constness::unknown;
             m = expression_meaning();
             m.type = lane;
             m.category = value_category::prvalue;

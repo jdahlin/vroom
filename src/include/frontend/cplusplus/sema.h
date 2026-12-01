@@ -5632,6 +5632,28 @@ class semantic_analysis
     constness permitted_result(const constant_evaluation &state,
                                const constant_value &v,
                                bool reference = false) const;
+    constant_value vector_value(constant_evaluation &state,
+                                const owned_array<constant_value> &values);
+    constness evaluate_vector_splat(constant_evaluation &state,
+                                    const semantic_node &x, constant_value &v);
+    constness evaluate_vector_cast(constant_evaluation &state,
+                                   const semantic_node &x, constant_value &v);
+    constness evaluate_vector_binary(constant_evaluation &state,
+                                     const semantic_node &x, constant_value &v);
+    constness evaluate_vector_unary(constant_evaluation &state,
+                                    const semantic_node &x, constant_value &v);
+    constness evaluate_vector_assignment(constant_evaluation &state,
+                                         const semantic_node &x,
+                                         qualified_type assigned,
+                                         uint32_t target,
+                                         const constant_value &y);
+    constness evaluate_vector_lanes(constant_evaluation &state,
+                                    preprocessing_op_or_punc op,
+                                    const constant_value (&whole)[2],
+                                    const bool (&vector)[2],
+                                    const fundamental_type (&lane)[2],
+                                    uint32_t count, fundamental_type out,
+                                    constant_value &v);
     constness evaluate_node(constant_evaluation &state, uint32_t node,
                             constant_value &v);
     /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called

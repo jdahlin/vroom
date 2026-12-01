@@ -1211,8 +1211,9 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         place_value(state, place) = v;
         return constness::constant;
     }
+    bool lanes = is_vector_kind(record.kind);
     if (record.kind != type_kind::array &&
-        record.kind != type_kind::class_type) {
+        record.kind != type_kind::class_type && !lanes) {
         constant_value v;
         constness c = constness::constant;
         bool pointer = record.kind == type_kind::pointer;
@@ -1237,7 +1238,12 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
     checked_span<const uint32_t> items;
     uint32_t count = 0;
     entity_index c_entity = 0;
-    if (record.kind == type_kind::array) {
+    if (lanes) {
+        /* [ext:gnu_vector_size] the lanes as an array's elements */
+        if (record.bound > constant_full_expression_limit)
+            return CONST_UNKNOWN;
+        count = static_cast<uint32_t>(record.bound);
+    } else if (record.kind == type_kind::array) {
         if (!record.bound_known ||
             record.bound > constant_full_expression_limit)
             return CONST_UNKNOWN;
@@ -1306,6 +1312,17 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             whole.first = first;
             whole.count = count;
             place_value(state, place) = whole;
+            return constness::constant;
+        }
+        if (k != semantic_kind::initializer_list && lanes) {
+            /* a vector computed: its lanes' own copy */
+            constant_value v;
+            constness c = evaluate_node(state, init, v);
+            if (c != constness::constant)
+                return c;
+            if (v.kind != constant_value_kind::array || v.count != count)
+                return CONST_UNKNOWN;
+            place_value(state, place) = copy_value(state, v, read_only);
             return constness::constant;
         }
         if (k != semantic_kind::initializer_list) {
@@ -1750,7 +1767,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (x.a && e.kind == entity_kind::variable &&
             (!e.automatic || e.constexpr_) &&
             (tk == type_kind::array || tk == type_kind::class_type ||
-             tk == type_kind::complex || scalar_variable)) {
+             tk == type_kind::complex || scalar_variable ||
+             is_vector_kind(tk))) {
             /* [expr.const]/4: a constexpr array (a local one too, read
                outside its function's evaluation) is usable in constant
                expressions, its elements read as the evaluation needs
@@ -2108,6 +2126,40 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        *((E1)+(E2))": the pointer operand (an array converted) moved by
        the index */
     case semantic_kind::subscript: {
+        /* [ext:gnu_vector_size] a lane: an element of the vector object */
+        if (is_vector_kind(
+                type_table[semantics[x.a].type.unqualified()].kind)) {
+            uint32_t whole = 0;
+            if (semantics[x.a].category == value_category::prvalue) {
+                constant_value made;
+                c = evaluate_node(state, x.a, made);
+                if (c != constness::constant)
+                    return c;
+                constant_evaluation::object o;
+                o.frame = state.frame;
+                o.value = made;
+                whole = static_cast<uint32_t>(state.objects.size());
+                append_object(state, o);
+            } else {
+                c = evaluate_object(state, x.a, whole);
+                if (c != constness::constant)
+                    return c;
+            }
+            constant_value index;
+            c = evaluate_node(state, x.b, index);
+            if (c != constness::constant)
+                return c;
+            const constant_value &lanes = place_value(state, whole);
+            fundamental_type f = evaluated_type(semantics[x.b].type);
+            if (lanes.kind != constant_value_kind::array ||
+                f == fundamental_type::none ||
+                index.kind != constant_value_kind::integer ||
+                index.integer >= lanes.count)
+                return CONST_UNKNOWN;
+            object = (lanes.first + static_cast<uint32_t>(index.integer)) |
+                     element_place;
+            return constness::constant;
+        }
         constant_value moved;
         c = evaluate_subscript_pointer(state, node, moved);
         if (c != constness::constant)
@@ -2179,6 +2231,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (type_table[assigned.unqualified()].kind == type_kind::atomic)
             assigned = type_table[assigned.unqualified()].operand;
         fundamental_type t = evaluated_type(assigned);
+        if (is_vector_kind(type_table[assigned.unqualified()].kind)) {
+            c = evaluate_vector_assignment(state, x, assigned, target, y);
+            object = target;
+            return c;
+        }
         if (t == fundamental_type::none &&
             type_table[assigned.unqualified()].kind == type_kind::pointer) {
             /* [expr.ass]/2 on a pointer: the pointer assigned; [expr.add]/4
@@ -3471,6 +3528,221 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     return constness::constant;
 }
 
+/* count lanes made of the values */
+constant_value
+semantic_analysis::vector_value(constant_evaluation &state,
+                                const owned_array<constant_value> &values)
+{
+    constant_value v;
+    v.kind = constant_value_kind::array;
+    v.first = static_cast<uint32_t>(state.elements.size());
+    v.count = static_cast<uint32_t>(values.size());
+    for (const constant_value &lane : values) {
+        state.elements.append(lane);
+        state.element_read_only.append(false);
+    }
+    return v;
+}
+
+/* [ext:clang_ext_vector_type] a scalar in every lane (splat_call_value
+   asks for the one value alone) */
+constness semantic_analysis::evaluate_vector_splat(constant_evaluation &state,
+                                                   const semantic_node &x,
+                                                   constant_value &v)
+{
+    constness c = evaluate_node(state, x.a, v);
+    if (c != constness::constant)
+        return c;
+    if (!is_value(v))
+        return CONST_UNKNOWN;
+    if (state.splats) {
+        v.splat = true;
+        return c;
+    }
+    const struct type &to = type_table[x.type.unqualified()];
+    if (!is_vector_kind(to.kind) || to.bound > constant_full_expression_limit)
+        return CONST_UNKNOWN;
+    owned_array<constant_value> values;
+    for (uint32_t i = 0; i < to.bound; i++)
+        values.append(v);
+    v = vector_value(state, values);
+    return c;
+}
+
+/* [ext:gnu_vector_size] a vector's bits as another vector type: followed
+   when the lanes are of one type */
+constness semantic_analysis::evaluate_vector_cast(constant_evaluation &state,
+                                                  const semantic_node &x,
+                                                  constant_value &v)
+{
+    const struct type &to = type_table[x.type.unqualified()];
+    const struct type &from = type_table[semantics[x.a].type.unqualified()];
+    if (!is_vector_kind(to.kind) || !is_vector_kind(from.kind) ||
+        to.bound != from.bound ||
+        evaluated_type(to.operand) != evaluated_type(from.operand))
+        return CONST_UNKNOWN;
+    return evaluate_node(state, x.a, v);
+}
+
+/* [ext:gnu_vector_size] - and ~ of an integer vector, lane by lane */
+constness semantic_analysis::evaluate_vector_unary(constant_evaluation &state,
+                                                   const semantic_node &x,
+                                                   constant_value &v)
+{
+    auto op = static_cast<preprocessing_op_or_punc>(x.op);
+    const struct type &result = type_table[x.type.unqualified()];
+    fundamental_type t = evaluated_type(result.operand);
+    /* (a lane of bool is one bit, which ~ negates: not followed) */
+    if (!fundamental_type_is_integral(t) || wide_integer(t) ||
+        t == fundamental_type::bool_ ||
+        (op != preprocessing_op_or_punc::MINUS &&
+         op != preprocessing_op_or_punc::TILDE))
+        return CONST_UNKNOWN;
+    constant_value operand;
+    constness c = evaluate_node(state, x.a, operand);
+    if (c != constness::constant)
+        return c;
+    if (operand.kind != constant_value_kind::array ||
+        operand.count != result.bound)
+        return CONST_UNKNOWN;
+    owned_array<constant_value> values;
+    for (uint32_t i = 0; i < operand.count; i++) {
+        constant_value lane = state.elements[operand.first + i];
+        if (lane.kind != constant_value_kind::integer)
+            return CONST_UNKNOWN;
+        unsigned __int128 bits = ~lane.integer;
+        if (op == preprocessing_op_or_punc::MINUS)
+            bits++;
+        values.append(value_of(t, static_cast<uint64_t>(bits)));
+    }
+    v = vector_value(state, values);
+    return constness::constant;
+}
+
+/* [expr.ass] to a vector: = copies the lanes, op= is the operator lane
+   by lane */
+constness semantic_analysis::evaluate_vector_assignment(
+    constant_evaluation &state, const semantic_node &x, qualified_type assigned,
+    uint32_t target, const constant_value &y)
+{
+    if (!(target & element_place) && state.objects[target].opaque)
+        return CONST_UNKNOWN;
+    const struct type &to = type_table[assigned.unqualified()];
+    uint32_t count = static_cast<uint32_t>(to.bound);
+    auto o = static_cast<preprocessing_op_or_punc>(x.op);
+    constant_value result = y;
+    if (o != preprocessing_op_or_punc::EQUAL) {
+        preprocessing_op_or_punc binary = compound_assignment_operator(o);
+        qualified_type right = semantics[x.b].type;
+        const struct type &from = type_table[right.unqualified()];
+        constant_value whole[2] = {place_value(state, target), y};
+        bool vector[2] = {true, is_vector_kind(from.kind)};
+        if (vector[1])
+            right = from.operand;
+        fundamental_type lane[2] = {evaluated_type(to.operand),
+                                    evaluated_type(right)};
+        if (binary == preprocessing_op_or_punc::count ||
+            lane[0] == fundamental_type::none || lane[1] != lane[0] ||
+            whole[0].kind != constant_value_kind::array ||
+            whole[0].count != count ||
+            (vector[1] &&
+             (y.kind != constant_value_kind::array || y.count != count)))
+            return CONST_UNKNOWN;
+        constness c = evaluate_vector_lanes(state, binary, whole, vector, lane,
+                                            count, lane[0], result);
+        if (c != constness::constant)
+            return c;
+    }
+    if (result.kind != constant_value_kind::array || result.count != count ||
+        place_value(state, target).kind != constant_value_kind::array)
+        return CONST_UNKNOWN;
+    assign_value(state, target, result);
+    return constness::constant;
+}
+
+/* [ext:gnu_vector_size] a binary operator lane by lane, a scalar operand
+   in every lane; a comparison's lane is -1 or 0 */
+constness semantic_analysis::evaluate_vector_binary(constant_evaluation &state,
+                                                    const semantic_node &x,
+                                                    constant_value &v)
+{
+    const struct type &result = type_table[x.type.unqualified()];
+    /* (a logical operator's nodes are marked not constant: clang's
+       evaluator gives its lanes 1, not -1) */
+    if (!is_vector_kind(result.kind) || x.evaluation != constness::unknown ||
+        result.bound > constant_full_expression_limit)
+        return CONST_UNKNOWN;
+    uint32_t count = static_cast<uint32_t>(result.bound);
+    uint32_t operand[2] = {x.a, x.b};
+    constant_value whole[2];
+    fundamental_type lane[2];
+    bool vector[2];
+    for (int k = 0; k < 2; k++) {
+        qualified_type t = semantics[operand[k]].type;
+        const struct type &record = type_table[t.unqualified()];
+        vector[k] = is_vector_kind(record.kind);
+        if (vector[k])
+            t = record.operand;
+        lane[k] = evaluated_type(t);
+        if (lane[k] == fundamental_type::none)
+            return CONST_UNKNOWN;
+        constness c = evaluate_node(state, operand[k], whole[k]);
+        if (c != constness::constant)
+            return c;
+        if (vector[k] && (whole[k].kind != constant_value_kind::array ||
+                          whole[k].count != count))
+            return CONST_UNKNOWN;
+    }
+    return evaluate_vector_lanes(
+        state, static_cast<preprocessing_op_or_punc>(x.op), whole, vector, lane,
+        count, evaluated_type(result.operand), v);
+}
+
+/* the operator lane by lane on two operands, each a vector or a scalar */
+constness semantic_analysis::evaluate_vector_lanes(
+    constant_evaluation &state, preprocessing_op_or_punc op,
+    const constant_value (&whole)[2], const bool (&vector)[2],
+    const fundamental_type (&lane)[2], uint32_t count, fundamental_type out,
+    constant_value &v)
+{
+    bool compare = op == preprocessing_op_or_punc::LESS ||
+                   op == preprocessing_op_or_punc::GREATER ||
+                   op == preprocessing_op_or_punc::LESS_EQUAL ||
+                   op == preprocessing_op_or_punc::GREATER_EQUAL ||
+                   op == preprocessing_op_or_punc::EQUAL_EQUAL ||
+                   op == preprocessing_op_or_punc::EXCLAMATION_EQUAL;
+    if (out == fundamental_type::none)
+        return CONST_UNKNOWN;
+    /* (the operation in the lanes' own type: no promotion, so a result
+       that needs one is left to the checks of the lane's type) */
+    fundamental_type computed = out;
+    if (compare)
+        computed = fundamental_type::bool_;
+    owned_array<constant_value> values;
+    for (uint32_t i = 0; i < count; i++) {
+        constant_value p = whole[0], q = whole[1], r;
+        if (vector[0])
+            p = state.elements[whole[0].first + i];
+        if (vector[1])
+            q = state.elements[whole[1].first + i];
+        constness c = evaluate_binary(static_cast<uint8_t>(op), lane[0],
+                                      lane[1], computed, p, q, r);
+        /* (a lane wraps where the scalar operation would not be
+           constant: not followed) */
+        if (c != constness::constant)
+            return CONST_UNKNOWN;
+        if (compare) {
+            unsigned __int128 all = 0;
+            if (r.integer)
+                all = ~static_cast<unsigned __int128>(0);
+            r = value_of(out, static_cast<uint64_t>(all));
+        }
+        values.append(r);
+    }
+    v = vector_value(state, values);
+    return constness::constant;
+}
+
 constness semantic_analysis::evaluate_node(constant_evaluation &state,
                                            uint32_t node, constant_value &v)
 {
@@ -3502,7 +3774,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         type_kind k = type_table[x.type.unqualified()].kind;
         if (k != type_kind::class_type && k != type_kind::pointer &&
             k != type_kind::complex && k != type_kind::array &&
-            k != type_kind::pointer_to_member &&
+            k != type_kind::pointer_to_member && !is_vector_kind(k) &&
             fundamental_of(x.type) != fundamental_type::void_) {
             /* [basic.fundamental]/10: nullptr, the null pointer value */
             if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
@@ -3520,6 +3792,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         c = evaluate_object(state, node, object);
         v = constant_value();
         v.kind = constant_value_kind::lvalue;
+        return c;
+    }
+    /* [ext:gnu_vector_size] a lane read as a value */
+    if (x.kind == semantic_kind::subscript &&
+        is_vector_kind(type_table[semantics[x.a].type.unqualified()].kind)) {
+        uint32_t object = 0;
+        c = evaluate_object(state, node, object);
+        if (c == constness::constant)
+            v = place_value(state, object);
         return c;
     }
     switch (x.kind) {
@@ -3541,11 +3822,38 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v.splat = true;
             return c;
         }
+        if (k == conversion_kind::vector_splat)
+            return evaluate_vector_splat(state, x, v);
+        if (k == conversion_kind::vector_cast)
+            return evaluate_vector_cast(state, x, v);
         /* (the pointer of a std::initializer_list's backing array: its
            conversion is marked as a read, which an array has none) */
         if (k == conversion_kind::lvalue_to_rvalue &&
-            semantics[x.a].kind == semantic_kind::compound_literal)
-            return evaluate_array_pointer(state, x.a, v);
+            semantics[x.a].kind == semantic_kind::compound_literal) {
+            if (!is_vector_kind(type_table[x.type.unqualified()].kind))
+                return evaluate_array_pointer(state, x.a, v);
+            uint32_t object = 0;
+            c = evaluate_object(state, x.a, object);
+            if (c == constness::constant)
+                v = place_value(state, object);
+            return c;
+        }
+        if (k == conversion_kind::lvalue_to_rvalue &&
+            is_vector_kind(type_table[x.type.unqualified()].kind) &&
+            !(semantics[x.a].type.cv() & cv_volatile)) {
+            uint32_t object = 0;
+            c = evaluate_object(state, x.a, object);
+            if (c != constness::constant)
+                return c;
+            if (!(object & element_place) && state.objects[object].opaque)
+                return CONST_UNKNOWN;
+            const constant_value held = place_value(state, object);
+            if (held.kind != constant_value_kind::array)
+                return CONST_UNKNOWN;
+            /* the value's own lanes: the object may be assigned after */
+            v = copy_value(state, held, false);
+            return constness::constant;
+        }
         if (k == conversion_kind::lvalue_to_rvalue)
             return evaluate_read(state, x.a, v);
         if (k == conversion_kind::to_void) {
@@ -3759,6 +4067,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         return evaluate_conversion(v, evaluated_type(semantics[x.a].type), to);
     }
     case semantic_kind::unary: {
+        if (is_vector_kind(type_table[x.type.unqualified()].kind))
+            return evaluate_vector_unary(state, x, v);
         fundamental_type t = evaluated_type(x.type);
         if (t == fundamental_type::none)
             return CONST_UNKNOWN;
@@ -3843,6 +4153,10 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                          op == preprocessing_op_or_punc::EQUAL_EQUAL);
             return constness::constant;
         }
+        if (is_vector_kind(
+                type_table[semantics[x.a].type.unqualified()].kind) ||
+            is_vector_kind(type_table[semantics[x.b].type.unqualified()].kind))
+            return evaluate_vector_binary(state, x, v);
         fundamental_type t = evaluated_type(semantics[x.a].type);
         fundamental_type right = evaluated_type(semantics[x.b].type);
         if (t == fundamental_type::none || right == fundamental_type::none ||
@@ -4585,8 +4899,10 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     if (!returned)
         return CONST_NOT_CONSTANT;
     /* a pointer to what the call made is gone with it: its stamp tells */
+    /* (an array is what a function returning a vector returns) */
     if (!is_value(result) && !is_object_value(result) &&
-        result.kind != constant_value_kind::pointer)
+        result.kind != constant_value_kind::pointer &&
+        result.kind != constant_value_kind::array)
         return CONST_UNKNOWN;
     v = result;
     return constness::constant;
@@ -5185,8 +5501,8 @@ constness semantic_analysis::evaluate_invocation(
     state.temporaries_ok = caller_temporaries;
     state.writing = caller_writing;
     state.reading = caller_reading;
-    /* a class object returned keeps its elements */
-    if (is_object_value(result))
+    /* a class object or a vector returned keeps its elements */
+    if (is_object_value(result) || result.kind == constant_value_kind::array)
         saved_elements = state.elements.size();
     return leave_scope(state, saved, saved_elements, returned, result, c);
 }

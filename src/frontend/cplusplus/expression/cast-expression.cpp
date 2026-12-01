@@ -180,7 +180,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
                               "invalid conversion between vector type and a "
                               "type of different size",
                               "ext.gnu");
-        m.evaluation = constness::not_constant;
+        m.evaluation = constness::unknown;
         m.beyond_integral_constant = true;
         m.zero_literal = false;
         m.category = value_category::prvalue;

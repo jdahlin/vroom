@@ -189,7 +189,12 @@ analysis_result semantic_analysis::vector_logical(SyntaxRef n, token_index at,
     op_t combined = op_t::BAR;
     if (op == op_t::AMPERSAND_AMPERSAND)
         combined = op_t::AMPERSAND;
-    return vector_binary(n, at, combined, masks[0], masks[1], m);
+    VTRY_SET(r, vector_binary(n, at, combined, masks[0], masks[1], m));
+    /* not for the evaluator: clang's gives a true lane 1 where the code
+       gives -1 */
+    if (r == analysis_result::well_formed && m.node)
+        semantics[m.node].evaluation = constness::not_constant;
+    return r;
 }
 
 analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
@@ -274,7 +279,7 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
                                       tokens.files.behavior.long_width == 64),
             cv_none);
     m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
+    m.evaluation = constness::unknown;
     m.beyond_integral_constant = true;
     return binary_built(analysis_result::well_formed, at, op, left, right, m);
 }

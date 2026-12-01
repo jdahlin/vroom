@@ -2790,10 +2790,16 @@ analysis_result semantic_analysis::declare_with_initializer(
        as a constexpr variable's is */
     bool constinit_here = s.constinit_ || declarator_constinit ||
                           entity_table[declared_entity].constinit_;
-    if ((s.constexpr_ || constinit_here ||
-         (!entity_table[declared_entity].automatic &&
-          constexpr_calls != calls_before)) &&
-        value.evaluation == constness::unknown) {
+    /* [ext:gnu_vector_size] (a vector's list, cast or operator is analysed
+       as not constant: the evaluator says) */
+    bool vector_constexpr =
+        s.constexpr_ && is_vector_kind(type_table[type.unqualified()].kind) &&
+        value.evaluation == constness::not_constant;
+    if (((s.constexpr_ || constinit_here ||
+          (!entity_table[declared_entity].automatic &&
+           constexpr_calls != calls_before)) &&
+         value.evaluation == constness::unknown) ||
+        vector_constexpr) {
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
         qualified_type element = type;
@@ -2813,6 +2819,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                     declaration, expr_const_reason(),
                     "a constexpr variable with no initializer value");
         } else if (of_class ||
+                   is_vector_kind(type_table[type.unqualified()].kind) ||
                    type_table[type.unqualified()].kind == type_kind::complex) {
             /* an object of class type: the evaluator checks that its
                initialization is a constant expression, and lowering
@@ -2862,6 +2869,14 @@ analysis_result semantic_analysis::declare_with_initializer(
                 constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data,
                                                 declared_entity);
+                if (vector_constexpr) {
+                    /* what the evaluator does not follow is left to the
+                       check below */
+                    if (c != constness::constant || !data)
+                        c = constness::not_constant;
+                    else
+                        value.evaluation = constness::constant;
+                }
                 if (c == constness::constant && !s.constexpr_)
                     value.evaluation = constness::constant;
                 if (c == constness::unknown) {
