@@ -11,7 +11,8 @@ assembler, linker, behind `vcc`/`vas`/`vld` shims and the `vccd` server.
 - No clang dependency at run time.  Data taken from clang once (capability
   tables, predefined macros, `__has_*` answers) lives in generated files
   (`src/server/capabilities.cpp`, `src/frontend/pp/ppdata*.inc` via `gen-ppdata.sh`).
-- Do not replace make.
+- Do not replace make for the kernel build (kbuild); for Ninja-generated
+  builds `vbuild` replaces ninja (`PLAN-build.md`).
 - The machine is shared: keep benchmarks short and use `-j 6` for
   parallel diff runs.
 
@@ -29,6 +30,8 @@ relative to it); `TODO.md` stays at the top.
   scheduler, one pass per file, names): method, stages P0-P4, baseline.
 - `PLAN-tree.md`: reorganising the source tree PostgreSQL-style (`src/`,
   `src/include/`, `frontend/`, `bin/`, ...) before a C++ front end.
+- `PLAN-build.md` (steps B0-B6): `vbuild`, a drop-in `ninja` that compiles,
+  schedules and links in-process (Stockfish, Skia, then OpenTTD and V8).
 - `PLAN-release.md`: what vcc 1.0 is and its release gates G0-G9;
   work toward the release should move a gate, and update its status there.
 - `RESEARCH-preprocessor.md`: preprocessor design and prior art.
@@ -467,6 +470,7 @@ src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has
 bench/vcc-x86intrinsics.py [-j N] [-O 02] [--cxx] [--stride N] [PAT]   # every builtin of the x86 instruction and stencil tables, vpp's result vs clang's (x86-64 host; ~2 min; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `make -C src vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
+make -C src vbuild                  # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
 bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out

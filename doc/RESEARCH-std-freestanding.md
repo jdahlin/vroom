@@ -227,7 +227,10 @@ library header) in `src/` that is not in its `ALLOWED`.  It exempts
 `src/test/`, `src/headers/`, `src/runtime/`, and the host-only developer
 tools that link clang and are never linked into vcc: `src/tools/clang-builtins/`
 (the `.td` reader, `<regex>`, `<filesystem>`) and `src/tools/refactor/`
-(`vcc-rewrite`, LibTooling).  `ci/premerge.sh` runs it.
+(`vcc-rewrite`, LibTooling).  It also exempts `src/bin/vbuild/`, the
+ninja-compatible build runner (PLAN-build.md): a program of its own that links
+the compiler in and uses the library's containers and threads; none of its
+files is linked into a vcc tool.  `ci/premerge.sh` runs it.
 The front end's `-nostdinc++` gave way to it.  The link with the C driver
 catches what the lint cannot see: an out-of-line library symbol, such as
 libc++'s plain `std::sort` or a 16-byte atomic.
