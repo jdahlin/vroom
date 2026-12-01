@@ -47,6 +47,16 @@ class Scanner
     // lacks the same headers.  0: not known (an include not followed).
     uint64_t fingerprint(const std::string &source);
 
+    // The headers named by the includes read so far that none of the
+    // compile's own directories has: the compiler's, "<name>".
+    const std::set<std::string> &system_names() const
+    {
+        return system_names_;
+    }
+    // Every file the compiler includes for those (its -M of them): what a
+    // macro defined before one of them can reach.
+    void read_system(const std::vector<std::string> &files);
+
   private:
     struct Line {
         enum { include, define, undefine } kind;
@@ -67,6 +77,8 @@ class Scanner
     };
     const File &read(const std::string &path);
     std::string resolve(const Line &line, const std::string &from) const;
+    // resolve, noting a name that is the compiler's
+    std::string follow(const Line &line, const std::string &from);
     // the macros the headers walked so far leave defined: name, and whether
     // function-like
     using Defines = std::set<std::pair<std::string, bool>>;
@@ -80,6 +92,9 @@ class Scanner
 
     void define(const std::string &name, const std::string &value);
 
+    std::set<std::string> system_names_;
+    File system_; // the union of the compiler's headers
+    bool system_tests_or_expands(const std::string &name, bool function_like);
     std::vector<std::string> quoted_, angled_;
     // per macro defined: the header names it is defined as, and whether it
     // is also defined as something else

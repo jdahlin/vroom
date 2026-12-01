@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <unordered_set>
@@ -288,8 +289,10 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
         for (const PrefixGroup::Member &m : g.members) {
             size_t place = 0;
             for (const std::string &path : scan.in_order(m.source)) {
-                // the system's headers come in through the project's
-                if (!is_header(path) || path.rfind("/usr/", 0) == 0 ||
+                // (the compiler's own headers are in none of the compile's
+                // directories, so none is here: they come in through the
+                // project's)
+                if (!is_header(path) ||
                     path.find(".vbuild-prefix-") != std::string::npos)
                     continue;
                 auto &h = seen[path];
@@ -319,6 +322,81 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
 
 namespace
 {
+
+// What the compiler includes for the system headers the sources name: its
+// own preprocessor says, with the group's options.  Each is asked alone, jobs
+// at a time: one meant for another target stops its probe and is no part of
+// this build.  Empty: the compiler answered for none.
+std::vector<std::string> system_headers(const PrefixGroup &g,
+                                        const std::set<std::string> &names,
+                                        int jobs)
+{
+    std::vector<std::string> list(names.begin(), names.end());
+    std::set<std::string> files;
+    std::mutex mu;
+    std::atomic<size_t> next{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < jobs && size_t(t) < list.size(); t++)
+        threads.emplace_back([&, t] {
+            std::string stem = g.header + ".system" + std::to_string(t);
+            std::string probe = stem + ".cpp", deps = stem + ".d";
+            for (size_t i = next++; i < list.size(); i = next++) {
+                std::ofstream(probe, std::ios::binary)
+                    << "#if __has_include(" << list[i] << ")\n#include "
+                    << list[i] << "\n#endif\n";
+                std::vector<std::string> argv = g.common, found;
+                argv.insert(argv.end(), {"-M", "-MF", deps, probe});
+                int fd = open((stem + ".log").c_str(),
+                              O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                pid_t pid = spawn(argv, fd, fd);
+                close(fd);
+                int status = 1;
+                if (pid >= 0 && waitpid(pid, &status, 0) >= 0 && status == 0 &&
+                    read_depfile(deps, &found)) {
+                    std::lock_guard<std::mutex> lock(mu);
+                    for (const std::string &f : found)
+                        if (f != probe)
+                            files.insert(f);
+                }
+            }
+            for (const std::string &f : {probe, deps, stem + ".log"})
+                std::remove(f.c_str());
+        });
+    for (std::thread &t : threads)
+        t.join();
+    return std::vector<std::string>(files.begin(), files.end());
+}
+
+// system_headers' answer, kept while the names asked for are the same and
+// none of the files is newer than it
+std::vector<std::string>
+cached_system_headers(const PrefixGroup &g, const std::set<std::string> &names,
+                      int jobs)
+{
+    std::string asked, path = g.header + ".compiler-headers";
+    for (const std::string &n : names)
+        asked += n + ' ';
+    std::vector<std::string> files;
+    struct stat kept, now;
+    std::ifstream in(path);
+    std::string line;
+    if (stat(path.c_str(), &kept) == 0 && std::getline(in, line) &&
+        line == asked) {
+        bool fresh = true;
+        while (std::getline(in, line)) {
+            fresh = fresh && stat(line.c_str(), &now) == 0 && !newer(now, kept);
+            files.push_back(line);
+        }
+        if (fresh && !files.empty())
+            return files;
+    }
+    files = system_headers(g, names, jobs);
+    std::ofstream out(path, std::ios::trunc);
+    out << asked << '\n';
+    for (const std::string &f : files)
+        out << f << '\n';
+    return files;
+}
 
 // A prefix compile's dependencies name every header of the prefix.  Those the
 // source does not reach by its own includes go, so that editing one rebuilds
@@ -383,6 +461,18 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     // what the prefix holds, and which compiles may use it
     std::set<std::string> prefix;
     scan.closure(g.header, &prefix);
+    for (size_t i : may) {
+        std::set<std::string> reached;
+        scan.closure(g.members[i].source, &reached);
+    }
+    std::vector<std::string> system =
+        cached_system_headers(g, scan.system_names(), jobs);
+    if (system.empty() && !scan.system_names().empty()) {
+        for (size_t i : may)
+            done(context, i, false, std::string());
+        return;
+    }
+    scan.read_system(system);
     prefix.erase(absolute_path(g.header));
     std::unordered_set<std::string> names = scan.identifiers(prefix);
     std::vector<size_t> use; // the members compiled with it, by job

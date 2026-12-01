@@ -316,6 +316,10 @@ header and a shared header included after it tests it in a condition or
 expands it in its own code (not in another macro's body).  Skia: 488 of 529
 compiles in the batch (448 before), rebuild 5.5-5.7 s, user CPU 42 s (56).
 
+No names or paths are built in: which macros the compiler's headers react
+to is read from them, the compiler listing what the sources' system includes
+pull in (`-M`, kept in `.vbuild-prefix-*.compiler-headers`).
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

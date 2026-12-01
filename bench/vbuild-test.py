@@ -214,6 +214,16 @@ for name, text, use in (
         ('in-a-body', '#define LATER(x) SCALE(x)', '0')):
     scenario('header-macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
                                       ('defined by a header', header_macro(text, use), ['-k', '0'])])
+def system_macro(d):
+    # a macro of a header's own that a system header reacts to
+    w(d, 'inc/mine.h', '#pragma once\n#define NDEBUG 1\n')
+    sub(d, 'src/f7.cpp', '#include "common.h"\n', '#include "mine.h"\n#include <cassert>\n#include "common.h"\n')
+    sub(d, 'src/f7.cpp', 'return twice', 'assert(false); return twice')
+    clean_objs(d)
+
+
+scenario('header-macro-system', [('clean', None, []), ('prime', clean_objs, []),
+                                 ('defined by a header', system_macro, ['-k', '0'])])
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

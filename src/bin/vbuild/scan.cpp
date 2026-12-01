@@ -267,6 +267,32 @@ std::string Scanner::resolve(const Line &line, const std::string &from) const
     return std::string(); // a system header: none of the project's
 }
 
+std::string Scanner::follow(const Line &line, const std::string &from)
+{
+    std::string to = resolve(line, from);
+    if (to.empty() && !line.computed && !line.name.empty())
+        system_names_.insert("<" + line.name + ">");
+    return to;
+}
+
+void Scanner::read_system(const std::vector<std::string> &files)
+{
+    for (const std::string &f : files) {
+        const File &r = read(f);
+        system_.words.insert(r.words.begin(), r.words.end());
+        system_.code.insert(r.code.begin(), r.code.end());
+        system_.calls.insert(r.calls.begin(), r.calls.end());
+        system_.tested.insert(r.tested.begin(), r.tested.end());
+    }
+}
+
+bool Scanner::system_tests_or_expands(const std::string &name,
+                                      bool function_like)
+{
+    return system_.tested.count(name) ||
+           (function_like ? system_.calls : system_.code).count(name);
+}
+
 bool Scanner::closure(const std::string &file, std::set<std::string> *reached)
 {
     std::string start = absolute_path(file);
@@ -277,7 +303,7 @@ bool Scanner::closure(const std::string &file, std::set<std::string> *reached)
     std::vector<std::pair<std::string, std::string>> macros; // includer, name
     reached->insert(start);
     auto reach = [&](const Line &l, const std::string &from) {
-        std::string to = resolve(l, from);
+        std::string to = follow(l, from);
         if (!to.empty() && reached->insert(to).second)
             work.push_back(to);
     };
@@ -382,11 +408,12 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
         if (l.kind != Line::include) {
             // (a name with a leading underscore configures the system's
             // headers, which are not read here)
-            bool reserved = !l.name.empty() && l.name[0] == '_';
             if (l.name == f.guard)
                 continue;
-            if (file == source_ || reserved) {
-                if (names.count(l.name) || reserved)
+            // the source's own: whatever names it; a header's: where a
+            // later one tests or expands it
+            if (file == source_) {
+                if (names.count(l.name) || system_.words.count(l.name))
                     *defined = true;
             } else if (l.kind == Line::define && !l.undone) {
                 from_headers_.emplace(l.name, l.function_like);
@@ -402,10 +429,10 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
         // what the prefix holds, a system header among it, was read first
         if (*defined && (to.empty() || shared.count(to)))
             return true;
-        // (what configures the system's headers by name)
-        if (to.empty())
+        // a system header, directly or through a shared one
+        if (to.empty() || shared.count(to))
             for (const auto &d : from_headers_)
-                if (d.first == "NDEBUG" || d.first == "NOMINMAX")
+                if (system_tests_or_expands(d.first, d.second))
                     return true;
         if (shared.count(to) && changes(from_headers_, to))
             return true;
