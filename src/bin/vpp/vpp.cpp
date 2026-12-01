@@ -29,9 +29,11 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "frontend/cplusplus/owned.h"
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
+#include <bit>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -325,16 +327,81 @@ static const common::cmdlib_option vpp_options[] = {
  * then forks a child per line, N at a time; each child goes on with its file.
  * The parent never compiles past the stop.
  */
+/* A child forked after the prefix frees nothing: freeing the heap at its
+   end writes into every chunk's header, which copies the parent's pages.
+   Its memory goes with it when it exits.  Not under a sanitizer, whose own
+   free must see every block. */
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) &&                    \
+    !defined(__SANITIZE_THREAD__)
+static bool vpp_child_frees_nothing = false;
+extern "C" void vpp_libc_free(void *pointer) __asm__("__libc_free");
+extern "C" void free(void *pointer)
+{
+    if (!vpp_child_frees_nothing)
+        vpp_libc_free(pointer);
+}
+namespace
+{
+void vpp_child_keeps_memory()
+{
+    vpp_child_frees_nothing = true;
+    cplusplus::process_ends_after_job = true;
+}
+} // namespace
+#else
+namespace
+{
+void vpp_child_keeps_memory()
+{
+}
+} // namespace
+#endif
+
 struct vpp_fork_batch {
     char **mains, **outputs;
     int count, width;
 };
+
+/* the parent's writable anonymous memory collapsed into huge pages before
+   the forks, so that a fork copies and an exit tears down fewer page table
+   entries; only speed depends on it (doc/PLAN-header-units.md) */
+namespace
+{
+void vpp_collapse_parent()
+{
+#ifdef __linux__
+    FILE *maps = fopen("/proc/self/maps", "r");
+    char line[512];
+    const uintptr_t huge = uintptr_t(2) << 20;
+    while (maps && fgets(line, sizeof line, maps)) {
+        unsigned long a, e;
+        char perms[8], name[256] = "";
+        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %255s", &a, &e, perms, name) <
+            3)
+            continue;
+        if (perms[1] != 'w' || perms[3] != 'p' ||
+            (name[0] && strcmp(name, "[heap]")))
+            continue;
+        uintptr_t from = (a + huge - 1) & ~(huge - 1), to = e & ~(huge - 1);
+        if (to <= from)
+            continue;
+        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_HUGEPAGE);
+#ifdef MADV_COLLAPSE
+        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_COLLAPSE);
+#endif
+    }
+    if (maps)
+        fclose(maps);
+#endif
+}
+} // namespace
 
 static void vpp_fork_at_boundary(void *context, driver::Files *files)
 {
     vpp_fork_batch *b = static_cast<vpp_fork_batch *>(context);
     int running = 0, failed = 0, status;
 
+    vpp_collapse_parent();
     for (int i = 0; i < b->count || running;) {
         if (i < b->count && running < b->width) {
             pid_t child = fork();
@@ -344,6 +411,7 @@ static void vpp_fork_at_boundary(void *context, driver::Files *files)
                 _exit(2);
             }
             if (!child) {
+                vpp_child_keeps_memory();
                 files->main_file = b->mains[i];
                 files->output_file = b->outputs[i];
                 return;

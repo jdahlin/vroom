@@ -334,12 +334,18 @@ inline void *operator new(size_t, cplusplus::owned_placement, void *p) noexcept
 namespace cplusplus
 {
 
+/* set in a forked child that exits when its job is done, so nothing needs
+   to be torn down (vpp --cxx-prefix-batch) */
+inline bool process_ends_after_job = false;
+
 template <typename T, typename Index = size_t> class owned_objects
 {
   public:
     owned_objects() = default;
     ~owned_objects()
     {
+        if (process_ends_after_job)
+            return;
         for (size_t i = pointers.size(); i-- > 0;) {
             pointers[i]->~T();
             ::free(pointers[i]);

@@ -185,6 +185,10 @@ up.  An option overrides the level whatever their order.  VIR is on by default. 
 | `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 
+With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,
+and its inline functions code, only when the file uses them;
+`-fno-cxx-prefix-lazy` turns that off.
+
 The direct emitter's own optimizations have no options of their own, apart
 from the ones clang has: `-fno-jump-tables`, `-fno-optimize-sibling-calls`,
 `-fomit-frame-pointer`.

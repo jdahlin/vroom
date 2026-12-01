@@ -1349,7 +1349,10 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                specification is its subobjects' ([except.spec]/8-9) */
             if (s.b) {
                 const entity &c = entity_table[s.entity_b()];
-                if (c.implicit && default_initializer_pending(c.enclosing))
+                /* the default member initializers are the default
+                   constructor's alone: a copy or move has none */
+                if (c.implicit && !s.count &&
+                    default_initializer_pending(c.enclosing))
                     return not_supported_because(
                         n, "except.spec",
                         "noexcept of a constructor whose default member "

@@ -2344,6 +2344,18 @@ class semantic_analysis
     void begin_translation_unit();
     void analyse_declarations(const node_index *first, size_t count);
     void end_translation_unit();
+    /* the entities and tokens before these are a shared prefix's (0: no
+       prefix) */
+    uint32_t prefix_entities = 0, prefix_tokens = 0;
+    /* the prefix's declarations get symbols, and its droppable functions
+       code, only when used (-fno-cxx-prefix-lazy) */
+    bool prefix_lazy = false;
+    void note_prefix_end(size_t token_count, bool lazy)
+    {
+        prefix_lazy = lazy;
+        prefix_entities = static_cast<uint32_t>(entity_table.size());
+        prefix_tokens = static_cast<uint32_t>(token_count);
+    }
     void instantiate_so_far()
     {
         instantiate_pending(false);
