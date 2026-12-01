@@ -71,11 +71,15 @@ static uint32_t virbuild_elements_insn(const virbuild_elements_at *W,
     return virbuild_preir_insn_insert(W->context, W->block, W->prev, in);
 }
 
-/* v as an i32 */
+/* v as an i32: a float's bits, a wider integer's low half */
 static uint32_t virbuild_elements_i32(const virbuild_elements_at *W, uint32_t v)
 {
-    if (W->context->vir_builder->insns[v].insn.type == vir::VIR_TYPE_I32)
+    uint32_t type = W->context->vir_builder->insns[v].insn.type;
+    if (type == vir::VIR_TYPE_I32)
         return v;
+    if (type == vir::VIR_TYPE_F32)
+        return virbuild_elements_insn(W, vir::VIR_OP_BITCAST, vir::VIR_TYPE_I32,
+                                      v, 0, 0);
     return virbuild_elements_insn(W, vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, v, 0,
                                   0);
 }
@@ -133,6 +137,14 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
                 return 0;
         } else if (width != 4 || E->width[at + 4] != 4) {
             return 0;
+        } else {
+            /* (what virbuild_elements_i32 takes) */
+            for (uint32_t i = 0; i < 2; i++) {
+                uint32_t type = V->insns[E->value[at + 4 * i]].insn.type;
+                if (type != vir::VIR_TYPE_I32 && type != vir::VIR_TYPE_I64 &&
+                    type != vir::VIR_TYPE_F32)
+                    return 0;
+            }
         }
     }
     for (uint32_t q = 0; q < 4; q++) {
