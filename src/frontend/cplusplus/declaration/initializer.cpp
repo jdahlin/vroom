@@ -1634,7 +1634,17 @@ analysis_result semantic_analysis::list_initialization_of(
         return array_list_initialization(list, clauses, type, direct, result);
     case type_kind::ext_vector:
     case type_kind::vector:
-        /* [ext:gnu_vector_size] the elements in order, the rest zero */
+        /* [ext:gnu_vector_size] one clause that is a vector initializes
+           the whole of it */
+        if (clauses.size() == 1 && !clause_packs &&
+            !clauses[0].is(syntax_kind::braced_init_list)) {
+            expression_meaning e;
+            VTRY(r, expression(clauses[0], e));
+            if (is_vector_kind(type_table[e.type.unqualified()].kind))
+                return initialize_with(clauses[0], e, type, false, true,
+                                       result);
+        }
+        /* the elements in order, the rest zero */
         return element_list_initialization(list, clauses, type, result);
     case type_kind::class_type:
         return class_list_initialization(list, clauses, type, direct, result);
