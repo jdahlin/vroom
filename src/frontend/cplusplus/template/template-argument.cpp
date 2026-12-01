@@ -1900,7 +1900,9 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
     if (!e ||
         (entity_table[e].kind != entity_kind::variable &&
          entity_table[e].kind != entity_kind::function) ||
-        entity_table[e].instantiation || entity_table[e].immediate ||
+        (entity_table[e].instantiation &&
+         entity_table[e].kind != entity_kind::function) ||
+        entity_table[e].immediate ||
         (entity_table[e].kind == entity_kind::function &&
          entity_table[e].constexpr_))
         /* (a consteval member function is not recorded: a constexpr one is
