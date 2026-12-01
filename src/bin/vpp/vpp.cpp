@@ -33,6 +33,7 @@
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
+#include <bit>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -333,22 +334,26 @@ static const common::cmdlib_option vpp_options[] = {
 #if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) &&                    \
     !defined(__SANITIZE_THREAD__)
 static bool vpp_child_frees_nothing = false;
-extern "C" void __libc_free(void *pointer);
+static constexpr bool vpp_replaces_free = true;
+extern "C" void vpp_libc_free(void *pointer) __asm__("__libc_free");
 extern "C" void free(void *pointer)
 {
     if (!vpp_child_frees_nothing)
-        __libc_free(pointer);
-}
-static void vpp_child_keeps_memory()
-{
-    vpp_child_frees_nothing = true;
-    cplusplus::process_ends_after_job = true;
+        vpp_libc_free(pointer);
 }
 #else
-static void vpp_child_keeps_memory()
-{
-}
+static bool vpp_child_frees_nothing = false;
+static constexpr bool vpp_replaces_free = false;
 #endif
+
+namespace
+{
+void vpp_child_keeps_memory()
+{
+    vpp_child_frees_nothing = vpp_replaces_free;
+    cplusplus::process_ends_after_job = vpp_replaces_free;
+}
+} // namespace
 
 struct vpp_fork_batch {
     char **mains, **outputs;
@@ -358,7 +363,9 @@ struct vpp_fork_batch {
 /* the parent's writable anonymous memory collapsed into huge pages before
    the forks, so that a fork copies and an exit tears down fewer page table
    entries; only speed depends on it (doc/PLAN-header-units.md) */
-static void vpp_collapse_parent()
+namespace
+{
+void vpp_collapse_parent()
 {
 #ifdef __linux__
     FILE *maps = fopen("/proc/self/maps", "r");
@@ -376,15 +383,16 @@ static void vpp_collapse_parent()
         uintptr_t from = (a + huge - 1) & ~(huge - 1), to = e & ~(huge - 1);
         if (to <= from)
             continue;
-        (void)madvise(reinterpret_cast<void *>(from), to - from, MADV_HUGEPAGE);
+        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_HUGEPAGE);
 #ifdef MADV_COLLAPSE
-        (void)madvise(reinterpret_cast<void *>(from), to - from, MADV_COLLAPSE);
+        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_COLLAPSE);
 #endif
     }
     if (maps)
         fclose(maps);
 #endif
 }
+} // namespace
 
 static void vpp_fork_at_boundary(void *context, driver::Files *files)
 {
