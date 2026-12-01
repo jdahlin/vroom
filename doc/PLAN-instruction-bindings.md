@@ -114,6 +114,36 @@ rewritten); `llvm-tblgen --dump-json` is
 only an oracle that IB0/IB1 compare our reader's records against, never a
 requirement.
 
+## Layout: a `bindings/` directory (as WebIDL bindings in a browser)
+
+Browsers keep an IDL (the interface as data) and generate the bindings from
+it; nobody edits the generated code.  Same here, in two stages, with our
+own description between LLVM and the C++ (`src/bindings/`):
+
+```
+src/bindings/
+  isa/a64/*.isa, isa/x64/*.isa   the description: one line per instruction
+                                 form (mnemonic, operands, encoding, features,
+                                 flags), small, reviewable, ours; hand edits
+                                 allowed (aliases LLVM lacks, our own builtins)
+  costs/<cpu>.cost               per-CPU latency/throughput/uops (IB8)
+  import/                        dev-time only: .td -> .isa (the TableGen
+                                 evaluator, tools/tablegen), diffed in review
+  generate/                      .isa -> C++ (reads only our format; fast;
+                                 may run in the build, no LLVM involved)
+  test/                          .td oracle comparison, round trips
+src/include/arch/<cpu>/isa-*.h   generated bindings (enums, rows, hash, traits)
+```
+
+What this buys: the `.td` reader's job shrinks to an importer that runs when
+LLVM is bumped (its cost and risk are then one-off, and its output is
+reviewed as a diff of `.isa` files); the generator never sees TableGen; the
+build depends on nothing outside the tree whether the generated headers are
+checked in or made by `generate/` in the build tree like
+`builtin-registrations` (decide in IB1: checked in is simpler to review, built
+avoids a stale-header check).  Hand additions live in `.isa`, not in the
+importer's output, in separate files merged by name.
+
 ## Design
 
 1. **One description per ISA, generated from the `.td`**, not copied by
