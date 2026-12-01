@@ -54,6 +54,12 @@ void semantic_analysis::function_candidates(
    none of [over.call.func]/1's forms */
 token_index semantic_analysis::callee_name(SyntaxElement c) const
 {
+    /* [expr.prim.paren]/1: a parenthesized member function expression
+       (e.g. (assm->movaps)(...)) still designates the callee. */
+    while (c.is(syntax_kind::primary_expression) && c.size() == 3 &&
+           c[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+           c[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        c = c[1];
     if (c.is_token()) {
         if (c.is_identifier())
             return c.token();
