@@ -2154,6 +2154,7 @@ SemaCXX/annotate-type.cpp:49 -std=c++17
 SemaCXX/annotate-type.cpp:50 -std=c++17
 SemaCXX/annotate-type.cpp:53 -std=c++17
 SemaCXX/annotate-type.cpp:62 -std=c++17
+SemaCXX/annotate-type.cpp:65 -std=c++17
 SemaCXX/anonymous-struct.cpp:114 -std=c++2a
 SemaCXX/anonymous-struct.cpp:114 -std=gnu++17
 SemaCXX/anonymous-struct.cpp:124 -std=c++98
