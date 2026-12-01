@@ -18,8 +18,8 @@ about 15.
 - On #874 (`fb0f592a2`): **2056 of 2221 TUs compile; 165 fail** (the 71-TU
   turboshaft cluster, 37-TU `wasm-engine.h` cluster, 20-TU `maglev-ir.h`
   cluster, and most of the mangler cluster were already resolved).
-- On `v8-next` (stacked on #874, rebased on `main`): **2094 of 2221 TUs compile;
-  127 fail** (+38 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
+- On `v8-next` (stacked on #874, rebased on `main`): **2099 of 2221 TUs compile;
+  122 fail** (+43 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
   hiding base `operator=` behind implicit copy assignment and probing
   braced-init-list viability), `[class.mem]` `persistent-map.h:200` (6 TUs:
   completing out-of-class member classes for non-static data members),
@@ -42,9 +42,11 @@ about 15.
   `noinline`/`always_inline`/`weak` on namespace-qualified functions
   (`stacktrace.cc`), `[dcl.spec.auto]` deduced return type on literal
   operators (`ieee754.cc`), `[class.access.base]` non-public base conversion
-  from nested/derived classes (`wasm-in-js-inlining-phase.cc`), and
+  from nested/derived classes (`wasm-in-js-inlining-phase.cc`),
   `[expr.new]` default-initialized multidimensional scalar array `new`
-  (`absl/crc/internal/crc.cc`).
+  (`absl/crc/internal/crc.cc`), `[temp.constr.decl]` CRTP member
+  `requires`-clause while derived argument is incomplete (6 heap TUs), and
+  `[expr.reinterpret.cast]` enumeration-to-pointer cast (2 heap TUs).
 
 ## Results on main (10bd3d10c)
 
