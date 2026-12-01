@@ -4641,6 +4641,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             if (Target::op_vector_shuffle(e, bytes, ra, rb, &d))
                 nr = 0;
         }
+        if (!sh && na == nr && Target::op_vector_convert(e, ra, at, x->ty, &d))
+            nr = 0;
         for (int64_t i = 0; i < nr; i++) {
             codegen_lvalue dl = d,
                            sl = {.kind = CODEGEN_LVALUE_REGISTER,

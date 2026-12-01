@@ -115,6 +115,12 @@ VPRIV void WALK_LOWER(prefetch)(codegen_context *e, int r, int kind);
    of each result byte (16 up: the second operand, -1 any); false: none */
 VPRIV bool WALK_LOWER(vector_shuffle)(codegen_context *e, const int *bytes,
                                       int ra, int rb, const codegen_lvalue *d);
+/* a __builtin_convertvector of the vector at ra, from one 4-byte lane type to
+   another, into *d; false: none, the caller does it lane by lane */
+VPRIV bool WALK_LOWER(vector_convert)(codegen_context *e, int ra,
+                                      cc::ast_qualified_type from,
+                                      cc::ast_qualified_type to,
+                                      const codegen_lvalue *d);
 /* a GNU vector operation with the CPU's vector instructions into *d; false:
    none, the caller does it lane by lane.  ra, rb: a vector operand's address,
    a scalar operand's value */

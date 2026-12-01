@@ -1110,6 +1110,53 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
                                    unary, at);
 }
 
+/* __builtin_convertvector between signed dwords and floats: one instruction
+   on the whole vector (16 bytes; 32 and 64 where the function may hold them) */
+VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
+                                   cc::ast_qualified_type from,
+                                   cc::ast_qualified_type to,
+                                   const codegen_lvalue *d)
+{
+    cc::Context *c = e->compile_context;
+
+    if (!CODEGEN_IS_X64(c) || x64_target_has_no_simd(e) ||
+        codegen_type_is_bool_vector(c, from) ||
+        codegen_type_is_bool_vector(c, to))
+        return false;
+    cc::ast_qualified_type fe = T(c, from)->base, te = T(c, to)->base;
+    uint64_t bytes = codegen_type_size(c, from);
+
+    if (codegen_type_size(c, fe) != 4 || codegen_type_size(c, te) != 4 ||
+        codegen_type_size(c, to) != bytes ||
+        codegen_type_is_float(c, fe) == codegen_type_is_float(c, te))
+        return false;
+    cc::ast_qualified_type integer = fe;
+
+    if (codegen_type_is_float(c, fe))
+        integer = te;
+    if (!walk_type_is_signed(c, integer))
+        return false;
+    uint32_t type = vir::VIR_TYPE_I64X2;
+
+    if (bytes == 32 || bytes == 64)
+        type = virbuild_wide_type(e, bytes);
+    else if (bytes != 16)
+        return false;
+    if (!type)
+        return false;
+    const char *mnemonic = "cvtdq2ps";
+
+    if (codegen_type_is_float(c, fe))
+        mnemonic = "cvttps2dq";
+    uint32_t code = x64_x86_operator_code(mnemonic);
+
+    if (type == vir::VIR_TYPE_I64X8 && !x64_x86_code_exists_on_zmm(code))
+        return false;
+    virbuild_vector_binary(e, vir::VIR_OP_X86, code | X64_X86_UNARY, type, 8,
+                           ra, -1, d, 0);
+    return true;
+}
+
 /* x86-64: the operations above in VIR, a 32-byte one as its two halves (SSE
    instructions: what AVX2 does to each); a function with another 16-byte one
    goes to the direct emitter, and another 32-byte one is done lane by lane */

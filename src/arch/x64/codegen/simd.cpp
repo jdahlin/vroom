@@ -602,6 +602,16 @@ static void x64_simd_even_prepare(codegen_context *e, int x, int width)
     }
 }
 
+/* (the direct emitter converts lane by lane) */
+VPRIV bool x64_vector_convert(codegen_context *e, int ra,
+                              cc::ast_qualified_type from,
+                              cc::ast_qualified_type to,
+                              const codegen_lvalue *d)
+{
+    (void)e, (void)ra, (void)from, (void)to, (void)d;
+    return false;
+}
+
 /* ra, rb: the operands' addresses */
 VPRIV bool x64_vector_shuffle(codegen_context *e, const int *bytes, int ra,
                               int rb, const codegen_lvalue *d)
@@ -1183,7 +1193,7 @@ static const char *const x64_x86_operators[] = {
     "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
     "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
     "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
-    "rcp14ps"};
+    "rcp14ps",    "cvtdq2ps",    "cvttps2dq"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1271,7 +1281,9 @@ VPRIV uint32_t x64_x86_operator_code(const char *mnemonic)
 {
     uint32_t code = 0;
 
-    x64_x86_operator_find(mnemonic, &code);
+    /* (a mnemonic missing from x64_x86_operators would be paddb) */
+    if (!x64_x86_operator_find(mnemonic, &code))
+        VBUG("x86 operator not in x64_x86_operators");
     return code;
 }
 

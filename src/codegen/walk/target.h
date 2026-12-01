@@ -80,6 +80,7 @@ struct x64_walk_target {
     static constexpr auto op_va_start = &x64_va_start;
     static constexpr auto op_vector_operation = &x64_vector_operation;
     static constexpr auto op_vector_shuffle = &x64_vector_shuffle;
+    static constexpr auto op_vector_convert = &x64_vector_convert;
     static constexpr auto op_wbin = &x64_wbin;
     static constexpr auto op_wbitint = &x64_wbitint;
     static constexpr auto op_wcmp = &x64_wcmp;
@@ -164,6 +165,7 @@ struct a64_walk_target {
     static constexpr auto op_va_start = &a64w_va_start;
     static constexpr auto op_vector_operation = &a64w_vector_operation;
     static constexpr auto op_vector_shuffle = &a64w_vector_shuffle;
+    static constexpr auto op_vector_convert = &a64w_vector_convert;
     static constexpr auto op_wbin = &a64w_wbin;
     static constexpr auto op_wbitint = &a64w_wbitint;
     static constexpr auto op_wcmp = &a64w_wcmp;
@@ -250,6 +252,7 @@ struct virbuild_walk_target {
     static constexpr auto op_va_start = &virbuild_va_start;
     static constexpr auto op_vector_operation = &virbuild_vector_operation;
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
+    static constexpr auto op_vector_convert = &virbuild_vector_convert;
     static constexpr auto op_wbin = &virbuild_wbin;
     static constexpr auto op_wbitint = &virbuild_wbitint;
     static constexpr auto op_wcmp = &virbuild_wcmp;
