@@ -65,7 +65,7 @@ bool itanium_mangler::partial_pattern_args(entity_index specialization)
     if (!count)
         return true;
     /* (the class's level: T_, not a leveled parameter) */
-    scoped_value<entity_index> in_level(leveled_template, 0);
+    scoped_value<entity_index> in_level(leveled_template, entity_index());
     enc.write(terminal::I_template_args);
     for (uint32_t i = 0; i < count; i++) {
         qualified_type argument;

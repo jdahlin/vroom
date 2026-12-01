@@ -3329,8 +3329,9 @@ analysis_result semantic_analysis::aggregate_element_clause(
         if (type_table[e.type.unqualified()].kind == type_kind::class_type) {
             /* (or a class that converts to the vector) */
             bool ambiguous = false, unknown = false;
-            whole = conversion_function_for(e, element, false, ambiguous,
-                                            unknown) != 0;
+            whole =
+                conversion_function_for(e, element, false, ambiguous, unknown)
+                    .index() != 0;
         }
         if (whole) {
             next++;
