@@ -1707,8 +1707,8 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
                               "temp.arg.nontype");
         /* [conv.ptr]/1: an integer or floating value that names nothing
            has no conversion to a pointer in a converted constant
-           expression ([expr.const]/10): a null pointer is nullptr or a
-           cast of the parameter's type */
+           expression ([expr.const]/10): a null pointer is written as the
+           literal or a cast of the parameter's type */
         const struct type &given = type_table[m.type.unqualified()];
         bool arithmetic = given.kind == type_kind::enumeration;
         if (given.kind == type_kind::fundamental)
