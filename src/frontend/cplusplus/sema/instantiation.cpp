@@ -1435,13 +1435,19 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
         now = true;
     }
     /* [temp.inst]/3: a constexpr or const static data member is usable in
-       constant expressions: defined with the class */
+       constant expressions: defined with the class; [temp.expl.spec]/7:
+       an explicitly specialized static data member is never instantiated from
+       the template */
     if (!now && o.definition.is(syntax_kind::simple_declaration)) {
         token_index name = member_definition_name(o);
         entity_index v = 0;
         if (name)
             v = entity_table.find(instantiations.at_index(index).specialization,
                                   tokens.identifier(name));
+        if (v && entity_table[v].kind == entity_kind::variable &&
+            entity_table[v].details().explicitly_instantiated ==
+                instantiation_kind::specialization)
+            return analysis_result::well_formed;
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
              (cv_of(type_table, entity_table[v].type) & cv_const)))

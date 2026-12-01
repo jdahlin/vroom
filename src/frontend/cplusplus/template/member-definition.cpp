@@ -929,6 +929,18 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                 if (me && e == me)
                     return analysis_result::well_formed;
         }
+        /* [temp.expl.spec]/7: an explicit specialization of a static data
+           member (declared or defined before the template's definition) is
+           never implicitly instantiated from the template */
+        token_index var_name = {};
+        if (out_of_class_variable_member(o.definition, var_name)) {
+            entity_index mv = entity_table.find(x.specialization,
+                                                tokens.identifier(var_name));
+            if (mv && entity_table[mv].kind == entity_kind::variable &&
+                entity_table[mv].details().explicitly_instantiated ==
+                    instantiation_kind::specialization)
+                return analysis_result::well_formed;
+        }
     }
     record_renamed_parameters(o, x);
     if (o.inner && !member_variable_template)

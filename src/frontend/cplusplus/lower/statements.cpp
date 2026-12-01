@@ -357,6 +357,14 @@ bool c_lowering::address_constant(uint32_t n) const
         case conversion_kind::array_to_pointer:
         case conversion_kind::function_to_pointer:
             return static_lvalue(x.a);
+        case conversion_kind::lvalue_to_rvalue:
+            if (node(x.a).kind == semantic_kind::entity) {
+                const entity &e = analysis.entity_table[node(x.a).entity_a()];
+                if (e.kind == entity_kind::variable && e.constexpr_ &&
+                    e.definition && address_constant(e.definition))
+                    return true;
+            }
+            return false;
         case conversion_kind::pointer:
         case conversion_kind::qualification_cast:
         case conversion_kind::pointer_cast:
@@ -534,6 +542,17 @@ bool c_lowering::constant_initializer(uint32_t n) const
         entity_index member = 0;
         int64_t adjustment = 0;
         if (member_pointer_value(n, member, adjustment))
+            return true;
+        /* integer-to-pointer cast of a constant integer (e.g.
+           reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
+           constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
+           constant data */
+        if (record(x.type).kind == type_kind::pointer && x.a &&
+            node(x.a).evaluation == constness::constant &&
+            record(node(x.a).type).kind == type_kind::fundamental)
+            return true;
+        if (record(x.type).kind == type_kind::fundamental && x.a &&
+            address_constant(x.a))
             return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == constness::constant &&

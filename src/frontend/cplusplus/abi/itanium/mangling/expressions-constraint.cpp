@@ -79,8 +79,27 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             if (!of.keyword().is(standard_keyword::sizeof_) || !a.is_token())
                 return false;
             entity_index pe = analysis.constraint_parameter(t, a.token());
-            enc.write(terminal::st_sizeof_type);
-            return pe && template_param_of_constraint(t, pe);
+            if (pe) {
+                enc.write(terminal::st_sizeof_type);
+                return template_param_of_constraint(t, pe);
+            }
+            /* [abi:expressions]: a non-dependent sizeof(T) folds to its
+               size_t literal (Lm <size> E). */
+            entity_index named = analysis.constraint_name(
+                analysis.entity_table[t].enclosing, a.token());
+            if (named &&
+                (analysis.entity_table[named].kind ==
+                     entity_kind::typedef_name ||
+                 analysis.entity_table[named].kind == entity_kind::class_type ||
+                 analysis.entity_table[named].kind ==
+                     entity_kind::enumeration)) {
+                uint64_t sz =
+                    analysis.size_of_type(analysis.entity_table[named].type);
+                if (sz)
+                    return expr_primary_value(
+                        fundamental_type::unsigned_long_int, false, sz);
+            }
+            return false;
         }
         /* sizeof ... ( P ), P a template parameter pack: sZ
            <template-param> */

@@ -128,7 +128,7 @@ bool itanium_mangler::prefix(entity_index scope)
 {
     const entities &table = analysis.entity_table;
     const entity &c = table[scope];
-    bool is_class = c.kind == entity_kind::class_type;
+    bool is_class = is_class_entity(scope);
     if (!is_class && c.kind != entity_kind::namespace_entity)
         return false;
     if (!is_class && is_std(scope)) {
@@ -174,8 +174,7 @@ bool itanium_mangler::prefix(entity_index scope)
         return true;
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */
-    bool local = is_class && c.enclosing &&
-                 table[c.enclosing].kind != entity_kind::class_type &&
+    bool local = is_class && c.enclosing && !is_class_entity(c.enclosing) &&
                  table[c.enclosing].kind != entity_kind::namespace_entity;
     if (c.enclosing && !local && !prefix(c.enclosing))
         return false;
@@ -418,11 +417,10 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
             return true;
         }
     }
-    if (x.kind == entity_kind::class_type && x.details().lambda)
+    if (is_class_entity(e) && x.details().lambda)
         return closure_type_name(e);
     bool unnamed = !x.name && !x.details().linkage_name &&
-                   (x.kind == entity_kind::class_type ||
-                    x.kind == entity_kind::enumeration);
+                   (is_class_entity(e) || is_enum_entity(e));
     if (unnamed) {
         if (entity_index function = enclosing_function(table, e)) {
             /* [impl.clang]: as a closure type, one of a function that is
@@ -438,8 +436,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
             return true;
         }
     }
-    if (unnamed && x.enclosing &&
-        table[x.enclosing].kind == entity_kind::class_type) {
+    if (unnamed && x.enclosing && is_class_entity(x.enclosing)) {
         /* [abi:mangling.named]: an unnamed class of a class (clang's
            _ZN1OUt0_C2Ev): Ut, the number of the unnamed classes and
            enumerations of the class before it, less one, and _ */
@@ -448,8 +445,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
             const entity &k = table[other];
             if (k.enclosing == x.enclosing && !k.name &&
                 !k.details().linkage_name && !k.details().lambda &&
-                (k.kind == entity_kind::class_type ||
-                 k.kind == entity_kind::enumeration))
+                (is_class_entity(other) || is_enum_entity(other)))
                 before++;
         }
         enc.write(terminal::Ut_unnamed_type);
@@ -464,8 +460,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
                     table[x.enclosing].kind == entity_kind::namespace_entity))
         return translation_unit_number(e);
     /* [dcl.typedef]/9: an unnamed class's name for linkage purposes */
-    if (!x.name && (x.kind == entity_kind::class_type ||
-                    x.kind == entity_kind::enumeration)) {
+    if (!x.name && (is_class_entity(e) || is_enum_entity(e))) {
         if (x.details().linkage_name)
             return source_name(x.details().linkage_name);
         return false;

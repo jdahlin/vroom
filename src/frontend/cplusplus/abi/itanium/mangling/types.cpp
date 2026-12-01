@@ -108,8 +108,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
     entity_index c = record(t).entity;
     const entities &table = analysis.entity_table;
     const entity &x = table[c];
-    if (x.kind != entity_kind::class_type &&
-        x.kind != entity_kind::enumeration &&
+    if (!is_class_entity(c) && !is_enum_entity(c) &&
         x.kind != entity_kind::template_specialization)
         return false;
     entity_index local_class = 0;
@@ -201,7 +200,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
             local_class_discriminator(local_class, local);
             return true;
         }
-    } else if (table[x.enclosing].kind != entity_kind::class_type &&
+    } else if (!is_class_entity(x.enclosing) &&
                table[x.enclosing].kind != entity_kind::namespace_entity)
         return false;
     /* <nested-name>: the prefix and the name; the type as a whole is the

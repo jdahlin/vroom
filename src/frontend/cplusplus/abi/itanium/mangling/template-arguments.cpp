@@ -18,7 +18,7 @@ namespace cplusplus
 bool itanium_mangler::class_template_args(entity_index c)
 {
     const entity &x = analysis.entity_table[c];
-    if ((x.kind != entity_kind::class_type &&
+    if ((!is_class_entity(c) &&
          x.kind != entity_kind::template_specialization) ||
         !x.instantiation)
         return true;

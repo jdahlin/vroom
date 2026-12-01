@@ -557,13 +557,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        lowering's array_temporary */
     /* (an empty class's holds nothing a constant could refer to: an
        argument std::monostate{} of a namespace-scope initializer) */
-    /* a call argument's temporary in a dynamic initialization is the
-       initialization function's; a constant initialization has nowhere to
-       keep one */
-    bool no_room = declarator_constant &&
-                   object.kind == type_kind::class_type && !at_block_scope() &&
-                   !binding_extends && !empty_class(object.entity);
     /* (an array of an incomplete class: clang's error, not claimed) */
+    bool no_room = false;
     if (object.kind == type_kind::array) {
         qualified_type element = m.type;
         while (type_table[element.unqualified()].kind == type_kind::array)
@@ -3002,14 +2997,11 @@ analysis_result semantic_analysis::member_default_in_aggregate(
             list, "dcl.init.aggr",
             "a default member initializer that needs itself");
     }
-    /* (in a function body: the lowering has no rule for the
-       default_member_initializer node, whose `this` is the aggregate) */
     /* (in a default argument ([dcl.fct.default]/1): the lowering of the
        call that uses it has no object for its `this`) */
     /* (in a class being defined: the default member initializer of one of
        its members, which a constructor of the class uses) */
-    bool this_unsupported = function_state.active || at_block_scope() ||
-                            defining_class || call_site_depth;
+    bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
     function_context outer = std::move(function_state);
     entity_index outer_scope = current_scope;

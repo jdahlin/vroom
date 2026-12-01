@@ -140,8 +140,11 @@ node_index parser::postfix_expression()
                 !at(preprocessing_op_or_punc::COLON_COLON, length)) {
                 if (at(preprocessing_op_or_punc::LESS, length))
                     return beyond_this_step(); /* a template-id: P7 */
-                simple_type_specifier_with_name();
-                type = true;
+                if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, length) ||
+                    at(preprocessing_op_or_punc::LEFT_BRACE, length)) {
+                    simple_type_specifier_with_name();
+                    type = true;
+                }
             }
         }
         break;

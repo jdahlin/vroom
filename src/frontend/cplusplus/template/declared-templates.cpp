@@ -1426,105 +1426,182 @@ bool semantic_analysis::depends_on_parameter_from(qualified_type t,
     return made_of_template_parameter(type_table, t, entity_table, from);
 }
 
-bool semantic_analysis::argument_deduces_nothing(const template_argument &a,
-                                                 bool &seen) const
+bool semantic_analysis::pack_pattern_deduces(entity_index e) const
 {
-    /* (a pack of count UINT32_MAX stands for an expansion: of the
-       parameter it names, which deduces, or of an expression) */
-    if (a.kind == template_argument::kind_t::pack && a.count != UINT32_MAX) {
-        for (uint32_t k = 0; k < a.count; k++)
-            if (!argument_deduces_nothing(pack_arguments[a.value + k], seen))
-                return false;
-        return true;
-    }
-    if (a.kind == template_argument::kind_t::type) {
-        /* [temp.deduct.type]/5.1: "The nested-name-specifier of a type that
-           was specified using a qualified-id" is a non-deduced context: a
-           typename X<T>::type deduces nothing */
-        const struct type &written = type_table[a.type.unqualified()];
-        if (written.kind == type_kind::dependent && written.entity &&
-            entity_table[written.entity].kind ==
-                entity_kind::dependent_member) {
-            seen = true;
-            return true;
-        }
-        return !depends_on_parameter_from(a.type, 0);
-    }
-    if (!a.template_entity)
-        return true;
-    entity_kind written = entity_table[a.template_entity].kind;
-    /* (an expansion of a type-id pattern, A<T<Args>...>, deduces) */
-    if (written == entity_kind::dependent_written &&
-        SyntaxRef(node_index(static_cast<uint32_t>(
-                      entity_table[a.template_entity].value)))
-            .is(syntax_kind::type_id)) {
-        /* [temp.deduct.type]/5.1: an expansion of typename X<T>::type, or of
-           an alias template that is one (std::type_identity_t<Args>...),
-           deduces nothing: "The nested-name-specifier of a type that was
-           specified using a qualified-id" */
-        SyntaxRef pattern(node_index(
-            static_cast<uint32_t>(entity_table[a.template_entity].value)));
-        token_index first = pattern.first_token();
-        if (SyntaxElement::from_token(first).is(standard_keyword::typename_)) {
-            seen = true;
-            return true;
-        }
-        if (tokens[first].kind == token_kind::identifier) {
-            uint32_t id = tokens.identifier(first);
-            for (size_t i = 0; i < function_templates.size(); i++) {
-                const function_template &f = function_templates.at_index(i);
-                if (!f.is_alias || f.unusable || !f.definition ||
-                    entity_table[f.name].name != id)
-                    continue;
-                for (token_index t = f.definition.first_token();
-                     t < f.definition.end_token(); t++)
-                    if (SyntaxElement::from_token(t).is(
-                            standard_keyword::typename_)) {
-                        seen = true;
-                        return true;
-                    }
-            }
-        }
+    if (entity_table[e].kind != entity_kind::dependent_written)
         return false;
-    }
-    if (written != entity_kind::dependent_value &&
-        written != entity_kind::dependent_written)
+    SyntaxRef pattern(node_index(static_cast<uint32_t>(entity_table[e].value)));
+    if (!pattern.is(syntax_kind::type_id))
         return false;
-    seen = true;
+    /* [temp.deduct.type]/5.1, /5.2: an expansion of typename X<T>::type,
+       decltype(...), or an alias template that uses one
+       (std::type_identity_t<Args>...), deduces nothing */
+    token_index first = pattern.first_token();
+    if (SyntaxElement::from_token(first).is(standard_keyword::typename_) ||
+        SyntaxElement::from_token(first).is(standard_keyword::decltype_))
+        return false;
+    if (tokens[first].kind == token_kind::identifier) {
+        uint32_t id = tokens.identifier(first);
+        for (size_t i = 0; i < function_templates.size(); i++) {
+            const function_template &f = function_templates.at_index(i);
+            if (!f.is_alias || f.unusable || !f.definition ||
+                entity_table[f.name].name != id)
+                continue;
+            for (token_index t = f.definition.first_token();
+                 t < f.definition.end_token(); t++)
+                if (SyntaxElement::from_token(t).is(
+                        standard_keyword::typename_) ||
+                    SyntaxElement::from_token(t).is(
+                        standard_keyword::decltype_))
+                    return false;
+        }
+    }
     return true;
 }
 
-bool semantic_analysis::parameters_only_in_expressions(qualified_type t) const
+bool semantic_analysis::argument_deduces_parameter_from(
+    const template_argument &a, uint64_t from) const
 {
-    for (;;) {
-        const struct type &w = type_table[t.unqualified()];
-        /* [temp.deduct.type]/5.5: an array bound that is an expression
-           naming a template parameter is a non-deduced context (the
-           element type deduces nothing: T (*)[N] does) */
-        if (w.kind == type_kind::array && w.entity && w.bound &&
-            !depends_on_parameter_from(w.operand, 0))
-            return true;
-        if (w.kind != type_kind::pointer &&
-            w.kind != type_kind::lvalue_reference &&
-            w.kind != type_kind::rvalue_reference && w.kind != type_kind::array)
-            break;
-        t = w.operand;
-    }
-    const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type_kind::dependent || !r.entity ||
-        entity_table[r.entity].kind != entity_kind::template_specialization ||
-        !entity_table[r.entity].instantiation)
-        return false;
-    const instantiation_record &x =
-        instantiations[entity_table[r.entity].instantiation];
-    if (template_template_parameter(x.template_entity))
-        return false;
-    bool seen = false;
-    for (uint32_t i = 0; i < x.argument_count; i++)
-        if (!argument_deduces_nothing(template_arguments[x.first_argument + i],
-                                      seen))
+    if (a.kind == template_argument::kind_t::type)
+        return deduces_parameter_from(a.type, from);
+    if (a.kind == template_argument::kind_t::pack) {
+        if (a.count != UINT32_MAX) {
+            for (uint32_t k = 0; k + 1 < a.count; k++) {
+                const template_argument &e = pack_arguments[a.value + k];
+                if (e.kind == template_argument::kind_t::pack &&
+                    e.count == UINT32_MAX)
+                    return false;
+            }
+            for (uint32_t k = 0; k < a.count; k++)
+                if (argument_deduces_parameter_from(pack_arguments[a.value + k],
+                                                    from))
+                    return true;
             return false;
-    return seen;
+        }
+        if (!a.template_entity)
+            return false;
+        entity_kind written = entity_table[a.template_entity].kind;
+        if (written == entity_kind::dependent_written)
+            return pack_pattern_deduces(a.template_entity);
+        if (written == entity_kind::dependent_value)
+            return false;
+        return entity_table[a.template_entity].value >= from;
+    }
+    if (!a.template_entity)
+        return false;
+    entity_kind kind = entity_table[a.template_entity].kind;
+    /* [temp.deduct.type]/5.3: a non-type template argument in which a
+       subexpression references a template parameter is a non-deduced context */
+    if (kind == entity_kind::dependent_value ||
+        kind == entity_kind::dependent_written)
+        return false;
+    if (a.value >= from)
+        return true;
+    return a.kind == template_argument::kind_t::value && a.type.unqualified() &&
+           deduces_parameter_from(a.type, from);
+}
+
+bool semantic_analysis::deduces_parameter_from(qualified_type t,
+                                               uint64_t from) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    switch (r.kind) {
+    case type_kind::template_parameter:
+        return entity_table[r.entity].value >= from;
+    case type_kind::pointer:
+    case type_kind::lvalue_reference:
+    case type_kind::rvalue_reference:
+    case type_kind::pack_expansion:
+    case type_kind::atomic:
+    case type_kind::complex:
+    case type_kind::block_pointer:
+    case type_kind::vector:
+        return deduces_parameter_from(r.operand, from);
+    case type_kind::ext_vector:
+        if (r.entity && entity_table[r.entity].value >= from)
+            return true;
+        return deduces_parameter_from(r.operand, from);
+    case type_kind::bit_int:
+        return r.entity && entity_table[r.entity].value >= from;
+    case type_kind::array:
+        /* [temp.deduct.type]/5.3: an array bound that is an expression
+           naming a template parameter (r.bound != 0) is a non-deduced context;
+           only a bound naming a non-type template parameter ([temp.deduct.type]/8's
+           T[i]) participates in deduction */
+        if (r.entity && !r.bound && entity_table[r.entity].value >= from)
+            return true;
+        return deduces_parameter_from(r.operand, from);
+    case type_kind::pointer_to_member:
+        if (!r.entity &&
+            deduces_parameter_from(
+                qualified_type::make(type_index_in(r.bound), cv_none), from))
+            return true;
+        return deduces_parameter_from(r.operand, from);
+    case type_kind::function: {
+        if (deduces_parameter_from(r.operand, from))
+            return true;
+        checked_span<const qualified_type> p =
+            type_table.parameters(t.unqualified());
+        /* [temp.deduct.type]/5.7: a function parameter pack that does not
+           occur at the end of the parameter-declaration-list is non-deduced */
+        for (uint32_t i = 0; i < r.parameter_count; i++) {
+            if (i + 1 < r.parameter_count &&
+                type_table[p[i].unqualified()].kind ==
+                    type_kind::pack_expansion)
+                continue;
+            if (deduces_parameter_from(p[i], from))
+                return true;
+        }
+        return false;
+    }
+    case type_kind::dependent: {
+        /* [temp.deduct.type]/5.1, /5.2: a dependent member
+           (typename Q::type), a type transformation (__remove_const(T)), or a
+           dependent written type (decltype(...)) is a non-deduced context */
+        if (!r.entity ||
+            entity_table[r.entity].kind !=
+                entity_kind::template_specialization ||
+            !entity_table[r.entity].instantiation)
+            return false;
+        const instantiation_record &x =
+            instantiations[entity_table[r.entity].instantiation];
+        /* [temp.deduct.type]/8's TT<T>: the template template-parameter TT
+           participates in deduction regardless of its arguments */
+        if (template_template_parameter(x.template_entity) &&
+            entity_table[x.template_entity].value >= from)
+            return true;
+        /* [temp.alias]/2, [temp.deduct.type]/5.1: an unexpanded alias
+           template whose body uses typename or decltype is non-deduced */
+        if (template_ref alias = template_record(x.template_entity)) {
+            const function_template &f = function_templates[alias];
+            if (f.is_alias && f.definition) {
+                for (token_index tok = f.definition.first_token();
+                     tok < f.definition.end_token(); tok++)
+                    if (SyntaxElement::from_token(tok).is(
+                            standard_keyword::typename_) ||
+                        SyntaxElement::from_token(tok).is(
+                            standard_keyword::decltype_))
+                        return false;
+            }
+        }
+        /* [temp.deduct.type]/9: if a pack expansion is not the last template
+           argument, the entire template argument list is non-deduced */
+        for (uint32_t i = 0; i + 1 < x.argument_count; i++) {
+            const template_argument &a =
+                template_arguments[x.first_argument + i];
+            if (a.kind == template_argument::kind_t::pack &&
+                a.count == UINT32_MAX)
+                return false;
+        }
+        for (uint32_t i = 0; i < x.argument_count; i++)
+            if (argument_deduces_parameter_from(
+                    template_arguments[x.first_argument + i], from))
+                return true;
+        return false;
+    }
+    default:
+        return false;
+    }
 }
 
 /*

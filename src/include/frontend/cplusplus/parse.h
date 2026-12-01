@@ -1219,7 +1219,8 @@ class parser
        template parameter ([temp.dep.type]), whose members are members of
        an unknown specialization */
     node_index nested_name_specifier(scope_index *scope, bool *known,
-                                     bool template_ids = true);
+                                     bool template_ids = true,
+                                     bool member = false);
     bool qualifier_dependent = false;
     bool nested_name_specifier_follows(unsigned ahead);
     node_index declarator_id(declarator_facts &facts);

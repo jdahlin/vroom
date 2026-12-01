@@ -1853,10 +1853,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             !e.constexpr_ &&
             (tk == type_kind::array ||
              (tk == type_kind::class_type &&
-              ((state.member_call_object &&
-                !entity_table[type_table[e.type.unqualified()].entity]
-                     .details()
-                     .lambda) ||
+              (state.member_call_object ||
                !empty_class(type_table[e.type.unqualified()].entity))))) {
             /* (an empty class's copy reads no value, [class.copy.ctor]/14:
                its object is designated only as a member call's object
@@ -2278,6 +2275,16 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                assignment of a class assigns its members, an array's
                elements, one by one */
             type_kind tk = type_table[assigned.unqualified()].kind;
+            if (static_cast<preprocessing_op_or_punc>(x.op) ==
+                    preprocessing_op_or_punc::EQUAL &&
+                tk == type_kind::pointer_to_member &&
+                y.kind == constant_value_kind::member_pointer) {
+                if (!(target & element_place) && state.objects[target].opaque)
+                    return CONST_UNKNOWN;
+                assign_value(state, target, y);
+                object = target;
+                return constness::constant;
+            }
             if (static_cast<preprocessing_op_or_punc>(x.op) !=
                     preprocessing_op_or_punc::EQUAL ||
                 (tk != type_kind::class_type && tk != type_kind::array) ||
@@ -3999,10 +4006,16 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 type_table[semantics[x.a].type.unqualified()];
             const struct type to = type_table[x.type.unqualified()];
             /* ([conv.ptr]/2: to cv void *, the same address, which nothing
-               here reads through) */
+               here reads through; [conv.fctptr]/1: dropping noexcept from a
+               function pointer preserves the pointer value) */
+            bool fn_ptr = type_table[from.operand.unqualified()].kind ==
+                              type_kind::function &&
+                          type_table[to.operand.unqualified()].kind ==
+                              type_kind::function;
             if (from.kind != type_kind::pointer ||
                 to.kind != type_kind::pointer ||
-                (from.operand.unqualified() != to.operand.unqualified() &&
+                (!fn_ptr &&
+                 from.operand.unqualified() != to.operand.unqualified() &&
                  fundamental_of(to.operand) != fundamental_type::void_))
                 return CONST_UNKNOWN;
             c = evaluate_node(state, x.a, v);
@@ -4105,6 +4118,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     case semantic_kind::unary: {
         if (is_vector_kind(type_table[x.type.unqualified()].kind))
             return evaluate_vector_unary(state, x, v);
+        /* [expr.unary.op]/7: unary + on a pointer returns its value. */
+        if (static_cast<preprocessing_op_or_punc>(x.op) ==
+                preprocessing_op_or_punc::PLUS &&
+            type_table[x.type.unqualified()].kind == type_kind::pointer)
+            return evaluate_node(state, x.a, v);
         fundamental_type t = evaluated_type(x.type);
         if (t == fundamental_type::none)
             return CONST_UNKNOWN;
@@ -4657,6 +4675,16 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             place_value(state, place) = constant_value();
         return c;
     }
+    case semantic_kind::constant:
+        /* A null pointer constant of pointer type (e.g. a function pointer
+           non-type template parameter defaulted to a null pointer). */
+        if (type_table[x.type.unqualified()].kind == type_kind::pointer &&
+            x.value == 0) {
+            v = constant_value();
+            v.kind = constant_value_kind::pointer;
+            return constness::constant;
+        }
+        return CONST_UNKNOWN;
     /* initialization: [dcl.init], [class.dtor] */
     case semantic_kind::bind_reference:
     default:
@@ -6103,10 +6131,53 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         fundamental_type f = evaluated_type(t);
         if (f == fundamental_type::none)
             return 0;
-        /* a 128-bit value that 64 bits do not hold: the initializer as
-           written is lowered */
-        if (!value_kept_exactly(t, v))
-            return 0;
+        /* [basic.start.static]/2: a 128-bit integer value that 64 bits do
+           not hold, built as ((unsigned __int128)high << 64) | low so
+           constant_initializer and C fold it as data */
+        if (!value_kept_exactly(t, v)) {
+            if (v.kind != constant_value_kind::integer || !wide_integer(f))
+                return 0;
+            qualified_type u128 = qualified_type::make(
+                type_table.fundamental(fundamental_type::unsigned_int128),
+                cv_none);
+            qualified_type ull = qualified_type::make(
+                type_table.fundamental(
+                    fundamental_type::unsigned_long_long_int),
+                cv_none);
+            qualified_type int_t = qualified_type::make(
+                type_table.fundamental(fundamental_type::int_), cv_none);
+            auto int_node = [&](qualified_type nt, uint64_t bits) {
+                expression_meaning nm = m;
+                nm.type = nt;
+                nm.value = bits;
+                return expression_node(semantic_kind::constant, nm, at);
+            };
+            auto cast_node = [&](qualified_type nt, uint32_t operand) {
+                expression_meaning nm = m;
+                nm.type = nt;
+                return expression_node(
+                    semantic_kind::conversion, nm, at, operand, 0,
+                    static_cast<uint8_t>(conversion_kind::integral));
+            };
+            auto bin_node = [&](uint32_t lhs, uint32_t rhs,
+                                preprocessing_op_or_punc op) {
+                expression_meaning nm = m;
+                nm.type = u128;
+                return expression_node(semantic_kind::binary, nm, at, lhs, rhs,
+                                       static_cast<uint8_t>(op));
+            };
+            uint32_t high = cast_node(
+                u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
+            uint32_t shifted = bin_node(high, int_node(int_t, 64),
+                                        preprocessing_op_or_punc::LESS_LESS);
+            uint32_t low = cast_node(
+                u128, int_node(ull, static_cast<uint64_t>(v.integer)));
+            uint32_t combined =
+                bin_node(shifted, low, preprocessing_op_or_punc::BAR);
+            if (m.type.unqualified() == u128.unqualified())
+                return combined;
+            return cast_node(m.type, combined);
+        }
         m.value = kept_of(f, v);
         return expression_node(semantic_kind::constant, m, at);
     }
