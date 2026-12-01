@@ -890,6 +890,19 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
     bool swapped = false;
     unsigned size = static_cast<unsigned>(
         codegen_type_size(e->compile_context, T(e->compile_context, vt)->base));
+    if (unary && op == lex::LEX_TOKEN_TILDE &&
+        !codegen_type_is_float(e->compile_context,
+                               T(e->compile_context, vt)->base)) {
+        /* ~a: a xor all ones, which a compared with itself gives */
+        uint32_t x = virbuild_vector_load(e, vir::VIR_TYPE_I64X2, 8, ra, at);
+        uint32_t ones =
+            virbuild_insn_append(e, vir::VIR_OP_X86, vir::VIR_TYPE_I64X2, 0, x,
+                                 x, x64_x86_operator_code("pcmpeqd"));
+        uint32_t not_x = virbuild_insn_append(
+            e, vir::VIR_OP_XOR, vir::VIR_TYPE_I64X2, 0, x, ones, 0);
+        virbuild_vector_store(e, not_x, vir::VIR_TYPE_I64X2, &to);
+        return true;
+    }
     if (!unary && a_vector && !b_vector &&
         (op == lex::LEX_TOKEN_LESS_LESS ||
          op == lex::LEX_TOKEN_GREATER_GREATER)) {
@@ -1235,26 +1248,36 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
         }
     }
     if (!CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, x->ty) ||
-        codegen_type_size(c, x->ty) != 16 ||
         !x64_x86_builtin_code(e, n, &code, &operands))
+        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+
+    /* 16 bytes, or the whole of a 256- or 512-bit register the function may
+       use: then every operand as wide as the result */
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    uint32_t wide = 0;
+    if (bytes == 32 || bytes == 64)
+        wide = virbuild_wide_type(e, bytes);
+    if (bytes != 16 && !wide)
         virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
 
     const uint32_t *arg = &c->lists[x->b];
     int r[2] = {-1, -1};
     for (unsigned i = 0; i < operands; i++) {
         cc::ast_qualified_type at = N(arg[i])->ty;
-        if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != 16)
+        if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
             virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
     }
     for (unsigned i = 0; i < operands; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
     }
-    int lane = 0;
-    uint32_t type = virbuild_vector_type(e, x->ty, &lane);
+    int lane = 8;
+    uint32_t type = wide;
+    if (!wide)
+        type = virbuild_vector_type(e, x->ty, &lane);
     codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
                         .align = 16,
-                        .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
     /* (an operand's lanes may be another type's: loaded as the result's) */
     virbuild_vector_binary(e, vir::VIR_OP_X86, code, type, lane, r[0], r[1],
                            &d);
