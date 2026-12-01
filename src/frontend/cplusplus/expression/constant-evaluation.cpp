@@ -244,12 +244,13 @@ void append_object(state_type &state, object_type &o)
 }
 
 /* the elements to keep at the end of a scope: all of them when a return
-   statement's class object may be among them */
+   statement's class object or vector may be among them */
 template <class state_type>
 size_t kept_elements(const state_type &state, size_t saved, bool returned,
                      const constant_value &result)
 {
-    if (returned && is_object_value(result))
+    if (returned &&
+        (is_object_value(result) || result.kind == constant_value_kind::array))
         return state.elements.size();
     return saved;
 }
