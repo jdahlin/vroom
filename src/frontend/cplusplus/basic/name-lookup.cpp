@@ -492,8 +492,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             if (e && locus && entity_table[e].enclosing == s &&
                 declaring_token(e) >= substituted_alias.first)
                 e = base_member_lookup(s, name, ambiguous, filter);
+            /* [temp.dep]/3: a dependent base is not examined in a template
+               definition or its instantiation, but an explicit specialization
+               of a member (specialized_member) is neither. */
             bool unknown = false;
-            if ((e || ambiguous) && in_dependent_base_only(s, name, unknown)) {
+            if ((e || ambiguous) && !specialized_member &&
+                in_dependent_base_only(s, name, unknown)) {
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
