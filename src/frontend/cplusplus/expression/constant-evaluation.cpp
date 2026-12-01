@@ -2331,6 +2331,38 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        given characters", the code units and the terminating zero; "it is
        unspecified whether distinct string-literals are distinct objects"
        (each evaluation makes one) */
+    case semantic_kind::predefined_name: {
+        /* [dcl.fct.def.general]/8: __func__ is a function-local static
+           array of char (and clang's __FUNCTION__ and __PRETTY_FUNCTION__
+           like it), the text the lowering emits: read-only elements, so
+           that a constant expression reads them (cppgc's GetTypename
+           compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
+        owned_buffer text;
+        if (!predefined_name_text(
+                x.entity_b(), static_cast<predefined_name_form>(x.op), text) ||
+            text.size() + 1 > constant_full_expression_limit)
+            return CONST_UNKNOWN;
+        uint32_t count = static_cast<uint32_t>(text.size()) + 1;
+        constant_value a;
+        a.kind = constant_value_kind::array;
+        a.first = static_cast<uint32_t>(state.elements.size());
+        a.count = count;
+        for (uint32_t i = 0; i < count; i++) {
+            uint32_t u = 0;
+            if (i < text.size())
+                u = static_cast<uint8_t>(text.data()[i]);
+            state.elements.append(value_of(fundamental_type::char_, u));
+            state.element_read_only.append(1);
+        }
+        constant_evaluation::object o;
+        o.read_only = true;
+        o.literal = true;
+        o.value = a;
+        object = static_cast<uint32_t>(state.objects.size());
+        append_object(state, o);
+        pin_objects(state);
+        return constness::constant;
+    }
     case semantic_kind::string_literal: {
         /* the same literal evaluated again is the same object */
         for (size_t i = 0; i < state.literals.size(); i++)
