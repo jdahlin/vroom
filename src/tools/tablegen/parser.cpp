@@ -948,6 +948,8 @@ class Parser
         for (const auto &candidate : candidates)
             if (fs::exists(candidate))
                 return parse_file(db, candidate);
+        if (db.skip_missing_includes)
+            return {};
         fail("cannot find include file " + name);
     }
 

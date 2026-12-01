@@ -106,6 +106,8 @@ int main(int argc, char **argv)
             db.include_dirs.push_back(argv[++i]);
         else if (a == "-D" && i + 1 < argc)
             db.defines.insert(argv[++i]);
+        else if (a == "--skip-missing-includes")
+            db.skip_missing_includes = true;
         else if (a == "--only" && i + 1 < argc)
             only = argv[++i];
         else

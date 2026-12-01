@@ -100,6 +100,12 @@ relative to it); `TODO.md` stays at the top.
 - `PLAN-instruction-bindings.md` (steps IB0-IB7, a proposal): instruction tables generated from LLVM's `.td`
   (tblgen JSON), typed `x64_op`/`a64_op`/register enums, strings only at the parser boundary,
   no `strcmp` in codegen.  Update a step's status there.
+- `src/tools/tablegen/` (a typed TableGen evaluator, host tool), `src/bindings/generate/` (generators
+  over its records: `a64-isa.cpp` writes `arch/a64/isa.h`, the mnemonics as `enum class a64_op`
+  and their instruction forms), `contrib/llvm-td/` (LLVM's AArch64 TableGen files, unmodified,
+  `bench/vendor-llvm-td.py`): `make -C src isa-bindings`.  `bench/tablegen-oracle.py TARGET`
+  compares the evaluator with `llvm-tblgen --dump-json` (the oracle only; the build needs no LLVM),
+  `bench/a64-isa-check.py --check` the assembler's hand tables with the generated forms.
 - `PLAN-walker-template.md` (steps T0-T7): the shared AST walker as a template
   over its lowering target, compiled once.
 - `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,

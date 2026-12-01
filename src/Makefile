@@ -304,6 +304,25 @@ $(BUILTIN_GENERATED) &: $(OUT)/clang-builtin-reader tools/gen-builtin-registrati
 
 builtin-registrations: $(BUILTIN_GENERATED)
 
+# The instruction bindings (doc/PLAN-instruction-bindings.md): LLVM's TableGen
+# files (contrib/llvm-td, unmodified), read by our own evaluator; no LLVM is needed.
+TABLEGEN_SRC = tools/tablegen/parser.cpp tools/tablegen/interpreter.cpp tools/tablegen/eval.cpp
+LLVM_TD = $(shell find ../contrib/llvm-td -name '*.td' 2>/dev/null)
+ISA_GENERATED = $(OUT)/generated/include/arch/a64/isa.h
+
+$(OUT)/a64-isa-gen: bindings/generate/a64-isa.cpp $(TABLEGEN_SRC) tools/tablegen/tablegen.h | $(OUT)
+	$(HOST_CXX) -std=c++20 -O2 -Wall -Wextra -Werror -I. bindings/generate/a64-isa.cpp $(TABLEGEN_SRC) -o $@
+
+$(ISA_GENERATED): $(OUT)/a64-isa-gen $(LLVM_TD)
+	@mkdir -p $(dir $@)
+	$(OUT)/a64-isa-gen -I ../contrib/llvm-td/llvm/include -I ../contrib/llvm-td/llvm/lib/Target/AArch64 \
+		../contrib/llvm-td/llvm/lib/Target/AArch64/AArch64.td $@
+
+.PHONY: isa-bindings
+isa-bindings: $(ISA_GENERATED)
+
+$(OBJ)/unity/as.o $(call o,$(as_SRC) $(AS_FILES)): $(ISA_GENERATED)
+
 $(OBJ)/unity/codegen.o $(call o,$(codegen_SRC)) $(OBJ)/unity/pp.o $(call o,$(pp_SRC)) $(OBJ)/unity/cc.o $(call o,$(cc_SRC)) $(OBJ)/unity/cplusplus.o $(call o,$(cplusplus_SRC) $(cxxlower_SRC)): $(BUILTIN_GENERATED)
 
 # viralloc: VIR register allocation with a synthetic target (PLAN-vir.md V4)

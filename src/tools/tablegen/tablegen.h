@@ -239,6 +239,7 @@ class Database
   public:
     std::vector<fs::path> include_dirs; /* also tried: the including file's */
     std::set<std::string> defines;      /* #ifdef names */
+    bool skip_missing_includes = false; /* an include not found is ignored */
 
     /* parse and execute a file (and what it includes) */
     void read(const fs::path &path);
