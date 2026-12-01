@@ -1,4 +1,4 @@
-// [bit.cast]/1, [basic.types.general]/9: an enumeration is trivially
+// [bit.cast]/1, [basic.types]/9: an enumeration is trivially
 // copyable, so __builtin_bit_cast takes one (std::bit_cast of a V8 enum
 // class, both ways), also in a constant expression.
 

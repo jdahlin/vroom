@@ -1179,8 +1179,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                                        &bodies);
         scoped_value<entity_index> waiting_class(defining_bodies_class, c);
         /* [class.mem]/6: the bodies of the class and of its nested
-           classes are analysed in the order they are written, as clang
-           parses them at the outermost class's closing brace: a nested
+           classes are analysed in the order they are written ([impl.clang]
+           parses them at the outermost class's closing brace): a nested
            class's member with a deduced return type (V8's LoadOp::Kind's
            defaulted auto operator<=>) is deduced before a later body of
            the enclosing class uses it */

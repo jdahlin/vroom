@@ -1428,7 +1428,7 @@ analysis_result semantic_analysis::template_argument_for(
            as an initializer (V8's ComponentWithZone<kGraphZoneName>) */
         if (entity_index named_template =
                 placeholder_class_template(entity_table[p].type)) {
-            entity_index deduced_c = 0;
+            entity_index deduced_c{};
             template_ref deducing =
                 class_template_for_deduction(named_template);
             if (!deducing || function_templates[deducing].is_alias)
