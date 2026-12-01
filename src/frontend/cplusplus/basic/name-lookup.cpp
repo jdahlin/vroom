@@ -1176,8 +1176,12 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 declaring_specializations = 0;
                 require_complete_class++;
                 nested_template_id = true;
-                analysis_result r =
-                    template_type(part.name, scope.entity, qualified, named);
+                /* [basic.lookup.qual]/1: cv-qualifiers on a class or alias
+                   template specialization in a nested-name-specifier are
+                   ignored. */
+                uint32_t ignored_cv = 0;
+                analysis_result r = template_type(part.name, scope.entity,
+                                                  qualified, named, ignored_cv);
                 nested_template_id = false;
                 require_complete_class--;
                 declaring_specializations = declaring;
