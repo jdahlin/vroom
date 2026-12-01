@@ -84,80 +84,66 @@ Progress: `defset` and `assert` (skipped) are in; both targets now stop at
 records, which today it does not (it evaluates builtins' fields lazily and
 skips dag bodies).  Each further error is of that kind (dags, `bits<N>`
 and `Inst{..}`, `!foreach`, `!cast`), so a full reader is a TableGen
-re-implementation, not a patch: estimate it before IB1 (decision for IB0:
-a reader of the whole backend `.td`, or a reader of only what the
-generator needs by a narrower path, e.g. `llvm-tblgen --dump-json` run by
-the developer who regenerates, checked in as generated headers; the build is free of
-LLVM either way).
-The work is the loop: run, take the next error, add the construct, compare
-the records with `llvm-tblgen --dump-json`.  Vendoring: the clang `.td` are
-checked in under `contrib/clang-builtins/` (unmodified upstream paths,
-`REVISION`, `spellings.sha256`), so the build needs no checkout of LLVM.
-Instruction `.td` (211 k lines) are much larger; IB0's remaining decision
-is whether to vendor the subset the generator reads in `contrib/` the same
-way, or to check in only the generated headers and fetch the `.td` for
-regeneration (this plan's default: the latter, since the header is what the
-build uses).
+re-implementation, not a patch.  Decided 2026-12-02: the `.td` are the
+source, read by our own typed evaluator (`src/tools/tablegen/`), vendored
+under `contrib/llvm-td/` like `contrib/clang-builtins/`, and the generator
+runs in the build (see Layout).  The patched reader stays for
+`Builtins*.td` until the evaluator can replace it.
 
 ## Constraint: no LLVM at build time
 
-`make vcc`, CI's build and every user build use only checked-in generated
-files (the generated headers); no step runs the generator, reads a `.td`, or needs an LLVM
-binary or library, exactly as `ppdata*.inc` and `x86-stencils.inc` today.
-Regeneration is a developer action (`gen-isa-*.py`, `--check` only where
-`work/` has the sources).  To keep even that free of an LLVM install, the
-generator reads the `.td` text with vcc's own reader
-(`src/tools/clang-builtins/reader.cpp`, `reader.h`: already a TableGen
-evaluator with classes, `multiclass`/`defm`, `let`, `foreach`, dags and
-includes, used by the build for `Builtins*.td`; extended here, not
-rewritten); `llvm-tblgen --dump-json` is
-only an oracle that IB0/IB1 compare our reader's records against, never a
-requirement.
+The build uses only files in this tree: the vendored `.td`, vcc's own
+evaluator and generator.  No LLVM binary, library or checkout, no
+`llvm-tblgen`; the oracle runs only in tests.
 
-## Layout: a `bindings/` directory (as WebIDL bindings in a browser)
+## Layout: `.td` is the source (decided 2026-12-02)
 
-Browsers keep an IDL (the interface as data) and generate the bindings from
-it; nobody edits the generated code.  Same here, in two stages, with our
-own description between LLVM and the C++ (`src/bindings/`):
+No intermediate description: the `.td` files are the input, so a LLVM bump
+is "replace the vendored files, rebuild".  As `contrib/clang-builtins/`
+does for clang's `Builtins*.td`:
 
 ```
-src/bindings/
-  isa/a64/*.isa, isa/x64/*.isa   the description: one line per instruction
-                                 form (mnemonic, operands, encoding, features,
-                                 flags), small, reviewable, ours; hand edits
-                                 allowed (aliases LLVM lacks, our own builtins)
-  costs/<cpu>.cost               per-CPU latency/throughput/uops (IB8)
-  import/                        dev-time only: .td -> .isa (the TableGen
-                                 evaluator, tools/tablegen), diffed in review
-  generate/                      .isa -> C++ (reads only our format; fast;
-                                 may run in the build, no LLVM involved)
-  test/                          .td oracle comparison, round trips
-src/include/arch/<cpu>/isa-*.h   generated bindings (enums, rows, hash, traits)
+contrib/llvm-td/                 upstream .td, unmodified, upstream paths,
+  llvm/lib/Target/{X86,AArch64}/  REVISION, license, checksums
+  llvm/include/llvm/{Target,IR,CodeGen,TableGen}/   (what X86.td/AArch64.td include)
+src/tools/tablegen/              the TableGen evaluator (typed; host tool)
+src/bindings/                    the generator and what is ours:
+  generate/                      records -> C++ (enum classes, rows, hash, traits, costs)
+  extra/*.td                     our additions in TableGen itself (aliases LLVM
+                                 lacks, our own builtins, size/cost overrides),
+                                 using the same classes, read after LLVM's
+  test/                          oracle comparison with llvm-tblgen --dump-json
+$(OUT)/generated/include/arch/<cpu>/isa-*.h   the bindings: built, not checked in
 ```
 
-What this buys: the `.td` reader's job shrinks to an importer that runs when
-LLVM is bumped (its cost and risk are then one-off, and its output is
-reviewed as a diff of `.isa` files); the generator never sees TableGen; the
-build depends on nothing outside the tree whether the generated headers are
-checked in or made by `generate/` in the build tree like
-`builtin-registrations` (decide in IB1: checked in is simpler to review, built
-avoids a stale-header check).  Hand additions live in `.isa`, not in the
-importer's output, in separate files merged by name.
+The normal build compiles the host evaluator and generator and writes the
+headers, exactly as `builtin-registrations` does; nothing outside the tree
+is needed (no LLVM, no tblgen).  The `.td` subset is vendored because the
+build reads it (~211 k lines for the two backends; measure the size in IB0
+and drop what the generator does not reach, such as scheduling for CPUs we
+do not model, only if the include graph allows it).  `llvm-tblgen` stays the
+test oracle: `bench/` compares the evaluator's records with its JSON on every
+record of the vendored set.
+
+Consequence: the generator's speed matters (it runs in every cold build), so
+the evaluator is a fast host tool (no `std::regex`, interned names, records
+resolved lazily and only the fields the generator asks for), with a budget
+of well under a second for both backends; measure at IB1.
 
 ## Design
 
-1. **One description per ISA, generated from the `.td`**, not copied by
-   hand.  Source of truth is LLVM's records; `llvm-tblgen --dump-json` (oracle) gives
-   every `Instruction` (asm string, operand list, encoding bits, predicates,
-   `isCodeGenOnly`) so the records are known good; vcc's own reader (see the constraint above) produces the same records.
-   The builtin `.td` stays on the existing reader.  A generator
-   (`src/tools/gen-isa-x64.py`, `gen-isa-a64.py`) writes checked-in
-   `src/include/arch/<cpu>/isa-*.h`: ordinary C++ headers, not `.inc` X-macro
+1. **One description per ISA, read from the `.td`**, never copied by hand.
+   Source of truth is LLVM's records: every `Instruction` (asm string,
+   operand list, encoding bits, predicates, `isCodeGenOnly`), as our
+   evaluator resolves them and `llvm-tblgen --dump-json` (test oracle)
+   confirms.  The generator (`src/bindings/generate/`, a host C++ tool run
+   by the build) writes
+   `$(OUT)/generated/include/arch/<cpu>/isa-*.h`: ordinary C++ headers, not `.inc` X-macro
    files: `enum class` for the names, `inline constexpr` arrays for the rows,
    functions for the traits and the hash, a "generated, do not edit" banner
    and `#pragma once`, so editors, `clang-format` exclusions and `cplusplus-check`
    treat them as code.  Neither run time nor the build sees
-   tblgen.
+   tblgen or an LLVM install.
 2. **Typed names.**  Each row becomes an enumerator:
    `enum class x64_op : uint16_t { add, addps, vpdpbusd512, ... }`,
    `a64_op`, plus `enum class x86_builtin` for `ia32_*`.  Code says
@@ -222,15 +208,15 @@ Open decisions (to settle in IB0, default: follow clang/LLVM):
 
 | Step | What | Check |
 | --- | --- | --- |
-| IB0 | Inventory: every table and `strcmp` over mnemonics, registers and builtin names, per file, with its LLVM source (a table in this file).  `fetch-testsuites.sh llvm-td`.  Decide the open points above. | the list; `llvm-tblgen --dump-json` of X86 and AArch64 runs |
-| IB1 | `gen-isa-a64.py`: rows + `a64_op` enum + perfect hash; a64 `as` uses it for one family (vector `vtab`) in place of the hand table. | `vas-enc.py`, `vas-obj.py`, `vcc-ctests` byte-identical objects (`vcc-same.py`) |
+| IB0 | Inventory: every table and `strcmp` over mnemonics, registers and builtin names, per file, with its LLVM source (a table in this file).  `fetch-testsuites.sh llvm-td` (source for vendoring into `contrib/llvm-td/`, with `REVISION`, licence, checksums).  Decide the open points above. | the list; `llvm-tblgen --dump-json` of X86 and AArch64 runs |
+| IB1 | `src/bindings/generate`, a64: rows + `a64_op` enum + perfect hash; a64 `as` uses it for one family (vector `vtab`) in place of the hand table. | `vas-enc.py`, `vas-obj.py`, `vcc-ctests` byte-identical objects (`vcc-same.py`) |
 | IB2 | Rest of a64 `as` tables and `sve.inc` from the generated rows; delete the hand tables.  Size budget checked. | same; `vas-corpus.py` |
-| IB3 | `gen-isa-x64.py`: `x64_op`, forms, features; `arch/x64/as` families move over (`sse`, `avx`, `gpr`, `sys`, `x87`, then dispatch in `asm.cpp`). | `vas-enc.py`, `vas-obj.py`, `x86-*.s` and `win64-*.s`, `vas-corpus.py` |
+| IB3 | generator, x64: `x64_op`, forms, features; `arch/x64/as` families move over (`sse`, `avx`, `gpr`, `sys`, `x87`, then dispatch in `asm.cpp`). | `vas-enc.py`, `vas-obj.py`, `x86-*.s` and `win64-*.s`, `vas-corpus.py` |
 | IB4 | x86 builtins: `x86_builtin` enum from the builtin `.td`; `simd.cpp`'s `x64_instructions[]`, operator list and every `strcmp` on builtin names become table lookups and traits.  `gen-x86stencils.py` emits against the enums. | `vcc-x86intrinsics.py`, `stockfish/run.py`, `gen-x86stencils.py` output unchanged apart from names |
 | IB5 | Registers: `x64_reg`/`a64_reg` tables; inline-asm clobbers, `"rsp"`/`"st(1)"` compares in `codegen/walk` and `arch/*/codegen`. | `vcc-ctests` (inline asm), kernel build `vccd-kbuild.sh` |
 | IB6 | Typed emit API and compile-time operand checks; migrate `rec.h`/`ins.h` op lists and the optimizer predicates to traits. | all C suites at -O1/-O2/-O3, `record-passes.py`, `vbench.py gate` (compile time not worse than 1 %) |
-| IB8 | Costs: `gen-isa-cost.py` from the `SchedModel` records, one table per CPU the driver knows (`-mcpu`/`-mtune`), `isa_cost()`; first user: one choice in the lowering (e.g. `madd` vs `mul`+`add`), measured with `vbench.py` on that CPU. Decide at IB0 whether row layout needs a reserved scheduling-class id. | `llvm-mca` agrees on sample blocks; `vbench.py gate` |
-| IB7 | Guard: `bench/quality.py` rule (no `strcmp` family in `codegen/`, `arch/*/codegen`, VIR); `--check` regeneration step in `ci/premerge.sh` when the `.td` are present. | CI |
+| IB8 | Costs: generator, costs from the `SchedModel` records, one table per CPU the driver knows (`-mcpu`/`-mtune`), `isa_cost()`; first user: one choice in the lowering (e.g. `madd` vs `mul`+`add`), measured with `vbench.py` on that CPU. Decide at IB0 whether row layout needs a reserved scheduling-class id. | `llvm-mca` agrees on sample blocks; `vbench.py gate` |
+| IB7 | Guard: `bench/quality.py` rule (no `strcmp` family in `codegen/`, `arch/*/codegen`, VIR); the evaluator-vs-`llvm-tblgen` oracle test in `ci/premerge.sh`. | CI |
 
 Order: IB0 first.  IB1 before IB3 because a64 encodings are fixed-width and
 regular, which proves the generator and the size budget cheaply; x86's
