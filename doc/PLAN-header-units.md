@@ -2,8 +2,8 @@
 
 > A record of an exploration (2026-11-30).  Header units, the thread design
 > and the `VCC_*`/`VPP_*` variables below are prototypes on a local branch,
-> not in the tree.  In the tree: `vpp --cxx-prefix-batch`, its huge pages and
-> its children that free nothing, and lazy lowering with a prefix
+> not in the tree.  In the tree: the fork batch (now `vbuild --prefix-server`), its huge
+> pages and its children that free nothing, and lazy lowering with a prefix
 > (`-fno-cxx-prefix-lazy`).  Early instantiation of the project's templates
 > and the candidate list are not.
 

@@ -10,7 +10,7 @@ bytes differ: functions are emitted in another order.
 --run: link the objects with and without the prefix and clang++'s own, with
 clang++, and compare their `bench` node counts (needs the networks in SRC).
 --fork (CS4): one vpp analyses P and forks a child per TU
-(vpp --cxx-prefix-batch); the same objects again, and the CPU both ways.
+(vbuild --prefix-server); the same objects again, and the CPU both ways.
 """
 import argparse, filecmp, os, re, resource, subprocess, sys, time
 
@@ -146,7 +146,8 @@ def main():
             before = resource.getrusage(resource.RUSAGE_CHILDREN)
             start = time.time()
             status, ins, cpu = counted(
-                [vpp, '--cxx-prefix-batch', jobs, '-j', str(j)] + flags +
+                [os.path.join(os.path.dirname(vpp), 'vbuild'), '--prefix-server',
+                 jobs, '-j', str(j), vpp] + flags +
                 modes['stop'] + [tus[0], '-o', obj('fork', tus[0])], src, stat)
             wall = time.time() - start
             after = resource.getrusage(resource.RUSAGE_CHILDREN)

@@ -2,10 +2,12 @@
 // a process of one thread (forking a threaded one is unsafe) that compiles
 // ARGS, one compile with -fcxx-prefix=, up to the stop after the prefix
 // (driver::Environment::cxx_boundary) and forks a child per line of JOBS,
-// N at a time; each child goes on with its own files.  A line is main file,
-// object, depfile (may be empty) and the depfile's target, separated by
-// \x1f.  A child's output goes to OBJECT.vbuild-log; the server prints
-// "done INDEX STATUS" for each.
+// N at a time; each child goes on with its own files.  A line is main file
+// and object, separated by \x1f, and for a build runner also the depfile (may
+// be empty) and the depfile's target: such a child's output goes to
+// OBJECT.vbuild-log, and the server prints "done INDEX STATUS" for it.  A
+// two-field child keeps the compile's depfile and output (bench/).
+// (doc/PLAN-cxx-snapshot.md CS4.)
 #include "vbuild.h"
 
 #include <algorithm>
@@ -54,6 +56,7 @@ namespace
 
 struct Job {
     std::string main, object, depfile, target;
+    bool reported = false; // a build runner's: logged and reported
     pid_t pid = -1;
 };
 
@@ -122,13 +125,15 @@ void at_boundary(void *context, driver::Files *files)
             if (!child) {
                 const Job &j = s.jobs[next];
                 keep_memory();
-                log_to(j.object);
                 files->main_file = j.main.c_str();
                 files->output_file = j.object.c_str();
-                files->depfile = nullptr;
-                if (!j.depfile.empty()) {
-                    files->depfile = j.depfile.c_str();
-                    files->depfile_target = j.target.c_str();
+                if (j.reported) {
+                    log_to(j.object);
+                    files->depfile = nullptr;
+                    if (!j.depfile.empty()) {
+                        files->depfile = j.depfile.c_str();
+                        files->depfile_target = j.target.c_str();
+                    }
                 }
                 return;
             }
@@ -144,7 +149,7 @@ void at_boundary(void *context, driver::Files *files)
         bool bad = !WIFEXITED(status) || WEXITSTATUS(status);
         failed = failed || bad;
         for (size_t k = 0; k < next; k++)
-            if (s.jobs[k].pid == done)
+            if (s.jobs[k].pid == done && s.jobs[k].reported)
                 dprintf(1, "done %zu %d\n", k, int(bad));
     }
     _exit(int(failed));
@@ -172,7 +177,10 @@ int prefix_server(int argc, char **argv)
                 field.back() += c;
         }
         if (field.size() == 4)
-            s.jobs.push_back({field[0], field[1], field[2], field[3], -1});
+            s.jobs.push_back(
+                {field[0], field[1], field[2], field[3], true, -1});
+        else if (field.size() == 2)
+            s.jobs.push_back({field[0], field[1], "", "", false, -1});
     }
     driver::Environment env{};
     env.outfd = 1;
