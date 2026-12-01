@@ -1092,6 +1092,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 member.enclosing != owner || member.virtual_ ||
                 !declared_by(f, body))
                 continue;
+            /* [class.compare.default]/5: a defaulted operator<=> declares
+               a defaulted operator== with the class, not with its use;
+               member_function_body declares it, so it is not kept until
+               used (EnumSet<E> == EnumSet<E> in V8) */
+            if (member.details().implemented ==
+                    preprocessing_op_or_punc::SPACESHIP &&
+                body.function_definition().function_body().defaulted())
+                return false;
             /* [temp.inst]/3, /11: an unused member definition need
                not make a forward-declared template argument complete. */
             member.member_body_deferred = true;
