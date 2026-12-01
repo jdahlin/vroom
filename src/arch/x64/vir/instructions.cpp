@@ -606,6 +606,47 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_vir_text_append(L, text);
         return;
     }
+    case vir::VIR_OP_X86_GATHER: {
+        /* the index in a, the base in the second operand's register; into a
+           scratch register when the destination is the index (the
+           instruction wants the two different) */
+        char text[256];
+        uint32_t index_size = vir::type_size(L->function->insns[i->a].type);
+        char index_letter = 'x', letter = 'y';
+        int into = d;
+        const char *name = x64_x86_code_mnemonic(i->c);
+        unsigned scale = i->c >> 16 & 0xff;
+
+        if (index_size == 64)
+            index_letter = 'z';
+        else if (index_size == 32)
+            index_letter = 'y';
+        if (i->type == vir::VIR_TYPE_I64X8)
+            letter = 'z';
+        if (d == a)
+            into = XMM0 + 15;
+        if (letter == 'z') {
+            snprintf(text, sizeof text,
+                     "\tkxnorw\t%%k1, %%k1, %%k1\n\tv%s\t(%%%s,%%%cmm%d,%u), "
+                     "%%zmm%d{%%k1}\n",
+                     name, x64_register_names_64[c], index_letter,
+                     x64_vector_index(a), scale, x64_vector_index(into));
+        } else {
+            snprintf(text, sizeof text,
+                     "\tvpcmpeqd\t%%ymm14, %%ymm14, %%ymm14\n\tv%s\t%%ymm14, "
+                     "(%%%s,%%%cmm%d,%u), %%ymm%d\n",
+                     name, x64_register_names_64[c], index_letter,
+                     x64_vector_index(a), scale, x64_vector_index(into));
+        }
+        x64_vir_text_append(L, text);
+        if (into != d) {
+            snprintf(text, sizeof text, "\tvmovdqa64\t%%%cmm%d, %%%cmm%d\n",
+                     letter, x64_vector_index(into), letter,
+                     x64_vector_index(d));
+            x64_vir_text_append(L, text);
+        }
+        return;
+    }
     case vir::VIR_OP_X86:
         if (vir::type_is_vector(i->type) &&
             !vir::type_is_vector(L->function->insns[i->a].type)) {

@@ -12,6 +12,8 @@
 namespace as
 {
 
+static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops);
+
 VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     char stem[32];
@@ -379,6 +381,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
+        }
+        {
+            int gathered = x64_gather(a, mn, o, nops);
+
+            if (gathered != as::X64_NEXT)
+                return gathered;
         }
         /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a) */
         if (nops == 4 &&
@@ -864,10 +872,65 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
     return as::x64_emit(a, &f);
 }
 
+/* the gathers: vpgatherdd, vgatherdps (dwords), vpgatherdq, vgatherdpd
+   (qwords) with a vector index.  VEX: mask, vsib, dst; EVEX: vsib, dst{k} */
+static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
+{
+    static const struct {
+        const char *n;
+        uint8_t op, w;
+    } gathers[] = {{"vpgatherdd", 0x90, 0},
+                   {"vgatherdps", 0x92, 0},
+                   {"vpgatherdq", 0x90, 1},
+                   {"vgatherdpd", 0x92, 1}};
+    auto vector_register = [](const as::XOp *r) {
+        return r->kind == as::XK_REG &&
+               (r->cls == as::XR_XMM || r->cls == as::XR_ZMM);
+    };
+    for (const auto &gather : gathers) {
+        if (strcmp(mn, gather.n))
+            continue;
+        as::XOp *mem = nullptr, *gdst = nullptr, *mask = nullptr;
+
+        if (nops == 3) {
+            mask = &o[0], mem = &o[1], gdst = &o[2];
+        } else if (nops == 2) {
+            mem = &o[0], gdst = &o[1];
+        } else {
+            return as::error_report(a, "invalid operand for instruction");
+        }
+        if (mem->kind == as::XK_EXPR)
+            mem->kind = as::XK_MEM;
+        if (mem->kind != as::XK_MEM || !mem->vsib || !vector_register(gdst) ||
+            (mask && !vector_register(mask)))
+            return as::error_report(a, "invalid operand for instruction");
+        uint8_t ops[3] = {0x0f, 0x38, gather.op};
+        as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = gdst->reg,
+                        .rm = mem, .vex = 1, .w = gather.w);
+
+        if (mask) {
+            f.vvvv = mask->reg;
+            f.vl = gdst->size == 32;
+        } else {
+            f.mask = gdst->mask;
+            f.tuple = gather.w ? 8 : 4;
+            if (gdst->size == 32)
+                f.evex_length = 1;
+            if (gdst->size == 64)
+                f.evex_length = 2;
+        }
+        return as::x64_emit(a, &f);
+    }
+    return as::X64_NEXT;
+}
+
 VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 {
     int mask = x64_mask_instruction(a, mn, o, n);
 
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_gather(a, mn, o, n);
     if (mask != as::X64_NEXT)
         return mask;
     for (const struct X64Evex &in : x64_evex_instructions) {

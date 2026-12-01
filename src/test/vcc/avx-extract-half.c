@@ -22,6 +22,7 @@ __attribute__((noinline, target("avx2"))) static void permutes(const long long *
     _mm256_storeu_si256((__m256i *)out, _mm256_permute4x64_epi64(v, 0x1b));
     _mm256_storeu_si256((__m256i *)(out + 4), _mm256_permute2x128_si256(v, w, 0x31));
     _mm256_storeu_si256((__m256i *)(out + 8), _mm256_permute2x128_si256(v, w, 0x20));
+    _mm256_storeu_si256((__m256i *)(out + 12), _mm256_blend_epi32(v, w, 0x5a));
 }
 int main(void)
 {
@@ -32,7 +33,7 @@ int main(void)
     __builtin_cpu_init();
     if (__builtin_cpu_supports("avx2")) {
         permutes(in, out);
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 16; i++)
             printf("%lld ", out[i]);
         printf("\n");
         half128(in, out);

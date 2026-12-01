@@ -1194,7 +1194,8 @@ static const char *const x64_x86_operators[] = {
     "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
     "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
     "rcp14ps",    "cvtdq2ps",    "cvttps2dq",   "extractf128", "extracti64x4",
-    "permq",      "perm2i128",   "perm2f128"};
+    "permq",      "perm2i128",   "perm2f128",   "pgatherdd",   "gatherdps",
+    "pgatherdq",  "gatherdpd"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */

@@ -1576,6 +1576,10 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         operands = 1;
         bits = X64_X86_UNARY | X64_X86_IMMEDIATE |
                static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 32 && !strcmp(name, "ia32_pblendd256") && count == 3 &&
+               constant(2, &control)) {
+        mnemonic = "pblendd";
+        bits = X64_X86_IMMEDIATE | static_cast<uint32_t>(control & 0xff) << 16;
     } else if (bytes == 32 &&
                (!strcmp(name, "ia32_permti256") ||
                 !strcmp(name, "ia32_vperm2f128_ps256")) &&
@@ -1706,6 +1710,98 @@ static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
     return true;
 }
 
+/* the gathers of every lane (mask all ones): vpgatherdd, vgatherdps,
+   vpgatherdq, vgatherdpd; the scale a constant */
+static bool virbuild_gather_builtin(codegen_context *e, uint32_t n,
+                                    codegen_value *result)
+{
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c != 6 ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const char *name =
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    const char *mnemonic = nullptr;
+    bool zmm = bytes == 64;
+
+    if (!strcmp(name, "ia32_gathersiv16si") ||
+        !strcmp(name, "ia32_gatherd_d256") ||
+        !strcmp(name, "ia32_gathersiv8di") ||
+        !strcmp(name, "ia32_gatherd_q256"))
+        mnemonic = "pgatherdd";
+    if (!strcmp(name, "ia32_gathersiv16sf") ||
+        !strcmp(name, "ia32_gatherd_ps256"))
+        mnemonic = "gatherdps";
+    if (!strcmp(name, "ia32_gathersiv8di") ||
+        !strcmp(name, "ia32_gatherd_q256"))
+        mnemonic = "pgatherdq";
+    if (!mnemonic || (bytes != 32 && bytes != 64))
+        return false;
+    uint32_t wide = virbuild_wide_type(e, bytes);
+    cc::Value scale, mask;
+
+    if (!wide || !x64_x86_constant_argument(e, arg[4], &scale) ||
+        (scale.i != 1 && scale.i != 2 && scale.i != 4 && scale.i != 8))
+        return false;
+    if (!zmm) {
+        /* (the VEX forms take a vector mask: only `set1(-1)`, all ones, is
+           the plain gather) */
+        uint32_t m = arg[3];
+
+        while (N(m)->op == cc::AST_NODE_CAST)
+            m = N(m)->a;
+        cc::Value minus_one;
+
+        if (N(m)->op != cc::AST_NODE_CALL || N(m)->c != 1 ||
+            !cc::eval(c, c->lists[N(m)->b], &minus_one) ||
+            minus_one.kind != cc::CC_VALUE_INTEGER || minus_one.i != -1)
+            return false;
+    } else {
+        /* (the instruction's own mask is all ones: the argument must be too) */
+        if (!x64_x86_constant_argument(e, arg[3], &mask) ||
+            (mask.i & (!strcmp(mnemonic, "pgatherdq") ? 0xff : 0xffff)) !=
+                (!strcmp(mnemonic, "pgatherdq") ? 0xff : 0xffff))
+            return false;
+    }
+    /* the index vector: as wide as the result, or half of it for qwords */
+    uint64_t index_bytes = bytes;
+
+    if (!strcmp(mnemonic, "pgatherdq"))
+        index_bytes = bytes / 2;
+    uint32_t index_type = wide;
+
+    if (index_bytes == 16)
+        index_type = vir::VIR_TYPE_I64X2;
+    else if (index_bytes == 32)
+        index_type = virbuild_wide_type(e, 32);
+    if (!index_type)
+        return false;
+    codegen_value vb = virbuild_walk_value_emit(e, arg[1]);
+    codegen_value vi = virbuild_walk_value_emit(e, arg[2]);
+    int rb = virbuild_walk_value_to_register(e, &vb);
+    int ri = virbuild_walk_value_to_register(e, &vi);
+    uint32_t base = virbuild_register_read(e, rb, vir::VIR_TYPE_PTR);
+    uint32_t index = virbuild_vector_load(e, index_type, 8, ri, 0);
+    uint32_t value = virbuild_insn_append(
+        e, vir::VIR_OP_X86_GATHER, wide, 0, index, base,
+        x64_x86_operator_code(mnemonic) | X64_X86_IMMEDIATE |
+            static_cast<uint32_t>(scale.i) << 16);
+    codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                        .align = 16,
+                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
+
+    virbuild_vector_store(e, value, wide, &d);
+    virbuild_tfree(e, rb);
+    virbuild_tfree(e, ri);
+    *result = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                          .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
 /* a builtin that is one instruction on vector values: its result in a
    temporary, as the walker holds vectors */
 VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
@@ -1717,7 +1813,8 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
 
     codegen_value whole;
     if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
-                              virbuild_half_builtin(e, n, &whole)))
+                              virbuild_half_builtin(e, n, &whole) ||
+                              virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
     if (CODEGEN_IS_X64(c))
