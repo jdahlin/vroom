@@ -601,6 +601,26 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         scoped_value<entity_index> in_alias(partial_alias_pattern, t);
         return type(aliased);
     }
+    /* [abi:mangle.template-arg] a qualified class template name as a
+       template-template argument (e.g. absl::FunctionRef): its <name> */
+    if (!a.is_token() &&
+        (a.is(syntax_kind::qualified_id) ||
+         (a.is(syntax_kind::simple_type_specifier) && a.size() == 2 &&
+          a[0].is(syntax_kind::nested_name_specifier) && a[1].is_token()))) {
+        SyntaxElement qual = a[0];
+        SyntaxElement u = a[1];
+        if (a.is(syntax_kind::qualified_id)) {
+            QualifiedId q(a);
+            qual = q.nested_name_specifier();
+            u = q.unqualified_id();
+        }
+        entity_index scope = 0;
+        if (u.is_token() && constraint_namespace(t, qual, scope)) {
+            if (entity_index ct =
+                    analysis.constraint_class_template(scope, u.token()))
+                return name(ct);
+        }
+    }
     /* another type (an alias template's specialization, a typename, ...):
        analysed in the template's parameter scope */
     if (!a.is_token())
@@ -648,6 +668,11 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
     if (enumerator &&
         analysis.entity_table[enumerator].kind == entity_kind::variable)
         return expr_primary_of_variable(t, a);
+    /* [abi:mangle.template-arg] an unqualified class template name as a
+       template-template argument (e.g. FunctionRef): its <name> */
+    if (entity_index ct = analysis.constraint_class_template(
+            analysis.entity_table[t].enclosing, a.token()))
+        return name(ct);
     /* a class of the template's scope, or a typedef-name there that no
        template parameter's argument gave its type */
     entity_index k = analysis.constraint_class(
