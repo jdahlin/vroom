@@ -90,15 +90,19 @@ by name only):
 
 | | records | fields compared | differ | unresolved | parse+execute |
 | --- | --- | --- | --- | --- | --- |
-| AArch64 | 38231 | 1102554 | 296 (0.03 %) | 0 | 0.37 s, 490 MB |
-| X86 | 49049 | 2796368 | 8961 (0.3 %) | 415 | 0.44 s, 690 MB |
+| AArch64 | 38231 | 1102554 | 12 (0.001 %) | 0 | 0.37 s, 490 MB |
+| X86 | 49049 | 2796783 | 270 (0.01 %) | 0 | 0.44 s, 690 MB |
 
-(llvm-tblgen itself: 0.98 s for X86.)  What is left, from the differences:
-a `let` at a `defm` and the class parents of a `defm` against the
-multiclass's own lets (X86 `Constraints`, `Uses`, `mayRaiseFPException`,
-`OpMap`), `Pattern` dag operand names, NVVM intrinsic properties, the
-unresolved X86 fields.  Then: memory (the intrinsics of every target are
-parsed with each backend), `!match`/`!instances`/`!getdagname`, and moving
+(llvm-tblgen itself: 0.98 s for X86.)  The `let` rules, found by the
+differences: a record's fields come from its parents, then the lets around
+its def (and inside its multiclass), then its own body, then the lets around
+the outermost defm; the classes a defm adds apply last, an outer defm's after
+an inner one's; a record named like a top-level defvar wins over it, at the
+time the use was parsed.  What is left: X86 `ExeDomain`/`TSFlags` (135 each,
+the AVX10 BF16 multiclasses: a let around a *nested* defm against the classes
+of the outer defm; the obvious rule makes it worse, 4590), AArch64 `Pattern`
+and `Uses` (6 each).  Then: memory (the intrinsics of every target are parsed
+with each backend), `!match`/`!instances`/`!getdagname`, and moving
 `Builtins*.td` over (IB4b).
 
 ## Constraint: no LLVM at build time
