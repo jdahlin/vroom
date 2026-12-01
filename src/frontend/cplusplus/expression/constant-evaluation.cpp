@@ -3698,7 +3698,8 @@ constness semantic_analysis::evaluate_vector_binary(constant_evaluation &state,
         count, evaluated_type(result.operand), v);
 }
 
-/* the operator lane by lane on two operands, each a vector or a scalar */
+/* [expr.pre]/8 and [ext:gnu_vector_size]: the operator lane by lane on two
+   operands, each a vector or a scalar */
 constness semantic_analysis::evaluate_vector_lanes(
     constant_evaluation &state, preprocessing_op_or_punc op,
     const constant_value (&whole)[2], const bool (&vector)[2],
