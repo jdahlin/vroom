@@ -1065,6 +1065,47 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
                                second, &to, at);
         return true;
     }
+    if (!unary && a_vector != b_vector &&
+        codegen_type_is_float(e->compile_context,
+                              T(e->compile_context, vt)->base) &&
+        x64_x86_operation_code(e, op, vt, &code, &swapped)) {
+        /* a float vector and a scalar: the scalar's bits in every lane */
+        type = virbuild_vector_type(e, vt, &lane);
+        uint32_t x, y, splat;
+        int scalar = ra;
+
+        if (a_vector)
+            scalar = rb;
+        if (size == 4) {
+            uint32_t bits =
+                virbuild_register_read(e, scalar, vir::VIR_TYPE_I32);
+
+            splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT,
+                                         vir::VIR_TYPE_I32X4, 0, bits, 0, 0);
+        } else {
+            uint32_t bits =
+                virbuild_register_read(e, scalar, vir::VIR_TYPE_I64);
+
+            splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT,
+                                         vir::VIR_TYPE_I64X2, 0, bits, 0, 0);
+        }
+        x = splat;
+        y = splat;
+        if (a_vector)
+            x = virbuild_vector_load(e, type, lane, ra, at);
+        else
+            y = virbuild_vector_load(e, type, lane, rb, at);
+        if (swapped) {
+            uint32_t t = x;
+
+            x = y;
+            y = t;
+        }
+        virbuild_vector_store(
+            e, virbuild_insn_append(e, vir::VIR_OP_X86, type, 0, x, y, code),
+            type, &to);
+        return true;
+    }
     return virbuild_vector_planned(e, op, vt, a_vector, b_vector, ra, rb, &to,
                                    unary, at);
 }
@@ -1106,6 +1147,60 @@ VPRIV bool virbuild_vector_operation(codegen_context *e, int op,
             }
             virbuild_vector_binary(e, vir::VIR_OP_X86, code, wide, 8, first,
                                    second, d, 0);
+            return true;
+        }
+    }
+    if (wide && !unary && a_vector != b_vector && !floating_compare &&
+        codegen_type_is_float(c, T(c, vt)->base)) {
+        /* a wide float vector and a scalar: its bits in every lane */
+        uint32_t code = 0;
+        bool swapped = false;
+        unsigned size =
+            static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+
+        if (x64_x86_operation_code(e, op, vt, &code, &swapped) &&
+            (wide == vir::VIR_TYPE_I64X4 || x64_x86_code_exists_on_zmm(code))) {
+            int scalar = ra, vector = rb;
+
+            if (a_vector) {
+                scalar = rb;
+                vector = ra;
+            }
+            uint32_t pattern;
+            if (size == 4) {
+                pattern = virbuild_insn_append(
+                    e, vir::VIR_OP_MUL, vir::VIR_TYPE_I64, 0,
+                    virbuild_insn_append(
+                        e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0,
+                        virbuild_register_read(e, scalar, vir::VIR_TYPE_I64),
+                        virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                                  0xffffffff),
+                        0),
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                              0x100000001),
+                    0);
+            } else {
+                pattern = virbuild_register_read(e, scalar, vir::VIR_TYPE_I64);
+            }
+            uint32_t splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT, wide,
+                                                  0, pattern, 0, 0);
+            uint32_t held = virbuild_vector_load(e, wide, 8, vector, 0);
+            uint32_t x = splat, y = held; /* the operands in source order */
+
+            if (a_vector) {
+                x = held;
+                y = splat;
+            }
+            if (swapped) {
+                uint32_t t = x;
+
+                x = y;
+                y = t;
+            }
+            virbuild_vector_store(
+                e,
+                virbuild_insn_append(e, vir::VIR_OP_X86, wide, 0, x, y, code),
+                wide, d);
             return true;
         }
     }
