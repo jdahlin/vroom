@@ -435,8 +435,7 @@ bool itanium_mangler::compound_requirement(entity_index t, SyntaxElement req)
     if (return_type &&
         return_type.constraint().is(syntax_kind::type_constraint))
         q = return_type.constraint().type_constraint().named();
-    /* (a concept named unqualified) */
-    if (!q || q.nested_name_specifier() || !q.concept_name().is_identifier())
+    if (!q || !q.concept_name().is_identifier())
         return false;
     enc.write(terminal::R_return_type_requirement);
     return type_constraint(t, return_type.constraint());
@@ -708,18 +707,16 @@ bool itanium_mangler::type_constraint(entity_index t, SyntaxElement q)
         named = q.type_constraint().named();
     if (!named || !named.concept_name().is_token())
         return false;
-    /* N::C, N a chain of namespaces: the concept's name */
+    entity_index found = 0;
     if (named.nested_name_specifier()) {
         entity_index scope = 0;
-        if (named.open() ||
-            !constraint_namespace(t, named.nested_name_specifier(), scope))
+        if (!constraint_namespace(t, named.nested_name_specifier(), scope))
             return false;
-        entity_index member =
-            analysis.constraint_member(scope, named.concept_name().token());
-        return member && name(member);
+        found = analysis.constraint_member(scope, named.concept_name().token());
+    } else {
+        found = analysis.constraint_name(analysis.entity_table[t].enclosing,
+                                         named.concept_name().token());
     }
-    entity_index found = analysis.constraint_name(
-        analysis.entity_table[t].enclosing, named.concept_name().token());
     if (!found)
         return false;
     /* C and C<>: the concept's name alone */
