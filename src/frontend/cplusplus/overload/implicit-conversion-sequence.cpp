@@ -216,9 +216,10 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     if (f.kind != type_kind::pointer) {
         if (maybe_null)
             return of_form(sequence::form::unknown);
-        /* ([conv.mem]: a pointer to member converts to no pointer) */
+        /* ([conv.mem]: a pointer to member converts to no pointer, nor
+           does a vector) */
         if (f.kind == type_kind::fundamental ||
-            f.kind == type_kind::pointer_to_member)
+            f.kind == type_kind::pointer_to_member || is_vector_kind(f.kind))
             return of_form(sequence::form::bad);
         return of_form(sequence::form::unknown);
     }
