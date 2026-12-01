@@ -685,6 +685,19 @@ struct x64_instruction {
     const char *feature;
 };
 
+/* frontend/x86-stencil-names.inc's spellings, by row */
+VPRIV const char *x64_x86_stencil_name(unsigned row)
+{
+    static const char *const names[] = {
+#define X86_STENCIL(name, signature) name,
+#include "frontend/x86-stencil-names.inc"
+#undef X86_STENCIL
+    };
+    if (row >= sizeof names / sizeof *names)
+        return "";
+    return names[row];
+}
+
 static const x64_instruction x64_instructions[] = {
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
     {name, signature, mnemonic, form, feature},
@@ -1168,7 +1181,8 @@ static const char *const x64_x86_operators[] = {
     "pmaddubsw",  "pmaddwd",     "pmulhw",      "pmulhuw",     "pmulhrsw",
     "pshufb",     "pminsw",      "pmaxsw",      "movmskps",    "pext",
     "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
-    "permps",     "pblendd"};
+    "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
+    "rndscaleps"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */

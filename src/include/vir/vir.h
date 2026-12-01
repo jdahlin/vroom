@@ -215,11 +215,14 @@ enum {
 /* ---- 7.2: instruction flags ---- */
 enum {
     VIR_INSN_FLAG_NSW = 1,
-    VIR_INSN_FLAG_NUW = 2,     /* add sub mul shl neg */
-    VIR_INSN_FLAG_EXACT = 4,   /* sdiv udiv lshr ashr */
-    VIR_INSN_FLAG_NZ = 8,      /* clz ctz */
-    VIR_INSN_FLAG_INB = 16,    /* ptradd: reserved, 0 */
-    VIR_INSN_FLAG_MS = 4,      /* load, ext: sign-extend */
+    VIR_INSN_FLAG_NUW = 2,   /* add sub mul shl neg */
+    VIR_INSN_FLAG_EXACT = 4, /* sdiv udiv lshr ashr */
+    VIR_INSN_FLAG_NZ = 8,    /* clz ctz */
+    VIR_INSN_FLAG_INB = 16,  /* ptradd: reserved, 0 */
+    VIR_INSN_FLAG_MS = 4,    /* load, ext: sign-extend */
+    /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
+       not vpdpbusd */
+    VIR_INSN_FLAG_DOT_FMA = 1,
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,

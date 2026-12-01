@@ -246,7 +246,7 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_PREFETCH, "prefetch", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_V,
       PTR, IMM, NONE, 0, vir::VIR_EFFECT_U),
     R(vir::VIR_OP_X86_DOT, "x86dot", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_WIDE,
-      T, T, T, 0, vir::VIR_EFFECT_P),
+      T, T, T, vir::VIR_INSN_FLAG_DOT_FMA, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_VREDUCE, "vreduce", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I,
       VRED, NONE, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_BR, "br", vir::VIR_FORM_BR, vir::VIR_TYPE_MASK_V, BLK, NONE,

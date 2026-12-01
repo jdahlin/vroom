@@ -1393,14 +1393,16 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                      x64_vector_index(a), x64_vector_index(into));
             x64_vir_text_append(L, text);
         }
+        const char *accumulate = "vpdpbusd";
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA)
+            accumulate = "vfmadd231ps";
         if (memory)
-            snprintf(text, sizeof text, "\tvpdpbusd\t%s, %%zmm%d, %%zmm%d\n",
-                     L->vector_address, x64_vector_index(c),
+            snprintf(text, sizeof text, "\t%s\t%s, %%zmm%d, %%zmm%d\n",
+                     accumulate, L->vector_address, x64_vector_index(c),
                      x64_vector_index(into));
         else
-            snprintf(text, sizeof text,
-                     "\tvpdpbusd\t%%zmm%d, %%zmm%d, %%zmm%d\n",
-                     x64_vector_index(third), x64_vector_index(c),
+            snprintf(text, sizeof text, "\t%s\t%%zmm%d, %%zmm%d, %%zmm%d\n",
+                     accumulate, x64_vector_index(third), x64_vector_index(c),
                      x64_vector_index(into));
         L->vector_load = 0;
         x64_vir_text_append(L, text);

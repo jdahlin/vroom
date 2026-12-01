@@ -338,6 +338,7 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n);
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_shuffle_exists(codegen_context *e, const int *bytes);
+VPRIV const char *x64_x86_stencil_name(unsigned row);
 VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
                                        cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary);
