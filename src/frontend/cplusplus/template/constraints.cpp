@@ -1200,6 +1200,21 @@ entity_index semantic_analysis::constraint_template(entity_index scope,
     return 0;
 }
 
+/* a static data member template of class c named by token i (V8's
+   GraphProcessor::SupportsSplice in a member's requires-clause): the class
+   holds it as the unknown entity of the name */
+entity_index semantic_analysis::constraint_member_template(entity_index c,
+                                                           token_index i) const
+{
+    uint32_t name = tokens.identifier(i);
+    if (!c || !name)
+        return 0;
+    lookup_result x = lookup_qualified(c, name, lookup_filter::any);
+    if (x.unknown_entity && variable_template_of(x.unknown_entity))
+        return x.unknown_entity;
+    return 0;
+}
+
 /* what token i names as a member of namespace ns, held there by the
    namespace that declares it: ns or one of its inline namespaces */
 entity_index semantic_analysis::constraint_member(entity_index ns,
