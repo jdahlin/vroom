@@ -408,8 +408,7 @@ bool BuildLog::save(std::string *err) const
 
 // The prerequisites of a Makefile-style depfile (gcc -MD): everything after
 // the first ':' of each rule, with \-escaped spaces and line continuations.
-static bool read_depfile(const std::string &path,
-                         std::vector<std::string> *deps)
+bool read_depfile(const std::string &path, std::vector<std::string> *deps)
 {
     std::ifstream f(path, std::ios::binary);
     if (!f)

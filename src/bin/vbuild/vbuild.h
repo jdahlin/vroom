@@ -185,6 +185,9 @@ void run_prefix_group(PrefixGroup &group, int jobs,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context);
 
+// The prerequisites of a depfile (build.cpp).
+bool read_depfile(const std::string &path, std::vector<std::string> *deps);
+
 // `vbuild --prefix-server` (server.cpp).
 int prefix_server(int argc, char **argv);
 

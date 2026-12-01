@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""vbuild-test.py: vbuild against ninja on a generated C++ project: after each
+change both rebuild the same outputs, agree on success and build a program with
+the same output.  Needs ninja, clang++ (the link, libc++), `make -C src vcc
+vbuild`.  Not in CI yet.
+
+  bench/vbuild-test.py [--bin-dir DIR]
+"""
+import argparse, os, shutil, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ap = argparse.ArgumentParser()
+ap.add_argument('--bin-dir', default=os.path.join(ROOT, 'build/linux/src'))
+B = os.path.abspath(ap.parse_args().bin_dir)
+VPP = B + '/vpp'
+TOOLS = {'ninja': shutil.which('ninja'), 'vbuild': B + '/vbuild'}
+CXX = shutil.which('clang++-23') or shutil.which('clang++')
+N = 30
+S = tempfile.mkdtemp(prefix='vbuild-test-')
+# a difference that is known: the prefix lets a file use what it did not include
+XFAIL = {'missing-include/drop include'}
+
+def w(d,name,text):
+    p=os.path.join(d,name); os.makedirs(os.path.dirname(p) or '.',exist_ok=True)
+    open(p,'w').write(text)
+def gen(d,flags='',extra=''):
+    w(d,'inc/common.h','#pragma once\n#include <cstdio>\ntemplate<class T> T twice(T v){return v*2;}\nstruct Base{ int n=1; };\n')
+    w(d,'inc/other.h','#pragma once\ninline int other(){return 7;}\n')
+    nin=f'''cxx = {VPP}
+flags = -std=c++17 -stdlib=libc++ -Iinc -Igen {flags}
+rule cxx
+  command = $cxx -x c++ $flags -MD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+rule link
+  command = {CXX} -stdlib=libc++ $in -o $out
+rule gen
+  command = cp $in $out
+build gen/gen.h: gen gen.in
+'''
+    w(d,'gen.in','#define GEN 5\n')
+    objs=[]
+    for i in range(N):
+        body=f'#include "common.h"\n#include "other.h"\nint f{i}(){{ return twice({i})+other(); }}\n'
+        if i==3: body='#include "gen.h"\n'+body+'int g(){return GEN;}\n'
+        w(d,f'src/f{i}.cpp',body)
+        order=' || gen/gen.h' if i==3 else ''
+        nin+=f'build obj/f{i}.o: cxx src/f{i}.cpp{order}\n'; objs.append(f'obj/f{i}.o')
+    main='#include "common.h"\n'+''.join(f'int f{i}();\n' for i in range(N))+'int g();\nint main(){int s=g();'+''.join(f's+=f{i}();' for i in range(N))+'std::printf("%d\\n",s);}\n'
+    w(d,'src/main.cpp',main); nin+='build obj/main.o: cxx src/main.cpp\n'; objs.append('obj/main.o')
+    nin+=f'build app: link {" ".join(objs)}\ndefault app\n'+extra
+    w(d,'build.ninja',nin)
+def snap(d):
+    r={}
+    for root,_,fs in os.walk(d):
+        for f in fs:
+            p=os.path.relpath(os.path.join(root,f),d)
+            if p=='app' or p.endswith('.o') and p.startswith('obj') or p=='gen/gen.h': r[p]=os.stat(os.path.join(d,p)).st_mtime_ns
+    return r
+def build(tool,d,*args):
+    before=snap(d); t=time.time()
+    p=subprocess.run([TOOLS[tool],*args],cwd=d,capture_output=True,text=True,timeout=200)
+    after=snap(d)
+    changed=sorted(k for k in after if after[k]!=before.get(k))
+    app=None
+    if os.path.exists(d+'/app'):
+        app=subprocess.run([d+'/app'],capture_output=True,text=True).stdout.strip()
+    return dict(rc=p.returncode,changed=changed,app=app,out=p.stdout+p.stderr,t=time.time()-t)
+def touch(d,f,text=None):
+    time.sleep(0.02)
+    p=os.path.join(d,f)
+    if text is None: os.utime(p)
+    else: w(d,f,text)
+def sub(d,f,a,b):
+    s=open(os.path.join(d,f)).read(); assert a in s; touch(d,f,s.replace(a,b))
+fails=[]
+def scenario(name,steps,**genkw):
+    dirs={t:tempfile.mkdtemp(prefix=f'qa-{t}-',dir=S) for t in TOOLS}
+    for t,d in dirs.items(): gen(d,**genkw)
+    for label,act,args in steps:
+        res={}
+        for t,d in dirs.items():
+            if act: act(d)
+            res[t]=build(t,d,*args)
+        a,b=res['ninja'],res['vbuild']
+        same=all((a[k]!=0)==(b[k]!=0) if k=='rc' else a[k]==b[k] for k in ('rc','changed','app'))
+        prefix=' [prefix]' if os.path.exists(dirs['vbuild']) and any(x.startswith('.vbuild-prefix') for x in os.listdir(dirs['vbuild'])) else ''
+        retried=[l for l in b['out'].splitlines() if 'shared prefix' in l]
+        key = f'{name}/{label}'
+        verdict = 'ok' if same else 'XFAIL' if key in XFAIL else 'FAIL'
+        if same and key in XFAIL:
+            verdict = 'XPASS'
+        print(f"{verdict:5} {key}: ninja rc={a['rc']} built={len(a['changed'])} app={a['app']} | vbuild rc={b['rc']} built={len(b['changed'])} app={b['app']}")
+        if verdict in ('FAIL', 'XPASS'):
+            fails.append(key)
+            print('      only ninja:', sorted(set(a['changed']) - set(b['changed']))[:5], 'only vbuild:', sorted(set(b['changed']) - set(a['changed']))[:5])
+            print('      ' + '\n      '.join(b['out'].splitlines()[-6:]))
+def clean_objs(d):
+    for f in os.listdir(d+'/obj'):
+        if f.endswith('.o'): os.remove(d+'/obj/'+f)
+
+scenario('basic',[('clean',None,[]),('no-op',None,[]),
+  ('one source',lambda d:touch(d,'src/f1.cpp'),[]),
+  ('shared header, prefix',lambda d:sub(d,'inc/other.h','return 7','return 8'),[]),
+  ('no-op after',None,[]),
+  ('header again',lambda d:sub(d,'inc/other.h','return 8','return 9'),[]),
+  ('template header',lambda d:sub(d,'inc/common.h','v*2','v*3'),[]),
+  ('all objects removed',clean_objs,[]),
+  ('generated input',lambda d:touch(d,'gen.in','#define GEN 6\n'),[]),
+  ('flags changed',lambda d:sub(d,'build.ninja','-Iinc','-DX=1 -Iinc'),[])])
+scenario('errors',[('clean',None,[]),
+  ('syntax error',lambda d:touch(d,'src/f2.cpp','int f2( { return 0; }\n'),[]),
+  ('keep going',lambda d:(touch(d,'src/f5.cpp','int f5(){ return nope; }\n'),sub(d,'inc/other.h','return 7','return 8')),['-k','0']),
+  ('fixed',lambda d:(touch(d,'src/f2.cpp','int f2(){return 2;}\n'),touch(d,'src/f5.cpp','int f5(){return 5;}\n')),[])])
+scenario('header-changes',[('clean',None,[]),
+  ('prime prefix',lambda d:touch(d,'inc/common.h'),[]),
+  ('new static table in header',lambda d:sub(d,'inc/other.h','inline int other(){return 7;}','static int table[]={7}; inline int other(){return table[0];}'),[]),
+  ('header broken',lambda d:sub(d,'inc/other.h','table[0];','table[0]'),[]),
+  ('header fixed',lambda d:sub(d,'inc/other.h','table[0]','table[0];'),[]),
+  ('header deleted',lambda d:(os.remove(d+'/inc/other.h'),[sub(d,f'src/f{i}.cpp','#include "other.h"\n','inline int other(){return 1;}\n') for i in range(N)]),[]),
+  ('objects removed after',clean_objs,[])])
+scenario('missing-include',[('clean',None,[]),
+  ('drop include',lambda d:(sub(d,'src/f7.cpp','#include "other.h"\n',''),clean_objs(d)),['-k','0'])])
+scenario('debug-flags',[('clean',None,[]),('rebuild',clean_objs,[])],flags='-g')
+scenario('warnings',[('clean',None,[]),('rebuild',clean_objs,[])],flags='-Wall')
+scenario('modes',[('dry run',None,['-n']),('clean',None,[]),('-t clean',None,['-t','clean']),('after clean',None,[]),('target',lambda d:touch(d,'src/f1.cpp'),['obj/f1.o']),('bad target',None,['nosuch'])])
+
+def macro_before_include(d):
+    sub(d,'inc/other.h','inline int other(){return 7;}','#ifndef MODE\n#define MODE 0\n#endif\ntemplate<int M=MODE> int other(){return 7+M;}')
+    for i in range(N): sub(d,f'src/f{i}.cpp','other()','other<>()')
+    sub(d,'src/f7.cpp','#include "common.h"\n#include "other.h"\n','#define MODE 1000\n#include "common.h"\n#include "other.h"\n')
+
+
+def one_header(d):
+    # a header only one file includes: editing it rebuilds that file alone
+    w(d, 'inc/mine.h', '#pragma once\n')
+    sub(d, 'src/f1.cpp', '#include "other.h"\n', '#include "other.h"\n#include "mine.h"\n')
+
+
+scenario('macro', [('clean', None, []),
+                   ('defined before an include',
+                    lambda d: (macro_before_include(d), clean_objs(d)), [])])
+scenario('narrow', [('clean', None, []), ('add an include', one_header, []),
+                    ('prime', clean_objs, []),
+                    ('edit it', lambda d: touch(d, 'inc/mine.h'), []),
+                    ('no-op', None, [])])
+shutil.rmtree(S, ignore_errors=True)
+print(f'vbuild-test: {len(fails)} failed')
+sys.exit(1 if fails else 0)

@@ -295,6 +295,17 @@ prefix; the objects were not linked or run.  Open: the batch runs before
 other edges, one group at a time; one command per file is not reported with
 its time or memory; the prefix files stay in the build directory.
 
+**QA against ninja** (`bench/vbuild-test.py`, 2026-12-01).  Fixed: a macro a
+source defines before an include did not reach a shared header (such a source
+now compiles without the prefix: 58 of Skia's 529, where a name the shared
+headers mention is defined first); every compile depended on every shared
+header (the depfile now keeps those the source's own includes reach, read
+textually, `scan.cpp`); `-t clean` was missing.  Skia then: 81 of 529 without
+the prefix, 10-13 s on a loaded machine, a rebuild's dependencies within one
+object of a normal build's for the headers sampled.  Open: **a source that
+uses what it did not include compiles**, and is then not rebuilt when that
+header changes.
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

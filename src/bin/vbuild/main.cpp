@@ -33,7 +33,7 @@ static void usage()
         "peak memory)\n"
         "  --no-prefix    do not fork C++ compiles from their shared headers\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
-        "restat, cleandead\n");
+        "clean, restat, cleandead\n");
 }
 
 static std::vector<Node *>
@@ -89,6 +89,22 @@ static int tool(State &state, const std::string &name,
 {
     if (name == "recompact" || name == "restat" || name == "cleandead")
         return 0; // vbuild's log needs neither; CMake calls them
+    if (name == "clean") {
+        int removed = 0;
+        for (const auto &e : state.edges) {
+            if (e->is_phony() || !e->get("generator").empty())
+                continue;
+            for (Node *o : e->outputs)
+                removed += std::remove(o->path.c_str()) == 0;
+            for (const char *file : {"depfile", "rspfile"}) {
+                std::string p = e->get(file);
+                if (!p.empty())
+                    std::remove(p.c_str());
+            }
+        }
+        std::printf("Cleaning... %d files.\n", removed);
+        return 0;
+    }
     if (name == "targets") {
         for (const auto &e : state.edges) {
             for (Node *o : e->outputs)

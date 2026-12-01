@@ -4,6 +4,8 @@
 // in the last build, from the log; a first build has none.
 #include "vbuild.h"
 
+#include "scan.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -297,23 +299,75 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
     return out;
 }
 
+namespace
+{
+
+// A prefix compile's dependencies name every header of the prefix.  Those the
+// source does not reach by its own includes go, so that editing one rebuilds
+// only the files that include it.
+void narrow_depfile(const std::string &path, const std::string &target,
+                    const std::set<std::string> &prefix,
+                    const std::set<std::string> &reached,
+                    const std::string &header)
+{
+    std::vector<std::string> deps;
+    if (!read_depfile(path, &deps))
+        return;
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    auto escaped = [](const std::string &s) {
+        std::string r;
+        for (char c : s) {
+            if (c == ' ' || c == '#')
+                r += '\\';
+            if (c == '$')
+                r += '$';
+            r += c;
+        }
+        return r;
+    };
+    out << escaped(target) << ':';
+    for (const std::string &dep : deps) {
+        std::string real = absolute_path(dep);
+        if (real == header || (prefix.count(real) && !reached.count(real)))
+            continue;
+        out << " \\\n  " << escaped(dep);
+    }
+    out << '\n';
+}
+
+} // namespace
+
 void run_prefix_group(PrefixGroup &g, int jobs,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context)
 {
     if (!make_prefix(g))
         return;
+    // what the prefix holds, and which compiles may use it
+    Scanner scan(g.common);
+    std::set<std::string> prefix;
+    scan.closure(g.header, &prefix);
+    prefix.erase(absolute_path(g.header));
+    std::unordered_set<std::string> names = scan.identifiers(prefix);
+    std::vector<size_t> use; // the members compiled with it, by job
+    for (size_t i = 0; i < g.members.size(); i++)
+        if (!scan.redefines_before(g.members[i].source, prefix, names))
+            use.push_back(i);
+    if (use.empty())
+        return;
     std::string list = g.header + ".jobs";
     {
         std::ofstream f(list, std::ios::binary);
-        for (const PrefixGroup::Member &m : g.members)
+        for (size_t i : use) {
+            const PrefixGroup::Member &m = g.members[i];
             f << m.source << '\x1f' << m.object << '\x1f' << m.depfile << '\x1f'
               << m.target << '\n';
+        }
     }
     std::vector<std::string> argv = {"/proc/self/exe", "--prefix-server", list,
                                      "-j", std::to_string(jobs)};
     argv.insert(argv.end(), g.common.begin(), g.common.end());
-    const PrefixGroup::Member &first = g.members[0];
+    const PrefixGroup::Member &first = g.members[use[0]];
     // the project's templates are instantiated before the forks: a compile
     // that fails with that runs its own command
     argv.push_back("-fcxx-prefix-early");
@@ -331,11 +385,16 @@ void run_prefix_group(PrefixGroup &g, int jobs,
     while (pid >= 0 && from && std::fgets(line, sizeof line, from)) {
         unsigned long i = 0;
         int bad = 1;
-        if (std::sscanf(line, "done %lu %d", &i, &bad) != 2 ||
-            i >= g.members.size())
+        if (std::sscanf(line, "done %lu %d", &i, &bad) != 2 || i >= use.size())
             continue;
-        std::string log = g.members[i].object + ".vbuild-log";
-        done(context, i, !bad, slurp(log));
+        const PrefixGroup::Member &m = g.members[use[i]];
+        std::set<std::string> reached;
+        // an include by a macro: every header stays a dependency
+        if (!bad && !m.depfile.empty() && scan.closure(m.source, &reached))
+            narrow_depfile(m.depfile, m.target, prefix, reached,
+                           absolute_path(g.header));
+        std::string log = m.object + ".vbuild-log";
+        done(context, use[i], !bad, slurp(log));
         std::remove(log.c_str());
     }
     if (from)
