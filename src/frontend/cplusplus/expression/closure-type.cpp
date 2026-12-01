@@ -344,9 +344,10 @@ analysis_result semantic_analysis::generic_closure_conversion(
     if (inst_fn.kind != type_kind::function ||
         !(inst_fn.operand == to_fn.operand) ||
         inst_fn.parameter_count != to_fn.parameter_count)
-        return not_supported_because(at, "expr.prim.lambda.closure",
-                                     "an instantiated lambda call operator "
-                                     "with another type than the target");
+        return ill_formed(at,
+                          "an instantiated lambda call operator "
+                          "with another type than the target",
+                          "expr.prim.lambda.closure");
     checked_span<const qualified_type> inst_params =
         type_table.parameters(entity_table[call].type.unqualified());
     for (uint32_t i = 0; i < inst_fn.parameter_count; i++)

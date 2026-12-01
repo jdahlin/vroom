@@ -159,9 +159,10 @@ analysis_result semantic_analysis::literal(token_index t, expression_meaning &m)
                                          "an imaginary integer literal");
         m.type = qualified_type::make(type_table.fundamental(k.type), cv_none);
         if (!k.value_known)
-            return not_supported_because(
-                current_declaration, "lex.icon",
-                "an integer or character literal with no known value");
+            return ill_formed(
+                current_declaration,
+                "an integer or character literal that no type represents",
+                "lex.icon");
         m.evaluation = constness::constant;
         m.value = integer_wrap(b, k.type, v.value);
         m.zero_literal =

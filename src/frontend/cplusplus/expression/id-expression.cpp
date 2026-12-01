@@ -1135,9 +1135,10 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         t = function_name.id;
         name = tokens.identifier(t);
     } else {
-        return not_supported_because(n, "expr.prim.id.qual",
-                                     "a qualified-id ending in neither an "
-                                     "identifier nor an operator name");
+        return ill_formed(n,
+                          "a qualified-id ending in neither an "
+                          "identifier nor an operator name",
+                          "expr.prim.id.qual");
     }
     entity_index c = scope.entity;
     if (!is_namespace(c) && entity_table[c].kind == entity_kind::enumeration) {
