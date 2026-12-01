@@ -9193,6 +9193,7 @@ class semantic_analysis
     entity_index
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
                                  uint32_t object);
+    bool converts_to_vectors_only(qualified_type object) const;
     bool subscript_has_no_builtin(qualified_type object,
                                   qualified_type index) const;
     /* whether the class s has a non-explicit conversion function that may
