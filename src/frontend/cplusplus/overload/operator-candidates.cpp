@@ -1080,7 +1080,13 @@ analysis_result semantic_analysis::overloaded_operator(
                     if (converted)
                         return analysis_result::well_formed;
                 }
-                if (!templates.empty())
+                /* [class.conv.fct]/2: an explicit conversion function
+                   converts only in direct-initialization, so explicit
+                   templates take no part and the others decide alone
+                   (raw_ptr's implicit operator T*() beside its explicit
+                   operator U*() template) */
+                if (!templates.empty() &&
+                    has_implicit_conversion_function_templates(ot.entity))
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class with conversion "
