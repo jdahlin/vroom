@@ -8763,6 +8763,14 @@ class semantic_analysis
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,
                                        bool arguments = false) const;
+    /* class specialization c's partial specialization's template-id, in its
+       own parameters: how many arguments (0: made from no partial
+       specialization); and argument i, a type or a value of type `type`
+       (false: neither) */
+    uint32_t partial_pattern_count(entity_index c) const;
+    bool partial_pattern_argument(entity_index c, uint32_t i,
+                                  qualified_type &type, bool &is_value,
+                                  uint64_t &value) const;
     uint32_t specialization_argument_count(entity_index e) const
     {
         return instantiations[entity_table[e].instantiation].argument_count;

@@ -632,6 +632,10 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         analysis.entity_table[enumerator].kind == entity_kind::enumerator) {
         return expr_primary_of_enumerator(enumerator);
     }
+    /* a static data member: its external name */
+    if (enumerator &&
+        analysis.entity_table[enumerator].kind == entity_kind::variable)
+        return expr_primary_of_variable(t, a);
     /* a class of the template's scope, or a typedef-name there that no
        template parameter's argument gave its type */
     entity_index k = analysis.constraint_class(

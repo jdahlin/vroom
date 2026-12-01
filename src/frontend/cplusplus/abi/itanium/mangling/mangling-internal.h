@@ -526,6 +526,7 @@ class itanium_mangler
     void sizeof_pack(uint64_t position);
     bool expr_primary_of_variable(entity_index t, SyntaxElement name);
     bool expr_primary_of_pattern_member(entity_index member);
+    bool partial_pattern_args(entity_index specialization);
     bool expr_primary_of_enumerator(entity_index e);
     bool expr_primary_of_integer_literal(token_index token);
 
