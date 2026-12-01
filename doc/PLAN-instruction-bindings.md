@@ -40,15 +40,28 @@ nothing tells the reader which names exist (typos compile).
 - `llvm-mc` is already the oracle for encodings (`bench/vas-enc.py`,
   `vas-obj.py`), so a generated table is checkable byte for byte.
 
+## Constraint: no LLVM at build time
+
+`make vcc`, CI's build and every user build use only checked-in generated
+files (`*.inc`); no step runs the generator, reads a `.td`, or needs an LLVM
+binary or library, exactly as `ppdata*.inc` and `x86-stencils.inc` today.
+Regeneration is a developer action (`gen-isa-*.py`, `--check` only where
+`work/` has the sources).  To keep even that free of an LLVM install, the
+generator reads the `.td` text with vcc's own reader
+(`src/tools/clang-builtins/reader.cpp`, extended to TableGen classes,
+`multiclass`/`defm`, `let` and `foreach`); `llvm-tblgen --dump-json` is
+only an oracle that IB0/IB1 compare our reader's records against, never a
+requirement.
+
 ## Design
 
 1. **One description per ISA, generated from the `.td`**, not copied by
-   hand.  Source of truth is LLVM's records; `llvm-tblgen --dump-json` gives
+   hand.  Source of truth is LLVM's records; `llvm-tblgen --dump-json` (oracle) gives
    every `Instruction` (asm string, operand list, encoding bits, predicates,
-   `isCodeGenOnly`) so no new `.td` parser is needed for the backend files.
+   `isCodeGenOnly`) so the records are known good; vcc's own reader (see the constraint above) produces the same records.
    The builtin `.td` stays on the existing reader.  A generator
    (`src/tools/gen-isa-x64.py`, `gen-isa-a64.py`) writes checked-in
-   `src/include/arch/<cpu>/isa-*.inc` (X-macro rows).  Run time never sees
+   `src/include/arch/<cpu>/isa-*.inc` (X-macro rows).  Neither run time nor the build sees
    tblgen.
 2. **Typed names.**  Each row becomes an enumerator:
    `enum class x64_op : uint16_t { add, addps, vpdpbusd512, ... }`,
