@@ -1435,10 +1435,20 @@ analysis_result semantic_analysis::declarator_qualifier(SyntaxRef nested,
     nominated_scope scope;
     VTRY(r, nested_name_specifier(nested, scope));
     if (at_block_scope() || function_state.active ||
-        (defining_class && !friend_declarator))
+        (defining_class && !friend_declarator)) {
+        /* (clang warns of a class's own name as extra qualification, and
+           a template's parameters make a scope that is_block_scope takes
+           for a block's: neither is judged) */
+        if (function_state.active ||
+            (defining_class && scope.entity != defining_class &&
+             !tokens.files.behavior.microsoft_extensions))
+            return ill_formed(nested,
+                              "a qualified declarator at block or class scope",
+                              "dcl.meaning");
         return not_supported_because(
             nested, "dcl.meaning",
             "a qualified declarator at block or class scope");
+    }
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
        its namespace, not in the class a friend declaration is in */
     defining_class = 0;
