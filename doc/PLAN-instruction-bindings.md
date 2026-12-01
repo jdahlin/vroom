@@ -225,6 +225,20 @@ Open decisions (to settle in IB0, default: follow clang/LLVM):
 | --- | --- | --- |
 | IB0 | Inventory: every table and `strcmp` over mnemonics, registers and builtin names, per file, with its LLVM source (a table in this file).  `fetch-testsuites.sh llvm-td` (source for vendoring into `contrib/llvm-td/`, with `REVISION`, licence, checksums).  Decide the open points above. | the list; `llvm-tblgen --dump-json` of X86 and AArch64 runs |
 | IB1 | `src/bindings/generate`, a64: rows + `a64_op` enum + perfect hash; a64 `as` uses it for one family (vector `vtab`) in place of the hand table. | `vas-enc.py`, `vas-obj.py`, `vcc-ctests` byte-identical objects (`vcc-same.py`) |
+
+IB1 status (2026-12-02), first slice done: `contrib/llvm-td/` (AArch64's
+files and their includes, 6.3 MB, `bench/vendor-llvm-td.py`; the evaluator
+skips the other targets' intrinsics), `src/bindings/generate/a64-isa.cpp`
+writes `arch/a64/isa.h` in the build (`make -C src isa-bindings`, 0.4 s,
+285 KB): `enum class a64_op` (1903 mnemonics, InstAlias ones included), the
+names, 7586 forms (fixed bits and values), `a64_op_find`.  In `enc.cpp` the
+vector table (`vtab`) is keyed by `a64_op`: one text lookup, then a search by
+op.  `bench/a64-isa-check.py --check`: of 492 table entries (mns and vtab) 343
+base words are a generated form of the mnemonic; the other 149 (aliases such as
+`autiasp`, family bases such as `cpyen`) are baselined.  vas-obj.py 100/100
+identical.  Next in IB1/IB2: the operand fields (name, bit range) per form, so
+a table entry becomes (op, form) instead of a base word; then the `mns` table
+by op, `sve.inc`, and the two-way check in CI.
 | IB2 | Rest of a64 `as` tables and `sve.inc` from the generated rows; delete the hand tables.  Size budget checked. | same; `vas-corpus.py` |
 | IB3 | generator, x64: `x64_op`, forms, features; `arch/x64/as` families move over (`sse`, `avx`, `gpr`, `sys`, `x87`, then dispatch in `asm.cpp`). | `vas-enc.py`, `vas-obj.py`, `x86-*.s` and `win64-*.s`, `vas-corpus.py` |
 | IB4 | x86 builtins: `x86_builtin` enum from the builtin `.td`; `simd.cpp`'s `x64_instructions[]`, operator list and every `strcmp` on builtin names become table lookups and traits.  `gen-x86stencils.py` emits against the enums. | `vcc-x86intrinsics.py`, `stockfish/run.py`, `gen-x86stencils.py` output unchanged apart from names |
