@@ -396,6 +396,26 @@ class itanium_mangler
     {
         return analysis.type_table[t.unqualified()];
     }
+    /* a class or enumeration, including one whose body had an unsupported
+       construct (class-specifier resets kind to none, keeping type) */
+    bool is_class_entity(entity_index e) const
+    {
+        const entity &x = analysis.entity_table[e];
+        if (x.kind == entity_kind::class_type)
+            return true;
+        return x.kind == entity_kind::none && x.type.unqualified() &&
+               analysis.type_table[x.type.unqualified()].kind ==
+                   type_kind::class_type;
+    }
+    bool is_enum_entity(entity_index e) const
+    {
+        const entity &x = analysis.entity_table[e];
+        if (x.kind == entity_kind::enumeration)
+            return true;
+        return x.kind == entity_kind::none && x.type.unqualified() &&
+               analysis.type_table[x.type.unqualified()].kind ==
+                   type_kind::enumeration;
+    }
     /* an entity's name: token_stream::identifier's number, the
        preprocessor's plus one (0 is no identifier) */
     const char *spelling(uint32_t identifier, size_t *length) const

@@ -61,16 +61,14 @@ itanium_mangler::local_function(entity_index e,
     entity_index c = e;
     /* (a local enumeration is a local entity as a class is,
        [basic.scope.block]; one of a class goes with its class) */
-    if (table[c].kind == entity_kind::enumeration) {
-        if (table[table[c].enclosing].kind == entity_kind::class_type)
+    if (is_enum_entity(c)) {
+        if (is_class_entity(table[c].enclosing))
             c = table[c].enclosing;
-    } else if (table[c].kind != entity_kind::class_type)
+    } else if (!is_class_entity(c))
         c = table[c].enclosing;
-    while (c && table[c].kind == entity_kind::class_type &&
-           table[table[c].enclosing].kind == entity_kind::class_type)
+    while (c && is_class_entity(c) && is_class_entity(table[c].enclosing))
         c = table[c].enclosing;
-    if (!c || (table[c].kind != entity_kind::class_type &&
-               table[c].kind != entity_kind::enumeration))
+    if (!c || (!is_class_entity(c) && !is_enum_entity(c)))
         return 0;
     entity_index function = enclosing_function(table, c);
     if (function && local_class)

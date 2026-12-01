@@ -40,7 +40,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
 terminal itanium_mangler::std_substitution(entity_index c) const
 {
     const entity &x = analysis.entity_table[c];
-    if (x.kind != entity_kind::class_type || !x.instantiation || !x.name ||
+    if (!is_class_entity(c) || !x.instantiation || !x.name ||
         !is_std(x.enclosing) || in_inline_namespace(c))
         return terminal::E_end;
     size_t length = 0;
