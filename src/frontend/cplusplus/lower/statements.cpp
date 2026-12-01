@@ -536,10 +536,15 @@ bool c_lowering::constant_initializer(uint32_t n) const
         if (member_pointer_value(n, member, adjustment))
             return true;
         /* integer-to-pointer cast of a constant integer (e.g.
-           reinterpret_cast<T*>(1)) is emitted as constant data */
+           reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
+           constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
+           constant data */
         if (record(x.type).kind == type_kind::pointer && x.a &&
             node(x.a).evaluation == constness::constant &&
             record(node(x.a).type).kind == type_kind::fundamental)
+            return true;
+        if (record(x.type).kind == type_kind::fundamental && x.a &&
+            address_constant(x.a))
             return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == constness::constant &&
