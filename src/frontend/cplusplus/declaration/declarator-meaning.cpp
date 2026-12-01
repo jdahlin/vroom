@@ -1650,7 +1650,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
            type, [dcl.mptr]/1), whose cv-qualifier-seq is not a member
            function's ([dcl.fct]/6); a bare parenthesized declarator-id
            like `T (min)() const` keeps the member's cv-qualifier-seq
-           ([dcl.meaning.general]/6). */
+           ([dcl.meaning]/6). */
         if (!inner.is_identifier())
             in_member_declarator = false;
     } else if (parts.ellipsis()) {

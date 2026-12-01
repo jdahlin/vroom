@@ -604,18 +604,26 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
     /* [abi:mangle.template-arg] a qualified class template name as a
        template-template argument (e.g. absl::FunctionRef): its <name> */
     if (!a.is_token() &&
-        (a.is(syntax_kind::qualified_id) ||
-         (a.is(syntax_kind::simple_type_specifier) && a.size() == 2 &&
-          a[0].is(syntax_kind::nested_name_specifier) && a[1].is_token()))) {
-        SyntaxElement qual = a[0];
-        SyntaxElement u = a[1];
+        a.is(syntax_kind::qualified_id, syntax_kind::simple_type_specifier)) {
+        SyntaxElement qual, u;
         if (a.is(syntax_kind::qualified_id)) {
             QualifiedId q(a);
             qual = q.nested_name_specifier();
             u = q.unqualified_id();
+        } else if (a.size() == 2) {
+            /* (a nested-name-specifier and a name, read in order) */
+            size_t k = 0;
+            for (SyntaxElement part : a.elements()) {
+                if (k++ == 0)
+                    qual = part;
+                else
+                    u = part;
+            }
+            if (!qual.is(syntax_kind::nested_name_specifier))
+                qual = SyntaxElement();
         }
         entity_index scope = 0;
-        if (u.is_token() && constraint_namespace(t, qual, scope)) {
+        if (qual && u.is_token() && constraint_namespace(t, qual, scope)) {
             if (entity_index ct =
                     analysis.constraint_class_template(scope, u.token()))
                 return name(ct);
