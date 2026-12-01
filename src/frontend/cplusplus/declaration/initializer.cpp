@@ -1034,6 +1034,11 @@ semantic_analysis::vector_initialization(SyntaxRef at, expression_meaning &m,
                                          initialized_value &result)
 {
     const struct type target = type_table[type.unqualified()];
+    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+        /* [dcl.init]/17.7: by a conversion function */
+        bool converted = false;
+        VTRY(c, conversion_function_call(at, m, type, false, converted));
+    }
     const struct type source = type_table[m.type.unqualified()];
     bool bits = m.type.unqualified() != type.unqualified() &&
                 is_vector_kind(source.kind) &&
@@ -3310,7 +3315,14 @@ analysis_result semantic_analysis::aggregate_element_clause(
            scalars go to its elements, braces elided */
         expression_meaning e;
         VTRY(r, expression(clause, e));
-        if (is_vector_kind(type_table[e.type.unqualified()].kind)) {
+        bool whole = is_vector_kind(type_table[e.type.unqualified()].kind);
+        if (type_table[e.type.unqualified()].kind == type_kind::class_type) {
+            /* (or a class that converts to the vector) */
+            bool ambiguous = false, unknown = false;
+            whole = conversion_function_for(e, element, false, ambiguous,
+                                            unknown) != 0;
+        }
+        if (whole) {
             next++;
             return initialize_with(at, e, element, false, true, one);
         }
