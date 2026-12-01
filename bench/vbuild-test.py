@@ -196,6 +196,24 @@ for name, define, text in (
             sub(d, f'src/f{i}.cpp', 'return twice', 'return more<>() + twice')
     scenario('macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
                                ('define first', call, [])])
+def header_macro(shared_text, use):
+    """A header only f7 includes leaves SCALE defined before other.h."""
+    def change(d):
+        w(d, 'inc/mine.h', '#pragma once\n#define SCALE(x) ((x) * 100)\n')
+        sub(d, 'inc/other.h', 'inline int other()', shared_text + '\ninline int other()')
+        for i in range(N):
+            sub(d, f'src/f{i}.cpp', 'return twice', f'return {use} + twice')
+        sub(d, 'src/f7.cpp', '#include "common.h"\n', '#include "mine.h"\n#include "common.h"\n')
+        clean_objs(d)
+    return change
+
+
+for name, text, use in (
+        ('tested', '#ifdef SCALE\n#define MORE 1000\n#else\n#define MORE 0\n#endif', 'MORE'),
+        ('expanded', 'inline int SCALE(int x){return x;}\ninline int scaled(){return SCALE(1);}', 'scaled()'),
+        ('in-a-body', '#define LATER(x) SCALE(x)', '0')):
+    scenario('header-macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
+                                      ('defined by a header', header_macro(text, use), ['-k', '0'])])
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

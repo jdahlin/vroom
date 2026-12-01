@@ -157,22 +157,59 @@ const Scanner::File &Scanner::read(const std::string &path)
     std::istringstream lines(text);
     std::string line, tested;
     int directives = 0;
+    // the identifiers of a stretch of a line, strings passed over
+    auto identifiers_of = [](const std::string &s, size_t from,
+                             std::unordered_set<std::string> *all,
+                             std::unordered_set<std::string> *called) {
+        for (size_t i = from; i < s.size();) {
+            if (s[i] == '"' || (s[i] == '\'' && (!i || !word_part(s[i - 1])))) {
+                size_t j = i + 1;
+                while (j < s.size() && s[j] != s[i])
+                    j += 1 + (s[j] == '\\');
+                i = j + 1;
+                continue;
+            }
+            if (!word_part(s[i])) {
+                i++;
+                continue;
+            }
+            size_t start = i;
+            while (i < s.size() && word_part(s[i]))
+                i++;
+            std::string word = s.substr(start, i - start);
+            size_t next = s.find_first_not_of(" \t\r", i);
+            // (a '(' on a later line counts too)
+            if (called && (next == std::string::npos || s[next] == '('))
+                called->insert(word);
+            all->insert(std::move(word));
+        }
+    };
     while (std::getline(lines, line)) {
         size_t at = line.find_first_not_of(" \t");
-        if (at == std::string::npos || line[at] != '#')
+        if (at == std::string::npos || line[at] != '#') {
+            identifiers_of(line, 0, &f.code, &f.calls);
             continue;
+        }
         at++;
         std::string d = word_at(line, &at);
         directives++;
         if (d == "include" || d == "include_next" || d == "import" ||
             d == "define" || d == "undef")
             f.directives = mix(f.directives, line);
+        if (d == "if" || d == "ifdef" || d == "ifndef" || d == "elif" ||
+            d == "elifdef" || d == "elifndef")
+            identifiers_of(line, at, &f.tested, nullptr);
         if (d == "ifndef" && directives == 1) {
             tested = word_at(line, &at);
         } else if (d == "define" || d == "undef") {
             Line l{d == "define" ? Line::define : Line::undefine,
                    word_at(line, &at)};
+            if (l.kind == Line::undefine)
+                for (Line &earlier : f.lines)
+                    if (earlier.kind == Line::define && earlier.name == l.name)
+                        earlier.undone = true;
             if (l.kind == Line::define) {
+                l.function_like = at < line.size() && line[at] == '(';
                 l.value = line.substr(at);
                 define(l.name, l.value);
             }
@@ -315,6 +352,27 @@ Scanner::identifiers(const std::set<std::string> &files)
     return out;
 }
 
+bool Scanner::changes(const Defines &defines, const std::string &header)
+{
+    if (defines.empty())
+        return false;
+    auto it = closures_.find(header);
+    if (it == closures_.end()) {
+        std::set<std::string> files;
+        closure(header, &files);
+        std::vector<const File *> read_files;
+        for (const std::string &f : files)
+            read_files.push_back(&read(f));
+        it = closures_.emplace(header, std::move(read_files)).first;
+    }
+    for (const auto &d : defines)
+        for (const File *f : it->second)
+            if (f->tested.count(d.first) ||
+                (d.second ? f->calls : f->code).count(d.first))
+                return true;
+    return false;
+}
+
 bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
                    const std::unordered_set<std::string> &names,
                    std::set<std::string> *seen, bool *defined)
@@ -324,9 +382,15 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
         if (l.kind != Line::include) {
             // (a name with a leading underscore configures the system's
             // headers, which are not read here)
-            if (l.name != f.guard &&
-                (names.count(l.name) || (!l.name.empty() && l.name[0] == '_')))
-                *defined = true;
+            bool reserved = !l.name.empty() && l.name[0] == '_';
+            if (l.name == f.guard)
+                continue;
+            if (file == source_ || reserved) {
+                if (names.count(l.name) || reserved)
+                    *defined = true;
+            } else if (l.kind == Line::define && !l.undone) {
+                from_headers_.emplace(l.name, l.function_like);
+            }
             continue;
         }
         if (l.computed) {
@@ -337,6 +401,13 @@ bool Scanner::walk(const std::string &file, const std::set<std::string> &shared,
         std::string to = resolve(l, file);
         // what the prefix holds, a system header among it, was read first
         if (*defined && (to.empty() || shared.count(to)))
+            return true;
+        // (what configures the system's headers by name)
+        if (to.empty())
+            for (const auto &d : from_headers_)
+                if (d.first == "NDEBUG" || d.first == "NOMINMAX")
+                    return true;
+        if (shared.count(to) && changes(from_headers_, to))
             return true;
         if (!to.empty() && !shared.count(to) && seen->insert(to).second &&
             walk(to, shared, names, seen, defined))
@@ -352,6 +423,8 @@ bool Scanner::redefines_before(const std::string &source,
     std::set<std::string> seen;
     bool defined = false;
     std::string start = absolute_path(source);
+    source_ = start;
+    from_headers_.clear();
     return start.empty() || walk(start, shared, names, &seen, &defined);
 }
 

@@ -311,6 +311,11 @@ covered: a header whose body starts to use something it does not include.
 Skia (loaded machine): first build 14 s, the build that chooses the headers
 11 s (each candidate header compiled alone, in parallel; 55 s by search), rebuilds 6.6-7.1 s against 14 s with `--no-prefix`.
 
+A macro a *header* defines now excludes a source only if it outlives the
+header and a shared header included after it tests it in a condition or
+expands it in its own code (not in another macro's body).  Skia: 488 of 529
+compiles in the batch (448 before), rebuild 5.5-5.7 s, user CPU 42 s (56).
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

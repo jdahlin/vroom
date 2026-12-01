@@ -31,9 +31,13 @@ class Scanner
     // the identifiers of the files
     std::unordered_set<std::string>
     identifiers(const std::set<std::string> &files);
-    // Whether source, or a file it includes before an include of one of
-    // shared, defines or undefines a name that shared's text has: with a
-    // prefix that header was read before the definition.
+    // Whether a macro would reach a shared header in a compile without a
+    // prefix and not with one, where that header was read first.  A macro of
+    // the source's own (or a name with a leading underscore) counts if
+    // shared's text has the name; one a header defines and leaves defined, if
+    // a shared header included after it tests it in a condition or expands it
+    // in its own code (a use in another macro's body expands where that one
+    // is used).
     bool redefines_before(const std::string &source,
                           const std::set<std::string> &shared,
                           const std::unordered_set<std::string> &names);
@@ -48,16 +52,28 @@ class Scanner
         enum { include, define, undefine } kind;
         std::string name;
         bool angled = false, computed = false, next = false;
-        std::string value = {}; // a define's text
+        bool function_like = false; // a define's
+        bool undone = false;        // a define #undef'd later in its file
+        std::string value = {};     // a define's text
     };
     struct File {
         std::vector<Line> lines;
         std::unordered_set<std::string> words;
+        // outside directives: the identifiers, and those before '(';
+        // in the conditions of #if and its kin: the identifiers
+        std::unordered_set<std::string> code, calls, tested;
         uint64_t text = 0, directives = 0; // hashes
         std::string guard; // #ifndef NAME and #define NAME first
     };
     const File &read(const std::string &path);
     std::string resolve(const Line &line, const std::string &from) const;
+    // the macros the headers walked so far leave defined: name, and whether
+    // function-like
+    using Defines = std::set<std::pair<std::string, bool>>;
+    bool changes(const Defines &defines, const std::string &header);
+    std::unordered_map<std::string, std::vector<const File *>> closures_;
+    std::string source_;
+    Defines from_headers_;
     bool walk(const std::string &file, const std::set<std::string> &shared,
               const std::unordered_set<std::string> &names,
               std::set<std::string> *seen, bool *defined);
