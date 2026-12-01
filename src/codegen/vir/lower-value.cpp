@@ -876,13 +876,31 @@ static bool virbuild_vector_op(codegen_context *e, int op,
     }
 }
 
-/* a scalar (the value in register rs, `size` bytes) in every lane of an
-   i64x2 */
-static uint32_t virbuild_vector_splat64(codegen_context *e, int rs,
-                                        unsigned size)
+/* a scalar (the value in register rs, `size` bytes) repeated through 64 bits,
+   for a splat of every lane; a float constant is made at compile time */
+static uint32_t virbuild_splat_pattern(codegen_context *e, int rs,
+                                       unsigned size)
 {
-    uint32_t s = virbuild_register_read(e, rs, vir::VIR_TYPE_I64);
+    virbuild_context *V = e->vir_builder;
+    uint32_t *held = virbuild_variable_slot(e, V->current_block,
+                                            static_cast<uint32_t>(rs), false);
+    const vir::Insn *in = nullptr;
 
+    if (held)
+        in = &V->insns[*held].insn;
+    if (in && (in->op == vir::VIR_OP_FCONST || in->op == vir::VIR_OP_ICONST)) {
+        uint64_t bits = in->b | static_cast<uint64_t>(in->c) << 32;
+
+        if (size == 4)
+            bits = (bits & 0xffffffff) * 0x100000001ull;
+        else if (size == 2)
+            bits = (bits & 0xffff) * 0x0001000100010001ull;
+        else if (size == 1)
+            bits = (bits & 0xff) * 0x0101010101010101ull;
+        return virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                         static_cast<int64_t>(bits));
+    }
+    uint32_t s = virbuild_register_read(e, rs, vir::VIR_TYPE_I64);
     if (size < 8) {
         int64_t mask = 0xff, every = 0x0101010101010101;
 
@@ -900,8 +918,14 @@ static uint32_t virbuild_vector_splat64(codegen_context *e, int rs,
             e, vir::VIR_OP_MUL, vir::VIR_TYPE_I64, 0, s,
             virbuild_constant_integer(e, vir::VIR_TYPE_I64, every), 0);
     }
+    return s;
+}
+
+static uint32_t virbuild_vector_splat64(codegen_context *e, int rs,
+                                        unsigned size)
+{
     return virbuild_insn_append(e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I64X2, 0,
-                                s, 0, 0);
+                                virbuild_splat_pattern(e, rs, size), 0, 0);
 }
 
 static uint32_t virbuild_vector_constant64(codegen_context *e, int64_t k)
@@ -909,6 +933,43 @@ static uint32_t virbuild_vector_constant64(codegen_context *e, int64_t k)
     return virbuild_insn_append(
         e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I64X2, 0,
         virbuild_constant_integer(e, vir::VIR_TYPE_I64, k), 0, 0);
+}
+
+/* whether register r holds an integer constant here: its value */
+static bool virbuild_register_constant(codegen_context *e, int r, int64_t *out)
+{
+    virbuild_context *V = e->vir_builder;
+    uint32_t *held = virbuild_variable_slot(e, V->current_block,
+                                            static_cast<uint32_t>(r), false);
+
+    if (!held || V->insns[*held].insn.op != vir::VIR_OP_ICONST)
+        return false;
+    *out = static_cast<int64_t>(V->insns[*held].insn.b |
+                                static_cast<uint64_t>(V->insns[*held].insn.c)
+                                    << 32);
+    return true;
+}
+
+/* an unsigned lane divided by a power of two is a shift right: the divisor's
+   shift count, or -1 */
+static int virbuild_divide_shift(codegen_context *e, int op,
+                                 cc::ast_qualified_type vt, bool a_vector,
+                                 bool b_vector, int rb)
+{
+    cc::Context *c = e->compile_context;
+    cc::ast_qualified_type element = T(c, vt)->base;
+    int64_t divisor;
+
+    if (op != lex::LEX_TOKEN_SLASH || !a_vector || b_vector ||
+        codegen_type_is_float(c, element) || walk_type_is_signed(c, element) ||
+        !virbuild_register_constant(e, rb, &divisor) || divisor <= 0 ||
+        (divisor & (divisor - 1)))
+        return -1;
+    int shift = 0;
+
+    while ((int64_t{1} << shift) != divisor)
+        shift++;
+    return shift;
 }
 
 /* an integer operation the direct emitter does with a few SSE2 instructions
@@ -1065,6 +1126,45 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
                                second, &to, at);
         return true;
     }
+    int divide_shift = virbuild_divide_shift(e, op, vt, a_vector, b_vector, rb);
+
+    if (divide_shift >= 0 &&
+        x64_x86_shift_code(e, lex::LEX_TOKEN_GREATER_GREATER, vt, 0, &code)) {
+        type = virbuild_vector_type(e, vt, &lane);
+        uint32_t count = virbuild_insn_append(
+            e, vir::VIR_OP_VINSERT, vir::VIR_TYPE_I32X4, 0,
+            virbuild_insn_append(
+                e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I32X4, 0,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0), 0, 0),
+            virbuild_constant_integer(e, vir::VIR_TYPE_I32, divide_shift), 0);
+
+        virbuild_vector_store(
+            e,
+            virbuild_insn_append(e, vir::VIR_OP_X86, type, 0,
+                                 virbuild_vector_load(e, type, lane, ra, at),
+                                 count, code & 0xfff),
+            type, &to);
+        return true;
+    }
+    if (unary && op == lex::LEX_TOKEN_MINUS &&
+        codegen_type_is_float(e->compile_context,
+                              T(e->compile_context, vt)->base)) {
+        /* -a: the sign bit flipped */
+        int64_t sign_bits = static_cast<int64_t>(0x8000000000000000);
+
+        if (size == 4)
+            sign_bits = static_cast<int64_t>(0x8000000080000000);
+        uint32_t sign = virbuild_vector_constant64(e, sign_bits);
+
+        virbuild_vector_store(
+            e,
+            virbuild_insn_append(
+                e, vir::VIR_OP_XOR, vir::VIR_TYPE_I64X2, 0,
+                virbuild_vector_load(e, vir::VIR_TYPE_I64X2, 8, ra, at), sign,
+                0),
+            vir::VIR_TYPE_I64X2, &to);
+        return true;
+    }
     if (!unary && a_vector != b_vector &&
         codegen_type_is_float(e->compile_context,
                               T(e->compile_context, vt)->base) &&
@@ -1076,19 +1176,7 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
 
         if (a_vector)
             scalar = rb;
-        if (size == 4) {
-            uint32_t bits =
-                virbuild_register_read(e, scalar, vir::VIR_TYPE_I32);
-
-            splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT,
-                                         vir::VIR_TYPE_I32X4, 0, bits, 0, 0);
-        } else {
-            uint32_t bits =
-                virbuild_register_read(e, scalar, vir::VIR_TYPE_I64);
-
-            splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT,
-                                         vir::VIR_TYPE_I64X2, 0, bits, 0, 0);
-        }
+        splat = virbuild_vector_splat64(e, scalar, size);
         x = splat;
         y = splat;
         if (a_vector)
@@ -1197,15 +1285,72 @@ VPRIV bool virbuild_vector_operation(codegen_context *e, int op,
             return true;
         }
     }
-    if (wide && !unary && a_vector != b_vector && !floating_compare &&
+    if (wide && unary && op == lex::LEX_TOKEN_MINUS &&
         codegen_type_is_float(c, T(c, vt)->base)) {
-        /* a wide float vector and a scalar: its bits in every lane */
+        /* -a on a wide float vector: the sign bit flipped */
+        int64_t sign_bits = static_cast<int64_t>(0x8000000000000000);
+
+        if (codegen_type_size(c, T(c, vt)->base) == 4)
+            sign_bits = static_cast<int64_t>(0x8000000080000000);
+        uint32_t sign = virbuild_insn_append(
+            e, vir::VIR_OP_VSPLAT, wide, 0,
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64, sign_bits), 0, 0);
+
+        virbuild_vector_store(
+            e,
+            virbuild_insn_append(e, vir::VIR_OP_X86, wide, 0,
+                                 virbuild_vector_load(e, wide, 8, ra, 0), sign,
+                                 x64_x86_operator_code("pxor")),
+            wide, d);
+        return true;
+    }
+    int divide_shift = virbuild_divide_shift(e, op, vt, a_vector, b_vector, rb);
+
+    if (wide && divide_shift >= 0) {
         uint32_t code = 0;
-        bool swapped = false;
+
+        if (x64_x86_shift_code(e, lex::LEX_TOKEN_GREATER_GREATER, vt, 0,
+                               &code)) {
+            code &= 0xfff;
+            if (wide == vir::VIR_TYPE_I64X4 ||
+                x64_x86_code_exists_on_zmm(code)) {
+                uint32_t count = virbuild_insn_append(
+                    e, vir::VIR_OP_VINSERT, vir::VIR_TYPE_I32X4, 0,
+                    virbuild_insn_append(
+                        e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I32X4, 0,
+                        virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0), 0,
+                        0),
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I32,
+                                              divide_shift),
+                    0);
+
+                virbuild_vector_store(
+                    e,
+                    virbuild_insn_append(
+                        e, vir::VIR_OP_X86, wide, 0,
+                        virbuild_vector_load(e, wide, 8, ra, 0), count, code),
+                    wide, d);
+                return true;
+            }
+        }
+    }
+    if (wide && !unary && a_vector != b_vector && !floating_compare) {
+        /* a wide vector and a scalar: the scalar in every lane (a shift: the
+           count in the low lane of an xmm register) */
+        uint32_t code = 0;
+        bool swapped = false, shift = op == lex::LEX_TOKEN_LESS_LESS ||
+                                      op == lex::LEX_TOKEN_GREATER_GREATER;
         unsigned size =
             static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        bool known;
 
-        if (x64_x86_operation_code(e, op, vt, &code, &swapped) &&
+        if (shift)
+            known = a_vector && x64_x86_shift_code(e, op, vt, 0, &code);
+        else
+            known = x64_x86_operation_code(e, op, vt, &code, &swapped);
+        if (known && shift)
+            code &= 0xfff;
+        if (known &&
             (wide == vir::VIR_TYPE_I64X4 || x64_x86_code_exists_on_zmm(code))) {
             int scalar = ra, vector = rb;
 
@@ -1213,24 +1358,20 @@ VPRIV bool virbuild_vector_operation(codegen_context *e, int op,
                 scalar = rb;
                 vector = ra;
             }
-            uint32_t pattern;
-            if (size == 4) {
-                pattern = virbuild_insn_append(
-                    e, vir::VIR_OP_MUL, vir::VIR_TYPE_I64, 0,
-                    virbuild_insn_append(
-                        e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0,
-                        virbuild_register_read(e, scalar, vir::VIR_TYPE_I64),
-                        virbuild_constant_integer(e, vir::VIR_TYPE_I64,
-                                                  0xffffffff),
-                        0),
-                    virbuild_constant_integer(e, vir::VIR_TYPE_I64,
-                                              0x100000001),
-                    0);
+            uint32_t splat;
+            if (shift) {
+                uint32_t zero = virbuild_insn_append(
+                    e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I32X4, 0,
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0), 0, 0);
+
+                splat = virbuild_insn_append(
+                    e, vir::VIR_OP_VINSERT, vir::VIR_TYPE_I32X4, 0, zero,
+                    virbuild_register_read(e, scalar, vir::VIR_TYPE_I32), 0);
             } else {
-                pattern = virbuild_register_read(e, scalar, vir::VIR_TYPE_I64);
+                splat = virbuild_insn_append(
+                    e, vir::VIR_OP_VSPLAT, wide, 0,
+                    virbuild_splat_pattern(e, scalar, size), 0, 0);
             }
-            uint32_t splat = virbuild_insn_append(e, vir::VIR_OP_VSPLAT, wide,
-                                                  0, pattern, 0, 0);
             uint32_t held = virbuild_vector_load(e, wide, 8, vector, 0);
             uint32_t x = splat, y = held; /* the operands in source order */
 
@@ -1260,11 +1401,14 @@ VPRIV bool virbuild_vector_operation(codegen_context *e, int op,
         return virbuild_vector_lanes(e, op, vt, a_vector, b_vector, ra, rb, d,
                                      unary, 16);
     }
-    if (!x64_vector_operation_exists(e, op, vt, a_vector, b_vector, unary))
+    /* (a vector of another width is the walker's, lane by lane) */
+    if (codegen_type_size(c, vt) != 16)
         return false;
     if (virbuild_vector_lanes(e, op, vt, a_vector, b_vector, ra, rb, d, unary,
                               0))
         return true;
+    if (!x64_vector_operation_exists(e, op, vt, a_vector, b_vector, unary))
+        return false;
     virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
 }
 VPRIV bool virbuild_vector_shuffle(codegen_context *e, const int *bytes, int ra,
