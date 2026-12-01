@@ -226,7 +226,19 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
     codegen_lvalue at = {
         .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
     int q;
-    if (r->is_in_memory) {
+    if (!r->is_in_memory && r->is_vector && !r->is_record) {
+        uint32_t ty = vir::VIR_TYPE_I64X2;
+        if (r->size == 32)
+            ty = vir::VIR_TYPE_I64X4;
+        else if (r->size == 64)
+            ty = vir::VIR_TYPE_I64X8;
+        uint32_t v = virbuild_vector_load(e, ty, 8, raddr, 0);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = ty;
+        q = -1;
+    } else if (r->is_in_memory) {
         q = virbuild_treg(e);
         virbuild_load(e, q, &at, 8, false);
         virbuild_copy(e, q, raddr, r->size);

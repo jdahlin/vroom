@@ -397,7 +397,11 @@ enum {
     CC_BUILTIN_ISLESSEQUAL,
     CC_BUILTIN_ISLESSGREATER,
     CC_BUILTIN_ISUNORDERED,
+    /* x86-64's CPU queries, expanded by the front end into reads of the C
+       runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.inc) */
     CC_BUILTIN_CPU_SUPPORTS,
+    CC_BUILTIN_CPU_IS,
+    CC_BUILTIN_CPU_INIT,
     CC_BUILTIN_ARM_RSR,
     CC_BUILTIN_FLT_ROUNDS,
     CC_BUILTIN_OS_LOG_FORMAT,

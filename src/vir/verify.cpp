@@ -164,7 +164,7 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
             for (uint32_t i = 0; i < 4; i++)
                 if ((i < n) !=
                         (VIR_GROUP_CLASS(w0, i) != vir::VIR_CLASS_NONE) ||
-                    VIR_GROUP_CLASS(w0, i) > vir::VIR_CLASS_F64)
+                    VIR_GROUP_CLASS(w0, i) > vir::VIR_CLASS_V512)
                     return "the piece classes do not match the piece count";
         } else if (k == vir::VIR_GROUP_MEM) {
             if (n || VIR_GROUP_SIZE(w1) == 0)
@@ -180,6 +180,25 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
     return nullptr;
 }
 
+/* the value type of a piece of a class; integer: what an integer one is */
+static uint8_t verify_class_type(uint32_t cl, uint8_t integer)
+{
+    switch (cl) {
+    case vir::VIR_CLASS_F32:
+        return vir::VIR_TYPE_F32;
+    case vir::VIR_CLASS_F64:
+        return vir::VIR_TYPE_F64;
+    case vir::VIR_CLASS_V128:
+        return vir::VIR_TYPE_I64X2;
+    case vir::VIR_CLASS_V256:
+        return vir::VIR_TYPE_I64X4;
+    case vir::VIR_CLASS_V512:
+        return vir::VIR_TYPE_I64X8;
+    default:
+        return integer;
+    }
+}
+
 /* the value types a group's words must have, in order: appends to ty[]; returns the count */
 static uint32_t verify_group_types(uint32_t w0, uint8_t *ty, bool sret_first)
 {
@@ -188,11 +207,8 @@ static uint32_t verify_group_types(uint32_t w0, uint8_t *ty, bool sret_first)
     switch (VIR_GROUP_KIND(w0)) {
     case vir::VIR_GROUP_REG:
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++)
-            ty[n++] = static_cast<uint8_t>(
-                VIR_GROUP_CLASS(w0, i) == vir::VIR_CLASS_F32 ? vir::VIR_TYPE_F32
-                : VIR_GROUP_CLASS(w0, i) == vir::VIR_CLASS_F64
-                    ? vir::VIR_TYPE_F64
-                    : 0xfe);
+            ty[n++] =
+                verify_class_type(VIR_GROUP_CLASS(w0, i), /*integer=*/0xfe);
         break;
     case vir::VIR_GROUP_MEM:
         ty[n++] = vir::VIR_TYPE_PTR;
@@ -819,9 +835,7 @@ static bool verify_result_type_is_ok(uint32_t w0, uint32_t ty)
     if (k == vir::VIR_GROUP_REG && np == 1)
         return VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_INT
                    ? ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_PTR
-               : VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_F32
-                   ? ty == vir::VIR_TYPE_F32
-                   : ty == vir::VIR_TYPE_F64;
+                   : ty == verify_class_type(VIR_GROUP_CLASS(w0, 0), 0);
     if (k == vir::VIR_GROUP_REG)
         return ty == vir::VIR_TYPE_MULTI;
     return ty == vir::VIR_TYPE_VOID;
@@ -1617,9 +1631,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                         ok = cl && (cl == vir::VIR_CLASS_INT
                                         ? x->type == vir::VIR_TYPE_I64 ||
                                               x->type == vir::VIR_TYPE_PTR
-                                    : cl == vir::VIR_CLASS_F32
-                                        ? x->type == vir::VIR_TYPE_F32
-                                        : x->type == vir::VIR_TYPE_F64);
+                                        : x->type == verify_class_type(cl, 0));
                         if (!ok)
                             vir::verify_fail(&v, "S5", b, i,
                                              "piece %u of group %u does not "

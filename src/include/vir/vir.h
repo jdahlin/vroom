@@ -215,11 +215,14 @@ enum {
 /* ---- 7.2: instruction flags ---- */
 enum {
     VIR_INSN_FLAG_NSW = 1,
-    VIR_INSN_FLAG_NUW = 2,     /* add sub mul shl neg */
-    VIR_INSN_FLAG_EXACT = 4,   /* sdiv udiv lshr ashr */
-    VIR_INSN_FLAG_NZ = 8,      /* clz ctz */
-    VIR_INSN_FLAG_INB = 16,    /* ptradd: reserved, 0 */
-    VIR_INSN_FLAG_MS = 4,      /* load, ext: sign-extend */
+    VIR_INSN_FLAG_NUW = 2,   /* add sub mul shl neg */
+    VIR_INSN_FLAG_EXACT = 4, /* sdiv udiv lshr ashr */
+    VIR_INSN_FLAG_NZ = 8,    /* clz ctz */
+    VIR_INSN_FLAG_INB = 16,  /* ptradd: reserved, 0 */
+    VIR_INSN_FLAG_MS = 4,    /* load, ext: sign-extend */
+    /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
+       not vpdpbusd */
+    VIR_INSN_FLAG_DOT_FMA = 1,
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,
@@ -433,7 +436,12 @@ enum {
     VIR_CLASS_NONE,
     VIR_CLASS_INT,
     VIR_CLASS_F32,
-    VIR_CLASS_F64
+    VIR_CLASS_F64,
+    /* a vector of 16, 32 or 64 bytes in one vector register (SysV's
+       __m128, __m256, __m512) */
+    VIR_CLASS_V128,
+    VIR_CLASS_V256,
+    VIR_CLASS_V512
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)

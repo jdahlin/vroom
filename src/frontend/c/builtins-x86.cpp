@@ -106,6 +106,102 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                 args);
 }
 
+/* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
+   clang, reads of the tables the C runtime fills (libgcc, compiler-rt) */
+static const struct x86_cpu_query {
+    const char *name;
+    bool is; /* __builtin_cpu_is: the word compared with value */
+    const char *table;
+    int word, value;
+} x86_cpu_queries[] = {
+#define CPU_FEATURE(name, table, word, bit) {name, false, table, word, bit},
+#define CPU_IS(name, table, word, value) {name, true, table, word, value},
+#include "frontend/c/cpu-supports.inc"
+#undef CPU_FEATURE
+#undef CPU_IS
+};
+
+/* the file's declaration of a runtime table of n words, or of the function
+   that fills them */
+static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
+                               cc::ast_qualified_type t, uint32_t loc)
+{
+    char padded[48] = {};
+    snprintf(padded, sizeof padded - 16, "%s", name);
+    uint32_t id = common::intern_copy(padded, strlen(padded));
+    uint32_t s = cc::library_implicit_declare(c, id, loc, t);
+    uint32_t n = cc::node_new(c, cc::AST_NODE_VARIABLE, c->syms[s].ty, loc);
+    AST_NODE(n)->a = s;
+    AST_NODE(n)->flags = cc::AST_NODE_FLAG_LVALUE;
+    return n;
+}
+
+CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
+                                          cc::IdList *args, uint32_t loc)
+{
+    cc::ast_qualified_type word = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+    cc::ast_qualified_type i = cc::type_basic(cc::AST_TYPE_INT);
+    if (!CC_X86_64(c)) {
+        cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
+                         b->name);
+        return cc::node_error_new(c, loc);
+    }
+    if (b->id == cc::CC_BUILTIN_CPU_INIT) {
+        uint32_t fn = x86_cpu_symbol(
+            c, "__cpu_indicator_init",
+            cc::type_function(c, cc::type_basic(cc::AST_TYPE_VOID), nullptr, 0,
+                              0),
+            loc);
+        uint32_t call = cc::node_new(c, cc::AST_NODE_CALL,
+                                     cc::type_basic(cc::AST_TYPE_VOID), loc);
+        AST_NODE(call)->a = cc::conversion_decay(c, fn);
+        return call;
+    }
+    uint32_t m = 0;
+    if (args->n == 1)
+        m = args->v[0];
+    while (m && (AST_NODE(m)->op == cc::AST_NODE_CAST ||
+                 AST_NODE(m)->op == cc::AST_NODE_ADDRESS))
+        m = AST_NODE(m)->a;
+    if (!m || AST_NODE(m)->op != cc::AST_NODE_STRING) {
+        cc::report_error(c, loc, "expression is not a string literal");
+        return cc::node_error_new(c, loc);
+    }
+    const cstr *text = &c->strs[AST_NODE(m)->a];
+    bool is = b->id == cc::CC_BUILTIN_CPU_IS;
+    const x86_cpu_query *q = nullptr;
+    for (const x86_cpu_query &entry : x86_cpu_queries)
+        if (entry.is == is && !strcmp(entry.name, text->s))
+            q = &entry;
+    if (!q) {
+        cc::report_error(c, loc, "invalid cpu feature string for builtin");
+        return cc::node_error_new(c, loc);
+    }
+    if (!q->table[0]) /* a feature clang no longer reads */
+        return cc::node_integer_new(c, 0, i, loc);
+    /* __cpu_model: vendor, type, subtype and a word of features;
+       __cpu_features2: three words of features */
+    uint32_t words = 3;
+    if (!strcmp(q->table, "__cpu_model"))
+        words = 4;
+    uint32_t table =
+        x86_cpu_symbol(c, q->table, cc::type_array(c, word, words, 0), loc);
+    uint32_t at = cc::node_new_operands(
+        c, cc::AST_NODE_INDEX, word, loc, cc::conversion_decay(c, table),
+        cc::node_integer_new(c, q->word, c->t_ptrdiff, loc));
+    AST_NODE(at)->flags = cc::AST_NODE_FLAG_LVALUE;
+    uint32_t value = cc::node_rvalue(c, at);
+    if (is)
+        return cc::node_binary_new(c, lex::LEX_TOKEN_EQUAL_EQUAL, i, value,
+                                   cc::node_integer_new(c, q->value, word, loc),
+                                   loc);
+    value = cc::node_binary_new(c, lex::LEX_TOKEN_GREATER_GREATER, word, value,
+                                cc::node_integer_new(c, q->value, i, loc), loc);
+    value = cc::node_binary_new(c, lex::LEX_TOKEN_AMPERSAND, word, value,
+                                cc::node_integer_new(c, 1, word, loc), loc);
+    return cc::conversion_apply(c, value, i);
+}
+
 /* a builtin of frontend/x86-stencil-names.inc: as above, its code the
    stencil of its row */
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,

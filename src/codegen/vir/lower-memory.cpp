@@ -404,6 +404,23 @@ VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
     return virbuild_insn_append(e, vir::VIR_OP_LOAD, vt, flags, a, 0, 0);
 }
 
+/* v, a vector of type ty, stored at *d */
+VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
+                                 const codegen_lvalue *d)
+{
+    virbuild_context *V = e->vir_builder;
+    uint32_t slot;
+    int64_t rel;
+    uint32_t to = virbuild_address_make(e, d, vir::type_size(ty), &slot, &rel);
+
+    /* what was known of the slot's bytes is forgotten */
+    if (slot != VIRBUILD_BLOCK_NONE)
+        V->slots[slot].exposed = 1;
+    virbuild_insn_append(e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
+                         virbuild_memory_flags_make(8, 8, false), to, v, 0);
+    virbuild_store_table_clear(e, true);
+}
+
 /* *d = x op y (code VIR_OP_X86's instruction) */
 static void virbuild_vector_result(codegen_context *e, uint32_t op,
                                    uint32_t code, uint32_t vt, int lane,
