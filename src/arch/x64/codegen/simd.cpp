@@ -1197,7 +1197,8 @@ static const char *const x64_x86_operators[] = {
     "permq",      "perm2i128",   "perm2f128",   "pgatherdd",   "gatherdps",
     "pgatherdq",  "gatherdpd",   "cvtph2ps",    "cvtps2ph",    "extracti32x8",
     "insertf128", "insertf32x4", "insertf64x4", "inserti64x4", "pmovdw",
-    "permpd"};
+    "permpd",     "pmulld",      "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",
+    "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1413,6 +1414,11 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
                   codegen_type_size(c, T(c, vt)->base) == 4 &&
                   !codegen_type_is_float(c, T(c, vt)->base);
 
+    if (dwords && p.op && codegen_type_size(c, vt) >= 32) {
+        /* (a ymm or zmm register: AVX2's and AVX-512's vpmulld) */
+        *swapped = false;
+        return x64_x86_operator_find("pmulld", code);
+    }
     if (!p.op || p.invert || p.bias || dwords ||
         op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
         return false;

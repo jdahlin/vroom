@@ -126,6 +126,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {"vsqrtps", 0, 1, 0x51, 1, 0, 0, 0},
             {"vcvtps2dq", 1, 1, 0x5b, 1, 0, 0, 0},
             {"vcvtph2ps", 1, 2, 0x13, 1, 0, 0, 0},
+            {"vpmovzxdq", 1, 2, 0x35, 1, 0, 0, 0},
+            {"vpmovsxdq", 1, 2, 0x25, 1, 0, 0, 0},
             {"vcvtdq2ps", 0, 1, 0x5b, 1, 0, 0, 0},
             {"vcvttps2dq", 2, 1, 0x5b, 1, 0, 0, 0},
             {"vrcpps", 0, 1, 0x53, 1, 0, 0, 0},
@@ -442,10 +444,11 @@ enum X64EvexForm {
     BROADCAST_GENERAL, /* a 64-bit general register to every lane */
     BINARY_IMMEDIATE,  /* imm8, r/m, source, destination */
     UNARY_IMMEDIATE,   /* imm8, r/m, destination */
-    INSERT,  /* imm8, narrow r/m, source, destination; tuple: its bytes */
-    EXTRACT, /* imm8, source, narrow r/m; tuple: its bytes */
-    WIDEN,   /* half-width r/m, destination; tuple: the r/m bytes */
-    NARROW,  /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
+    INSERT,      /* imm8, narrow r/m, source, destination; tuple: its bytes */
+    EXTRACT,     /* imm8, source, narrow r/m; tuple: its bytes */
+    WIDEN,       /* half-width r/m, destination; tuple: the r/m bytes */
+    NARROW,      /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
+    NARROW_FROM, /* wide r/m, half-width destination (vcvtqq2ps) */
 };
 
 /* tuple: the bytes of a memory operand, the unit of disp8; 64 stands for the
@@ -489,7 +492,13 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
     {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
     {"vcvtph2ps", as::WIDEN, 2, 0x13, 1, 0, 32},
+    {"vpmovzxdq", as::WIDEN, 2, 0x35, 1, 0, 32},
+    {"vpmovsxdq", as::WIDEN, 2, 0x25, 1, 0, 32},
     {"vpmovdw", as::NARROW, 2, 0x33, 2, 0, 32},
+    {"vcvtuqq2ps", as::NARROW_FROM, 1, 0x7a, 3, 1, 64},
+    {"vcvtqq2ps", as::NARROW_FROM, 1, 0x5b, 0, 1, 64},
+    {"vcvtuqq2pd", as::LOAD, 1, 0x7a, 2, 1, 64},
+    {"vcvtqq2pd", as::LOAD, 1, 0xe6, 2, 1, 64},
     {"vpermq", as::BINARY, 2, 0x36, 1, 1, 64},
     {"vpermpd", as::BINARY, 2, 0x16, 1, 1, 64},
     {"vpermd", as::BINARY, 2, 0x36, 1, 0, 64},
@@ -670,6 +679,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     case as::TO_MASK:
     case as::EXTRACT:
     case as::NARROW:
+    case as::NARROW_FROM:
         wide = rm;
         break;
     case as::VECTOR_STORE:
@@ -732,6 +742,9 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     if (form == as::TEST || form == as::COMPARE || form == as::TO_MASK) {
         if (!x64_is_mask(dst) || dst->zero)
             return false;
+    } else if (form == as::NARROW_FROM) {
+        if (!x64_is_vector(dst) || dst->size * 2 != bytes)
+            return false;
     } else if (!x64_is_vector(dst) || dst->size != bytes)
         return false;
     switch (form) {
@@ -751,6 +764,8 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         return x64_vector_or_memory(rm, 16);
     case as::WIDEN:
         return bytes == 64 && x64_vector_or_memory(rm, 32);
+    case as::NARROW_FROM:
+        return x64_vector_or_memory(rm, bytes);
     case as::INSERT:
         return bytes > in->tuple && x64_vector_or_memory(rm, in->tuple);
     case as::LOAD:

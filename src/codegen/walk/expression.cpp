@@ -3204,11 +3204,30 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
     cc::Value cv;
+    int64_t limit = 64;
 
+    /* (a vector of several registers copied whole: its bytes) */
+    if (kind == cc::CC_LIBRARY_KIND_MEMCPY && x->c == 3 &&
+        cc::eval(c, c->lists[x->b + 2], &cv) &&
+        cv.kind == cc::CC_VALUE_INTEGER && cv.i > 64 && cv.i <= 512)
+        for (uint32_t side = 0; side < 2; side++) {
+            uint32_t arg_node = c->lists[x->b + side];
+
+            while (N(arg_node)->op == cc::AST_NODE_CAST &&
+                   codegen_type_is_pointer(c, N(N(arg_node)->a)->ty))
+                arg_node = N(arg_node)->a;
+            if (!codegen_type_is_pointer(c, N(arg_node)->ty))
+                continue;
+            cc::ast_qualified_type pointee = T(c, N(arg_node)->ty)->base;
+
+            if (codegen_type_is_vector(c, pointee) &&
+                static_cast<int64_t>(codegen_type_size(c, pointee)) == cv.i)
+                limit = static_cast<int64_t>(cv.i);
+        }
     if (!(kind >= cc::CC_LIBRARY_KIND_MEMCPY &&
           kind <= cc::CC_LIBRARY_KIND_MEMSET) ||
         !(cc::eval(c, c->lists[x->b + 2], &cv) &&
-          cv.kind == cc::CC_VALUE_INTEGER && cv.i >= 0 && cv.i <= 64) ||
+          cv.kind == cc::CC_VALUE_INTEGER && cv.i >= 0 && cv.i <= limit) ||
         (kind == cc::CC_LIBRARY_KIND_MEMSET &&
          !(cc::eval(c, c->lists[x->b + 1], &cv) &&
            cv.kind == cc::CC_VALUE_INTEGER)))

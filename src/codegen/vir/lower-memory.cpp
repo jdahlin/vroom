@@ -748,6 +748,51 @@ VPRIV void virbuild_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
         virbuild_insn_append(
             e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID, fl, d,
             virbuild_insn_append(e, vir::VIR_OP_LOAD, type, fl, s, 0, 0), 0);
+    } else if (e->copied_vector && !e->volatile_untag_depth &&
+               CODEGEN_IS_X64(e->compile_context) && n > 64 && n <= 512 &&
+               !codegen_type_is_bool_vector(e->compile_context,
+                                            e->copied_vector) &&
+               codegen_type_size(e->compile_context, e->copied_vector) == n &&
+               (virbuild_wide_type(e, 64) ? n % 64 == 0 : n % 32 == 0) &&
+               (virbuild_wide_type(e, 64) || virbuild_wide_type(e, 32))) {
+        /* a vector of several registers: each register's worth in turn */
+        uint64_t chunk = 32;
+        uint32_t type = virbuild_wide_type(e, 32);
+
+        if (virbuild_wide_type(e, 64)) {
+            chunk = 64;
+            type = virbuild_wide_type(e, 64);
+        }
+        uint32_t fl = virbuild_memory_flags_make(8, 8, false);
+
+        /* (every part is read before any is written: the two may overlap) */
+        uint32_t part[8];
+        uint32_t count = static_cast<uint32_t>(n / chunk);
+
+        for (uint32_t k = 0; k < count; k++) {
+            uint32_t from = s;
+
+            if (k)
+                from = virbuild_insn_append(
+                    e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, s,
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                              static_cast<int64_t>(k * chunk)),
+                    0);
+            part[k] =
+                virbuild_insn_append(e, vir::VIR_OP_LOAD, type, fl, from, 0, 0);
+        }
+        for (uint32_t k = 0; k < count; k++) {
+            uint32_t to = d;
+
+            if (k)
+                to = virbuild_insn_append(
+                    e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, d,
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                              static_cast<int64_t>(k * chunk)),
+                    0);
+            virbuild_insn_append(e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID, fl,
+                                 to, part[k], 0);
+        }
     } else if (n == 1 || n == 2 || n == 4 ||
                n ==
                    8) { /* one load and store (memcpy(&u, &d, 8)): promotable */

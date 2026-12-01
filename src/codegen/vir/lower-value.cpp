@@ -1258,6 +1258,87 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
         return true;
     }
 
+    if (!codegen_type_is_float(c, fe) && codegen_type_is_float(c, te) &&
+        codegen_type_size(c, fe) == 8 &&
+        (codegen_type_size(c, te) == 4 || codegen_type_size(c, te) == 8) &&
+        bytes >= 64 && bytes % 64 == 0 && virbuild_wide_type(e, 64) &&
+        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
+                        X86_FEATURE_AVX512DQ)) {
+        /* quadwords to floats or doubles: AVX512DQ's vcvt[u]qq2ps and pd, 8
+           lanes at a time */
+        bool to_float = codegen_type_size(c, te) == 4,
+             sign = walk_type_is_signed(c, fe);
+        const char *mnemonic;
+
+        if (to_float && sign)
+            mnemonic = "cvtqq2ps";
+        else if (to_float)
+            mnemonic = "cvtuqq2ps";
+        else if (sign)
+            mnemonic = "cvtqq2pd";
+        else
+            mnemonic = "cvtuqq2pd";
+        uint32_t source_type = virbuild_wide_type(e, 64);
+        uint32_t result_type = source_type;
+
+        if (to_float)
+            result_type = virbuild_wide_type(e, 32);
+        if (!result_type)
+            return false;
+        for (uint64_t at = 0; at < bytes; at += 64) {
+            codegen_lvalue part = *d;
+
+            part.offset += static_cast<int64_t>(to_float ? at / 2 : at);
+            uint32_t held = virbuild_vector_load(e, source_type, 8, ra,
+                                                 static_cast<int>(at));
+
+            virbuild_vector_store(
+                e,
+                virbuild_insn_append(
+                    e, vir::VIR_OP_X86, result_type, 0, held, held,
+                    x64_x86_operator_code(mnemonic) | X64_X86_UNARY),
+                result_type, &part);
+        }
+        return true;
+    }
+    if (!codegen_type_is_float(c, fe) && !codegen_type_is_float(c, te) &&
+        codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 8 &&
+        codegen_type_size(c, to) == 2 * bytes && bytes >= 16) {
+        /* dwords to qwords: vpmovzxdq or vpmovsxdq, a ymm or zmm of qwords
+           from each half-register of dwords */
+        unsigned source_bytes = 16;
+        uint32_t result_type = virbuild_wide_type(e, 32);
+
+        if (virbuild_wide_type(e, 64) && bytes % 32 == 0) {
+            source_bytes = 32;
+            result_type = virbuild_wide_type(e, 64);
+        }
+        if (!result_type || bytes % source_bytes)
+            return false;
+        uint32_t source_type = vir::VIR_TYPE_I64X2;
+
+        if (source_bytes == 32)
+            source_type = virbuild_wide_type(e, 32);
+        uint32_t code =
+            x64_x86_operator_code(walk_type_is_signed(c, fe) ? "pmovsxdq"
+                                                             : "pmovzxdq") |
+            X64_X86_UNARY;
+
+        for (uint64_t at = 0; at < bytes; at += source_bytes) {
+            codegen_lvalue part = *d;
+
+            part.offset += static_cast<int64_t>(at * 2);
+            uint32_t held = virbuild_vector_load(e, source_type, 8, ra,
+                                                 static_cast<int>(at));
+
+            virbuild_vector_store(e,
+                                  virbuild_insn_append(e, vir::VIR_OP_X86,
+                                                       result_type, 0, held,
+                                                       held, code),
+                                  result_type, &part);
+        }
+        return true;
+    }
     if (codegen_type_size(c, fe) != 4 || codegen_type_size(c, te) != 4 ||
         codegen_type_size(c, to) != bytes ||
         codegen_type_is_float(c, fe) == codegen_type_is_float(c, te))
