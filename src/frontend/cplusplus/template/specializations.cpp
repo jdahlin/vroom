@@ -553,9 +553,9 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
             "an explicit instantiation outside plain namespace scope");
     auto d = n[n.size() - 1];
     if (!d.is(syntax_kind::simple_declaration))
-        return not_supported_because(
-            n, "temp.explicit",
-            "an explicit instantiation that is not a simple-declaration");
+        return ill_formed(
+            n, "an explicit instantiation that is not a simple-declaration",
+            "temp.explicit");
     /* [ext:gnu_attributes] before the declaration, as libc++'s
        extern template _LIBCPP_EXPORTED_FROM_ABI void f<T>(T): only those
        that change nothing vcc generates (visibility("default")) */
@@ -661,9 +661,8 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
     }
     if (tail.size() != 3 || !tail[0].is(syntax_kind::decl_specifier_seq) ||
         tail[1].is_token() || !tail[2].is(preprocessing_op_or_punc::SEMICOLON))
-        return not_supported_because(
-            n, "temp.explicit",
-            "an explicit instantiation declaration of an unhandled form");
+        return ill_formed(n, "an ill-formed explicit instantiation declaration",
+                          "temp.explicit");
     /* a member function of a class template's specialization:
        S<A>::f(...) */
     /* (a pointer or reference return type puts the name under ptr-declarator:
@@ -942,9 +941,10 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
     uint32_t count = static_cast<uint32_t>(arguments.size());
     if (count != ft.parameter_count ||
         find_instantiation(ft.entity, arguments.data(), count))
-        return not_supported_because(n, "temp.expl.spec",
-                                     "a variable specialization already used "
-                                     "or with a wrong argument count");
+        return ill_formed(n,
+                          "a variable specialization already used "
+                          "or with a wrong argument count",
+                          "temp.expl.spec");
     uint32_t index = record_instantiation(ft, arguments.data(), count);
     instantiations.at_index(index).explicit_specialization = true;
     variable_instantiating = index + 1;
@@ -1019,9 +1019,10 @@ analysis_result semantic_analysis::variable_explicit_instantiation(
             instantiation_kind::none ||
         !namespace_encloses(current_scope,
                             entity_table[primary.entity].enclosing))
-        return not_supported_because(n, "temp.explicit",
-                                     "a variable instantiation of mismatched "
-                                     "type, linkage or namespace");
+        return ill_formed(n,
+                          "a variable instantiation of mismatched "
+                          "type, linkage or namespace",
+                          "temp.explicit");
     mark_explicit_instantiation(e, extern_);
     return analysis_result::well_formed;
 }
@@ -1566,8 +1567,8 @@ analysis_result semantic_analysis::named_specialization(
     if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
         owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
-        return not_supported_because(
-            n, rule, "the template is a member of another scope or primary");
+        return ill_formed(
+            n, "the template is a member of another scope or primary", rule);
     /* [temp.deduct.decl]/1: the arguments from the function type */
     owned_array<bool> set;
     uint32_t given = static_cast<uint32_t>(values.size());
@@ -1634,10 +1635,11 @@ analysis_result semantic_analysis::named_specialization(
             entity_table[e].details().explicitly_instantiated ==
                 instantiation_kind::definition ||
             (extern_ && x.defined))
-            return not_supported_because(
-                n, rule,
+            return ill_formed(
+                n,
                 "an explicit instantiation after a specialization, "
-                "definition or use");
+                "definition or use",
+                rule);
         if (extern_) {
             instantiations[instantiation_ref::from_number(prior)].pending =
                 false;
@@ -1655,9 +1657,9 @@ analysis_result semantic_analysis::named_specialization(
        definition is not looked for further on: not yet */
     if (!specialization && !extern_ && !f.definition &&
         (!member_of || conversion))
-        return not_supported_because(
-            n, rule,
-            "an explicit instantiation of an undefined function template");
+        return ill_formed(
+            n, "an explicit instantiation of an undefined function template",
+            rule);
     entity_index e = 0;
     /* (an explicit specialization or an explicit instantiation
        declaration does not instantiate the definition) */
@@ -1896,9 +1898,8 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
     require_complete(c);
     const entity &k = entity_table[c];
     if (!k.defined)
-        return not_supported_because(
-            n, "temp.explicit",
-            "an explicit instantiation of an undefined class");
+        return ill_formed(n, "an explicit instantiation of an undefined class",
+                          "temp.explicit");
     if (k.union_)
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
@@ -1935,9 +1936,9 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
     }
     instantiation_kind was = entity_table[c].details().explicitly_instantiated;
     if (was == instantiation_kind::definition)
-        return not_supported_because(
-            n, "temp.explicit",
-            "a repeated explicit instantiation definition of a class");
+        return ill_formed(
+            n, "a repeated explicit instantiation definition of a class",
+            "temp.explicit");
     mark_explicit_instantiation(c, extern_);
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {

@@ -613,10 +613,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             continue;
         if (k || !may_qualify || variadic ||
             tokens.files.behavior.edition < standard_edition::cplusplus_23)
-            return not_supported_because(declarations2[k], "dcl.fct",
-                                         "an explicit object parameter that "
-                                         "is not the first of a member "
-                                         "function's");
+            return ill_formed(declarations2[k],
+                              "an explicit object parameter that "
+                              "is not the first of a member "
+                              "function's",
+                              "dcl.fct");
         explicit_object = true;
     }
     if (explicit_object && counts_the_object(parameters))

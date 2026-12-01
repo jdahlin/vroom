@@ -4899,6 +4899,9 @@ class semantic_analysis
     constructible_types(SyntaxRef n, qualified_type t,
                         checked_span<const qualified_type> types, bool nothrow,
                         bool &value);
+    /* whether the function f is declared not to throw: its type's
+       specification from C++17, its own before ([except.spec]) */
+    bool declared_non_throwing(entity_index f) const;
     bool class_destructible(entity_index c, bool &throws,
                             bool subobject = false);
     bool default_initializer_pending(entity_index c) const;

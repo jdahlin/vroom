@@ -1548,9 +1548,9 @@ semantic_analysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         }
         if (c.is(syntax_kind::gnu_designation)) {
             if (!designated)
-                return not_supported_because(
-                    list, "dcl.init.aggr",
-                    "a GNU designator where none is allowed");
+                return ill_formed(list,
+                                  "a GNU designator where none is allowed",
+                                  "dcl.init.aggr");
             pending.clear();
             for (uint32_t i = 0; i < c.size(); i++) {
                 SyntaxElement d = c[i];
@@ -2266,10 +2266,11 @@ analysis_result semantic_analysis::class_list_initialization(
             return ill_formed(list, "no constructor takes the elements",
                               "over.match.list");
         if (clauses.empty() || none_declared)
-            return not_supported_because(
-                list, "over.match.list",
+            return ill_formed(
+                list,
                 "list-initialization of a non-aggregate with no constructor "
-                "match");
+                "match",
+                "over.match.list");
         return constructor_list_initialization(list, clauses, type, direct,
                                                result);
     }

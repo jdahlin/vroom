@@ -1185,10 +1185,11 @@ analysis_result semantic_analysis::friend_member_function(
         if (constructor && !type_table[type.unqualified()].parameter_count &&
             entity_table[k].member_count &&
             edition < standard_edition::cplusplus_20)
-            return not_supported_because(
-                n, "class.friend",
+            return ill_formed(
+                n,
                 "a friend of an implicit default constructor of a class with "
-                "members before C++20");
+                "members before C++20",
+                "class.friend");
         if (is_constexpr != constexpr_implicit)
             return ill_formed_at_token(
                 m.id,

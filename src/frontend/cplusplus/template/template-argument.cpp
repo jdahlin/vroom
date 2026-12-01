@@ -1119,9 +1119,9 @@ analysis_result semantic_analysis::template_argument_for(
                               "of a type parameter",
                               "temp.arg.type");
         if (!written.is(syntax_kind::type_id))
-            return not_supported_because(
-                at, "temp.arg",
-                "a type template argument that is not a type-id");
+            return ill_formed(at,
+                              "a type template argument that is not a type-id",
+                              "temp.arg");
         return type_id(written, out.type);
     }
     if (written.is(syntax_kind::type_id))
@@ -1662,9 +1662,9 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         address_of = true;
     }
     if (reference && address_of)
-        return not_supported_because(
-            at, "temp.arg.nontype",
-            "the address-of operator for a reference parameter's argument");
+        return ill_formed(
+            at, "the address-of operator for a reference parameter's argument",
+            "temp.arg.nontype");
     /* [over.over]/1: "a non-type template parameter": an overload set's
        name is the function the parameter's type selects */
     function_set set;

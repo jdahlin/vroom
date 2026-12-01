@@ -1083,9 +1083,10 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
     if (is_integral(m.type) && m.evaluation != constness::not_constant)
         /* an integral constant expression with value zero: a null pointer
            constant in C++03, clang's extension after */
-        return not_supported_because(
-            at, "conv.ptr",
-            "an integral constant expression used as a null pointer constant");
+        return ill_formed(
+            at,
+            "an integral constant expression used as a null pointer constant",
+            "conv.ptr");
     if (from == fundamental_type::none) {
         /* [expr.prim.lambda.closure]/8: a generic lambda without a
            lambda-capture has a conversion function template to pointer to

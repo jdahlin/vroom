@@ -549,8 +549,8 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        [dcl.array]/1: "T ... shall not be ... an abstract class type"),
        where clang still reports it */
     if (abstract_class(type))
-        return not_supported_because(at, "class.abstract",
-                                     "an array of an abstract class");
+        return ill_formed(at, "an array of an abstract class",
+                          "class.abstract");
     /* [ext:clang_vla] an array of variable length arrays: not analysed */
     if (has_variable_bound(type))
         return not_supported_because(at, "dcl.array",

@@ -463,7 +463,8 @@ analysis_result semantic_analysis::template_head_parameters(
     auto head = n[0];
     if (!template_head_list(head, parameters))
         return not_supported_because(
-            n, "temp.pre", "a template-head with an unhandled parameter list");
+            n, "temp.pre",
+            "a template-head whose parameter list is not allowed");
     /* [dcl.fct]/22: the invented template-parameters after the declared */
     if (!abbreviated_parameters(n, parameters))
         return not_supported_because(n, "temp.variadic",
@@ -1847,10 +1848,11 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                     own_pattern) {
                     if (!own_pattern || a.is_token() || pack >= count ||
                         arguments.size() < pack)
-                        return not_supported_because(
-                            id, "temp.variadic",
+                        return ill_formed(
+                            id,
                             "a template argument pack expansion that cannot be "
-                            "expanded");
+                            "expanded",
+                            "temp.variadic");
                     elements.append(dependent_pack_element(a));
                     continue;
                 }
@@ -1914,9 +1916,9 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
     if (r == analysis_result::ill_formed) {
         if (substituting)
             return r;
-        return not_supported_because(
-            id, "temp.arg",
-            "a default template argument that is ill-formed here");
+        return ill_formed(id,
+                          "a default template argument that is ill-formed here",
+                          "temp.arg");
     }
     return r;
 }

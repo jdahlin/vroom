@@ -1149,17 +1149,30 @@ analysis_result semantic_analysis::noexcept_operator(SyntaxRef n,
 {
     /* before C++17 a function's exception specification is not part of
        its type, and not kept (parameter-declaration-clause.cpp) */
-    if (n.size() != 4 || !tokens.files.behavior.has(
-                             language_feature::exception_specification_in_type))
+    if (n.size() != 4)
         return not_supported_because(n, "expr.unary.noexcept",
-                                     "a noexcept operator, unhandled form or "
-                                     "no noexcept in function types");
+                                     "a noexcept operator of an unhandled "
+                                     "form");
     expression_meaning e;
+    size_t classes_before = semantics.size();
     unevaluated++;
     analysis_result r = expression(n[2], e);
     unevaluated--;
     if (r != analysis_result::well_formed)
         return r;
+    /* before C++17 only calls are judged: a class's implicit and defaulted
+       members keep no specification then */
+    if (!tokens.files.behavior.has(
+            language_feature::exception_specification_in_type))
+        for (size_t k = classes_before; k < semantics.size(); k++) {
+            const semantic_node &made = semantics[static_cast<uint32_t>(k)];
+            if (made.type.unqualified() &&
+                type_table[made.type.unqualified()].kind ==
+                    type_kind::class_type)
+                return not_supported_because(
+                    n, "expr.unary.noexcept",
+                    "noexcept of an operand with a class object, before C++N");
+        }
     bool throwing = false;
     VTRY_SET(r, potentially_throwing(n, e.node, throwing, true));
     m = integer_constant(fundamental_type::bool_, !throwing, n.first_token());
@@ -1285,7 +1298,34 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                 (entity_table[callee.entity_a()].gnu_flags & gnu_nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
-            if (nothrow && !f.non_throwing)
+            bool quiet = f.non_throwing;
+            if (!tokens.files.behavior.has(
+                    language_feature::exception_specification_in_type)) {
+                /* before C++17 the specification is the function's, and
+                   one called through a pointer is not followed */
+                if (callee.kind != semantic_kind::entity || !callee.a)
+                    return not_supported_because(
+                        n, "expr.unary.noexcept",
+                        "noexcept of an indirect call before C++N");
+                exception_allowance allows =
+                    entity_table[callee.entity_a()].exceptions.allows;
+                if (allows == exception_allowance::unknown)
+                    return not_supported_because(
+                        n, "expr.unary.noexcept",
+                        "noexcept of a call whose specification is not known");
+                /* a constructor or assignment operator with none written
+                   may be defaulted, its specification its subobjects' */
+                const entity &called = entity_table[callee.entity_a()];
+                if (allows == exception_allowance::implicit &&
+                    (called.implicit || called.nonstatic_member) &&
+                    !called.exceptions.written)
+                    return not_supported_because(
+                        n, "expr.unary.noexcept",
+                        "noexcept of a member call with no specification "
+                        "written, before C++N");
+                quiet = allows == exception_allowance::none;
+            }
+            if (nothrow && !quiet)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call to a nothrow function declared without "
@@ -1293,7 +1333,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             bool scalar_comparison =
                 callee.kind == semantic_kind::entity && callee.a &&
                 entity_table[callee.entity_a()].compares_scalars;
-            if (!f.non_throwing && !scalar_comparison) {
+            if (!quiet && !scalar_comparison) {
                 throwing = true;
                 break;
             }
@@ -1309,6 +1349,11 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                specification is its subobjects' ([except.spec]/8-9) */
             if (s.b) {
                 const entity &c = entity_table[s.entity_b()];
+                if (c.implicit && default_initializer_pending(c.enclosing))
+                    return not_supported_because(
+                        n, "except.spec",
+                        "noexcept of a constructor whose default member "
+                        "initializers are not complete");
                 if (c.implicit) {
                     bool known = true;
                     if (implicit_constructor_throws(s.entity_b(), known)) {
@@ -1320,7 +1365,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                             n, "except.spec",
                             "noexcept of an implicit constructor with unknown "
                             "exception specification");
-                } else if (!type_table[c.type.unqualified()].non_throwing) {
+                } else if (!declared_non_throwing(s.entity_b())) {
                     throwing = true;
                     break;
                 }

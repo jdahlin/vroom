@@ -438,18 +438,19 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         template_ref ct = class_template_of(held);
         if (!ct || function_templates[ct].name != held ||
             function_templates[ct].primary)
-            return not_supported_because(n, "temp.class",
-                                         "a class template declaration of a "
-                                         "name declared as something else");
+            return ill_formed(n,
+                              "a class template declaration of a "
+                              "name declared as something else",
+                              "temp.class");
         const function_template d = function_templates[ct];
         if (entity_table[d.entity].enclosing != outer ||
             d.parameter_count != parameters.size() ||
             !same_template_parameters(first, d.first_parameter,
                                       d.parameter_count) ||
             !same_constraints(d.declaration, n))
-            return not_supported_because(
-                n, "temp.class",
-                "a class template redeclaration that differs from the first");
+            return ill_formed(
+                n, "a class template redeclaration that differs from the first",
+                "temp.class");
         VTRY(added, redeclared_template_defaults(
                         n, d, first, static_cast<bool>(d.definition)));
         if (alignment_declared)

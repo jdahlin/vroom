@@ -261,9 +261,9 @@ analysis_result semantic_analysis::alias_template_specialization(
         if (!satisfied && substituting)
             return analysis_result::ill_formed;
         if (!satisfied)
-            return not_supported_because(
-                id, "temp.names",
-                "an alias template-id whose constraints are not satisfied");
+            return ill_formed(
+                id, "an alias template-id whose constraints are not satisfied",
+                "temp.names");
     }
     entity_index scope =
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),

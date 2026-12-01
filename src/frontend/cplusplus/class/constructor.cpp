@@ -1173,9 +1173,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         used(m.id, c);
     for (const parameter_meaning &parameter : function_parameters)
         if (parameter.default_argument)
-            return not_supported_because(
-                n, "dcl.fct.def.default",
-                "a defaulted special member with a default argument");
+            return ill_formed(
+                n, "a defaulted special member with a default argument",
+                "dcl.fct.def.default");
     const struct type &f = type_table[type.unqualified()];
     if (f.variadic)
         return not_supported_because(n, "dcl.fct.def.default",
@@ -4333,10 +4333,10 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                copy constructor takes a non-const reference: neither is
                analysed */
             if (r == analysis_result::ill_formed)
-                return not_supported_because(
-                    n, "class.copy.ctor",
-                    "a subobject's copy is deleted, ambiguous or "
-                    "inaccessible (defined as deleted)");
+                return ill_formed(n,
+                                  "a subobject's copy is deleted, ambiguous or "
+                                  "inaccessible (defined as deleted)",
+                                  "class.copy.ctor");
             if (r != analysis_result::well_formed)
                 return r;
             /* a trivial constructor selected where the class's copy is

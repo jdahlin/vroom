@@ -247,13 +247,14 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                  type_kind::placeholder);
         if (parameters.size() != 1 || (!char_pack && !class_nttp) ||
             type_table[type.unqualified()].parameter_count != 0)
-            return not_supported_because(
-                n, "over.literal",
-                "a literal operator template with an unhandled parameter list");
+            return ill_formed(n,
+                              "a literal operator template whose parameter "
+                              "list is not allowed",
+                              "over.literal");
     }
     if (c_language)
-        return not_supported_because(
-            n, "temp.fct", "a function template with C language linkage");
+        return ill_formed(n, "a function template with C language linkage",
+                          "temp.fct");
     /* [temp.res]/6: the definition's constructs that depend on no
        template parameter, checked here */
     if (defines && !defining_class && is_namespace(outer))

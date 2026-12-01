@@ -240,9 +240,9 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
         scalar = &left;
     if (!(left_vector && right_vector)) {
         if (!is_arithmetic(scalar->type))
-            return not_supported_because(
-                n, "ext.gnu",
-                "a vector operator with a non-arithmetic scalar operand");
+            return ill_formed(
+                n, "a vector operator with a non-arithmetic scalar operand",
+                "ext.gnu");
         bool fits = true;
         /* [ext:clang_ext_vector_type] clang converts any integer that is
            no constant to an extended vector's integer element, truncated */

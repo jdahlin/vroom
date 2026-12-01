@@ -591,8 +591,10 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
                  type_kind::class_type)) {
             if (fundamental_of(m.type) == fundamental_type::none &&
                 pointer.kind != type_kind::pointer)
-                return not_supported_because(
-                    n, "expr.ref", "-> on an operand of an unhandled type");
+                return ill_formed(n,
+                                  "-> on an operand that is no pointer or "
+                                  "class with operator->",
+                                  "expr.ref");
             /* [ext:clang_ext_vector_type]: v->xy, an element access of a
                vector, is not analysed */
             if (pointer.kind == type_kind::pointer &&

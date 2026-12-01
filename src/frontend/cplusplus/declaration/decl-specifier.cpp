@@ -1908,9 +1908,9 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                         other_type = true;
                 }
                 if (other_type)
-                    return not_supported_because(
-                        seq, specifier_subclause(kw),
-                        "auto as a storage class before C++11");
+                    return ill_formed(seq,
+                                      "auto as a storage class before C++11",
+                                      specifier_subclause(kw));
             }
             if (named)
                 k.alone++;
@@ -1923,9 +1923,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                in the declaration of a constructor or conversion function
                within its class definition" */
             if (!explicit_allowed)
-                return not_supported_because(
-                    seq, specifier_subclause(kw),
-                    "explicit outside a constructor or conversion function");
+                return ill_formed(
+                    seq,
+                    "explicit outside a constructor or conversion function",
+                    specifier_subclause(kw));
             count(explicit_, t, "explicit");
             break;
         case standard_keyword::friend_:

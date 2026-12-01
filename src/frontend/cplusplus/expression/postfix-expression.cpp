@@ -467,8 +467,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     require_complete(shape.entity);
     if (shape.kind == type_kind::class_type &&
         !entity_table[shape.entity].details().size)
-        return not_supported_because(n, "expr.typeid",
-                                     "typeid of an incomplete class");
+        return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
     entity_index std_ =
         entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     entity_index info = 0;
@@ -727,9 +726,9 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                     only = written.clause[1];
                 if (!only || (parenthesized && written.list_of_several()) ||
                     has_pack_expansion(only))
-                    return not_supported_because(
-                        n, "expr.type.conv",
-                        "auto(...) with other than one expression");
+                    return ill_formed(
+                        n, "auto(...) with other than one expression",
+                        "expr.type.conv");
                 expression_meaning argument;
                 VTRY(r, expression(only, argument));
                 VTRY_SET(r, operand_value(n, argument));
@@ -2256,9 +2255,9 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                               "called object type is not a function or "
                               "function pointer",
                               "over.call.object");
-        return not_supported_because(
-            n, "over.call.object",
-            "a call of a class object with no handled operator() or surrogate");
+        return ill_formed(
+            n, "no operator() or surrogate call function takes these arguments",
+            "over.call.object");
     }
     qualified_type function_type = f.type;
     /* [expr.call]/2: "For a call to a non-static member function, the
