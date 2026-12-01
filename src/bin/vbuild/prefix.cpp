@@ -15,6 +15,7 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -134,23 +135,46 @@ bool compiles(const PrefixGroup &g, std::string *errors)
     return status == 0 && emits_nothing(object);
 }
 
+bool newer(const struct stat &a, const struct stat &b)
+{
+    return a.st_mtim.tv_sec > b.st_mtim.tv_sec ||
+           (a.st_mtim.tv_sec == b.st_mtim.tv_sec &&
+            a.st_mtim.tv_nsec > b.st_mtim.tv_nsec);
+}
+
+// whether every header PREFIX includes is no newer than STAMP
+bool unchanged_since(const std::string &prefix, const std::string &stamp)
+{
+    struct stat checked, now;
+    std::ifstream f(prefix);
+    if (!f || stat(stamp.c_str(), &checked) != 0)
+        return false;
+    std::string line;
+    while (std::getline(f, line)) {
+        size_t from = line.find('"'), to = line.rfind('"');
+        if (from == std::string::npos || to <= from)
+            return false;
+        std::string header = line.substr(from + 1, to - from - 1);
+        if (stat(header.c_str(), &now) != 0 || newer(now, checked))
+            return false;
+    }
+    return true;
+}
+
 // Headers that do not compile after the ones before them are left out: the
 // one the first error names, else the first whose addition fails.
 bool make_prefix(PrefixGroup &g)
 {
     std::string errors;
-    // the same candidates as last time: the prefix that was found for them
-    std::string key;
-    for (const std::string &h : g.headers)
-        key += h + '\n';
+    // the prefix found last time stands while none of its headers is newer
+    // than that: the log of a prefix build names more headers each time
     std::string found = g.header + ".found";
-    std::string stamp = std::to_string(hash_command(key));
-    if (slurp(found) == stamp)
+    if (unchanged_since(g.header, found))
         return true;
     for (int drops = 0; drops <= kDrops; drops++) {
         write_prefix(g.header, g.headers, g.headers.size());
         if (compiles(g, &errors)) {
-            std::ofstream(found, std::ios::binary) << stamp;
+            std::ofstream(found, std::ios::binary) << g.headers.size() << "\n";
             return true;
         }
         size_t bad = g.headers.size();
