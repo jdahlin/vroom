@@ -1,39 +1,41 @@
-// [class.union]/2: one variant member of a union may have a default member
-// initializer; a default-initialized union has that member active.
-extern "C" int printf(const char *, ...);
+// [class.default.ctor]/2.2, [class.base.init]/9: a union with a default member
+// initializer is default-constructed through that member alone, although
+// another variant member has no default constructor.
+struct R {
+    R(int v) : value(v) {}
+    int value;
+};
 
 union U {
-    int a;
-    long b = 5;
-    float c;
+    R r;
+    unsigned char bytes[sizeof(R)] = {};
 };
+
 struct S {
-    U u;
-    int k = 1;
+    constexpr S() {}
+    bool initialized = false;
+    union {
+        R instance;
+        unsigned char buffer[sizeof(R)] = {};
+    };
 };
-union V {
-    int a = 3;
-    char c;
-};
-struct W {
-    union Inner {
-        short s = 9;
-        char t;
-    } in;
-    int tail = 2;
-};
+
+S global;
+
+__attribute__((noinline)) void dirty()
+{
+    volatile unsigned char fill[256];
+    for (int i = 0; i < 256; i++)
+        fill[i] = 0xa5;
+}
 
 int main()
 {
-    U x;
-    U z{7};
+    dirty();
+    U u;
     S s;
-    V v;
-    W w;
-    U *p = new U;
-    int r = (int)p->b;
-    delete p;
-    printf("%ld %d %ld %d %d %d %d\n", x.b, z.a, s.u.b, v.a, w.in.s, w.tail,
-           r);
+    for (unsigned i = 0; i < sizeof(R); i++)
+        if (u.bytes[i] || s.buffer[i] || global.buffer[i])
+            return 1;
     return 0;
 }
