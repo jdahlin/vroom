@@ -7,10 +7,12 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <unordered_set>
 
+#include <elf.h>
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -28,7 +30,7 @@ namespace
 // compiles, and a group smaller than twice that is not worth a prefix
 const size_t kShared = 10;
 // headers dropped from a prefix before giving it up
-const int kDrops = 30;
+const int kDrops = 60;
 
 bool ends_with(const std::string &s, const char *suffix)
 {
@@ -87,13 +89,41 @@ void write_prefix(const std::string &path,
         f << "#include \"" << headers[i] << "\"\n";
 }
 
-// whether a file that includes only the prefix compiles; *errors its output
+// Whether an object defines nothing a program would load.  A header with a
+// variable that is emitted wherever it is included (its initializer may call
+// what the file never links) must not reach files that did not include it
+// (PLAN-cxx-snapshot.md 3.2, 5).
+bool emits_nothing(const std::string &object)
+{
+    std::string o = slurp(object);
+    Elf64_Ehdr h;
+    if (o.size() < sizeof h)
+        return false;
+    std::memcpy(&h, o.data(), sizeof h);
+    if (std::memcmp(h.e_ident, ELFMAG, SELFMAG) != 0)
+        return false;
+    for (size_t i = 0; i < h.e_shnum; i++) {
+        Elf64_Shdr s;
+        size_t at = h.e_shoff + i * sizeof s;
+        if (at + sizeof s > o.size())
+            return false;
+        std::memcpy(&s, o.data() + at, sizeof s);
+        if ((s.sh_flags & SHF_ALLOC) && s.sh_size && s.sh_type != SHT_NOTE &&
+            s.sh_type != SHT_X86_64_UNWIND)
+            return false;
+    }
+    return true;
+}
+
+// whether a file that includes only the prefix compiles to an object with
+// nothing in it; *errors its output
 bool compiles(const PrefixGroup &g, std::string *errors)
 {
     std::string main = g.header + ".check.cpp", log = g.header + ".log";
     std::ofstream(main) << "#include \"" << absolute(g.header) << "\"\n";
     std::vector<std::string> argv = g.common;
-    argv.insert(argv.end(), {"-fsyntax-only", main});
+    std::string object = g.header + ".check.o";
+    argv.insert(argv.end(), {"-c", main, "-o", object});
     int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     pid_t pid = spawn(argv, fd, fd);
     close(fd);
@@ -101,7 +131,7 @@ bool compiles(const PrefixGroup &g, std::string *errors)
     if (pid < 0 || waitpid(pid, &status, 0) < 0)
         return false;
     *errors = slurp(log);
-    return status == 0;
+    return status == 0 && emits_nothing(object);
 }
 
 // Headers that do not compile after the ones before them are left out: the
@@ -109,12 +139,24 @@ bool compiles(const PrefixGroup &g, std::string *errors)
 bool make_prefix(PrefixGroup &g)
 {
     std::string errors;
+    // the same candidates as last time: the prefix that was found for them
+    std::string key;
+    for (const std::string &h : g.headers)
+        key += h + '\n';
+    std::string found = g.header + ".found";
+    std::string stamp = std::to_string(hash_command(key));
+    if (slurp(found) == stamp)
+        return true;
     for (int drops = 0; drops <= kDrops; drops++) {
         write_prefix(g.header, g.headers, g.headers.size());
-        if (compiles(g, &errors))
+        if (compiles(g, &errors)) {
+            std::ofstream(found, std::ios::binary) << stamp;
             return true;
+        }
         size_t bad = g.headers.size();
-        std::string first = absolute(errors.substr(0, errors.find(':')));
+        std::string first;
+        if (errors.find("error:") != std::string::npos)
+            first = absolute(errors.substr(0, errors.find(':')));
         for (size_t i = 0; i < g.headers.size(); i++)
             if (g.headers[i] == first)
                 bad = i;
