@@ -4677,7 +4677,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     }
     case semantic_kind::constant:
         /* A null pointer constant of pointer type (e.g. a function pointer
-           non-type template parameter defaulted to nullptr). */
+           non-type template parameter defaulted to a null pointer). */
         if (type_table[x.type.unqualified()].kind == type_kind::pointer &&
             x.value == 0) {
             v = constant_value();

@@ -127,6 +127,10 @@ CXX/class/class.compare/class.compare.default/p4.cpp:136 -std=c++23 -Wunused-fun
 CXX/class/class.compare/class.compare.default/p4.cpp:136 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:157 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.compare.default/p4.cpp:169 -std=c++2a -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++23 -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:210 -std=c++2a -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++23 -Wunused-function
+CXX/class/class.compare/class.compare.default/p4.cpp:28 -std=c++2a -Wunused-function
 CXX/class/class.compare/class.eq/p1.cpp:20 -std=c++2a
 CXX/class/class.compare/class.eq/p1.cpp:27 -std=c++2a
 CXX/class/class.compare/class.eq/p2.cpp:37 -std=c++2a
@@ -196,6 +200,12 @@ CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:132 -std=gnu++17
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:167 -std=c++11
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:167 -std=c++98
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:167 -std=gnu++17
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:169 -std=c++11
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:169 -std=c++98
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:169 -std=gnu++17
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:185 -std=c++11
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:185 -std=c++98
+CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:185 -std=gnu++17
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:205 -std=c++11
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:205 -std=c++98
 CXX/dcl.dcl/basic.namespace/namespace.udecl/p4.cpp:205 -std=gnu++17
@@ -1646,6 +1656,7 @@ CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp:236 -I. -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:44 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:45 -std=c++2a
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp:62 -std=c++2a
+CXX/expr/expr.prim/expr.prim.this/p4.cpp:44 -std=c++23 -Wno-unused-value
 CXX/expr/expr.unary/expr.delete/p5.cpp:28 -std=gnu++17
 CXX/expr/expr.unary/expr.delete/p5.cpp:35 -std=gnu++17
 CXX/expr/expr.unary/expr.new/p19.cpp:27 -std=gnu++17
@@ -1975,6 +1986,8 @@ CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:484 -std=gnu++17 -Wno-unused-val
 CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:501 -std=gnu++17 -Wno-unused-value
 CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:509 -std=gnu++17 -Wno-unused-value
 CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:526 -std=gnu++17 -Wno-unused-value
+CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:528 -std=gnu++17 -Wno-unused-value
+CXX/temp/temp.res/temp.dep/temp.dep.type/p4.cpp:563 -std=gnu++17 -Wno-unused-value
 CXX/temp/temp.res/temp.local/p1.cpp:17 -std=c++1z
 CXX/temp/temp.res/temp.local/p1.cpp:52 -std=c++1z
 CXX/temp/temp.res/temp.local/p3.cpp:12 -std=gnu++17
@@ -2364,9 +2377,19 @@ SemaCXX/constant-expression-cxx11.cpp:2373 -std=c++20 -isystem./Inputs -Wno-stri
 SemaCXX/constant-expression-cxx11.cpp:2373 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:2654 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:336 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:435 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:435 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:435 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:441 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:441 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:441 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:442 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:442 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:442 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:453 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:453 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:453 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
+SemaCXX/constant-expression-cxx11.cpp:463 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:748 -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:748 -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx11.cpp:748 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
@@ -2375,6 +2398,9 @@ SemaCXX/constant-expression-cxx11.cpp:762 -std=c++20 -isystem./Inputs -Wno-strin
 SemaCXX/constant-expression-cxx11.cpp:762 -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/constant-expression-cxx14.cpp:108 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:108 -std=c++20 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1101 -std=c++14 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1101 -std=c++20 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:1101 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:1221 -std=c++23 -Werror=return-type
@@ -2487,6 +2513,7 @@ SemaCXX/constexpr-builtin-stdc-memreverse8.cpp:7 -std=c++20
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp:74 -std=c++20
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp:87 -std=c++20
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp:96 -std=c++20
+SemaCXX/constexpr-late-instantiation.cpp:117 -std=c++2c
 SemaCXX/constexpr-late-instantiation.cpp:125 -std=c++2c
 SemaCXX/constexpr-late-instantiation.cpp:135 -std=c++2c
 SemaCXX/constexpr-late-instantiation.cpp:145 -std=c++2c
@@ -3376,6 +3403,10 @@ SemaCXX/opaque-enum-declaration-in-class-template.cpp:195 -std=c++14 -Wredeclare
 SemaCXX/opaque-enum-declaration-in-class-template.cpp:195 -std=c++20 -Wredeclared-class-member -Wconstant-conversion -Wdeprecated-declarations -Wc++11-narrowing
 SemaCXX/operator-arrow-temporary.cpp:8 -std=gnu++17
 SemaCXX/os_log.cpp:14 -std=c++20
+SemaCXX/overload-0x.cpp:85 -std=c++11
+SemaCXX/overload-0x.cpp:85 -std=gnu++17
+SemaCXX/overload-0x.cpp:86 -std=c++11
+SemaCXX/overload-0x.cpp:86 -std=gnu++17
 SemaCXX/overload-call-copycon.cpp:14 -std=c++11 -Wnon-pod-varargs
 SemaCXX/overload-call-copycon.cpp:14 -std=c++98 -Wnon-pod-varargs
 SemaCXX/overload-call-copycon.cpp:14 -std=gnu++17 -Wnon-pod-varargs
@@ -3429,6 +3460,9 @@ SemaCXX/pseudo-destructors.cpp:89 -std=c++11
 SemaCXX/qual-id-test.cpp:125 -std=c++11
 SemaCXX/qual-id-test.cpp:125 -std=c++98
 SemaCXX/qual-id-test.cpp:125 -std=gnu++17
+SemaCXX/qual-id-test.cpp:138 -std=c++11
+SemaCXX/qual-id-test.cpp:138 -std=c++98
+SemaCXX/qual-id-test.cpp:138 -std=gnu++17
 SemaCXX/recovery-expr-type.cpp:120 -std=gnu++17
 SemaCXX/recovery-expr-type.cpp:120 -std=gnu++20
 SemaCXX/recovery-expr-type.cpp:14 -std=gnu++17
@@ -3625,6 +3659,7 @@ SemaCXX/warn-array-comparion.cpp:20 -std=c++26 -Wdeprecated
 SemaCXX/warn-dangling-field.cpp:44 -Wdangling-field -std=c++11
 SemaCXX/warn-dangling-field.cpp:49 -Wdangling-field -std=c++11
 SemaCXX/warn-self-comparisons.cpp:5 -std=c++26 -Wdeprecated
+SemaCXX/warn-shadow-in-lambdas.cpp:165 -std=c++20 -Wshadow-all
 SemaCXX/warn-thread-safety-analysis.cpp:8401 -std=c++11 -Wthread-safety -Wthread-safety-pointer -Wthread-safety-beta -Wno-thread-safety-negative -DUSE_CAPABILITY=0
 SemaCXX/warn-thread-safety-analysis.cpp:8401 -std=c++11 -Wthread-safety -Wthread-safety-pointer -Wthread-safety-beta -Wno-thread-safety-negative -DUSE_CAPABILITY=1
 SemaCXX/warn-thread-safety-analysis.cpp:8401 -std=c++20 -Wthread-safety -Wthread-safety-pointer -Wthread-safety-beta -Wno-thread-safety-negative -DUSE_CAPABILITY=0
@@ -4407,7 +4442,9 @@ SemaTemplate/matrix-type.cpp:156 -std=c++11
 SemaTemplate/matrix-type.cpp:159 -std=c++11
 SemaTemplate/matrix-type.cpp:172 -std=c++11
 SemaTemplate/matrix-type.cpp:175 -std=c++11
+SemaTemplate/matrix-type.cpp:3 -std=c++11
 SemaTemplate/matrix-type.cpp:33 -std=c++11
+SemaTemplate/matrix-type.cpp:8 -std=c++11
 SemaTemplate/member-access-ambig.cpp:49 -std=gnu++17 -Wno-unused-comparison
 SemaTemplate/member-access-expr.cpp:166 -std=c++11
 SemaTemplate/member-access-expr.cpp:166 -std=c++98
@@ -4483,6 +4520,8 @@ SemaTemplate/recovery-crash.cpp:55 -std=c++98
 SemaTemplate/recovery-crash.cpp:55 -std=gnu++17
 SemaTemplate/recovery-tree-transform.cpp:3 -std=gnu++17
 SemaTemplate/recursive-template-instantiation.cpp:8 -std=gnu++17
+SemaTemplate/sort-types-builtin.cpp:102 -std=c++20 -DITANIUM
+SemaTemplate/sort-types-builtin.cpp:102 -std=c++20 -DMICROSOFT
 SemaTemplate/sort-types-builtin.cpp:11 -std=c++20 -DITANIUM
 SemaTemplate/sort-types-builtin.cpp:11 -std=c++20 -DMICROSOFT
 SemaTemplate/sort-types-builtin.cpp:115 -std=c++20 -DITANIUM
@@ -4495,6 +4534,8 @@ SemaTemplate/sort-types-builtin.cpp:16 -std=c++20 -DITANIUM
 SemaTemplate/sort-types-builtin.cpp:16 -std=c++20 -DMICROSOFT
 SemaTemplate/sort-types-builtin.cpp:6 -std=c++20 -DITANIUM
 SemaTemplate/sort-types-builtin.cpp:6 -std=c++20 -DMICROSOFT
+SemaTemplate/sort-types-builtin.cpp:80 -std=c++20 -DITANIUM
+SemaTemplate/sort-types-builtin.cpp:80 -std=c++20 -DMICROSOFT
 SemaTemplate/stack-exhaustion.cpp:28 -std=gnu++17 -DTEST=1
 SemaTemplate/stack-exhaustion.cpp:43 -std=gnu++17 -DTEST=2
 SemaTemplate/stack-exhaustion.cpp:59 -std=gnu++17 -DTEST=3
@@ -4640,6 +4681,9 @@ SemaTemplate/template-id-expr.cpp:202 -std=c++11
 SemaTemplate/template-id-expr.cpp:202 -std=gnu++17
 SemaTemplate/template-id-expr.cpp:210 -std=c++11
 SemaTemplate/template-id-expr.cpp:210 -std=gnu++17
+SemaTemplate/template-id-expr.cpp:272 -std=c++03
+SemaTemplate/template-id-expr.cpp:272 -std=c++11
+SemaTemplate/template-id-expr.cpp:272 -std=gnu++17
 SemaTemplate/typename-specifier-4.cpp:113 -std=c++11
 SemaTemplate/typename-specifier-4.cpp:113 -std=c++98
 SemaTemplate/typename-specifier-4.cpp:113 -std=gnu++17
