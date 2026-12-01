@@ -838,8 +838,8 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
         return not_supported_because(n, "over",
                                      "a member name that lookup does not find");
     }
-    if (member_template_id(n).is(syntax_kind::simple_template_id,
-                                 syntax_kind::template_id))
+    if (e && member_template_id(n).is(syntax_kind::simple_template_id,
+                                      syntax_kind::template_id))
         /* a template-id of no member function template analysis knows */
         return not_supported_because(
             n, "temp.names",
