@@ -9448,6 +9448,11 @@ class semantic_analysis
     /* ... that N::f names, N the identifier at token qualifier */
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
+    /* ... that A::B::f names: the plain names before it, outermost first */
+    bool qualifier_chain_function_set(const token_index *names, size_t count,
+                                      token_index at, function_set &out) const;
+    /* the token before at is a :: after a name */
+    bool is_scope_operator_before(token_index at) const;
     /* an operand that is such a name, kept as the overload set it is
        (m.overload_name); false if it is none */
     bool overload_set_operand(SyntaxElement e, expression_meaning &m) const;
