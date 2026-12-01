@@ -239,7 +239,8 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
                                     const dump_request &request,
                                     source_files &files, token_stream &tokens,
                                     diagnostic_consumer &diagnostics,
-                                    const char *prefix, common::Buffer *out)
+                                    const char *prefix, bool prefix_lazy,
+                                    common::Buffer *out)
 {
     (void)files;
     syntax_tree tree;
@@ -272,10 +273,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
            templates in the prefix too ([temp.point]/7) */
         analysis.instantiate_so_far(getenv("VCC_PREFIX_EARLY") != nullptr);
         uint32_t answered = analysis.allocation_names_answered;
-        int lazy = 0;
-        if (const char *level = getenv("VCC_LOWER_LAZY"))
-            lazy = level[0] - '0';
-        analysis.note_prefix_end(tokens.made(), lazy);
+        analysis.note_prefix_end(tokens.made(), prefix_lazy);
         if (o->boundary)
             o->boundary(o->boundary_context, &path);
         if (!tokens.pp.enter_main(path)) {
@@ -346,7 +344,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
 static bool compile_arguments(const cplusplus_compile_options *o,
                               implementation_defined_behavior &behavior,
                               diagnostic_options &settings, dump_request &r,
-                              const char *&prefix)
+                              const char *&prefix, bool &prefix_lazy)
 {
     for (auto argument : common::vspan(o->arguments, o->argument_count)) {
         const char *a = argument;
@@ -368,6 +366,8 @@ static bool compile_arguments(const cplusplus_compile_options *o,
             }
         } else if (!strncmp(a, "-fcxx-prefix=", 13))
             prefix = a + 13;
+        else if (!strcmp(a, "-fno-cxx-prefix-lazy"))
+            prefix_lazy = false;
         else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
             r.phase4_diagnostics_only = true;
         else if (!strcmp(a, "-fcxx-dump-sections"))
@@ -453,7 +453,8 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     implementation_defined_behavior behavior = compile_behavior(o, co);
     dump_request request;
     const char *prefix = nullptr;
-    if (!compile_arguments(o, behavior, settings, request, prefix))
+    bool prefix_lazy = true;
+    if (!compile_arguments(o, behavior, settings, request, prefix, prefix_lazy))
         return 1;
     owned_buffer out, messages;
     int status = 0;
@@ -522,7 +523,8 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
             dump_parser_tokens(request, files, tokens, diagnostics, out.get());
         else
             status = compile_translation_unit(o, p, co, request, files, tokens,
-                                              diagnostics, prefix, out.get());
+                                              diagnostics, prefix, prefix_lazy,
+                                              out.get());
     }
     for (const diagnostic_message &m : diagnostics.messages)
         diagnostics.render(m, messages.get());

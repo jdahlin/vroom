@@ -220,10 +220,9 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        since calls it */
     /* (a call of a trivial assignment operator copies the bytes where it
        is: only its address needs the function) */
-    /* PROTOTYPE, VCC_LOWER_LAZY=3: a prefix's droppable function waits for
-       a use too: "needed" is the prefix's need, not this translation
-       unit's */
-    bool of_prefix = analysis.prefix_lazy >= 3 &&
+    /* a prefix's droppable function waits for a use too: "needed" is the
+       prefix's need, not this translation unit's */
+    bool of_prefix = analysis.prefix_lazy &&
                      e.index() < analysis.prefix_entities &&
                      /* (defined in the prefix, not only declared there) */
                      node(x.definition).at.index() < analysis.prefix_tokens;
@@ -510,9 +509,7 @@ bool c_lowering::translation_unit()
         /* PROTOTYPE, VCC_LOWER_LAZY: a prefix's declaration with no
            definition gets its symbol where it is used, not in every
            translation unit */
-        if (d.entity.index() < analysis.prefix_entities &&
-            (analysis.prefix_lazy >= 2 ||
-             (analysis.prefix_lazy == 1 && !x.defined)))
+        if (d.entity.index() < analysis.prefix_entities && analysis.prefix_lazy)
             continue;
         if (x.enclosing &&
             analysis.entity_table[x.enclosing].kind == entity_kind::none)

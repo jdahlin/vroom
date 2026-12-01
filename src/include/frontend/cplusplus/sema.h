@@ -2345,11 +2345,13 @@ class semantic_analysis
     void analyse_declarations(const node_index *first, size_t count);
     void end_translation_unit();
     /* all: the project's templates too (PROTOTYPE, VCC_PREFIX_EARLY) */
-    /* PROTOTYPE (doc/PLAN-header-units.md): the entities before this are
-       a shared prefix's (0: no prefix) */
+    /* the entities and tokens before these are a shared prefix's (0: no
+       prefix) */
     uint32_t prefix_entities = 0, prefix_tokens = 0;
-    int prefix_lazy = 0; /* VCC_LOWER_LAZY's level */
-    void note_prefix_end(size_t token_count, int lazy)
+    /* the prefix's declarations get symbols, and its droppable functions
+       code, only when used (-fno-cxx-prefix-lazy) */
+    bool prefix_lazy = false;
+    void note_prefix_end(size_t token_count, bool lazy)
     {
         prefix_lazy = lazy;
         prefix_entities = static_cast<uint32_t>(entity_table.size());
