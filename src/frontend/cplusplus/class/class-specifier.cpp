@@ -3486,9 +3486,13 @@ analysis_result semantic_analysis::member_declarator(
                                        "a union shall not have a non-static "
                                        "data member of reference type",
                                        "class.union");
-        /* [temp.inst]/2: a member class only declared so far */
-        if (record.kind == type_kind::class_type)
-            define_deferred_member_class(record.entity, true);
+        /* [temp.inst]/2: a member class only declared so far (in-class
+           deferred, or an out-of-class member class definition of a class
+           template specialization) */
+        if (record.kind == type_kind::class_type) {
+            if (!define_deferred_member_class(record.entity, true))
+                complete_member_class(record.entity);
+        }
         uint64_t size = size_of_type(type);
         if (record.kind == type_kind::class_type && !size &&
             entity_table[record.entity].kind == entity_kind::class_type &&

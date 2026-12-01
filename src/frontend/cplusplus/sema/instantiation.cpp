@@ -1158,6 +1158,8 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
  */
 void semantic_analysis::complete_member_class(entity_index c)
 {
+    if (!c || entity_table[c].defined)
+        return;
     if (define_deferred_member_class(c))
         return;
     entity_index outer = entity_table[c].enclosing;
@@ -1166,7 +1168,7 @@ void semantic_analysis::complete_member_class(entity_index c)
         return;
     uint32_t index = entity_table[outer].instantiation.index();
     const instantiation_record record = instantiations.at_index(index);
-    if (record.specialization != outer || !record.defining)
+    if (record.specialization != outer)
         return;
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const template_member_definition o = template_member_definitions[m];
