@@ -87,15 +87,50 @@ spills).  Not a gap source at this scale.
 3. `value_type_mismatch`: locate it (one function of the 15 is enough),
    likely a float constant built as F64; **~0.7 MB** in skcms Skx/Hsw alone.
 
-## What was changed
+## Update: what the SIMD objects cost and what was done (same day)
 
-`virbuild_float_builtin` (codegen/vir/lower-value.cpp): its `constant()`
-helper read arguments with `cc::eval` only.  `_mm512_mask_floor_ps(x, -1, x)`
-is an inline function in clang's header, so inside the copy the mask is the
-parameter `__U`, which the walker holds as a constant
-(`walk_symbol_constant_get_t`) that `cc::eval` does not see; the stencil
-`ia32_rndscaleps_mask` was therefore never taken as `vrndscaleps`.  Now a
-variable with a known constant value counts as one.  Measured on
-`skcms_TransformSkx.cc`: VIR lowers 55 of 81 functions instead of 42,
-`.text` 2.13 MB -> 1.81 MB; `libskia.a` 25.59 -> 25.27 MB.
-`bench/vcc-ctests.py -j 8 --suite vcc`: 430/430.
+Per-function measurement of the SIMD objects showed the gap was three things,
+not one: functions VIR refused (the direct emitter, 20-60x clang), VIR-built
+functions that did a vector operation lane by lane through scalar registers
+and memory, and vectors that went through the frame as two i64 halves (no
+slot promotion).  `-fvir-report` now prints the failing builtin
+(`...: ia32_gathersiv16si`) and `type N read as M`; `-fvir-stats` as before.
+
+libskia `.text` (clang 2 485 KB): 16 658 KB at the start, **7 758 KB** now
+(`out/size-new2`, the whole tree rebuilt).  The six SIMD objects went from
+11.1 MB over clang's to 3.1 MB over (ml4 3 516 -> 1 126 KB, ml3 2 662 ->
+839, skcms Skx 1 764 -> 568, SkOpts.o 1 388 -> 435, skcms Hsw 903 -> 188,
+baseline 523 -> ~100).  The linked drawing program's text is 8.1 MB (16.3
+before; 11.85 with --gc-sections) and its output is byte-identical to
+clang's (`md5 c5cdb33e541e`).  Commits on this branch, in order:
+
+| change | what | saved (libskia) |
+|---|---|---|
+| mask constants of inlined header functions | `rndscaleps_mask` (floor), dword compare predicates | 0.3 MB |
+| 16-byte integer vector plans in VIR | unsigned `<`, `<=`, `!=`, 32-bit `*`, scalar-left `-`, unary `-` (the direct emitter's plan, as VIR ops) | 0.6 MB |
+| vector call arguments as one value | the argument copy was two i64 (never promoted); also `memcpy` of a vector (`load<F>`, `store<F>`, `bit_pun`) | 0.7 MB |
+| a register written in an earlier block keeps its type | `type 4 read as 3` (F64 read as F32) after an inlined call | 0.5 MB |
+| stencils as one instruction | blendvps, vcvtps2dq, vrcpps, vblendmps/vpblendmd by a mask, cmpd512 predicates, 16-byte sqrt, extract halves, vperm*, vpblendd | 1.5 MB |
+| float/int vectors with a scalar operand, wide | splat once and one instruction (was lane by lane); float negation; unsigned `/ 2^n` as a shift | 1.1 MB |
+| `__builtin_convertvector` int<->float | one instruction (`Target::op_vector_convert`) | 0.2 MB |
+| u64 -> float | branch-free in the builder (was refused) | 0.3 MB |
+| gathers | `VIR_OP_X86_GATHER`, VSIB in the assembler (VEX and EVEX, byte-identical to llvm-mc) | 1.7 MB |
+
+Method for the next round: `rank.py`-style loop (compile each SIMD object
+with `-fvir-report`, sum `llvm-nm -S` sizes by failure reason); what is left,
+by size: `vcvtph2ps512_mask` and `vcvtps2ph*` (half floats, 0.3 MB),
+`gatherd_ps256` (mask built by `cmp_ps`, 0.2 MB), `pmovdw512_mask`,
+`extracti32x8_mask` (0.3 MB), `permvardf512`, `cvttpd2dq256`, `ptestz/c256`
+(together 0.1 MB), and, larger, the VIR-built functions themselves: 2.2 MB in
+2 240 functions against clang's 0.4 MB, because 64-byte vectors in an AVX2
+function (ml3) and 32-byte integer compares go lane by lane, the stage
+functions keep eight vector arguments live across calls that clang inlines
+(`add_int` is a loop of calls), and vectors are built from elements through
+general registers (`vpblendd` chains).
+
+x86 verification: `bench/vcc-x86.py -j 8` (all suites, 2 236 tests) and
+`bench/vcc-ctests.py` pass; the new tests are `src/test/vcc/vector-integer-planned.c`,
+`vector-float-scalar-operand.c`, `vector-wide-integer-scalar.c`,
+`vector-negate-divide.c`, `vector-convert-int-float.c`, `convert-u64-float.c`,
+`avx512-select-blend.c`, `avx-extract-half.c`, `avx-gather.c`.  Note that
+`vcc-ctests.py` compiles for arm64: an x86 test only runs under `vcc-x86.py`.
