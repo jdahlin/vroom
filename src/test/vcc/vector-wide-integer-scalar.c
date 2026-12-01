@@ -1,6 +1,7 @@
 /* Integer vectors of 32 and 64 bytes with a scalar operand (and a shift by a
  * scalar) against the same operation lane by lane; they run on a CPU with
  * AVX-512 */
+#include "x86-cpu.h"
 #ifdef __x86_64__
 #define TARGET __attribute__((target("avx512f,avx512bw,avx512vl,avx512dq")))
 #else
@@ -58,9 +59,8 @@ CASE(u16x32, unsigned short, 64)
 int main(void)
 {
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return 0;
 #endif
     return u16x16_check() | i32x8_check() | u32x16_check() | u64x4_check() |

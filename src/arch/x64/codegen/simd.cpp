@@ -1380,7 +1380,7 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
    instruction, its operands swapped when *swapped */
 VPRIV bool x64_vector_plan_get(codegen_context *e, int op,
                                cc::ast_qualified_type vt, bool a_vector,
-                               bool b_vector, bool unary, x64_vector_plan *out)
+                               bool b_vector, bool unary, X64VectorPlan *out)
 {
     cc::Context *c = e->compile_context;
     x64_simd_plan p =

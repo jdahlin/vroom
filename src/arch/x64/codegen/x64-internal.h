@@ -323,13 +323,13 @@ VPRIV const char *x64_x86_code_mnemonic(uint32_t code);
 /* how a 16-byte integer vector operation is done in SSE2 (the direct emitter's
    plan): the instruction's code, the operands swapped, the result inverted,
    both signs flipped first (unsigned order), a 32-bit multiply (no pmulld) */
-struct x64_vector_plan {
+struct X64VectorPlan {
     uint32_t code;
     bool swap, invert, bias, dwords;
 };
 VPRIV bool x64_vector_plan_get(codegen_context *e, int op,
                                cc::ast_qualified_type vt, bool a_vector,
-                               bool b_vector, bool unary, x64_vector_plan *out);
+                               bool b_vector, bool unary, X64VectorPlan *out);
 VPRIV bool x64_x86_constant_argument(codegen_context *e, uint32_t n,
                                      cc::Value *out);
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,

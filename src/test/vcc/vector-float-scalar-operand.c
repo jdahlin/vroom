@@ -1,6 +1,7 @@
 /* A float or double vector with a scalar operand on either side, at 16, 32
  * and 64 bytes (a vector is only 32 or 64 bytes where the target has the
  * registers: the others stay lane by lane), against the same lane by lane; the x86-64 ones run on a CPU with AVX-512 */
+#include "x86-cpu.h"
 typedef float f4 __attribute__((vector_size(16)));
 typedef float f8 __attribute__((vector_size(32)));
 typedef float f16 __attribute__((vector_size(64)));
@@ -40,9 +41,8 @@ OPS(d4, d4, double, 4)
 int main(void)
 {
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return 0;
 #endif
     return f4_check() | f8_check() | f16_check() | d2_check() | d4_check();

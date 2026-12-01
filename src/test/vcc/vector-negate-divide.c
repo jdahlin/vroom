@@ -1,6 +1,7 @@
 /* Float vectors negated, and unsigned integer vectors divided by a power of
  * two (a shift), at 16, 32 and 64 bytes; the wide ones run on a CPU with
  * AVX-512 */
+#include "x86-cpu.h"
 #ifdef __x86_64__
 #define TARGET __attribute__((target("avx512f,avx512bw,avx512vl,avx512dq")))
 #else
@@ -47,9 +48,8 @@ int main(void)
 {
     int bad = v4_check() | w2_check();
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return bad;
 #endif
     return bad | v8_check() | v16_check() | w8_check() | h16_check();

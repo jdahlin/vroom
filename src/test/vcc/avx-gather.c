@@ -1,5 +1,6 @@
 /* The gathers of every lane (AVX2 ymm, AVX-512 zmm), dwords, floats and
  * qwords, the scale 1, 4 and 8; AVX2 and AVX-512 CPUs only */
+#include "x86-cpu.h"
 int printf(const char *, ...);
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -35,8 +36,7 @@ int main(void)
     }
     for (int i = 0; i < 16; i++)
         idx[i] = (i * 13) % 61;
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("avx2")) {
+    if (cpu_supports("avx2")) {
         narrow(data, idx, out, qdata, qout);
         for (int i = 0; i < 8; i++)
             printf("%d ", out[i]);
@@ -47,7 +47,7 @@ int main(void)
             printf("%g ", fout[i]);
         printf("\n");
     }
-    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw")) {
+    if (cpu_supports("avx512f") && cpu_supports("avx512bw")) {
         wide(data, idx, out, fdata, fout, qdata, qout);
         for (int i = 0; i < 16; i++)
             printf("%d %g ", out[i], fout[i]);

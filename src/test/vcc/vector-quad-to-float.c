@@ -1,5 +1,6 @@
 /* __builtin_convertvector from 64-bit integers to float and double (AVX512DQ's
  * vcvtqq2ps and friends), the top bit set, odd low bits; AVX-512 CPUs only */
+#include "x86-cpu.h"
 #ifdef __x86_64__
 #define TARGET __attribute__((target("avx512f,avx512bw,avx512vl,avx512dq")))
 #else
@@ -33,9 +34,8 @@ TARGET __attribute__((noinline)) static int check(void)
 int main(void)
 {
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return 0;
 #endif
     return check();

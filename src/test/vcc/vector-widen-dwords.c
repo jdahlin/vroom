@@ -1,5 +1,6 @@
 /* __builtin_convertvector of dword vectors to qword vectors, signed and
  * unsigned, 16 to 64 bytes of source; the wide ones need AVX2 or AVX-512 */
+#include "x86-cpu.h"
 #ifdef __x86_64__
 #define TARGET __attribute__((target("avx512f,avx512bw,avx512vl,avx512dq")))
 #else
@@ -40,9 +41,8 @@ int main(void)
 {
     int bad = w4_check();
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return bad;
 #endif
     return bad | w8_check() | w16_check();

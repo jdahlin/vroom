@@ -1,4 +1,5 @@
 /* Half floats: vcvtph2ps and vcvtps2ph at 256 and 512 bits (F16C, AVX-512) */
+#include "x86-cpu.h"
 int printf(const char *, ...);
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -21,14 +22,13 @@ int main(void)
 
     for (int i = 0; i < 16; i++)
         in[i] = (float)(i - 5) * 1.37f + 0.001f * (float)i;
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("f16c")) {
+    if (cpu_supports("avx2") && cpu_supports("f16c")) {
         narrow(in, half, out);
         for (int i = 0; i < 8; i++)
             printf("%04x %g ", half[i], out[i]);
         printf("\n");
     }
-    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw")) {
+    if (cpu_supports("avx512f") && cpu_supports("avx512bw")) {
         wide(in, half, out);
         for (int i = 0; i < 16; i++)
             printf("%04x %g ", half[i], out[i]);

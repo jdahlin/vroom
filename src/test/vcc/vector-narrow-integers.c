@@ -1,5 +1,6 @@
 /* __builtin_convertvector to a narrower integer (truncation) at 64 bytes of
  * source and 128 (vpmovqw, vpmovqd, vpmovdw, vpmovdb, vpmovwb); AVX-512 only */
+#include "x86-cpu.h"
 #ifdef __x86_64__
 #define TARGET __attribute__((target("avx512f,avx512bw,avx512vl,avx512dq")))
 #else
@@ -48,9 +49,8 @@ TARGET __attribute__((noinline)) static int check(void)
 int main(void)
 {
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return 0;
 #endif
     return check();

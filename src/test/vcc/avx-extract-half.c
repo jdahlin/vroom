@@ -1,5 +1,6 @@
 /* The halves of 256- and 512-bit integer vectors: vextracti128 and
  * vextracti64x4, the low and the high one; AVX2 and AVX-512 CPUs only */
+#include "x86-cpu.h"
 int printf(const char *, ...);
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -54,8 +55,7 @@ int main(void)
 
     for (int i = 0; i < 8; i++)
         in[i] = 1000 + i * 17;
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("avx2")) {
+    if (cpu_supports("avx2")) {
         inserts(in, out);
         for (int i = 0; i < 8; i++)
             printf("%lld ", out[i]);
@@ -67,7 +67,7 @@ int main(void)
         half128(in, out);
         printf("%lld %lld %lld %lld\n", out[0], out[1], out[2], out[3]);
     }
-    if ((__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw"))) {
+    if ((cpu_supports("avx512f") && cpu_supports("avx512bw"))) {
         inserts512(in, out);
         for (int i = 0; i < 12; i++)
             printf("%lld ", out[i]);

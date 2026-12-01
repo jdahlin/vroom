@@ -977,7 +977,9 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
             f.vl = gdst->size == 32;
         } else {
             f.mask = gdst->mask;
-            f.tuple = gather.w ? 8 : 4;
+            f.tuple = 4;
+            if (gather.w)
+                f.tuple = 8;
             if (gdst->size == 32)
                 f.evex_length = 1;
             if (gdst->size == 64)

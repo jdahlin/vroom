@@ -1,6 +1,7 @@
 /* __builtin_convertvector between signed dwords and floats at 16, 32 and 64
  * bytes against the lane-by-lane conversion; the wide ones run on a CPU with
  * AVX-512 */
+#include "x86-cpu.h"
 typedef float f4 __attribute__((vector_size(16)));
 typedef int i4 __attribute__((vector_size(16)));
 typedef float f8 __attribute__((vector_size(32)));
@@ -43,9 +44,8 @@ int main(void)
 {
     int bad = v4_check();
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return bad;
 #endif
     return bad | v8_check() | v16_check();

@@ -1,6 +1,7 @@
 /* Float vector compares at 32 and 64 bytes (vcmpps/vcmppd; zmm through a mask
  * register), vector with vector and with a scalar, NaN included; they run on
  * a CPU with AVX-512 */
+#include "x86-cpu.h"
 typedef float f8 __attribute__((vector_size(32)));
 typedef float f16 __attribute__((vector_size(64)));
 typedef double d4 __attribute__((vector_size(32)));
@@ -49,9 +50,8 @@ CASE(d8, d8, long long, double, 8)
 int main(void)
 {
 #ifdef __x86_64__
-    __builtin_cpu_init();
-    if (!__builtin_cpu_supports("avx512f") || !__builtin_cpu_supports("avx512bw") ||
-        !__builtin_cpu_supports("avx512vl") || !__builtin_cpu_supports("avx512dq"))
+    if (!cpu_supports("avx512f") || !cpu_supports("avx512bw") ||
+        !cpu_supports("avx512vl") || !cpu_supports("avx512dq"))
         return 0;
 #endif
     return f8_check() | f16_check() | d4_check() | d8_check();

@@ -2,6 +2,7 @@
  * predicates other than >, ==, <, masked blends of floats and dwords, vblendvps,
  * vcvtps2dq, the reciprocals; the same results as clang's.  Does nothing on a
  * CPU without AVX-512 (the 256-bit ones need AVX2). */
+#include "x86-cpu.h"
 int printf(const char *, ...);
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -44,20 +45,19 @@ int main(void)
     float a[16], b[16], fout[64];
     int out[32];
 
-    __builtin_cpu_init();
     for (int k = 0; k < 16; k++) {
         a[k] = (float)((k * 7) % 11) - 3.25f;
         b[k] = (float)((k * 5) % 13) - 4.75f + (k & 1);
     }
-    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
-        __builtin_cpu_supports("avx512dq") && __builtin_cpu_supports("avx512vl")) {
+    if (cpu_supports("avx512f") && cpu_supports("avx512bw") &&
+        cpu_supports("avx512dq") && cpu_supports("avx512vl")) {
         wide(a, b, out, fout);
         for (int k = 0; k < 16; k++)
             printf("%d %g %g %g %g\n", out[k], fout[k], fout[16 + k],
                    sign(fout[32 + k]), fout[48 + k]);
         printf("%d %d %d\n", out[16], out[17], out[18]);
     }
-    if (__builtin_cpu_supports("avx2")) {
+    if (cpu_supports("avx2")) {
         narrow(a, b, out, fout);
         for (int k = 0; k < 8; k++)
             printf("%d %g %g\n", out[k], fout[k], sign(fout[8 + k]));

@@ -753,8 +753,8 @@ VPRIV void virbuild_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
                !codegen_type_is_bool_vector(e->compile_context,
                                             e->copied_vector) &&
                codegen_type_size(e->compile_context, e->copied_vector) == n &&
-               (virbuild_wide_type(e, 64) ? n % 64 == 0 : n % 32 == 0) &&
-               (virbuild_wide_type(e, 64) || virbuild_wide_type(e, 32))) {
+               (virbuild_wide_type(e, 64) || virbuild_wide_type(e, 32)) &&
+               n % 32 == 0 && (!virbuild_wide_type(e, 64) || n % 64 == 0)) {
         /* a vector of several registers: each register's worth in turn */
         uint64_t chunk = 32;
         uint32_t type = virbuild_wide_type(e, 32);

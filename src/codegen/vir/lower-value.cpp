@@ -983,7 +983,7 @@ static bool virbuild_vector_planned(codegen_context *e, int op,
                                     int at)
 {
     cc::Context *c = e->compile_context;
-    x64_vector_plan p;
+    X64VectorPlan p;
     const uint32_t T2 = vir::VIR_TYPE_I64X2;
     unsigned size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
 
@@ -1288,7 +1288,11 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
         for (uint64_t at = 0; at < bytes; at += 64) {
             codegen_lvalue part = *d;
 
-            part.offset += static_cast<int64_t>(to_float ? at / 2 : at);
+            int64_t result_at = static_cast<int64_t>(at);
+
+            if (to_float)
+                result_at = static_cast<int64_t>(at / 2);
+            part.offset += result_at;
             uint32_t held = virbuild_vector_load(e, source_type, 8, ra,
                                                  static_cast<int>(at));
 
@@ -1368,10 +1372,11 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
 
         if (source_bytes == 32)
             source_type = virbuild_wide_type(e, 32);
-        uint32_t code =
-            x64_x86_operator_code(walk_type_is_signed(c, fe) ? "pmovsxdq"
-                                                             : "pmovzxdq") |
-            X64_X86_UNARY;
+        const char *extend = "pmovzxdq";
+
+        if (walk_type_is_signed(c, fe))
+            extend = "pmovsxdq";
+        uint32_t code = x64_x86_operator_code(extend) | X64_X86_UNARY;
 
         for (uint64_t at = 0; at < bytes; at += source_bytes) {
             codegen_lvalue part = *d;
@@ -2180,9 +2185,12 @@ static bool virbuild_gather_builtin(codegen_context *e, uint32_t n,
             return false;
     } else {
         /* (the instruction's own mask is all ones: the argument must be too) */
+        int64_t all = 0xffff;
+
+        if (!strcmp(mnemonic, "pgatherdq"))
+            all = 0xff;
         if (!x64_x86_constant_argument(e, arg[3], &mask) ||
-            (mask.i & (!strcmp(mnemonic, "pgatherdq") ? 0xff : 0xffff)) !=
-                (!strcmp(mnemonic, "pgatherdq") ? 0xff : 0xffff))
+            (static_cast<int64_t>(mask.i) & all) != all)
             return false;
     }
     /* the index vector: as wide as the result, or half of it for qwords */
