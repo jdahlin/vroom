@@ -40,6 +40,41 @@ nothing tells the reader which names exist (typos compile).
 - `llvm-mc` is already the oracle for encodings (`bench/vas-enc.py`,
   `vas-obj.py`), so a generated table is checkable byte for byte.
 
+## IB0 status (2026-12-01): done except the reader
+
+Fetched: `bench/fetch-testsuites.sh llvm-td` (pinned with `llvm`, sparse:
+`llvm/lib/Target/{X86,AArch64}`, `llvm/include/llvm/{Target,IR,CodeGen,TableGen}`;
+~10 s) into `work/testsuites/llvm-td`.
+
+Measured with `llvm-tblgen-23 --dump-json` (the oracle), 2026-11-10 commit:
+
+| | X86 | AArch64 |
+| --- | --- | --- |
+| `.td` lines | 211 k together | |
+| Instruction records | 22770 (2120 pseudo/codegen-only) | 9349 |
+| SchedMachineModels (IB8) | 23 | 32 |
+| JSON size | 165 MB | 106 MB |
+| tblgen time | 4 s | 0.3 s |
+
+So the generator must filter hard (drop pseudo, codegen-only, duplicates
+of one mnemonic+form from `multiclass` expansion) and keep a row to a few
+bytes; the 400 KB budget per ISA is the first number IB1 must meet.
+Pseudo records carry no `Inst` bits, which is the cheap filter.
+
+Sites to replace (`strcmp`, `strncmp`, `streq`, `memcmp` lines, 2026-12-01):
+`codegen/` 55, `arch/a64/codegen` 16, `arch/x64/codegen` 25,
+`arch/x64/as` 171 (`sse` 40, `asm` 28, `gpr` 22, `x87` 14, `sys` 13,
+`avx` 11, `intel` 2), `arch/a64/as` 31.  Hand tables: `x64_instructions[]`
+and `x64_x86_operators[]` (`simd.cpp`), the x87/gpr/sse tables in
+`arch/x64/as`, `vtab` and the other tables in `arch/a64/as/enc.cpp`,
+`arch/a64/as/sve.inc`.  Not mnemonic lookups and left alone:
+`__builtin_strcmp` folding (`fold_strcmp`, `walk/expression.cpp`), pass and
+symbol names (`vir/pass-table.cpp`, `symbol-name.cpp`).
+
+Next: the `.td` reader (extend `src/tools/clang-builtins/reader.cpp`, which
+today handles `Builtins*.td`: no classes, `multiclass`, `let`, `foreach`)
+and its comparison with the JSON, then IB1.
+
 ## Constraint: no LLVM at build time
 
 `make vcc`, CI's build and every user build use only checked-in generated
