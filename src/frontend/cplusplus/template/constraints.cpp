@@ -1150,6 +1150,9 @@ entity_index semantic_analysis::constraint_concept(entity_index scope,
                                                    token_index i) const
 {
     entity_index e = constraint_name(scope, i);
+    if (!e && scope &&
+        entity_table[scope].kind == entity_kind::namespace_entity)
+        e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
     return 0;
@@ -1159,6 +1162,9 @@ entity_index semantic_analysis::constraint_template(entity_index scope,
                                                     token_index i) const
 {
     entity_index e = constraint_name(scope, i);
+    if (!e && scope &&
+        entity_table[scope].kind == entity_kind::namespace_entity)
+        e = constraint_member(scope, i);
     if (e && (concept_of(e) || variable_template_of(e)))
         return e;
     return 0;
@@ -1198,6 +1204,9 @@ entity_index semantic_analysis::constraint_class_template(entity_index scope,
                                                           token_index i) const
 {
     entity_index e = constraint_name(scope, i);
+    if (!e && scope &&
+        entity_table[scope].kind == entity_kind::namespace_entity)
+        e = constraint_member(scope, i);
     if (e && class_template_of(e))
         return e;
     /* a member alias template of the class: an <unresolved-qualifier-level>
@@ -1212,6 +1221,9 @@ entity_index semantic_analysis::constraint_class(entity_index scope,
                                                  token_index i) const
 {
     entity_index e = constraint_name(scope, i);
+    if (!e && scope &&
+        entity_table[scope].kind == entity_kind::namespace_entity)
+        e = constraint_member(scope, i);
     if (e && entity_table[e].kind == entity_kind::class_type)
         return e;
     return 0;
