@@ -124,7 +124,7 @@ bool parser::same_template_id(token_index a, token_index b, uint32_t length)
 }
 
 node_index parser::nested_name_specifier(scope_index *scope, bool *known,
-                                         bool template_ids)
+                                         bool template_ids, bool member)
 {
     (void)template_ids;
     size_t mark = begin_node();
@@ -227,9 +227,9 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
                                specialization */
             if (found_dependent || arguments_dependent)
                 qualifier_dependent = true;
-        } else if ((kind == name_kind::not_declared && in_class) ||
+        } else if ((kind == name_kind::not_declared && (in_class || member)) ||
                    template_keyword) {
-            /* a member of a base the parser does not know */
+            /* a member or base class the parser does not know */
             *known = false;
         } else {
             /* [basic.lookup.qual]/1: "If the name found does not
@@ -350,7 +350,7 @@ node_index parser::id_expression(bool member)
         qualifier_dependent = false;
     } else if (nested_name_specifier_follows(0) ||
                at(standard_keyword::decltype_)) {
-        qualifier = nested_name_specifier(&scope, &known, false);
+        qualifier = nested_name_specifier(&scope, &known, false, member);
         if (failed())
             return 0;
     }
