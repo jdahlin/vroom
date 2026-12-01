@@ -97,6 +97,9 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
+- `PLAN-instruction-bindings.md` (steps IB0-IB7, a proposal): instruction tables generated from LLVM's `.td`
+  (tblgen JSON), typed `x64_op`/`a64_op`/register enums, strings only at the parser boundary,
+  no `strcmp` in codegen.  Update a step's status there.
 - `PLAN-walker-template.md` (steps T0-T7): the shared AST walker as a template
   over its lowering target, compiled once.
 - `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
