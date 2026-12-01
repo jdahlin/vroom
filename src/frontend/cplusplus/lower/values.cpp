@@ -157,6 +157,12 @@ uint32_t c_lowering::read(uint32_t n)
         value.value = analysis.entity_table[x.entity_a()].value;
         return constant(value);
     }
+    if (x.kind == semantic_kind::entity) {
+        const entity &e = analysis.entity_table[x.entity_a()];
+        if (e.kind == entity_kind::variable && e.constexpr_ && e.definition &&
+            address_constant(e.definition))
+            return expression(e.definition);
+    }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
     if (x.kind == semantic_kind::entity &&
         analysis.entity_table[x.entity_a()].kind == entity_kind::variable &&

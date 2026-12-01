@@ -3999,10 +3999,16 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 type_table[semantics[x.a].type.unqualified()];
             const struct type to = type_table[x.type.unqualified()];
             /* ([conv.ptr]/2: to cv void *, the same address, which nothing
-               here reads through) */
+               here reads through; [conv.fctptr]/1: dropping noexcept from a
+               function pointer preserves the pointer value) */
+            bool fn_ptr = type_table[from.operand.unqualified()].kind ==
+                              type_kind::function &&
+                          type_table[to.operand.unqualified()].kind ==
+                              type_kind::function;
             if (from.kind != type_kind::pointer ||
                 to.kind != type_kind::pointer ||
-                (from.operand.unqualified() != to.operand.unqualified() &&
+                (!fn_ptr &&
+                 from.operand.unqualified() != to.operand.unqualified() &&
                  fundamental_of(to.operand) != fundamental_type::void_))
                 return CONST_UNKNOWN;
             c = evaluate_node(state, x.a, v);

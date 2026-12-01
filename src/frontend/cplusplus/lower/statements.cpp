@@ -357,6 +357,14 @@ bool c_lowering::address_constant(uint32_t n) const
         case conversion_kind::array_to_pointer:
         case conversion_kind::function_to_pointer:
             return static_lvalue(x.a);
+        case conversion_kind::lvalue_to_rvalue:
+            if (node(x.a).kind == semantic_kind::entity) {
+                const entity &e = analysis.entity_table[node(x.a).entity_a()];
+                if (e.kind == entity_kind::variable && e.constexpr_ &&
+                    e.definition && address_constant(e.definition))
+                    return true;
+            }
+            return false;
         case conversion_kind::pointer:
         case conversion_kind::qualification_cast:
         case conversion_kind::pointer_cast:
