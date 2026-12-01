@@ -18,8 +18,8 @@ about 15.
 - On #874 (`fb0f592a2`): **2056 of 2221 TUs compile; 165 fail** (the 71-TU
   turboshaft cluster, 37-TU `wasm-engine.h` cluster, 20-TU `maglev-ir.h`
   cluster, and most of the mangler cluster were already resolved).
-- On `v8-next` (stacked on #874, rebased on `main`): **2079 of 2221 TUs compile;
-  142 fail** (+23 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
+- On `v8-next` (stacked on #874, rebased on `main`): **2086 of 2221 TUs compile;
+  135 fail** (+30 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
   hiding base `operator=` behind implicit copy assignment and probing
   braced-init-list viability), `[class.mem]` `persistent-map.h:200` (6 TUs:
   completing out-of-class member classes for non-static data members),
@@ -29,7 +29,11 @@ about 15.
   argument mismatch), `FunctionRef` mangling (7 TUs: class template arguments
   in `requires`-clauses), `[expr.const]` pointer-to-member equality (4 TUs),
   `[temp.alias]` cv-qualified alias templates in nested-name-specifiers
-  (3 TUs), and `[temp.names]` missing member template-id in `requires` (3 TUs).
+  (3 TUs), `[temp.names]` missing member template-id in `requires` (3 TUs),
+  `[temp.deduct.type]` non-deduced trailing pack + undeduced non-pack in
+  funcaddr deduction (4 TUs), `[over.over]` parenthesized member callees
+  (3 TUs), `[temp.param]` trailing empty pack in bare type-constraint (2 TUs),
+  and `[namespace.udir]` `lookup_horizon` for `using-directive`s (4 TUs).
 
 ## Results on main (10bd3d10c)
 
