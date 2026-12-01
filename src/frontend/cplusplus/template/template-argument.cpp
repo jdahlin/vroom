@@ -1026,7 +1026,8 @@ semantic_analysis::template_lexical_outer(const function_template &ft) const
 
 analysis_result semantic_analysis::substituted_parameter_type(
     template_ref template_index, uint32_t position,
-    const template_argument *before, qualified_type &type)
+    const template_argument *before, qualified_type &type,
+    uint32_t pack_element)
 {
     const function_template ft = function_templates[template_index];
     SyntaxRef node = template_parameter_nodes[ft.first_parameter + position];
@@ -1041,13 +1042,30 @@ analysis_result semantic_analysis::substituted_parameter_type(
     token_index saved_horizon = lookup_horizon;
     current_scope = scope;
     lookup_horizon = ft.declaration.first_token();
-    specified sp;
-    analysis_result r = decl_specifier_seq(node[0], sp, false);
-    qualified_type t = sp.type;
-    if (r == analysis_result::well_formed && form.has_declarator) {
-        declarator_meaning dm;
-        flag_set pack(pack_declarator, true);
-        r = declarator(node, form.declarator, t, dm);
+    uint32_t pack_count = 0;
+    bool expanded_pack =
+        form.pack &&
+        expansion_count(node[0].first_token(), node[0].end_token(), pack_count);
+    if (expanded_pack && pack_element >= pack_count) {
+        current_scope = saved;
+        lookup_horizon = saved_horizon;
+        return ill_formed(node,
+                          "too many template arguments for expanded non-type "
+                          "template parameter pack",
+                          "temp.arg");
+    }
+    analysis_result r = analysis_result::well_formed;
+    qualified_type t;
+    {
+        expansion_scope exp(*this, expanded_pack, pack_element);
+        specified sp;
+        r = decl_specifier_seq(node[0], sp, false);
+        t = sp.type;
+        if (r == analysis_result::well_formed && form.has_declarator) {
+            declarator_meaning dm;
+            flag_set pack(pack_declarator, true);
+            r = declarator(node, form.declarator, t, dm);
+        }
     }
     current_scope = saved;
     lookup_horizon = saved_horizon;
@@ -1074,7 +1092,7 @@ analysis_result semantic_analysis::substituted_parameter_type(
 analysis_result semantic_analysis::template_argument_for(
     SyntaxRef at, template_ref template_index, uint32_t position,
     SyntaxElement written, const template_argument *before,
-    template_argument &out)
+    template_argument &out, uint32_t pack_element)
 {
     const function_template ft = function_templates[template_index];
     entity_index p = template_parameter_entities[ft.first_parameter + position];
@@ -1164,12 +1182,12 @@ analysis_result semantic_analysis::template_argument_for(
     } else if (!placeholder_to && depends_on_template_parameter(to)) {
         /* another dependent type: the parameter's type with the arguments
            before it, which may fail to be one ([temp.deduct]/8) */
-        if (!before)
+        if (position && !before)
             return not_supported_because(at, "temp.arg.nontype",
                                          "a dependent parameter type with no "
                                          "earlier arguments to substitute");
-        VTRY(r,
-             substituted_parameter_type(template_index, position, before, to));
+        VTRY(r, substituted_parameter_type(template_index, position, before, to,
+                                           pack_element));
         /* still dependent (template <class C, typename C::type = 0> with C
            a template parameter): the argument is value-dependent
            ([temp.dep.constexpr]/2), checked against the parameter's type

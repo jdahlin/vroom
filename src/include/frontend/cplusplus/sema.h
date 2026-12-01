@@ -7611,12 +7611,11 @@ class semantic_analysis
                              owned_array<template_argument> &arguments);
     /* [temp.arg]: the written argument for the template's parameter at
        position, given the arguments before it */
-    analysis_result template_argument_for(SyntaxRef at,
-                                          template_ref template_index,
-                                          uint32_t position,
-                                          SyntaxElement written,
-                                          const template_argument *before,
-                                          template_argument &out);
+    analysis_result
+    template_argument_for(SyntaxRef at, template_ref template_index,
+                          uint32_t position, SyntaxElement written,
+                          const template_argument *before,
+                          template_argument &out, uint32_t pack_element = 0);
     /* [temp.param]/4: a non-type parameter's dependent type
        (typename enable_if<B, int>::type) with the arguments before it */
     entity_index dependent_value_structure(SyntaxElement written);
@@ -7666,7 +7665,8 @@ class semantic_analysis
     analysis_result substituted_parameter_type(template_ref template_index,
                                                uint32_t position,
                                                const template_argument *before,
-                                               qualified_type &type);
+                                               qualified_type &type,
+                                               uint32_t pack_element = 0);
     /* [temp.param]/6: a non-type template-parameter's type with rules
        here; one whose arguments are addresses */
     bool class_parameter_before_cxx20(qualified_type t) const;
