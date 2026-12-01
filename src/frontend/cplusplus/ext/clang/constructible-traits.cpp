@@ -22,6 +22,15 @@
 namespace cplusplus
 {
 
+bool semantic_analysis::declared_non_throwing(entity_index f) const
+{
+    const entity &x = entity_table[f];
+    if (tokens.files.behavior.has(
+            language_feature::exception_specification_in_type))
+        return type_table[x.type.unqualified()].non_throwing;
+    return x.exceptions.allows == exception_allowance::none;
+}
+
 /* [class.dtor]: whether an object of class c can be destroyed (its
    destructor, and those of its subobjects when it is implicit, is neither
    deleted nor inaccessible) and, nothrow, whether that cannot throw
@@ -37,7 +46,7 @@ bool semantic_analysis::class_destructible(entity_index c, bool &throws,
         if (d.deleted || (!subobject && !accessible(x.details().destructor)))
             return false;
         if (!d.implicit) {
-            if (!type_table[d.type.unqualified()].non_throwing)
+            if (!declared_non_throwing(x.details().destructor))
                 throws = true;
             return true;
         }
@@ -106,8 +115,7 @@ bool semantic_analysis::implicit_constructor_throws(entity_index f, bool &known)
                 return true;
             if (!known)
                 return false;
-        } else if (!type_table[entity_table[inherited].type.unqualified()]
-                        .non_throwing) {
+        } else if (!declared_non_throwing(inherited)) {
             return true;
         }
         copy = false;
@@ -176,7 +184,7 @@ bool semantic_analysis::subobject_constructor_throws(entity_index k, bool copy,
     if (found) {
         if (entity_table[found].implicit)
             return implicit_constructor_throws(found, known);
-        return !type_table[entity_table[found].type.unqualified()].non_throwing;
+        return !declared_non_throwing(found);
     }
     /* none declared: a trivial one, which copies bytes or does nothing */
     if (copy && !copies_bytes(k))
