@@ -760,9 +760,9 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
     if (braced && braced_type.is_identifier() && !braced.elements()) {
         qualified_type operand;
         fundamental_type keyword_type = fundamental_type::none;
-        if (type_of_written_operand(expression, operand, keyword_type)) {
+        if (type_of_written_operand(braced_type, operand, keyword_type)) {
             enc.write(terminal::tl_braced_cast);
-            if (!type_operand_of_written(expression))
+            if (!type_operand_of_written(braced_type))
                 return written_form(false);
             enc.write(terminal::E_end);
             return written_form(true);
