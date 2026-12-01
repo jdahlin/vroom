@@ -732,9 +732,9 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     /* the declarations found in more than one namespace, or none (which
        may be ones analysis has no rules for) */
     if (found.ambiguous || !found.entity)
-        return not_supported_because(
-            n, "namespace.udecl",
-            "a using-declaration of an ambiguous or unfound name");
+        return ill_formed(n,
+                          "a using-declaration of an ambiguous or unfound name",
+                          "namespace.udecl");
     entity_index e = found.entity;
     entity_kind kind = entity_table[e].kind;
     bool names_class_member =

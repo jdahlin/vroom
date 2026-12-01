@@ -146,9 +146,9 @@ analysis_result semantic_analysis::deduced_type_supported(SyntaxRef at,
     if (record.kind == type_kind::array || record.kind == type_kind::function ||
         (record.kind == type_kind::fundamental &&
          record.fundamental == fundamental_type::void_))
-        return not_supported_because(
-            at, "dcl.type.auto.deduct",
-            "a placeholder deduced as an array, function or void type");
+        return ill_formed(
+            at, "a placeholder deduced as an array, function or void type",
+            "dcl.type.auto.deduct");
     return analysis_result::well_formed;
 }
 
@@ -256,9 +256,9 @@ analysis_result semantic_analysis::placeholder_declaration(
          /* (an explicit specialization's name, [temp.expl.spec]) */
          m.literal_operator || (m.template_id && !specialization_declarator) ||
          m.destructor))
-        return not_supported_because(
-            declaration, "dcl.spec.auto",
-            "a placeholder type in this kind of declaration");
+        return ill_formed(declaration,
+                          "a placeholder type in this kind of declaration",
+                          "dcl.spec.auto");
     if (tokens[m.id].kind != token_kind::identifier)
         return analysis_result::well_formed;
     /* [temp.expl.spec], [temp.spec.partial]: a variable template's
@@ -436,9 +436,9 @@ analysis_result semantic_analysis::deduce_placeholder(
     /* (a deduction deduce_type does not make may still succeed by
        [temp.deduct.call]/4's derived class or qualification conversion) */
     if (!deduce_type(p, a, values, set) || !set[0])
-        return not_supported_because(
-            at, "dcl.type.auto.deduct",
-            "an initializer type the placeholder is not deduced from");
+        return ill_formed(
+            at, "an initializer type the placeholder is not deduced from",
+            "dcl.type.auto.deduct");
     replacement = values[0].type;
     /* [dcl.type.class.deduct]: deduced as for auto, which is right only
        where the initializer is a specialization of the template already;
@@ -611,8 +611,9 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
         /* copy-list-initialization (std::initializer_list<U>), an
            expression-list or braced-init-list of other than one
            expression */
-        return not_supported_because(init.index(), "dcl.type.auto.deduct",
-                                     "auto from a list or several expressions");
+        return ill_formed(init.index(),
+                          "auto from a list or several expressions",
+                          "dcl.type.auto.deduct");
     }
     expression_meaning m;
     VTRY(r, expression(clause, m));
