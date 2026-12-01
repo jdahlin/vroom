@@ -1670,9 +1670,9 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     name_lookup_detail(t, found);
                     return r;
                 }
-                return ill_formed(
-                    seq, "a name that names no type",
-                    unknown_name_subclause(unknown, "basic.lookup.unqual"));
+                return not_supported_because(
+                    seq, unknown_name_subclause(unknown, "basic.lookup.unqual"),
+                    "a name that names no type");
             }
             if (named || !k.first)
                 k.first = t;
