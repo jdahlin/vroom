@@ -413,9 +413,29 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
                           "expr.new");
-    if (allocated.kind == type_kind::array)
-        return not_supported_because(
-            n, "expr.new", "a new whose allocated type is still an array");
+    if (allocated.kind == type_kind::array) {
+        /* [expr.new]/6: a multidimensional array new (e.g. new Uint32By256[4])
+           with a known inner bound, scalar element type, and no initializer
+           needs only the byte allocation. */
+        qualified_type inner = type;
+        bool bounded_scalar = i >= count;
+        while (bounded_scalar &&
+               type_table[inner.unqualified()].kind == type_kind::array) {
+            const struct type &a = type_table[inner.unqualified()];
+            if (!a.bound_known)
+                bounded_scalar = false;
+            inner = a.operand;
+        }
+        if (bounded_scalar) {
+            type_kind ik = type_table[inner.unqualified()].kind;
+            bounded_scalar = ik == type_kind::fundamental ||
+                             ik == type_kind::pointer ||
+                             ik == type_kind::enumeration;
+        }
+        if (!bounded_scalar)
+            return not_supported_because(
+                n, "expr.new", "a new whose allocated type is still an array");
+    }
     entity_index c = 0;
     if (allocated.kind == type_kind::class_type) {
         c = allocated.entity;
