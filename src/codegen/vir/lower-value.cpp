@@ -1606,7 +1606,7 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     unsigned operands = 2;
     uint32_t bits = 0;
     int64_t rounding = 0, mask = 0, control = 0;
-    bool fused = false, blend = false;
+    bool fused = false, blend = false, swap_operands = false;
     uint32_t select = 0;
     /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
     if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
@@ -1658,6 +1658,20 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         operands = 1;
         bits = X64_X86_UNARY | X64_X86_IMMEDIATE |
                static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 64 && count == 2 &&
+               (!strcmp(name, "ia32_permvardf512") ||
+                !strcmp(name, "ia32_permvardi512") ||
+                !strcmp(name, "ia32_permvarsf512") ||
+                !strcmp(name, "ia32_permvarsi512"))) {
+        /* the data, the indices: the instruction names the indices first */
+        mnemonic = "permpd";
+        if (!strcmp(name, "ia32_permvardi512"))
+            mnemonic = "permq";
+        else if (!strcmp(name, "ia32_permvarsf512"))
+            mnemonic = "permps";
+        else if (!strcmp(name, "ia32_permvarsi512"))
+            mnemonic = "permd";
+        swap_operands = true;
     } else if (bytes == 32 && !strcmp(name, "ia32_pblendd256") && count == 3 &&
                constant(2, &control)) {
         mnemonic = "pblendd";
@@ -1721,6 +1735,12 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
                                        value[0], value[1]);
         virbuild_vector_store(e, sum, wide, &d);
     } else {
+        if (swap_operands) {
+            int t = r[0];
+
+            r[0] = r[1];
+            r[1] = t;
+        }
         virbuild_vector_binary(e, vir::VIR_OP_X86,
                                x64_x86_operator_code(mnemonic) | bits, wide, 8,
                                r[0], r[1], &d, 0);
@@ -1771,6 +1791,12 @@ static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
         result_type = virbuild_wide_type(e, 32);
         immediate_arg = 1;
         mask_arg = 3;
+    } else if (bytes == 32 && !strcmp(name, "ia32_pmovdw512_mask") &&
+               count == 3) {
+        mnemonic = "pmovdw";
+        source_type = virbuild_wide_type(e, 64);
+        result_type = virbuild_wide_type(e, 32);
+        mask_arg = 2;
     } else if (bytes == 32 && !strcmp(name, "ia32_vcvtph2ps256") &&
                count == 1) {
         mnemonic = "cvtph2ps";
@@ -1817,7 +1843,8 @@ static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
 
         if (bytes == 32 && !strcmp(mnemonic, "extracti64x4"))
             full = 0xf;
-        if (bytes == 32 && !strcmp(mnemonic, "cvtps2ph"))
+        if (bytes == 32 && (!strcmp(mnemonic, "cvtps2ph") ||
+                            !strcmp(mnemonic, "extracti32x8")))
             full = 0xff;
         if (!x64_x86_constant_argument(e, arg[mask_arg], &value) ||
             (static_cast<int64_t>(value.i) & full) != full)
@@ -1862,7 +1889,8 @@ static bool virbuild_insert_builtin(codegen_context *e, uint32_t n,
     const char *mnemonic = nullptr;
     uint32_t narrow_type = 0;
 
-    if (bytes == 32 && !strcmp(name, "ia32_vinsertf128_ps256")) {
+    if (bytes == 32 && (!strcmp(name, "ia32_vinsertf128_ps256") ||
+                        !strcmp(name, "ia32_insert128i256"))) {
         mnemonic = "insertf128";
         narrow_type = vir::VIR_TYPE_I64X2;
     } else if (bytes == 64 && !strcmp(name, "ia32_insertf32x4")) {

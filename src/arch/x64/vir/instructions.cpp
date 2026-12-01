@@ -720,9 +720,14 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 source = "zmm";
             if (vir::type_size(i->type) == 32)
                 result = "ymm";
-            snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d\n",
-                     x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, source,
-                     x64_vector_index(a), result, x64_vector_index(d));
+            if (i->c & X64_X86_IMMEDIATE)
+                snprintf(text, sizeof text, "\tv%s\t$%u, %%%s%d, %%%s%d\n",
+                         x64_x86_code_mnemonic(i->c), i->c >> 16 & 0xff, source,
+                         x64_vector_index(a), result, x64_vector_index(d));
+            else
+                snprintf(text, sizeof text, "\tv%s\t%%%s%d, %%%s%d\n",
+                         x64_x86_code_mnemonic(i->c), source,
+                         x64_vector_index(a), result, x64_vector_index(d));
             x64_vir_text_append(L, text);
             return;
         }

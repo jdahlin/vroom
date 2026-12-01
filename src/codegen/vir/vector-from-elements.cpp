@@ -120,6 +120,8 @@ static uint32_t virbuild_elements_word(const virbuild_elements_at *W,
  * to every lane, then blended into its own; 0 when the stores are not those.
  * (Built in registers: a load of the slot could not be forwarded from the
  * narrower stores.) */
+static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y);
+
 static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
                                         const virbuild_elements *E, uint32_t ty)
 {
@@ -153,6 +155,18 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
         word[q] = E->value[at];
         if (E->width[at] == 8)
             continue;
+        bool reused = false;
+
+        for (uint32_t before = 0; before < q && !reused; before++)
+            if (E->width[8 * before] == 4 &&
+                virbuild_elements_same(V, E->value[8 * before], E->value[at]) &&
+                virbuild_elements_same(V, E->value[8 * before + 4],
+                                       E->value[at + 4])) {
+                word[q] = word[before]; /* (the same two values) */
+                reused = true;
+            }
+        if (reused)
+            continue;
         uint32_t half[2];
 
         for (uint32_t i = 0; i < 2; i++)
@@ -169,6 +183,8 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
         uint32_t every =
             virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, ty, word[q], 0, 0);
 
+        if (q && word[q] == word[0])
+            continue; /* (the same word: already in every lane) */
         if (q)
             every = virbuild_elements_insn(
                 W, vir::VIR_OP_X86, ty, built, every,
@@ -178,6 +194,22 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
         built = every;
     }
     return built;
+}
+
+/* whether two values are the same one: the same instruction, or a pure
+   conversion or constant made twice from the same operands */
+static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y)
+{
+    if (x == y)
+        return true;
+    const vir::Insn &p = V->insns[x].insn, &q = V->insns[y].insn;
+
+    if (p.op != q.op || p.type != q.type || p.flags != q.flags || p.a != q.a ||
+        p.b != q.b || p.c != q.c)
+        return false;
+    return p.op == vir::VIR_OP_BITCAST || p.op == vir::VIR_OP_EXT ||
+           p.op == vir::VIR_OP_TRUNC || p.op == vir::VIR_OP_ICONST ||
+           p.op == vir::VIR_OP_FCONST;
 }
 
 /* the 256- or 512-bit vector of one value in every element: that value repeated to 64
@@ -198,14 +230,26 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
         (width != 1 && width != 2 && width != 4 && width != 8))
         return 0;
     for (uint32_t i = 0; i < bytes; i += width)
-        if (E->width[i] != width || E->value[i] != E->value[0])
+        if (E->width[i] != width ||
+            !virbuild_elements_same(V, E->value[i], E->value[0]))
             return 0;
     uint32_t type = V->insns[E->value[0]].insn.type;
-
-    if (type != vir::VIR_TYPE_I32 && type != vir::VIR_TYPE_I64)
-        return 0;
     uint32_t word = E->value[0];
     int64_t constant;
+
+    if (type == vir::VIR_TYPE_F32 && width == 4) {
+        /* a float in every lane: its bits */
+        if (V->insns[word].insn.op == vir::VIR_OP_FCONST)
+            word = virbuild_constant_integer(
+                e, vir::VIR_TYPE_I32,
+                static_cast<int64_t>(
+                    static_cast<int32_t>(V->insns[word].insn.b)));
+        else
+            word = virbuild_elements_i32(W, word);
+        type = vir::VIR_TYPE_I32;
+    }
+    if (type != vir::VIR_TYPE_I32 && type != vir::VIR_TYPE_I64)
+        return 0;
 
     /* a value of 1, 2 or 4 bytes not known here: broadcast it as it is */
     if (width < 8 && !virbuild_value_integer_constant(V, word, &constant)) {

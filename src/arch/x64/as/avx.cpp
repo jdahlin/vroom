@@ -445,6 +445,7 @@ enum X64EvexForm {
     INSERT,  /* imm8, narrow r/m, source, destination; tuple: its bytes */
     EXTRACT, /* imm8, source, narrow r/m; tuple: its bytes */
     WIDEN,   /* half-width r/m, destination; tuple: the r/m bytes */
+    NARROW,  /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
 };
 
 /* tuple: the bytes of a memory operand, the unit of disp8; 64 stands for the
@@ -488,6 +489,11 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
     {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
     {"vcvtph2ps", as::WIDEN, 2, 0x13, 1, 0, 32},
+    {"vpmovdw", as::NARROW, 2, 0x33, 2, 0, 32},
+    {"vpermq", as::BINARY, 2, 0x36, 1, 1, 64},
+    {"vpermpd", as::BINARY, 2, 0x16, 1, 1, 64},
+    {"vpermd", as::BINARY, 2, 0x36, 1, 0, 64},
+    {"vpermps", as::BINARY, 2, 0x16, 1, 0, 64},
     {"vcvtps2ph", as::EXTRACT, 3, 0x1d, 1, 0, 32},
     {"vcvtdq2ps", as::LOAD, 1, 0x5b, 0, 0, 64},
     {"vcvttps2dq", as::LOAD, 1, 0x5b, 2, 0, 64},
@@ -663,6 +669,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         break;
     case as::TO_MASK:
     case as::EXTRACT:
+    case as::NARROW:
         wide = rm;
         break;
     case as::VECTOR_STORE:
@@ -699,6 +706,16 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->reg = rm->reg;
         f->rm = dst;
         return !dst->zero && !rm->mask;
+    case as::NARROW:
+        if (rm->mask || bytes <= in->tuple)
+            return false;
+        f->reg = rm->reg;
+        f->rm = dst;
+        if (dst->kind == as::XK_EXPR)
+            dst->kind = as::XK_MEM;
+        if (dst->kind == as::XK_MEM)
+            return !dst->zero;
+        return x64_is_vector(dst) && dst->size == in->tuple;
     case as::EXTRACT:
         if (rm->mask || bytes <= in->tuple)
             return false;
