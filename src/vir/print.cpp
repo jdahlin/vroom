@@ -176,6 +176,12 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
                 selected_2 = "int";
             } else if (c == vir::VIR_CLASS_F32) {
                 selected_2 = "f32";
+            } else if (c == vir::VIR_CLASS_V128) {
+                selected_2 = "v128";
+            } else if (c == vir::VIR_CLASS_V256) {
+                selected_2 = "v256";
+            } else if (c == vir::VIR_CLASS_V512) {
+                selected_2 = "v512";
             } else if (c == vir::VIR_CLASS_F64) {
                 selected_2 = "f64";
             } else {

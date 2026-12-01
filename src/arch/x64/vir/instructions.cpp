@@ -2,6 +2,23 @@
 
 #include "lowering-internal.h"
 
+/* whether signature sig puts a 32- or 64-byte vector in a register: among its
+   arguments, or (result) as its result */
+static bool x64_vir_passes_wide(const vir::Function *f, uint32_t sig,
+                                bool result)
+{
+    uint32_t first = 0, count = 1;
+    if (!result)
+        first = 1, count = VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]);
+    for (uint32_t k = first; k < first + count; k++) {
+        uint32_t w0 = f->extra[sig + 1 + 2 * k];
+        if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG &&
+            VIR_GROUP_CLASS(w0, 0) >= vir::VIR_CLASS_V256)
+            return true;
+    }
+    return false;
+}
+
 /* Carry a folded load address through its comparison or endian conversion. */
 static void x64_vir_load_address(x64_vir_context *L, uint32_t value, int reg)
 {
@@ -720,7 +737,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::VIR_OP_INVOKE: {
         bool musttail = i->op == vir::VIR_OP_CALL &&
                         (i->flags & vir::VIR_INSN_FLAG_CALL_MUSTTAIL);
-        if (L->uses_ymm) /* no 256-bit value is passed yet */
+        /* (vzeroupper would clear the upper halves of the arguments) */
+        if (L->uses_ymm && !x64_vir_passes_wide(L->function, i->b, false))
             x64_vir_text_append(L, "\tvzeroupper\n");
         uint32_t ng = L->function->extra[i->c];
         int total = 0, nf = 0;
@@ -1775,7 +1793,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::VIR_OP_RET:
-        if (L->uses_ymm)
+        if (L->uses_ymm &&
+            !x64_vir_passes_wide(L->function, L->function->signature, true))
             x64_vir_text_append(L, "\tvzeroupper\n");
         x64_jump(e, L->ret);
         return;

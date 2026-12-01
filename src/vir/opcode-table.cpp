@@ -42,7 +42,8 @@ const vir::OpcodeInfo opcode_table[256] = {
       vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_VEC | vir::VIR_TYPE_MASK_WIDE,
       NONE, NONE, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_PARAM, "param", vir::VIR_FORM_PARAM,
-      vir::VIR_TYPE_MASK_I64 | vir::VIR_TYPE_MASK_F | vir::VIR_TYPE_MASK_PTR,
+      vir::VIR_TYPE_MASK_I64 | vir::VIR_TYPE_MASK_F | vir::VIR_TYPE_MASK_PTR |
+          vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       IMM, IMM, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_ANY,
       MULTI, IMM, NONE, 0, vir::VIR_EFFECT_P),
@@ -195,7 +196,8 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_AFENCE, "afence", vir::VIR_FORM_NONE, vir::VIR_TYPE_MASK_V,
       NONE, NONE, NONE, 0, vir::VIR_EFFECT_A),
     R(vir::VIR_OP_CALL, "call", vir::VIR_FORM_CALL,
-      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI,
+      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI |
+          vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       PTR, SIG, EXT,
       vir::VIR_INSN_FLAG_CALL_NORETURN | vir::VIR_INSN_FLAG_CALL_PURE |
           vir::VIR_INSN_FLAG_CALL_CONST | vir::VIR_INSN_FLAG_CALL_MUSTTAIL,
@@ -265,7 +267,8 @@ const vir::OpcodeInfo opcode_table[256] = {
       NONE, NONE, 0, vir::VIR_EFFECT_T),
     /* exceptions (8.8): invoke as call, its successors after its values in extra[c] */
     R(vir::VIR_OP_INVOKE, "invoke", vir::VIR_FORM_INVOKE,
-      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI,
+      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI |
+          vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       PTR, SIG, EXT,
       vir::VIR_INSN_FLAG_CALL_NORETURN | vir::VIR_INSN_FLAG_CALL_PURE |
           vir::VIR_INSN_FLAG_CALL_CONST,

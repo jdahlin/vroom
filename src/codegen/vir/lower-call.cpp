@@ -30,6 +30,22 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         return;
     }
+    /* SysV: a vector of 16, 32 or 64 bytes in one vector register, the wider
+       ones where the target has registers of that width.  (Not a variadic
+       one, whose place the callee's va_arg decides.) */
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi && !unnamed &&
+        codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
+        codegen_type_size(c, T(c, t)->base) <= 8 &&
+        (size == 16 ||
+         ((size == 32 || size == 64) && virbuild_wide_type(e, size)))) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->align = static_cast<uint32_t>(size);
+        a->is_vector = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+        return;
+    }
     memset(a, 0, sizeof *a);
     a->size = size;
     if (codegen_type_alignment(c, t) > 8) {
@@ -52,6 +68,13 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
 {
     if (a->classes[piece] == WALK_ARGUMENT_INTEGER)
         return vir::VIR_CLASS_INT;
+    if (a->is_vector && !a->is_record && !a->is_in_memory) {
+        if (a->size == 16)
+            return vir::VIR_CLASS_V128;
+        if (a->size == 32)
+            return vir::VIR_CLASS_V256;
+        return vir::VIR_CLASS_V512;
+    }
     if (a->size == 4) {
         return vir::VIR_CLASS_F32;
     } else {
@@ -83,7 +106,13 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
 
 static uint32_t virbuild_pass_class_type(uint32_t pc)
 {
-    if (pc == vir::VIR_CLASS_F32) {
+    if (pc == vir::VIR_CLASS_V128) {
+        return vir::VIR_TYPE_I64X2;
+    } else if (pc == vir::VIR_CLASS_V256) {
+        return vir::VIR_TYPE_I64X4;
+    } else if (pc == vir::VIR_CLASS_V512) {
+        return vir::VIR_TYPE_I64X8;
+    } else if (pc == vir::VIR_CLASS_F32) {
         return vir::VIR_TYPE_F32;
     } else if (pc == vir::VIR_CLASS_F64) {
         return vir::VIR_TYPE_F64;
@@ -148,6 +177,35 @@ static uint32_t virbuild_call_word_load(codegen_context *e, int64_t off,
             V->insns[v].slot_plus_one = slot + 1;
         return v;
     }
+}
+
+/* the vector at frame offset off, as one value */
+static uint32_t virbuild_call_vector_load(codegen_context *e, int64_t off,
+                                          uint32_t ty)
+{
+    codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME, .offset = off};
+    int q = virbuild_laddr(e, &at);
+    uint32_t v = virbuild_vector_load(e, ty, 8, q, 0);
+    virbuild_tfree(e, q);
+    return v;
+}
+
+/* A vector past the eight vector registers would be on the stack, which the
+   lowering does not do for one yet: of a call and of a function's own
+   parameters */
+static void virbuild_vector_registers_check(codegen_context *e,
+                                            const walk_argument *a, int n)
+{
+    int floating = 0;
+    bool vectors = false;
+    for (auto &argument : common::vspan(a, n)) {
+        vectors = vectors || (argument.is_vector && !argument.is_record);
+        for (int j = 0; j < argument.eightbyte_count; j++)
+            floating += !argument.is_in_memory &&
+                        argument.classes[j] != WALK_ARGUMENT_INTEGER;
+    }
+    if (vectors && floating > 8)
+        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
 }
 
 static uint32_t virbuild_call_signature_make(codegen_context *e,
@@ -270,6 +328,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         callee = virbuild_constant_make(e, vir::VIR_OP_SYMADDR,
                                         vir::VIR_TYPE_PTR, ref, 0, 0);
     }
+    virbuild_vector_registers_check(e, a, n);
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
@@ -320,6 +379,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                 bytes = argument.size - 8 * static_cast<uint64_t>(j);
             if (argument.is_in_memory)
                 x = virbuild_call_slot_pointer(e, argument.slot);
+            else if (vir::type_is_vector(ty))
+                x = virbuild_call_vector_load(e, argument.slot, ty);
             else if (bytes == 1 || bytes == 2 || bytes == 4)
                 x = virbuild_call_narrow_load(e, argument.slot + 8 * j,
                                               static_cast<int>(bytes));
@@ -349,6 +410,13 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         v = virbuild_insn_append(e, vir::VIR_OP_CALL, result_type, call_flags,
                                  callee, sig, o);
     virbuild_store_table_clear(e, true);
+    if (r && !sret && r->is_vector && !r->is_record) {
+        codegen_lvalue at = {
+            .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
+        virbuild_vector_store(
+            e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
+        return codegen_value_constant(0);
+    }
     if (r && !sret) {
         uint32_t values[2] = {v};
         for (int j = 0; multi && j < 2; j++)
@@ -425,6 +493,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     if (CODEGEN_IS_X64(c) && e->msabi != CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(x64_calling_convention));
+    virbuild_vector_registers_check(e, a, n);
     uint32_t pv0 =
         V->insn_count; /* the params first (SPEC 15.2: the allocator reads them from the ABI registers) */
 
@@ -482,6 +551,14 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             int64_t rel;
             uint32_t slot = virbuild_slot_find(e, a[k].slot, a[k].size, &rel);
             V->slots[slot].incoming_object = v;
+            continue;
+        }
+        if (a[k].is_vector && !a[k].is_record && !a[k].is_in_memory) {
+            codegen_lvalue at = {
+                .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = a[k].slot};
+            virbuild_vector_store(
+                e, v, virbuild_pass_class_type(virbuild_piece_class(&a[k], 0)),
+                &at);
             continue;
         }
         if (virbuild_walk_type_is_in_memory(e, ty)) {

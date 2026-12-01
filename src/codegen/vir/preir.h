@@ -454,6 +454,8 @@ VPRIV void virbuild_eh_function_begin(codegen_context *e);
 VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e);
 
 /* lower-memory.cpp */
+VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
+                                 const codegen_lvalue *d);
 VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
                                     int r, int at);
 

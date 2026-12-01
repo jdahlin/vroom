@@ -433,7 +433,12 @@ enum {
     VIR_CLASS_NONE,
     VIR_CLASS_INT,
     VIR_CLASS_F32,
-    VIR_CLASS_F64
+    VIR_CLASS_F64,
+    /* a vector of 16, 32 or 64 bytes in one vector register (SysV's
+       __m128, __m256, __m512) */
+    VIR_CLASS_V128,
+    VIR_CLASS_V256,
+    VIR_CLASS_V512
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)

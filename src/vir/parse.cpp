@@ -759,6 +759,12 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
                 c = vir::VIR_CLASS_INT;
             } else if (vir::parse_token_is_identifier(pt, "f32")) {
                 c = vir::VIR_CLASS_F32;
+            } else if (vir::parse_token_is_identifier(pt, "v128")) {
+                c = vir::VIR_CLASS_V128;
+            } else if (vir::parse_token_is_identifier(pt, "v256")) {
+                c = vir::VIR_CLASS_V256;
+            } else if (vir::parse_token_is_identifier(pt, "v512")) {
+                c = vir::VIR_CLASS_V512;
             } else if (vir::parse_token_is_identifier(pt, "f64")) {
                 c = vir::VIR_CLASS_F64;
             } else {
