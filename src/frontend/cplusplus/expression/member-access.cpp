@@ -436,8 +436,7 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
         cls && (member_of == cls || base_step(cls, member_of, ambiguous));
     expression_meaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
-    if ((!function_state.this_entity || !of_current ||
-         this_outside_local_class()) &&
+    if ((!has_this_object() || !of_current || this_outside_local_class()) &&
         unevaluated && entity_table[e].kind == entity_kind::variable &&
         entity_table[e].nonstatic_member) {
         /* (C++11's N2253 allows a non-static data member in an unevaluated
