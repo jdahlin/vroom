@@ -1190,7 +1190,8 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 VTRY(dr, decltype_type(part.name, decltype_named));
                 named = decltype_named.unqualified();
             }
-            const struct type &st = type_table[named];
+            /* a copy: require_complete below can grow type_table */
+            const struct type st = type_table[named];
             if (st.kind == type_kind::dependent && dependent_allowed) {
                 scope.entity = 0;
                 scope.global = false;
