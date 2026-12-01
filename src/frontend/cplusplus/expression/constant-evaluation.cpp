@@ -1687,7 +1687,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     for (entity_index c2 = entity_table[t.entity].enclosing; c2;
                          c2 = entity_table[c2].enclosing)
                         if (entity_table[c2].kind == entity_kind::class_type &&
-                            !entity_table[c2].name)
+                            !entity_table[c2].name &&
+                            !entity_table[c2].details().lambda &&
+                            !entity_table[c2].defined)
                             return CONST_UNKNOWN;
                 }
             }
