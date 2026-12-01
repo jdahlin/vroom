@@ -3739,6 +3739,7 @@ class semantic_analysis
     struct using_directive_record {
         entity_index scope = 0;
         entity_index nominated = 0;
+        token_index at = 0;
     };
     owned_array<using_directive_record> using_directives;
     /* ... by their scope */

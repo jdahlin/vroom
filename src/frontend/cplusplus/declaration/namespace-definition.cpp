@@ -566,6 +566,7 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
     using_directive_record u;
     u.scope = scope;
     u.nominated = nominated;
+    u.at = n.first_token();
     using_directives.append(u);
     entity_table[scope].has_using_directive = true;
     return analysis_result::well_formed;

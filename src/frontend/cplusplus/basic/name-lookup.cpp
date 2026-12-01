@@ -410,8 +410,11 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 [](const using_directive_record &u) { return u.scope; });
             for (uint32_t i = using_directives_by_scope.first(s); i;
                  i = using_directives_by_scope.after(i)) {
-                entity_index nominated = using_directives[i - 1].nominated;
-                visible.append({nominated, common_namespace(from, nominated)});
+                const using_directive_record &u = using_directives[i - 1];
+                if (lookup_horizon && u.at && u.at > lookup_horizon)
+                    continue;
+                visible.append(
+                    {u.nominated, common_namespace(from, u.nominated)});
             }
             for (; next < visible.size(); next++) {
                 entity_index n = visible[next].nominated;
@@ -420,6 +423,8 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 for (uint32_t i = using_directives_by_scope.first(n); i;
                      i = using_directives_by_scope.after(i)) {
                     const using_directive_record &u = using_directives[i - 1];
+                    if (lookup_horizon && u.at && u.at > lookup_horizon)
+                        continue;
                     visible_namespace v = {u.nominated,
                                            common_namespace(from, u.nominated)};
                     bool seen = false;
