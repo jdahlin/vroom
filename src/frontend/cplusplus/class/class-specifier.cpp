@@ -2734,7 +2734,7 @@ analysis_result semantic_analysis::member_declarators(
         bool satisfied = true;
         if (i + 1 < declarators.size() &&
             declarators[i + 1].is(syntax_kind::requires_clause) &&
-            declarators[i + 1].size() == 2) {
+            declarators[i + 1].size() == 2 && !argument_being_defined(c)) {
             VTRY(cr, member_declarator_constraint(c, n, d, declarators[i + 1],
                                                   satisfied));
         }
