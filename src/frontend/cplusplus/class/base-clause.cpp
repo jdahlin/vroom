@@ -113,8 +113,10 @@ void parser::add_argument_bases(scope_index derived, token_index first,
             at(preprocessing_op_or_punc::COLON_COLON, 1))
             continue;
         scope_index found = 0;
-        if (names.lookup_unqualified(tokens.identifier(position), found) ==
-                name_kind::type_name &&
+        name_kind kind =
+            names.lookup_unqualified(tokens.identifier(position), found);
+        if ((kind == name_kind::type_name ||
+             kind == name_kind::template_name) &&
             found && names.kind_of(found) == scope_kind::class_)
             names.add_base(derived, found, concrete);
     }
