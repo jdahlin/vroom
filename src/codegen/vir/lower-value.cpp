@@ -1570,6 +1570,20 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
             mnemonic = "rcp14ps";
         operands = 1;
         bits = X64_X86_UNARY;
+    } else if (bytes == 32 && !strcmp(name, "ia32_permdi256") && count == 2 &&
+               constant(1, &control)) {
+        mnemonic = "permq";
+        operands = 1;
+        bits = X64_X86_UNARY | X64_X86_IMMEDIATE |
+               static_cast<uint32_t>(control & 0xff) << 16;
+    } else if (bytes == 32 &&
+               (!strcmp(name, "ia32_permti256") ||
+                !strcmp(name, "ia32_vperm2f128_ps256")) &&
+               count == 3 && constant(2, &control)) {
+        mnemonic = "perm2i128";
+        if (!strcmp(name, "ia32_vperm2f128_ps256"))
+            mnemonic = "perm2f128";
+        bits = X64_X86_IMMEDIATE | static_cast<uint32_t>(control & 0xff) << 16;
     } else if (bytes == 64 && count == 3 &&
                (!strcmp(name, "ia32_selectps_512") ||
                 !strcmp(name, "ia32_selectd_512"))) {
@@ -1632,6 +1646,66 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     return true;
 }
 
+/* vextractf128 and vextracti64x4: the high or low half of a wider vector */
+static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
+                                  codegen_value *result)
+{
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c < 3 ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    unsigned count = x->c - 1;
+    const char *name =
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    const char *mnemonic = nullptr;
+    int64_t index, mask;
+    uint32_t source_type = 0, result_type = vir::VIR_TYPE_I64X2;
+
+    if (bytes == 16 && !strcmp(name, "ia32_vextractf128_si256") && count == 2) {
+        mnemonic = "extractf128";
+        source_type = virbuild_wide_type(e, 32);
+    } else if (bytes == 32 && !strcmp(name, "ia32_extracti64x4_mask") &&
+               count == 4) {
+        mnemonic = "extracti64x4";
+        source_type = virbuild_wide_type(e, 64);
+        result_type = virbuild_wide_type(e, 32);
+    }
+    if (!mnemonic || !source_type || !result_type)
+        return false;
+    cc::Value value;
+
+    if (!x64_x86_constant_argument(e, arg[1], &value))
+        return false;
+    index = static_cast<int64_t>(value.i);
+    if (count == 4) { /* (unmasked only) */
+        if (!x64_x86_constant_argument(e, arg[3], &value))
+            return false;
+        mask = static_cast<int64_t>(value.i);
+        if ((mask & 0xff) != 0xff)
+            return false;
+    }
+    codegen_value v = virbuild_walk_value_emit(e, arg[0]);
+    int r = virbuild_walk_value_to_register(e, &v);
+    uint32_t held = virbuild_vector_load(e, source_type, 8, r, 0);
+    uint32_t half = virbuild_insn_append(
+        e, vir::VIR_OP_X86, result_type, 0, held, held,
+        x64_x86_operator_code(mnemonic) | X64_X86_UNARY | X64_X86_IMMEDIATE |
+            static_cast<uint32_t>(index & 1) << 16);
+    codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                        .align = 16,
+                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
+
+    virbuild_vector_store(e, half, result_type, &d);
+    virbuild_tfree(e, r);
+    *result = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                          .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
 /* a builtin that is one instruction on vector values: its result in a
    temporary, as the walker holds vectors */
 VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
@@ -1642,7 +1716,8 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     unsigned operands = 0;
 
     codegen_value whole;
-    if (CODEGEN_IS_X64(c) && virbuild_float_builtin(e, n, &whole))
+    if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
+                              virbuild_half_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
     if (CODEGEN_IS_X64(c))
@@ -2561,6 +2636,36 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
             selected_2 = vir::VIR_OP_S2F;
         } else {
             selected_2 = vir::VIR_OP_U2F;
+        }
+        if (!sg && fs == 8) {
+            /* a 64-bit unsigned number: signed conversion, but from half of
+               it (the low bit kept, to round right) and doubled, when the top
+               bit is set */
+            uint32_t one = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1);
+            uint32_t top = virbuild_insn_append(
+                e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                virbuild_integer_condition_code(lex::LEX_TOKEN_LESS, true), x,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0), 0);
+            uint32_t half = virbuild_insn_append(
+                e, vir::VIR_OP_OR, vir::VIR_TYPE_I64, 0,
+                virbuild_insn_append(e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0,
+                                     x, one, 0),
+                virbuild_insn_append(e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0,
+                                     x, one, 0),
+                0);
+            uint32_t from_half =
+                virbuild_insn_append(e, vir::VIR_OP_S2F, b, 0, half, 0, 0);
+            uint32_t doubled = virbuild_insn_append(e, vir::VIR_OP_FADD, b, 0,
+                                                    from_half, from_half, 0);
+            uint32_t direct =
+                virbuild_insn_append(e, vir::VIR_OP_S2F, b, 0, x, 0, 0);
+
+            virbuild_register_write(e, r,
+                                    virbuild_insn_append(e, vir::VIR_OP_SELECT,
+                                                         b, 0, top, doubled,
+                                                         direct));
+            return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                               .register_number = static_cast<uint8_t>(r));
         }
         virbuild_register_write(
             e, r, virbuild_insn_append(e, selected_2, b, 0, x, 0, 0));
