@@ -24,6 +24,20 @@ __attribute__((noinline, target("avx2"))) static void permutes(const long long *
     _mm256_storeu_si256((__m256i *)(out + 8), _mm256_permute2x128_si256(v, w, 0x20));
     _mm256_storeu_si256((__m256i *)(out + 12), _mm256_blend_epi32(v, w, 0x5a));
 }
+__attribute__((noinline, target("avx2"))) static void inserts(const long long *in, long long *out)
+{
+    __m256i v = _mm256_loadu_si256((const __m256i *)in);
+    __m128i h = _mm_loadu_si128((const __m128i *)(in + 4));
+    _mm256_storeu_si256((__m256i *)out, _mm256_inserti128_si256(v, h, 1));
+    _mm256_storeu_si256((__m256i *)(out + 4), _mm256_inserti128_si256(v, h, 0));
+}
+__attribute__((noinline, target("avx512f,avx512bw,avx512dq"))) static void inserts512(const long long *in, long long *out)
+{
+    __m512i v = _mm512_loadu_si512(in);
+    __m256i h = _mm256_loadu_si256((const __m256i *)(in + 2));
+    _mm512_storeu_si512(out, _mm512_inserti64x4(v, h, 1));
+    _mm256_storeu_si256((__m256i *)(out + 8), _mm512_extracti32x8_epi32(v, 1));
+}
 int main(void)
 {
     long long in[8], out[16];
@@ -32,6 +46,10 @@ int main(void)
         in[i] = 1000 + i * 17;
     __builtin_cpu_init();
     if (__builtin_cpu_supports("avx2")) {
+        inserts(in, out);
+        for (int i = 0; i < 8; i++)
+            printf("%lld ", out[i]);
+        printf("\n");
         permutes(in, out);
         for (int i = 0; i < 16; i++)
             printf("%lld ", out[i]);
@@ -40,6 +58,10 @@ int main(void)
         printf("%lld %lld %lld %lld\n", out[0], out[1], out[2], out[3]);
     }
     if ((__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw"))) {
+        inserts512(in, out);
+        for (int i = 0; i < 12; i++)
+            printf("%lld ", out[i]);
+        printf("\n");
         half256(in, out);
         for (int i = 0; i < 8; i++)
             printf("%lld ", out[i]);

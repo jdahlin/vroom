@@ -134,3 +134,10 @@ x86 verification: `bench/vcc-x86.py -j 8` (all suites, 2 236 tests) and
 `vector-negate-divide.c`, `vector-convert-int-float.c`, `convert-u64-float.c`,
 `avx512-select-blend.c`, `avx-extract-half.c`, `avx-gather.c`.  Note that
 `vcc-ctests.py` compiles for arm64: an x86 test only runs under `vcc-x86.py`.
+
+Later the same day: vectors wider than the register are done in register-wide
+parts (a 64-byte vector in an AVX2 function is two ymm operations), half
+floats (`convertvector` fp16 <-> float, F16C), gathers with a `cmp_ps` mask,
+`vinsert*`.  Left: `pmovdw512`, `cvttpd2dq256`, `ptest`, `permvardf512`,
+zmm compares to vectors (`vpmovm2d`, `vcmpps`), and the quality of the
+VIR-built stage functions (see above).

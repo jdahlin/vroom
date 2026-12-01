@@ -1764,6 +1764,13 @@ static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
         result_type = virbuild_wide_type(e, 32);
         immediate_arg = 1;
         mask_arg = 3;
+    } else if (bytes == 32 && !strcmp(name, "ia32_extracti32x8_mask") &&
+               count == 4) {
+        mnemonic = "extracti32x8";
+        source_type = virbuild_wide_type(e, 64);
+        result_type = virbuild_wide_type(e, 32);
+        immediate_arg = 1;
+        mask_arg = 3;
     } else if (bytes == 32 && !strcmp(name, "ia32_vcvtph2ps256") &&
                count == 1) {
         mnemonic = "cvtph2ps";
@@ -1832,6 +1839,69 @@ static bool virbuild_half_builtin(codegen_context *e, uint32_t n,
 
     virbuild_vector_store(e, half, result_type, &d);
     virbuild_tfree(e, r);
+    *result = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                          .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
+/* vinsertf128, vinsertf32x4, vinsertf64x4, vinserti64x4: a narrower vector
+   in place of one part of a wider one */
+static bool virbuild_insert_builtin(codegen_context *e, uint32_t n,
+                                    codegen_value *result)
+{
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+
+    if (x->aux != cc::CC_BUILTIN_X86_STENCIL || x->c != 4 ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const char *name =
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[3])->a]));
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    const char *mnemonic = nullptr;
+    uint32_t narrow_type = 0;
+
+    if (bytes == 32 && !strcmp(name, "ia32_vinsertf128_ps256")) {
+        mnemonic = "insertf128";
+        narrow_type = vir::VIR_TYPE_I64X2;
+    } else if (bytes == 64 && !strcmp(name, "ia32_insertf32x4")) {
+        mnemonic = "insertf32x4";
+        narrow_type = vir::VIR_TYPE_I64X2;
+    } else if (bytes == 64 && !strcmp(name, "ia32_insertf64x4")) {
+        mnemonic = "insertf64x4";
+        narrow_type = virbuild_wide_type(e, 32);
+    } else if (bytes == 64 && !strcmp(name, "ia32_inserti64x4")) {
+        mnemonic = "inserti64x4";
+        narrow_type = virbuild_wide_type(e, 32);
+    }
+    uint32_t wide = virbuild_wide_type(e, bytes);
+    cc::Value index;
+
+    if (!mnemonic || !narrow_type || !wide ||
+        !x64_x86_constant_argument(e, arg[2], &index))
+        return false;
+    codegen_value va = virbuild_walk_value_emit(e, arg[0]);
+    codegen_value vb = virbuild_walk_value_emit(e, arg[1]);
+    int ra = virbuild_walk_value_to_register(e, &va);
+    int rb = virbuild_walk_value_to_register(e, &vb);
+    uint32_t whole = virbuild_vector_load(e, wide, 8, ra, 0);
+    uint32_t part = virbuild_vector_load(e, narrow_type, 8, rb, 0);
+    uint32_t mask_bits = 1;
+
+    if (bytes == 64 && narrow_type == vir::VIR_TYPE_I64X2)
+        mask_bits = 3;
+    uint32_t value = virbuild_insn_append(
+        e, vir::VIR_OP_X86, wide, 0, whole, part,
+        x64_x86_operator_code(mnemonic) | X64_X86_IMMEDIATE |
+            static_cast<uint32_t>(index.i & mask_bits) << 16);
+    codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                        .align = 16,
+                        .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
+
+    virbuild_vector_store(e, value, wide, &d);
+    virbuild_tfree(e, ra);
+    virbuild_tfree(e, rb);
     *result = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                           .register_number = (uint8_t)virbuild_laddr(e, &d));
     return true;
@@ -1959,6 +2029,7 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
     codegen_value whole;
     if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
                               virbuild_half_builtin(e, n, &whole) ||
+                              virbuild_insert_builtin(e, n, &whole) ||
                               virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
