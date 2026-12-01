@@ -1386,6 +1386,19 @@ analysis_result semantic_analysis::overloaded_operator(
                a user-defined conversion only, as other non-class types) */
             bool enumeration_right =
                 right_record.kind == type_kind::enumeration;
+            /* (a right operand of a class derived from c: the implicit
+               copy assignment binds const X& to it by a derived-to-base
+               conversion, [over.ics.ref]/1, a Conversion rank) */
+            bool ambiguous_derived = false;
+            bool derived_right =
+                operands.size() == 2 &&
+                right_record.kind == type_kind::class_type &&
+                right_record.entity != c &&
+                entity_table[right_record.entity].kind ==
+                    entity_kind::class_type &&
+                entity_table[right_record.entity].details().size &&
+                base_step(right_record.entity, c, ambiguous_derived) &&
+                !ambiguous_derived;
             if (implicit_viable && syntax.size() == 2 &&
                 syntax[1].is(syntax_kind::braced_init_list)) {
                 /* [over.match.viable]/4, [over.ics.list]: the implicit or
@@ -1502,7 +1515,7 @@ analysis_result semantic_analysis::overloaded_operator(
             }
             if (implicit_viable && operands.size() == 2 &&
                 (type_table[operands[1].type.unqualified()].entity == 0 ||
-                 enumeration_right || other_class)) {
+                 enumeration_right || other_class || derived_right)) {
                 /* [over.ics.rank]/2: the implicit C& operator=(const C&) (and
                    C&&) requires a user-defined conversion for a right operand
                    of an unrelated type; a non-const member operator= with a
@@ -1520,7 +1533,11 @@ analysis_result semantic_analysis::overloaded_operator(
                         type_table.parameters(ke.type.unqualified());
                     conversion_sequence cs = implicit_conversion_sequence(
                         operands[1], params[0], true);
-                    if (cs.kind == conversion_sequence::form::standard) {
+                    /* (an exact match beats a derived-to-base conversion,
+                       [over.ics.rank]/4.4: a derived right operand needs
+                       the better rank) */
+                    if (cs.kind == conversion_sequence::form::standard &&
+                        (!derived_right || cs.rank == 0)) {
                         implicit_viable = false;
                         break;
                     }
