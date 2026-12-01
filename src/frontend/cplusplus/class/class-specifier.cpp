@@ -582,14 +582,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     /* [temp.inst]/2: "The implicit instantiation of a class template
        specialization causes the implicit instantiation of the
        declarations, but not of the definitions, of ... member classes":
-       one of a specialization an argument of which is a class still being
-       defined (CRTP's base<D, D>, whose member class holds a D), or one
-       holding an object of the specialization itself, is only declared
-       here.  The others are defined with their specialization. */
+       only declare them here, and define each where it must be complete. */
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != standard_keyword::union_ &&
-        ((entity_table[outer].instantiation &&
-          (argument_being_defined(outer) || declares_object_of(n, outer))) ||
+        (entity_table[outer].instantiation ||
          specializes_with_member_class(n, outer))) {
         uint32_t member_name = tokens.identifier(head_name);
         entity_index member = entity_table.find(outer, member_name);
@@ -1039,7 +1035,6 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             }
         }
     }
-    define_deferred_member_classes(c);
     /* [class.mem]/6: "A complete-class context of a class is a function
        body ... within the member-specification of the class": the bodies
        are analysed with the class complete */
@@ -1604,6 +1599,8 @@ entity_index semantic_analysis::declare_class(entity_index scope, uint32_t name,
         entity_table[c].linkage_of_name = linkage::external;
         if (within_unnamed_namespace(scope))
             entity_table[c].linkage_of_name = linkage::internal;
+    } else if (scope && entity_table[scope].kind == entity_kind::class_type) {
+        entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
     entity_table[c].type = qualified_type::make(
