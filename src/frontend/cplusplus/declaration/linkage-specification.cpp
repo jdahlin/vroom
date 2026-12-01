@@ -24,7 +24,10 @@ namespace cplusplus
 
 analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
 {
-    if (n.size() < 3 || !n[1].is_token()) {
+    uint32_t k = 0;
+    while (k < n.size() && !n[k].is_token())
+        k++;
+    if (n.size() < k + 3 || !n[k + 1].is_token()) {
         hold_names(n);
         return not_supported_because(
             n, "dcl.link", "a linkage-specification with no string-literal");
@@ -32,7 +35,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
     /* [dcl.link]/4: "A linkage-specification shall inhabit a namespace
        scope." */
     owned_buffer spelling;
-    tokens.spelling(n[1].token(), spelling.get());
+    tokens.spelling(n[k + 1].token(), spelling.get());
     bool c = false;
     if (spelling.size() == 3 && !memcmp(spelling.data(), "\"C\"", 3))
         c = true;
@@ -47,7 +50,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
     }
     owned_array<SyntaxRef> inner;
     bool braces = false;
-    for (auto x : n.elements(2)) {
+    for (auto x : n.elements(k + 2)) {
         if (x.is_token()) {
             braces = true;
             continue;

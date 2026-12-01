@@ -235,6 +235,13 @@ node_index parser::linkage_specification()
 {
     size_t mark = begin_node();
     token_index first = position;
+    /* [ext.gnu]: GNU attributes (e.g. __attribute__((visibility("default"))))
+       may precede extern "C" in a linkage-specification. */
+    if (at_attribute_specifier()) {
+        attribute_specifier_seq();
+        if (failed())
+            return 0;
+    }
     add_token(); /* extern */
     add_token(); /* string-literal */
     if (accept(preprocessing_op_or_punc::LEFT_BRACE)) {
