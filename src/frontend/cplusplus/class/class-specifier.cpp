@@ -4118,6 +4118,24 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     value.evaluation = constness::unknown;
     value.value = 0;
     bool deduced = false;
+    if (entity_index named = placeholder_class_template(type)) {
+        /* [dcl.type.class.deduct]/1: class template argument deduction for a
+           static data member with an in-class initializer. */
+        template_ref ct = class_template_for_deduction(named);
+        if (ct && !function_templates[ct].is_alias && !init.is_token()) {
+            entity_index deduced_c = 0;
+            analysis_result cr = deduced_class(init.index(), ct, deduced_c);
+            if (cr != analysis_result::well_formed)
+                return cr;
+            if (deduced_c) {
+                type = add_cv(entity_table[deduced_c].type, type.cv());
+                entity_table[e].type = type;
+                if (!declared_names.empty() &&
+                    declared_names.back().entity == e)
+                    declared_names.back().type = type;
+            }
+        }
+    }
     if (contains_placeholder(type)) {
         qualified_type saved = declaration_deduced;
         declaration_deduced = qualified_type();
