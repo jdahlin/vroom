@@ -1705,6 +1705,23 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
                               "a temporary object as the argument of a "
                               "reference parameter",
                               "temp.arg.nontype");
+        /* [conv.ptr]/1: an integer or floating value that names nothing
+           has no conversion to a pointer in a converted constant
+           expression ([expr.const]/10): a null pointer is nullptr or a
+           cast of the parameter's type */
+        const struct type &given = type_table[m.type.unqualified()];
+        bool arithmetic = given.kind == type_kind::enumeration;
+        if (given.kind == type_kind::fundamental)
+            arithmetic = given.fundamental != fundamental_type::std_nullptr_t &&
+                         given.fundamental != fundamental_type::void_;
+        if (r.kind == type_kind::pointer && arithmetic &&
+            m.category == value_category::prvalue &&
+            !contains_placeholder(to) && !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "an arithmetic value as the argument of a "
+                              "pointer parameter",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");

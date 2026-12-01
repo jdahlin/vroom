@@ -20,3 +20,5 @@ reference<other> f;
 function<takes_float> g;
 pointer<constant> h;
 reference<constant> i;
+pointer<0> j;
+pointer<42> k;
