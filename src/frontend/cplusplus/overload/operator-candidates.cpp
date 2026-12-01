@@ -476,6 +476,20 @@ analysis_result semantic_analysis::overloaded_operator(
                 overload_set(found.entity, calls);
                 if (call_surrogates_lose(t.entity, calls))
                     converts = false;
+            } else if (!found.entity && !found.ambiguous && found.unknown &&
+                       found.unknown_entity &&
+                       member_function_template_of(found.unknown_entity)) {
+                /* the same where the class also has member templates (a
+                   generic closure's): the functions beside them are the
+                   held name's */
+                owned_array<entity_index> calls;
+                entity_index own =
+                    entity_table.find(t.entity, operator_name(op));
+                for (const template_name_function &x : template_name_functions)
+                    if (own && x.name == own)
+                        calls.append(x.function);
+                if (!calls.empty() && call_surrogates_lose(t.entity, calls))
+                    converts = false;
             }
         }
     }

@@ -27,9 +27,10 @@ int main()
         return 1;
     if (o(4.5) != 2)
         return 2;
-    /* (the call of f through the using-declarations of closure types is
-       refused for now: unsupported) */
     auto f = Overload([](int) { return 3; }, []<typename T>(const T &) { return 4; });
-    (void)f;
+    if (f(1) != 3)
+        return 3;
+    if (f(1.5) != 4)
+        return 4;
     return 0;
 }
