@@ -2,7 +2,7 @@
    read the C runtime's tables, as CPUID says */
 int printf(const char *, ...);
 
-#ifdef __x86_64__
+#if defined(__x86_64__) && !defined(_WIN32)
 static void cpuid(unsigned leaf, unsigned r[4])
 {
     r[2] = 0;
@@ -14,7 +14,7 @@ static void cpuid(unsigned leaf, unsigned r[4])
 int main(void)
 {
     int bad = 0;
-#ifdef __x86_64__
+#if defined(__x86_64__) && !defined(_WIN32)
     unsigned one[4], seven[4], name[4];
     __builtin_cpu_init();
     cpuid(1, one);
