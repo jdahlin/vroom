@@ -290,12 +290,13 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                !(entity_table[object.entity].details().destructor &&
                  !entity_table[entity_table[object.entity].details().destructor]
                       .implicit)) {
-        /* the move constructor the class may declare implicitly
-           ([class.copy.ctor]/8), a function other than its copy
-           constructor: not analysed */
-        return not_supported_because(
-            n, "class.copy.elision",
-            "an implicit move with an implicit move constructor");
+        /* [class.copy.elision]/3, [class.copy.ctor]/8: an implicitly-declared
+           move constructor is selected for an xvalue of the same class type. */
+        if (m.type.unqualified() != returns.unqualified())
+            return not_supported_because(
+                n, "class.copy.elision",
+                "an implicit move with an implicit move constructor");
+        m.category = value_category::xvalue;
     }
     /* a void operand, or (an extension) one in a function returning void,
        is evaluated and discarded */
