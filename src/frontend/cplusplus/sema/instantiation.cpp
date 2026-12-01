@@ -1866,6 +1866,67 @@ bool semantic_analysis::emitted_functions_needed()
     return marked;
 }
 
+/* [temp.point]/7, [basic.lookup.argdep]/4: "the lookup includes
+   declarations visible at the point of instantiation": an instantiation made
+   at the prefix's end does not see the translation unit's, so what it
+   searched is kept */
+void semantic_analysis::note_search(entity_index scope, uint32_t name) const
+{
+    uint64_t key = (uint64_t{scope.index()} << 32) | name;
+    size_t low = 0, high = early_searched.size();
+    while (low < high) {
+        size_t mid = (low + high) / 2;
+        if (early_searched[mid] < key)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    if (low < early_searched.size() && early_searched[low] == key)
+        return;
+    early_searched.append(key);
+    std::rotate(early_searched.begin() + low, early_searched.end() - 1,
+                early_searched.end());
+}
+
+/* the declarations a namespace binds a name to, as one number */
+uint64_t semantic_analysis::bound_signature(uint64_t key) const
+{
+    entity_index scope{static_cast<uint32_t>(key >> 32)};
+    uint64_t signature = 0;
+    for (entity_index e = entity_table.find(scope, static_cast<uint32_t>(key));
+         e; e = entity_table[e].details().next_overload)
+        signature = signature * 1099511628211ULL + e.index() + 1;
+    return signature;
+}
+
+void semantic_analysis::instantiate_so_far(bool all)
+{
+    all_instantiable_early = all;
+    record_searches = all;
+    instantiate_pending(false);
+    all_instantiable_early = false;
+    record_searches = false;
+    for (uint64_t key : early_searched)
+        early_found.append(bound_signature(key));
+}
+
+bool semantic_analysis::early_instantiation_changed() const
+{
+    if (later_partial_specialization)
+        return true;
+    for (size_t i = 0; i < early_found.size(); i++)
+        if (bound_signature(early_searched[i]) != early_found[i])
+            return true;
+    for (size_t i = prefix_entities; i < entity_table.size(); i++) {
+        const entity &x = entity_table[entity_index{static_cast<uint32_t>(i)}];
+        /* an inline namespace joins its enclosing one's search */
+        if (x.kind == entity_kind::namespace_entity && x.inline_ &&
+            x.enclosing && x.enclosing.index() < prefix_entities)
+            return true;
+    }
+    return false;
+}
+
 /* [temp.point]/7: the definitions of the specializations used, after the
    translation unit's declarations (each may use more) */
 void semantic_analysis::instantiate_pending(bool at_end)

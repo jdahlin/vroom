@@ -187,7 +187,10 @@ up.  An option overrides the level whatever their order.  VIR is on by default. 
 
 With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,
 and its inline functions code, only when the file uses them;
-`-fno-cxx-prefix-lazy` turns that off.
+`-fno-cxx-prefix-lazy` turns that off.  `-fcxx-prefix-early` instantiates
+every template the prefix uses at its end; a translation unit that declares
+what those instantiations should have seen fails, so the caller must compile it
+without the prefix (vbuild does).
 
 The direct emitter's own optimizations have no options of their own, apart
 from the ones clang has: `-fno-jump-tables`, `-fno-optimize-sibling-calls`,

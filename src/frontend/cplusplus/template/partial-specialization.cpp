@@ -130,6 +130,9 @@ analysis_result semantic_analysis::variable_partial_specialization(
     record.parameter_count = static_cast<uint32_t>(parameters.size());
     record.is_variable = true;
     record.primary = vt;
+    /* [temp.class.spec]/1: an early instantiation did not see it */
+    if (primary.entity.index() < prefix_entities)
+        later_partial_specialization = true;
     record.first_pattern = static_cast<uint32_t>(template_arguments.size());
     record.pattern_count = static_cast<uint32_t>(arguments.size());
     for (const template_argument &a : arguments)
@@ -783,6 +786,8 @@ analysis_result semantic_analysis::class_specialization_definition(
     if (!parameters.empty())
         equivalent_partial_specializations(
             static_cast<uint32_t>(function_templates.size()));
+    if (function_templates.back().entity.index() < prefix_entities)
+        later_partial_specialization = true;
     return analysis_result::well_formed;
 }
 

@@ -314,6 +314,9 @@ void run_prefix_group(PrefixGroup &g, int jobs,
                                      "-j", std::to_string(jobs)};
     argv.insert(argv.end(), g.common.begin() + 1, g.common.end());
     const PrefixGroup::Member &first = g.members[0];
+    // the project's templates are instantiated before the forks: a compile
+    // that fails with that runs its own command
+    argv.push_back("-fcxx-prefix-early");
     // a depfile asked for here, so the preprocessor keeps the dependencies
     argv.insert(argv.end(),
                 {"-MD", "-MF", g.header + ".d", "-fcxx-prefix=" + g.header,

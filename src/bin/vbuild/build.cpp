@@ -15,6 +15,7 @@
 #include "driver/driver.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <condition_variable>
 #include <cstdio>
@@ -629,6 +630,20 @@ struct Runner {
         return r;
     }
 
+    // Each edge's own command, jobs at a time.
+    void run_commands(const std::vector<Edge *> &edges, int jobs)
+    {
+        std::atomic<size_t> next{0};
+        std::vector<std::thread> threads;
+        for (int t = 0; t < jobs && size_t(t) < edges.size(); t++)
+            threads.emplace_back([this, &edges, &next] {
+                for (size_t i = next++; i < edges.size(); i = next++)
+                    push(run(edges[i], edges[i]->command(), false));
+            });
+        for (std::thread &t : threads)
+            t.join();
+    }
+
     // The groups' compiles, one group at a time, each forked from its prefix
     // (-j wide); a compile the prefix cannot do runs its own command.
     void start_prefixed(std::vector<PrefixGroup> groups, int jobs)
@@ -653,18 +668,16 @@ struct Runner {
                                                 std::move(output), 0, 0, 0});
                     },
                     &c);
-                size_t again = 0;
+                std::vector<Edge *> again;
                 for (size_t i = 0; i < g.members.size(); i++)
-                    if (!c.reported[i]) {
-                        Edge *e = g.members[i].edge;
-                        push(run(e, e->command(), false));
-                        again++;
-                    }
-                if (again)
+                    if (!c.reported[i])
+                        again.push_back(g.members[i].edge);
+                run_commands(again, jobs);
+                if (!again.empty())
                     std::fprintf(stderr,
                                  "vbuild: %zu of %zu compiled without the "
                                  "shared prefix\n",
-                                 again, g.members.size());
+                                 again.size(), g.members.size());
             }
         }).detach();
     }
