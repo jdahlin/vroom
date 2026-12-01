@@ -38,13 +38,16 @@ ALLOWED = {
 
 # directories whose files are not part of vcc: test inputs, the compiled
 # program's headers and run-time library, and the host-only developer tools
-# that link clang (the .td reader, vcc-rewrite; never linked into vcc)
+# that link clang (the .td reader, vcc-rewrite; never linked into vcc), and
+# vbuild, the build runner: a host program of its own that links the compiler
+# in; no vcc tool links vbuild's files
 EXEMPT = (
     'src/test/',
     'src/headers/',
     'src/runtime/',
     'src/tools/clang-builtins/',
     'src/tools/refactor/',
+    'src/bin/vbuild/',
 )
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*<([^>.]+)>', re.M)

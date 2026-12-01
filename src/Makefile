@@ -261,6 +261,18 @@ $(OUT)/vasm: $(call o,bin/vasm/vasm.cpp $(LIB_SRC)) $(AS_OBJ)
 $(OUT)/virtest: $(call o,bin/virtest/virtest.cpp $(LIB_SRC)) $(call mod,vir)
 	$(VCC_LINK) $(VCC_LDFLAGS) $^ -o $@
 
+# vbuild: a drop-in ninja (doc/PLAN-build.md); its own sources are a
+# prototype in hosted C++20 with the standard library, linked with the
+# compiler's objects (as vpp's) to run compile edges in-process (B3)
+VBUILD_SRC = bin/vbuild/main.cpp bin/vbuild/manifest.cpp bin/vbuild/build.cpp
+VBUILD_OBJ = $(call o,$(LEX_SRC) $(LIB_SRC)) $(LEX_OBJECT) $(AS_OBJ) $(PP_OBJ)
+$(OUT)/vbuild: $(VBUILD_SRC) bin/vbuild/vbuild.h $(VBUILD_OBJ) | $(OUT)
+	$(HOST_CXX) -std=c++20 -O2 -g -Wall -Wextra -Werror -pthread -Iinclude $(VBUILD_SRC) \
+		$(VBUILD_OBJ) $(VCC_LDFLAGS) -o $@ $(HOST_LIBS)
+
+.PHONY: vbuild
+vbuild: $(OUT)/vbuild
+
 # The offline reader exercises C++20 and the host standard library.
 CLANG_BUILTIN_READER_CXX ?= $(HOST_CXX)
 CLANG_BUILTIN_READER_SRC = tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp
