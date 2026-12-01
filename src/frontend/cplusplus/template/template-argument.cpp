@@ -1774,10 +1774,38 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         same = fits(r.operand, xr.operand);
     else if (xr.kind == type_kind::function)
         same = fits(r.operand, x.type);
-    if (!same)
+    if (!same) {
+        /* [expr.const]/10: no other conversion is left for an object or
+           function of a known type: the referred-to type, the operand of &,
+           an array's element or a function is not the one wanted, or an
+           arithmetic object stands where a pointer is wanted ([temp.arg.
+           nontype]/2).  A reference or a pointer named for its value, and
+           a class with its conversion functions, are not judged */
+        bool no_conversion = false;
+        if (reference || address_of)
+            no_conversion = xr.kind != type_kind::lvalue_reference &&
+                            xr.kind != type_kind::rvalue_reference;
+        else if (xr.kind == type_kind::array || xr.kind == type_kind::function)
+            no_conversion = true;
+        else if (xr.kind == type_kind::enumeration)
+            no_conversion = true;
+        else if (xr.kind == type_kind::fundamental)
+            no_conversion = xr.fundamental != fundamental_type::std_nullptr_t;
+        bool placeholder = false;
+        contains_placeholder(to, placeholder);
+        if (converting && no_conversion && !selected && !placeholder &&
+            (reference || r.kind == type_kind::pointer) &&
+            !contains_placeholder(to) && !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(x.type) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument's type does not convert to the "
+                              "parameter's type",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument whose type does not match the parameter");
+    }
     out.value = e.index();
     return analysis_result::well_formed;
 }
