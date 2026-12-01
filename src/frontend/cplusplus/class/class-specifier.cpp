@@ -2266,6 +2266,32 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
                 return not_supported_because(id, "class.conv.fct",
                                              "a conversion function without a "
                                              "decl-specifier-seq in this form");
+            /* no special member begins with a ptr-operator or ~ and is
+               left here; one led by an attribute or a parenthesis may be
+               one not recognised.  [diff.cpp03], C++11: no access
+               declaration (N::name;) */
+            auto punctuator = [&](token_index t) {
+                if (tokens[t].kind != token_kind::operator_or_punctuator)
+                    return preprocessing_op_or_punc::SEMICOLON;
+                return preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+            };
+            token_index first = node.first_token();
+            preprocessing_op_or_punc led = punctuator(first);
+            bool broken =
+                led == preprocessing_op_or_punc::STAR ||
+                led == preprocessing_op_or_punc::AMPERSAND ||
+                led == preprocessing_op_or_punc::AMPERSAND_AMPERSAND ||
+                led == preprocessing_op_or_punc::TILDE;
+            if (!broken && tokens[first].kind == token_kind::identifier &&
+                punctuator(first + 1) == preprocessing_op_or_punc::COLON_COLON)
+                broken = tokens.files.behavior.edition >=
+                         standard_edition::cplusplus_11;
+            if (broken)
+                return ill_formed(node,
+                                  "a declaration without decl-specifiers that "
+                                  "is no constructor, destructor or "
+                                  "conversion function",
+                                  "class.ctor");
             return not_supported_because(
                 node, "class.ctor",
                 "a declaration without decl-specifiers that is no recognised "
