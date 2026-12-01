@@ -7,11 +7,13 @@
 #include "scan.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <thread>
 #include <unordered_set>
 
 #include <elf.h>
@@ -118,14 +120,15 @@ bool emits_nothing(const std::string &object)
     return true;
 }
 
-// whether a file that includes only the prefix compiles to an object with
-// nothing in it; *errors its output
-bool compiles(const PrefixGroup &g, std::string *errors)
+// Whether a file that includes only header compiles to an object with nothing
+// in it; *errors its output.  The check's files are named from stem.
+bool compiles(const PrefixGroup &g, const std::string &header,
+              const std::string &stem, std::string *errors)
 {
-    std::string main = g.header + ".check.cpp", log = g.header + ".log";
-    std::ofstream(main) << "#include \"" << absolute(g.header) << "\"\n";
+    std::string main = stem + ".check.cpp", log = stem + ".log";
+    std::ofstream(main) << "#include \"" << header << "\"\n";
     std::vector<std::string> argv = g.common;
-    std::string object = g.header + ".check.o";
+    std::string object = stem + ".check.o";
     argv.insert(argv.end(), {"-c", main, "-o", object});
     int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     pid_t pid = spawn(argv, fd, fd);
@@ -163,9 +166,34 @@ bool unchanged_since(const std::string &prefix, const std::string &stamp)
     return true;
 }
 
+// The headers that do not compile by themselves, or emit something, go: each
+// tried alone, jobs at a time.  Finding them in the whole prefix takes a
+// compile of all of it for each step of a search.
+void drop_unfit(PrefixGroup &g, int jobs)
+{
+    std::vector<char> fit(g.headers.size(), 0);
+    std::atomic<size_t> next{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < jobs && size_t(t) < g.headers.size(); t++)
+        threads.emplace_back([&, t] {
+            std::string stem = g.header + "." + std::to_string(t), errors;
+            for (size_t i = next++; i < g.headers.size(); i = next++)
+                fit[i] = compiles(g, g.headers[i], stem, &errors);
+            for (const char *end : {".check.cpp", ".check.o", ".log"})
+                std::remove((stem + end).c_str());
+        });
+    for (std::thread &t : threads)
+        t.join();
+    size_t kept = 0;
+    for (size_t i = 0; i < g.headers.size(); i++)
+        if (fit[i])
+            g.headers[kept++] = g.headers[i];
+    g.headers.resize(kept);
+}
+
 // Headers that do not compile after the ones before them are left out: the
 // one the first error names, else the first whose addition fails.
-bool make_prefix(PrefixGroup &g)
+bool make_prefix(PrefixGroup &g, int jobs)
 {
     std::string errors;
     // the prefix found last time stands while none of its headers is newer
@@ -173,9 +201,13 @@ bool make_prefix(PrefixGroup &g)
     std::string found = g.header + ".found";
     if (unchanged_since(g.header, found))
         return true;
+    drop_unfit(g, jobs);
+    if (g.headers.empty())
+        return false;
+    // what is left fails only in company
     for (int drops = 0; drops <= kDrops; drops++) {
         write_prefix(g.header, g.headers, g.headers.size());
-        if (compiles(g, &errors)) {
+        if (compiles(g, absolute(g.header), g.header, &errors)) {
             std::ofstream(found, std::ios::binary) << g.headers.size() << "\n";
             return true;
         }
@@ -191,7 +223,7 @@ bool make_prefix(PrefixGroup &g)
             while (high - low > 1) {
                 size_t mid = (low + high) / 2;
                 write_prefix(g.header, g.headers, mid);
-                if (compiles(g, &errors))
+                if (compiles(g, absolute(g.header), g.header, &errors))
                     low = mid;
                 else
                     high = mid;
@@ -355,7 +387,7 @@ void run_prefix_group(PrefixGroup &g, int jobs,
     }
     if (may.empty())
         return;
-    if (!make_prefix(g)) {
+    if (!make_prefix(g, jobs)) {
         for (size_t i : may)
             done(context, i, false, std::string());
         return;

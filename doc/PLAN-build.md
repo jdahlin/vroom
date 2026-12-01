@@ -308,7 +308,7 @@ the prefix only if it last compiled without one and neither its text nor the
 so a first build has no prefix, and an edited file compiles alone once.  Not
 covered: a header whose body starts to use something it does not include.
 Skia (loaded machine): first build 14 s, the build that chooses the headers
-55 s, rebuilds 6.6-7.1 s against 14 s with `--no-prefix`.
+11 s (each candidate header compiled alone, in parallel; 55 s by search), rebuilds 6.6-7.1 s against 14 s with `--no-prefix`.
 
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
