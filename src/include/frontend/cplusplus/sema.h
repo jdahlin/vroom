@@ -8584,6 +8584,8 @@ class semantic_analysis
        template and its arguments, for its name ([abi:mangle.name]) */
     entity_index specialized_template(entity_index e) const
     {
+        if (!e || !entity_table[e].instantiation)
+            return 0;
         return instantiations[entity_table[e].instantiation].template_entity;
     }
     /* [abi:mangle.requires-clause]: the requires-clause of the function

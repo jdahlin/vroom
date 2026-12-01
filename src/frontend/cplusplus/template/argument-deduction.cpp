@@ -1214,7 +1214,15 @@ analysis_result semantic_analysis::deduce_from_call(
        the specified ones, and none is left to extend it by */
     bool pack_covered = fixed != parameter_count && !f.variadic &&
                         count >= fixed && count - fixed == specified - pack;
-    if (specified > pack &&
+    if (pack == ft.parameter_count && specified > ft.parameter_count) {
+        if (!failed)
+            return not_supported_because(
+                at, "temp.arg.explicit",
+                "more explicit template arguments than template parameters");
+        failed.value() = true;
+        return analysis_result::well_formed;
+    }
+    if (pack < ft.parameter_count && specified > pack &&
         (fixed == parameter_count || later_pack || pack_covered))
         given = pack;
     /* [temp.arg.explicit]/9: "Template argument deduction can extend the
@@ -1440,7 +1448,10 @@ analysis_result semantic_analysis::deduce_from_call(
             const struct type &pattern_type = type_table[p.unqualified()];
             const struct type &element_type = type_table[a.unqualified()];
             bool same_template = pattern_type.kind == type_kind::dependent &&
+                                 pattern_type.entity &&
                                  element_type.kind == type_kind::class_type &&
+                                 element_type.entity &&
+                                 specialized_template(pattern_type.entity) &&
                                  specialized_template(pattern_type.entity) ==
                                      specialized_template(element_type.entity);
             if (!failed || ((base < 0 || same_template) &&
