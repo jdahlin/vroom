@@ -403,6 +403,8 @@ struct ast_builder_asm_operand {
     cc::ast_builder_asm_text name, constraint;
     uint32_t expr;
 };
+/* a file-scope asm("...") of the translation unit */
+void ast_builder_file_asm(cc::Context *c, cc::ast_builder_asm_text tmpl);
 /* AST_NODE_ASM of an asm statement: operands[0 .. outputs) are the
    outputs, the rest inputs; extended is false for basic asm (no colon) */
 uint32_t ast_builder_asm(cc::Context *c, cc::ast_builder_asm_text tmpl,

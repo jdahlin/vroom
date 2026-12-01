@@ -243,6 +243,33 @@ entity_index semantic_analysis::preferred_pointer_conversion(
     return preferred;
 }
 
+/* whether object is of a class with a conversion to a vector whose other
+   non-explicit conversion functions yield vectors or classes, none a type a
+   built-in operator takes beside an arithmetic one; no conversion function
+   template */
+bool semantic_analysis::converts_to_vectors_only(qualified_type object) const
+{
+    const struct type &o = type_table[object.unqualified()];
+    if (o.kind != type_kind::class_type)
+        return false;
+    owned_array<entity_index> functions, templates;
+    if (!visible_conversion_functions(o.entity, functions, templates) ||
+        !templates.empty())
+        return false;
+    bool vector = false;
+    for (entity_index f : functions) {
+        if (entity_table[f].explicit_)
+            continue;
+        type_kind k =
+            type_table[conversion_function_result(f).type.unqualified()].kind;
+        if (is_vector_kind(k))
+            vector = true;
+        else if (k != type_kind::class_type)
+            return false;
+    }
+    return vector;
+}
+
 bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
                                                  qualified_type index) const
 {
@@ -1683,6 +1710,19 @@ analysis_result semantic_analysis::overloaded_operator(
         if (!beats_builtin && op == preprocessing_op_or_punc::LEFT_BRACKET &&
             arguments.size() == 2 &&
             subscript_has_no_builtin(arguments[0].type, arguments[1].type))
+            beats_builtin = true;
+        /* [impl.clang] a class operand that converts to vector types only,
+           beside an arithmetic one, has no built-in candidate (simdutf's
+           simd8 & 0x0F) */
+        if (!beats_builtin && arguments.size() == 2 &&
+            (win.member ||
+             (ft.parameter_count &&
+              type_table[params[0].unqualified()].kind ==
+                  type_kind::class_type &&
+              params[0].unqualified() == arguments[0].type.unqualified())) &&
+            op != preprocessing_op_or_punc::LEFT_BRACKET &&
+            is_arithmetic(arguments[1].type) &&
+            converts_to_vectors_only(arguments[0].type))
             beats_builtin = true;
         /* [over.built]/14: a member operator[] binds the object better
            than the built-in subscript, which converts it, and beats it

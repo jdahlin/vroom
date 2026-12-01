@@ -2395,6 +2395,8 @@ class semantic_analysis
         unsigned __int128 value = 0;
     };
     owned_array<wide_variable> wide_variables;
+    /* [dcl.asm] each asm-declaration's string-literal token, in order */
+    owned_array<token_index> file_asms;
     unsigned __int128 wide_variable_value(entity_index e) const;
     owned_array<analysed_declaration> declarations;
     owned_array<unsupported_construct> unsupported;
@@ -4531,6 +4533,8 @@ class semantic_analysis
         entity_index enclosing_class = 0;
         capture_default default_capture = capture_default::none;
         bool mutable_ = false, constexpr_ = false, immediate = false;
+        /* [temp.variadic]/2: the name of a parameter pack of no elements */
+        uint32_t empty_pack = 0;
         /* P1169R4: static before the body (no captures, not mutable) */
         bool static_ = false;
         /* the closure's members are made: a capture the body would add
@@ -4979,6 +4983,8 @@ class semantic_analysis
     analysis_result check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
     analysis_result gnu_asm_statement(GnuAsmStatement n, uint32_t &built);
+    /* [dcl.asm] the namespace-scope asm-declaration */
+    analysis_result asm_declaration(AsmDeclaration n);
     analysis_result gnu_asm_operand(GnuAsmOperand n, bool output,
                                     uint32_t &built);
     analysis_result clang_convertvector(SyntaxRef n, expression_meaning &m);
@@ -8759,6 +8765,14 @@ class semantic_analysis
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,
                                        bool arguments = false) const;
+    /* class specialization c's partial specialization's template-id, in its
+       own parameters: how many arguments (0: made from no partial
+       specialization); and argument i, a type or a value of type `type`
+       (false: neither) */
+    uint32_t partial_pattern_count(entity_index c) const;
+    bool partial_pattern_argument(entity_index c, uint32_t i,
+                                  qualified_type &type, bool &is_value,
+                                  uint64_t &value) const;
     uint32_t specialization_argument_count(entity_index e) const
     {
         return instantiations[entity_table[e].instantiation].argument_count;
@@ -9181,6 +9195,7 @@ class semantic_analysis
     entity_index
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
                                  uint32_t object);
+    bool converts_to_vectors_only(qualified_type object) const;
     bool subscript_has_no_builtin(qualified_type object,
                                   qualified_type index) const;
     /* whether the class s has a non-explicit conversion function that may

@@ -2554,7 +2554,11 @@ analysis_result semantic_analysis::ctor_initializer(
                         owned_array<expression_meaning> expanded;
                         VTRY(re, expression_list_meanings(init, expanded));
                         if (expanded.empty() &&
-                            !entity_table[e].base_subobject) {
+                            entity_table[e].base_subobject &&
+                            entity_table[e].field == UINT32_MAX)
+                            continue; /* as ( ) of an empty base */
+                        if (expanded.empty()) {
+                            /* as ( ): value-initialization */
                             expression_meaning zero;
                             zero.type = qualified_type::make(type.unqualified(),
                                                              cv_none);
@@ -3326,17 +3330,9 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                         .details()
                         .default_initializer)
                     variant_initialized = true;
-        if (variant_initialized && construction && !default_ok &&
-            (!x.details().first_constructor ||
-             x.defaulted_default_constructor) &&
-            default_constructed(c, k))
-            /* the constructor initializes that member alone: not analysed
-               for a variant member that has no default constructor */
-            return not_supported_because(
-                n, "class.default.ctor",
-                "a union initialized through a member initializer where "
-                "another member has no default constructor");
-        if (construction && !default_ok &&
+        /* (the constructor then initializes that member alone,
+           [class.base.init]/9) */
+        if (construction && !default_ok && !variant_initialized &&
             ((!x.details().first_constructor &&
               !x.details().constructor_templates &&
               !x.details().constructor_template) ||

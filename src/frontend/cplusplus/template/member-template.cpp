@@ -724,6 +724,13 @@ analysis_result semantic_analysis::member_template_call(
     if (!written && entity_table[held].kind == entity_kind::function) {
         owned_array<entity_index> functions;
         overload_set(held, functions);
+        /* [dcl.spec.auto]/12: their return types, deduced from their
+           bodies */
+        for (entity_index fn : functions)
+            if (entity_table[fn].kind == entity_kind::function &&
+                contains_placeholder(
+                    type_table[entity_table[fn].type.unqualified()].operand))
+                deduce_member_body_now(fn);
         function_candidates(functions, object.has_value(), candidates,
                             first_arguments);
     }

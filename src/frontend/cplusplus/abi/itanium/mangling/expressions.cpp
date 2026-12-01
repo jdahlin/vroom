@@ -38,10 +38,13 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
         return false;
     uint32_t id = analysis.token_identifier(name.token());
     entity_index target = 0;
-    for (entity_index s = analysis.entity_table[t].enclosing;;
+    /* (a member's own requires-clause: its class's members first) */
+    if (constraint_members)
+        target = analysis.entity_table.find(constraint_members, id);
+    for (entity_index s = analysis.entity_table[t].enclosing; !target;
          s = analysis.entity_table[s].enclosing) {
         target = analysis.entity_table.find(s, id);
-        if (target || !s)
+        if (!s)
             break;
     }
     if (!target || analysis.entity_table[target].kind != entity_kind::variable)
@@ -51,6 +54,36 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
     return expr_primary_external(target);
+}
+
+/* [impl.clang] a member of a partial specialization is named through its
+   template-id, the arguments in the partial specialization's own
+   parameters; nothing for a member of the primary template */
+bool itanium_mangler::partial_pattern_args(entity_index specialization)
+{
+    uint32_t count = analysis.partial_pattern_count(specialization);
+    if (!count)
+        return true;
+    /* (the class's level: T_, not a leveled parameter) */
+    scoped_value<entity_index> in_level(leveled_template, entity_index());
+    enc.write(terminal::I_template_args);
+    for (uint32_t i = 0; i < count; i++) {
+        qualified_type argument;
+        bool is_value = false;
+        uint64_t value = 0;
+        if (!analysis.partial_pattern_argument(specialization, i, argument,
+                                               is_value, value))
+            return refuse("a partial specialization's argument in a "
+                          "requires-clause");
+        if (is_value) {
+            if (!expr_primary_value(argument, false, value))
+                return false;
+        } else if (!type(argument)) {
+            return false;
+        }
+    }
+    enc.write(terminal::E_end);
+    return true;
 }
 
 /* [impl.clang] a member of a class template as its member template's
@@ -75,7 +108,19 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).pattern && enc.candidate_at(i).scope == written)
             seen = i;
-    if (seen < enc.candidate_count()) {
+    if (analysis.partial_pattern_count(of)) {
+        /* (with template-args: the template's name, the candidate it is
+           anywhere) */
+        if (!substitution(written)) {
+            if (space && !prefix(space))
+                return false;
+            if (!source_name(table[of].name))
+                return false;
+            mangling_candidate c;
+            c.scope = written;
+            enc.add_candidate(c);
+        }
+    } else if (seen < enc.candidate_count()) {
         enc.substitution(seen);
     } else {
         if (space && !prefix(space))
@@ -87,6 +132,8 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
         c.pattern = true;
         enc.add_candidate(c);
     }
+    if (!partial_pattern_args(of))
+        return false;
     if (!source_name(table[member].name))
         return false;
     enc.write(terminal::E_end);

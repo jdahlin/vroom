@@ -207,6 +207,13 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     if (t.kind != type_kind::pointer) {
         if (t.kind == type_kind::fundamental && f.kind != type_kind::class_type)
             return of_form(sequence::form::bad);
+        /* [ext:gnu_vector_size] no pointer converts to a vector, and no
+           scalar to a GNU vector (it splats as an operand only) */
+        if (is_vector_kind(t.kind) && (f.kind == type_kind::pointer ||
+                                       f.kind == type_kind::pointer_to_member))
+            return of_form(sequence::form::bad);
+        if (t.kind == type_kind::vector && arithmetic_type(ff))
+            return of_form(sequence::form::bad);
         return of_form(sequence::form::unknown);
     }
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
@@ -216,9 +223,10 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     if (f.kind != type_kind::pointer) {
         if (maybe_null)
             return of_form(sequence::form::unknown);
-        /* ([conv.mem]: a pointer to member converts to no pointer) */
+        /* ([conv.mem]: a pointer to member converts to no pointer, nor
+           does a vector) */
         if (f.kind == type_kind::fundamental ||
-            f.kind == type_kind::pointer_to_member)
+            f.kind == type_kind::pointer_to_member || is_vector_kind(f.kind))
             return of_form(sequence::form::bad);
         return of_form(sequence::form::unknown);
     }

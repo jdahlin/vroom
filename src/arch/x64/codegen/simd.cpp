@@ -943,7 +943,16 @@ static codegen_value x64_x86_stencil(codegen_context *e, uint32_t n)
     const char *features = x64_stencil_features_names[s->features];
 
     x64_nofp(e);
-    if (!x64_stencil_features(e, features, cc::x86_features_get(c, fn)))
+    /* an inlined intrinsic is code of the function being emitted, whose
+       features may be more than its own */
+    const char *wanted = features;
+    bool have = x64_stencil_features(e, wanted, cc::x86_features_get(c, fn));
+    if (!have && e->walk_state->inline_call) {
+        wanted = features;
+        have = x64_stencil_features(
+            e, wanted, cc::x86_features_get(c, e->walk_state->function_symbol));
+    }
+    if (!have)
         codegen_fatal_report(
             e, x->loc, "'__builtin_%s' needs target feature %s",
             x64_stencil_name(row), x64_stencil_features_names[s->features]);

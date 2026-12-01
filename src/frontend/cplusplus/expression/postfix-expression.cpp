@@ -864,10 +864,10 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         /* [ext:gnu_vector_size] a vector type too, with a braced list or a
            single expression */
         bool vector_value = is_vector_kind(record.kind) && (braced || single);
-        /* [ext:clang_ext_vector_type] V() of an extended vector: zero in
-           every element */
-        bool zero_vector = record.kind == type_kind::ext_vector &&
-                           parenthesized && !written.list;
+        /* [ext:clang_ext_vector_type] [ext:gnu_vector_size] V() of a
+           vector: zero in every element */
+        bool zero_vector =
+            is_vector_kind(record.kind) && parenthesized && !written.list;
         /* an array typedef-name with a braced list: a prvalue array
            ([dcl.init.list]/3.9 gives it its bound) */
         bool array_value = braced && record.kind == type_kind::array;

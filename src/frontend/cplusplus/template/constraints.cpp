@@ -954,6 +954,36 @@ bool semantic_analysis::constraint_type_in(entity_index t,
     return r == analysis_result::well_formed;
 }
 
+uint32_t semantic_analysis::partial_pattern_count(entity_index c) const
+{
+    if (!c || !entity_table[c].instantiation)
+        return 0;
+    const auto &made = instantiations[entity_table[c].instantiation];
+    if (!made.pattern)
+        return 0;
+    const function_template &partial =
+        function_templates[template_ref::from_number(made.pattern)];
+    if (!partial.parameter_count)
+        return 0;
+    return partial.pattern_count;
+}
+
+bool semantic_analysis::partial_pattern_argument(entity_index c, uint32_t i,
+                                                 qualified_type &type,
+                                                 bool &is_value,
+                                                 uint64_t &value) const
+{
+    const auto &made = instantiations[entity_table[c].instantiation];
+    const function_template &partial =
+        function_templates[template_ref::from_number(made.pattern)];
+    const template_argument &a = template_arguments[partial.first_pattern + i];
+    type = a.type;
+    value = a.value;
+    is_value = a.kind == template_argument::kind_t::value;
+    return a.kind == template_argument::kind_t::type ||
+           (is_value && !a.template_entity);
+}
+
 bool semantic_analysis::constraint_partial_member_alias(
     entity_index member_class, token_index i, qualified_type &type) const
 {

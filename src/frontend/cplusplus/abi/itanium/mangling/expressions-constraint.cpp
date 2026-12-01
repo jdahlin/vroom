@@ -280,6 +280,18 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         SyntaxElement name = id.name();
         /* (X:: alone, X its one name) */
         SyntaxElement sole = sole_qualifier(qualifier);
+        /* T::name, T a template parameter:
+
+               sr <template-param> <base-unresolved-name> */
+        if (sole.is_identifier() && name.is_identifier()) {
+            entity_index parameter =
+                analysis.constraint_parameter(t, sole.token());
+            if (parameter && !analysis.template_template_parameter(parameter)) {
+                enc.write(terminal::sr_unresolved_scope);
+                return template_param_of_constraint(t, parameter) &&
+                       source_name(analysis.token_identifier(name.token()));
+            }
+        }
         /* [abi:mangling.literal] E::e, E an enumeration of t's scope: the
            enumerator's <expr-primary> */
         if (sole.is_identifier() && name.is_identifier()) {
@@ -632,6 +644,10 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         analysis.entity_table[enumerator].kind == entity_kind::enumerator) {
         return expr_primary_of_enumerator(enumerator);
     }
+    /* a static data member: its external name */
+    if (enumerator &&
+        analysis.entity_table[enumerator].kind == entity_kind::variable)
+        return expr_primary_of_variable(t, a);
     /* a class of the template's scope, or a typedef-name there that no
        template parameter's argument gave its type */
     entity_index k = analysis.constraint_class(

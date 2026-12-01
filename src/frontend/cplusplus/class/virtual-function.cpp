@@ -277,7 +277,15 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
            function or covariant": covariant returns are not analysed */
-        if (g.type != entity_table[e].type &&
+        /* [except.spec]/8: the overrider may add noexcept, which is no
+           part of the return type */
+        bool stricter =
+            g.type != entity_table[e].type &&
+            function_pointer_convertible(
+                qualified_type::make(
+                    type_table.pointer_to(entity_table[e].type), cv_none),
+                qualified_type::make(type_table.pointer_to(g.type), cv_none));
+        if (g.type != entity_table[e].type && !stricter &&
             !covariant_override(g.type.unqualified(),
                                 entity_table[e].type.unqualified())) {
             const struct type &gt = type_table[g.type.unqualified()];

@@ -151,6 +151,13 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
         /* [ext:gnu_vector_size] a vector to a vector or to a scalar of the
            same size, or a scalar to a vector: the same bits (clang: "invalid
            conversion between vector type and ... of different size") */
+        if (is_vector_kind(target.kind) &&
+            type_table[m.type.unqualified()].kind == type_kind::class_type) {
+            /* [expr.static.cast]/4: as direct-initialization, by a
+               conversion function */
+            bool done = false;
+            VTRY(c, conversion_function_call(at, m, to, true, done));
+        }
         VTRY(r, operand_value(at, m));
         const struct type &from_type = type_table[m.type.unqualified()];
         bool scalar_from = is_arithmetic(m.type);
