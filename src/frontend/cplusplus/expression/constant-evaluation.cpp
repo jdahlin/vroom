@@ -4111,6 +4111,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     case semantic_kind::unary: {
         if (is_vector_kind(type_table[x.type.unqualified()].kind))
             return evaluate_vector_unary(state, x, v);
+        /* [expr.unary.op]/7: unary + on a pointer returns its value. */
+        if (static_cast<preprocessing_op_or_punc>(x.op) ==
+                preprocessing_op_or_punc::PLUS &&
+            type_table[x.type.unqualified()].kind == type_kind::pointer)
+            return evaluate_node(state, x.a, v);
         fundamental_type t = evaluated_type(x.type);
         if (t == fundamental_type::none)
             return CONST_UNKNOWN;
