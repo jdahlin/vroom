@@ -1409,12 +1409,31 @@ analysis_result semantic_analysis::deduce_from_call(
             return not_supported_because(at, "temp.deduct.call",
                                          "a function parameter pack with no "
                                          "template parameter pack to deduce");
-        if (!deduce_type(p, a, one, one_set)) {
+        owned_array<template_argument> before;
+        owned_array<bool> before_set;
+        copy_deduction(one, one_set, before, before_set);
+        bool deduced_element = deduce_type(p, a, one, one_set);
+        int base = -1;
+        if (!deduced_element) {
             if (deduction_unknowns != unknowns)
                 return not_supported_because(
                     at, "temp.deduct.type",
                     "a pack element argument whose deduction is unknown");
-            if (!failed || deduction_may_succeed(type_table, p, a))
+            /* [temp.deduct.call]/4.3: a base of the argument's class */
+            copy_deduction(before, before_set, one, one_set);
+            base = deduce_from_base(p, a, one, one_set);
+        }
+        if (!deduced_element && base <= 0) {
+            /* (a specialization of the parameter's own template that did
+               not match may be a pattern deduce_type lacks, X<T, T...>) */
+            const struct type &pattern_type = type_table[p.unqualified()];
+            const struct type &element_type = type_table[a.unqualified()];
+            bool same_template = pattern_type.kind == type_kind::dependent &&
+                                 element_type.kind == type_kind::class_type &&
+                                 specialized_template(pattern_type.entity) ==
+                                     specialized_template(element_type.entity);
+            if (!failed || ((base < 0 || same_template) &&
+                            deduction_may_succeed(type_table, p, a)))
                 return not_supported_because(
                     at, "temp.deduct.call",
                     "a pack element argument that does not deduce");
