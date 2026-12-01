@@ -1074,7 +1074,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        is instantiated when it is used, not with the class (every one of
        libc++'s valarray expression templates, otherwise) */
     auto queue_body_until_used = [&](entity_index owner, SyntaxRef body) {
-        if (!(incomplete_argument || specialization) ||
+        if (!(incomplete_argument || specialization || templated_class(c)) ||
             body.function_definition().function_body().deleted())
             return false;
         for (entity_index f = first_member_entity;

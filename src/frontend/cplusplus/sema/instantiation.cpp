@@ -1130,9 +1130,13 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     deferred_member_classes.resize(deferred_member_classes.size() - 1);
     instantiation_context context;
     enter_instantiation(context, outer, d.declaration);
+    bool outer_postpone = postpone_member_bodies;
+    if (templated_class(outer) || !entity_table[outer].defined)
+        postpone_member_bodies = true;
     type_index type = 0;
     /* a failure leaves the class incomplete, for its use to report */
     (void)class_specifier(ClassSpecifier(d.specifier), type);
+    postpone_member_bodies = outer_postpone;
     leave_instantiation(context);
     return true;
 }
