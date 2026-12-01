@@ -3264,7 +3264,27 @@ static bool walk_memory_call_inline_t(codegen_context *e, uint32_t n, int kind,
                 Target::op_copy(e, rd, rt, len);
                 Target::op_tfree(e, rt);
             } else if (len) {
+                /* (memcpy of a vector's bytes -- load<F>, store<F>, bit_pun
+                   -- moves one vector value: promotable) */
+                for (uint32_t side = 0; side < 2; side++) {
+                    uint32_t arg_node = c->lists[x->b + side];
+
+                    /* (the pointer converted to void * for the call) */
+                    while (N(arg_node)->op == cc::AST_NODE_CAST &&
+                           codegen_type_is_pointer(c, N(N(arg_node)->a)->ty))
+                        arg_node = N(arg_node)->a;
+                    cc::ast_qualified_type pt = N(arg_node)->ty;
+
+                    if (!codegen_type_is_pointer(c, pt))
+                        continue;
+                    cc::ast_qualified_type pointee = T(c, pt)->base;
+
+                    if (codegen_type_is_vector(c, pointee) &&
+                        codegen_type_size(c, pointee) == len)
+                        e->copied_vector = pointee;
+                }
                 Target::op_copy(e, rd, rs, len);
+                e->copied_vector = 0;
             }
             Target::op_tfree(e, rs);
         }

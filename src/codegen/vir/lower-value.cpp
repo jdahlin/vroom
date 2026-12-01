@@ -1205,6 +1205,8 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     uint32_t wide = 0;
     if (bytes == 32 || bytes == 64)
         wide = virbuild_wide_type(e, bytes);
+    if (bytes == 16 && !x64_target_has_no_simd(e))
+        wide = vir::VIR_TYPE_I64X2; /* (only the square root below) */
     if (!wide)
         return false;
     const uint32_t *arg = &c->lists[x->b];
@@ -1224,6 +1226,9 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     if (bytes == 32) {
         ymm_or_zmm = "256";
         lanes = "32";
+    } else if (bytes == 16) {
+        ymm_or_zmm = "128";
+        lanes = "16";
     }
     auto is = [&](const char *pattern) {
         snprintf(spelled, sizeof spelled, pattern, ymm_or_zmm, lanes);
@@ -1288,6 +1293,8 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     } else {
         return false;
     }
+    if (bytes == 16 && (fused || strcmp(mnemonic, "sqrtps")))
+        return false;
     int r[3] = {-1, -1, -1};
     for (unsigned i = 0; i < operands; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
