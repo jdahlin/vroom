@@ -1466,6 +1466,51 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
             return true;
         }
     }
+    if (wide && !unary && floating_compare) {
+        /* a wide float compare: vcmpps or vcmppd with the predicate (the
+           lanes of the result all ones or zero; zmm through a mask) */
+        int predicate = 0;
+        bool swap =
+            op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_GREATER_EQUAL;
+
+        if (op == lex::LEX_TOKEN_EXCLAMATION_EQUAL)
+            predicate = 4;
+        else if (op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER)
+            predicate = 1;
+        else if (op == lex::LEX_TOKEN_LESS_EQUAL ||
+                 op == lex::LEX_TOKEN_GREATER_EQUAL)
+            predicate = 2;
+        unsigned size =
+            static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        const char *mnemonic = "cmpps";
+
+        if (size == 8)
+            mnemonic = "cmppd";
+        uint32_t code = x64_x86_operator_code(mnemonic) | X64_X86_IMMEDIATE |
+                        static_cast<uint32_t>(predicate) << 16;
+        uint32_t x, y;
+
+        if (a_vector)
+            x = virbuild_vector_load(e, wide, 8, ra, at);
+        else
+            x = virbuild_insn_append(e, vir::VIR_OP_VSPLAT, wide, 0,
+                                     virbuild_splat_pattern(e, ra, size), 0, 0);
+        if (b_vector)
+            y = virbuild_vector_load(e, wide, 8, rb, at);
+        else
+            y = virbuild_insn_append(e, vir::VIR_OP_VSPLAT, wide, 0,
+                                     virbuild_splat_pattern(e, rb, size), 0, 0);
+        if (swap) {
+            uint32_t t = x;
+
+            x = y;
+            y = t;
+        }
+        virbuild_vector_store(
+            e, virbuild_insn_append(e, vir::VIR_OP_X86, wide, 0, x, y, code),
+            wide, d);
+        return true;
+    }
     if (wide && unary && op == lex::LEX_TOKEN_MINUS &&
         codegen_type_is_float(c, T(c, vt)->base)) {
         /* -a on a wide float vector: the sign bit flipped */
