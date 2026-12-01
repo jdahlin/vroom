@@ -49,6 +49,7 @@ struct x64_walk_target {
     static constexpr auto op_fconst = &x64_fconst;
     static constexpr auto op_finish = &x64_finish;
     static constexpr auto op_fneg = &x64_fneg;
+    static constexpr auto op_fabs = &x64_fabs;
     static constexpr auto op_frame = &x64_frame;
     static constexpr auto op_fsqrt = &x64_fsqrt;
     static constexpr auto op_ftreg = &x64_ftreg;
@@ -134,6 +135,7 @@ struct a64_walk_target {
     static constexpr auto op_fconst = &a64w_fconst;
     static constexpr auto op_finish = &a64w_finish;
     static constexpr auto op_fneg = &a64w_fneg;
+    static constexpr auto op_fabs = &a64w_fabs;
     static constexpr auto op_frame = &a64w_frame;
     static constexpr auto op_fsqrt = &a64w_fsqrt;
     static constexpr auto op_ftreg = &a64w_ftreg;
@@ -220,6 +222,7 @@ struct virbuild_walk_target {
     static constexpr auto op_fconst = &virbuild_fconst;
     static constexpr auto op_finish = &virbuild_finish;
     static constexpr auto op_fneg = &virbuild_fneg;
+    static constexpr auto op_fabs = &virbuild_fabs;
     static constexpr auto op_frame = &virbuild_frame;
     static constexpr auto op_fsqrt = &virbuild_fsqrt;
     static constexpr auto op_ftreg = &virbuild_ftreg;

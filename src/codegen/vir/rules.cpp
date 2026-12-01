@@ -599,6 +599,63 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             }
         }
         return false;
+    case vir::VIR_OP_FADD:
+    case vir::VIR_OP_FSUB:
+    case vir::VIR_OP_FMUL:
+    case vir::VIR_OP_FDIV: {
+        /* two constants: their result (round to nearest, as the instruction;
+           a NaN is left to it) */
+        const vir::Insn &x = V->insns[in.a].insn, &y = V->insns[in.b].insn;
+
+        if (x.op != vir::VIR_OP_FCONST || y.op != vir::VIR_OP_FCONST ||
+            V->insns[in.a].block != VIRBUILD_BLOCK_NONE ||
+            V->insns[in.b].block != VIRBUILD_BLOCK_NONE ||
+            (in.type != vir::VIR_TYPE_F32 && in.type != vir::VIR_TYPE_F64))
+            return false;
+        if (in.type == vir::VIR_TYPE_F32) {
+            float lhs, rhs, z;
+            uint32_t pb = x.b, qb = y.b, zb;
+
+            memcpy(&lhs, &pb, 4), memcpy(&rhs, &qb, 4);
+            if (in.op == vir::VIR_OP_FADD)
+                z = lhs + rhs;
+            else if (in.op == vir::VIR_OP_FSUB)
+                z = lhs - rhs;
+            else if (in.op == vir::VIR_OP_FMUL)
+                z = lhs * rhs;
+            else
+                z = lhs / rhs;
+            if (z != z)
+                return false;
+            memcpy(&zb, &z, 4);
+            *r = virbuild_constant_make(e, vir::VIR_OP_FCONST,
+                                        vir::VIR_TYPE_F32, 0, zb, 0);
+        } else {
+            double lhs, rhs, z;
+            uint64_t pb = static_cast<uint64_t>(x.b) |
+                          static_cast<uint64_t>(x.c) << 32,
+                     qb = static_cast<uint64_t>(y.b) |
+                          static_cast<uint64_t>(y.c) << 32,
+                     zb;
+
+            memcpy(&lhs, &pb, 8), memcpy(&rhs, &qb, 8);
+            if (in.op == vir::VIR_OP_FADD)
+                z = lhs + rhs;
+            else if (in.op == vir::VIR_OP_FSUB)
+                z = lhs - rhs;
+            else if (in.op == vir::VIR_OP_FMUL)
+                z = lhs * rhs;
+            else
+                z = lhs / rhs;
+            if (z != z)
+                return false;
+            memcpy(&zb, &z, 8);
+            *r = virbuild_constant_make(
+                e, vir::VIR_OP_FCONST, vir::VIR_TYPE_F64, 0,
+                static_cast<uint32_t>(zb), static_cast<uint32_t>(zb >> 32));
+        }
+        return false;
+    }
     case vir::VIR_OP_FEXT:
     case vir::VIR_OP_FTRUNC:
         if (V->insns[in.a].insn.op == vir::VIR_OP_FCONST &&

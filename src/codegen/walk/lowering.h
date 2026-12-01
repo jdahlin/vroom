@@ -137,6 +137,9 @@ VPRIV codegen_value WALK_LOWER(fbin)(codegen_context *e, int op,
                                      codegen_value b); /* + - * / */
 VPRIV codegen_value WALK_LOWER(fneg)(codegen_context *e,
                                      cc::ast_qualified_type t, codegen_value a);
+/* fabs of a float or double (the VIR builder's; the others never call it) */
+VPRIV codegen_value WALK_LOWER(fabs)(codegen_context *e,
+                                     cc::ast_qualified_type t, codegen_value a);
 VPRIV codegen_value WALK_LOWER(fsqrt)(codegen_context *e,
                                       cc::ast_qualified_type t,
                                       codegen_value a);

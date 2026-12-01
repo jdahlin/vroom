@@ -2989,6 +2989,19 @@ VPRIV codegen_value virbuild_fbin(codegen_context *e, int op,
                        .register_number = (uint8_t)r);
 }
 
+VPRIV codegen_value virbuild_fabs(codegen_context *e, cc::ast_qualified_type t,
+                                  codegen_value a)
+{
+    uint32_t ty = virbuild_float_type(e, t),
+             x = virbuild_walker_value_get(e, &a, ty);
+    int r = virbuild_float_result_register(e, &a, nullptr);
+
+    virbuild_register_write(
+        e, r, virbuild_insn_append(e, vir::VIR_OP_FABS, ty, 0, x, 0, 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
+}
+
 VPRIV codegen_value virbuild_fneg(codegen_context *e, cc::ast_qualified_type t,
                                   codegen_value a)
 {

@@ -3166,6 +3166,41 @@ static void walk_argument_slot_store_t(codegen_context *e, walk_argument *a,
     }
 }
 
+/* fabs(x) and fabsf(x) of the C library: the sign bit cleared, as clang's
+   library builtin (VIR only) */
+template <class Target>
+static bool walk_fabs_call_t(codegen_context *e, uint32_t n, uint32_t s,
+                             codegen_value *out)
+{
+    if constexpr (!Target::is_vir) {
+        return false;
+    } else {
+        cc::Context *c = e->compile_context;
+        const cc::node *x = N(n);
+        uint32_t id = c->syms[s].name;
+
+        if (x->c != 1 || c->syms[s].body ||
+            c->syms[s].sc == cc::AST_STORAGE_STATIC || !e->unit->options->opt ||
+            e->unit->options->no_builtin ||
+            codegen_symbol_attributes(c, s)->asmname)
+            return false;
+        cc::ast_qualified_type at = N(c->lists[x->b])->ty;
+        bool single = CODEGEN_IDENTIFIER_IS(id, "fabsf");
+
+        if (!single && !CODEGEN_IDENTIFIER_IS(id, "fabs"))
+            return false;
+        int wanted = cc::AST_TYPE_DOUBLE;
+
+        if (single)
+            wanted = cc::AST_TYPE_FLOAT;
+        if (KIND(c, at) != wanted || KIND(c, x->ty) != wanted)
+            return false;
+        *out = Target::op_fabs(e, x->ty,
+                               walk_value_emit_t<Target>(e, c->lists[x->b]));
+        return true;
+    }
+}
+
 /* f((double)x) for x a float and f floor, ceil, ... (exact in float): fN in float
    (clang -O2's shrinking of library calls): FN_* + 1, 0 when not */
 template <class Target>
@@ -3495,6 +3530,10 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
             return KIND(c, f->base) == cc::AST_TYPE_VOID
                        ? codegen_value_constant(0)
                        : codegen_value_constant(0);
+        } else if (walk_fabs_call_t<Target>(e, n, s, &mv)) {
+            if (args != argbuf)
+                free(args);
+            return mv;
         } else if (walk_library_call_shrink_t<Target>(e, n, s)) {
             int k = walk_library_call_shrink_t<Target>(e, n, s) - 1;
             uint32_t an = N(c->lists[x->b])->a; /* the float */

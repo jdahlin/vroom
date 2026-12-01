@@ -1270,11 +1270,18 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(
             e, X64_OP_FCMP, x64_vir_type_size(L->function->insns[i->a].type),
             X64_REGISTER_NONE, swap ? c : a, swap ? a : c);
-        if (cc < 2)
+        if (cc < 2) {
+            L->fsetcc_value = v;
+            L->fsetcc_block = b;
+            L->fsetcc_record = e->x64_context->record_count;
             x64_record_emit_three_registers(
                 e, X64_OP_FSETCC, 4, d, X64_REGISTER_NONE, X64_REGISTER_NONE)
                 ->condition = static_cast<uint8_t>(cc);
-        else {
+        } else {
+            /* (a branch on it reads the flags the compare made) */
+            L->compare_condition = v;
+            L->compare_block = b;
+            L->setcc_record = e->x64_context->record_count;
             if (cc == 6) {
                 x64_record_emit_three_registers(
                     e, X64_OP_SETCC, 4, d, X64_REGISTER_NONE, X64_REGISTER_NONE)
@@ -1898,6 +1905,55 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                  no = x64_vir_edge_target(L, b, 1, i->c), nt = i->c;
         uint32_t next = x64_vir_block_next(L);
         uint8_t cc;
+        /* an equal or unequal float compare in front of this branch, its
+           flags still live: jumps on the flags, not a boolean tested */
+        if (L->fsetcc_value == i->a && L->fsetcc_block == b && v == i->a + 1 &&
+            L->uses[i->a] == 1 && L->allocation->slot[i->a] == VIR_BLOCK_NONE &&
+            L->test_value != v) {
+            bool intact = true;
+
+            for (uint32_t k = L->fsetcc_record + 1;
+                 k < e->x64_context->record_count; k++)
+                if (x64_record_effects(e, &e->x64_context->records[k]).flags &
+                    (RECORD_EFFECT_WRITES_FLAGS | RECORD_EFFECT_BARRIER |
+                     RECORD_EFFECT_CALL)) {
+                    intact = false;
+                    break;
+                }
+            if (intact) {
+                bool unequal =
+                    e->x64_context->records[L->fsetcc_record].condition == 1;
+                uint32_t go = yes, other = no;
+                uint32_t other_target = i->c;
+
+                memmove(&e->x64_context->records[L->fsetcc_record],
+                        &e->x64_context->records[L->fsetcc_record + 1],
+                        (e->x64_context->record_count - L->fsetcc_record - 1) *
+                            sizeof(record));
+                e->x64_context->record_count--;
+                L->fsetcc_value = 0;
+                L->test_value = 0;
+                /* une: not equal or unordered goes to yes; oeq: those go to no */
+                if (!unequal) {
+                    go = no;
+                    other = yes;
+                    other_target = i->b;
+                }
+                record *r1 = x64_record_emit(e, X64_OP_JCC);
+
+                r1->condition = X64_CONDITION_NE;
+                r1->label = go;
+                record *r2 = x64_record_emit(e, X64_OP_JCC);
+
+                r2->condition = X64_CONDITION_P;
+                r2->label = go;
+                if (other == L->label[L->chase[other_target]])
+                    x64_vir_goto_emit(L, b, other_target);
+                else
+                    x64_jump(e, other);
+                return;
+            }
+        }
         if (L->test_value == v) {
             cc = X64_CONDITION_NE;
         } else {

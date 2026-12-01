@@ -560,6 +560,12 @@ VPRIV codegen_value a64w_fbin(codegen_context *e, int op,
     a64w_bail(e, "fbin");
 }
 
+VPRIV codegen_value a64w_fabs(codegen_context *e, cc::ast_qualified_type t,
+                              codegen_value a)
+{
+    a64w_bail(e, "fabs");
+}
+
 VPRIV codegen_value a64w_fneg(codegen_context *e, cc::ast_qualified_type t,
                               codegen_value a)
 {

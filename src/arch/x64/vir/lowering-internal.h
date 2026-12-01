@@ -24,6 +24,9 @@ struct x64_vir_context {
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
        the record carry_record with its flags (x64_vir_carry_follows); 0 none */
     uint32_t carry_value, carry_record;
+    /* the fcmp (oeq or une) whose result FSETCC record fsetcc_record makes, in block
+       fsetcc_block: a branch on it is two jumps on the flags (0 none) */
+    uint32_t fsetcc_value, fsetcc_record, fsetcc_block;
     bool carry_is_set; /* ... true when it carried (else when it did not) */
     uint8_t *uses;
     const vir::Loops *loops;
