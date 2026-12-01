@@ -8158,6 +8158,10 @@ class semantic_analysis
                               owned_array<bool> &set);
     /* a template parameter pack: template_parameter_entities[i]'s */
     bool template_parameter_is_pack(uint32_t i) const;
+    bool template_parameter_entity_is_pack(entity_index p) const;
+    /* by entity: its place plus one in template_parameter_entities, 0 not
+       looked up yet */
+    mutable owned_array<uint32_t> template_parameter_position;
     bool names_template_parameter_pack(qualified_type t) const;
     /* [temp.variadic]/1: an instantiation's packs (entity_kind::pack, the
        elements pack_elements[value .. + member_count)), and the element
