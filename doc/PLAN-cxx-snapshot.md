@@ -572,7 +572,8 @@ this step the meaning is fixed and tested, and everything later must be
 byte-identical to it.
 
 ### CS4. Fork at the boundary: the experiment.  Status: done (2026-11-27).
-`vpp --cxx-prefix-batch`, driver_environment::cxx_boundary.  All 23 objects as
+`vbuild --prefix-server` (first `vpp --cxx-prefix-batch`, moved
+2026-12-01), driver_environment::cxx_boundary.  All 23 objects as
 CS3's at -O0 and -O2, one child at a time and 16, also under ASan+UBSan.
 - Instructions (-O2): 82.4G own includes, 37.2G forked.  The prediction of
   32.4G missed 22 x 0.22G: each child does the end-of-TU analysis and lowering
@@ -586,9 +587,9 @@ CS3's at -O0 and -O2, one child at a time and 16, also under ASan+UBSan.
 - Not measured: a child's Private_Dirty, fork latency, macOS.
 The gate (under 4 s CPU) was met only in the best runs before the change
 below.
-`vpp --cxx-prefix-batch JOBS -j N`: one process takes the first job to the
+`vbuild --prefix-server JOBS -j N COMPILER ARGS`: one process takes the first job to the
 boundary, then forks a child per job, N at a time; the child retargets the
-job (6.3) and finishes.  Files: `src/bin/vpp/vpp.cpp`, `src/driver/job.cpp`
+job (6.3) and finishes.  Files: `src/bin/vbuild/server.cpp`, `src/driver/job.cpp`
 (`driver_job_retarget`), `lower/compile.cpp` (a boundary callback),
 `bench/stockfish/prefix.py`.  About 200 lines.
 Verify: every object byte-identical to CS3's (`cmp`); under ASan.

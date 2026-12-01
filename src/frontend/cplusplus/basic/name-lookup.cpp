@@ -1001,6 +1001,8 @@ bool semantic_analysis::argument_dependent_lookup(
     if (!associated_namespaces(arguments, classes, namespaces))
         return false;
     for (entity_index n : namespaces) {
+        if (record_searches)
+            note_search(n, name);
         entity_index e = entity_table.find(n, name);
         if (!e && entity_table[n].unknown_names)
             return false;

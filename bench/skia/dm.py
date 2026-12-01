@@ -2,7 +2,7 @@
 """Skia's dm with the C++ objects compiled through -fcxx-prefix=: a private
 mirror of work/skia-src/skia (symlinks, and a copy of out/vcc-test, the vcc
 build with dm that must exist), every C++ file of dm recompiled by
-vpp --cxx-prefix-batch per flag set (a file the prefix fails is compiled
+vbuild --prefix-server per flag set (a file the prefix fails is compiled
 without it, as vccd would), dm relinked.  Run build/skia-dm/skia/out/dm/dm.
 
   bench/skia/dm.py [-j N]
@@ -81,7 +81,8 @@ def main():
             with open(jobs, 'w') as f:
                 f.write(''.join('%s\x1f%s\n' % u for u in units))
             subprocess.run(
-                [vpp, '--cxx-prefix-batch', jobs, '-j', str(a.j)] + common +
+                [os.path.join(os.path.dirname(vpp), 'vbuild'), '--prefix-server',
+                 jobs, '-j', str(a.j), vpp] + common +
                 ['-fcxx-prefix=' + prefix, units[0][0], '-o', units[0][1]],
                 cwd=out, capture_output=True)
         left = [u for u in units if not os.path.exists(os.path.join(out, u[1]))]

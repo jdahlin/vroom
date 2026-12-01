@@ -29,11 +29,9 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
-#include "frontend/cplusplus/owned.h"
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
-#include <bit>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -320,158 +318,6 @@ static const common::cmdlib_option vpp_options[] = {
     {OPT_STATS, "--stats", "FILE", "Write batch statistics.", false},
     {0, nullptr, nullptr, nullptr, false}};
 
-/*
- * --cxx-prefix-batch JOBS -j N ARGS (doc/PLAN-cxx-snapshot.md CS4, Linux and
- * macOS): ARGS is one compile with -fcxx-prefix=; JOBS has a line per TU, main
- * file \x1f object.  The process takes ARGS' job to the stop after the prefix,
- * then forks a child per line, N at a time; each child goes on with its file.
- * The parent never compiles past the stop.
- */
-/* A child forked after the prefix frees nothing: freeing the heap at its
-   end writes into every chunk's header, which copies the parent's pages.
-   Its memory goes with it when it exits.  Not under a sanitizer, whose own
-   free must see every block. */
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) &&                    \
-    !defined(__SANITIZE_THREAD__)
-static bool vpp_child_frees_nothing = false;
-extern "C" void vpp_libc_free(void *pointer) __asm__("__libc_free");
-extern "C" void free(void *pointer)
-{
-    if (!vpp_child_frees_nothing)
-        vpp_libc_free(pointer);
-}
-namespace
-{
-void vpp_child_keeps_memory()
-{
-    vpp_child_frees_nothing = true;
-    cplusplus::process_ends_after_job = true;
-}
-} // namespace
-#else
-namespace
-{
-void vpp_child_keeps_memory()
-{
-}
-} // namespace
-#endif
-
-struct vpp_fork_batch {
-    char **mains, **outputs;
-    int count, width;
-};
-
-/* the parent's writable anonymous memory collapsed into huge pages before
-   the forks, so that a fork copies and an exit tears down fewer page table
-   entries; only speed depends on it (doc/PLAN-header-units.md) */
-namespace
-{
-void vpp_collapse_parent()
-{
-#ifdef __linux__
-    FILE *maps = fopen("/proc/self/maps", "r");
-    char line[512];
-    const uintptr_t huge = uintptr_t(2) << 20;
-    while (maps && fgets(line, sizeof line, maps)) {
-        unsigned long a, e;
-        char perms[8], name[256] = "";
-        if (sscanf(line, "%lx-%lx %7s %*s %*s %*s %255s", &a, &e, perms, name) <
-            3)
-            continue;
-        if (perms[1] != 'w' || perms[3] != 'p' ||
-            (name[0] && strcmp(name, "[heap]")))
-            continue;
-        uintptr_t from = (a + huge - 1) & ~(huge - 1), to = e & ~(huge - 1);
-        if (to <= from)
-            continue;
-        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_HUGEPAGE);
-#ifdef MADV_COLLAPSE
-        (void)madvise(std::bit_cast<void *>(from), to - from, MADV_COLLAPSE);
-#endif
-    }
-    if (maps)
-        fclose(maps);
-#endif
-}
-} // namespace
-
-static void vpp_fork_at_boundary(void *context, driver::Files *files)
-{
-    vpp_fork_batch *b = static_cast<vpp_fork_batch *>(context);
-    int running = 0, failed = 0, status;
-
-    vpp_collapse_parent();
-    for (int i = 0; i < b->count || running;) {
-        if (i < b->count && running < b->width) {
-            pid_t child = fork();
-
-            if (child < 0) {
-                perror("vpp: fork");
-                _exit(2);
-            }
-            if (!child) {
-                vpp_child_keeps_memory();
-                files->main_file = b->mains[i];
-                files->output_file = b->outputs[i];
-                return;
-            }
-            running++;
-            i++;
-            continue;
-        }
-        if (wait(&status) < 0)
-            _exit(2);
-        running--;
-        if (!WIFEXITED(status) || WEXITSTATUS(status))
-            failed++;
-    }
-    if (failed)
-        fprintf(stderr, "vpp: %d of %d jobs failed\n", failed, b->count);
-    _exit(failed != 0);
-}
-
-static int vpp_fork_batch_run(int argc, char **argv)
-{
-    vpp_fork_batch b = {nullptr, nullptr, 0, atoi(argv[4])};
-    FILE *f = fopen(argv[2], "r");
-    char *line = nullptr;
-    size_t room = 0;
-    ssize_t n;
-    driver::Environment e = {.outfd = 1, .errfd = 2};
-
-    if (!f) {
-        perror(argv[2]);
-        return 2;
-    }
-    while ((n = getline(&line, &room, f)) > 0) {
-        char *tab;
-
-        if (line[n - 1] == '\n')
-            line[n - 1] = 0;
-        tab = strchr(line, 0x1f);
-        if (!tab)
-            continue;
-        *tab = 0;
-        b.mains = static_cast<char **>(realloc(
-            b.mains, static_cast<size_t>(b.count + 1) * sizeof(char *)));
-        b.outputs = static_cast<char **>(realloc(
-            b.outputs, static_cast<size_t>(b.count + 1) * sizeof(char *)));
-        b.mains[b.count] = strdup(line);
-        b.outputs[b.count] = strdup(tab + 1);
-        b.count++;
-    }
-    free(line);
-    fclose(f);
-    if (b.width < 1)
-        b.width = 1;
-    e.cxx_boundary = vpp_fork_at_boundary;
-    e.cxx_boundary_context = &b;
-    argv[4] = argv[0];
-    int status = driver::job_run(argc - 4, argv + 4, &e);
-    return status;
-}
-
 int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
@@ -484,9 +330,6 @@ int main(int argc, char **argv)
 
     if (argc > 1 && !strcmp(argv[1], "--rename-symbol"))
         return rename_symbol_main(argc - 2, argv + 2);
-    if (argc > 5 && !strcmp(argv[1], "--cxx-prefix-batch") &&
-        !strcmp(argv[3], "-j"))
-        return vpp_fork_batch_run(argc, argv);
 
     driver::Environment e = {.outfd = 1, .errfd = 2};
     const char *w = getenv("VPP_WARM");

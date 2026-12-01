@@ -47,7 +47,7 @@ struct Environment {
         input_text; /* non-NULL: the input `-` already read (vccd keeps it for a fallback) */
     size_t input_length;
     /* with -fcxx-prefix=: called at the stop after the prefix, and may give
-       the job other files (vccd's prefix worker and vpp --cxx-prefix-batch
+       the job other files (vccd's prefix worker and vbuild --prefix-server
        fork there).  Only for jobs without -g. */
     void (*cxx_boundary)(void *context, driver::Files *files);
     void *cxx_boundary_context;

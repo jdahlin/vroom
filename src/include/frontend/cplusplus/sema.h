@@ -2356,10 +2356,15 @@ class semantic_analysis
         prefix_entities = static_cast<uint32_t>(entity_table.size());
         prefix_tokens = static_cast<uint32_t>(token_count);
     }
-    void instantiate_so_far()
-    {
-        instantiate_pending(false);
-    }
+    /* all: the project's templates too, not only the system headers'
+       (-fcxx-prefix-early): what a later declaration could change is noted,
+       for early_instantiation_changed to ask at the end */
+    void instantiate_so_far(bool all = false);
+    /* whether the translation unit declared something after the prefix that
+       an early instantiation should have seen ([temp.point]/7): the file is
+       then to be compiled without it.  Errors the early instantiation makes
+       possible are its caller's to retry the same way. */
+    bool early_instantiation_changed() const;
     void tree_grew()
     {
         syntax_cx.nodes = tree.node_data();
@@ -7284,8 +7289,20 @@ class semantic_analysis
        a project's may be followed by a specialization ([temp.point]/7) */
     bool instantiable_early(SyntaxRef declaration) const
     {
+        if (all_instantiable_early)
+            return true;
         return in_system_header(tree[declaration].first_token);
     }
+    bool all_instantiable_early = false;
+    /* the names argument-dependent lookup searched for early, each in its
+       namespace, in order, and what each namespace had for it at the
+       prefix's end */
+    mutable owned_array<uint64_t> early_searched;
+    owned_array<uint64_t> early_found;
+    bool record_searches = false;
+    bool later_partial_specialization = false;
+    void note_search(entity_index scope, uint32_t name) const;
+    uint64_t bound_signature(uint64_t key) const;
     /* a lazily named specialization (instantiation_record::lazy) defined
        now: a use that needs the class complete (a call's result, a member
        lookup, its size); nothing for any other class */

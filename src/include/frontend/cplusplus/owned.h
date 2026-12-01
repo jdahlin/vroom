@@ -335,7 +335,7 @@ namespace cplusplus
 {
 
 /* set in a forked child that exits when its job is done, so nothing needs
-   to be torn down (vpp --cxx-prefix-batch) */
+   to be torn down (vbuild --prefix-server) */
 inline bool process_ends_after_job = false;
 
 template <typename T, typename Index = size_t> class owned_objects

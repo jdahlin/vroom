@@ -276,6 +276,55 @@ links that start as objects arrive; objects written only when needed.
 **Validation:** outputs byte-identical to B3's; cold time and memory reported
 against B4.  **Status:** not started.
 
+**Shared prefix (prototype, 2026-12-01).**  C++ compiles with the same
+options fork from one process (`vbuild --prefix-server`, the compiler as a
+library, forking at `Environment::cxx_boundary`) that has analysed
+the project headers at least 10 of their sources reach by `#include` lines
+(first taken from the last build's dependency log)
+(`bin/vbuild/prefix.cpp`; a first build has no log and no prefix;
+`--no-prefix`).  A compile the batch cannot do runs its own command.  Skia
+libskia, -j16, 16 logical cores, shared machine:
+
+| | wall | CPU | peak PSS |
+|---|---|---|---|
+| threads (`--no-prefix`) | 15.1-15.2 s | 188 s | 2.8-2.9 GB |
+| a process per file (`--no-prefix -d spawn`) | 14.4-14.7 s | 208 s | 1.7-1.8 GB |
+| shared prefix | 6.9-8.8 s | 74-81 s | 1.3-1.5 GB |
+
+(with the 4 MB region limit).  Global definitions equal the build without a
+prefix; the objects were not linked or run.  Open: the batch runs before
+other edges, one group at a time; one command per file is not reported with
+its time or memory; the prefix files stay in the build directory.
+
+**QA against ninja** (`bench/vbuild-test.py`, 2026-12-01).  Fixed: a macro a
+source defines before an include did not reach a shared header (such a source
+now compiles without the prefix: 58 of Skia's 529, where a name the shared
+headers mention is defined first); every compile depended on every shared
+header (the depfile now keeps those the source's own includes reach, read
+textually, `scan.cpp`); `-t clean` was missing.  Skia then: 81 of 529 without
+the prefix, 10-13 s on a loaded machine, a rebuild's dependencies within one
+object of a normal build's for the headers sampled.  Missing includes: **a source may use
+the prefix only if it last compiled without one and neither its text nor the
+`#include`/`#define` lines it reaches have changed** (`.vbuild-verified`);
+so a first build has no prefix, and an edited file compiles alone once.  Not
+covered: a header whose body starts to use something it does not include.
+Skia (loaded machine): first build 14 s, the build that chooses the headers
+11 s (each candidate header compiled alone, in parallel; 55 s by search), rebuilds 6.6-7.1 s against 14 s with `--no-prefix`.
+
+A macro a *header* defines now excludes a source only if it outlives the
+header and a shared header included after it tests it in a condition or
+expands it in its own code (not in another macro's body).  Skia: 488 of 529
+compiles in the batch (448 before), rebuild 5.5-5.7 s, user CPU 42 s (56).
+
+No names or paths are built in: which macros the compiler's headers react
+to is read from them, the compiler listing what the sources' system includes
+pull in (`-M`, kept in `.vbuild-prefix-*.compiler-headers`).
+
+**One mode** (2026-12-01).  Compiles in threads of vbuild's process (B3),
+`-d spawn` and `--no-prefix` are gone: a compile forks from its group's
+prefix or runs its command.  The rows above that name those options are the
+measurements that led here.
+
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the
 C++ front end compiles it.  **Status:** not started.

@@ -8,7 +8,7 @@ prefix of the standard headers Skia names.  Outputs go to build/skia-prefix.
 --project N adds the N of Skia's own public headers its .cpp files include
 most.
 
-own: one vpp per file.  prefix: one vpp --cxx-prefix-batch forking per file.
+own: one vpp per file.  prefix: one vbuild --prefix-server forking per file.
 Per side: failures, instructions, CPU, wall; then the defined symbols of the
 files both compiled.
 """
@@ -154,7 +154,8 @@ def main():
         for s in sources:
             f.write('%s\x1f%s\n' % (s, obj('prefix', s)))
     p, ins, cpu, wall = measured(
-        [vpp, '--cxx-prefix-batch', jobs, '-j', str(a.j)] + flags +
+        [os.path.join(os.path.dirname(vpp), 'vbuild'), '--prefix-server',
+                 jobs, '-j', str(a.j), vpp] + flags +
         ['-fcxx-prefix=' + prefix, sources[0], '-o', obj('prefix', sources[0])],
         build, stat)
     with open(os.path.join(out, 'prefix.err'), 'w') as f:

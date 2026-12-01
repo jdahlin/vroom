@@ -32,7 +32,7 @@ static void usage()
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
-        "restat, cleandead\n");
+        "clean, restat, cleandead\n");
 }
 
 static std::vector<Node *>
@@ -88,6 +88,22 @@ static int tool(State &state, const std::string &name,
 {
     if (name == "recompact" || name == "restat" || name == "cleandead")
         return 0; // vbuild's log needs neither; CMake calls them
+    if (name == "clean") {
+        int removed = 0;
+        for (const auto &e : state.edges) {
+            if (e->is_phony() || !e->get("generator").empty())
+                continue;
+            for (Node *o : e->outputs)
+                removed += std::remove(o->path.c_str()) == 0;
+            for (const char *file : {"depfile", "rspfile"}) {
+                std::string p = e->get(file);
+                if (!p.empty())
+                    std::remove(p.c_str());
+            }
+        }
+        std::printf("Cleaning... %d files.\n", removed);
+        return 0;
+    }
     if (name == "targets") {
         for (const auto &e : state.edges) {
             for (Node *o : e->outputs)
@@ -178,6 +194,8 @@ static int tool(State &state, const std::string &name,
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "--prefix-server") == 0)
+        return prefix_server(argc, argv);
     Options opts;
     std::string file = "build.ninja";
     std::string tool_name;
@@ -232,8 +250,6 @@ int main(int argc, char **argv)
                 opts.explain = true;
             } else if (mode.rfind("report=", 0) == 0) {
                 opts.report = mode.substr(7);
-            } else if (mode == "spawn") {
-                opts.in_process = false;
             } else if (mode == "stats" || mode == "keepdepfile" ||
                        mode == "keeprsp") {
             } else {
