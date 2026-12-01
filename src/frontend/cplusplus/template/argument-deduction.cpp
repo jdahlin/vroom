@@ -554,12 +554,23 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             return true;
         }
         uint32_t fixed = pr.parameter_count;
+        bool non_deduced_pack = false;
         for (uint32_t i = 0; i < pr.parameter_count; i++)
             if (type_table[pp[i].unqualified()].kind ==
                 type_kind::pack_expansion) {
                 const struct type &name =
                     type_table[type_table[pp[i].unqualified()]
                                    .operand.unqualified()];
+                if (i + 1 == pr.parameter_count &&
+                    name.kind == type_kind::dependent) {
+                    /* [temp.deduct.type]/5: a trailing function parameter pack
+                       whose pattern is a non-deduced context (e.g.
+                       typename ForwardT<Args>::type...) does not participate in
+                       deduction; the pack is supplied explicitly or empty. */
+                    non_deduced_pack = true;
+                    fixed = i;
+                    continue;
+                }
                 if (i + 1 != pr.parameter_count ||
                     name.kind != type_kind::template_parameter ||
                     type_table[pp[i].unqualified()].operand.cv() ||
@@ -593,7 +604,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     type_kind::pack_expansion ||
                 !deduce_type(pp[i], ap[i], deduced, set, exact))
                 return false;
-        if (fixed != pr.parameter_count) {
+        if (fixed != pr.parameter_count && !non_deduced_pack) {
             owned_array<template_argument> rest;
             for (uint32_t i = fixed; i < ar.parameter_count; i++) {
                 template_argument element;
@@ -1627,6 +1638,19 @@ analysis_result semantic_analysis::deduce_from_function_type(
         written == trailing) {
         values[trailing] = make_pack({});
         set[trailing] = true;
+    }
+    /* [temp.deduct.type]/2: a non-pack parameter neither explicitly specified
+       nor deduced nor defaulted fails deduction (before checking undeduced
+       packs, so an overload with more parameters is eliminated cleanly). */
+    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        template_parameter_parts form;
+        if (!set[i] && !template_parameter_is_pack(ft.first_parameter + i) &&
+            template_parameter_form(
+                template_parameter_nodes[ft.first_parameter + i], form) &&
+            !form.has_default) {
+            failed = true;
+            return analysis_result::well_formed;
+        }
     }
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         if (template_parameter_is_pack(ft.first_parameter + i) && !set[i])
