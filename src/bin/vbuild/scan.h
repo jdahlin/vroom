@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -85,6 +86,7 @@ class Verified
     void save() const;
 
   private:
+    mutable std::mutex mu_; // the runner records, a prefix group asks
     std::unordered_map<std::string, uint64_t> by_object_;
     bool changed_ = false;
 };

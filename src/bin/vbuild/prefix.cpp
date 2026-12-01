@@ -355,18 +355,20 @@ void narrow_depfile(const std::string &path, const std::string &target,
 
 } // namespace
 
-void run_prefix_group(PrefixGroup &g, int jobs,
+void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context)
 {
     // Who may use a prefix at all, before the work of making one.  The rest
     // are reported at once, so that they compile beside the batch.
-    const Verified verified;
+    // (a compile that failed with the prefix is not tried again while its
+    // fingerprint stands)
     Scanner scan(g.common);
     std::vector<size_t> may;
     for (size_t i = 0; i < g.members.size(); i++) {
         uint64_t now = scan.fingerprint(g.members[i].source);
-        if (now && verified.get(g.members[i].object) == now)
+        if (now && verified.get(g.members[i].object) == now &&
+            verified.get("!" + g.members[i].object) != now)
             may.push_back(i);
         else
             done(context, i, false, std::string());
@@ -430,6 +432,8 @@ void run_prefix_group(PrefixGroup &g, int jobs,
             narrow_depfile(m.depfile, m.target, prefix, reached,
                            absolute_path(g.header));
         std::string log = m.object + ".vbuild-log";
+        if (bad)
+            verified.set("!" + m.object, scan.fingerprint(m.source));
         done(context, use[i], !bad, slurp(log));
         std::remove(log.c_str());
     }

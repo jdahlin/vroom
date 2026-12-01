@@ -688,11 +688,13 @@ struct Runner {
 
     // The groups' compiles, one group at a time, each forked from its prefix
     // (-j wide); a compile the prefix cannot do runs its own command.
-    void start_prefixed(std::vector<PrefixGroup> groups, int jobs)
+    void start_prefixed(std::vector<PrefixGroup> groups, int jobs,
+                        Verified &verified)
     {
         for (const PrefixGroup &g : groups)
             running += int(g.members.size());
-        std::thread([this, jobs, groups = std::move(groups)]() mutable {
+        std::thread([this, jobs, &verified,
+                     groups = std::move(groups)]() mutable {
             for (PrefixGroup &g : groups) {
                 // a compile the prefix will not do runs its own command at
                 // once, beside the batch
@@ -704,7 +706,7 @@ struct Runner {
                 } c{this, &g, std::vector<bool>(g.members.size()),
                     OwnCommands(this, jobs)};
                 run_prefix_group(
-                    g, jobs,
+                    g, jobs, verified,
                     [](void *p, size_t i, bool ok, std::string output) {
                         Context &c = *static_cast<Context *>(p);
                         Edge *e = c.group->members[i].edge;
@@ -1081,7 +1083,7 @@ struct Builder {
                             m.object.c_str());
             }
         std::make_heap(waiting.begin(), waiting.end(), by_priority);
-        runner.start_prefixed(std::move(groups), jobs);
+        runner.start_prefixed(std::move(groups), jobs, verified);
     }
 
     int run(const std::vector<Node *> &targets)

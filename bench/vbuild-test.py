@@ -177,6 +177,25 @@ def forward(d):
 
 scenario('forward-declared', [('clean', None, []), ('prime', clean_objs, []),
                               ('drop include', forward, ['-k', '0'])])
+def macro_reaching(define, header_text):
+    def change(d):
+        sub(d, 'inc/other.h', 'inline int other()', header_text + '\ninline int other()')
+        sub(d, 'src/f7.cpp', '#include "common.h"\n', define + '\n#include "common.h"\n')
+        clean_objs(d)
+    return change
+
+
+# a function-like macro reaches a header that calls the name, an object-like
+# one a header that names it at all
+for name, define, text in (
+        ('function-like', '#define PICK(x) ((x) + 1000)', '#ifndef PICK\n#define PICK(x) (x)\n#endif\ntemplate<int N = PICK(0)> int more(){return N;}'),
+        ('object-like', '#define STEP 1000', 'template<int N = 0> int more(){ int STEP0 = 0; return N + STEP0; }\n#ifndef STEP\n#define STEP 0\n#endif')):
+    def call(d, define=define, text=text):
+        macro_reaching(define, text)(d)
+        for i in range(N):
+            sub(d, f'src/f{i}.cpp', 'return twice', 'return more<>() + twice')
+    scenario('macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
+                               ('define first', call, [])])
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

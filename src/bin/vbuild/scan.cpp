@@ -384,6 +384,7 @@ Verified::Verified()
 
 uint64_t Verified::get(const std::string &object) const
 {
+    std::lock_guard<std::mutex> lock(mu_);
     auto it = by_object_.find(object);
     if (it == by_object_.end())
         return 0;
@@ -392,9 +393,11 @@ uint64_t Verified::get(const std::string &object) const
 
 void Verified::set(const std::string &object, uint64_t fingerprint)
 {
-    if (get(object) == fingerprint)
+    std::lock_guard<std::mutex> lock(mu_);
+    uint64_t &at = by_object_[object];
+    if (at == fingerprint)
         return;
-    by_object_[object] = fingerprint;
+    at = fingerprint;
     changed_ = true;
 }
 

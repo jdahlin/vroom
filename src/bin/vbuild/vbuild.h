@@ -18,6 +18,8 @@
 namespace vbuild
 {
 
+class Verified; // scan.h
+
 // A string with $-references, as read from the manifest: literal pieces and
 // variable names alternate.
 struct EvalString {
@@ -180,7 +182,7 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all);
 // Writes and checks the group's prefix, then compiles its members forked from
 // it, calling done(member index, ok, output) for each.  Members it cannot
 // compile are not reported.
-void run_prefix_group(PrefixGroup &group, int jobs,
+void run_prefix_group(PrefixGroup &group, int jobs, Verified &verified,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context);
 
