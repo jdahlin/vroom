@@ -71,9 +71,22 @@ and `x64_x86_operators[]` (`simd.cpp`), the x87/gpr/sse tables in
 `__builtin_strcmp` folding (`fold_strcmp`, `walk/expression.cpp`), pass and
 symbol names (`vir/pass-table.cpp`, `symbol-name.cpp`).
 
-Next: the `.td` reader (extend `src/tools/clang-builtins/reader.cpp`, which
-today handles `Builtins*.td`: no classes, `multiclass`, `let`, `foreach`)
-and its comparison with the JSON, then IB1.
+Reader (checked 2026-12-01): the existing reader
+(`src/tools/clang-builtins/reader.cpp`) is a TableGen evaluator, not a
+builtins-only parser.  Run on `AArch64.td` and `X86.td` it stops at the
+same place, `llvm/include/llvm/CodeGen/ValueTypes.td:72`: `defset` is not
+supported.  Expected further gaps: `defvar`, `!`-operators beyond what the
+builtins use (`!if`, `!foreach`, `!listconcat`, `!strconcat`, `!cast`,
+`!subst`), `let` blocks over many defs, `Inst{..}` bit-range assignment.
+The work is the loop: run, take the next error, add the construct, compare
+the records with `llvm-tblgen --dump-json`.  Vendoring: the clang `.td` are
+checked in under `contrib/clang-builtins/` (unmodified upstream paths,
+`REVISION`, `spellings.sha256`), so the build needs no checkout of LLVM.
+Instruction `.td` (211 k lines) are much larger; IB0's remaining decision
+is whether to vendor the subset the generator reads in `contrib/` the same
+way, or to check in only the generated `.inc` and fetch the `.td` for
+regeneration (this plan's default: the latter, since the `.inc` is what the
+build uses).
 
 ## Constraint: no LLVM at build time
 
@@ -83,8 +96,10 @@ binary or library, exactly as `ppdata*.inc` and `x86-stencils.inc` today.
 Regeneration is a developer action (`gen-isa-*.py`, `--check` only where
 `work/` has the sources).  To keep even that free of an LLVM install, the
 generator reads the `.td` text with vcc's own reader
-(`src/tools/clang-builtins/reader.cpp`, extended to TableGen classes,
-`multiclass`/`defm`, `let` and `foreach`); `llvm-tblgen --dump-json` is
+(`src/tools/clang-builtins/reader.cpp`, `reader.h`: already a TableGen
+evaluator with classes, `multiclass`/`defm`, `let`, `foreach`, dags and
+includes, used by the build for `Builtins*.td`; extended here, not
+rewritten); `llvm-tblgen --dump-json` is
 only an oracle that IB0/IB1 compare our reader's records against, never a
 requirement.
 
