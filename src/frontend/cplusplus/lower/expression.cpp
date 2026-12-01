@@ -383,7 +383,7 @@ uint32_t c_lowering::expression(uint32_t index)
                             n.at, vtt);
     }
     case semantic_kind::default_member_initializer: {
-        if (!aggregate_object)
+        if (!aggregate_object || !in_function)
             return fail("a default member initializer with no aggregate object",
                         n.at);
         entity_index this_e = n.entity_b();
