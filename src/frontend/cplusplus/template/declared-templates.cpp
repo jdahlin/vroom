@@ -738,107 +738,176 @@ analysis_result semantic_analysis::declare_template_parameters(
             /* the parameter's type, in the scope of those before it */
             entity_index saved = current_scope;
             current_scope = scope;
-            specified sp;
-            placeholder_allowed = true;
-            analysis_result r = decl_specifier_seq(node[0], sp, false);
-            qualified_type type = sp.type;
-            if (r == analysis_result::well_formed && form.has_declarator) {
-                declarator_meaning dm;
-                flag_set pack(pack_declarator, true);
-                r = declarator(node, form.declarator, type, dm);
-                if (r == analysis_result::well_formed &&
-                    (dm.qualifier || dm.qualified_namespace ||
-                     !dm.pack != !form.pack || dm.gnu_flags || dm.aligned ||
-                     dm.template_id || dm.has_id != form.named))
-                    r = not_supported_because(node, "temp.param",
-                                              "a non-type template parameter "
-                                              "with an unhandled declarator");
+            uint32_t pack_count = 0;
+            bool expanded_pack =
+                form.pack && expansion_count(node[0].first_token(),
+                                             node[0].end_token(), pack_count);
+            if (expanded_pack) {
+                /* [temp.variadic]/5: a non-type template parameter pack whose
+                   type expands an enclosing specialization's pack: validate
+                   each element's type; each argument's type is substituted per
+                   element in substituted_parameter_type */
+                for (uint32_t k = 0; k < pack_count; k++) {
+                    expansion_scope exp(*this, true, k);
+                    specified sp;
+                    placeholder_allowed = true;
+                    analysis_result r = decl_specifier_seq(node[0], sp, false);
+                    qualified_type type = sp.type;
+                    if (r == analysis_result::well_formed &&
+                        form.has_declarator) {
+                        declarator_meaning dm;
+                        flag_set pack(pack_declarator, true);
+                        r = declarator(node, form.declarator, type, dm);
+                        if (r == analysis_result::well_formed &&
+                            (dm.qualifier || dm.qualified_namespace ||
+                             !dm.pack != !form.pack || dm.gnu_flags ||
+                             dm.aligned || dm.template_id ||
+                             dm.has_id != form.named))
+                            r = not_supported_because(
+                                node, "temp.param",
+                                "a non-type template parameter "
+                                "with an unhandled declarator");
+                    }
+                    if (r != analysis_result::well_formed) {
+                        current_scope = saved;
+                        return r;
+                    }
+                    if (type_table[type.unqualified()].kind ==
+                            type_kind::fundamental &&
+                        type_table[type.unqualified()].fundamental ==
+                            fundamental_type::void_) {
+                        current_scope = saved;
+                        return ill_formed(
+                            node,
+                            "a non-type template-parameter cannot be "
+                            "declared to have type cv void",
+                            "temp.param");
+                    }
+                    if (type_table[type.unqualified()].kind ==
+                            type_kind::class_type &&
+                        !made_of_template_parameter(type_table, type) &&
+                        tokens.files.behavior.edition <
+                            standard_edition::cplusplus_20) {
+                        current_scope = saved;
+                        return ill_formed(
+                            node,
+                            "a non-type template-parameter of class type "
+                            "requires C++20",
+                            "temp.param");
+                    }
+                }
+                current_scope = saved;
+                e = entity_table.make(entity_kind::none, name, scope);
+                entity_table[e].type = qualified_type::make(
+                    type_table.of_entity(type_kind::dependent, e), cv_none);
+            } else {
+                specified sp;
+                placeholder_allowed = true;
+                analysis_result r = decl_specifier_seq(node[0], sp, false);
+                qualified_type type = sp.type;
+                if (r == analysis_result::well_formed && form.has_declarator) {
+                    declarator_meaning dm;
+                    flag_set pack(pack_declarator, true);
+                    r = declarator(node, form.declarator, type, dm);
+                    if (r == analysis_result::well_formed &&
+                        (dm.qualifier || dm.qualified_namespace ||
+                         !dm.pack != !form.pack || dm.gnu_flags || dm.aligned ||
+                         dm.template_id || dm.has_id != form.named))
+                        r = not_supported_because(
+                            node, "temp.param",
+                            "a non-type template parameter "
+                            "with an unhandled declarator");
+                }
+                current_scope = saved;
+                if (r != analysis_result::well_formed)
+                    return r;
+                /* [dcl.type]/3: a template-parameter's type-specifiers shall
+                   not define a class or enumeration */
+                if (sp.declares_class || sp.declares_enumeration)
+                    for (token_index t = node[0].first_token();
+                         t < SyntaxElement(node[0]).end_token(); t++)
+                        if (is_operator(tokens[t],
+                                        preprocessing_op_or_punc::LEFT_BRACE))
+                            return ill_formed(node,
+                                              "a type shall not be defined in "
+                                              "a template-parameter",
+                                              "dcl.type");
+                /* [temp.param]/9: "A non-type template-parameter cannot be
+                   declared to have type cv void." */
+                if (type_table[type.unqualified()].kind ==
+                        type_kind::fundamental &&
+                    type_table[type.unqualified()].fundamental ==
+                        fundamental_type::void_)
+                    return ill_formed(node,
+                                      "a non-type template-parameter cannot be "
+                                      "declared to have type cv void",
+                                      "temp.param");
+                /* [temp.param]/6: before C++20 no non-type template-parameter
+                   has a class type */
+                if (type_table[type.unqualified()].kind ==
+                        type_kind::class_type &&
+                    !made_of_template_parameter(type_table, type) &&
+                    tokens.files.behavior.edition <
+                        standard_edition::cplusplus_20)
+                    return ill_formed(node,
+                                      "a non-type template-parameter of class "
+                                      "type requires C++20",
+                                      "temp.param");
+                /* [temp.param]/4 with a type that depends on this template's
+                   parameters declared before it: template <class T, T v>
+                   (libc++'s integral_constant), whose argument gives its
+                   type, or typename enable_if<B, int>::type = 0 (libc++'s
+                   SFINAE), analysed again with the arguments
+                   (template_argument_for) */
+                /* [temp.param]/8: "A non-type template-parameter of type
+                   'array of T' or 'function type T' is adjusted to be of type
+                   'pointer to T'." */
+                {
+                    const struct type &adjusted =
+                        type_table[type.unqualified()];
+                    if (adjusted.kind == type_kind::array)
+                        type = qualified_type::make(
+                            type_table.pointer_to(adjusted.operand), cv_none);
+                    else if (adjusted.kind == type_kind::function)
+                        type = qualified_type::make(type_table.pointer_to(type),
+                                                    cv_none);
+                }
+                /* [temp.dep.constexpr]/2: a parameter type whose array bound is
+                   an expression of another parameter (int (*)[sizeof(f(V))]):
+                   the arguments' conversions to it are not analysed */
+                for (qualified_type walk = type;;) {
+                    const struct type &w = type_table[walk.unqualified()];
+                    if (w.kind == type_kind::array && w.entity && w.bound)
+                        return not_supported_because(
+                            node, "temp.param",
+                            "a parameter type with an array bound depending on "
+                            "another parameter");
+                    if (w.kind != type_kind::pointer &&
+                        w.kind != type_kind::array &&
+                        w.kind != type_kind::lvalue_reference &&
+                        w.kind != type_kind::rvalue_reference)
+                        break;
+                    walk = w.operand;
+                }
+                bool own_parameter_type = own_type_parameter_position(
+                                              type, scope, first) != UINT32_MAX;
+                bool placeholder = contains_placeholder(type);
+                if ((!own_parameter_type && !placeholder &&
+                     !made_of_template_parameter(type_table, type) &&
+                     !structural_parameter_type(type)) ||
+                    sp.typedef_ || sp.static_ || sp.extern_ || sp.constexpr_ ||
+                    sp.inline_ || sp.gnu_flags) {
+                    analysis_result refused = not_supported(node, "temp.param");
+                    const char *why = parameter_refusal_reason(type, sp);
+                    last_unsupported_detail(why, strlen(why));
+                    return refused;
+                }
+                e = entity_table.make(entity_kind::none, name, scope);
+                /* /6: "the top-level cv-qualifiers on the template-parameter
+                   are ignored when determining its type" */
+                entity_table[e].type =
+                    qualified_type::make(type.unqualified(), cv_none);
             }
-            current_scope = saved;
-            if (r != analysis_result::well_formed)
-                return r;
-            /* [dcl.type]/3: a template-parameter's type-specifiers shall
-               not define a class or enumeration */
-            if (sp.declares_class || sp.declares_enumeration)
-                for (token_index t = node[0].first_token();
-                     t < SyntaxElement(node[0]).end_token(); t++)
-                    if (is_operator(tokens[t],
-                                    preprocessing_op_or_punc::LEFT_BRACE))
-                        return ill_formed(node,
-                                          "a type shall not be defined in a "
-                                          "template-parameter",
-                                          "dcl.type");
-            /* [temp.param]/9: "A non-type template-parameter cannot be
-               declared to have type cv void." */
-            if (type_table[type.unqualified()].kind == type_kind::fundamental &&
-                type_table[type.unqualified()].fundamental ==
-                    fundamental_type::void_)
-                return ill_formed(node,
-                                  "a non-type template-parameter cannot be "
-                                  "declared to have type cv void",
-                                  "temp.param");
-            /* [temp.param]/6: before C++20 no non-type template-parameter
-               has a class type */
-            if (type_table[type.unqualified()].kind == type_kind::class_type &&
-                !made_of_template_parameter(type_table, type) &&
-                tokens.files.behavior.edition < standard_edition::cplusplus_20)
-                return ill_formed(node,
-                                  "a non-type template-parameter of class type "
-                                  "requires C++20",
-                                  "temp.param");
-            /* [temp.param]/4 with a type that depends on this template's
-               parameters declared before it: template <class T, T v>
-               (libc++'s integral_constant), whose argument gives its
-               type, or typename enable_if<B, int>::type = 0 (libc++'s
-               SFINAE), analysed again with the arguments
-               (template_argument_for) */
-            /* [temp.param]/8: "A non-type template-parameter of type
-               'array of T' or 'function type T' is adjusted to be of type
-               'pointer to T'." */
-            {
-                const struct type &adjusted = type_table[type.unqualified()];
-                if (adjusted.kind == type_kind::array)
-                    type = qualified_type::make(
-                        type_table.pointer_to(adjusted.operand), cv_none);
-                else if (adjusted.kind == type_kind::function)
-                    type = qualified_type::make(type_table.pointer_to(type),
-                                                cv_none);
-            }
-            /* [temp.dep.constexpr]/2: a parameter type whose array bound is
-               an expression of another parameter (int (*)[sizeof(f(V))]):
-               the arguments' conversions to it are not analysed */
-            for (qualified_type walk = type;;) {
-                const struct type &w = type_table[walk.unqualified()];
-                if (w.kind == type_kind::array && w.entity && w.bound)
-                    return not_supported_because(
-                        node, "temp.param",
-                        "a parameter type with an array bound depending on "
-                        "another parameter");
-                if (w.kind != type_kind::pointer &&
-                    w.kind != type_kind::array &&
-                    w.kind != type_kind::lvalue_reference &&
-                    w.kind != type_kind::rvalue_reference)
-                    break;
-                walk = w.operand;
-            }
-            bool own_parameter_type =
-                own_type_parameter_position(type, scope, first) != UINT32_MAX;
-            bool placeholder = contains_placeholder(type);
-            if ((!own_parameter_type && !placeholder &&
-                 !made_of_template_parameter(type_table, type) &&
-                 !structural_parameter_type(type)) ||
-                sp.typedef_ || sp.static_ || sp.extern_ || sp.constexpr_ ||
-                sp.inline_ || sp.gnu_flags) {
-                analysis_result refused = not_supported(node, "temp.param");
-                const char *why = parameter_refusal_reason(type, sp);
-                last_unsupported_detail(why, strlen(why));
-                return refused;
-            }
-            e = entity_table.make(entity_kind::none, name, scope);
-            /* /6: "the top-level cv-qualifiers on the template-parameter
-               are ignored when determining its type" */
-            entity_table[e].type =
-                qualified_type::make(type.unqualified(), cv_none);
         }
         entity_table[e].value = i;
         entity_table[e].defined = true;
@@ -1873,8 +1942,11 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                     r = analysis_result::ill_formed;
                 else {
                     expansion_scope scope(*this, expansion[w], k, true);
-                    r = template_argument_for(id, ct, position, a,
-                                              arguments.data(), v);
+                    uint32_t pack_element = 0;
+                    if (position == pack)
+                        pack_element = static_cast<uint32_t>(elements.size());
+                    r = template_argument_for(
+                        id, ct, position, a, arguments.data(), v, pack_element);
                 }
                 if (failed && r == analysis_result::ill_formed &&
                     position < pack && undo_substitution(mark)) {

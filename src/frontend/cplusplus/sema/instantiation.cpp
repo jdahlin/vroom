@@ -315,6 +315,14 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         x.quiet = false;
     if (x.defined || x.defining || (!deducing && (!needed || x.pending)))
         return analysis_result::well_formed;
+    /* [temp.inst]/4: an implicitly-declared special member is not defined
+       until it is odr-used; defer instantiating specializations it calls
+       until pass_deferred_needs marks them needed */
+    if (!deducing && needs_deferred_by &&
+        entity_table[needs_deferred_by].implicit) {
+        mark_needed(specialization);
+        return analysis_result::well_formed;
+    }
     /* (a template declared, not yet defined: its definition may come
        later, [temp.point]/7) */
     if ((!t.constexpr_ && !deducing) || !ft.definition) {
@@ -345,6 +353,10 @@ semantic_analysis::need_specialization_definition(SyntaxRef at, entity_index f)
         rec.quiet = false;
     if (rec.defined || rec.defining || rec.pending)
         return analysis_result::well_formed;
+    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
+        mark_needed(f);
+        return analysis_result::well_formed;
+    }
     if (!tmpl.constexpr_ || !ft.definition) {
         want_definition(rec, idx);
         return analysis_result::well_formed;
@@ -1118,9 +1130,20 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     deferred_member_classes.resize(deferred_member_classes.size() - 1);
     instantiation_context context;
     enter_instantiation(context, outer, d.declaration);
+    /* [temp.deduct]/8: defining a member class specialization is outside the
+       immediate context of any enclosing substitution or instantiation */
+    unsigned saved_substituting = substituting;
+    substituting = 0;
+    instantiating = 0;
+    class_instantiating = 0;
+    bool outer_postpone = postpone_member_bodies;
+    if (templated_class(outer) || !entity_table[outer].defined)
+        postpone_member_bodies = true;
     type_index type = 0;
     /* a failure leaves the class incomplete, for its use to report */
     (void)class_specifier(ClassSpecifier(d.specifier), type);
+    postpone_member_bodies = outer_postpone;
+    substituting = saved_substituting;
     leave_instantiation(context);
     return true;
 }
@@ -1179,9 +1202,12 @@ void semantic_analysis::complete_for_trait(entity_index c)
     scoped_value<uint32_t> looked_into(declaring_specializations, 0u);
     require_complete(c);
     if (!c || entity_table[c].kind != entity_kind::class_type ||
-        entity_table[c].defined || entity_table[c].details().size ||
-        !entity_table[c].instantiation)
+        entity_table[c].defined || entity_table[c].details().size)
         return;
+    if (!entity_table[c].instantiation) {
+        define_deferred_member_class(c, true);
+        return;
+    }
     for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
         const deferred_class_instantiation d = deferred_class_instantiations[i];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
@@ -1854,6 +1880,15 @@ void semantic_analysis::instantiate_pending(bool at_end)
             const postponed_body b = postponed_bodies[i];
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
+            if (b.c && b.implicit) {
+                postponed_bodies[i].c = {};
+                instantiation_context context;
+                enter_instantiation(context, b.scope, b.declaration);
+                (void)implicit_definitions(b.c, b.body);
+                leave_instantiation(context);
+                progress = true;
+                continue;
+            }
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&

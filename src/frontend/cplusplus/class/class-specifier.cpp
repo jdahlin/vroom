@@ -582,14 +582,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     /* [temp.inst]/2: "The implicit instantiation of a class template
        specialization causes the implicit instantiation of the
        declarations, but not of the definitions, of ... member classes":
-       one of a specialization an argument of which is a class still being
-       defined (CRTP's base<D, D>, whose member class holds a D), or one
-       holding an object of the specialization itself, is only declared
-       here.  The others are defined with their specialization. */
+       only declare them here, and define each where it must be complete. */
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != standard_keyword::union_ &&
-        ((entity_table[outer].instantiation &&
-          (argument_being_defined(outer) || declares_object_of(n, outer))) ||
+        (entity_table[outer].instantiation ||
          specializes_with_member_class(n, outer))) {
         uint32_t member_name = tokens.identifier(head_name);
         entity_index member = entity_table.find(outer, member_name);
@@ -1039,7 +1035,6 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             }
         }
     }
-    define_deferred_member_classes(c);
     /* [class.mem]/6: "A complete-class context of a class is a function
        body ... within the member-specification of the class": the bodies
        are analysed with the class complete */
@@ -1079,7 +1074,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        is instantiated when it is used, not with the class (every one of
        libc++'s valarray expression templates, otherwise) */
     auto queue_body_until_used = [&](entity_index owner, SyntaxRef body) {
-        if (!(incomplete_argument || specialization) ||
+        if (!(incomplete_argument || specialization || templated_class(c)) ||
             body.function_definition().function_body().deleted())
             return false;
         for (entity_index f = first_member_entity;
@@ -1149,8 +1144,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                     break;
                 }
                 if (!body_fn && entity_table[member.enclosing].kind !=
-                                    entity_kind::class_type)
+                                    entity_kind::class_type) {
                     body_fn = f;
+                    placeholder = member.placeholder_return;
+                }
             }
             if (placeholder && !incomplete_argument) {
                 SyntaxRef taken = body;
@@ -1162,6 +1159,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 current_declaration = outer_declaration;
                 continue;
             }
+            /* [class.compare.default]/5: a defaulted operator<=> also defines
+               the implicitly-declared operator==, so a use of == alone needs
+               this body even if <=> itself is never used */
+            if (body_fn &&
+                entity_table[body_fn].details().implemented ==
+                    preprocessing_op_or_punc::SPACESHIP &&
+                body.function_definition().function_body().defaulted())
+                body_fn = {};
             postponed_bodies.append(postponed_body{
                 c, body, postponed_scope, postponed_declaration, body_fn});
         }
@@ -1229,10 +1234,20 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     bodies_only_ill_formed =
         bodies_only_ill_formed && result == analysis_result::ill_formed;
     if (result == analysis_result::well_formed || bodies_only_ill_formed) {
-        analysis_result implicit = implicit_definitions(c, n);
-        if (result == analysis_result::well_formed ||
-            implicit != analysis_result::well_formed)
-            result = worse(result, implicit);
+        if (postpone) {
+            postponed_body b;
+            b.c = c;
+            b.body = n;
+            b.scope = postponed_scope;
+            b.declaration = postponed_declaration;
+            b.implicit = true;
+            postponed_bodies.append(b);
+        } else {
+            analysis_result implicit = implicit_definitions(c, n);
+            if (result == analysis_result::well_formed ||
+                implicit != analysis_result::well_formed)
+                result = worse(result, implicit);
+        }
     }
     current_declaration = outer_declaration;
     function_state = std::move(enclosing_function);
@@ -1604,6 +1619,8 @@ entity_index semantic_analysis::declare_class(entity_index scope, uint32_t name,
         entity_table[c].linkage_of_name = linkage::external;
         if (within_unnamed_namespace(scope))
             entity_table[c].linkage_of_name = linkage::internal;
+    } else if (scope && entity_table[scope].kind == entity_kind::class_type) {
+        entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
     entity_table[c].type = qualified_type::make(

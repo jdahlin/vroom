@@ -479,14 +479,14 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             /* (the scope's own binding, a template-parameter's name
                included: [temp.local]) */
             require_complete(s);
-            entity_index e = entity_table.find(s, name);
+            entity_index e = declared_in(s, name, filter);
             if (!e)
-                e = base_member_lookup(s, name, ambiguous);
+                e = base_member_lookup(s, name, ambiguous, filter);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && entity_table[e].enclosing == s &&
                 declaring_token(e) >= substituted_alias.first)
-                e = base_member_lookup(s, name, ambiguous);
+                e = base_member_lookup(s, name, ambiguous, filter);
             bool unknown = false;
             if ((e || ambiguous) && in_dependent_base_only(s, name, unknown)) {
                 e = 0;
@@ -733,7 +733,7 @@ semantic_analysis::lookup_qualified(entity_index scope, uint32_t name,
     lookup_result r;
     if (entity_table[scope].kind == entity_kind::class_type) {
         bool ambiguous = false;
-        entity_index e = class_member_lookup(scope, name, ambiguous);
+        entity_index e = class_member_lookup(scope, name, ambiguous, filter);
         if (ambiguous && proven_member_ambiguity(scope, name, filter)) {
             r.ambiguous = true;
             r.naming_class = scope;

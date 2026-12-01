@@ -889,7 +889,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
     /* by index: the analysis of a body appends to postponed_bodies */
     for (size_t i = 0; i < postponed_bodies.size(); i++) {
         postponed_body &b = postponed_bodies[i];
-        if (!b.c)
+        if (!b.c || b.implicit)
             continue;
         if (b.function) {
             if (b.function != e)

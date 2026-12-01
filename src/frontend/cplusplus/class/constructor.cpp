@@ -2508,19 +2508,12 @@ analysis_result semantic_analysis::ctor_initializer(
                     mark_value_initialization(value.node);
                 if (semantics[value.node].kind != semantic_kind::construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
-                   class that copies its bytes (construct gave the
-                   argument's value): stored as for a member with no
-                   constructors; a base class subobject's bytes are
-                   not, its padding may hold a derived member (a base with
-                   no tail padding, whose data size is its size, is) */
+                       class that copies its bytes (construct gave the
+                       argument's value): stored as for a member with no
+                       constructors; lowering copies only data_size bytes for
+                       a class with tail padding so derived members in the
+                       base's tail padding are not overwritten */
                     require_complete(record.entity);
-                    if (entity_table[e].base_subobject &&
-                        entity_table[record.entity].details().data_size !=
-                            entity_table[record.entity].details().size)
-                        return not_supported_because(
-                            item, "class.copy.ctor",
-                            "a copy of bytes into a base class with tail "
-                            "padding");
                     set_slot(slot, id,
                              subobject_store(object, type, id, value.node));
                     continue;

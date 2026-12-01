@@ -1147,7 +1147,22 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
 {
     entity_index e = 0;
     if (n.size() == 2 && n[1].is_identifier()) {
-        e = lookup(tokens.identifier(n[1].token()));
+        /* [basic.lookup.elab]/2: unqualified name lookup "ignoring any
+           non-type names that have been declared". */
+        token_index t = n[1].token();
+        lookup_result found =
+            lookup_unqualified(tokens.identifier(t), lookup_filter::types);
+        if (found.ambiguous)
+            return ill_formed_at_token(t,
+                                       "a name found in two different "
+                                       "namespaces whose declarations do not "
+                                       "declare the same entity is ill-formed",
+                                       "namespace.udir");
+        if (found.unknown)
+            return not_supported_because(
+                n, "basic.lookup.elab",
+                "an elaborated enum name whose lookup is unknown");
+        e = found.entity;
     } else if ((n.size() == 3 && n[1].nested_name_specifier() &&
                 n[2].is_identifier()) ||
                (n.size() == 2 && n[1].is(syntax_kind::enum_head_name))) {

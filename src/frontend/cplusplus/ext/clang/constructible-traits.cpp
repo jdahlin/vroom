@@ -124,6 +124,8 @@ bool semantic_analysis::implicit_constructor_throws(entity_index f, bool &known)
             type_table[type_table.parameters(ft)[0].unqualified()];
         move = p.kind == type_kind::rvalue_reference;
     }
+    if (!copy && !entity_table[f].definition)
+        analyse_postponed_body(f);
     const entity x = entity_table[c];
     for (uint32_t i = 0; !copy && i < x.member_count; i++) {
         entity_index e = class_members[x.first_member + i];

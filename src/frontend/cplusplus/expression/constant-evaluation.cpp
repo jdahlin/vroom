@@ -1687,7 +1687,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     for (entity_index c2 = entity_table[t.entity].enclosing; c2;
                          c2 = entity_table[c2].enclosing)
                         if (entity_table[c2].kind == entity_kind::class_type &&
-                            !entity_table[c2].name)
+                            !entity_table[c2].name &&
+                            !entity_table[c2].details().lambda &&
+                            !entity_table[c2].defined)
                             return CONST_UNKNOWN;
                 }
             }
@@ -5036,6 +5038,17 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;
+        if (b.implicit) {
+            if (b.c != entity_table[f].enclosing || !entity_table[f].implicit)
+                continue;
+            const postponed_body taken = b;
+            b.c = {};
+            instantiation_context context;
+            enter_instantiation(context, taken.scope, taken.declaration);
+            (void)implicit_definitions(taken.c, taken.body);
+            leave_instantiation(context);
+            return;
+        }
         if (b.function) {
             if (b.function != f)
                 continue;
@@ -5600,7 +5613,9 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
             if (c_entity && !entity_table[c_entity].member_count &&
                 bases_construct_nothing(c_entity))
                 return constness::constant;
-            if (!k.definition || !c_entity)
+            if (!k.definition && c_entity)
+                analyse_postponed_body(x.entity_b());
+            if (!entity_table[x.entity_b()].definition || !c_entity)
                 return CONST_UNKNOWN;
         } else {
             if (x.count != 1 || !c_entity ||
@@ -5636,7 +5651,7 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
     bool saved = state.zeroed;
     if (x.op)
         state.zeroed = true;
-    else if (!k.implicit)
+    else if (!entity_table[x.entity_b()].implicit)
         state.zeroed = false;
     constness c = evaluate_invocation(state, x.entity_b(), self, x.first,
                                       x.count, returned, result);
