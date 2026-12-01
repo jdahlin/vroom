@@ -275,6 +275,35 @@ bool Scanner::closure(const std::string &file, std::set<std::string> *reached)
     }
 }
 
+std::vector<std::string> Scanner::in_order(const std::string &source)
+{
+    std::vector<std::string> order;
+    std::string start = absolute_path(source);
+    if (start.empty())
+        return order;
+    std::unordered_set<std::string> seen = {start};
+    // depth first, in the text's order: what the preprocessor does
+    std::vector<std::pair<std::string, size_t>> open = {{start, 0}};
+    while (!open.empty()) {
+        const std::string path = open.back().first;
+        const File &f = read(path);
+        size_t i = open.back().second++;
+        if (i >= f.lines.size()) {
+            open.pop_back();
+            continue;
+        }
+        const Line &l = f.lines[i];
+        if (l.kind != Line::include || l.computed)
+            continue;
+        std::string to = resolve(l, path);
+        if (to.empty() || !seen.insert(to).second)
+            continue;
+        order.push_back(to);
+        open.emplace_back(to, 0);
+    }
+    return order;
+}
+
 std::unordered_set<std::string>
 Scanner::identifiers(const std::set<std::string> &files)
 {

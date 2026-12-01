@@ -163,7 +163,7 @@ struct PrefixCompile {
 };
 
 // A group of compiles that differ only in their files, and the headers enough
-// of them included last time (the log's dependencies).
+// of their sources include.
 struct PrefixGroup {
     std::vector<std::string> common; // argv without the per-file words
     std::string header;              // the prefix file, written and checked
@@ -176,8 +176,7 @@ struct PrefixGroup {
 };
 
 // The groups worth a prefix among the compiles; those not in one are left out.
-std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
-                                       const BuildLog &log);
+std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all);
 // Writes and checks the group's prefix, then compiles its members forked from
 // it, calling done(member index, ok, output) for each.  Members it cannot
 // compile are not reported.

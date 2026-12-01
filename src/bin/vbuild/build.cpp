@@ -1067,7 +1067,7 @@ struct Builder {
                 c.cwd.empty())
                 compiles.push_back(std::move(c));
         }
-        std::vector<PrefixGroup> groups = plan_prefixes(compiles, log);
+        std::vector<PrefixGroup> groups = plan_prefixes(compiles);
         if (groups.empty())
             return;
         for (const PrefixGroup &g : groups)

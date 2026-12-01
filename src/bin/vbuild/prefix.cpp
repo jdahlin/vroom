@@ -1,7 +1,7 @@
 // Shared prefixes (doc/PLAN-build.md): C++ compiles with the same options
 // fork from one process that has analysed the headers they share
-// (server.cpp).  Which headers: those enough of them depended on
-// in the last build, from the log; a first build has none.
+// (server.cpp).  Which headers: those enough of their sources reach by their
+// #include lines (scan.h).
 #include "vbuild.h"
 
 #include "scan.h"
@@ -239,8 +239,7 @@ bool make_prefix(PrefixGroup &g, int jobs)
 
 } // namespace
 
-std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
-                                       const BuildLog &log)
+std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
 {
     std::map<std::vector<std::string>, PrefixGroup> groups;
     for (const PrefixCompile &c : all) {
@@ -279,32 +278,19 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all,
         g.members.push_back(std::move(m));
     }
     std::vector<PrefixGroup> out;
-    std::unordered_map<std::string, std::string> real; // dep -> absolute
     for (auto &entry : groups) {
         PrefixGroup &g = entry.second;
         if (g.members.size() < 2 * kShared)
             continue;
-        // per header: in how many, and the sum of its places.  A log written
-        // by a prefix build has the prefix itself and names a header both
-        // ways it was spelled.
+        // per header: in how many sources, and the sum of its places
+        Scanner scan(g.common);
         std::unordered_map<std::string, std::pair<size_t, size_t>> seen;
         for (const PrefixGroup::Member &m : g.members) {
-            auto it = log.entries.find(m.edge->outputs[0]->path);
-            if (it == log.entries.end())
-                continue;
-            std::unordered_set<std::string> mine;
             size_t place = 0;
-            for (const std::string &dep : it->second.deps) {
-                if (!is_header(dep) ||
-                    dep.find(".vbuild-prefix-") != std::string::npos)
-                    continue;
-                auto known = real.find(dep);
-                if (known == real.end())
-                    known = real.emplace(dep, absolute(dep)).first;
-                const std::string &path = known->second;
+            for (const std::string &path : scan.in_order(m.source)) {
                 // the system's headers come in through the project's
-                if (path.empty() || path.rfind("/usr/", 0) == 0 ||
-                    !mine.insert(path).second)
+                if (!is_header(path) || path.rfind("/usr/", 0) == 0 ||
+                    path.find(".vbuild-prefix-") != std::string::npos)
                     continue;
                 auto &h = seen[path];
                 h.first++;

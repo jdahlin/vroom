@@ -279,7 +279,8 @@ against B4.  **Status:** not started.
 **Shared prefix (prototype, 2026-12-01).**  C++ compiles with the same
 options fork from one process (`vbuild --prefix-server`, the compiler as a
 library, forking at `Environment::cxx_boundary`) that has analysed
-the project headers at least 10 of them depended on in the last build
+the project headers at least 10 of their sources reach by `#include` lines
+(first taken from the last build's dependency log)
 (`bin/vbuild/prefix.cpp`; a first build has no log and no prefix;
 `--no-prefix`).  A compile the batch cannot do runs its own command.  Skia
 libskia, -j16, 16 logical cores, shared machine:

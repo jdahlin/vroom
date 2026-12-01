@@ -24,6 +24,9 @@ class Scanner
     // macro is defined as something other than a header's name.  One never
     // defined in the files read or by -D is taken to be switched off.
     bool closure(const std::string &file, std::set<std::string> *reached);
+    // The headers source reaches by literal includes, each where its text
+    // first includes it, the source itself left out.
+    std::vector<std::string> in_order(const std::string &source);
     // the identifiers of the files
     std::unordered_set<std::string>
     identifiers(const std::set<std::string> &files);
