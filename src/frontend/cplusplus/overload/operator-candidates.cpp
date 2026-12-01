@@ -1714,7 +1714,12 @@ analysis_result semantic_analysis::overloaded_operator(
         /* [impl.clang] a class operand that converts to vector types only,
            beside an arithmetic one, has no built-in candidate (simdutf's
            simd8 & 0x0F) */
-        if (!beats_builtin && win.member && arguments.size() == 2 &&
+        if (!beats_builtin && arguments.size() == 2 &&
+            (win.member ||
+             (ft.parameter_count &&
+              type_table[params[0].unqualified()].kind ==
+                  type_kind::class_type &&
+              params[0].unqualified() == arguments[0].type.unqualified())) &&
             op != preprocessing_op_or_punc::LEFT_BRACKET &&
             is_arithmetic(arguments[1].type) &&
             converts_to_vectors_only(arguments[0].type))

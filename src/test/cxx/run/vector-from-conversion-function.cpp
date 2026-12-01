@@ -16,6 +16,7 @@ struct result {
 V returned(wrapper s) { return s; }
 result braced(wrapper s) { return {1, s}; }
 result braced_const(const wrapper s) { return {2, s}; }
+V cast(wrapper s) { return (V)(s); }
 
 int main()
 {
@@ -23,5 +24,5 @@ int main()
     w.value = V{3, 4};
     V a = returned(w);
     result b = braced(w), c = braced_const(w);
-    return a[1] == 4 && b.n == 1 && b.v[0] == 3 && c.v[1] == 4 ? 0 : 1;
+    return a[1] == 4 && cast(w)[0] == 3 && b.n == 1 && b.v[0] == 3 && c.v[1] == 4 ? 0 : 1;
 }
