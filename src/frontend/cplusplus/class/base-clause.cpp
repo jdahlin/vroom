@@ -801,28 +801,31 @@ bool semantic_analysis::names_template_argument(entity_index c, uint32_t name,
 
 entity_index semantic_analysis::class_member_lookup(entity_index c,
                                                     uint32_t name,
-                                                    bool &ambiguous) const
+                                                    bool &ambiguous,
+                                                    lookup_filter filter) const
 {
     require_complete(c);
-    if (entity_index e = entity_table.find(c, name))
+    if (entity_index e = declared_in(c, name, filter))
         if (!names_template_argument(c, name, e))
             return e;
-    return base_member_lookup(c, name, ambiguous);
+    return base_member_lookup(c, name, ambiguous, filter);
 }
 
 entity_index semantic_analysis::base_member_lookup(entity_index c,
                                                    uint32_t name,
-                                                   bool &ambiguous) const
+                                                   bool &ambiguous,
+                                                   lookup_filter filter) const
 {
     bool merged_ambiguous = false;
-    entity_index found = base_member_merge(c, name, merged_ambiguous);
+    entity_index found = base_member_merge(c, name, merged_ambiguous, filter);
     /* the merge compares the bases' results only: a declaration found
        through one base may hide what another base's lookup found
        ambiguous ([class.member.lookup]/6.1, Example 1's S(x,F)) */
     if (merged_ambiguous) {
         bool proven = false;
-        if (entity_index one = dominant_member(c, name, proven))
-            return one;
+        if (filter == lookup_filter::any)
+            if (entity_index one = dominant_member(c, name, proven))
+                return one;
         ambiguous = true;
     }
     return found;
@@ -976,7 +979,8 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
 }
 
 entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
-                                                  bool &ambiguous) const
+                                                  bool &ambiguous,
+                                                  lookup_filter filter) const
 {
     require_complete(c);
     const entity &x = entity_table[c];
@@ -988,7 +992,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
             type_table[entity_table[class_bases[x.details().first_base + i]]
                            .type.unqualified()]
                 .entity;
-        entity_index one = class_member_lookup(of, name, ambiguous);
+        entity_index one = class_member_lookup(of, name, ambiguous, filter);
         bool public_base =
             !entity_table[class_bases[x.details().first_base + i]].access;
         /* [class.pre]/2: a base's injected-class-name is a member of it

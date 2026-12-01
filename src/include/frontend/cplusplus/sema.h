@@ -6289,17 +6289,20 @@ class semantic_analysis
        ambiguous when found in more than one base */
     bool names_template_argument(entity_index c, uint32_t name,
                                  entity_index e) const;
-    entity_index class_member_lookup(entity_index c, uint32_t name,
-                                     bool &ambiguous) const;
+    entity_index
+    class_member_lookup(entity_index c, uint32_t name, bool &ambiguous,
+                        lookup_filter filter = lookup_filter::any) const;
     /* the same without c's own declarations */
-    entity_index base_member_lookup(entity_index c, uint32_t name,
-                                    bool &ambiguous) const;
+    entity_index
+    base_member_lookup(entity_index c, uint32_t name, bool &ambiguous,
+                       lookup_filter filter = lookup_filter::any) const;
     bool proven_member_ambiguity(entity_index c, uint32_t name,
                                  lookup_filter filter) const;
     analysis_result ambiguous_member_name(token_index t);
     /* (base_member_lookup's merge of the direct bases' lookups) */
-    entity_index base_member_merge(entity_index c, uint32_t name,
-                                   bool &ambiguous) const;
+    entity_index
+    base_member_merge(entity_index c, uint32_t name, bool &ambiguous,
+                      lookup_filter filter = lookup_filter::any) const;
     /* [class.member.lookup]/6.1: the one declaration of name in c's base
        class subobjects that no other subobject declaring it hides, 0 when
        there are more; proven when they are declarations of different
