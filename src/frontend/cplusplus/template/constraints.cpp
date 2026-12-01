@@ -1353,7 +1353,13 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         template_ref ct = 0;
         if (named)
             ct = concept_of(named);
-        if (!ct || (rest == 1 && function_templates[ct].parameter_count != 1) ||
+        bool trailing_empty_pack =
+            ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
+            template_parameter_is_pack(function_templates[ct].first_parameter +
+                                       1);
+        if (!ct ||
+            (rest == 1 && function_templates[ct].parameter_count != 1 &&
+             !trailing_empty_pack) ||
             template_parameter_is_pack(function_templates[ct].first_parameter))
             return not_supported_because(x.constraint, "temp.param",
                                          "a constrained parameter whose "
@@ -1376,6 +1382,8 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         for (size_t k = 0; k < elements.size() && satisfied; k++) {
             owned_array<template_argument> arguments;
             arguments.append(elements[k]);
+            if (trailing_empty_pack)
+                arguments.append(make_pack({}));
             analysis_result r = analysis_result::well_formed;
             if (rest != 1)
                 r = template_id_arguments_in(x.constraint, ct, scope,
