@@ -152,3 +152,16 @@ Skx 361, SkOpts.o 330, ml3 314, skcms Hsw 144.  Left there: shuffles of wide
 vectors (`gather_f16`), unsigned dword -> float without AVX-512, `ptest`,
 `cvttpd2dq256`.  The rest of the gap (about 2.4 MB) is ordinary code: SkSL's
 raster pipeline builder, parser and the like, 1.5-3x clang's.
+
+Ordinary code (fourth round): libskia 6.15 MB, program 6.5 MB.  Instruction
+counts over all of libskia: vcc 1.38 M, clang 0.63 M; of the excess, `movq`
+is 300 K: stack reloads 102 K vs 16 K, spills 86 K vs 10 K, register copies
+116 K vs 49 K.  Causes seen in single functions: aggregate copies of small
+structs through memory (`memcpy $4, $3, 20` of a copy; clang's SROA removes
+them), a boolean made of a `phi` of 0 and 1 and branched on again (no jump
+threading), float constants made with `movq $imm; movd` at every use instead
+of a pool load, redundant `movzbl`.  Done: `fabs`/`fabsf` calls as the
+instruction, float constant folding in VIR, float compares as jumps on the
+flags (`jne`+`jp`).  Each is under 1 % of the library; the next real step is
+forwarding and removing aggregate copies of non-escaping structs, and
+threading branches on constant phis.
