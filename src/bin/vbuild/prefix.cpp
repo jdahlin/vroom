@@ -341,18 +341,36 @@ void run_prefix_group(PrefixGroup &g, int jobs,
                       void (*done)(void *, size_t, bool, std::string),
                       void *context)
 {
-    if (!make_prefix(g))
-        return;
-    // what the prefix holds, and which compiles may use it
+    // Who may use a prefix at all, before the work of making one.  The rest
+    // are reported at once, so that they compile beside the batch.
+    const Verified verified;
     Scanner scan(g.common);
+    std::vector<size_t> may;
+    for (size_t i = 0; i < g.members.size(); i++) {
+        uint64_t now = scan.fingerprint(g.members[i].source);
+        if (now && verified.get(g.members[i].object) == now)
+            may.push_back(i);
+        else
+            done(context, i, false, std::string());
+    }
+    if (may.empty())
+        return;
+    if (!make_prefix(g)) {
+        for (size_t i : may)
+            done(context, i, false, std::string());
+        return;
+    }
+    // what the prefix holds, and which compiles may use it
     std::set<std::string> prefix;
     scan.closure(g.header, &prefix);
     prefix.erase(absolute_path(g.header));
     std::unordered_set<std::string> names = scan.identifiers(prefix);
     std::vector<size_t> use; // the members compiled with it, by job
-    for (size_t i = 0; i < g.members.size(); i++)
+    for (size_t i : may)
         if (!scan.redefines_before(g.members[i].source, prefix, names))
             use.push_back(i);
+        else
+            done(context, i, false, std::string());
     if (use.empty())
         return;
     std::string list = g.header + ".jobs";

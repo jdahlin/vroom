@@ -85,6 +85,13 @@ std::string word_at(const std::string &s, size_t *at)
     return s.substr(from, *at - from);
 }
 
+uint64_t mix(uint64_t hash, const std::string &s)
+{
+    for (char c : s)
+        hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ULL;
+    return (hash ^ '\n') * 1099511628211ULL;
+}
+
 } // namespace
 
 Scanner::Scanner(const std::vector<std::string> &argv)
@@ -146,6 +153,7 @@ const Scanner::File &Scanner::read(const std::string &path)
             i++;
         f.words.insert(text.substr(from, i - from));
     }
+    f.text = mix(0, text);
     std::istringstream lines(text);
     std::string line, tested;
     int directives = 0;
@@ -156,6 +164,9 @@ const Scanner::File &Scanner::read(const std::string &path)
         at++;
         std::string d = word_at(line, &at);
         directives++;
+        if (d == "include" || d == "include_next" || d == "import" ||
+            d == "define" || d == "undef")
+            f.directives = mix(f.directives, line);
         if (d == "ifndef" && directives == 1) {
             tested = word_at(line, &at);
         } else if (d == "define" || d == "undef") {
@@ -313,6 +324,58 @@ bool Scanner::redefines_before(const std::string &source,
     bool defined = false;
     std::string start = absolute_path(source);
     return start.empty() || walk(start, shared, names, &seen, &defined);
+}
+
+uint64_t Scanner::fingerprint(const std::string &source)
+{
+    std::set<std::string> reached;
+    if (!closure(source, &reached))
+        return 0;
+    uint64_t hash = mix(0, std::to_string(read(absolute_path(source)).text));
+    for (const std::string &f : reached)
+        hash = mix(mix(hash, f), std::to_string(read(f).directives));
+    return hash | 1;
+}
+
+namespace
+{
+const char *const kVerified = ".vbuild-verified";
+}
+
+Verified::Verified()
+{
+    std::ifstream f(kVerified);
+    std::string object;
+    uint64_t fingerprint = 0;
+    while (std::getline(f, object, '\t') && f >> fingerprint) {
+        by_object_[object] = fingerprint;
+        f.ignore();
+    }
+}
+
+uint64_t Verified::get(const std::string &object) const
+{
+    auto it = by_object_.find(object);
+    if (it == by_object_.end())
+        return 0;
+    return it->second;
+}
+
+void Verified::set(const std::string &object, uint64_t fingerprint)
+{
+    if (get(object) == fingerprint)
+        return;
+    by_object_[object] = fingerprint;
+    changed_ = true;
+}
+
+void Verified::save() const
+{
+    if (!changed_)
+        return;
+    std::ofstream f(kVerified, std::ios::trunc);
+    for (const auto &e : by_object_)
+        f << e.first << '\t' << e.second << '\n';
 }
 
 } // namespace vbuild

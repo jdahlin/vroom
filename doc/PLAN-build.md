@@ -302,9 +302,13 @@ headers mention is defined first); every compile depended on every shared
 header (the depfile now keeps those the source's own includes reach, read
 textually, `scan.cpp`); `-t clean` was missing.  Skia then: 81 of 529 without
 the prefix, 10-13 s on a loaded machine, a rebuild's dependencies within one
-object of a normal build's for the headers sampled.  Open: **a source that
-uses what it did not include compiles**, and is then not rebuilt when that
-header changes.
+object of a normal build's for the headers sampled.  Missing includes: **a source may use
+the prefix only if it last compiled without one and neither its text nor the
+`#include`/`#define` lines it reaches have changed** (`.vbuild-verified`);
+so a first build has no prefix, and an edited file compiles alone once.  Not
+covered: a header whose body starts to use something it does not include.
+Skia (loaded machine): first build 14 s, the build that chooses the headers
+55 s, rebuilds 6.6-7.1 s against 14 s with `--no-prefix`.
 
 ### B6: OpenTTD and V8
 CMake's manifest for OpenTTD (`dyndep` if modules appear), then V8 once the

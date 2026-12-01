@@ -17,8 +17,8 @@ TOOLS = {'ninja': shutil.which('ninja'), 'vbuild': B + '/vbuild'}
 CXX = shutil.which('clang++-23') or shutil.which('clang++')
 N = 30
 S = tempfile.mkdtemp(prefix='vbuild-test-')
-# a difference that is known: the prefix lets a file use what it did not include
-XFAIL = {'missing-include/drop include'}
+# known differences
+XFAIL = set()
 
 def w(d,name,text):
     p=os.path.join(d,name); os.makedirs(os.path.dirname(p) or '.',exist_ok=True)
@@ -144,6 +144,39 @@ scenario('narrow', [('clean', None, []), ('add an include', one_header, []),
                     ('prime', clean_objs, []),
                     ('edit it', lambda d: touch(d, 'inc/mine.h'), []),
                     ('no-op', None, [])])
+def missing(kind):
+    def change(d):
+        text = {
+            'class': ('struct Widget{int v=1;};', 'Widget w; (void)w;'),
+            'macro': ('#define LIMIT 4', 'int w=LIMIT; (void)w;'),
+            'function': ('inline int helper(){return 1;}', 'helper();'),
+            'alias': ('using Count = int;', 'Count c=0; (void)c;'),
+        }[kind]
+        sub(d, 'inc/other.h', 'inline int other()', text[0] + '\ninline int other()')
+        for i in range(N):
+            sub(d, f'src/f{i}.cpp', 'int f' + str(i) + '(){ ', 'int f' + str(i) + '(){ other(); ')
+        sub(d, 'src/f7.cpp', '#include "other.h"\n', '')
+        sub(d, 'src/f7.cpp', 'other(); ', text[1] + ' ')
+        clean_objs(d)
+    return change
+
+
+for kind in ('class', 'macro', 'function', 'alias'):
+    scenario(f'missing-{kind}', [('clean', None, []),
+                                 ('prime', clean_objs, []),
+                                 ('drop include', missing(kind), ['-k', '0'])])
+
+
+def forward(d):
+    sub(d, 'inc/common.h', 'struct Base', 'struct Widget;\nstruct Base')
+    sub(d, 'inc/other.h', 'inline int other()', 'struct Widget{int v=1;};\ninline int other()')
+    sub(d, 'src/f7.cpp', '#include "other.h"\n', 'inline int other(){return 7;}\n')
+    sub(d, 'src/f7.cpp', 'int f7(){ ', 'int f7(){ Widget w; (void)w; ')
+    clean_objs(d)
+
+
+scenario('forward-declared', [('clean', None, []), ('prime', clean_objs, []),
+                              ('drop include', forward, ['-k', '0'])])
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

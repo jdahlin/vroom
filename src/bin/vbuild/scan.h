@@ -3,6 +3,7 @@
 // reaches is a superset of what the preprocessor includes.
 #pragma once
 
+#include <cstdint>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -33,6 +34,11 @@ class Scanner
                           const std::set<std::string> &shared,
                           const std::unordered_set<std::string> &names);
 
+    // A number of the source's text and of the #include, #define and #undef
+    // lines of what it reaches: while it stands, the source reaches and
+    // lacks the same headers.  0: not known (an include not followed).
+    uint64_t fingerprint(const std::string &source);
+
   private:
     struct Line {
         enum { include, define, undefine } kind;
@@ -43,6 +49,7 @@ class Scanner
     struct File {
         std::vector<Line> lines;
         std::unordered_set<std::string> words;
+        uint64_t text = 0, directives = 0; // hashes
         std::string guard; // #ifndef NAME and #define NAME first
     };
     const File &read(const std::string &path);
@@ -62,5 +69,21 @@ class Scanner
 };
 
 std::string absolute_path(const std::string &path);
+
+// The fingerprints of the sources as they last compiled without a prefix, by
+// object, kept in .vbuild-verified.  Only those may use one: a source that
+// takes a name from a header it does not include fails there.
+class Verified
+{
+  public:
+    Verified();
+    uint64_t get(const std::string &object) const;
+    void set(const std::string &object, uint64_t fingerprint);
+    void save() const;
+
+  private:
+    std::unordered_map<std::string, uint64_t> by_object_;
+    bool changed_ = false;
+};
 
 } // namespace vbuild
