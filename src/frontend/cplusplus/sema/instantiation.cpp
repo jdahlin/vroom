@@ -1191,9 +1191,12 @@ void semantic_analysis::complete_for_trait(entity_index c)
     scoped_value<uint32_t> looked_into(declaring_specializations, 0u);
     require_complete(c);
     if (!c || entity_table[c].kind != entity_kind::class_type ||
-        entity_table[c].defined || entity_table[c].details().size ||
-        !entity_table[c].instantiation)
+        entity_table[c].defined || entity_table[c].details().size)
         return;
+    if (!entity_table[c].instantiation) {
+        define_deferred_member_class(c, true);
+        return;
+    }
     for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
         const deferred_class_instantiation d = deferred_class_instantiations[i];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
