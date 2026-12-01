@@ -18,8 +18,8 @@ about 15.
 - On #874 (`fb0f592a2`): **2056 of 2221 TUs compile; 165 fail** (the 71-TU
   turboshaft cluster, 37-TU `wasm-engine.h` cluster, 20-TU `maglev-ir.h`
   cluster, and most of the mangler cluster were already resolved).
-- On `v8-next` (stacked on #874, rebased on `main`): **2093 of 2221 TUs compile;
-  128 fail** (+37 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
+- On `v8-next` (stacked on #874, rebased on `main`): **2094 of 2221 TUs compile;
+  127 fail** (+38 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
   hiding base `operator=` behind implicit copy assignment and probing
   braced-init-list viability), `[class.mem]` `persistent-map.h:200` (6 TUs:
   completing out-of-class member classes for non-static data members),
@@ -38,9 +38,13 @@ about 15.
   cv-overloaded conversion to same pointer type (2 TUs),
   `[over.match.oper]` preferring non-reversed candidate on reversed operator
   ambiguity (2 TUs), `[class.copy.elision]` implicit move return with
-  implicitly-declared move constructor (`cordz_info.cc`), and `[ext.gnu]`
+  implicitly-declared move constructor (`cordz_info.cc`), `[ext.gnu]`
   `noinline`/`always_inline`/`weak` on namespace-qualified functions
-  (`stacktrace.cc`).
+  (`stacktrace.cc`), `[dcl.spec.auto]` deduced return type on literal
+  operators (`ieee754.cc`), `[class.access.base]` non-public base conversion
+  from nested/derived classes (`wasm-in-js-inlining-phase.cc`), and
+  `[expr.new]` default-initialized multidimensional scalar array `new`
+  (`absl/crc/internal/crc.cc`).
 
 ## Results on main (10bd3d10c)
 
