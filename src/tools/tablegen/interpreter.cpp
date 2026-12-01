@@ -55,6 +55,8 @@ Scope *Database::new_scope(Scope *parent) const
 {
     Scope &s = scopes.emplace_back();
     s.parent = parent;
+    if (parent)
+        s.time = parent->time;
     return &s;
 }
 
@@ -135,9 +137,11 @@ void Database::execute(const Stmt &s, ExecContext &context)
             /* the let blocks around a class apply to its fields, as to a def's */
             const_cast<ClassDef *>(s.body)->lets = context.lets;
             const_cast<ClassDef *>(s.body)->scope = context.scope;
+            const_cast<ClassDef *>(s.body)->time = order.size();
             return;
         case Stmt::multiclassdef:
             const_cast<MultiClass *>(s.multiclass)->scope = context.scope;
+            const_cast<MultiClass *>(s.multiclass)->time = order.size();
             const_cast<MultiClass *>(s.multiclass)->lets = context.lets;
             return;
         case Stmt::conditional: {
@@ -153,8 +157,14 @@ void Database::execute(const Stmt &s, ExecContext &context)
             return;
         }
         case Stmt::defvar:
-            bind_value(context.scope, s.variable,
-                       eval(*s.list, context.scope, nullptr));
+            /* a file's top-level defvar is global, as llvm-tblgen's
+             * extra globals: records of the same name win over it */
+            if (context.scope->file_level)
+                bind_value(root, s.variable,
+                           eval(*s.list, context.scope, nullptr));
+            else
+                bind_value(context.scope, s.variable,
+                           eval(*s.list, context.scope, nullptr));
             return;
         case Stmt::defset: {
             std::vector<Value> collected;
@@ -254,6 +264,7 @@ void Database::inherit(Record &record, const ClassDef &cls,
     Scope *s = new_scope(cls.scope);
     if (!cls.scope)
         s->parent = root;
+    s->time = cls.time;
     bind_value(s, "NAME", string_value(record.name));
     for (size_t i = 0; i < cls.params.size(); ++i) {
         const Param &p = cls.params[i];
@@ -288,6 +299,8 @@ void Database::define(const Stmt &s, ExecContext &context)
     record.location = s.body->location;
     record.anonymous = s.name == nullptr;
     Scope *own = new_scope(context.scope);
+    own->time = order.size();
+    record.index = order.size();
     if (!context.in_multiclass)
         bind_value(own, "NAME", string_value(name));
     for (const ParentRef &parent : s.body->parents)
@@ -323,7 +336,10 @@ void Database::define_multiclass(const Stmt &s, ExecContext &context)
         name = record_name(s.name, context);
     else
         name = record_name(nullptr, context);
+    /* the classes of this defm apply before those of an enclosing defm,
+     * which therefore win */
     ExecContext inner = context;
+    inner.extra.clear();
     for (const ParentRef &parent : s.parents) {
         if (classes.contains(parent.name) &&
             !multiclasses.contains(parent.name)) {
@@ -332,6 +348,8 @@ void Database::define_multiclass(const Stmt &s, ExecContext &context)
             inner.extra.push_back({&parent, context.scope});
         }
     }
+    inner.extra.insert(inner.extra.end(), context.extra.begin(),
+                       context.extra.end());
     for (const ParentRef &parent : s.parents) {
         if (multiclasses.contains(parent.name))
             instantiate_multiclass(parent, name, inner, context.scope,
@@ -354,6 +372,7 @@ void Database::instantiate_multiclass(const ParentRef &parent,
     Scope *s = new_scope(mc.scope);
     if (!mc.scope)
         s->parent = root;
+    s->time = mc.time;
     bind_value(s, "NAME", string_value(name));
     for (size_t i = 0; i < mc.params.size(); ++i) {
         const Param &p = mc.params[i];
@@ -495,15 +514,32 @@ Value Database::lookup(const std::string &name, Scope *scope,
                        const Record *record) const
 {
     Value result;
-    if (!try_lookup(name, scope, record, result))
-        throw Error("unknown variable " + name);
+    if (!try_lookup(name, scope, record, result)) {
+        std::string chain;
+        for (Scope *s = scope; s; s = s->parent) {
+            if (s->file_level)
+                chain += "F";
+            else
+                chain += "s";
+            chain += "(" + std::to_string(s->bindings.size());
+            for (size_t k = 0; k < s->bindings.size() && k < 3; ++k)
+                chain += "," + s->bindings[k].name;
+            chain += ")";
+        }
+        throw Error("unknown variable " + name + " (scopes " + chain + ")");
+    }
     return result;
 }
 
 bool Database::try_lookup(const std::string &name, Scope *scope,
                           const Record *record, Value &result) const
 {
+    size_t time = SIZE_MAX;
     for (Scope *s = scope; s; s = s->parent) {
+        if (time == SIZE_MAX)
+            time = s->time;
+        if (s == root)
+            break;
         for (size_t i = s->bindings.size(); i-- > 0;)
             if (s->bindings[i].name == name) {
                 result = resolve_binding(s, i, record);
@@ -531,7 +567,20 @@ bool Database::try_lookup(const std::string &name, Scope *scope,
         result = std::move(v);
         return true;
     }
+    /* a record made before this site, else a top-level defvar or defset */
     auto it = by_name.find(name);
+    if (it != by_name.end() && it->second->index < time) {
+        result = Value();
+        result.kind = Value::reference;
+        result.record = it->second;
+        return true;
+    }
+    for (size_t k = root->bindings.size(); k-- > 0;) {
+        if (root->bindings[k].name == name) {
+            result = resolve_binding(root, k, record);
+            return true;
+        }
+    }
     if (it != by_name.end()) {
         result = Value();
         result.kind = Value::reference;

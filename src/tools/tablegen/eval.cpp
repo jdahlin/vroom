@@ -801,6 +801,7 @@ Value Database::eval(const Expr &e, Scope *scope, const Record *record) const
         if (!cls)
             throw Error("unknown class " + e.text);
         Record &r = record_store.emplace_back();
+        r.index = order.size();
         r.name = "anonymous_" + std::to_string(anonymous_count++);
         r.anonymous = true;
         r.location = cls->location;

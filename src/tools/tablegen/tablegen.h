@@ -131,6 +131,7 @@ struct ClassDef {
     const struct LetFrame *lets =
         nullptr;            /* the `let ... in` it was defined in */
     Scope *scope = nullptr; /* the scope it was defined in */
+    size_t time = SIZE_MAX; /* records made by then */
 };
 
 struct Stmt;
@@ -138,6 +139,7 @@ struct Stmt;
 struct MultiClass {
     std::string name;
     Scope *scope = nullptr;                /* the scope it was defined in */
+    size_t time = SIZE_MAX;                /* records made by then */
     const struct LetFrame *lets = nullptr; /* the lets around its definition */
     std::vector<Param> params;
     std::vector<ParentRef> parents; /* multiclasses */
@@ -191,8 +193,9 @@ struct Binding {
 
 struct Scope {
     Scope *parent = nullptr;
-    bool file_level =
-        false; /* a file's top level (defvars end with the file) */
+    bool file_level = false; /* a file's top level */
+    /* records made before this site are visible from it (as at parse time) */
+    size_t time = SIZE_MAX;
     std::vector<Binding> bindings;
 };
 
@@ -211,6 +214,7 @@ struct Record {
     std::string name;
     std::vector<Layer> layers;
     std::vector<const ClassDef *> classes; /* all superclasses, base first */
+    size_t index = 0;                      /* its place in the order made */
     const LetFrame *lets = nullptr;        /* innermost: lets around the def */
     const LetFrame *site_lets = nullptr; /* lets around the defm that made it */
     size_t own = 0;                      /* index of the body's layer */

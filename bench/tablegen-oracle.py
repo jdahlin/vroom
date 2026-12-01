@@ -25,7 +25,7 @@ def theirs(v):
             return {"def": v["def"]}
         if kind == "dag":
             op = v["operator"]
-            items = [[theirs(op), v.get("operator_name") or ""]]
+            items = [[theirs(op), v.get("name") or ""]]
             for a in v["args"]:
                 items.append([theirs(a[0]), a[1] or ""])
             return {"dag": items}
