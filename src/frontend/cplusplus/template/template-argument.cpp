@@ -1890,10 +1890,18 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
         return not_supported_because(at, "temp.arg.nontype",
                                      "pointer to member argument is not &C::m "
                                      "or nullptr");
-    if (!(m.type.unqualified() == to.unqualified()))
+    if (!(m.type.unqualified() == to.unqualified())) {
+        if (substituting && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument's type does not convert to the "
+                              "parameter's type",
+                              "temp.arg.nontype");
         return not_supported_because(at, "temp.arg.nontype",
                                      "pointer to member argument is of "
                                      "another type than the parameter");
+    }
     entity_index e = 0;
     if (m.node && semantics[m.node].kind == semantic_kind::member_pointer)
         e = semantics[m.node].entity_a();
