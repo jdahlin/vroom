@@ -557,13 +557,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        lowering's array_temporary */
     /* (an empty class's holds nothing a constant could refer to: an
        argument std::monostate{} of a namespace-scope initializer) */
-    /* a call argument's temporary in a dynamic initialization is the
-       initialization function's; a constant initialization has nowhere to
-       keep one */
-    bool no_room = declarator_constant &&
-                   object.kind == type_kind::class_type && !at_block_scope() &&
-                   !binding_extends && !empty_class(object.entity);
     /* (an array of an incomplete class: clang's error, not claimed) */
+    bool no_room = false;
     if (object.kind == type_kind::array) {
         qualified_type element = m.type;
         while (type_table[element.unqualified()].kind == type_kind::array)
