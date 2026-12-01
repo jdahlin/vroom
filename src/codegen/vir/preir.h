@@ -145,6 +145,8 @@ struct virbuild_context {
     uint64_t live_names[3], live_float_names; /* names in use */
     uint32_t float_products
         [64]; /* per float name: the product (or its negation) the expression in hand just made, 0 none */
+    uint8_t register_types
+        [256]; /* per name: the type of its last write (0 none), for a read in a block it was not written in */
     uint32_t
         indirect_dispatch; /* common predecessor for address-taken entries */
     struct {

@@ -223,6 +223,8 @@ enum {
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VIR_INSN_FLAG_DOT_FMA = 1,
+    VIR_INSN_FLAG_DOT_BLEND =
+        2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,

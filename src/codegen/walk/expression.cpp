@@ -3145,8 +3145,12 @@ static void walk_argument_slot_store_t(codegen_context *e, walk_argument *a,
         int rs = walk_value_to_register_t<Target>(e, &v),
             rd = Target::op_laddr(e, &l);
 
+        /* (a vector argument is one value: promotable) */
+        if (codegen_type_is_vector(c, t))
+            e->copied_vector = t;
         if (a->size)
             Target::op_copy(e, rd, rs, a->size);
+        e->copied_vector = 0;
         Target::op_tfree(e, rs);
         Target::op_tfree(e, rd);
         return;

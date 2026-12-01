@@ -122,6 +122,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {"vminps", 0, 1, 0x5d, 0, 0, 0, 0},
             {"vfmadd231ps", 1, 2, 0xb8, 0, 0, 0, 0},
             {"vsqrtps", 0, 1, 0x51, 1, 0, 0, 0},
+            {"vcvtps2dq", 1, 1, 0x5b, 1, 0, 0, 0},
+            {"vrcpps", 0, 1, 0x53, 1, 0, 0, 0},
             {"vroundps", 1, 3, 0x08, 1, 0, 1, 0},
             {"vaddpd", 1, 1, 0x58, 0, 0, 0, 0},
             {"vsubps", 0, 1, 0x5c, 0, 0, 0, 0},
@@ -376,9 +378,13 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             f.imm = c;
             return as::x64_emit(a, &f);
         }
-        /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 */
-        if (nops == 4 && !strcmp(mn, "vpblendvb")) {
+        /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a) */
+        if (nops == 4 &&
+            (!strcmp(mn, "vpblendvb") || !strcmp(mn, "vblendvps"))) {
             uint8_t ops[3] = {0x0f, 0x3a, 0x4c};
+
+            if (!strcmp(mn, "vblendvps"))
+                ops[2] = 0x4a;
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[3].reg,
                             .rm = &o[1], .isz = 1, .vex = 1, .vvvv = o[2].reg,
                             .vl = o[3].size == 32);
@@ -452,6 +458,8 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vminps", as::BINARY, 1, 0x5d, 0, 0, 64},
     {"vfmadd231ps", as::BINARY, 2, 0xb8, 1, 0, 64},
     {"vsqrtps", as::LOAD, 1, 0x51, 0, 0, 64},
+    {"vcvtps2dq", as::LOAD, 1, 0x5b, 1, 0, 64},
+    {"vrcp14ps", as::LOAD, 2, 0x4c, 1, 0, 64},
     {"vrndscaleps", as::UNARY_IMMEDIATE, 3, 0x08, 1, 0, 64},
     {"vaddpd", as::BINARY, 1, 0x58, 1, 1, 64},
     {"vsubps", as::BINARY, 1, 0x5c, 0, 0, 64},

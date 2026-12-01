@@ -1182,7 +1182,8 @@ static const char *const x64_x86_operators[] = {
     "pshufb",     "pminsw",      "pmaxsw",      "movmskps",    "pext",
     "pdep",       "pbroadcastb", "pbroadcastw", "pbroadcastd", "permd",
     "permps",     "pblendd",     "maxps",       "minps",       "sqrtps",
-    "rndscaleps", "roundps"};
+    "rndscaleps", "roundps",     "pmuludq",     "cvtps2dq",    "rcpps",
+    "rcp14ps"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1358,6 +1359,30 @@ VPRIV bool x64_x86_shuffle_code(codegen_context *e, const int *bytes,
     return true;
 } /* the code of a binary operator on two vectors of type vt that is one
    instruction, its operands swapped when *swapped */
+VPRIV bool x64_vector_plan_get(codegen_context *e, int op,
+                               cc::ast_qualified_type vt, bool a_vector,
+                               bool b_vector, bool unary, x64_vector_plan *out)
+{
+    cc::Context *c = e->compile_context;
+    x64_simd_plan p = x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary);
+
+    if (!p.op || codegen_type_is_float(c, T(c, vt)->base) ||
+        op == lex::LEX_TOKEN_LESS_LESS || op == lex::LEX_TOKEN_GREATER_GREATER)
+        return false;
+    out->dwords = op == lex::LEX_TOKEN_STAR && !unary &&
+                  codegen_type_size(c, T(c, vt)->base) == 4;
+    if (out->dwords) {
+        if (!x64_x86_operator_find("pmuludq", &out->code))
+            return false;
+    } else if (!x64_x86_operator_find(p.op, &out->code)) {
+        return false;
+    }
+    out->swap = p.swap;
+    out->invert = p.invert;
+    out->bias = p.bias;
+    return true;
+}
+
 VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
                                   cc::ast_qualified_type vt, uint32_t *code,
                                   bool *swapped)
@@ -1376,6 +1401,28 @@ VPRIV bool x64_x86_operation_code(codegen_context *e, int op,
     if (!x64_x86_operator_find(p.op, code))
         return false;
     *swapped = p.swap;
+    return true;
+}
+
+/* the integer constant of a builtin's argument: its value, or a parameter of
+   an inlined function that the walker holds as one (`(__mmask16)-1` in
+   clang's `_mm512_mask_floor_ps(a, mask, b)`) */
+VPRIV bool x64_x86_constant_argument(codegen_context *e, uint32_t n,
+                                     cc::Value *out)
+{
+    cc::Context *c = e->compile_context;
+
+    if (cc::eval(c, n, out) && out->kind == cc::CC_VALUE_INTEGER)
+        return true;
+    const cc::node *x = N(n);
+    walk_state *W = e->walk_state;
+
+    if (x->op != cc::AST_NODE_VARIABLE ||
+        W->constant_generations[x->a] != W->generation ||
+        W->constant_values[x->a].kind != CODEGEN_VALUE_CONSTANT)
+        return false;
+    out->kind = cc::CC_VALUE_INTEGER;
+    out->i = static_cast<decltype(out->i)>(W->constant_values[x->a].integer);
     return true;
 }
 
@@ -1414,8 +1461,7 @@ VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
     case BINARY_CONTROL:
     case UNARY_CONTROL: {
         cc::Value value;
-        if (!cc::eval(c, arg[count - 1], &value) ||
-            value.kind != cc::CC_VALUE_INTEGER)
+        if (!x64_x86_constant_argument(e, arg[count - 1], &value))
             return false;
         *code |= X64_X86_IMMEDIATE | static_cast<uint32_t>(value.i & 0xff)
                                          << 16;
@@ -1535,16 +1581,22 @@ VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n)
         const uint32_t *argument = &c->lists[x->b];
         cc::Value predicate, mask;
 
-        if (cc::eval(c, argument[2], &predicate) &&
-            cc::eval(c, argument[3], &mask) &&
-            predicate.kind == cc::CC_VALUE_INTEGER &&
-            mask.kind == cc::CC_VALUE_INTEGER && (mask.i & 0xffff) == 0xffff) {
+        if (x64_x86_constant_argument(e, argument[2], &predicate) &&
+            x64_x86_constant_argument(e, argument[3], &mask) &&
+            (mask.i & 0xffff) == 0xffff) {
             if (predicate.i == 6)
                 return 9;
             if (predicate.i == 0)
                 return 10;
             if (predicate.i == 1)
                 return 11;
+            /* not equal, not greater, not less: the compare's complement */
+            if (predicate.i == 4)
+                return 13;
+            if (predicate.i == 2)
+                return 14;
+            if (predicate.i == 5)
+                return 15;
         }
         return 0;
     }

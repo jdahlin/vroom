@@ -247,8 +247,10 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         virbuild_failure_note(e, s, e->vir_failure_reason,
                               VIRBUILD_FAILURE_emitter_error, nullptr);
         if (m & VIRBUILD_MODE_REPORT)
-            fprintf(stderr, "vir: %s: no: %s (%llu instructions)\n", nm,
+            fprintf(stderr, "vir: %s: no: %s%s%s (%llu instructions)\n", nm,
                     e->vir_failure_reason,
+                    e->vir_builder->failure_detail[0] ? ": " : "",
+                    e->vir_builder->failure_detail,
                     static_cast<unsigned long long>(
                         e->unit->vir_statistics ? c1.ins - c0.ins : 0));
         return false;

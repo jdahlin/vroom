@@ -726,6 +726,7 @@ VPRIV void virbuild_begin(codegen_context *e, uint32_t s)
     V->live_names[0] = V->live_names[1] = V->live_names[2] = 0;
     V->live_float_names = 0;
     memset(V->float_products, 0, sizeof V->float_products);
+    memset(V->register_types, 0, sizeof V->register_types);
     V->variable_entry_count = 0;
     virbuild_variable_table_clear(V);
     if (V->variable_entry_allocated < VIRBUILD_VARIABLE_TABLE_INITIAL) {

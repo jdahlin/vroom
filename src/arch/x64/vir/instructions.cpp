@@ -1387,6 +1387,15 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         bool memory = L->vector_load && i->c == L->vector_load;
         const char *copy = "vmovdqa64";
         char letter = 'z';
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_BLEND) {
+            /* the four-operand form writes only its destination */
+            snprintf(text, sizeof text,
+                     "\tvblendvps\t%%ymm%d, %%ymm%d, %%ymm%d, %%ymm%d\n",
+                     x64_vector_index(third), x64_vector_index(c),
+                     x64_vector_index(a), x64_vector_index(d));
+            x64_vir_text_append(L, text);
+            return;
+        }
         if ((i->flags & vir::VIR_INSN_FLAG_DOT_FMA) &&
             i->type == vir::VIR_TYPE_I64X4) {
             copy = "vmovaps";
