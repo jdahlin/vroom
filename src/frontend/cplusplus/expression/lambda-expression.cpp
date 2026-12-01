@@ -661,6 +661,14 @@ analysis_result semantic_analysis::lambda_default_arguments(
             end = first + 1;
         }
         for (token_index t = first; t < end; t++) {
+            /* (the name of a lambda in it, in a specialization, is not
+               clang's yet) */
+            if (instantiation_depth &&
+                is_operator(tokens[t], preprocessing_op_or_punc::LEFT_BRACKET))
+                return not_supported_because(
+                    n, "dcl.fct.default",
+                    "a lambda's default argument with a lambda or a "
+                    "subscript in a template's specialization");
             if (tokens[t].kind == token_kind::keyword &&
                 syntax_parser.keyword_of(tokens[t]) == standard_keyword::this_)
                 return not_supported_because(n, "dcl.fct.default",
@@ -690,12 +698,6 @@ analysis_result semantic_analysis::lambda_default_arguments(
     }
     if (!any)
         return analysis_result::well_formed;
-    /* (the mangled name of a lambda's parameter of a type local to a
-       specialization is not clang's yet) */
-    if (instantiation_depth)
-        return not_supported_because(n, "dcl.fct.default",
-                                     "a lambda's default argument in a "
-                                     "template's specialization");
     owned_array<parameter_meaning> saved =
         static_cast<owned_array<parameter_meaning> &&>(function_parameters);
     function_parameters.clear();
