@@ -4533,6 +4533,8 @@ class semantic_analysis
         entity_index enclosing_class = 0;
         capture_default default_capture = capture_default::none;
         bool mutable_ = false, constexpr_ = false, immediate = false;
+        /* [temp.variadic]/2: the name of a parameter pack of no elements */
+        uint32_t empty_pack = 0;
         /* P1169R4: static before the body (no captures, not mutable) */
         bool static_ = false;
         /* the closure's members are made: a capture the body would add

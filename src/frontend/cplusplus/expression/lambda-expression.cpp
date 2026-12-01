@@ -906,6 +906,8 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
         static_cast<owned_array<parameter_meaning> &&>(function_parameters);
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(saved.parameters);
+    /* (the body's: lambda_body declares it) */
+    l.empty_pack = function_empty_pack;
     function_empty_pack = saved.function_empty_pack;
     function_cv = saved.function_cv;
     for (const parameter_meaning &parameter : parameters) {
@@ -968,7 +970,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
         static_cast<owned_array<parameter_meaning> &&>(parameters);
     saved.function_cv = function_cv;
     saved.function_empty_pack = function_empty_pack;
-    function_empty_pack = 0;
+    function_empty_pack = l.empty_pack;
     last_declared = l.call;
     lambdas.append(l);
     /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
