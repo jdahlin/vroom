@@ -519,7 +519,7 @@ verdict CXX/expr/expr.prim/expr.prim.req/equivalence.cpp -std=c++2a: ill-formed 
 verdict CXX/over/over.match/over.match.best/p2.cpp -std=c++2a: ill-formed for us, accepted by clang: line 27 (1 declarations)
 verdict CXX/over/over.match/over.match.funcs/over.match.class.deduct/p2.cpp -std=c++1z: ill-formed for us, accepted by clang: line 52 (1 declarations)
 verdict CXX/over/over.match/over.match.funcs/over.match.oper/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 49 (1 declarations)
-verdict CXX/special/class.copy/implicit-move.cpp -std=c++11 -Wno-inaccessible-base: ill-formed for us, accepted by clang: line 211 (2 declarations)
+verdict CXX/special/class.copy/implicit-move.cpp -std=c++11 -Wno-inaccessible-base: ill-formed for us, accepted by clang: line 211 (5 declarations)
 verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 96 (7 declarations)
 verdict CXX/special/class.copy/p12-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: ill-formed for us, accepted by clang: line 96 (7 declarations)
 verdict CXX/special/class.copy/p25-0x.cpp -std=c++11 -Wno-deprecated-builtins -DCLANG_ABI_COMPAT=14: ill-formed for us, accepted by clang: line 126 (16 declarations)

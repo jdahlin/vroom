@@ -13,6 +13,21 @@ in `run.py`'s header).  d8 has 2221 TUs (2079 C++); vpp compiles each with
 the build's command line.  `run.py -j 8`: about 4 minutes; `roots.py -j 6`:
 about 15.
 
+## Results on #874 (`fb0f592a2`) and `v8-next`
+
+- On #874 (`fb0f592a2`): **2056 of 2221 TUs compile; 165 fail** (the 71-TU
+  turboshaft cluster, 37-TU `wasm-engine.h` cluster, 20-TU `maglev-ir.h`
+  cluster, and most of the mangler cluster were already resolved).
+- On `v8-next` (stacked on #874): **2071 of 2221 TUs compile; 150 fail**
+  (+15 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs: hiding base
+  `operator=` behind implicit copy assignment and probing braced-init-list
+  viability), `[class.mem]` `persistent-map.h:200` (6 TUs: completing
+  out-of-class member classes for non-static data members),
+  `[basic.lookup.qual]` `maglev-reducer.h:1434` (6 TUs: deferring
+  out-of-class member templates of undefined member classes), and
+  `[temp.arg.nontype]` (6 TUs: SFINAE on pointer-to-member template
+  argument mismatch).
+
 ## Results on main (10bd3d10c)
 
 **1903 of 2221 TUs compile; 318 fail.**  Sema is the main front: of the 318,
