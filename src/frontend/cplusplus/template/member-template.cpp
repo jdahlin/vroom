@@ -737,7 +737,7 @@ analysis_result semantic_analysis::member_template_call(
             return analysis_result::ill_formed;
         return not_supported_because(
             n, "temp.deduct",
-            "a member template call with no candidate after deduction");
+            "no member function template is a candidate of this call");
     }
     owned_array<expression_meaning> operands;
     if (object)
@@ -795,9 +795,9 @@ analysis_result semantic_analysis::member_template_call(
         /* [class.mfct.non-static]/3: a non-static member function named
            where no object is (a static member's context, a default
            argument): ill-formed, not analysed */
-        return not_supported_because(
-            n, "class.mfct.non-static",
-            "a non-static member function template called with no object");
+        return ill_formed(
+            n, "a non-static member function template called with no object",
+            "class.mfct.non-static");
     return bound_member_call(n, f, object.value(), arguments, early, m,
                              through);
 }

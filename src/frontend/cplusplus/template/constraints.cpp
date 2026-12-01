@@ -301,7 +301,7 @@ analysis_result semantic_analysis::requires_expression(RequiresExpression n,
         if (!list.is(syntax_kind::requirement_parameter_list))
             return not_supported_because(
                 n, "expr.prim.req",
-                "a requires-expression with an unhandled parameter list");
+                "a requires-expression whose parameter list is not allowed");
     }
     /* { requirement-seq }: the requirements between the braces, or the
        requirement-seq's */
