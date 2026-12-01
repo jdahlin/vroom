@@ -1422,6 +1422,28 @@ analysis_result semantic_analysis::template_argument_for(
             return ill_formed(at,
                               "a template parameter deduced to the type void",
                               "temp.param");
+        /* [temp.arg.nontype]/1, [dcl.type.class.deduct]/1: a parameter
+           of a deduced class type (template <StringLiteral N>) takes the
+           class class template argument deduction gives for the argument
+           as an initializer (V8's ComponentWithZone<kGraphZoneName>) */
+        if (entity_index named_template =
+                placeholder_class_template(entity_table[p].type)) {
+            entity_index deduced_c = 0;
+            template_ref deducing =
+                class_template_for_deduction(named_template);
+            if (!deducing || function_templates[deducing].is_alias)
+                return not_supported_because(
+                    at, "dcl.type.class.deduct",
+                    "class template argument deduction for a template "
+                    "argument through an alias template");
+            VTRY(ctad, deduced_class(at, deducing, deduced_c, written));
+            if (!deduced_c)
+                return not_supported_because(
+                    at, "dcl.type.class.deduct",
+                    "class template argument deduction for a template "
+                    "argument that deduces no class");
+            deduced = entity_table[deduced_c].type;
+        }
         if (!structural_parameter_type(deduced))
             return not_supported_because(
                 at, "temp.arg.nontype",
