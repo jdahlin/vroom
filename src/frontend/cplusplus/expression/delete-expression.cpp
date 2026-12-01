@@ -97,8 +97,14 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                 qualified_type result = conversion_function_result(f).type;
                 if (type_table[result.unqualified()].kind != type_kind::pointer)
                     continue;
-                to = qualified_type::make(result.unqualified(), cv_none);
-                pointers++;
+                qualified_type target =
+                    qualified_type::make(result.unqualified(), cv_none);
+                if (!pointers) {
+                    to = target;
+                    pointers = 1;
+                } else if (to != target) {
+                    pointers++;
+                }
             }
         bool converted = false;
         if (pointers == 1)
