@@ -16,6 +16,7 @@ c-only-callable __builtin_ms_va_end c++/x86_64 # the rules of [ext.gnu] are not 
 c-only-callable __builtin_ms_va_start c++/x86_64 # the C++ front end does not handle a declaration the parser kept as tokens yet
 c-only-callable __builtin_neon_vaddh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vaddh_f16 has a signature whose parameter types are not supported
 c-only-callable __builtin_neon_vsubh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vsubh_f16 has a signature whose parameter types are not supported
+claimed-not-callable __builtin_cpu_init c/arm64 # builtin '__builtin_cpu_init' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_bitreverse c/arm64 # builtin '__builtin_elementwise_bitreverse' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_clzg c/arm64 # builtin '__builtin_elementwise_clzg' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_ctzg c/arm64 # builtin '__builtin_elementwise_ctzg' requires an x86-64 target
@@ -165,6 +166,9 @@ not-compiled __builtin_arm_yield c++/x86_64/O2 # x86-64: builtin 132 is not supp
 not-compiled __builtin_arm_yield c/x86_64/O0 # x86-64: builtin 132 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_arm_yield c/x86_64/O1 # x86-64: builtin 132 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_arm_yield c/x86_64/O2 # x86-64: builtin 132 is not supported yet (PLAN-x86.md X3)
+not-compiled __builtin_cpu_init c++/arm64/O0 # builtin '__builtin_cpu_init' requires an x86-64 target
+not-compiled __builtin_cpu_init c++/arm64/O1 # builtin '__builtin_cpu_init' requires an x86-64 target
+not-compiled __builtin_cpu_init c++/arm64/O2 # builtin '__builtin_cpu_init' requires an x86-64 target
 not-compiled __builtin_debugtrap c++/x86_64/O0 # x86-64: builtin 43 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_debugtrap c++/x86_64/O1 # x86-64: builtin 43 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_debugtrap c++/x86_64/O2 # x86-64: builtin 43 is not supported yet (PLAN-x86.md X3)
