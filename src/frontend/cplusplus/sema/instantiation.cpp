@@ -1171,6 +1171,12 @@ void semantic_analysis::complete_member_class(entity_index c)
  */
 void semantic_analysis::complete_for_trait(entity_index c)
 {
+    /* (in a partial specialization's arguments, matched or declared, a
+       class named stays incomplete: not one a trait looks into, as a
+       nested-name-specifier's class; V8's
+       v_traits<T, enable_if_t<is_base_of_v<InternalTag, T>>> on
+       Union<...> named before union.h defines Union) */
+    scoped_value<uint32_t> looked_into(declaring_specializations, 0u);
     require_complete(c);
     if (!c || entity_table[c].kind != entity_kind::class_type ||
         entity_table[c].defined || entity_table[c].details().size ||

@@ -2970,8 +2970,8 @@ class semantic_analysis
        (the class template whose function_templates' index plus one is
        ct) names when initialized from the arguments of n, a postfix
        expression C(arguments) or C{arguments} */
-    analysis_result deduced_class(SyntaxRef n, template_ref ct,
-                                  entity_index &c);
+    analysis_result deduced_class(SyntaxRef n, template_ref ct, entity_index &c,
+                                  SyntaxElement lone_argument = {});
     analysis_result simple_declaration(SyntaxRef n);
     analysis_result function_definition(FunctionDefinition definition);
     /* [dcl.link]: extern "C" or extern "C++", and the declarations in it */

@@ -1336,7 +1336,8 @@ bool semantic_analysis::aggregate_deduction(
  * (no braced-init-list element, no pack expansion).
  */
 analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
-                                                 entity_index &c)
+                                                 entity_index &c,
+                                                 SyntaxElement lone_argument)
 {
     c = 0;
     bool through_alias = deduction_through_alias;
@@ -1347,9 +1348,13 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     /* a declarator's initializer, or a functional cast's T ( ... ) or
        T { ... } */
     InitializerParts parts(n);
-    if (!parts)
+    if (!parts && !lone_argument)
         parts = InitializerParts::after(n, 1);
-    if (SyntaxElement list = parts.braced_list()) {
+    if (lone_argument) {
+        /* [temp.arg.nontype]/1: a template argument for a parameter of a
+           deduced class type, deduced as C x = e; is ([dcl.type.class.deduct]/1) */
+        clauses.append(lone_argument);
+    } else if (SyntaxElement list = parts.braced_list()) {
         VTRY(gathered, list_clauses(list, clauses, packs));
     } else if (parts.form == InitializerParts::syntax_form::equals) {
         /* [dcl.type.class.deduct]/1: C x = e; the guides are resolved
@@ -1429,6 +1434,12 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 arguments[0].category != value_category::prvalue &&
                 entity_table[function_state.function].instantiation &&
                 !depends_on_template_parameter(arguments[0].type))
+                made = true;
+            /* (a template argument of the template's own specialization,
+               a template parameter object among them: Name in
+               template <StringLiteral Name> ... W<Name>, deduced as
+               StringLiteral x = Name;) */
+            if (lone_argument)
                 made = true;
             if (!made &&
                 (!named ||

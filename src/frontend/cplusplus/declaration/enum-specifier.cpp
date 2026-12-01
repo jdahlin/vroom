@@ -1235,7 +1235,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
     define_member_enumeration(enumeration);
-    bool any = false;
+    bool any = false, seen = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
     for (entity_index en = enumeration + 1; en.index() < entity_table.size();
@@ -1250,8 +1250,17 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
         /* [enum.udecl]/1: "as if by a using-declaration for each
            enumerator": [namespace.udecl]/14 an enumerator of another
            enumeration conflicts */
+        seen = true;
         if (prior && prior == en)
             continue;
+        /* (the same enumeration's enumerator, held by another entity of
+           it: an explicit specialization's member enumeration, named
+           through a base's typedef in V8's regexp BytecodeOperands) */
+        if (prior && entity_table[prior].kind == entity_kind::enumerator &&
+            entity_table[prior].type.unqualified() == type) {
+            any = true;
+            continue;
+        }
         if (prior && entity_table[prior].kind == entity_kind::enumerator &&
             entity_table[prior].enclosing != enumeration)
             return ill_formed(
@@ -1267,7 +1276,10 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
         entity_table.bind(scope, x.name, en, true, declaration_access);
         any = true;
     }
-    if (!any)
+    /* (a defined enumeration with no enumerators brings in none: V8's
+       enum class Operand {}; using enum Operand; of a bytecode without
+       operands) */
+    if (!any && (seen || !entity_table[enumeration].defined))
         return not_supported_because(
             n, "enum.udecl", "a using enum that brings in no enumerators");
     return analysis_result::well_formed;

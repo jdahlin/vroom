@@ -887,10 +887,21 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             value.allows = exception_allowance::all;
     }
     function_exceptions = value;
-    if (abstract_class(type))
+    if (abstract_class(type)) {
+        /* [impl.clang] in a substitution, a return type of abstract class
+           type is a deduction failure, as C++17's [temp.deduct]/11.11 had
+           it (libc++'s T __declval(long) beside T&& __declval(int) for an
+           abstract T: the other one is chosen) */
+        if (substituting)
+            return ill_formed(parameters,
+                              "attempting to create a function type whose "
+                              "return type is an abstract class type is a "
+                              "deduction failure",
+                              "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
         return not_supported_because(parameters, "class.abstract",
                                      "a return type that is an abstract class");
+    }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     if (!tokens.files.behavior.has(

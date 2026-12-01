@@ -885,6 +885,17 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                     "type");
             return ill_formed(at, rule, "dcl.init");
         }
+        /* [conv.ptr]/1, [conv.mem]/1: a null pointer constant is an
+           integer literal of value zero or a prvalue of type
+           std::nullptr_t; no standard conversion makes a pointer or a
+           pointer to member of an enumeration (V8's
+           is_assignable<Node*&, BranchHint>, answered false) */
+        if (target.kind == type_kind::pointer ||
+            target.kind == type_kind::pointer_to_member)
+            return ill_formed(at,
+                              "no standard conversion converts an "
+                              "enumeration to a pointer",
+                              "conv");
         if (target.kind != type_kind::fundamental)
             return not_supported_because(
                 at, "conv",
