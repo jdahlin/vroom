@@ -315,6 +315,14 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         x.quiet = false;
     if (x.defined || x.defining || (!deducing && (!needed || x.pending)))
         return analysis_result::well_formed;
+    /* [temp.inst]/4: an implicitly-declared special member is not defined
+       until it is odr-used; defer instantiating specializations it calls
+       until pass_deferred_needs marks them needed */
+    if (!deducing && needs_deferred_by &&
+        entity_table[needs_deferred_by].implicit) {
+        mark_needed(specialization);
+        return analysis_result::well_formed;
+    }
     /* (a template declared, not yet defined: its definition may come
        later, [temp.point]/7) */
     if ((!t.constexpr_ && !deducing) || !ft.definition) {
@@ -345,6 +353,10 @@ semantic_analysis::need_specialization_definition(SyntaxRef at, entity_index f)
         rec.quiet = false;
     if (rec.defined || rec.defining || rec.pending)
         return analysis_result::well_formed;
+    if (needs_deferred_by && entity_table[needs_deferred_by].implicit) {
+        mark_needed(f);
+        return analysis_result::well_formed;
+    }
     if (!tmpl.constexpr_ || !ft.definition) {
         want_definition(rec, idx);
         return analysis_result::well_formed;

@@ -216,6 +216,12 @@ bool semantic_analysis::pass_deferred_needs()
              (by.virtual_ && virtual_table_needed(by.enclosing))) &&
             !entity_table[d.needed].member_definition_needed) {
             entity_table[d.needed].member_definition_needed = true;
+            if (entity_table[d.needed].instantiation) {
+                uint32_t idx = entity_table[d.needed].instantiation.index();
+                instantiation_record &rec = instantiations.at_index(idx);
+                if (!rec.defined && !rec.defining && !rec.pending)
+                    want_definition(rec, idx);
+            }
             passed = true;
         }
     }
