@@ -812,15 +812,6 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
            deduces their arguments (member_template_call), with the
            functions of the name ([temp.mem]/2) */
         if (name == callee && member_templates_of(e)) {
-            /* [dcl.spec.auto]/12: the functions of the name are candidates
-               too: their return types, deduced from their bodies */
-            for (entity_index fn = e; fn;
-                 fn = entity_table[fn].details().next_overload)
-                if (entity_table[fn].kind == entity_kind::function &&
-                    contains_placeholder(
-                        type_table[entity_table[fn].type.unqualified()]
-                            .operand))
-                    deduce_member_body_now(fn);
             member_template_name = e;
             member_template_object = m;
             member_template_through = 0;
