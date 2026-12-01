@@ -269,9 +269,7 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
         /* what the prefix already wants, once rather than in every child of
            a fork: functions are emitted in another order than with -include
            (doc/PLAN-cxx-snapshot.md CS4) */
-        /* PROTOTYPE: VCC_PREFIX_EARLY=1 instantiates the project's
-           templates in the prefix too ([temp.point]/7) */
-        analysis.instantiate_so_far(getenv("VCC_PREFIX_EARLY") != nullptr);
+        analysis.instantiate_so_far();
         uint32_t answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
         if (o->boundary)

@@ -506,7 +506,7 @@ bool c_lowering::translation_unit()
             continue;
         if (x.automatic || enclosing_function(d.entity))
             continue;
-        /* PROTOTYPE, VCC_LOWER_LAZY: a prefix's declaration with no
+        /* with a prefix: a prefix's declaration with no
            definition gets its symbol where it is used, not in every
            translation unit */
         if (d.entity.index() < analysis.prefix_entities && analysis.prefix_lazy)

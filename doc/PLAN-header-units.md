@@ -1,5 +1,12 @@
 # PLAN-header-units: each header analysed once per build, shared by every TU
 
+> A record of an exploration (2026-11-30).  Header units, the thread design
+> and the `VCC_*`/`VPP_*` variables below are prototypes on a local branch,
+> not in the tree.  In the tree: `vpp --cxx-prefix-batch`, its huge pages and
+> its children that free nothing, and lazy lowering with a prefix
+> (`-fno-cxx-prefix-lazy`).  Early instantiation of the project's templates
+> and the candidate list are not.
+
 Status: HU0 done for questions 1-2, HU1 built opt-in (2026-11-30); steps HU0-HU7.  Part of
 `PLAN-build.md` step B5 (vbuild's shared state), chosen by the user over the
 prefix fork of `PLAN-cxx-snapshot.md` (CS2-CS6).  Update a step's status in
