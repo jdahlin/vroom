@@ -1853,10 +1853,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             !e.constexpr_ &&
             (tk == type_kind::array ||
              (tk == type_kind::class_type &&
-              ((state.member_call_object &&
-                !entity_table[type_table[e.type.unqualified()].entity]
-                     .details()
-                     .lambda) ||
+              (state.member_call_object ||
                !empty_class(type_table[e.type.unqualified()].entity))))) {
             /* (an empty class's copy reads no value, [class.copy.ctor]/14:
                its object is designated only as a member call's object
