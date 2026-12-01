@@ -248,7 +248,8 @@ void c_lowering::guard_element(uint32_t lvalue, qualified_type element,
 bool c_lowering::piecewise_initializer(uint32_t n) const
 {
     const semantic_node &x = node(n);
-    if (x.kind == semantic_kind::construct)
+    if (x.kind == semantic_kind::construct ||
+        x.kind == semantic_kind::default_member_initializer)
         return true;
     /* [dcl.init]/17.6.1, [class.copy.elision]/1: a call's (or a
        conditional's) prvalue of a class that must be built where it is
@@ -310,9 +311,16 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                    analysis.class_members[k.first_member + first] !=
                        x.entity_a())
                 first++;
+            uint32_t saved_agg_obj = aggregate_object;
+            cc::ast_qualified_type saved_agg_type = aggregate_type;
+            aggregate_object = object;
+            aggregate_type = t;
             for (uint32_t i = first, item = 0; item < x.count; i++) {
-                if (i >= k.member_count)
+                if (i >= k.member_count) {
+                    aggregate_object = saved_agg_obj;
+                    aggregate_type = saved_agg_type;
                     return fail("an initializer for no member", x.at);
+                }
                 entity_index member =
                     analysis.class_members[k.first_member + i];
                 const entity &m = analysis.entity_table[member];
@@ -323,13 +331,18 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                     cc::ast_builder_member(c, object, c_fields[member], mt);
                 uint32_t one =
                     initialize_list_into(field, m.type, mt, items[item++]);
-                if (!one)
+                if (!one) {
+                    aggregate_object = saved_agg_obj;
+                    aggregate_type = saved_agg_type;
                     return 0;
+                }
                 stmts.append(c_statement(c, one));
                 guard_element(
                     cc::ast_builder_member(c, object, c_fields[member], mt),
                     m.type, x.at, stmts, aggregate_guards);
             }
+            aggregate_object = saved_agg_obj;
+            aggregate_type = saved_agg_type;
             for (uint32_t g : aggregate_guards)
                 stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
@@ -953,6 +966,17 @@ uint32_t c_lowering::compound_literal(uint32_t n)
     const semantic_node &held = node(n);
     if (!in_function)
         return fail("a temporary of static storage", held.at);
+    if (held.kind == semantic_kind::initializer_list &&
+        piecewise_initializer(n)) {
+        cc::ast_qualified_type t = type(held.type, held.at);
+        uint32_t temp = full_expression_temporary(t);
+        uint32_t init = initialize_into(temp, held.type, t, n);
+        if (!init)
+            return 0;
+        cc::ast_qualified_type ptr = pointer_to(t);
+        return dereference(
+            comma(ptr, init, address_of(c_variable(c, temp, t), ptr)), t);
+    }
     uint32_t value = expression(n);
     if (!value)
         return 0;

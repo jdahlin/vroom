@@ -227,6 +227,10 @@ class c_lowering
     owned_array<cc::ast_qualified_type, entity_index> data_records;
     /* the class whose initializer list is such a base's */
     entity_index data_initialized = 0;
+    /* the aggregate object being initialized, for default_member_initializer
+       nodes that reference `this` ([dcl.init.aggr]) */
+    uint32_t aggregate_object = 0;
+    cc::ast_qualified_type aggregate_type = {};
     /* [ext:clang_vla] the C type of each variable length array type (by
        the type's index), made once: its bound is lowered once, where the
        array is first named (its declaration) */

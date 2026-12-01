@@ -216,7 +216,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
                     u.node.first_token());
     }
     if (x.kind == entity_kind::variable && x.automatic && !x.defined &&
-        !declaring_symbols)
+        !declaring_symbols && !symbols[e])
         /* [dcl.init.aggr]/5.1: the `this` of a default member initializer
            analysed for an aggregate's value: no object of it is made */
         return fail("a default member initializer that names members of the "

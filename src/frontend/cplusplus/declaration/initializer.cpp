@@ -3002,14 +3002,11 @@ analysis_result semantic_analysis::member_default_in_aggregate(
             list, "dcl.init.aggr",
             "a default member initializer that needs itself");
     }
-    /* (in a function body: the lowering has no rule for the
-       default_member_initializer node, whose `this` is the aggregate) */
     /* (in a default argument ([dcl.fct.default]/1): the lowering of the
        call that uses it has no object for its `this`) */
     /* (in a class being defined: the default member initializer of one of
        its members, which a constructor of the class uses) */
-    bool this_unsupported = function_state.active || at_block_scope() ||
-                            defining_class || call_site_depth;
+    bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
     function_context outer = std::move(function_state);
     entity_index outer_scope = current_scope;
