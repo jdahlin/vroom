@@ -1062,10 +1062,10 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                 tp.kind == type_kind::function ||
                 (fp.kind == type_kind::class_type &&
                  tp.kind == type_kind::class_type))
-                return ill_formed(at,
-                                  "no conversion between these pointer "
-                                  "types",
-                                  "conv.ptr");
+                return not_supported_because(
+                    at, "conv.ptr",
+                    "a pointer conversion between class, function or "
+                    "enumeration pointees");
             return ill_formed(at, rule, "dcl.init");
         }
         bool same = m.type == to;
