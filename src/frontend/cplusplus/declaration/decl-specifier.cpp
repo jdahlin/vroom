@@ -593,7 +593,7 @@ node_index parser::decl_specifier_seq(decl_specifier_facts &facts,
                 if (facts.has_defining_type_specifier)
                     break;
                 /* decltype-specifier :: type-name: no declarator-id is
-                   qualified by a decltype-specifier ([dcl.meaning.general]
+                   qualified by a decltype-specifier ([dcl.meaning]
                    /1), so the name is a type's */
                 simple_type_specifier_with_name();
             } else {

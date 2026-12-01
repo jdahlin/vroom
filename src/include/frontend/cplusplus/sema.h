@@ -3744,6 +3744,7 @@ class semantic_analysis
     struct using_directive_record {
         entity_index scope = 0;
         entity_index nominated = 0;
+        token_index at = 0;
     };
     owned_array<using_directive_record> using_directives;
     /* ... by their scope */
@@ -8744,6 +8745,10 @@ class semantic_analysis
        ([temp.names]/8, [abi:expressions]'s <unresolved-name>), looked up from
        scope outward (0: none) */
     entity_index constraint_template(entity_index scope, token_index i) const;
+    /* ... a static data member template of class c (a member's own
+       requires-clause) */
+    entity_index constraint_member_template(entity_index c,
+                                            token_index i) const;
     /* the class token i names, looked up from scope outward (0: none) */
     entity_index constraint_class(entity_index scope, token_index i) const;
     /* the class template token i names, looked up from scope outward (0:
@@ -9464,6 +9469,11 @@ class semantic_analysis
     /* ... that N::f names, N the identifier at token qualifier */
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
+    /* ... that A::B::f names: the plain names before it, outermost first */
+    bool qualifier_chain_function_set(const token_index *names, size_t count,
+                                      token_index at, function_set &out) const;
+    /* the token before at is a :: after a name */
+    bool is_scope_operator_before(token_index at) const;
     /* an operand that is such a name, kept as the overload set it is
        (m.overload_name); false if it is none */
     bool overload_set_operand(SyntaxElement e, expression_meaning &m) const;

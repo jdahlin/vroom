@@ -410,8 +410,11 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 [](const using_directive_record &u) { return u.scope; });
             for (uint32_t i = using_directives_by_scope.first(s); i;
                  i = using_directives_by_scope.after(i)) {
-                entity_index nominated = using_directives[i - 1].nominated;
-                visible.append({nominated, common_namespace(from, nominated)});
+                const using_directive_record &u = using_directives[i - 1];
+                if (lookup_horizon && u.at && u.at > lookup_horizon)
+                    continue;
+                visible.append(
+                    {u.nominated, common_namespace(from, u.nominated)});
             }
             for (; next < visible.size(); next++) {
                 entity_index n = visible[next].nominated;
@@ -420,6 +423,8 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 for (uint32_t i = using_directives_by_scope.first(n); i;
                      i = using_directives_by_scope.after(i)) {
                     const using_directive_record &u = using_directives[i - 1];
+                    if (lookup_horizon && u.at && u.at > lookup_horizon)
+                        continue;
                     visible_namespace v = {u.nominated,
                                            common_namespace(from, u.nominated)};
                     bool seen = false;
@@ -487,8 +492,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             if (e && locus && entity_table[e].enclosing == s &&
                 declaring_token(e) >= substituted_alias.first)
                 e = base_member_lookup(s, name, ambiguous, filter);
+            /* [temp.dep]/3: a dependent base is not examined in a template
+               definition or its instantiation, but an explicit specialization
+               of a member (specialized_member) is neither. */
             bool unknown = false;
-            if ((e || ambiguous) && in_dependent_base_only(s, name, unknown)) {
+            if ((e || ambiguous) && !specialized_member &&
+                in_dependent_base_only(s, name, unknown)) {
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
@@ -1178,8 +1187,12 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 declaring_specializations = 0;
                 require_complete_class++;
                 nested_template_id = true;
-                analysis_result r =
-                    template_type(part.name, scope.entity, qualified, named);
+                /* [basic.lookup.qual]/1: cv-qualifiers on a class or alias
+                   template specialization in a nested-name-specifier are
+                   ignored. */
+                uint32_t ignored_cv = 0;
+                analysis_result r = template_type(part.name, scope.entity,
+                                                  qualified, named, ignored_cv);
                 nested_template_id = false;
                 require_complete_class--;
                 declaring_specializations = declaring;

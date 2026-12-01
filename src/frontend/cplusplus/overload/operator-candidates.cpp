@@ -724,8 +724,17 @@ analysis_result semantic_analysis::overloaded_operator(
                         "function");
                 overload_set(found.entity, members);
                 if (op == preprocessing_op_or_punc::EQUAL &&
-                    !entity_table.find(c, name))
-                    remove_hidden_assignments(c, members);
+                    !entity_table.find(c, name)) {
+                    /* [class.copy.assign]/2, [class.member.lookup]/6: every
+                       class has a copy assignment operator declared in it
+                       (implicitly if not explicitly), which hides any
+                       operator= inherited from a base class unless brought
+                       in by a using-declaration. */
+                    if (found.found_in != c)
+                        members.clear();
+                    else
+                        remove_hidden_assignments(c, members);
+                }
             }
         }
         /* /3.2: "The set of non-member candidates is the result of the
@@ -1354,16 +1363,32 @@ analysis_result semantic_analysis::overloaded_operator(
                a user-defined conversion only, as other non-class types) */
             bool enumeration_right =
                 right_record.kind == type_kind::enumeration;
-            if (!entity_table[c].defaulted_copy_assignment &&
-                !entity_table[c].defaulted_move_assignment &&
-                operands.size() == 2 &&
-                (type_table[operands[1].type.unqualified()].entity == 0 ||
-                 enumeration_right || other_class)) {
-                /* [over.match.viable]/4: the implicit X& operator=(const
-                   X&) (and X&&) is no candidate when the right operand, of
-                   no class type, has no implicit conversion sequence to
-                   the parameter ([over.best.ics]): one operator= taking
-                   another type is the only candidate */
+            if (implicit_viable && syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list)) {
+                /* [over.match.viable]/4, [over.ics.list]: the implicit or
+                   defaulted X& operator=(const X&) (and X&&) is no candidate
+                   when the braced right operand cannot copy-list-initialize X */
+                substitution_mark mark = mark_substitution();
+                qualified_type list_target = qualified_type::make(
+                    entity_table[c].type.unqualified(), cv_none);
+                initialized_value value;
+                substituting++;
+                analysis_result lr =
+                    list_initialization(syntax[1], list_target, false, value);
+                substituting--;
+                undo_substitution(mark);
+                if (lr == analysis_result::ill_formed)
+                    implicit_viable = false;
+            } else if (implicit_viable && operands.size() == 2 &&
+                       (type_table[operands[1].type.unqualified()].entity ==
+                            0 ||
+                        enumeration_right || other_class)) {
+                /* [over.match.viable]/4: the implicit or defaulted
+                   X& operator=(const X&) (and X&&) is no candidate when the
+                   right operand, of no class type or an unrelated class, has
+                   no implicit conversion sequence to the parameter
+                   ([over.best.ics]): one operator= taking another type is the
+                   only candidate */
                 qualified_type parameter = qualified_type::make(
                     type_table.lvalue_reference_to(qualified_type::make(
                         entity_table[c].type.unqualified(), cv_const)),
@@ -1479,14 +1504,12 @@ analysis_result semantic_analysis::overloaded_operator(
                 }
             }
             /* [over.match.viable]/2: where no declared operator= is viable
-               for a right operand of no class type (std::optional<E> = e,
-               whose operator=(U&&) is constrained away), the implicit ones
+               (e.g. std::optional<E> = e, whose operator=(U&&) is constrained
+               away, or Local<T> = LocalUnchecked<T>), the implicit ones
                are the only candidates: class_assignment converts */
             if (implicit_viable && !declares_move &&
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
-                (type_table[operands[1].type.unqualified()].entity == 0 ||
-                 enumeration_right) &&
-                assigned_bitwise(c)) {
+                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
                 owned_array<expression_meaning> trial;
                 for (const expression_meaning &e : operands)
                     trial.append(e);

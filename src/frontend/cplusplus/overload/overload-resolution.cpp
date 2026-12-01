@@ -1119,13 +1119,19 @@ analysis_result semantic_analysis::best_viable_function(
                  (member(i) && !candidates[i].template_index));
         }
         if (!better(w, i) && !member_against_free &&
-            (candidates[w].rewritten || candidates[i].rewritten))
+            (candidates[w].rewritten || candidates[i].rewritten)) {
             /* [impl.clang] an ambiguity a reversed candidate makes is
-               resolved for the non-reversed one with a warning
-               (-Wambiguous-reversed-operator) */
+               resolved for the non-reversed one (-Wambiguous-reversed-operator) */
+            if (!substituting &&
+                candidates[w].reversed != candidates[i].reversed) {
+                if (candidates[w].reversed)
+                    w = i;
+                continue;
+            }
             return not_supported_because(
                 at, "over.match.oper",
                 "an ambiguity involving a rewritten operator candidate");
+        }
         /* [over.match.best]/2: each better on some argument and worse on
            another is neither better than the other, whatever partial
            ordering says (2.5 only orders functions /2.1 leaves equal) */

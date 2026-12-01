@@ -1367,6 +1367,11 @@ analysis_result semantic_analysis::define_member_template(uint32_t member,
             return member_definition_unsupported(o.declaration, recorded,
                                                  unsupported.size());
         c = found.entity;
+        /* [temp.inst]/2: a member class of a class template specialization is
+           not instantiated until needed; defer its out-of-class member
+           template definitions until the member class itself is defined. */
+        if (!entity_table[c].defined)
+            return analysis_result::well_formed;
     }
     return define_member_template_of(c, o.declaration, o.inner, o.definition,
                                      recorded, false, member + 1, index + 1);

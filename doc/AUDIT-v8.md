@@ -13,6 +13,41 @@ in `run.py`'s header).  d8 has 2221 TUs (2079 C++); vpp compiles each with
 the build's command line.  `run.py -j 8`: about 4 minutes; `roots.py -j 6`:
 about 15.
 
+## Results on #874 (`fb0f592a2`) and `v8-next`
+
+- On #874 (`fb0f592a2`): **2056 of 2221 TUs compile; 165 fail** (the 71-TU
+  turboshaft cluster, 37-TU `wasm-engine.h` cluster, 20-TU `maglev-ir.h`
+  cluster, and most of the mangler cluster were already resolved).
+- On `v8-next` (stacked on #874, rebased on `main`): **2099 of 2221 TUs compile;
+  122 fail** (+43 TUs).  Cleared clusters: `[class.copy.assign]` (13 TUs:
+  hiding base `operator=` behind implicit copy assignment and probing
+  braced-init-list viability), `[class.mem]` `persistent-map.h:200` (6 TUs:
+  completing out-of-class member classes for non-static data members),
+  `[basic.lookup.qual]` `maglev-reducer.h:1434` (6 TUs: deferring
+  out-of-class member templates of undefined member classes),
+  `[temp.arg.nontype]` (6 TUs: SFINAE on pointer-to-member template
+  argument mismatch), `FunctionRef` mangling (7 TUs: class template arguments
+  in `requires`-clauses), `[expr.const]` pointer-to-member equality (4 TUs),
+  `[temp.alias]` cv-qualified alias templates in nested-name-specifiers
+  (3 TUs), `[temp.names]` missing member template-id in `requires` (3 TUs),
+  `[temp.deduct.type]` non-deduced trailing pack + undeduced non-pack in
+  funcaddr deduction (4 TUs), `[over.over]` parenthesized member callees
+  (3 TUs), `[temp.param]` trailing empty pack in bare type-constraint (2 TUs),
+  `[namespace.udir]` `lookup_horizon` for `using-directive`s (4 TUs),
+  `[ext.gnu]` `retain`/`optnone` attributes (2 TUs), `[expr.delete]`
+  cv-overloaded conversion to same pointer type (2 TUs),
+  `[over.match.oper]` preferring non-reversed candidate on reversed operator
+  ambiguity (2 TUs), `[class.copy.elision]` implicit move return with
+  implicitly-declared move constructor (`cordz_info.cc`), `[ext.gnu]`
+  `noinline`/`always_inline`/`weak` on namespace-qualified functions
+  (`stacktrace.cc`), `[dcl.spec.auto]` deduced return type on literal
+  operators (`ieee754.cc`), `[class.access.base]` non-public base conversion
+  from nested/derived classes (`wasm-in-js-inlining-phase.cc`),
+  `[expr.new]` default-initialized multidimensional scalar array `new`
+  (`absl/crc/internal/crc.cc`), `[temp.constr.decl]` CRTP member
+  `requires`-clause while derived argument is incomplete (6 heap TUs), and
+  `[expr.reinterpret.cast]` enumeration-to-pointer cast (2 heap TUs).
+
 ## Results on main (10bd3d10c)
 
 **1903 of 2221 TUs compile; 318 fail.**  Sema is the main front: of the 318,

@@ -397,6 +397,11 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        be emitted for the function even if it appears that the function is
        not referenced." */
     {"used", gnu_used},
+    /* "retain: This attribute, attached to a function or variable, prevents
+       the linker from garbage-collecting its section." */
+    {"retain", 0},
+    /* "optnone: Clang's attribute disabling optimization for a function." */
+    {"optnone", 0},
     /* "section ("section-name"): Normally, the compiler places the code it
        generates in the text section.  Sometimes, however, you need
        additional sections" (its argument is taken below) */

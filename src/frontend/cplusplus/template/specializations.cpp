@@ -453,8 +453,12 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 entity_table[v].kind == entity_kind::variable && !lead &&
                 /* [dcl.init.general]: a const or constexpr member may
                    have its initializer in the class ([class.static.data]
-                   /3: "static data member 'a' already has an initializer") */
-                !entity_table[v].constexpr_ && !entity_table[v].type.cv()) {
+                   /3: "static data member 'a' already has an initializer");
+                   a const one the class only declares is defined by the
+                   specialization (V8's ParseResultHolder<T>::id) */
+                !entity_table[v].constexpr_ &&
+                !(entity_table[v].type.cv() &&
+                  entity_table[v].initializer_declared)) {
                 entity_table[v].defined = false;
                 entity_table[v].definition = 0;
                 /* [temp.static]/2: a member the class declares an array of

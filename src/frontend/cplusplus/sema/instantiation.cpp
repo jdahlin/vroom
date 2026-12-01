@@ -1145,6 +1145,25 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     postpone_member_bodies = outer_postpone;
     substituting = saved_substituting;
     leave_instantiation(context);
+    /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
+       definitions of this member class that were skipped while it was
+       deferred. */
+    if (entity_table[c].defined && entity_table[outer].instantiation) {
+        uint32_t outer_index = entity_table[outer].instantiation.index();
+        const instantiation_record outer_rec =
+            instantiations.at_index(outer_index);
+        for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
+            const template_member_definition o = template_member_definitions[m];
+            if (o.template_entity != outer_rec.template_entity ||
+                o.pattern != outer_rec.pattern || !o.inner || o.member_class ||
+                o.definition.is(syntax_kind::simple_declaration))
+                continue;
+            SyntaxRef nested = out_of_class_nested(o.definition);
+            if (nested && nested.size() == 4 && nested[2].is_identifier() &&
+                tokens.identifier(nested[2].token()) == entity_table[c].name)
+                (void)define_member_template(m, outer_index, false);
+        }
+    }
     return true;
 }
 
@@ -1158,6 +1177,8 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
  */
 void semantic_analysis::complete_member_class(entity_index c)
 {
+    if (!c || entity_table[c].defined)
+        return;
     if (define_deferred_member_class(c))
         return;
     entity_index outer = entity_table[c].enclosing;
@@ -1166,7 +1187,7 @@ void semantic_analysis::complete_member_class(entity_index c)
         return;
     uint32_t index = entity_table[outer].instantiation.index();
     const instantiation_record record = instantiations.at_index(index);
-    if (record.specialization != outer || !record.defining)
+    if (record.specialization != outer)
         return;
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const template_member_definition o = template_member_definitions[m];

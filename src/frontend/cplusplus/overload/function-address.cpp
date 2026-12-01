@@ -67,12 +67,27 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
 {
     /* (the name of N::f, the one qualified form named_function_set takes:
        an argument's overload set is kept as its name's token) */
-    if (at.index() >= 2 &&
-        tokens[at - 1].kind == token_kind::operator_or_punctuator &&
-        preprocessing_op_or_punc_primary(tokens[at - 1].op_or_punc) ==
-            preprocessing_op_or_punc::COLON_COLON &&
-        tokens[at - 2].kind == token_kind::identifier)
-        return qualified_function_set(at - 2, at, out);
+    if (is_scope_operator_before(at)) {
+        /* (A::B::f: the names before it, outermost first) */
+        token_index names[8];
+        size_t count = 0;
+        token_index q = at;
+        while (is_scope_operator_before(q) &&
+               tokens[q - 2].kind == token_kind::identifier) {
+            if (count == 8)
+                return false;
+            names[count++] = q - 2;
+            q = q - 2;
+        }
+        if (!count)
+            return false;
+        for (size_t i = 0; i < count / 2; i++) {
+            token_index x = names[i];
+            names[i] = names[count - 1 - i];
+            names[count - 1 - i] = x;
+        }
+        return qualifier_chain_function_set(names, count, at, out);
+    }
     out.at = at;
     lookup_result found =
         lookup_unqualified(tokens.identifier(at), lookup_filter::any);
@@ -150,11 +165,49 @@ bool semantic_analysis::named_function_set(SyntaxElement e,
         /* C::f or N::f: simple nested-name-specifier naming a class or
            namespace */
         SyntaxElement qual = name[0];
-        if (qual.size() != 2 || !qual[0].is_identifier())
-            return false;
-        return qualified_function_set(qual[0].token(), name[1].token(), out);
+        if (qual.size() == 2 && qual[0].is_identifier())
+            return qualified_function_set(qual[0].token(), name[1].token(),
+                                          out);
+        /* A::B::f: each name looked up in the scope the ones before it
+           nominate ([basic.lookup.qual]/1), plain names only */
+        token_index names[8];
+        size_t count = 0;
+        for (auto part : NestedNameSpecifier(qual).parts()) {
+            if (!part.name.is_identifier() || !part.scoped ||
+                part.has_template || count == 8)
+                return false;
+            names[count++] = part.name.token();
+        }
+        return qualifier_chain_function_set(names, count, name[1].token(), out);
     }
     return false;
+}
+
+bool semantic_analysis::is_scope_operator_before(token_index at) const
+{
+    return at.index() >= 2 &&
+           tokens[at - 1].kind == token_kind::operator_or_punctuator &&
+           preprocessing_op_or_punc_primary(tokens[at - 1].op_or_punc) ==
+               preprocessing_op_or_punc::COLON_COLON;
+}
+
+bool semantic_analysis::qualifier_chain_function_set(const token_index *names,
+                                                     size_t count,
+                                                     token_index at,
+                                                     function_set &out) const
+{
+    entity_index scope = 0;
+    for (size_t i = 0; i < count; i++) {
+        uint32_t name = tokens.identifier(names[i]);
+        lookup_result found = lookup_unqualified(name, lookup_filter::any);
+        if (i)
+            found = lookup_qualified(scope, name, lookup_filter::any);
+        if (!found.entity || found.ambiguous || found.unknown ||
+            (!is_class_entity(found.entity) && !is_namespace(found.entity)))
+            return false;
+        scope = found.entity;
+    }
+    return scoped_function_set(scope, at, out);
 }
 
 bool semantic_analysis::qualified_function_set(token_index qualifier,
@@ -259,10 +312,22 @@ analysis_result semantic_analysis::select_for_target(
         return analysis_result::well_formed;
     }
     bool close = false;
+    /* [over.over]/3 (a pointer to member function): a member function's
+       cv-qualifier-seq is kept in the entity, not in its type, so the target
+       is compared without the one it has, and the member must have it */
+    qualified_type member_target = ft;
+    const struct type &target_type = type_table[ft.unqualified()];
+    bool member_cv_target = member_class && !target_type.function_ref;
+    if (member_cv_target)
+        member_target = qualified_type::make(
+            type_table.function_qualified(ft.unqualified(), 0, 0), ft.cv());
     for (entity_index f : set.functions) {
         const entity &x = entity_table[f];
         if (member_class) {
             if (!x.nonstatic_member)
+                continue;
+            if (member_cv_target && (x.member_cv & (cv_const | cv_volatile)) !=
+                                        target_type.function_cv)
                 continue;
         } else if (x.nonstatic_member) {
             /* /4 (C++20 /5): "Non-member functions and static member
@@ -275,16 +340,19 @@ analysis_result semantic_analysis::select_for_target(
         }
         /* [over.over]/2: compare after the one-way [conv.fctptr]
            conversion, including when the target is a function reference. */
+        qualified_type wanted_type = ft;
+        if (member_cv_target)
+            wanted_type = member_target;
         bool compatible = type_table[x.type.unqualified()].non_throwing &&
-                          differ_in_exceptions(x.type, ft);
-        if (x.type.unqualified() == ft.unqualified() || compatible) {
+                          differ_in_exceptions(x.type, wanted_type);
+        if (x.type.unqualified() == wanted_type.unqualified() || compatible) {
             if (function) {
                 how = set_selection::unknown;
                 return analysis_result::well_formed;
             }
             function = f;
         } else if (same_parameters(type_table, x.type.unqualified(),
-                                   ft.unqualified())) {
+                                   wanted_type.unqualified())) {
             /* A return type or exception specification that differs. */
             close = true;
         }
@@ -520,7 +588,8 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
             s.user_defined_if_viable = true;
         return s;
     }
-    if (!function_target(parameter, ft)) {
+    entity_index member_class = 0;
+    if (!function_target(parameter, ft, member_class)) {
         /* [over.over]/1: the targets are functions, pointers to them and
            to members.  A reference to a pointer or to a class is not
            followed here; a reference to any other type (const E &) takes
@@ -541,13 +610,17 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
         s.kind = conversion_sequence::form::unknown;
         return s;
     }
+    /* [expr.unary.op]/4: a pointer to member is formed only by a
+       qualified name (&C::f); an unqualified one names no member pointer */
+    if (!is_scope_operator_before(a.overload_name))
+        member_class = 0;
     set_selection how = set_selection::none;
     entity_index function = 0;
     template_ref template_index;
     owned_array<template_argument> deduced;
     const char *why = "";
-    analysis_result r = select_for_target(0, set, ft, how, function,
-                                          template_index, deduced, why);
+    analysis_result r = select_for_target(
+        0, set, ft, how, function, template_index, deduced, why, member_class);
     if (r != analysis_result::well_formed || how == set_selection::unknown) {
         s.kind = conversion_sequence::form::unknown;
         return s;

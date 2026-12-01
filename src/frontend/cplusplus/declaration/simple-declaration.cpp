@@ -299,6 +299,10 @@ node_index parser::declaration_alternative()
             n = using_directive();
         else if (at(standard_keyword::asm_, after_attributes))
             n = asm_declaration();
+        else if (at(standard_keyword::extern_, after_attributes) &&
+                 peek(after_attributes + 1).literal ==
+                     literal_kind::string_literal)
+            n = linkage_specification();
         else if (at(standard_keyword::using_, after_attributes))
             /* before a using-declaration or alias-declaration: clang's
                extension, P9's */
@@ -2046,11 +2050,18 @@ analysis_result semantic_analysis::declare_with_initializer(
        member); [ext:gnu_attributes] visibility on the definition of a
        namespace's variable (boringssl's OPENSSL_ia32cap_P) */
     bool defines_variable = !is_function_type && !s.typedef_;
+    if (is_function_type && m.qualified_namespace)
+        qualified_others &= ~static_cast<uint64_t>(gnu_weak);
+    uint64_t qualified_ns_allowed = 0;
+    if (defines_variable)
+        qualified_ns_allowed = gnu_visibility_flags;
+    else if (is_function_type)
+        qualified_ns_allowed =
+            gnu_visibility_flags | gnu_noinline | gnu_always_inline | gnu_weak;
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
-        (m.qualified_namespace &&
-         (gnu_flags & ~(defines_variable * gnu_visibility_flags))))
+        (m.qualified_namespace && (gnu_flags & ~qualified_ns_allowed)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");

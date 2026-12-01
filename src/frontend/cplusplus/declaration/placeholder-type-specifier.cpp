@@ -254,8 +254,7 @@ analysis_result semantic_analysis::placeholder_declaration(
          (m.operator_function && !in_member_template_declarator &&
           m.allocation != allocation_function::none) ||
          /* (an explicit specialization's name, [temp.expl.spec]) */
-         m.literal_operator || (m.template_id && !specialization_declarator) ||
-         m.destructor))
+         (m.template_id && !specialization_declarator) || m.destructor))
         return ill_formed(declaration,
                           "a placeholder type in this kind of declaration",
                           "dcl.spec.auto");

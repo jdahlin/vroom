@@ -257,8 +257,11 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
     }
     case syntax_kind::simple_template_id: {
         SimpleTemplateIdTemplateId id = SimpleTemplateId(c).template_id();
-        if (!id || !id.name().is_token() ||
-            !analysis.constraint_template(t, id.name().token()))
+        if (!id || !id.name().is_token())
+            return false;
+        if (!analysis.constraint_template(t, id.name().token()) &&
+            !analysis.constraint_member_template(constraint_members,
+                                                 id.name().token()))
             return false;
         if (!source_name(analysis.token_identifier(id.name().token())))
             return false;
@@ -375,21 +378,36 @@ bool itanium_mangler::call_of_constraint(entity_index t, SyntaxElement c)
 {
     PostfixOperationCall call =
         c.postfix_expression().postfix_operation().call();
-    if (!call || !call.callee().is_identifier())
+    if (!call)
         return false;
-    entity_index called = analysis.constraint_name(
-        analysis.entity_table[t].enclosing, call.callee().token());
-    if (!called)
-        return false;
-    const entity &x = analysis.entity_table[called];
-    if (x.kind != entity_kind::function || x.details().next_overload ||
-        x.instantiation ||
-        (x.enclosing && analysis.entity_table[x.enclosing].kind !=
-                            entity_kind::namespace_entity))
-        return false;
-    enc.write(itanium_operator::cl_call);
-    if (!expr_primary_external(called))
-        return false;
+    if (call.callee().is(syntax_kind::simple_template_id)) {
+        /* f<args>(...), f a function template of the template's scope: cl
+           <source-name> <template-args> <expression>* E, as clang mangles it
+           ([abi:expressions] <unresolved-name>) */
+        enc.write(itanium_operator::cl_call);
+        if (!function_id_of_constraint(t, call.callee()))
+            return false;
+    } else {
+        if (!call.callee().is_identifier())
+            return false;
+        entity_index called = analysis.constraint_name(
+            analysis.entity_table[t].enclosing, call.callee().token());
+        if (!called)
+            return false;
+        const entity &x = analysis.entity_table[called];
+        /* (a function of a namespace, or a static member of a class) */
+        if (x.kind != entity_kind::function || x.details().next_overload ||
+            x.instantiation || x.nonstatic_member ||
+            (x.enclosing &&
+             analysis.entity_table[x.enclosing].kind !=
+                 entity_kind::namespace_entity &&
+             analysis.entity_table[x.enclosing].kind !=
+                 entity_kind::class_type))
+            return false;
+        enc.write(itanium_operator::cl_call);
+        if (!expr_primary_external(called))
+            return false;
+    }
     /* (more than one argument: an expression-list, commas between) */
     SyntaxElement list = call.arguments();
     if (list.is_node() && list.is(syntax_kind::initializer_list)) {
@@ -601,6 +619,34 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         scoped_value<entity_index> in_alias(partial_alias_pattern, t);
         return type(aliased);
     }
+    /* [abi:mangle.template-arg] a qualified class template name as a
+       template-template argument (e.g. absl::FunctionRef): its <name> */
+    if (!a.is_token() &&
+        a.is(syntax_kind::qualified_id, syntax_kind::simple_type_specifier)) {
+        SyntaxElement qual, u;
+        if (a.is(syntax_kind::qualified_id)) {
+            QualifiedId q(a);
+            qual = q.nested_name_specifier();
+            u = q.unqualified_id();
+        } else if (a.size() == 2) {
+            /* (a nested-name-specifier and a name, read in order) */
+            size_t k = 0;
+            for (SyntaxElement part : a.elements()) {
+                if (k++ == 0)
+                    qual = part;
+                else
+                    u = part;
+            }
+            if (!qual.is(syntax_kind::nested_name_specifier))
+                qual = SyntaxElement();
+        }
+        entity_index scope = 0;
+        if (qual && u.is_token() && constraint_namespace(t, qual, scope)) {
+            if (entity_index ct =
+                    analysis.constraint_class_template(scope, u.token()))
+                return name(ct);
+        }
+    }
     /* another type (an alias template's specialization, a typename, ...):
        analysed in the template's parameter scope */
     if (!a.is_token())
@@ -648,6 +694,11 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
     if (enumerator &&
         analysis.entity_table[enumerator].kind == entity_kind::variable)
         return expr_primary_of_variable(t, a);
+    /* [abi:mangle.template-arg] an unqualified class template name as a
+       template-template argument (e.g. FunctionRef): its <name> */
+    if (entity_index ct = analysis.constraint_class_template(
+            analysis.entity_table[t].enclosing, a.token()))
+        return name(ct);
     /* a class of the template's scope, or a typedef-name there that no
        template parameter's argument gave its type */
     entity_index k = analysis.constraint_class(

@@ -1100,15 +1100,31 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
         step = nonvirtual_step(c, base);
         if (check_access && entity_table[step].access && current_class() != c &&
             !in_friend_of(c)) {
-            if (current_class())
-                return not_supported_because(current_declaration,
-                                             "class.access.base",
-                                             "a conversion in a member of some "
-                                             "class to a non-public base");
-            return ill_formed_at_token(at,
-                                       "a base class is accessible only if "
-                                       "an invented public member of it is",
-                                       "class.access.base");
+            entity_index cur = current_class();
+            bool accessible = false;
+            /* [class.access.nest]/1: a nested class is a member and has the
+               same access rights as any other member. */
+            for (entity_index s = cur; s && !accessible;
+                 s = entity_table[s].enclosing)
+                if (s == c)
+                    accessible = true;
+            /* [class.access.base]: a protected base is accessible in a
+               derived class. */
+            bool derived_ambiguous = false;
+            if (!accessible && cur && entity_table[step].access == 1 &&
+                base_step(cur, c, derived_ambiguous) && !derived_ambiguous)
+                accessible = true;
+            if (!accessible) {
+                if (cur)
+                    return not_supported_because(
+                        current_declaration, "class.access.base",
+                        "a conversion in a member of some "
+                        "class to a non-public base");
+                return ill_formed_at_token(at,
+                                           "a base class is accessible only if "
+                                           "an invented public member of it is",
+                                           "class.access.base");
+            }
         }
         VTRY(r, nonvirtual_base_subobject(at, c, step, m));
     }

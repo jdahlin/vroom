@@ -235,6 +235,13 @@ node_index parser::linkage_specification()
 {
     size_t mark = begin_node();
     token_index first = position;
+    /* [ext.gnu]: GNU attributes (e.g. __attribute__((visibility("default"))))
+       may precede extern "C" in a linkage-specification. */
+    if (at_attribute_specifier()) {
+        attribute_specifier_seq();
+        if (failed())
+            return 0;
+    }
     add_token(); /* extern */
     add_token(); /* string-literal */
     if (accept(preprocessing_op_or_punc::LEFT_BRACE)) {
@@ -566,6 +573,7 @@ analysis_result semantic_analysis::using_directive(UsingDirective n)
     using_directive_record u;
     u.scope = scope;
     u.nominated = nominated;
+    u.at = n.first_token();
     using_directives.append(u);
     entity_table[scope].has_using_directive = true;
     return analysis_result::well_formed;

@@ -54,6 +54,19 @@ void semantic_analysis::function_candidates(
    none of [over.call.func]/1's forms */
 token_index semantic_analysis::callee_name(SyntaxElement c) const
 {
+    /* [expr.prim.paren]/1: a parenthesized member function expression
+       (e.g. (assm->movaps)(...)) still designates the callee. */
+    bool parenthesized = false;
+    while (c.is(syntax_kind::primary_expression) && c.size() == 3 &&
+           c[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+           c[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        c = c[1];
+        parenthesized = true;
+    }
+    /* [basic.lookup.argdep]/1: (f)(x) has no argument-dependent lookup, so
+       a parenthesized plain name is no callee name */
+    if (parenthesized && c.is_token())
+        return 0;
     if (c.is_token()) {
         if (c.is_identifier())
             return c.token();

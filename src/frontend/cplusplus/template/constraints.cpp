@@ -1200,6 +1200,21 @@ entity_index semantic_analysis::constraint_template(entity_index scope,
     return 0;
 }
 
+/* a static data member template of class c named by token i (V8's
+   GraphProcessor::SupportsSplice in a member's requires-clause): the class
+   holds it as the unknown entity of the name */
+entity_index semantic_analysis::constraint_member_template(entity_index c,
+                                                           token_index i) const
+{
+    uint32_t name = tokens.identifier(i);
+    if (!c || !name)
+        return 0;
+    lookup_result x = lookup_qualified(c, name, lookup_filter::any);
+    if (x.unknown_entity && variable_template_of(x.unknown_entity))
+        return x.unknown_entity;
+    return 0;
+}
+
 /* what token i names as a member of namespace ns, held there by the
    namespace that declares it: ns or one of its inline namespaces */
 entity_index semantic_analysis::constraint_member(entity_index ns,
@@ -1353,7 +1368,13 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         template_ref ct = 0;
         if (named)
             ct = concept_of(named);
-        if (!ct || (rest == 1 && function_templates[ct].parameter_count != 1) ||
+        bool trailing_empty_pack =
+            ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
+            template_parameter_is_pack(function_templates[ct].first_parameter +
+                                       1);
+        if (!ct ||
+            (rest == 1 && function_templates[ct].parameter_count != 1 &&
+             !trailing_empty_pack) ||
             template_parameter_is_pack(function_templates[ct].first_parameter))
             return not_supported_because(x.constraint, "temp.param",
                                          "a constrained parameter whose "
@@ -1376,6 +1397,8 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         for (size_t k = 0; k < elements.size() && satisfied; k++) {
             owned_array<template_argument> arguments;
             arguments.append(elements[k]);
+            if (trailing_empty_pack)
+                arguments.append(make_pack({}));
             analysis_result r = analysis_result::well_formed;
             if (rest != 1)
                 r = template_id_arguments_in(x.constraint, ct, scope,

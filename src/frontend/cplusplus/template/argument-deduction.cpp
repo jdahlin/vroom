@@ -554,12 +554,23 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             return true;
         }
         uint32_t fixed = pr.parameter_count;
+        bool non_deduced_pack = false;
         for (uint32_t i = 0; i < pr.parameter_count; i++)
             if (type_table[pp[i].unqualified()].kind ==
                 type_kind::pack_expansion) {
                 const struct type &name =
                     type_table[type_table[pp[i].unqualified()]
                                    .operand.unqualified()];
+                if (i + 1 == pr.parameter_count &&
+                    name.kind == type_kind::dependent) {
+                    /* [temp.deduct.type]/5: a trailing function parameter pack
+                       whose pattern is a non-deduced context (e.g.
+                       typename ForwardT<Args>::type...) does not participate in
+                       deduction; the pack is supplied explicitly or empty. */
+                    non_deduced_pack = true;
+                    fixed = i;
+                    continue;
+                }
                 if (i + 1 != pr.parameter_count ||
                     name.kind != type_kind::template_parameter ||
                     type_table[pp[i].unqualified()].operand.cv() ||
@@ -593,7 +604,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     type_kind::pack_expansion ||
                 !deduce_type(pp[i], ap[i], deduced, set, exact))
                 return false;
-        if (fixed != pr.parameter_count) {
+        if (fixed != pr.parameter_count && !non_deduced_pack) {
             owned_array<template_argument> rest;
             for (uint32_t i = fixed; i < ar.parameter_count; i++) {
                 template_argument element;
@@ -1628,6 +1639,19 @@ analysis_result semantic_analysis::deduce_from_function_type(
         values[trailing] = make_pack({});
         set[trailing] = true;
     }
+    /* [temp.deduct.type]/2: a non-pack parameter neither explicitly specified
+       nor deduced nor defaulted fails deduction (before checking undeduced
+       packs, so an overload with more parameters is eliminated cleanly). */
+    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        template_parameter_parts form;
+        if (!set[i] && !template_parameter_is_pack(ft.first_parameter + i) &&
+            template_parameter_form(
+                template_parameter_nodes[ft.first_parameter + i], form) &&
+            !form.has_default) {
+            failed = true;
+            return analysis_result::well_formed;
+        }
+    }
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         if (template_parameter_is_pack(ft.first_parameter + i) && !set[i])
             return not_supported_because(
@@ -1728,12 +1752,13 @@ analysis_result semantic_analysis::deduce_from_overload_set(
     optional<bool &> failed)
 {
     qualified_type ft;
+    entity_index member_class = 0;
     qualified_type referred = p;
     const struct type &pr = type_table[p.unqualified()];
     if (pr.kind == type_kind::lvalue_reference ||
         pr.kind == type_kind::rvalue_reference)
         referred = pr.operand;
-    if (!function_target(referred, ft)) {
+    if (!function_target(referred, ft, member_class)) {
         if (!failed)
             return not_supported_because(
                 at, "temp.deduct.call",
@@ -1748,19 +1773,39 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             "an overload set argument whose functions cannot be listed");
     if (!members.templates.empty())
         return analysis_result::well_formed;
+    /* [expr.unary.op]/4: only a qualified name forms a pointer to member */
+    if (!is_scope_operator_before(argument.overload_name))
+        member_class = 0;
     owned_array<template_argument> success;
     owned_array<bool> success_set;
     uint32_t count = 0;
-    for (entity_index f : members.functions) {
-        if (entity_table[f].nonstatic_member)
+    /* [over.over]/3 (a pointer to member function): the member's
+       cv-qualifier-seq is kept in the entity, so the target is compared
+       without the one it has */
+    qualified_type compared = ft;
+    uint32_t wanted_cv = 0;
+    if (member_class) {
+        const struct type &tf = type_table[ft.unqualified()];
+        if (tf.function_ref)
             return not_supported_because(
                 at, "temp.deduct.call",
-                "an overload set argument with a non-static member function");
+                "an overload set argument for a ref-qualified member function "
+                "pointer");
+        wanted_cv = tf.function_cv;
+        compared = qualified_type::make(
+            type_table.function_qualified(ft.unqualified(), 0, 0), ft.cv());
+    }
+    for (entity_index f : members.functions) {
+        if (entity_table[f].nonstatic_member != (member_class != 0))
+            continue;
+        if (member_class &&
+            (entity_table[f].member_cv & (cv_const | cv_volatile)) != wanted_cv)
+            continue;
         owned_array<template_argument> trial;
         owned_array<bool> trial_set;
         copy_deduction(values, set, trial, trial_set);
         uint32_t unknowns = deduction_unknowns;
-        if (!deduce_type(ft, entity_table[f].type, trial, trial_set)) {
+        if (!deduce_type(compared, entity_table[f].type, trial, trial_set)) {
             if (deduction_unknowns != unknowns)
                 return not_supported_because(
                     at, "temp.deduct.type",

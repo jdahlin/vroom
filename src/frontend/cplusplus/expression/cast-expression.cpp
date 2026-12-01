@@ -397,7 +397,10 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
         }
         if (is_pointer(m.type))
             return pointer_conversion(at, to, m, kinds);
-        if (is_integral(m.type)) {
+        /* [expr.reinterpret.cast]/5: "A value of integral type or enumeration
+           type can be explicitly converted to a pointer." */
+        if (is_integral(m.type) ||
+            type_table[m.type.unqualified()].kind == type_kind::enumeration) {
             if (!(kinds & cast_reinterpret))
                 return no_cast(at, kinds);
             /* [expr.const]/5: "a reinterpret_cast" is not a core constant

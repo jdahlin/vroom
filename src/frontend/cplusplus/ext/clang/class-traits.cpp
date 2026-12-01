@@ -1666,8 +1666,13 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
         ((x.defaulted_move_constructor && x.defaulted_move_assignment) ||
          (x.defaulted_copy_constructor && x.defaulted_copy_assignment &&
           !x.defaulted_move_constructor && !x.defaulted_move_assignment));
-    if (!defaulted_pair &&
-        (x.details().user_copy_assignments || x.implicit_copy_deleted)) {
+    if (!defaulted_pair && x.details().user_copy_assignments) {
+        if (cpp26)
+            return false;
+        known = false;
+        return false;
+    }
+    if (!defaulted_pair && x.implicit_copy_deleted && !cpp26) {
         known = false;
         return false;
     }
