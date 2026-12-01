@@ -6103,10 +6103,53 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
         fundamental_type f = evaluated_type(t);
         if (f == fundamental_type::none)
             return 0;
-        /* a 128-bit value that 64 bits do not hold: the initializer as
-           written is lowered */
-        if (!value_kept_exactly(t, v))
-            return 0;
+        /* [basic.start.static]/2: a 128-bit integer value that 64 bits do
+           not hold, built as ((unsigned __int128)high << 64) | low so
+           constant_initializer and C fold it as data */
+        if (!value_kept_exactly(t, v)) {
+            if (v.kind != constant_value_kind::integer || !wide_integer(f))
+                return 0;
+            qualified_type u128 = qualified_type::make(
+                type_table.fundamental(fundamental_type::unsigned_int128),
+                cv_none);
+            qualified_type ull = qualified_type::make(
+                type_table.fundamental(
+                    fundamental_type::unsigned_long_long_int),
+                cv_none);
+            qualified_type int_t = qualified_type::make(
+                type_table.fundamental(fundamental_type::int_), cv_none);
+            auto int_node = [&](qualified_type nt, uint64_t bits) {
+                expression_meaning nm = m;
+                nm.type = nt;
+                nm.value = bits;
+                return expression_node(semantic_kind::constant, nm, at);
+            };
+            auto cast_node = [&](qualified_type nt, uint32_t operand) {
+                expression_meaning nm = m;
+                nm.type = nt;
+                return expression_node(
+                    semantic_kind::conversion, nm, at, operand, 0,
+                    static_cast<uint8_t>(conversion_kind::integral));
+            };
+            auto bin_node = [&](uint32_t lhs, uint32_t rhs,
+                                preprocessing_op_or_punc op) {
+                expression_meaning nm = m;
+                nm.type = u128;
+                return expression_node(semantic_kind::binary, nm, at, lhs, rhs,
+                                       static_cast<uint8_t>(op));
+            };
+            uint32_t high = cast_node(
+                u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
+            uint32_t shifted = bin_node(high, int_node(int_t, 64),
+                                        preprocessing_op_or_punc::LESS_LESS);
+            uint32_t low = cast_node(
+                u128, int_node(ull, static_cast<uint64_t>(v.integer)));
+            uint32_t combined =
+                bin_node(shifted, low, preprocessing_op_or_punc::BAR);
+            if (m.type.unqualified() == u128.unqualified())
+                return combined;
+            return cast_node(m.type, combined);
+        }
         m.value = kept_of(f, v);
         return expression_node(semantic_kind::constant, m, at);
     }

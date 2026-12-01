@@ -459,20 +459,30 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 !entity_table[v].constexpr_ &&
                 !(entity_table[v].type.cv() &&
                   entity_table[v].initializer_declared)) {
-                entity_table[v].defined = false;
-                entity_table[v].definition = 0;
-                /* [temp.static]/2: a member the class declares an array of
-                   unknown bound has the specialization's bound, not the
-                   one the template's definition gave it */
-                const struct type &now =
-                    type_table[entity_table[v].type.unqualified()];
-                if (now.kind == type_kind::array &&
-                    declared_unknown_bound(v, member_name))
-                    entity_table[v].type = qualified_type::make(
-                        type_table.array_of_unknown_bound_of(now.operand),
-                        entity_table[v].type.cv());
-                /* (not the template's weak, inline copy) */
-                entity_table[v].inline_ = false;
+                /* [temp.expl.spec]/7: an explicit specialization is never
+                   instantiated from the template; keep a prior explicit
+                   specialization's own definition so a second one is
+                   caught as a redefinition ([basic.def.odr]/1) */
+                if (entity_table[v].details().explicitly_instantiated !=
+                    instantiation_kind::specialization) {
+                    entity_table[v].defined = false;
+                    entity_table[v].definition = 0;
+                    /* [temp.static]/2: a member the class declares an array of
+                       unknown bound has the specialization's bound, not the
+                       one the template's definition gave it */
+                    const struct type &now =
+                        type_table[entity_table[v].type.unqualified()];
+                    if (now.kind == type_kind::array &&
+                        declared_unknown_bound(v, member_name))
+                        entity_table[v].type = qualified_type::make(
+                            type_table.array_of_unknown_bound_of(now.operand),
+                            entity_table[v].type.cv());
+                    /* (not the template's weak, inline copy) */
+                    entity_table[v].inline_ = false;
+                    entity_table[v].set(
+                        &entity_details::explicitly_instantiated,
+                        instantiation_kind::specialization);
+                }
                 if (declares_only) {
                     /* a declaration: no definition, so no initialization
                        of the object here either */
