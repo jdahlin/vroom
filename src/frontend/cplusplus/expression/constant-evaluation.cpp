@@ -4189,6 +4189,31 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                          op == preprocessing_op_or_punc::EQUAL_EQUAL);
             return constness::constant;
         }
+        /* [expr.eq]/4: two pointer-to-member values compare equal iff both are
+           null or both refer to the same non-virtual member. */
+        if ((op == preprocessing_op_or_punc::EQUAL_EQUAL ||
+             op == preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
+            is_member_pointer(semantics[x.a].type) &&
+            is_member_pointer(semantics[x.b].type)) {
+            constant_value p, q;
+            c = evaluate_node(state, x.a, p);
+            if (c != constness::constant)
+                return c;
+            c = evaluate_node(state, x.b, q);
+            if (c != constness::constant)
+                return c;
+            if (p.kind != constant_value_kind::member_pointer ||
+                q.kind != constant_value_kind::member_pointer)
+                return CONST_UNKNOWN;
+            if ((p.designator && entity_table[p.designator].virtual_) ||
+                (q.designator && entity_table[q.designator].virtual_))
+                return CONST_UNKNOWN;
+            bool equal = p.designator == q.designator;
+            v = value_of(evaluated_type(x.type),
+                         (op == preprocessing_op_or_punc::EQUAL_EQUAL) ==
+                             equal);
+            return constness::constant;
+        }
         if (is_vector_kind(
                 type_table[semantics[x.a].type.unqualified()].kind) ||
             is_vector_kind(type_table[semantics[x.b].type.unqualified()].kind))
