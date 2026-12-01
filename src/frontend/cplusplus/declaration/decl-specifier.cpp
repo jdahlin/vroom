@@ -134,16 +134,17 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
         }
         unsigned after = i + 1;
         bool arguments = false;
-        /* a member of a type the parser cannot look into that is not
-           dependent (an alias of a specialization), so written without
-           template: [temp.names]/2 makes it a template-name when lookup
-           finds a template, and a name that classes declare only as member
-           class or alias templates is taken to be one, naming a type */
+        /* a member of a type the parser cannot look into (or whose base is
+           dependent, so lookup finds nothing in it) that is not dependent
+           (an alias of a specialization), so written without template:
+           [temp.names]/2 makes it a template-name when lookup finds a
+           template, and a name that classes declare only as member class
+           or alias templates is taken to be one, naming a type */
         bool member_type_template =
-            opaque && !dependent &&
-            p.names.declared_only_as_member_type_template(name);
+            (opaque || (qualified && kind == name_kind::not_declared)) &&
+            !dependent && p.names.declared_only_as_member_type_template(name);
         if (p.at(preprocessing_op_or_punc::LESS, after) &&
-            ((opaque && (template_keyword || member_type_template)) ||
+            ((opaque && template_keyword) || member_type_template ||
              (!opaque &&
               p.names_template(kind, qualified, template_keyword)))) {
             unsigned end = p.angle_group_end(after);
@@ -190,6 +191,7 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                 dependent = dependent || (found_dependent && !class_known);
             } else if (kind == name_kind::not_declared &&
                        (template_keyword || (class_name && dependent) ||
+                        (member_type_template && arguments) ||
                         p.unknown_names_are_types)) {
                 /* [temp.dep.type]/6: a member the parser finds nothing for
                    in a dependent specialization is a member of an unknown
@@ -213,6 +215,8 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
             return name_class::dependent;
         }
         if (arguments) {
+            if (member_type_template)
+                return name_class::type;
             switch (kind) {
             case name_kind::template_name:
                 return name_class::type;
@@ -903,7 +907,7 @@ node_index parser::simple_type_specifier_with_name()
                         "temp.names", name_first);
     if (at(preprocessing_op_or_punc::LESS)) {
         bool is_template_id;
-        if (qualifier && !known)
+        if (qualifier && (!known || kind == name_kind::not_declared))
             /* (or one classify() took for a member type template) */
             is_template_id =
                 template_keyword ||
