@@ -1322,13 +1322,18 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
         instantiations.at_index(index).has_failure = true;
     }
     c = 0;
+    /* [temp.inst]: no rule was missing, so the class the template and its
+       arguments make is ill-formed */
+    if (r == analysis_result::ill_formed &&
+        !instantiations.at_index(index).has_failure)
+        return ill_formed(
+            at,
+            "the implicit instantiation of this specialization is ill-formed",
+            "temp.inst");
     analysis_result refused = not_supported(at, "temp.inst");
     if (instantiations.at_index(index).has_failure)
         instantiation_detail(instantiations.at_index(index).failure);
-    else if (r == analysis_result::ill_formed) {
-        const char *why = "the specialization is ill-formed";
-        last_unsupported_detail(why, strlen(why));
-    } else {
+    else {
         const char *why = "no specialization was made";
         last_unsupported_detail(why, strlen(why));
     }
