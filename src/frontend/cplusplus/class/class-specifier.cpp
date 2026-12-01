@@ -1224,10 +1224,20 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     bodies_only_ill_formed =
         bodies_only_ill_formed && result == analysis_result::ill_formed;
     if (result == analysis_result::well_formed || bodies_only_ill_formed) {
-        analysis_result implicit = implicit_definitions(c, n);
-        if (result == analysis_result::well_formed ||
-            implicit != analysis_result::well_formed)
-            result = worse(result, implicit);
+        if (postpone) {
+            postponed_body b;
+            b.c = c;
+            b.body = n;
+            b.scope = postponed_scope;
+            b.declaration = postponed_declaration;
+            b.implicit = true;
+            postponed_bodies.append(b);
+        } else {
+            analysis_result implicit = implicit_definitions(c, n);
+            if (result == analysis_result::well_formed ||
+                implicit != analysis_result::well_formed)
+                result = worse(result, implicit);
+        }
     }
     current_declaration = outer_declaration;
     function_state = std::move(enclosing_function);

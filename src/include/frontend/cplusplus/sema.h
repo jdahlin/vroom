@@ -8338,6 +8338,7 @@ class semantic_analysis
            defined when a member it may define is needed ([temp.inst]/2-4) */
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
+        bool implicit = false;
     };
     owned_array<postponed_body> postponed_bodies;
     /* [temp.explicit]/10, /12: an explicit instantiation definition of a

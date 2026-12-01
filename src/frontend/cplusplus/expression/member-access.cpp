@@ -748,8 +748,13 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     bool declarator_of_class =
         !entity_table[c].details().size && entity_table[c].defined &&
         in_declarator_with_this() && c == function_state.this_class;
+    bool in_definition = false;
+    for (entity_index d = defining_class; d && !in_definition;
+         d = entity_table[d].enclosing)
+        if (d == c)
+            in_definition = true;
     if (!entity_table[c].details().size && entity_table[c].defined &&
-        !declarator_of_class)
+        in_definition && !declarator_of_class)
         /* [expr.ref]/4: in the definition of the class, a complete-class
            context ([class.mem]/6) whose layout is not known yet */
         return not_supported_because(

@@ -5038,6 +5038,17 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;
+        if (b.implicit) {
+            if (b.c != entity_table[f].enclosing || !entity_table[f].implicit)
+                continue;
+            const postponed_body taken = b;
+            b.c = 0;
+            instantiation_context context;
+            enter_instantiation(context, taken.scope, taken.declaration);
+            (void)implicit_definitions(taken.c, taken.body);
+            leave_instantiation(context);
+            return;
+        }
         if (b.function) {
             if (b.function != f)
                 continue;

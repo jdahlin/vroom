@@ -1873,6 +1873,15 @@ void semantic_analysis::instantiate_pending(bool at_end)
             const postponed_body b = postponed_bodies[i];
             if (!at_end && b.c && !instantiable_early(b.declaration))
                 continue;
+            if (b.c && b.implicit) {
+                postponed_bodies[i].c = 0;
+                instantiation_context context;
+                enter_instantiation(context, b.scope, b.declaration);
+                (void)implicit_definitions(b.c, b.body);
+                leave_instantiation(context);
+                progress = true;
+                continue;
+            }
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
