@@ -1302,6 +1302,55 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
         return true;
     }
     if (!codegen_type_is_float(c, fe) && !codegen_type_is_float(c, te) &&
+        codegen_type_size(c, fe) > codegen_type_size(c, te) && bytes >= 64 &&
+        bytes % 64 == 0 && virbuild_wide_type(e, 64) &&
+        codegen_type_size(c, to) * codegen_type_size(c, fe) ==
+            bytes * codegen_type_size(c, te)) {
+        /* integers to narrower ones: vpmov[qd,qw,dw,db,wb], 64 source bytes
+           at a time */
+        uint64_t from_size = codegen_type_size(c, fe),
+                 to_size = codegen_type_size(c, te);
+        const char *mnemonic = nullptr;
+
+        if (from_size == 8 && to_size == 4)
+            mnemonic = "pmovqd";
+        else if (from_size == 8 && to_size == 2)
+            mnemonic = "pmovqw";
+        else if (from_size == 4 && to_size == 2)
+            mnemonic = "pmovdw";
+        else if (from_size == 4 && to_size == 1)
+            mnemonic = "pmovdb";
+        else if (from_size == 2 && to_size == 1)
+            mnemonic = "pmovwb";
+        if (!mnemonic)
+            return false;
+        uint64_t result_bytes = 64 * to_size / from_size;
+        uint32_t source_type = virbuild_wide_type(e, 64), result_type;
+
+        if (result_bytes == 32)
+            result_type = virbuild_wide_type(e, 32);
+        else
+            result_type = vir::VIR_TYPE_I64X2;
+        if (!result_type)
+            return false;
+        uint32_t code = x64_x86_operator_code(mnemonic) | X64_X86_UNARY;
+
+        for (uint64_t at = 0; at < bytes; at += 64) {
+            codegen_lvalue part = *d;
+
+            part.offset += static_cast<int64_t>(at / from_size * to_size);
+            uint32_t held = virbuild_vector_load(e, source_type, 8, ra,
+                                                 static_cast<int>(at));
+
+            virbuild_vector_store(e,
+                                  virbuild_insn_append(e, vir::VIR_OP_X86,
+                                                       result_type, 0, held,
+                                                       held, code),
+                                  result_type, &part);
+        }
+        return true;
+    }
+    if (!codegen_type_is_float(c, fe) && !codegen_type_is_float(c, te) &&
         codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 8 &&
         codegen_type_size(c, to) == 2 * bytes && bytes >= 16) {
         /* dwords to qwords: vpmovzxdq or vpmovsxdq, a ymm or zmm of qwords

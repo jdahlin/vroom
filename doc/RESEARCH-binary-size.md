@@ -141,3 +141,14 @@ floats (`convertvector` fp16 <-> float, F16C), gathers with a `cmp_ps` mask,
 `vinsert*`.  Left: `pmovdw512`, `cvttpd2dq256`, `ptest`, `permvardf512`,
 zmm compares to vectors (`vpmovm2d`, `vcmpps`), and the quality of the
 VIR-built stage functions (see above).
+
+Third round: libskia `.text` 6 574 KB (clang 2 485), linked drawing program
+6.9 MB, output still byte-identical to clang's.  Added: dword->qword widening
+(`vpmovzxdq`), qword->float/double (`vcvt[u]qq2ps/pd`, AVX512DQ), integer
+narrowing (`vpmov[qd,qw,dw,db,wb]`), `vpmulld` on wide vectors, `vpermq/pd/d/ps`
+by index, `pmovdw`, a float splat from elements as one broadcast, inline copy
+of vectors of several registers.  SIMD objects over clang's: ml4 459 KB, skcms
+Skx 361, SkOpts.o 330, ml3 314, skcms Hsw 144.  Left there: shuffles of wide
+vectors (`gather_f16`), unsigned dword -> float without AVX-512, `ptest`,
+`cvttpd2dq256`.  The rest of the gap (about 2.4 MB) is ordinary code: SkSL's
+raster pipeline builder, parser and the like, 1.5-3x clang's.
