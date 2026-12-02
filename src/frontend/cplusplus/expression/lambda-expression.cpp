@@ -570,6 +570,20 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         r = lambda_call_type(n, declarator, l, type, parameters);
     if (r == analysis_result::well_formed && generic && l.capture_ill_formed)
         r = analysis_result::ill_formed;
+    if (generic && kept_key && r == analysis_result::well_formed) {
+        /* a generic lambda among a deduction's arguments is one closure for
+           the deduction and the initialization too */
+        member_closure k;
+        k.lambda = n.index();
+        k.closure = c;
+        k.member = kept_key;
+        k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
+        k.capture_count =
+            static_cast<uint32_t>(lambda_captures.size() - l.first_capture);
+        for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
+            member_closure_captures.append(lambda_captures[i]);
+        member_closures.append(k);
+    }
     if (r != analysis_result::well_formed || generic) {
         lambda_captures.resize(l.first_capture);
         if (r != analysis_result::well_formed) {

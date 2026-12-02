@@ -2786,6 +2786,19 @@ constness semantic_analysis::base_subobject_place(
         out = place;
         return constness::constant;
     }
+    /* [intro.object]/9: an empty base subobject is at its object's address
+       and has no member to read or write: libc++'s tuple<E> constructs
+       its __tuple_leaf, derived from E, through it */
+    {
+        const constant_value &whole = place_value(state, place);
+        if (whole.kind == constant_value_kind::class_object &&
+            whole.designator && empty_class(whole.designator) &&
+            empty_class(
+                type_table[entity_table[base].type.unqualified()].entity)) {
+            out = place;
+            return constness::constant;
+        }
+    }
     /* ([conv.ptr]/3: the pointer to the member converted to the base) */
     uint32_t converted_tree = 0;
     uint32_t source_tree = 0;
@@ -5026,7 +5039,10 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
        placeholder return type's is) */
     if (on_demand && defining_bodies && of == defining_bodies_class) {
         deduce_member_body_now(f);
-        return;
+        /* (a specialization of a member function template has its
+           definition from the template's, below) */
+        if (!entity_table[f].instantiation)
+            return;
     }
     /* a function template's specialization whose definition was not
        needed where it was named (an unevaluated operand, instantiate): a
@@ -5396,6 +5412,13 @@ constness semantic_analysis::evaluate_invocation(
            itself, the same answer; one with no definition (not analysed)
            is not known */
         if (e.implicit)
+            return CONST_UNKNOWN;
+        /* [class.compare.default]/3: a defaulted comparison of a class
+           template's specialization, whose body waits for its use, is
+           constexpr if it is constexpr-compatible, not decided yet */
+        if (!e.definition && e.operator_function && declared_defaulted(f) &&
+            (e.name == operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) ||
+             e.name == operator_name(preprocessing_op_or_punc::SPACESHIP)))
             return CONST_UNKNOWN;
         /* [expr.prim.lambda.closure]/4: a closure's function call operator
            is constexpr if it satisfies those rules, not decided yet; its

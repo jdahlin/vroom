@@ -324,6 +324,16 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             const template_argument &y =
                 specialization_template_argument(ar.entity, i);
             if (x.kind == template_argument::kind_t::type) {
+                /* [temp.deduct.type]/5.1: an argument that is a dependent
+                   member (ConstOrV<U, typename traits<U>::constexpr_type>)
+                   is a non-deduced context: it is checked against the
+                   concrete argument once U is deduced from the others */
+                const struct type &xr = type_table[x.type.unqualified()];
+                if (!matching_declaration && xr.kind == type_kind::dependent &&
+                    entity_table[xr.entity].kind ==
+                        entity_kind::dependent_member &&
+                    !depends_on_template_parameter(y.type))
+                    continue;
                 if (!deduce_type(x.type, y.type, deduced, set, exact))
                     return false;
                 continue;
@@ -1717,11 +1727,16 @@ analysis_result semantic_analysis::arguments_without_deduction(
         uint32_t p = ft.first_parameter + i;
         template_argument v;
         if (i < written) {
-            if (template_parameter_is_pack(p))
-                return not_supported_because(
-                    at, "over.over",
-                    "a template-id with a pack argument in a value use");
-            v = arguments[i];
+            if (template_parameter_is_pack(p)) {
+                /* [temp.arg.explicit]/9: the arguments from here on are the
+                   pack's */
+                owned_array<template_argument> rest;
+                for (uint32_t k = i; k < written; k++)
+                    rest.append(arguments[k]);
+                v = make_pack({rest.data(), rest.size()});
+            } else {
+                v = arguments[i];
+            }
         } else {
             template_parameter_parts form;
             if (!template_parameter_form(template_parameter_nodes[p], form) ||
@@ -1730,6 +1745,9 @@ analysis_result semantic_analysis::arguments_without_deduction(
                     at, "over.over",
                     "a template-id with not all template arguments in a value "
                     "use");
+            /* [temp.arg.explicit]/4: a pack with no argument is empty */
+            if (form.pack && !form.has_default)
+                v = make_pack({});
         }
         values.append(v);
         set.append(i < written);

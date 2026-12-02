@@ -688,7 +688,14 @@ semantic_analysis::function_template_id_value(SyntaxRef n, template_ref ft,
             return not_supported_because(
                 n, "temp.dep",
                 "a function template-id with dependent or pack arguments");
-    if (found != ft || overloaded_written_at ||
+    /* ([temp.arg.explicit]/9: the arguments of a pack are one pack, which
+       template_candidates makes) */
+    bool has_pack = false;
+    for (uint32_t i = 0; i < function_templates[ft].parameter_count; i++)
+        if (template_parameter_is_pack(function_templates[ft].first_parameter +
+                                       i))
+            has_pack = true;
+    if (found != ft || overloaded_written_at || has_pack ||
         specified.size() != function_templates[ft].parameter_count) {
         /* [over.over]: the templates of the name whose arguments are all
            written or defaulted, less those substitution rejects

@@ -1191,8 +1191,24 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         related = base_step(type_table[m.type.unqualified()].entity,
                             target.entity, ambiguous) != 0;
     }
+    /* (a class's converting constructor template taking another
+       specialization of its own template, BigInt(const BigInt<O> &), is the
+       better candidate than a conversion function of the source, which
+       [over.match.best] then does not call) */
+    bool sibling_constructor = false;
     if (type_table[m.type.unqualified()].kind == type_kind::class_type &&
-        !same && !related) {
+        !same) {
+        entity_index source_class = type_table[m.type.unqualified()].entity;
+        const entity &sc = entity_table[source_class];
+        const entity &tc = entity_table[target.entity];
+        if (tc.details().constructor_templates && sc.instantiation &&
+            tc.instantiation && sc.instantiation != tc.instantiation)
+            sibling_constructor =
+                instantiations[sc.instantiation].template_entity ==
+                instantiations[tc.instantiation].template_entity;
+    }
+    if (type_table[m.type.unqualified()].kind == type_kind::class_type &&
+        !same && !related && !sibling_constructor) {
         /* [dcl.init]/17.6.3, [over.match.copy]/1.2: the conversion
            functions of the source class are candidates too, and in a
            direct-initialization ([over.match.ctor]) a constructor's
@@ -1242,7 +1258,8 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         bool ambiguous = false, unknown = false;
         entity_index conv =
             conversion_function_for(m, unqualified, true, ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown) {
+        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
+            !sibling_constructor) {
             bool converted = false;
             VTRY_SET(r, conversion_function_call(at, m, unqualified, true,
                                                  converted));
@@ -2484,7 +2501,10 @@ analysis_result semantic_analysis::constructor_list_initialization(
         bool ambiguous = false, unknown = false;
         entity_index conv = conversion_function_for(arguments[0], unqualified,
                                                     true, ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown) {
+        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
+            !sibling_specialization_constructor(
+                type_table[type.unqualified()].entity,
+                type_table[arguments[0].type.unqualified()].entity)) {
             bool converted = false;
             VTRY(r, conversion_function_call(list, arguments[0], unqualified,
                                              true, converted));

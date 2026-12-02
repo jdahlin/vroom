@@ -495,8 +495,24 @@ name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
     name_kind found = name_kind::not_declared;
     const declaration *d = nullptr;
     bool concrete = false;
-    if (complete_contexts && scopes[in].complete)
+    if (complete_contexts && scopes[in].complete) {
         d = find(scopes[in].complete, name, 0, concrete);
+        /* a declaration made in the region after the snapshot was taken
+           (a member class defined outside the class's body,
+           class Invoker::Impl { ... }, which declares Impl again) is the
+           later one */
+        const struct scope &region = scopes[in];
+        size_t snapshot_size = scopes[region.complete].declarations.size();
+        bool later = false;
+        const declaration *current = find(in, name, 0, concrete);
+        if (current && !region.declarations.empty() &&
+            current >= region.declarations.data() &&
+            current < region.declarations.data() + region.declarations.size())
+            later = static_cast<size_t>(current - region.declarations.data()) >=
+                    snapshot_size;
+        if (later)
+            d = current;
+    }
     if (!d)
         d = find(in, name, 0, concrete);
     if (d) {

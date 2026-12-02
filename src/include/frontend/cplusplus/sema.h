@@ -6645,6 +6645,9 @@ class semantic_analysis
     analysis_result class_conversion(SyntaxRef n, entity_index c,
                                      expression_meaning &m);
     /* ... the prvalue of class c direct-initialized by the arguments */
+    bool derived_from(entity_index derived, entity_index base);
+    bool sibling_specialization_constructor(entity_index c,
+                                            entity_index source) const;
     analysis_result class_direct_initialization(
         SyntaxRef n, entity_index c, owned_array<expression_meaning> &arguments,
         expression_meaning &m,
@@ -7441,6 +7444,13 @@ class semantic_analysis
     analysis_result alias_template_type(SyntaxRef id, template_ref at,
                                         type_index &type,
                                         optional<uint32_t &> cv = {});
+    /* [temp.names]/3 (a template-id with all its arguments defaulted is
+       written without them where a type-name is expected, clang): the type
+       the held name named is, an alias template whose parameters all have
+       defaults (no pack: a class template argument deduction's); false when
+       it names none such */
+    bool alias_template_defaulted(SyntaxRef at, entity_index named,
+                                  type_index &type, analysis_result &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    entity_index &qualifier);
@@ -8700,6 +8710,12 @@ class semantic_analysis
     entity_index constraint_own_type_parameter(entity_index t,
                                                uint64_t position) const;
     bool constraint_parameter_is_own(entity_index t, entity_index p) const;
+    /* whether template parameter entity p is a pack (the mangler's
+       candidates of one position: a pack and a non-pack differ) */
+    bool template_parameter_pack(entity_index p) const
+    {
+        return template_parameter_entity_is_pack(p);
+    }
     /* [abi:mangle.template-arg] whether clang writes a template-param-decl
        before a template argument (named) whose template-parameter-list is
        not its template template-parameter's (parameter i of function
@@ -9099,6 +9115,10 @@ class semantic_analysis
     owned_array<SyntaxElement> overloaded_written;
     owned_array<bool> overloaded_written_expansion;
     SyntaxRef overloaded_written_at = 0;
+    /* a call's callee that names no function template found by lookup
+       but is followed by <: template_callee_parts may leave its function
+       templates to argument-dependent lookup ([temp.names]/2) */
+    bool adl_template_calls = false, adl_template_found = false;
     /* [temp.inst]/2: class template specializations naming the class
        currently being defined (defining_class) in its member-specification
        are left incomplete until defining_class finishes its layout */

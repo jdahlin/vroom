@@ -4809,6 +4809,26 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
     return r;
 }
 
+bool semantic_analysis::derived_from(entity_index derived, entity_index base)
+{
+    bool ambiguous = false;
+    return static_cast<bool>(base_step(derived, base, ambiguous));
+}
+
+/* whether class c has a constructor template and source is another
+   specialization of the class template c is a specialization of */
+bool semantic_analysis::sibling_specialization_constructor(
+    entity_index c, entity_index source) const
+{
+    const entity &sc = entity_table[source];
+    const entity &tc = entity_table[c];
+    if (!tc.details().constructor_templates || !sc.instantiation ||
+        !tc.instantiation || sc.instantiation == tc.instantiation)
+        return false;
+    return instantiations[sc.instantiation].template_entity ==
+           instantiations[tc.instantiation].template_entity;
+}
+
 /*
  * [expr.type.conv]/2: "the expression is a prvalue of the specified type
  * whose result object is direct-initialized with the initializer", the
@@ -4850,7 +4870,15 @@ analysis_result semantic_analysis::class_direct_initialization(
            or move constructor reached by a conversion function, so the
            constructor call decides, not the conversion function's result */
         !constructor_takes_class(
-            c, type_table[arguments[0].type.unqualified()].entity)) {
+            c, type_table[arguments[0].type.unqualified()].entity) &&
+        /* a constructor template taking another specialization of the
+           class's own template (BigInt(const BigInt<O> &)) is that
+           constructor, [over.match.best]: not the conversion function */
+        !sibling_specialization_constructor(
+            c, type_table[arguments[0].type.unqualified()].entity) &&
+        /* a class derived from c: the copy or move constructor binds it
+           ([dcl.init]/17.6.2), conversion functions are not looked at */
+        !derived_from(type_table[arguments[0].type.unqualified()].entity, c)) {
         conversion_sequence found;
         bool cannot_tell = false;
         bool convert = false;

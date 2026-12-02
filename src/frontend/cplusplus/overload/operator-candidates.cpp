@@ -476,6 +476,20 @@ analysis_result semantic_analysis::overloaded_operator(
                 overload_set(found.entity, calls);
                 if (call_surrogates_lose(t.entity, calls))
                     converts = false;
+            } else if (!found.entity && !found.ambiguous && found.unknown &&
+                       found.unknown_entity &&
+                       member_function_template_of(found.unknown_entity)) {
+                /* the same where the class also has member templates (a
+                   generic closure's): the functions beside them are the
+                   held name's */
+                owned_array<entity_index> calls;
+                entity_index own =
+                    entity_table.find(t.entity, operator_name(op));
+                for (const template_name_function &x : template_name_functions)
+                    if (own && x.name == own)
+                        calls.append(x.function);
+                if (!calls.empty() && call_surrogates_lose(t.entity, calls))
+                    converts = false;
             }
         }
     }
@@ -711,6 +725,15 @@ analysis_result semantic_analysis::overloaded_operator(
                 return not_supported_because(
                     n, "over.match.oper",
                     "an operator whose member lookup is unknown or ambiguous");
+            }
+            if (!found.entity && templates) {
+                /* the functions a held name of member templates also has
+                   (a base's a using-declaration introduced beside the
+                   templates of another base) are on its record of them */
+                entity_index own = entity_table.find(c, name);
+                for (const template_name_function &x : template_name_functions)
+                    if (x.name == own && own)
+                        members.append(x.function);
             }
             if (found.entity) {
                 if (entity_table[found.entity].kind != entity_kind::function ||
@@ -1104,8 +1127,13 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* [temp.deduct.conv]: conversion function templates alone
                    convert to the pointer type of a comparison's other
                    operand, whose built-in candidate is then exact */
-                if (fns.empty() && !templates.empty() && other &&
-                    is_comparison(op)) {
+                /* (and the plain conversion functions of a class that has
+                   several, operator void *() beside operator uintptr_t():
+                   V8's StackSlot <= a const void *) */
+                bool several_or_templates = fns.size() > 1;
+                if (fns.empty() && !templates.empty())
+                    several_or_templates = true;
+                if (several_or_templates && other && is_comparison(op)) {
                     qualified_type to =
                         compared_pointer_type(type_table, other->type);
                     bool converted = false;
@@ -1143,6 +1171,30 @@ analysis_result semantic_analysis::overloaded_operator(
                 qualified_type scoped;
                 if (other && is_comparison(op))
                     scoped = scoped_enumeration_among(fns, other->type);
+                /* [over.match.best]/2.2: with several conversion functions
+                   (operator void *() and operator uintptr_t()) and another
+                   operand of an arithmetic type that one of them yields
+                   exactly, the built-in candidate through it needs no
+                   conversion of that operand, and the pointer ones need an
+                   integral conversion: it is the better one (V8's
+                   StackSlot - uintptr_t) */
+                if (other && !scoped.unqualified() && fns.size() > 1 &&
+                    type_table[other->type.unqualified()].kind ==
+                        type_kind::fundamental) {
+                    size_t exact = 0;
+                    qualified_type wanted = qualified_type::make(
+                        other->type.unqualified(), cv_none);
+                    for (entity_index f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        qualified_type rt = conversion_function_result(f).type;
+                        if (qualified_type::make(rt.unqualified(), cv_none) ==
+                            wanted)
+                            exact++;
+                    }
+                    if (exact == 1)
+                        scoped = wanted;
+                }
                 for (entity_index f : fns) {
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
@@ -1363,6 +1415,19 @@ analysis_result semantic_analysis::overloaded_operator(
                a user-defined conversion only, as other non-class types) */
             bool enumeration_right =
                 right_record.kind == type_kind::enumeration;
+            /* (a right operand of a class derived from c: the implicit
+               copy assignment binds const X& to it by a derived-to-base
+               conversion, [over.ics.ref]/1, a Conversion rank) */
+            bool ambiguous_derived = false;
+            bool derived_right =
+                operands.size() == 2 &&
+                right_record.kind == type_kind::class_type &&
+                right_record.entity != c &&
+                entity_table[right_record.entity].kind ==
+                    entity_kind::class_type &&
+                entity_table[right_record.entity].details().size &&
+                base_step(right_record.entity, c, ambiguous_derived) &&
+                !ambiguous_derived;
             if (implicit_viable && syntax.size() == 2 &&
                 syntax[1].is(syntax_kind::braced_init_list)) {
                 /* [over.match.viable]/4, [over.ics.list]: the implicit or
@@ -1477,9 +1542,10 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (t == analysis_result::well_formed && none)
                     return analysis_result::well_formed;
             }
+            bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&
                 (type_table[operands[1].type.unqualified()].entity == 0 ||
-                 enumeration_right || other_class)) {
+                 enumeration_right || other_class || derived_right)) {
                 /* [over.ics.rank]/2: the implicit C& operator=(const C&) (and
                    C&&) requires a user-defined conversion for a right operand
                    of an unrelated type; a non-const member operator= with a
@@ -1497,12 +1563,38 @@ analysis_result semantic_analysis::overloaded_operator(
                         type_table.parameters(ke.type.unqualified());
                     conversion_sequence cs = implicit_conversion_sequence(
                         operands[1], params[0], true);
-                    if (cs.kind == conversion_sequence::form::standard) {
+                    /* (an exact match beats a derived-to-base conversion,
+                       [over.ics.rank]/4.4: a derived right operand needs
+                       the better rank) */
+                    if (cs.kind == conversion_sequence::form::standard &&
+                        (!derived_right || cs.rank == 0)) {
                         implicit_viable = false;
                         break;
                     }
+                    /* [over.ics.rank]/4.4.1: the conversion of a derived
+                       class to its base c is better than the one to a base
+                       of c (a declared operator=(Base) of c's base): the
+                       implicit one wins that */
+                    if (derived_right &&
+                        cs.kind == conversion_sequence::form::standard) {
+                        entity_index parameter_class =
+                            type_table[referenced_type(params[0]).unqualified()]
+                                .entity;
+                        bool ambiguous_up = false;
+                        if (!parameter_class ||
+                            !base_step(c, parameter_class, ambiguous_up) ||
+                            ambiguous_up)
+                            derived_right_wins = false;
+                    }
                 }
+            } else {
+                derived_right_wins = false;
             }
+            if (implicit_viable && derived_right && derived_right_wins &&
+                !declares_move && !copy_assignment_deleted(c) &&
+                operands.size() == 2 && !(operands[0].type.cv() & cv_const) &&
+                assigned_bitwise(c))
+                return analysis_result::well_formed;
             /* [over.match.viable]/2: where no declared operator= is viable
                (e.g. std::optional<E> = e, whose operator=(U&&) is constrained
                away, or Local<T> = LocalUnchecked<T>), the implicit ones
@@ -1524,6 +1616,22 @@ analysis_result semantic_analysis::overloaded_operator(
                 }
                 unsupported.resize(unsupported_before);
                 if (t == analysis_result::well_formed && none)
+                    return analysis_result::well_formed;
+            }
+            /* [over.ics.list]/7, [over.match.best]/2: `optional = {}`: an
+               empty braced right operand value-initializes a temporary X
+               for the implicit move assignment, whose X&& conversion is as
+               good as a template operator=(U&&)'s and a non-template wins */
+            if (implicit_viable && !declares_move &&
+                !copy_assignment_deleted(c) && operands.size() == 2 &&
+                syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list) &&
+                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
+                owned_array<SyntaxElement> list_items;
+                owned_array<uint32_t> list_packs;
+                if (list_clauses(syntax[1], list_items, list_packs) ==
+                        analysis_result::well_formed &&
+                    list_items.size() == 0)
                     return analysis_result::well_formed;
             }
             /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy
@@ -1556,6 +1664,13 @@ analysis_result semantic_analysis::overloaded_operator(
                     operands[0].type.unqualified() &&
                 operands[1].category != value_category::lvalue &&
                 !(operands[1].type.cv() & cv_const))
+                implicit_viable = false;
+            /* (the same for a braced right operand that list-initializes X,
+               `optional = {}`: it makes a temporary X, an rvalue) */
+            if (implicit_viable && declares_move &&
+                entity_table[c].defaulted_copy_assignment &&
+                operands.size() == 2 && syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list))
                 implicit_viable = false;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a

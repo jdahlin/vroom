@@ -1176,6 +1176,43 @@ analysis_result semantic_analysis::conditional_class_operands(
             conversions = has_conversion_functions(t2.entity);
         if (t3.kind == type_kind::class_type)
             conversions = conversions || has_conversion_functions(t3.entity);
+        /* [expr.cond]/5, [over.match.oper]/3.3: the built-in candidate
+           T operator?:(bool, T, T) for a pointer type T, where one operand
+           is a class converting to T by a conversion function and the other
+           is a pointer (or an array, which decays) of type T: that
+           candidate is the one viable (a flag's operator const char *() and
+           "gc") */
+        bool class_second = t2.kind == type_kind::class_type &&
+                            t3.kind != type_kind::class_type;
+        bool class_third = t3.kind == type_kind::class_type &&
+                           t2.kind != type_kind::class_type;
+        if (conversions && (class_second || class_third)) {
+            qualified_type other_type = e3.type;
+            if (class_third)
+                other_type = e2.type;
+            const struct type pt = type_table[other_type.unqualified()];
+            qualified_type to;
+            if (pt.kind == type_kind::pointer)
+                to = qualified_type::make(other_type.unqualified(), cv_none);
+            else if (pt.kind == type_kind::array)
+                to = qualified_type::make(type_table.pointer_to(pt.operand),
+                                          cv_none);
+            if (to.unqualified()) {
+                bool converted_class = false;
+                expression_meaning candidate = e2;
+                if (class_third)
+                    candidate = e3;
+                VTRY(cf, conversion_function_call(n, candidate, to, false,
+                                                  converted_class));
+                if (converted_class) {
+                    if (class_third)
+                        e3 = candidate;
+                    else
+                        e2 = candidate;
+                    return analysis_result::well_formed;
+                }
+            }
+        }
         if (conversions)
             return not_supported_because(
                 n, "over.match.oper",

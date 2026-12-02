@@ -124,8 +124,13 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
             if (a.unqualified() == analysis.substituted_pack_type ||
                 b.unqualified() == analysis.substituted_pack_type)
                 return false;
+            /* (a pack and a non-pack of one position are two types:
+               a generic lambda's auto... T_ and the T_ of the function
+               template that takes the closure) */
             return analysis.entity_table[x.entity].value ==
-                   analysis.entity_table[y.entity].value;
+                       analysis.entity_table[y.entity].value &&
+                   analysis.template_parameter_pack(x.entity) ==
+                       analysis.template_parameter_pack(y.entity);
         case type_kind::pointer:
         case type_kind::lvalue_reference:
         case type_kind::rvalue_reference:
