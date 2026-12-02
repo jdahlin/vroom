@@ -1103,17 +1103,12 @@ analysis_result semantic_analysis::declared_template_matches(
         if (text.size() > c.parameter_count && !pack_last)
             return analysis_result::well_formed;
         /* [temp.deduct.decl]/1: a parameter beyond the written arguments
-           that has no default is deduced from the declared type; the
-           written ones are then taken one by one ([temp.arg.explicit]),
-           not completed as a template-id's */
-        bool deduced_rest = false;
-        for (size_t i = text.size(); i < c.parameter_count; i++) {
-            template_parameter_parts form;
-            if (!template_parameter_form(
-                    template_parameter_nodes[c.first_parameter + i], form) ||
-                (!form.has_default && !form.pack))
-                deduced_rest = true;
-        }
+           is deduced from the declared type, a default taken only where
+           deduction leaves it ([temp.deduct]/5: V8's TValue = MaybeObject
+           deduced as FeedbackCell from the return type); the written ones
+           are then taken one by one ([temp.arg.explicit]), not completed
+           as a template-id's */
+        bool deduced_rest = text.size() < c.parameter_count;
         /* a trial: arguments the template's parameters do not take (a
            type-id for a non-type parameter) leave it out, and say
            nothing */
