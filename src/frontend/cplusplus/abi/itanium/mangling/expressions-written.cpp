@@ -333,6 +333,27 @@ bool itanium_mangler::expansion_of_written(SyntaxElement a, bool &expanded)
     return true;
 }
 
+/* whether a template argument written in a dependent expression is an
+   <expr-primary> ([abi:mangle.template-arg]: no X ... E): a literal, an
+   element of the class's index pack, an enumerator or a variable that is
+   not a non-static member (max_k: L_ZN...5max_kEE) */
+bool itanium_mangler::written_argument_is_primary(SyntaxElement a) const
+{
+    if (!a.is_token())
+        return false;
+    if (!a.is_identifier() || written_value_binding(a))
+        return true;
+    if (analysis.constraint_parameter(encoding_template, a.token()))
+        return false;
+    entity_index named = analysis.constraint_name(
+        analysis.entity_table[encoding_template].enclosing, a.token());
+    if (!named)
+        return false;
+    const entity &x = analysis.entity_table[named];
+    return x.kind == entity_kind::enumerator ||
+           (x.kind == entity_kind::variable && !x.nonstatic_member);
+}
+
 /* the <template-args> of template-id id written in a dependent expression:
    I, each argument a type (type_operand_of_written), a literal or X <expression> E,
    E; dependent whether one depends on a template parameter */
@@ -357,8 +378,7 @@ bool itanium_mangler::template_args_of_written(SyntaxElement id,
                 return false;
             continue;
         }
-        bool literal =
-            a.is_token() && (!a.is_identifier() || written_value_binding(a));
+        bool literal = written_argument_is_primary(a);
         if (!literal) {
             enc.write(terminal::X_template_arg_expression);
             value_argument = true;

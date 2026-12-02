@@ -682,6 +682,44 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
     if (!prefix_of_dependent_member(q.type.unqualified()) ||
         !source_name(analysis.token_identifier(id.name().token())))
         return false;
+    /* (a non-type argument written: the arguments in the order written,
+       each type the next binding, each value an expression as
+       template_args_of_written writes it) */
+    owned_array<SyntaxElement> written;
+    template_arguments_written(n[n.size() - 1], written);
+    bool values = false;
+    for (SyntaxElement a : written)
+        values |= !a.is(syntax_kind::type_id);
+    if (values) {
+        scoped_value<uint32_t> in_first(written_first, wf);
+        scoped_value<uint32_t> in_count(written_count, wc);
+        enc.write(terminal::I_template_args);
+        uint32_t next = first + 1;
+        for (SyntaxElement a : written) {
+            if (a.is(syntax_kind::type_id)) {
+                if (next == wc ||
+                    analysis.written_bindings[wf + next].cast !=
+                        n.index().index() ||
+                    !type(analysis.written_bindings[wf + next].type))
+                    return false;
+                next++;
+                continue;
+            }
+            /* [abi:mangle.template-arg] <template-arg> ::= <expr-primary>
+               | X <expression> E */
+            bool literal = written_argument_is_primary(a);
+            if (!literal)
+                enc.write(terminal::X_template_arg_expression);
+            if (!expression_of_written(a))
+                return false;
+            if (!literal)
+                enc.write(terminal::E_end);
+        }
+        enc.write(terminal::E_end);
+        enc.write(terminal::E_end);
+        add_candidate(t);
+        return true;
+    }
     enc.write(terminal::I_template_args);
     for (uint32_t i = first + 1; i < wc; i++) {
         const auto &a = analysis.written_bindings[wf + i];

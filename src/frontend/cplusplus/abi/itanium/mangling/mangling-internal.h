@@ -611,6 +611,7 @@ class itanium_mangler
                                  fundamental_type &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
     bool cast_arguments_of_written(SyntaxElement list);
+    bool written_argument_is_primary(SyntaxElement a) const;
     bool template_args_of_written(SyntaxElement id, bool &dependent);
     bool expansion_of_written(SyntaxElement a, bool &expanded);
     enum class qualifier_level : uint8_t {

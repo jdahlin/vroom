@@ -308,7 +308,8 @@ bool semantic_analysis::value_pack(entity_index pack) const
     return true;
 }
 
-/* [impl.clang] a call of a function named by a qualified-id none of whose
+/* [impl.clang] a call of a function named by a qualified-id or an
+   identifier (dragonbox's min_(-max_k, min_k)) none of whose
    operands depends on a template parameter (libc++'s
    std::get<_Idx>(__bound_args_) in a call wrapper's member): the
    specialization it calls, which clang names (L _Z <encoding> E); in an
@@ -346,7 +347,7 @@ void semantic_analysis::collect_written_calls(
     }
     if (x.is(syntax_kind::postfix_expression) &&
         (x.size() == 3 || x.size() == 4) &&
-        x[0].is(syntax_kind::qualified_id) &&
+        (x[0].is(syntax_kind::qualified_id) || x[0].is_identifier()) &&
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
         !names_dependent_entity(x.first_token(), x.end_token())) {
         size_t unsupported_before = unsupported.size();
@@ -751,6 +752,12 @@ void semantic_analysis::collect_written_casts(
             for (size_t w = 0; w < written.size() && ok; w++) {
                 SyntaxElement a = written[w];
                 bool expanded = expansion[w];
+                /* (a non-type argument: the mangler spells it from what is
+                   written, an expression) */
+                if (!a.is(syntax_kind::type_id)) {
+                    ok = !expanded;
+                    continue;
+                }
                 if (a.is(syntax_kind::type_id) && a.size() == 2 &&
                     a[1].is(preprocessing_op_or_punc::ELLIPSIS))
                     expanded = true;
