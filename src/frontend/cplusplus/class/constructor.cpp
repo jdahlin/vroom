@@ -4825,8 +4825,32 @@ bool semantic_analysis::sibling_specialization_constructor(
     if (!tc.details().constructor_templates || !sc.instantiation ||
         !tc.instantiation || sc.instantiation == tc.instantiation)
         return false;
-    return instantiations[sc.instantiation].template_entity ==
-           instantiations[tc.instantiation].template_entity;
+    entity_index target_template =
+        instantiations[tc.instantiation].template_entity;
+    if (instantiations[sc.instantiation].template_entity != target_template)
+        return false;
+    /* one of the constructor templates takes the class template's own
+       specializations (BigInt(const BigInt<O> &)), not a span or an array
+       (base::Vector's) */
+    const record_chains &chains = held_templates();
+    for (uint32_t i = chains.first(tc.details().constructor_templates); i;
+         i = chains.after(i)) {
+        const function_template &f =
+            function_templates[template_ref::from_number(i)];
+        type_index ft = entity_table[f.entity].type.unqualified();
+        if (type_table[ft].parameter_count < 1)
+            continue;
+        type_index p0 = type_table.parameters(ft)[0].unqualified();
+        if (type_table[p0].kind == type_kind::lvalue_reference ||
+            type_table[p0].kind == type_kind::rvalue_reference)
+            p0 = type_table[p0].operand.unqualified();
+        entity_index pc = type_table[p0].entity;
+        if (pc && entity_table[pc].instantiation &&
+            instantiations[entity_table[pc].instantiation].template_entity ==
+                target_template)
+            return true;
+    }
+    return false;
 }
 
 /*

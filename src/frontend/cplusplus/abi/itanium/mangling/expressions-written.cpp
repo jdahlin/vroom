@@ -198,6 +198,34 @@ bool itanium_mangler::type_of_written_operand(
    whether it depends on a template parameter in operand_dependent */
 bool itanium_mangler::type_operand_of_written(SyntaxElement a)
 {
+    /* a decltype written in a requirement of a requires-expression, whose
+       names the template's declaration binds: no type is recorded for it,
+       [abi:mangle.decltype] Dt or DT <expression> E, its own candidate */
+    if (requirement_parameters) {
+        SyntaxElement inner = a;
+        while (
+            inner.is(syntax_kind::type_id, syntax_kind::type_specifier_seq) &&
+            only_child(inner))
+            inner = only_child(inner);
+        if (inner.is_node() && inner.is(syntax_kind::decltype_specifier)) {
+            DecltypeSpecifierWritten decltype_ =
+                inner.decltype_specifier().written();
+            if (!decltype_)
+                return false;
+            SyntaxElement operand = decltype_.operand();
+            if (operand.is_token() || member_access_any(operand))
+                enc.write(terminal::Dt_decltype_entity);
+            else
+                enc.write(terminal::DT_decltype_expression);
+            if (!expression_of_written(operand))
+                return false;
+            enc.write(terminal::E_end);
+            operand_dependent = true;
+            candidate c;
+            enc.add_candidate(c);
+            return true;
+        }
+    }
     qualified_type t;
     fundamental_type keyword_type = fundamental_type::none;
     if (!type_of_written_operand(a, t, keyword_type))
@@ -1055,9 +1083,15 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 if (!next)
                     return written_form(false);
                 scope = next;
+                /* (a class that is no specialization, Utils::f, is a
+                   qualifier level as a namespace is) */
                 all_namespaces =
-                    all_namespaces && analysis.entity_table[scope].kind ==
-                                          entity_kind::namespace_entity;
+                    all_namespaces &&
+                    (analysis.entity_table[scope].kind ==
+                         entity_kind::namespace_entity ||
+                     (analysis.entity_table[scope].kind ==
+                          entity_kind::class_type &&
+                      !analysis.entity_table[scope].instantiation));
             }
             entity_index target = analysis.entity_table.find(
                 scope, analysis.token_identifier(member.token()));

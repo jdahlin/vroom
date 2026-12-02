@@ -346,6 +346,43 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
                 return source_name(analysis.token_identifier(name.token()));
             }
         }
+        /* Q<args>::template X<args>::name, Q a class template of the
+           template's scope: each level <source-name> <template-args>,
+
+               sr <unresolved-qualifier-level>+ E <base-unresolved-name>
+
+           (v_traits<Class>::template implicitly_constructible_from<Obj>::value) */
+        if (!sole && name.is_identifier()) {
+            NestedNameSpecifier parts_of = qualifier.nested_name_specifier();
+            owned_array<SyntaxElement> levels;
+            bool all_levels = !parts_of.global();
+            for (NestedNameSpecifier::Part part : parts_of.parts()) {
+                levels.append(part.name);
+                all_levels =
+                    all_levels && part.name.is(syntax_kind::simple_template_id);
+            }
+            if (all_levels && levels.size() >= 2) {
+                SimpleTemplateIdTemplateId first =
+                    SimpleTemplateId(levels[0]).template_id();
+                if (first && first.name().is_token() &&
+                    analysis.constraint_class_template(
+                        analysis.entity_table[t].enclosing,
+                        first.name().token())) {
+                    enc.write(terminal::sr_unresolved_scope);
+                    for (SyntaxElement level : levels) {
+                        SimpleTemplateIdTemplateId id2 =
+                            SimpleTemplateId(level).template_id();
+                        if (!id2 || !id2.name().is_token() ||
+                            !source_name(analysis.token_identifier(
+                                id2.name().token())) ||
+                            !template_args_of_constraint(t, level))
+                            return false;
+                    }
+                    enc.write(terminal::E_end);
+                    return source_name(analysis.token_identifier(name.token()));
+                }
+            }
+        }
         if (name.is(syntax_kind::simple_template_id))
             return unresolved_name_of_constraint_member(t, qualifier, name);
         if (!sole && qualifier_names(qualifier) && name.is_identifier())
@@ -672,7 +709,8 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         return constraint_written_type(t, written);
     entity_index pe = analysis.constraint_parameter(t, a.token());
     if (!pe)
-        pe = analysis.constraint_alias_parameter(t, a.token());
+        pe = analysis.constraint_alias_parameter(t, a.token(),
+                                                 constraint_members);
     /* [abi:mangle.template-arg] a non-type parameter's name is an
        expression: X <template-param> E */
     if (pe && !analysis.template_template_parameter(pe) &&
