@@ -1883,8 +1883,14 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             return member_template_call(n, held, implied, arguments, early,
                                         as_written, written_at, m);
         }
-        VTRY_SET(r, template_callee(callee, name, ft, specified, qualified));
-        if (ft) {
+        adl_template_found = false;
+        {
+            scoped_value<bool> adl_allowed(adl_template_calls, true);
+            VTRY_SET(r,
+                     template_callee(callee, name, ft, specified, qualified));
+        }
+        if (ft || adl_template_found) {
+            adl_template_found = false;
             owned_array<expression_meaning> early;
             for (const expression_meaning &e : expanded)
                 early.append(e);
@@ -2699,6 +2705,24 @@ analysis_result semantic_analysis::template_callee_parts(
             id.index(), "class.mfct.non-static",
             "a qualified call of a non-static member function template");
     if (!function_template) {
+        /* [temp.names]/2 (P0846R0, C++20): an unqualified name that lookup
+           found nothing for, followed by <, names the function templates
+           that argument-dependent lookup finds: the call does that
+           (template_call, function_template 0) */
+        if (adl_template_calls && !qualified && !written.empty() && !x.entity &&
+            !x.unknown_entity && !x.unknown && !x.ambiguous &&
+            tokens.files.behavior.has(
+                language_feature::function_names_before_less)) {
+            overloaded_written.clear();
+            overloaded_written_expansion.clear();
+            for (SyntaxElement a : written)
+                overloaded_written.append(a);
+            for (bool x3 : expansion)
+                overloaded_written_expansion.append(x3);
+            overloaded_written_at = id.index();
+            adl_template_found = true;
+            return analysis_result::well_formed;
+        }
         /* a template-id of no function template analysis knows: what it
            was before */
         if (!written.empty() || !qualified) {
@@ -3049,6 +3073,10 @@ analysis_result semantic_analysis::template_call(
     const owned_array<SyntaxElement> &arguments,
     owned_array<expression_meaning> &early, expression_meaning &f)
 {
+    /* [temp.names]/2 (P0846R0): a name that lookup found nothing for,
+       before <, is a template-name: its function templates are those
+       argument-dependent lookup finds (function_template is 0) */
+    bool adl_only = !function_template;
     owned_array<SyntaxElement> written;
     owned_array<bool> written_expansion;
     SyntaxRef written_at = overloaded_written_at;
@@ -3117,10 +3145,12 @@ analysis_result semantic_analysis::template_call(
     /* [basic.lookup.argdep]/1: for an unqualified name only */
     owned_array<entity_index> others;
     owned_array<entity_index> adl_templates;
+    entity_index known_name = 0;
+    if (!adl_only)
+        known_name = function_templates[function_template].name;
     if (!qualified &&
         (!argument_dependent_lookup(tokens.identifier(name), types, others,
-                                    function_templates[function_template].name,
-                                    adl_templates)))
+                                    known_name, adl_templates)))
         return not_supported_because(
             n, "basic.lookup.argdep",
             "argument-dependent lookup for a template call that failed");
@@ -3129,8 +3159,9 @@ analysis_result semantic_analysis::template_call(
     if (!early.empty())
         meanings = &early[0];
     owned_array<template_ref> group;
-    function_template_overloads(function_templates[function_template].name,
-                                group);
+    if (!adl_only)
+        function_template_overloads(function_templates[function_template].name,
+                                    group);
     for (entity_index held : adl_templates) {
         owned_array<template_ref> extra;
         function_template_overloads(held, extra);
@@ -3227,7 +3258,7 @@ analysis_result semantic_analysis::template_call(
                                              "class or enumeration argument");
         }
     }
-    if (!template_id)
+    if (!template_id && !adl_only)
         inline_set_functions(function_templates[function_template].name,
                              functions);
     /* [basic.lookup.argdep]/4: the lookup in an associated namespace takes
@@ -3281,7 +3312,7 @@ analysis_result semantic_analysis::template_call(
                                    "basic.lookup.unqual");
     if (!group.empty())
         function_template = group[0];
-    if (group.size() > 1 || !functions.empty()) {
+    if (group.size() > 1 || !functions.empty() || adl_only) {
         /* [temp.over]/1: template_candidates */
         owned_array<overload_candidate> candidates;
         owned_array<uint32_t> first_arguments;

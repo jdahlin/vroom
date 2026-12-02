@@ -9112,6 +9112,10 @@ class semantic_analysis
     owned_array<SyntaxElement> overloaded_written;
     owned_array<bool> overloaded_written_expansion;
     SyntaxRef overloaded_written_at = 0;
+    /* a call's callee that names no function template found by lookup
+       but is followed by <: template_callee_parts may leave its function
+       templates to argument-dependent lookup ([temp.names]/2) */
+    bool adl_template_calls = false, adl_template_found = false;
     /* [temp.inst]/2: class template specializations naming the class
        currently being defined (defining_class) in its member-specification
        are left incomplete until defining_class finishes its layout */
