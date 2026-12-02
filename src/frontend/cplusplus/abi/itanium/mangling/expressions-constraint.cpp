@@ -704,9 +704,18 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         }
     }
     /* another type (an alias template's specialization, a typename, ...):
-       analysed in the template's parameter scope */
-    if (!a.is_token())
-        return constraint_written_type(t, written);
+       analysed in the template's parameter scope; otherwise a non-type
+       expression template argument ([abi:mangle.template-arg]: X <expression>
+       E) */
+    if (!a.is_token()) {
+        if (constraint_written_type(t, written))
+            return true;
+        enc.write(terminal::X_template_arg_expression);
+        if (!expression_of_constraint(t, a))
+            return false;
+        enc.write(terminal::E_end);
+        return true;
+    }
     entity_index pe = analysis.constraint_parameter(t, a.token());
     if (!pe)
         pe = analysis.constraint_alias_parameter(t, a.token(),
