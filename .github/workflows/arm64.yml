@@ -7,14 +7,30 @@
 name: arm64
 on:
   workflow_call:
+    inputs:
+      image:
+        description: the CI image's tag (ci-image.yml)
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      image:
+        description: the CI image's tag (ci/image-tag.sh)
+        type: string
+        required: true
 permissions:
   contents: read
+  packages: read
 jobs:
   test:
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os }}
-    container: debian:trixie
+    # ci/Dockerfile: the tools are installed, setup only exports them
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-arm64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 45
     strategy:
       fail-fast: false

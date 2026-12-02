@@ -1,0 +1,54 @@
+# The premerge jobs' container image (ci/Dockerfile): Debian 13 with clang,
+# qemu and the rest of ci/setup-debian.sh already installed, so that no job
+# installs from apt.llvm.org or Debian.  Tagged by ci/image-tag.sh (a hash of
+# the Dockerfile, the setup script and the llvm-mingw pin):
+#
+#   ghcr.io/OWNER/vroom-ci:TAG-arm64   base, for arm64.yml
+#   ghcr.io/OWNER/vroom-ci:TAG-amd64   base, for x86.yml
+#   ghcr.io/OWNER/vroom-ci:TAG-win64   + Wine and llvm-mingw, for win64.yml
+#
+# Every premerge run calls this first: each variant that is already in the
+# registry costs one manifest lookup; one that is not (a changed input, or
+# the first run: this is the bootstrap) is built on a runner of its own
+# architecture and pushed, and the jobs then pull it.  Locally the same image
+# is `docker build -f ci/Dockerfile [--build-arg VARIANT=win64] .`.
+name: ci-image
+on:
+  workflow_call:
+    outputs:
+      tag:
+        value: ${{ jobs.image.outputs.tag }}
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    name: image ${{ matrix.variant }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { variant: arm64, os: ubuntu-24.04-arm, arg: base }
+          - { variant: amd64, os: ubuntu-24.04, arg: base }
+          - { variant: win64, os: ubuntu-24.04, arg: win64 }
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=$(ci/image-tag.sh)" >> "$GITHUB_OUTPUT"
+      - name: build and push unless present
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          img=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vroom-ci:${{ steps.tag.outputs.tag }}-${{ matrix.variant }}
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$img" >/dev/null 2>&1; then
+            echo "$img: present"
+            exit 0
+          fi
+          start=$(date +%s)
+          docker build -f ci/Dockerfile --build-arg VARIANT=${{ matrix.arg }} \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY -t "$img" .
+          docker push "$img"
+          echo "$img: built and pushed in $(( $(date +%s) - start )) s"

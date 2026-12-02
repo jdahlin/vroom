@@ -11,16 +11,30 @@
 name: x86
 on:
   workflow_call:
+    inputs:
+      image:
+        description: the CI image's tag (ci-image.yml)
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      image:
+        description: the CI image's tag (ci/image-tag.sh)
+        type: string
+        required: true
 permissions:
   contents: read
+  packages: read
 jobs:
   test:
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os }}
     # (gdb traces the programs of bench/debug-values.py)
     container:
-      image: debian:trixie
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     timeout-minutes: 45
     strategy:

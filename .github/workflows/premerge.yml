@@ -49,17 +49,41 @@ jobs:
           # every file they cover, not only the changed ones: they are text scans
           pre-commit run no-raw-allocation --all-files
           pre-commit run no-conditional-operator --all-files
+  # the jobs' container (ci/Dockerfile), built only when its inputs change
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
   arm64:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/arm64.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
   # x86-64 runners: asan, tsan and the x86-host steps
   x86:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/x86.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
   # Windows x64 under Wine, then the same programs on windows-2025 (doc/PLAN-win64.md WIN9)
   win64:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/win64.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
   # wasm is disabled (2026-11-13, doc/PLAN-wasm.md): wasm.yml is manual-only
   gate:
-    needs: [format, arm64, x86, win64]
+    needs: [format, image, arm64, x86, win64]
     if: always()
     runs-on: ubuntu-24.04-arm
     permissions:

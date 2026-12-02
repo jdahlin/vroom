@@ -10,12 +10,28 @@
 #   ci/setup-debian.sh win64    ... and Wine (Debian's) and the pinned llvm-mingw
 #                               sysroot in work/llvm-mingw (x86-64 only)
 #
+# In the prebuilt CI image (ci/Dockerfile, ghcr.io/jdahlin/vroom-ci) the
+# installs already ran when the image was built: /etc/vroom-ci-image names the
+# variant, and the script only does what must happen per job (the GITHUB_ENV
+# and GITHUB_PATH exports, work/llvm-mingw, toolfp).  Without that file it
+# installs everything, as in a plain debian:trixie container.
+#
 # Under Actions it also sets the step output `toolfp`: a hash of the versions
 # of every tool whose output the harnesses' caches (clang references, passed
 # objects, ccache) depend on, for the cache keys in .github/workflows/.
 set -eu
 LLVM=${LLVM_MAJOR:-23}
 export DEBIAN_FRONTEND=noninteractive
+prebuilt=
+if [ -f /etc/vroom-ci-image ]; then
+	if [ "$(cat /etc/vroom-ci-image)" != "${1:-base}" ]; then
+		echo "setup-debian.sh: image is the '$(cat /etc/vroom-ci-image)' variant, not '${1:-base}'" >&2
+		exit 1
+	fi
+	prebuilt=1
+	echo "prebuilt CI image (${1:-base}): no installs"
+fi
+if [ -z "$prebuilt" ]; then
 # a throwaway container: no fsync per unpacked file, no docs
 echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/unsafe-io
 printf 'path-exclude /usr/share/doc/*\npath-exclude /usr/share/man/*\npath-exclude /usr/share/locale/*\n' \
@@ -29,6 +45,7 @@ apt-get update -q
 apt-get install -y -q --no-install-recommends \
 	clang-$LLVM clang-tidy-$LLVM clang-tools-$LLVM libclang-$LLVM-dev python3-yaml lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev libc++-$LLVM-dev libc++abi-$LLVM-dev \
 	make python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
+fi
 # the harnesses find the tools through $LLVM (bench/hostenv.py) and PATH
 if [ -n "${GITHUB_ENV:-}" ]; then
 	echo "LLVM=/usr/lib/llvm-$LLVM" >> "$GITHUB_ENV"
@@ -60,9 +77,17 @@ if [ "${1:-}" = win64 ]; then
 	# Debian 13's Wine (10.0; WineHQ's 11.0 runs on the Mac and the dev
 	# hosts): its 64-bit loader is enough, the test programs are x86-64 only,
 	# so no i386 architecture.  The harnesses take it from PATH (/usr/bin/wine).
-	apt-get install -y -q --no-install-recommends wine wine64 xz-utils
-	# the MinGW-w64 sysroot, SHA-256 checked; CI restores the tarball from its
-	# cache (keyed on the pin) so that only the unpacking runs
+	if [ -n "$prebuilt" ]; then
+		# the image unpacked the sysroot in /opt/vroom-ci/work/llvm-mingw
+		top=$(cd "$(dirname "$0")/.." && pwd)
+		mkdir -p "$top/work"
+		[ -e "$top/work/llvm-mingw" ] || ln -s /opt/vroom-ci/work/llvm-mingw "$top/work/llvm-mingw"
+	else
+		apt-get install -y -q --no-install-recommends wine wine64 xz-utils
+	fi
+	# the MinGW-w64 sysroot, SHA-256 checked (in the image: finds it present);
+	# without the image CI restores the tarball from its cache (keyed on the
+	# pin) so that only the unpacking runs
 	sh "$(dirname "$0")/../bench/fetch-testsuites.sh" llvm-mingw
 fi
 
