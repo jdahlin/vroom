@@ -1070,7 +1070,7 @@ analysis_result semantic_analysis::special_member_declarator(
         p.function = e;
         p.specifier = deferred_noexcept;
         pending_noexcepts.append(p);
-        deferred_noexcept = 0;
+        deferred_noexcept = {};
     }
     x.nonstatic_member = true;
     x.special = kind;
