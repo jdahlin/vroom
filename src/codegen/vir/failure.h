@@ -113,8 +113,6 @@
     X(unsupported_instruction,                                                 \
       "VIR lowering: an instruction it does not lower")                        \
     X(x64_unsupported_target_option, "VIR x86-64: stack protector or no SIMD") \
-    X(a64_stack_protector,                                                     \
-      "VIR arm64: stack protector (left to the direct emitter)")               \
     X(x64_interrupt_function, "VIR x86-64: an interrupt function")             \
     X(musttail, "VIR: a musttail call left to the direct emitter")             \
     X(x64_constant_kind, "VIR x86-64: a constant of a kind it cannot place")   \

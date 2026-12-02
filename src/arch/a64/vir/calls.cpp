@@ -58,11 +58,13 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     bool musttail = in->op == vir::VIR_OP_CALL &&
                     (in->flags & vir::VIR_INSN_FLAG_CALL_MUSTTAIL);
 
-    if (musttail && stk) /* the direct emitter says why */
+    if (musttail && (stk || e->canary_needed)) /* the direct emitter says why */
         a64_vir_fail(L, VIRBUILD_FAILURE(musttail));
-    if (musttail ||
-        (!stk && virbuild_call_is_sibling(L->context, L->function, L->ret32,
-                                          L->tail, b, i))) {
+    if (musttail || (!stk &&
+                     !(e->canary_needed &&
+                       L->operand_registers[0] != vir::VIR_REGISTER_NONE) &&
+                     virbuild_call_is_sibling(L->context, L->function, L->ret32,
+                                              L->tail, b, i))) {
         a64_record *t;
 
         if (L->allocation->callee[1] &&
@@ -77,6 +79,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             selected = R_X16;
         }
         a64_vir_callee_saved_float_save(L, true, selected);
+        if (e->canary_needed) /* (a direct callee: x16 and x17 are free) */
+            codegen::a64_canary_check_emit(e);
         t = a64_record_emit(e, A64_OP_TAIL);
         t->shift = L->is_before_save_point;
 

@@ -13,7 +13,9 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
     if (CODEGEN_IS_DARWIN(c) || e->unit->options->opt < 1 ||
         e->unit->cleanups_disabled || !e->function_instance ||
         e->function_instance->is_inlined || e->is_variadic ||
-        e->dynamic_frame || e->unit->options->sprot ||
+        e->dynamic_frame ||
+        (e->unit->options->sprot &&
+         e->canary_span_count == CODEGEN_CANARY_SPAN_MAX) ||
         e->cleanup_count != e->function_instance->cleanup_base ||
         !em_tail_candidate(e, e->function_instance->function, expr, 8, &callee))
         return false;
@@ -50,6 +52,12 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
     uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, callee);
 
     codegen_reference_note(e, ref);
+    if (e->unit->options
+            ->sprot) { /* the canary checked first, as clang (dropped if unneeded) */
+        codegen::a64_canary_span_begin(e);
+        codegen::a64_canary_check_emit(e);
+        codegen::a64_canary_span_end(e);
+    }
     a64_record_emit(e, A64_OP_TAIL)->reference = ref;
     e->is_reachable = false;
     return true;

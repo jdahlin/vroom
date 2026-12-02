@@ -39,6 +39,8 @@ VPRIV void a64_vir_return_lower(a64_vir_context *L)
     if (!e->is_reachable)
         return;
     a64_vir_callee_saved_float_save(L, true, R_X16);
+    if (e->canary_needed)
+        codegen::a64_canary_check_emit(e);
     t = a64_record_emit(e, A64_OP_TAIL);
     t->condition = 4;
     t->shift = L->is_before_save_point;
