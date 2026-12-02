@@ -451,6 +451,22 @@ bool semantic_analysis::conversion_function_to_class(
            ([over.ics.rank]/3.2.3: && for an rvalue over const&); two that
            it does not order are not ranked here */
         int order = compare_conversions(object, chosen_object);
+        /* [over.match.best]/2.2: "the context is an initialization by
+           user-defined conversion ... and the standard conversion sequence
+           from the return type of F1 to the destination type is a better
+           conversion sequence than the standard conversion sequence from
+           the return type of F2" (operator OpIndex() over operator
+           OptionalOpIndex(), whose class derives from OpIndex: V8's
+           turboshaft Var) */
+        if (!order) {
+            conversion_sequence mine =
+                class_sequence(conversion_function_result(f), to, false);
+            conversion_sequence theirs =
+                class_sequence(conversion_function_result(chosen), to, false);
+            if (mine.kind == sequence::form::standard &&
+                theirs.kind == sequence::form::standard)
+                order = compare_conversions(mine, theirs);
+        }
         if (order < 0) {
             chosen = f;
             chosen_object = object;
