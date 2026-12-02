@@ -8707,6 +8707,12 @@ class semantic_analysis
     entity_index constraint_own_type_parameter(entity_index t,
                                                uint64_t position) const;
     bool constraint_parameter_is_own(entity_index t, entity_index p) const;
+    /* whether template parameter entity p is a pack (the mangler's
+       candidates of one position: a pack and a non-pack differ) */
+    bool template_parameter_pack(entity_index p) const
+    {
+        return template_parameter_entity_is_pack(p);
+    }
     /* [abi:mangle.template-arg] whether clang writes a template-param-decl
        before a template argument (named) whose template-parameter-list is
        not its template template-parameter's (parameter i of function

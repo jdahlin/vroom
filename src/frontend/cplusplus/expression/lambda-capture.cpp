@@ -940,12 +940,25 @@ analysis_result semantic_analysis::implicit_captures(
                 continue;
             lookup_result found = lookup_unqualified(name, lookup_filter::any);
             entity_index e = found.entity;
-            if (found.ambiguous || found.unknown || !e)
+            /* a non-static member function template, named alone or with
+               template arguments (GetArg<Ops, ops.value>()): the class holds
+               it as the name's unknown entity */
+            bool member_template = false;
+            if (!e && !found.ambiguous && found.unknown_entity) {
+                template_ref mt =
+                    function_template_of(found.unknown_entity, true);
+                member_template =
+                    mt && entity_table[function_templates[mt].entity]
+                              .nonstatic_member;
+            }
+            if (!member_template && (found.ambiguous || found.unknown || !e))
                 continue;
-            const entity &x = entity_table[e];
-            if (x.nonstatic_member) {
+            if (member_template) {
+                names_this = true;
+            } else if (entity_table[e].nonstatic_member) {
                 names_this = true;
             } else {
+                const entity &x = entity_table[e];
                 bool binding =
                     x.kind == entity_kind::structured_binding &&
                     x.details().binding_object &&
