@@ -227,6 +227,11 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             }
             const ld::Object *o =
                 ctx->inputs.objects.v[ctx->inputs.sections.v[si].object];
+            /* the CIE the last FDE named and its merged entry: an object's FDEs mostly
+               share one, and a scan of the records per FDE was quadratic in the FDEs of
+               an object (most of section assignment when linking V8) */
+            const ld::EhFrameRecord *last_ce = nullptr;
+            uint32_t last_c = 0;
 
             for (const auto &record : common::vspan(rec, nrec)) {
                 if (record.is_cie)
@@ -240,38 +245,43 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                             ctx, o,
                             is->rela[record.first_relocation].r_info >> 32)))
                     continue; /* lld: an FDE without a live target */
-                const ld::EhFrameRecord *ce = nullptr;
+                if (!last_ce || last_ce->offset != record.cie_offset) {
+                    const ld::EhFrameRecord *ce = nullptr;
 
-                for (const auto &entry : common::vspan(rec, nrec))
-                    if (entry.is_cie && entry.offset == record.cie_offset)
-                        ce = &entry;
-                if (!ce) {
-                    ld::error_report(
-                        ctx, "%s:(.eh_frame+0x%x): invalid CIE reference",
-                        o->path, record.offset);
-                    continue;
-                }
-                uint32_t c = 0;
-
-                while (c < ncie && !ld::eh_frame_cie_is_same(
-                                       ctx, cies[c].sec, &cies[c].rec, si, ce))
-                    c++;
-                if (c == ncie) {
-                    if (ncie == capc) {
-                        if (capc) {
-                            capc = 2 * capc;
-                        } else {
-                            capc = 8;
-                        }
-                        cies = static_cast<Cie *>(
-                            realloc(cies, capc * sizeof *cies));
+                    for (const auto &entry : common::vspan(rec, nrec))
+                        if (entry.is_cie && entry.offset == record.cie_offset)
+                            ce = &entry;
+                    if (!ce) {
+                        ld::error_report(
+                            ctx, "%s:(.eh_frame+0x%x): invalid CIE reference",
+                            o->path, record.offset);
+                        continue;
                     }
-                    cies[ncie++] =
-                        VCC_LITERAL(struct Cie, .sec = si, .rec = *ce);
+                    uint32_t c = 0;
+
+                    while (c < ncie &&
+                           !ld::eh_frame_cie_is_same(ctx, cies[c].sec,
+                                                     &cies[c].rec, si, ce))
+                        c++;
+                    if (c == ncie) {
+                        if (ncie == capc) {
+                            if (capc) {
+                                capc = 2 * capc;
+                            } else {
+                                capc = 8;
+                            }
+                            cies = static_cast<Cie *>(
+                                realloc(cies, capc * sizeof *cies));
+                        }
+                        cies[ncie++] =
+                            VCC_LITERAL(struct Cie, .sec = si, .rec = *ce);
+                    }
+                    last_ce = ce;
+                    last_c = c;
                 }
                 uint32_t p = ld::eh_frame_record_section_make(ctx, si, &record);
 
-                VVEC_PUSH(cies[c].fdes, p, ld::region_alloc);
+                VVEC_PUSH(cies[last_c].fdes, p, ld::region_alloc);
             }
             free(rec);
             ctx->inputs.sections.v[si].kind =

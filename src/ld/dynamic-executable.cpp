@@ -1,4 +1,5 @@
 /* x86-64 dynamic executable sections, imports, PLT, and default layout. */
+#include <algorithm>
 
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -432,58 +433,22 @@ VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
 
 /* ---- after the scan: PLT, copies, .dynsym, versions, sizes ---- */
 
-static int cmp_xdsym(const void *a, const void *b, void *arg)
-{
-    ld::Context *ctx = static_cast<ld::Context *>(arg);
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-    uint32_t hx = ld::symbol_name_gnu_hash(ld::global_name(ctx, x)) %
-                  ctx->dyn.xgh_nb,
-             hy = ld::symbol_name_gnu_hash(ld::global_name(ctx, y)) %
-                  ctx->dyn.xgh_nb;
-
-    if (hx != hy) {
-        if (hx < hy) {
-            return -1;
-        } else {
-            return 1;
-        }
-    } else {
-        return (x > y) - (x < y);
-    }
-}
-
+/* the hashed definitions by .gnu.hash bucket, then by global id: each name hashed once (a
+   comparison that hashed both names was a quarter of linking V8's mksnapshot, whose -rdynamic
+   puts every definition there) */
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
 {
-    /* Stable bottom-up merge sort: hash buckets then global id. */
     uint32_t *a = ctx->dyn.xdsyms.v + first;
-    uint32_t *tmp = static_cast<uint32_t *>(
-        ld::region_alloc(static_cast<size_t>(n) * sizeof *tmp));
-    for (uint64_t width = 1; width < n; width *= 2) {
-        for (uint64_t lo = 0; lo < n; lo += width * 2) {
-            uint64_t mid;
-            if (lo + width < n) {
-                mid = lo + width;
-            } else {
-                mid = n;
-            }
-            uint64_t hi;
-            if (lo + width * 2 < n) {
-                hi = lo + width * 2;
-            } else {
-                hi = n;
-            }
-            uint64_t i = lo, j = mid, k = lo;
-            while (i < mid || j < hi) {
-                if (j == hi || (i < mid && cmp_xdsym(&a[i], &a[j], ctx) <= 0)) {
-                    tmp[k++] = a[i++];
-                } else {
-                    tmp[k++] = a[j++];
-                }
-            }
-        }
-        memcpy(a, tmp, static_cast<size_t>(n) * sizeof *a);
+    uint64_t *keys = static_cast<uint64_t *>(
+        ld::region_alloc(static_cast<size_t>(n) * sizeof *keys));
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t bucket = ld::symbol_name_gnu_hash(ld::global_name(ctx, a[i])) %
+                          ctx->dyn.xgh_nb;
+        keys[i] = bucket << 32 | a[i];
     }
+    std::sort(keys, keys + n, [](uint64_t x, uint64_t y) { return x < y; });
+    for (uint32_t i = 0; i < n; i++)
+        a[i] = static_cast<uint32_t>(keys[i]);
 }
 
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si)
