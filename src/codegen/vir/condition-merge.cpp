@@ -170,13 +170,15 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             nonzero = true;
         } else if (virbuild_value_integer_constant(V, cond, &cval)) {
             known = true;
-            nonzero = V->insns[cond].insn.type == vir::VIR_TYPE_I32
-                          ? (static_cast<uint32_t>(cval) != 0)
-                          : (cval != 0);
+            nonzero = cval != 0;
+            if (V->insns[cond].insn.type == vir::VIR_TYPE_I32)
+                nonzero = static_cast<uint32_t>(cval) != 0;
         }
         if (!known)
             continue;
-        uint32_t target = nonzero ? V->insns[tm].insn.b : V->insns[tm].insn.c;
+        uint32_t target = V->insns[tm].insn.c;
+        if (nonzero)
+            target = V->insns[tm].insn.b;
         V->insns[tm].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_BR,
                                         vir::VIR_TYPE_VOID, 0, target, 0, 0);
         threaded = true;
