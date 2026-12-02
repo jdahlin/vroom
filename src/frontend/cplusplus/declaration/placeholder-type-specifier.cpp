@@ -901,7 +901,8 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             if (b.c != entity_table[e].enclosing || !n ||
                 tokens.identifier(n) != entity_table[e].name)
                 continue;
-        } else if (!declared_by(e, b.body)) {
+        } else if (!declared_by(e, b.body) ||
+                   b.c != entity_table[e].enclosing) {
             continue;
         }
         const postponed_body taken = b;
