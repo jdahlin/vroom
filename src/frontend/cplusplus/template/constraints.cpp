@@ -784,6 +784,42 @@ semantic_analysis::constraint_own_type_parameter(entity_index t,
     return 0;
 }
 
+/* function template t's own non-type parameter at position (0: none) */
+entity_index
+semantic_analysis::constraint_own_value_parameter(entity_index t,
+                                                  uint64_t position) const
+{
+    template_ref ft = template_record(t);
+    if (!ft)
+        return 0;
+    const struct function_template &f = function_templates[ft];
+    for (uint32_t k = 0; k < f.parameter_count; k++) {
+        entity_index pe = template_parameter_entities[f.first_parameter + k];
+        if (entity_table[pe].kind == entity_kind::none &&
+            entity_table[pe].value == position)
+            return pe;
+    }
+    return 0;
+}
+
+SyntaxElement
+semantic_analysis::constraint_member_alias_type_id(entity_index members,
+                                                   token_index i) const
+{
+    if (!members)
+        return SyntaxElement();
+    entity_index e = entity_table.find(members, tokens.identifier(i));
+    if (!e || entity_table[e].kind != entity_kind::typedef_name ||
+        !entity_table[e].first_declaration)
+        return SyntaxElement();
+    SyntaxRef declaration =
+        entity_table.declaration(entity_table[e].first_declaration).node;
+    for (uint32_t k = 0; k + 1 < declaration.size(); k++)
+        if (declaration[k].is(preprocessing_op_or_punc::EQUAL))
+            return declaration[k + 1];
+    return SyntaxElement();
+}
+
 /* whether an enclosing template's type parameter and t's own of the same
    position differ in being packs: then two types, each T_ */
 /* whether template parameter entity p is a pack: its place among the
@@ -945,6 +981,15 @@ bool semantic_analysis::constraint_type_in(entity_index t,
             r = qualified_type_name(written, named, cv);
             if (r == analysis_result::well_formed)
                 type = qualified_type::make(named, cv);
+        } else if (written.is(syntax_kind::defining_type_id) &&
+                   written.size() == 1) {
+            /* (a member alias-declaration's type-id, using B = ...;) */
+            specified spelled;
+            r = decl_specifier_seq(written[0], spelled, false);
+            if (r == analysis_result::well_formed && !spelled.has_type)
+                r = analysis_result::unsupported;
+            if (r == analysis_result::well_formed)
+                type = spelled.type;
         } else {
             r = type_id(written, type);
         }

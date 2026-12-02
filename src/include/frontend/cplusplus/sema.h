@@ -8763,6 +8763,12 @@ class semantic_analysis
                                             entity_index members = {}) const;
     entity_index constraint_own_type_parameter(entity_index t,
                                                uint64_t position) const;
+    entity_index constraint_own_value_parameter(entity_index t,
+                                                uint64_t position) const;
+    /* the type-id of a member alias-declaration of class members named by
+       token i (using B = maybe_const<C, V>;), none for another name */
+    SyntaxElement constraint_member_alias_type_id(entity_index members,
+                                                  token_index i) const;
     bool constraint_parameter_is_own(entity_index t, entity_index p) const;
     /* whether template parameter entity p is a pack (the mangler's
        candidates of one position: a pack and a non-pack differ) */

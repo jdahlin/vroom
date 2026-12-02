@@ -668,7 +668,18 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
                <template-arg> ::= X <expression> E
         */
         enc.write(terminal::X_template_arg_expression);
-        template_param(parameter - 1);
+        /* (in a requires-clause, the constraint's own parameter keeps its
+           level: TL) */
+        entity_index own{};
+        if (leveled_template)
+            own = analysis.constraint_own_value_parameter(leveled_template,
+                                                          parameter - 1);
+        if (own) {
+            if (!template_param_of_constraint(leveled_template, own))
+                return false;
+        } else {
+            template_param(parameter - 1);
+        }
         enc.write(terminal::E_end);
         return true;
     }
