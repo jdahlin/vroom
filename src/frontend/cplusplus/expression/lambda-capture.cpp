@@ -134,6 +134,11 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
     entity_index owner = enclosing_function(entity_table, e);
     for (size_t k = count; k-- > 0;) {
         const lambda_context &l = lambdas[k];
+        /* [expr.prim.lambda.capture]/7: a variable declared in this
+           lambda's own body is not captured by it (an inner [&] lambda's
+           reference to it is to the local, not to a copy) */
+        if (owner && entity_table[owner].enclosing == l.closure)
+            break;
         size_t last = end;
         if (k + 1 < count)
             last = lambdas[k + 1].first_capture;
