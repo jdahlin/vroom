@@ -562,7 +562,13 @@ struct Relocatable {
 
 /* the output image, the ids of the synthetic input sections and the .got */
 struct Output {
-    uint8_t *image;            /* the output file */
+    uint8_t *image; /* the output file */
+    /* image is the shared mapping of image_temporary (output_image_map), renamed to
+       the output by output_file_write, removed by output_image_discard */
+    bool image_mapped;
+    int image_fd;
+    uint64_t image_size;
+    char *image_temporary;
     uint8_t *shstrtab;         /* .shstrtab's contents */
     uint64_t relative_count;   /* RELATIVE relocations */
     VVEC(uint32_t) write_jobs; /* input sections to write */
@@ -973,6 +979,8 @@ VPRIV void global_table_init(ld::Context *ctx);
 VPRIV void global_table_free(ld::Context *ctx);
 /* output-file-write.c */
 VPRIV int output_file_write(ld::Context *ctx);
+VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size);
+VPRIV void output_image_discard(ld::Context *ctx);
 VPRIV void build_id_chunk_hash(void *arg, size_t i);
 /* script-address-assignment.c */
 VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
