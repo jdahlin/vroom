@@ -1149,8 +1149,44 @@ analysis_result semantic_analysis::overloaded_operator(
                    templates take no part and the others decide alone
                    (raw_ptr's implicit operator T*() beside its explicit
                    operator U*() template) */
-                if (!templates.empty() &&
-                    has_implicit_conversion_function_templates(ot.entity))
+                /* [temp.deduct.conv]: an implicit template whose type does
+                   not depend on its own parameters (llvm-libc's
+                   BFloat16::operator float() with an enable_if parameter)
+                   has the one specialization of that type: it converts
+                   as a plain conversion function */
+                bool open_templates = false;
+                for (entity_index held : templates) {
+                    owned_array<template_ref> group;
+                    function_template_overloads(held, group);
+                    for (template_ref g : group) {
+                        if (conversion_template_explicit(g))
+                            continue;
+                        qualified_type ret =
+                            type_table
+                                [entity_table[function_templates[g].entity]
+                                     .type.unqualified()]
+                                    .operand;
+                        if (depends_on_template_parameter(ret)) {
+                            open_templates = true;
+                            continue;
+                        }
+                        owned_array<entity_index> one;
+                        one.append(held);
+                        size_t before = fns.size();
+                        if (!deduce_conversion_templates(one, ret, fns, true))
+                            open_templates = true;
+                        /* (a specialization found twice is one) */
+                        for (size_t i = before; i < fns.size(); i++)
+                            for (size_t j = 0; j < before; j++)
+                                if (fns[j] == fns[i]) {
+                                    fns[i] = fns[fns.size() - 1];
+                                    fns.resize(fns.size() - 1);
+                                    i--;
+                                    break;
+                                }
+                    }
+                }
+                if (open_templates)
                     return not_supported_because(
                         n, "over.built",
                         "a built-in operator on a class with conversion "
