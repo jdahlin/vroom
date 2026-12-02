@@ -5680,7 +5680,12 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
     const semantic_node x = semantics[node];
     const entity &k = entity_table[x.entity_b()];
     entity_index c_entity = evaluated_class(entity_table[k.enclosing].type);
-    /* (an inheriting constructor has its own definition, invoked as any) */
+    /* (an inheriting constructor has its own definition, invoked as any;
+       one defined only when odr-used, not yet, is defined now: a class
+       template's member class's, Exponent(int) from using UP::UP in
+       llvm-libc's FPStorage<T>) */
+    if (k.implicit && k.details().inherited_constructor && !k.definition)
+        analyse_postponed_body(x.entity_b());
     if (k.implicit && !k.details().inherited_constructor) {
         /* [class.default.ctor]/4: the implicit default constructor of a
            class with no members does nothing where its bases' do; one with a
