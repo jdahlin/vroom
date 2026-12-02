@@ -6548,6 +6548,9 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     if (v.extent && v.base == UINT32_MAX)
         return 0;
     qualified_type pointee = pointer.operand;
+    const struct type pointee_record = type_table[pointee.unqualified()];
+    bool void_pointer = pointee_record.kind == type_kind::fundamental &&
+                        pointee_record.fundamental == fundamental_type::void_;
     auto entity_object = [&](entity_index e, qualified_type &type) -> uint32_t {
         const entity &x = entity_table[e];
         if (x.kind != entity_kind::variable || x.automatic ||
@@ -6570,10 +6573,16 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             return 0;
         const constant_evaluation::object &o = state.objects[v.first];
         /* a designated member of a static object: the tree of its address
-           when it is a pointer of the type asked for */
-        if (o.static_part && o.tree &&
-            semantics[o.tree].type.unqualified() == t.unqualified())
-            return o.tree;
+           when it is a pointer of the type asked for, or converted to
+           cv void* ([conv.ptr]/2) */
+        if (o.static_part && o.tree) {
+            if (semantics[o.tree].type.unqualified() == t.unqualified())
+                return o.tree;
+            if (void_pointer)
+                return expression_node(
+                    semantic_kind::conversion, m, at, o.tree, 0,
+                    static_cast<uint8_t>(conversion_kind::pointer));
+        }
         /* the variable under initialization: `this` in its constructor */
         if (initialized_static_object(state, v.first)) {
             base_node = entity_object(state.initialized_variable, base_type);
@@ -6604,10 +6613,24 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
                 static_cast<uint8_t>(conversion_kind::function_to_pointer));
         }
         base_node = entity_object(o.entity, base_type);
-        if (!base_node || base_type.unqualified() != pointee.unqualified())
+        if (!base_node)
             return 0;
-        expression_meaning am = m;
-        return expression_node(semantic_kind::address, am, at, base_node);
+        if (base_type.unqualified() == pointee.unqualified()) {
+            expression_meaning am = m;
+            return expression_node(semantic_kind::address, am, at, base_node);
+        }
+        /* [conv.ptr]/2: a pointer to an object type converted to cv void* */
+        if (void_pointer) {
+            expression_meaning am = m;
+            am.type =
+                qualified_type::make(type_table.pointer_to(base_type), cv_none);
+            uint32_t addr =
+                expression_node(semantic_kind::address, am, at, base_node);
+            return expression_node(
+                semantic_kind::conversion, m, at, addr, 0,
+                static_cast<uint8_t>(conversion_kind::pointer));
+        }
+        return 0;
     }
     /* an element of the array a variable is or a string literal makes */
     if (!v.extent)
