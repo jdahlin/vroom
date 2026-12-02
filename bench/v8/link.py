@@ -128,7 +128,7 @@ def compile_all(a, commands, targets):
     ok = set()
     for target in targets:
         _, source, args = commands[target]
-        if not source.endswith(('.cc', '.cpp', '.c')):
+        if not source.endswith(('.cc', '.cpp', '.c', '.S')):
             continue
         if source in GENERATED:
             continue
@@ -222,8 +222,9 @@ class Tree:
 GENERATED_OBJECTS = set()
 
 
-def run_snapshot(commands, text):
-    """Run the mixed mksnapshot and compile what it writes with clang."""
+def run_snapshot(a, commands, text):
+    """Run the mixed mksnapshot and compile what it writes with clang, or
+    with vpp (--generated vcc)."""
     line = next(x for x in text.splitlines() if './mksnapshot ' in x
                 and '--embedded_src' in x)
     words = shlex.split(line)
@@ -248,9 +249,12 @@ def run_snapshot(commands, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.lexists(path):
             os.remove(path)
+        if a.generated == 'vcc':
+            compiler = os.path.abspath(os.path.join(a.bin_dir, 'vpp'))
         subprocess.run([compiler] + args +
                        ['-c', os.path.join(TREE, source), '-o', path],
                        cwd=BUILD, check=True)
+        print('%s: compiled by %s' % (source, a.generated))
 
 
 def run_scripts(scripts):
@@ -351,6 +355,8 @@ def main():
     ap.add_argument('--mjsunit', type=int, default=0, metavar='STEP')
     ap.add_argument('--no-compile', action='store_true')
     ap.add_argument('--linker', choices=('lld', 'vlink'), default='lld')
+    ap.add_argument('--generated', choices=('clang', 'vcc'), default='clang',
+                    help='the compiler of what mksnapshot writes')
     ap.add_argument('--only', action='append', default=[])
     ap.add_argument('--skip', action='append', default=[])
     ap.add_argument('--list')
@@ -390,7 +396,7 @@ def main():
     tree = Tree(commands, chosen)
     tree.archives = archives
     tree.link(a, 'mksnapshot', link_command(text, 'mksnapshot'))
-    run_snapshot(tree_commands, text)
+    run_snapshot(a, tree_commands, text)
     tree.link(a, 'd8', link_command(text, 'd8'))
     scripts = a.scripts or [os.path.join(HERE, 'smoke.js')]
     good = run_scripts([os.path.abspath(s) for s in scripts])
