@@ -30,7 +30,10 @@ bool semantic_analysis::is_integral(qualified_type t) const
 
 bool semantic_analysis::is_floating(qualified_type t) const
 {
-    return fundamental_type_is_floating(fundamental_of(t));
+    /* [ext:gnu_float128] a floating-point type too (its values are not
+       folded: fold_binary, expression) */
+    fundamental_type f = fundamental_of(t);
+    return fundamental_type_is_floating(f) || f == fundamental_type::float128;
 }
 
 bool semantic_analysis::is_arithmetic(qualified_type t) const
@@ -370,14 +373,17 @@ void semantic_analysis::convert_arithmetic(expression_meaning &m,
     m.bit_field_width = 0;
     if (from == to)
         return;
+    /* ([ext:gnu_float128] a floating-point type here) */
+    auto floating = [](fundamental_type f) {
+        return fundamental_type_is_floating(f) ||
+               f == fundamental_type::float128;
+    };
     conversion_kind kind = conversion_kind::integral;
     if (to == fundamental_type::bool_)
         kind = conversion_kind::boolean;
-    else if (fundamental_type_is_floating(from) &&
-             fundamental_type_is_floating(to))
+    else if (floating(from) && floating(to))
         kind = conversion_kind::floating;
-    else if (fundamental_type_is_floating(from) ||
-             fundamental_type_is_floating(to))
+    else if (floating(from) || floating(to))
         kind = conversion_kind::floating_integral;
     converted(m, kind);
 }
@@ -389,10 +395,16 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
     fundamental_type from = fundamental_of(m.type);
     m.type = qualified_type::make(type_table.fundamental(to), cv_none);
     m.zero_literal = false;
-    if (fundamental_type_is_floating(to))
+    if (fundamental_type_is_floating(to) || to == fundamental_type::float128)
         m.beyond_integral_constant = true;
     if (m.evaluation != constness::constant || from == to)
         return;
+    /* [ext:gnu_float128] its values are not kept */
+    if (from == fundamental_type::float128 ||
+        to == fundamental_type::float128) {
+        m.evaluation = constness::unknown;
+        return;
+    }
     if ((fundamental_type_is_floating(from) &&
          fundamental_type_is_floating(to) &&
          tokens.files.floating_point_pragma)) {
@@ -605,8 +617,14 @@ semantic_analysis::usual_arithmetic_conversions(expression_meaning &a,
        converted to long double.  Otherwise, if either operand is double,
        the other shall be converted to double.  Otherwise, if either
        operand is float, the other shall be converted to float." */
-    if (x == fundamental_type::long_double ||
-        y == fundamental_type::long_double)
+    /* [ext:gnu_float128] above double (x87's long double and __float128
+       together are refused by binary128_conversion, as by clang) */
+    if ((x == fundamental_type::float128 || y == fundamental_type::float128) &&
+        x != fundamental_type::long_double &&
+        y != fundamental_type::long_double)
+        common = fundamental_type::float128;
+    else if (x == fundamental_type::long_double ||
+             y == fundamental_type::long_double)
         common = fundamental_type::long_double;
     else if (x == fundamental_type::double_ || y == fundamental_type::double_)
         common = fundamental_type::double_;
@@ -920,7 +938,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
         }
         fundamental_type t = target.fundamental;
         if (fundamental_type_is_integral(t) ||
-            fundamental_type_is_floating(t)) {
+            fundamental_type_is_floating(t) ||
+            t == fundamental_type::float128) {
             if (is_arithmetic(m.type)) {
                 convert_arithmetic(m, t);
                 return analysis_result::well_formed;
