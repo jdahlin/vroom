@@ -606,6 +606,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     *xr[64];
 
     memset(&E, 0, sizeof(E));
+    static _Atomic uint64_t codegen_round_serial;
+    E.borrow_serial = atomic_fetch_add(&codegen_round_serial, 1) + 1;
     E.compile_context = c;
     E.options = o;
     E.inline_everywhere = mf;
