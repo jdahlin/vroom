@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <algorithm>
 #include <math.h>
 
 #include "../cplusplus-internal.h"
