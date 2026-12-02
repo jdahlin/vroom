@@ -60,7 +60,27 @@ virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
 
 namespace
 {
-static void virbuild_predecessors_rebuild_preserving_bparams(codegen_context *e)
+/* an edge from -> to that threading made in place of from -> via -> to: its
+ * arguments for to are via's, with via's parameter replaced by what from passed */
+struct ThreadedEdge {
+    uint32_t from, via, to, parameter;
+};
+
+/* the argument of old edge from -> b for parameter bp, or 0 */
+static uint32_t virbuild_old_argument(const virbuild_context *V, uint32_t bp,
+                                      uint32_t b, uint32_t from,
+                                      const uint32_t *old_preds,
+                                      const uint32_t *old_first,
+                                      const uint32_t *old_count)
+{
+    for (uint32_t k = 0; k < old_count[b]; k++)
+        if (old_preds[old_first[b] + k] == from)
+            return V->extra[V->insns[bp].insn.b + k];
+    return 0;
+}
+
+static void virbuild_predecessors_rebuild_preserving_bparams(
+    codegen_context *e, const ThreadedEdge *edges, uint32_t nedges)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t nb = V->block_count, old_pc = V->predecessor_count;
@@ -100,20 +120,29 @@ static void virbuild_predecessors_rebuild_preserving_bparams(codegen_context *e)
         for (uint32_t bp = kb->first_parameter; bp; bp = V->insns[bp].next) {
             if (V->forward[bp] != bp)
                 continue;
-            uint32_t base = V->insns[bp].insn.b;
             for (uint32_t j = 0; j < kb->predecessor_count; j++) {
-                uint32_t p = V->predecessors[kb->predecessor_first + j];
-                uint32_t v = 0;
-                for (uint32_t k = 0; k < old_count[b]; k++) {
-                    if (old_preds[old_first[b] + k] == p) {
-                        v = V->extra[base + k];
-                        break;
-                    }
+                uint32_t P = V->predecessors[kb->predecessor_first + j];
+                uint32_t v = virbuild_old_argument(V, bp, b, P, old_preds,
+                                                   old_first, old_count);
+                for (uint32_t t = 0; !v && t < nedges; t++) {
+                    if (edges[t].from != P || edges[t].to != b)
+                        continue;
+                    v = virbuild_old_argument(V, bp, b, edges[t].via, old_preds,
+                                              old_first, old_count);
+                    if (virbuild_value_resolve(V, v) == edges[t].parameter)
+                        v = virbuild_old_argument(V, edges[t].parameter,
+                                                  edges[t].via, P, old_preds,
+                                                  old_first, old_count);
                 }
                 tmp[j] = v;
             }
-            memcpy(&V->extra[base], tmp,
-                   static_cast<size_t>(kb->predecessor_count) * sizeof *tmp);
+            if (kb->predecessor_count > old_count[b])
+                V->insns[bp].insn.b =
+                    virbuild_extra_append(e, tmp, kb->predecessor_count);
+            else
+                memcpy(&V->extra[V->insns[bp].insn.b], tmp,
+                       static_cast<size_t>(kb->predecessor_count) *
+                           sizeof *tmp);
         }
     }
     free(tmp);
@@ -128,8 +157,14 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     virbuild_context *V = e->vir_builder;
     uint64_t ncnt =
         static_cast<uint64_t>(V->insn_count) + V->block_order_count + 1;
-    uint32_t *cnt = static_cast<uint32_t *>(
-        virbuild_pass_scratch_get(e, ncnt * sizeof *cnt));
+    /* the use counts, then the threaded edges (at most one per predecessor edge) */
+    uint64_t nedge_max = static_cast<uint64_t>(V->predecessor_count) + 1;
+    ncnt += ncnt & 1; /* the edges 8-aligned */
+    uint32_t *cnt = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, ncnt * sizeof *cnt + nedge_max * sizeof(ThreadedEdge)));
+    ThreadedEdge *edges =
+        static_cast<ThreadedEdge *>(static_cast<void *>(cnt + ncnt));
+    uint32_t nedges = 0;
     bool any = false, again = true;
 
     memset(cnt, 0, static_cast<size_t>(ncnt) * sizeof *cnt);
@@ -150,7 +185,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                                       cnt[virbuild_value_resolve(V, *o)]++);
     }
     /* Jump threading on constant block parameters: if block M only tests a
-     * single live BPARAM p (directly or via icmp_ne/eq(p, 0)) and branches to
+     * single live BPARAM p (directly, icmp.eq/ne(p, K) or xor(p, K)) and branches to
      * parameter-free T/F, redirect any predecessor passing a constant for p
      * directly to T or F, then rebuild RPO and predecessors preserving BPARAMs. */
     bool threaded = false;
@@ -192,21 +227,30 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             V->insns[tm].insn.op != vir::VIR_OP_BRIF)
             continue;
         uint32_t T = V->insns[tm].insn.b, F = V->insns[tm].insn.c;
-        if (T == M || F == M || T == F || V->blocks[T].first_parameter ||
-            V->blocks[F].first_parameter)
+        if (T == M || F == M || T == F)
             continue;
         uint32_t cond = virbuild_value_resolve(V, V->insns[tm].insn.a);
+        /* the condition: p, icmp.eq/ne p, K or xor p, K (a negated flag) */
         uint32_t p = cond, cmp_insn = 0;
-        bool inv = false;
-        if (V->insns[p].insn.op == vir::VIR_OP_ICMP && V->insns[p].block == M) {
-            int cc = V->insns[p].insn.flags & 15;
-            int64_t zero = 0;
+        int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K */
+        int64_t key = 0;
+        if (V->insns[p].block == M &&
+            (V->insns[p].insn.op == vir::VIR_OP_ICMP ||
+             V->insns[p].insn.op == vir::VIR_OP_XOR)) {
             uint32_t ca = virbuild_value_resolve(V, V->insns[p].insn.a);
             uint32_t cb = virbuild_value_resolve(V, V->insns[p].insn.b);
-            if ((cc == 0 || cc == 1) &&
-                virbuild_value_integer_constant(V, cb, &zero) && !zero) {
+            int kind = 3;
+            if (V->insns[p].insn.op == vir::VIR_OP_ICMP) {
+                int cc = V->insns[p].insn.flags & 15;
+                kind = 0;
+                if (cc == 0)
+                    kind = 1;
+                else if (cc == 1)
+                    kind = 2;
+            }
+            if (kind && virbuild_value_integer_constant(V, cb, &key)) {
                 cmp_insn = p;
-                inv = (cc == 0);
+                test = kind;
                 p = ca;
             }
         }
@@ -244,13 +288,31 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             int64_t cval = 0;
             if (!virbuild_value_integer_constant(V, val, &cval))
                 continue;
-            bool nonzero = cval != 0;
-            if (V->insns[p].insn.type == vir::VIR_TYPE_I32)
-                nonzero = static_cast<uint32_t>(cval) != 0;
+            if (V->insns[p].insn.type == vir::VIR_TYPE_I32) {
+                cval = static_cast<uint32_t>(cval);
+                key = static_cast<uint32_t>(key);
+            }
+            bool taken = cval != 0;
+            if (test == 1)
+                taken = cval == key;
+            else if (test == 2)
+                taken = cval != key;
+            else if (test == 3)
+                taken = (cval ^ key) != 0;
             uint32_t target = F;
-            if (nonzero ^ inv)
+            if (taken)
                 target = T;
             vir::Insn *pt = &V->insns[V->blocks[P].terminator].insn;
+            if (V->blocks[target].first_parameter) {
+                /* P must not reach target already (two edges, one list of
+                   arguments), and gets M's arguments for it */
+                bool reaches = pt->op == vir::VIR_OP_BRIF &&
+                               (pt->b == target || pt->c == target);
+                for (uint32_t t = 0; t < nedges; t++)
+                    reaches |= edges[t].from == P && edges[t].to == target;
+                if (reaches)
+                    continue;
+            }
             if (pt->op == vir::VIR_OP_BR && pt->a == M) {
                 pt->a = target;
             } else if (pt->op == vir::VIR_OP_BRIF &&
@@ -262,11 +324,13 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             } else {
                 continue;
             }
+            if (V->blocks[target].first_parameter)
+                edges[nedges++] = VCC_LITERAL(ThreadedEdge, P, M, target, p);
             threaded = true;
         }
     }
     if (threaded) {
-        virbuild_predecessors_rebuild_preserving_bparams(e);
+        virbuild_predecessors_rebuild_preserving_bparams(e, edges, nedges);
         return true;
     }
     while (again) {

@@ -144,6 +144,10 @@ static const virbuild_pass virbuild_passes[] = {
      U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
     {"condition-merge", virbuild_conditions_merge, O | P, 0, O | P,
      VIRBUILD_PASS_FLAG_THEN_TRIVIAL, nullptr}, /* condition-merge.c */
+    /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
+       known flag, a branch on a constant) */
+    {"simplify-merged", virbuild_pass_simplify, O | P, 0, O | P | D,
+     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
     {"if-conversion", virbuild_if_convert, O | P, 0, O | P,
      VIRBUILD_PASS_FLAG_THEN_TRIVIAL, nullptr}, /* if-conversion.c */
     /* (loop-constants, virbuild_loop_constants_pin, runs inside vectorize, per loop: a row of its own needs vectorize.c) */
