@@ -570,6 +570,28 @@ bool semantic_analysis::deduce_conversion_templates(
                     continue;
                 return false;
             }
+            /* [temp.deduct]/5: "If the function template has associated
+               constraints ([temp.constr.decl]), those constraints are
+               checked for satisfaction ([temp.constr.constr]).  If the
+               constraints are not satisfied, type deduction fails" (V8's
+               turboshaft Var<T>::operator V<U>() requires
+               v_traits<U>::implicitly_constructible_from<T>) */
+            bool satisfied = true;
+            analysis_result cr =
+                template_constraints_satisfied(g, values, satisfied);
+            if (cr != analysis_result::well_formed) {
+                unevaluated--;
+                substituting--;
+                if (cr == analysis_result::ill_formed &&
+                    undo_substitution(mark))
+                    continue;
+                return false;
+            }
+            if (!satisfied) {
+                unevaluated--;
+                substituting--;
+                continue;
+            }
             analysis_result r =
                 instantiate(current_declaration, ft.entity, values.data(),
                             ft.parameter_count, spec);

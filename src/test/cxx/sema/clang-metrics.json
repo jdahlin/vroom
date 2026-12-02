@@ -1,11 +1,11 @@
 {
  "constants_refuted": 24,
- "constants_verified": 115689,
+ "constants_verified": 115688,
  "crashes": 0,
- "decl_agree": 103392,
+ "decl_agree": 103393,
  "decl_not_parsed": 6388,
  "decl_unsupported": 23759,
- "decl_we_accept": 4801,
+ "decl_we_accept": 4800,
  "decl_we_reject": 486,
  "declared_refuted": 9,
  "declared_verified": 31170,
@@ -21,7 +21,7 @@
  "symbols_verified": 4687,
  "tests": 2867,
  "types_refuted": 34,
- "types_verified": 185361,
+ "types_verified": 185360,
  "unsupported_by_subclause": {
   "basic.def.odr": 150,
   "basic.link": 54,
