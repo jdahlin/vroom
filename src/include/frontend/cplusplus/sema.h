@@ -6645,6 +6645,7 @@ class semantic_analysis
     analysis_result class_conversion(SyntaxRef n, entity_index c,
                                      expression_meaning &m);
     /* ... the prvalue of class c direct-initialized by the arguments */
+    bool derived_from(entity_index derived, entity_index base);
     bool sibling_specialization_constructor(entity_index c,
                                             entity_index source) const;
     analysis_result class_direct_initialization(

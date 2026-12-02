@@ -96,6 +96,23 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
             return 0;
         arguments.append(a);
     }
+    /* [class.copy.ctor]/11: an implicit copy or move constructor of a
+       trivially copyable class, an entity only because a constructor
+       template is declared beside it (/6), copies the object's bytes where
+       it is called: no function of its own */
+    if (n.count == 1 && analysis.entity_table[n.entity_b()].implicit &&
+        ft.parameter_count == 1 && !vtt) {
+        const struct type &p0 = record(parameters[0]);
+        entity_index klass = analysis.entity_table[n.entity_b()].enclosing;
+        if ((p0.kind == type_kind::lvalue_reference ||
+             p0.kind == type_kind::rvalue_reference) &&
+            record(p0.operand).kind == type_kind::class_type &&
+            record(p0.operand).entity == klass &&
+            analysis.trivial_copy_constructor(klass)) {
+            cc::ast_qualified_type t = ast_unqualified_type(type_of(object));
+            return assign(t, object, dereference(arguments[0], t));
+        }
+    }
     uint32_t call = special_call(
         n.entity_b(), address_of(object, pointer_to(type_of(object))),
         {arguments.data(), n.count}, at, vtt);
