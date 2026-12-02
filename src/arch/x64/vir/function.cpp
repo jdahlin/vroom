@@ -228,7 +228,12 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     /* an exception function keeps rbp: an invoke with stack arguments lowers rsp around its call, and
        the unwinder enters the pad with rsp as at the call ([except.handle]/9: the stack is as at the
        try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
-    bool spframe = e->unit->options->omit_frame_pointer &&
+    /* -fstack-protector*: whether the builder's walk of the function asked for a canary
+       (walk_local_slot_t: arrays, aggregates, address-taken locals, alloca; all under -all).
+       The printer stores and checks it relative to rbp, so the frame keeps its pointer. */
+    bool guarded = e->unit->options->sprot && e->walk_state->canary &&
+                   e->walk_state->stack_pointer_needed;
+    bool spframe = e->unit->options->omit_frame_pointer && !guarded &&
                    !e->unit->cleanups_disabled && !ms &&
                    !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
@@ -269,7 +274,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         regs.alloc[1] |= X64_VIR_HIGH_VECTORS;
     }
     *why = VIRBUILD_FAILURE(x64_unsupported_target_option);
-    if (e->unit->options->sprot || x64_target_has_no_simd(e))
+    if (x64_target_has_no_simd(e))
         return false;
     const attrs *attrs = codegen_symbol_attributes(e->compile_context, sym);
     if (attrs && attrs->interrupt) {
@@ -508,6 +513,12 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                                        f->block_count + 1, sizeof *W->eh_pad));
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
         }
+    }
+    if (guarded) {
+        /* the canary's slot first, above every local (as the walker's, statement.cpp) */
+        e->walk_state->canary =
+            static_cast<int32_t>(walk_slot_temporary(e, 8, 8));
+        e->walk_state->stack_pointer_needed = true;
     }
     if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET) {
         L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
