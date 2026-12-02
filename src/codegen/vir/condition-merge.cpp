@@ -58,6 +58,8 @@ virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
     }
 }
 
+namespace
+{
 static void virbuild_predecessors_rebuild_preserving_bparams(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
@@ -119,6 +121,7 @@ static void virbuild_predecessors_rebuild_preserving_bparams(codegen_context *e)
     free(old_first);
     free(old_count);
 }
+} // namespace
 
 VPRIV bool virbuild_conditions_merge(codegen_context *e)
 {
@@ -212,10 +215,12 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             int64_t cval = 0;
             if (!virbuild_value_integer_constant(V, val, &cval))
                 continue;
-            bool nonzero = V->insns[p].insn.type == vir::VIR_TYPE_I32
-                               ? (static_cast<uint32_t>(cval) != 0)
-                               : (cval != 0);
-            uint32_t target = (nonzero ^ inv) ? T : F;
+            bool nonzero = cval != 0;
+            if (V->insns[p].insn.type == vir::VIR_TYPE_I32)
+                nonzero = static_cast<uint32_t>(cval) != 0;
+            uint32_t target = F;
+            if (nonzero ^ inv)
+                target = T;
             vir::Insn *pt = &V->insns[V->blocks[P].terminator].insn;
             if (pt->op == vir::VIR_OP_BR && pt->a == M) {
                 pt->a = target;

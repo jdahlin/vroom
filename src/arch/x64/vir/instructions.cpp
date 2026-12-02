@@ -713,8 +713,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             (!strcmp(x64_x86_code_mnemonic(i->c), "ptestz") ||
              !strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))) {
             char text[128];
-            const char *cond =
-                !strcmp(x64_x86_code_mnemonic(i->c), "ptestc") ? "c" : "z";
+            const char *cond = "z";
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))
+                cond = "c";
 
             snprintf(text, sizeof text,
                      "\tvptest\t%%ymm%d, "

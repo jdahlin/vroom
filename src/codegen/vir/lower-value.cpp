@@ -2288,8 +2288,9 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
             x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[2])->a]));
         if (!strcmp(name, "ia32_ptestz256") ||
             !strcmp(name, "ia32_ptestc256")) {
-            const char *mnemonic =
-                !strcmp(name, "ia32_ptestc256") ? "ptestc" : "ptestz";
+            const char *mnemonic = "ptestz";
+            if (!strcmp(name, "ia32_ptestc256"))
+                mnemonic = "ptestc";
             uint32_t value[2];
             for (unsigned i = 0; i < 2; i++) {
                 codegen_value v = virbuild_walk_value_emit(e, arg[i]);
@@ -3310,11 +3311,12 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
             selected_3 = vir::VIR_OP_F2U;
         }
         if (CODEGEN_IS_X64(c) && !sg && it == vir::VIR_TYPE_I64) {
-            uint64_t limit_bits =
-                a == vir::VIR_TYPE_F32 ? 0x5f000000ull : 0x43e0000000000000ull;
+            uint64_t limit_bits = 0x43e0000000000000ull; /* 2^63 as double */
+            if (a == vir::VIR_TYPE_F32)
+                limit_bits = 0x5f000000ull; /* 2^63 as float */
             uint32_t limit = virbuild_constant_make(
-                e, vir::VIR_OP_FCONST, a, static_cast<uint32_t>(limit_bits),
-                static_cast<uint32_t>(limit_bits >> 32), 0);
+                e, vir::VIR_OP_FCONST, a, 0, static_cast<uint32_t>(limit_bits),
+                static_cast<uint32_t>(limit_bits >> 32));
             uint32_t small = virbuild_insn_append(
                 e, vir::VIR_OP_FCMP, vir::VIR_TYPE_I32, 2, x, limit, 0);
             uint32_t lo =
