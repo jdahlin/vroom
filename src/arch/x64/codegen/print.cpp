@@ -1750,7 +1750,8 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
                 [X64_X87_POP] = "fstp\t%st(0)",
                 [X64_X87_STCW] = "fnstcw",
                 [X64_X87_LDCW] = "fldcw",
-                [X64_X87_LDZ] = "fldz"};
+                [X64_X87_LDZ] = "fldz",
+                [X64_X87_SQRT] = "fsqrt"};
 
             common::vtext_char_append(b, '\t');
             if (i->condition == X64_X87_LD || i->condition == X64_X87_STP)
