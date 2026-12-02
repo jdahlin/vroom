@@ -58,6 +58,68 @@ virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
     }
 }
 
+static void virbuild_predecessors_rebuild_preserving_bparams(codegen_context *e)
+{
+    virbuild_context *V = e->vir_builder;
+    uint32_t nb = V->block_count, old_pc = V->predecessor_count;
+    uint32_t *old_preds = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(old_pc) + 1) * sizeof *old_preds));
+    uint32_t *old_first = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(nb) + 1) * sizeof *old_first));
+    uint32_t *old_count = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(nb) + 1) * sizeof *old_count));
+    if (!old_preds || !old_first || !old_count) {
+        free(old_preds);
+        free(old_first);
+        free(old_count);
+        virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+    }
+    memcpy(old_preds, V->predecessors, old_pc * sizeof *old_preds);
+    for (uint32_t b = 0; b < nb; b++) {
+        old_first[b] = V->blocks[b].predecessor_first;
+        old_count[b] = V->blocks[b].predecessor_count;
+    }
+    virbuild_block_order_compute(e);
+    virbuild_block_predecessors_compute(e);
+    uint32_t tmp_cap = 0;
+    uint32_t *tmp = nullptr;
+    for (uint32_t i = 0; i < V->block_order_count; i++) {
+        uint32_t b = V->block_order[i];
+        virbuild_preir_block *kb = &V->blocks[b];
+        if (!kb->first_parameter || !kb->predecessor_count)
+            continue;
+        if (kb->predecessor_count > tmp_cap) {
+            tmp_cap = kb->predecessor_count;
+            tmp = static_cast<uint32_t *>(
+                realloc(tmp, static_cast<size_t>(tmp_cap) * sizeof *tmp));
+            if (!tmp)
+                virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+        }
+        for (uint32_t bp = kb->first_parameter; bp; bp = V->insns[bp].next) {
+            if (V->forward[bp] != bp)
+                continue;
+            uint32_t base = V->insns[bp].insn.b;
+            for (uint32_t j = 0; j < kb->predecessor_count; j++) {
+                uint32_t p = V->predecessors[kb->predecessor_first + j];
+                uint32_t v = 0;
+                for (uint32_t k = 0; k < old_count[b]; k++) {
+                    if (old_preds[old_first[b] + k] == p) {
+                        v = V->extra[base + k];
+                        break;
+                    }
+                }
+                tmp[j] = v;
+            }
+            memcpy(&V->extra[base], tmp,
+                   static_cast<size_t>(kb->predecessor_count) * sizeof *tmp);
+        }
+    }
+    free(tmp);
+    free(old_preds);
+    free(old_first);
+    free(old_count);
+}
+
 VPRIV bool virbuild_conditions_merge(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
@@ -83,6 +145,95 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
         if (V->blocks[b].terminator)
             VIRBUILD_FOR_EACH_OPERAND(V, V->blocks[b].terminator, o,
                                       cnt[virbuild_value_resolve(V, *o)]++);
+    }
+    /* Jump threading on constant block parameters: if block M only tests a
+     * single live BPARAM p (directly or via icmp_ne/eq(p, 0)) and branches to
+     * parameter-free T/F, redirect any predecessor passing a constant for p
+     * directly to T or F, then rebuild RPO and predecessors preserving BPARAMs. */
+    bool threaded = false;
+    for (uint32_t i = 0; i < V->block_order_count; i++) {
+        uint32_t M = V->block_order[i];
+        virbuild_preir_block *km = &V->blocks[M];
+        uint32_t tm = km->terminator;
+        if (!km->is_reachable || !km->first_parameter ||
+            !km->predecessor_count || !tm ||
+            V->insns[tm].insn.op != vir::VIR_OP_BRIF)
+            continue;
+        uint32_t T = V->insns[tm].insn.b, F = V->insns[tm].insn.c;
+        if (T == M || F == M || T == F || V->blocks[T].first_parameter ||
+            V->blocks[F].first_parameter)
+            continue;
+        uint32_t cond = virbuild_value_resolve(V, V->insns[tm].insn.a);
+        uint32_t p = cond, cmp_insn = 0;
+        bool inv = false;
+        if (V->insns[p].insn.op == vir::VIR_OP_ICMP && V->insns[p].block == M) {
+            int cc = V->insns[p].insn.flags & 15;
+            int64_t zero = 0;
+            uint32_t ca = virbuild_value_resolve(V, V->insns[p].insn.a);
+            uint32_t cb = virbuild_value_resolve(V, V->insns[p].insn.b);
+            if ((cc == 0 || cc == 1) &&
+                virbuild_value_integer_constant(V, cb, &zero) && !zero) {
+                cmp_insn = p;
+                inv = (cc == 0);
+                p = ca;
+            }
+        }
+        if (V->insns[p].insn.op != vir::VIR_OP_BPARAM || V->insns[p].block != M)
+            continue;
+        bool ok_m = true;
+        for (uint32_t bp = km->first_parameter; bp; bp = V->insns[bp].next) {
+            if (V->forward[bp] != bp)
+                continue;
+            if (bp != p || cnt[bp] != 1) {
+                ok_m = false;
+                break;
+            }
+        }
+        if (!ok_m)
+            continue;
+        for (uint32_t q = km->first_insn; q; q = V->insns[q].next) {
+            if (virbuild_value_resolve(V, q) != q ||
+                virbuild_promote_store_is_dead(V, q))
+                continue;
+            if (q == cmp_insn && cnt[q] == 1)
+                continue;
+            ok_m = false;
+            break;
+        }
+        if (!ok_m)
+            continue;
+        for (uint32_t j = 0; j < km->predecessor_count; j++) {
+            uint32_t P = V->predecessors[km->predecessor_first + j];
+            if (P == M || !V->blocks[P].is_reachable ||
+                !V->blocks[P].terminator)
+                continue;
+            uint32_t val =
+                virbuild_value_resolve(V, V->extra[V->insns[p].insn.b + j]);
+            int64_t cval = 0;
+            if (!virbuild_value_integer_constant(V, val, &cval))
+                continue;
+            bool nonzero = V->insns[p].insn.type == vir::VIR_TYPE_I32
+                               ? (static_cast<uint32_t>(cval) != 0)
+                               : (cval != 0);
+            uint32_t target = (nonzero ^ inv) ? T : F;
+            vir::Insn *pt = &V->insns[V->blocks[P].terminator].insn;
+            if (pt->op == vir::VIR_OP_BR && pt->a == M) {
+                pt->a = target;
+            } else if (pt->op == vir::VIR_OP_BRIF &&
+                       (pt->b == M) != (pt->c == M)) {
+                if (pt->b == M)
+                    pt->b = target;
+                else
+                    pt->c = target;
+            } else {
+                continue;
+            }
+            threaded = true;
+        }
+    }
+    if (threaded) {
+        virbuild_predecessors_rebuild_preserving_bparams(e);
+        return true;
     }
     while (again) {
         again = false;
