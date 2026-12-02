@@ -19,7 +19,11 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
          common::vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local *l = &debug_local;
 
-        for (uint32_t k = 0; !l->is_placed && k < V->slot_count; k++) {
+        uint32_t limit = V->slot_count;
+
+        if (l->slot_limit && l->slot_limit < limit)
+            limit = l->slot_limit;
+        for (uint32_t k = limit; !l->is_placed && k-- > 0;) {
             const virbuild_preir_slot *s = &V->slots[k];
 
             if (s->is_pinned && s->off == l->offset &&
@@ -46,6 +50,12 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
  * offsets[k] receives slot k's offset. */
 namespace codegen
 {
+/* the VIR slots made so far (a -g local's slot_limit) */
+VPRIV uint32_t virbuild_slot_count(const codegen_context *e)
+{
+    return e->vir_builder->slot_count;
+}
+
 void virbuild_slots_place(codegen_context *e, vir::Function *f,
                           int64_t *offsets,
                           int64_t (*allocate)(codegen_context *e, uint64_t size,

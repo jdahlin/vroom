@@ -112,7 +112,10 @@ struct walk_state {
     uint32_t local_slot_count, inline_local_depth;
     uint32_t label_count; /* local labels handed out in this function (1..) */
     uint32_t generation;  /* bindings below are valid when their gen is this */
-    uint32_t *symbol_generations;              /* per sym */
+    uint32_t *symbol_generations; /* per sym */
+    /* per sym: its storage went back to the free list at its block's end
+       when this is gen (a block walked twice frees it once) */
+    uint32_t *symbol_freed_generations;
     int64_t *symbol_offsets;                   /* per sym: frame offset */
     uint32_t *label_generations, *user_labels; /* per user label: local label */
     uint32_t *
@@ -197,6 +200,83 @@ struct walk_state {
     uint32_t switch_selected_case;
     bool stack_pointer_needed;
 };
+
+namespace codegen
+{
+/* Frame storage given back (a statement's temporaries, an inline copy's
+   locals, a block's locals at the block's end): ranges [offset, offset +
+   size) below the frame base, merged with their neighbours. */
+static inline void walk_slot_free_give(walk_state *W, int64_t offset,
+                                       uint64_t size)
+{
+    if (!size)
+        return;
+    for (bool merged = true; merged;) {
+        merged = false;
+        for (uint32_t i = 0; i < W->temporary_slot_free_count; i++) {
+            walk_temporary_slot f = W->temporary_slots_free[i];
+
+            if (f.offset + static_cast<int64_t>(f.size) == offset)
+                offset = f.offset;
+            else if (offset + static_cast<int64_t>(size) != f.offset)
+                continue;
+            size += f.size;
+            W->temporary_slots_free[i] =
+                W->temporary_slots_free[--W->temporary_slot_free_count];
+            merged = true;
+            break;
+        }
+    }
+    if (W->temporary_slot_free_count < WALK_TEMPORARY_SLOT_MAX &&
+        size <= UINT32_MAX)
+        W->temporary_slots_free[W->temporary_slot_free_count++] = VCC_LITERAL(
+            struct walk_temporary_slot, offset, static_cast<uint32_t>(size), 1);
+}
+
+/* size bytes aligned to align from the free ranges: the smallest range they
+   fit in, its rest given back; false when none fits */
+static inline bool walk_slot_free_take(walk_state *W, uint64_t size,
+                                       uint32_t align, int64_t *offset)
+{
+    uint32_t best = UINT32_MAX;
+    int64_t best_start = 0;
+
+    if (align < 1)
+        align = 1;
+    for (uint32_t i = 0; i < W->temporary_slot_free_count; i++) {
+        walk_temporary_slot f = W->temporary_slots_free[i];
+        /* offsets are negative: round up toward the frame base */
+        int64_t start = f.offset & ~static_cast<int64_t>(align - 1);
+
+        if (start < f.offset)
+            start += align;
+        if (start + static_cast<int64_t>(size) >
+            f.offset + static_cast<int64_t>(f.size))
+            continue;
+        if (best == UINT32_MAX || f.size < W->temporary_slots_free[best].size) {
+            best = i;
+            best_start = start;
+        }
+    }
+    if (best == UINT32_MAX)
+        return false;
+    walk_temporary_slot f = W->temporary_slots_free[best];
+
+    W->temporary_slots_free[best] =
+        W->temporary_slots_free[--W->temporary_slot_free_count];
+    walk_slot_free_give(W, f.offset,
+                        static_cast<uint64_t>(best_start - f.offset));
+    walk_slot_free_give(
+        W, best_start + static_cast<int64_t>(size),
+        static_cast<uint64_t>(f.offset + static_cast<int64_t>(f.size) -
+                              best_start - static_cast<int64_t>(size)));
+    if (align > W->frame_alignment)
+        W->frame_alignment = align;
+    *offset = best_start;
+    return true;
+}
+
+} // namespace codegen
 
 /* x86-64: the calling convention of the call, function or va_list the next WALK_LOWER(classify), WALK_LOWER(call),
    WALK_LOWER(params), WALK_LOWER(va_start) or WALK_LOWER(va_arg) is for (e->msabi; PLAN-win64.md WIN2): fty a function

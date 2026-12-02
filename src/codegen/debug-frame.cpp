@@ -31,6 +31,7 @@ VPRIV void codegen_debug_local_add(codegen_context *e, uint32_t s,
     l->is_placed = is_placed;
     l->is_indirect = is_indirect;
     l->scope = e->debug_scope_current;
+    l->slot_limit = 0;
     for (uint32_t k = l->scope; k; k = e->debug_scopes[k].parent)
         e->debug_scopes[k].has_objects = true;
 }

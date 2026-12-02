@@ -387,6 +387,23 @@ static void walk_lvalue_free_t(codegen_context *e, const codegen_lvalue *l)
 }
 
 /* a local's frame slot, made on first use */
+namespace codegen
+{
+/* a local's storage: a free range it fits in, else new */
+template <class Target>
+static int64_t walk_local_storage_t(codegen_context *e, uint64_t size,
+                                    uint32_t align)
+{
+    int64_t o;
+
+    if (!codegen::walk_slot_free_take(e->walk_state, size, align, &o))
+        return walk_slot_permanent_kind_t<Target>(e, size, align,
+                                                  WALK_SLOT_LOCAL);
+    Target::op_slot(e, o, size, align, WALK_SLOT_LOCAL);
+    return o;
+}
+} // namespace codegen
+
 template <class Target>
 int64_t walk_local_slot_t(codegen_context *e, uint32_t s)
 {
@@ -417,29 +434,19 @@ int64_t walk_local_slot_t(codegen_context *e, uint32_t s)
             } else {
                 align = 1;
             }
-            uint32_t i = W->temporary_slot_free_count;
-
             if (W->inline_local_depth &&
                 W->local_slot_count < WALK_TEMPORARY_SLOT_MAX &&
                 size <= UINT32_MAX) {
-                /* a local of an inline copy: a free slot, given back when the copy ends */
-                while (i-- > 0)
-                    if (W->temporary_slots_free[i].size == size &&
-                        W->temporary_slots_free[i].align == align)
-                        break;
-                if (i != UINT32_MAX) {
-                    W->symbol_offsets[s] = W->temporary_slots_free[i].offset;
-                    W->temporary_slots_free[i] =
-                        W->temporary_slots_free[--W->temporary_slot_free_count];
-                    Target::op_slot(e, W->symbol_offsets[s], size, align,
-                                    WALK_SLOT_LOCAL);
-                } else {
-                    W->symbol_offsets[s] = walk_slot_permanent_kind_t<Target>(
-                        e, size, align, WALK_SLOT_LOCAL);
-                }
+                /* a local of an inline copy: given back when the copy ends */
+                W->symbol_offsets[s] =
+                    codegen::walk_local_storage_t<Target>(e, size, align);
                 W->local_slots[W->local_slot_count++] =
                     VCC_LITERAL(struct walk_local_slot_entry,
                                 W->symbol_offsets[s], (uint32_t)size, align, s);
+            } else if (W->statement_depth && size <= UINT32_MAX) {
+                /* a block's local: given back at the block's end */
+                W->symbol_offsets[s] =
+                    codegen::walk_local_storage_t<Target>(e, size, align);
             } else {
                 W->symbol_offsets[s] = walk_slot_permanent_kind_t<Target>(
                     e, size, align, WALK_SLOT_LOCAL);
@@ -450,6 +457,12 @@ int64_t walk_local_slot_t(codegen_context *e, uint32_t s)
             bool vla = T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA;
             codegen_debug_local_add(e, s, W->symbol_offsets[s], !Target::is_vir,
                                     vla);
+            if constexpr (Target::is_vir) {
+                if (e->debug_local_count &&
+                    e->debug_locals[e->debug_local_count - 1].symbol == s)
+                    e->debug_locals[e->debug_local_count - 1].slot_limit =
+                        codegen::virbuild_slot_count(e);
+            }
         }
     }
     return W->symbol_offsets[s];

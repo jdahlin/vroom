@@ -229,7 +229,11 @@ enum {
     CODEGEN_NODE_HAS_LABEL = 1,
     CODEGEN_NODE_HAS_ALLOCA = 2,
     /* a function's body: it may hand an address in its frame to someone (no sibling calls) */
-    CODEGEN_NODE_FRAME_EXPOSED = 4
+    CODEGEN_NODE_FRAME_EXPOSED = 4,
+    /* a function's body: it calls setjmp (or a returns_twice function), so a
+       block's locals keep their storage after the block (walk: a longjmp may
+       come back into a block left since) */
+    CODEGEN_NODE_CALLS_SETJMP = 8
 }; /* per node: statement contains a label or case */
 
 struct codegen_call_edge {
@@ -266,6 +270,9 @@ struct codegen_debug_local {
     uint8_t base_register; /* offset is from this DWARF register, not the
                               frame base (0: the frame base) */
     uint32_t scope;        /* the block that declares it (0: the function) */
+    /* VIR: the slots made when it was noted; it is in the newest of them at
+       its offset (the walker reuses a dead block's storage) (0: any) */
+    uint32_t slot_limit;
 };
 /* a block of a function: its parent and, once printed, the line rows it
    spans: [first_row, end_row), UINT32_MAX as end_row the function's end */
@@ -1662,11 +1669,12 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
 /* codegen/vir/lower-memory.cpp: the VIR slots' frame offsets, slots with disjoint lifetimes sharing one */
 namespace codegen
 {
+VPRIV uint32_t virbuild_slot_count(const codegen_context *e);
 void virbuild_slots_place(codegen_context *e, vir::Function *f,
                           int64_t *offsets,
                           int64_t (*allocate)(codegen_context *e, uint64_t size,
                                               uint32_t align));
-}
+} // namespace codegen
 /* debug-frame.cpp: -g -O0, the locals of the function being emitted: one given the walker's
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
