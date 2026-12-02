@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""The generated simple forms (arch/a64/isa.h: registers and plain immediates)
+against llvm-mc: for every such form a few instructions (low, middle and high
+register numbers, sp/zr where the slot allows, the ends of an immediate range)
+are assembled by vasm and by llvm-mc, and the words must be equal.
+
+  bench/a64-forms-check.py [-v] [MNEMONIC...]"""
+import argparse, os, re, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.environ.get("VCC_BIN", os.path.join(ROOT, "build/linux/src"))
+MC = next((p for p in ("/usr/lib/llvm-23/bin/llvm-mc", "llvm-mc-23", "llvm-mc") if os.path.exists(p) or subprocess.run(["which", p], capture_output=True).returncode == 0), "llvm-mc")
+
+def load(header):
+    h = open(header).read()
+    names = re.findall(r'"([^"]+)"', re.search(r"a64_op_names\[a64_op_count\] = \{(.*?)\n\};", h, re.S).group(1))
+    operands = re.findall(r'"([^"]+)"', re.search(r"a64_operand_names\[\] = \{(.*?)\n\};", h, re.S).group(1))
+    first = [int(x) for x in re.search(r"a64_form_first\[a64_op_count \+ 1\] = \{(.*?)\n\};", h, re.S).group(1).replace(",", " ").split()]
+    forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8}), (\d+), (\d+), (\d+), (\d+), (\d)\},", h)
+    args = re.findall(r"\{static_cast<a64_operand>\((\d+)\), a64_slot::(\w+), (-?\d+), (-?\d+)\},", h)
+    return names, operands, first, forms, args
+
+def spell(slot, lo, hi, variant):
+    regs = [(1, 17, 30), (0, 9, 28), (30, 2, 15)][variant % 3]
+    r = regs[variant % 3]
+    if slot == "gpr32": return "wzr" if variant == 3 else f"w{r}"
+    if slot == "gpr32sp": return "wsp" if variant == 3 else f"w{r}"
+    if slot == "gpr64": return "xzr" if variant == 3 else f"x{r}"
+    if slot == "gpr64sp": return "sp" if variant == 3 else f"x{r}"
+    if slot.startswith("fpr"):
+        return {"fpr8": "b", "fpr16": "h", "fpr32": "s", "fpr64": "d", "fpr128": "q"}[slot] + str(r)
+    return "#" + str([lo, hi, (lo + hi) // 2, hi][variant % 4])
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-v", action="store_true")
+    ap.add_argument("mnemonic", nargs="*")
+    a = ap.parse_args()
+    names, operands, first, forms, args = load(os.path.join(BIN, "generated/include/arch/a64/isa.h"))
+    lines = []
+    for i, name in enumerate(names):
+        if a.mnemonic and name not in a.mnemonic: continue
+        for f in forms[first[i]:first[i + 1]]:
+            if f[6] != "1": continue
+            fa, n = int(f[4]), int(f[5])
+            for v in range(4):
+                ops = [spell(args[fa + k][1], int(args[fa + k][2]), int(args[fa + k][3]), v) for k in range(n)]
+                lines.append(f"{name} {', '.join(ops)}" if ops else name)
+    lines = sorted(set(lines))
+    bad = 0; total = len(lines)
+    with tempfile.TemporaryDirectory() as t:
+        open(f"{t}/a.s", "w").write("\n".join(lines) + "\n")
+        mc = subprocess.run([MC, "--triple=aarch64", "-mattr=+all", "-show-encoding", f"{t}/a.s"], capture_output=True, text=True)
+        want = {}
+        cur = None
+        enc = re.findall(r"^\s*(\S.*?)\s*//\s*encoding: \[(.*?)\]", mc.stdout, re.M)
+        for text, e in enc:
+            b = [int(x, 16) for x in e.split(",") if x.startswith("0x")]
+            if len(b) == 4: want[" ".join(text.replace(",", ", ").split())] = b
+        for l in lines:
+            key = " ".join(l.replace(",", ", ").split())
+            w = want.get(key)
+            if w is None:
+                total -= 1; continue
+            open(f"{t}/l.s", "w").write(l + "\n")
+            r = subprocess.run([f"{BIN}/vasm", f"{t}/l.s", "-o", f"{t}/l.o"], capture_output=True, text=True)
+            if r.returncode:
+                got = None
+            else:
+                subprocess.run(["/usr/lib/llvm-23/bin/llvm-objcopy", "-O", "binary", "-j", ".text", f"{t}/l.o", f"{t}/l.bin"])
+                got = list(open(f"{t}/l.bin", "rb").read())
+            if got != w:
+                bad += 1
+                if a.v or bad <= 15: print("DIFF", l, "llvm-mc", [hex(x) for x in w], "vasm", got and [hex(x) for x in got] or r.stderr.strip()[:60])
+    print(f"a64-forms-check: {total - bad}/{total} identical, {bad} differ")
+    return 1 if bad else 0
+
+sys.exit(main())

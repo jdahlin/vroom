@@ -124,6 +124,8 @@ arm64)
 	step bitint-float python3 bench/vcc-bitint-float.py --target aarch64-linux-gnu --bin-dir "$BUILD" --output "$LOGS/bitint-float" --cflag=-O3
 	step pic          python3 bench/vcc-pic.py
 	step vas-obj      python3 bench/vas-obj.py
+	step a64-isa-check python3 bench/a64-isa-check.py --check
+	step a64-forms-check python3 bench/a64-forms-check.py
 	step vlink-opts   python3 bench/vlink-opts.py
 	step onboarding   python3 bench/vcc-onboarding.py --target aarch64-linux-gnu --baseline
 	step bflayout     python3 bench/vcc-bflayout.py

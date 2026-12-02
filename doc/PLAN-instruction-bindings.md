@@ -270,3 +270,14 @@ hash table: `mn_row[op]`, text becomes an op once in `lookup`); mnemonics the
 .td lacks (bitfield aliases, at/dc/ic/tlbi) are `bindings/extra/a64-aliases.td` (our own A64Alias records, read after AArch64.td: an op and the target's forms).
 `as/forms.h`: `a64_find_form`, `a64_put`; `k_dp2` places Rd/Rn/Rm by the form's
 fields.  The other encoder classes still shift by hand (next: one class at a time).
+
+IB2 first slice: the generator reads each instruction's AsmString and operand
+types (registers: GPR32/64, GPR32/64sp, FPR8..128; immediates whose parser
+class is isImmInRange/isUImm/isSImm with no EncoderMethod) and marks a form
+`simple` when that is its whole syntax and every operand is a field of Inst
+(768 of 7605 forms).  enc.cpp's `encode_simple` runs before the hand tables;
+59 `mns` rows and the classes K_BR, K_CRC, K_EXC, K_EXTR, K_RDVL are gone.
+Kept for what InstAlias records give (default operands): ret, clrex, ror.
+`bench/a64-forms-check.py` assembles every simple form against llvm-mc
+(1620/1620).  Next slot types: vector arrangements, memory operands, shifted
+and extended registers, SVE; then InstAlias.

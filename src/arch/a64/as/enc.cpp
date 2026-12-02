@@ -312,10 +312,8 @@ enum {
     K_BFI,
     K_ADR,
     K_B,
-    K_BCOND,
     K_CBZ,
     K_TBZ,
-    K_BR,
     K_RET,
     K_LDST,
     K_LDSTU,
@@ -327,7 +325,6 @@ enum {
     K_FIXED,
     K_HINT,
     K_BTI,
-    K_EXC,
     K_BARRIER,
     K_MSR,
     K_MRS,
@@ -341,9 +338,7 @@ enum {
     K_CCMP,
     K_DP1,
     K_MUL,
-    K_CRC,
     K_DP2,
-    K_EXTR,
     K_VLD1,
     K_VREV,
     K_DUP,
@@ -360,7 +355,6 @@ enum {
     K_V3,
     K_UMOV,
     K_AT,
-    K_RDVL,
     K_PREG,
     K_V2,
     K_TBL,
@@ -389,8 +383,6 @@ struct Mn {
 /* sorted by name */
 static const Mn mns[] = {
     {a64_op::abs, K_IALIAS, 0x5ac02000, 3},
-    {a64_op::adc, K_DP2, 0x1a000000, 0},
-    {a64_op::adcs, K_DP2, 0x3a000000, 0},
     {a64_op::add, K_ADDSUB, 0, 0},
     {a64_op::addg, K_PAC, 0x91800000, 17},
     {a64_op::addp, K_ADDP, 0x0e20bc00, 0},
@@ -431,17 +423,6 @@ static const Mn mns[] = {
     {a64_op::bif, K_V3, 0x2ee01c00, 0},
     {a64_op::bit, K_V3, 0x2ea01c00, 0},
     {a64_op::bl, K_B, 0x94000000, R_AARCH64_CALL26},
-    {a64_op::blr, K_BR, 0xd63f0000, 0},
-    {a64_op::blraa, K_PAC, 0xd73f0800, 4},
-    {a64_op::blraaz, K_PAC, 0xd63f081f, 2},
-    {a64_op::blrab, K_PAC, 0xd73f0c00, 4},
-    {a64_op::blrabz, K_PAC, 0xd63f0c1f, 2},
-    {a64_op::br, K_BR, 0xd61f0000, 0},
-    {a64_op::braa, K_PAC, 0xd71f0800, 4},
-    {a64_op::braaz, K_PAC, 0xd61f081f, 2},
-    {a64_op::brab, K_PAC, 0xd71f0c00, 4},
-    {a64_op::brabz, K_PAC, 0xd61f0c1f, 2},
-    {a64_op::brk, K_EXC, 0xd4200000, 0},
     {a64_op::bsl, K_V3, 0x2e601c00, 0},
     {a64_op::bti, K_BTI, 0xd503241f, 0},
     {a64_op::cbnz, K_CBZ, 0x35000000, 0},
@@ -502,14 +483,6 @@ static const Mn mns[] = {
     {a64_op::cpyprt, K_CPY, 0x1d000400, 2},
     {a64_op::cpypwn, K_CPY, 0x1d000400, 4},
     {a64_op::cpypwt, K_CPY, 0x1d000400, 1},
-    {a64_op::crc32b, K_CRC, 0x1ac04000, 0},
-    {a64_op::crc32cb, K_CRC, 0x1ac05000, 0},
-    {a64_op::crc32ch, K_CRC, 0x1ac05400, 0},
-    {a64_op::crc32cw, K_CRC, 0x1ac05800, 0},
-    {a64_op::crc32cx, K_CRC, 0x9ac05c00, 1},
-    {a64_op::crc32h, K_CRC, 0x1ac04400, 0},
-    {a64_op::crc32w, K_CRC, 0x1ac04800, 0},
-    {a64_op::crc32x, K_CRC, 0x9ac04c00, 1},
     {a64_op::csdb, K_FIXED, 0xd503229f, 0},
     {a64_op::csel, K_CSEL, 0x1a800000, 0},
     {a64_op::cset, K_CSET, 0x1a9f07e0, 0},
@@ -517,7 +490,6 @@ static const Mn mns[] = {
     {a64_op::csinc, K_CSEL, 0x1a800400, 0},
     {a64_op::csinv, K_CSEL, 0x5a800000, 0},
     {a64_op::csneg, K_CSEL, 0x5a800400, 0},
-    {a64_op::ctz, K_IALIAS, 0x5ac01800, 3},
     {a64_op::dc, K_DC, 0, 0},
     {a64_op::dgh, K_FIXED, 0xd50320df, 0},
     {a64_op::dmb, K_BARRIER, 0xd50330bf, 0},
@@ -526,12 +498,8 @@ static const Mn mns[] = {
     {a64_op::eon, K_LOGIC, 2, 1},
     {a64_op::eor, K_LOGIC, 2, 0},
     {a64_op::eor3, K_SHA512, 0xce000000, 3},
-    {a64_op::eret, K_FIXED, 0xd69f03e0, 0},
-    {a64_op::eretaa, K_FIXED, 0xd69f0bff, 0},
-    {a64_op::eretab, K_FIXED, 0xd69f0fff, 0},
     {a64_op::esb, K_FIXED, 0xd503221f, 0},
     {a64_op::ext, K_EXT, 0x2e000000, 0},
-    {a64_op::extr, K_EXTR, 0x13800000, 0},
     {a64_op::fabs, K_FP, 0x1e20c000, 2},
     {a64_op::fadd, K_FP, 0x1e202800, 1},
     {a64_op::fccmp, K_FP, 0x1e200400, 5},
@@ -551,18 +519,13 @@ static const Mn mns[] = {
     {a64_op::fcvtzs, K_FP, 0x1e380000, 7},
     {a64_op::fcvtzu, K_FP, 0x1e390000, 7},
     {a64_op::fdiv, K_FP, 0x1e201800, 1},
-    {a64_op::fmadd, K_FP, 0x1f000000, 3},
     {a64_op::fmax, K_FP, 0x1e204800, 1},
     {a64_op::fmaxnm, K_FP, 0x1e206800, 1},
     {a64_op::fmin, K_FP, 0x1e205800, 1},
     {a64_op::fminnm, K_FP, 0x1e207800, 1},
     {a64_op::fmov, K_FMOV, 0, 0},
-    {a64_op::fmsub, K_FP, 0x1f008000, 3},
     {a64_op::fmul, K_FP, 0x1e200800, 1},
     {a64_op::fneg, K_FP, 0x1e214000, 2},
-    {a64_op::fnmadd, K_FP, 0x1f200000, 3},
-    {a64_op::fnmsub, K_FP, 0x1f208000, 3},
-    {a64_op::fnmul, K_FP, 0x1e208800, 1},
     {a64_op::frinta, K_FP, 0x1e264000, 2},
     {a64_op::frinti, K_FP, 0x1e27c000, 2},
     {a64_op::frintm, K_FP, 0x1e254000, 2},
@@ -572,13 +535,9 @@ static const Mn mns[] = {
     {a64_op::frintz, K_FP, 0x1e25c000, 2},
     {a64_op::fsqrt, K_FP, 0x1e21c000, 2},
     {a64_op::fsub, K_FP, 0x1e203800, 1},
-    {a64_op::gmi, K_PAC, 0x9ac01400, 5},
     {a64_op::hint, K_HINT, 0xd503201f, 0},
-    {a64_op::hlt, K_EXC, 0xd4400000, 0},
-    {a64_op::hvc, K_EXC, 0xd4000002, 0},
     {a64_op::ic, K_IC, 0, 0},
     {a64_op::ins, K_INS, 0, 0},
-    {a64_op::irg, K_PAC, 0x9ac01000, 16},
     {a64_op::isb, K_BARRIER, 0xd50330df, 1},
     {a64_op::ld1, K_VLD1, 0x0c400000, 0},
     {a64_op::ld1r, K_LDR_REP, 0x0d40c000, 1},
@@ -620,7 +579,6 @@ static const Mn mns[] = {
     {a64_op::ldxr, K_LDX, 0x085f7c00, 0},
     {a64_op::lsl, K_SHIFT, 0, 0},
     {a64_op::lsr, K_SHIFT, 1, 0},
-    {a64_op::madd, K_MUL, 0x1b000000, 1},
     {a64_op::mneg, K_MUL, 0x1b00fc00, 0},
     {a64_op::mov, K_MOV, 0, 0},
     {a64_op::movi, K_MOVI, 0, 0},
@@ -629,7 +587,6 @@ static const Mn mns[] = {
     {a64_op::movz, K_MOVW, 0x52800000, 0},
     {a64_op::mrs, K_MRS, 0xd5300000, 0},
     {a64_op::msr, K_MSR, 0xd5100000, 0},
-    {a64_op::msub, K_MUL, 0x1b008000, 1},
     {a64_op::mul, K_MUL, 0x1b007c00, 0},
     {a64_op::mvn, K_NEG, 0x2a2003e0, 1},
     {a64_op::mvni, K_MOVI, 0x00000000, 1},
@@ -645,7 +602,6 @@ static const Mn mns[] = {
     {a64_op::pacdb, K_PAC, 0xdac10c00, 3},
     {a64_op::pacdza, K_PAC, 0xdac12be0, 1},
     {a64_op::pacdzb, K_PAC, 0xdac12fe0, 1},
-    {a64_op::pacga, K_PAC, 0x9ac03000, 5},
     {a64_op::pacia, K_PAC, 0xdac10000, 3},
     {a64_op::pacia1716, K_FIXED, 0xd503211f, 0},
     {a64_op::paciasp, K_FIXED, 0xd503233f, 0},
@@ -666,22 +622,14 @@ static const Mn mns[] = {
     {a64_op::pssbb, K_FIXED, 0xd503349f, 0},
     {a64_op::rbit, K_DP1, 0x5ac00000, 0},
     {a64_op::rdffr, K_PREG, 0x2519f000, 0},
-    {a64_op::rdsvl, K_RDVL, 0x04bf5800, 0},
-    {a64_op::rdvl, K_RDVL, 0x04bf5000, 0},
     {a64_op::ret, K_RET, 0xd65f0000, 0},
-    {a64_op::retaa, K_FIXED, 0xd65f0bff, 0},
-    {a64_op::retab, K_FIXED, 0xd65f0fff, 0},
     {a64_op::rev, K_DP1, 0x5ac00800, 1},
     {a64_op::rev16, K_VREV, 0x0e201800, 0x5ac00400},
     {a64_op::rev32, K_VREV, 0x2e200800, 0xdac00800},
     {a64_op::rev64, K_VREV, 0x0e200800, 0xdac00c00},
     {a64_op::ror, K_SHIFT, 3, 0},
     {a64_op::saddlv, K_ACROSS, 0x0e303800, 1},
-    {a64_op::sb, K_FIXED, 0xd50330ff, 0},
-    {a64_op::sbc, K_DP2, 0x5a000000, 0},
-    {a64_op::sbcs, K_DP2, 0x7a000000, 0},
     {a64_op::sbfiz, K_BFI, 0, 0},
-    {a64_op::sbfm, K_BFM, 0, 0},
     {a64_op::sbfx, K_BFX, 0, 0},
     {a64_op::scvtf, K_FP, 0x1e220000, 8},
     {a64_op::sdiv, K_DP2, 0x1ac00c00, 0},
@@ -689,7 +637,6 @@ static const Mn mns[] = {
     {a64_op::seten, K_SET, 0x19c08400, 2},
     {a64_op::setet, K_SET, 0x19c08400, 1},
     {a64_op::setetn, K_SET, 0x19c08400, 3},
-    {a64_op::setffr, K_FIXED, 0x252c9000, 0},
     {a64_op::setm, K_SET, 0x19c04400, 0},
     {a64_op::setmn, K_SET, 0x19c04400, 2},
     {a64_op::setmt, K_SET, 0x19c04400, 1},
@@ -716,15 +663,12 @@ static const Mn mns[] = {
     {a64_op::sha512su1, K_SHA512, 0xce608800, 2},
     {a64_op::shl, K_VSHIFT, 0x0f005400, 0},
     {a64_op::sli, K_VSHIFT, 0x2f005400, 0},
-    {a64_op::smaddl, K_MUL, 0x9b200000, 3},
     {a64_op::smax, K_IALIAS, 0x1ac06000, 4},
     {a64_op::smaxv, K_ACROSS, 0x0e30a800, 0},
-    {a64_op::smc, K_EXC, 0xd4000003, 0},
     {a64_op::smin, K_IALIAS, 0x1ac06800, 4},
     {a64_op::sminv, K_ACROSS, 0x0e31a800, 0},
     {a64_op::smnegl, K_MUL, 0x9b20fc00, 2},
     {a64_op::smov, K_SMOV, 0x0e002c00, 0},
-    {a64_op::smsubl, K_MUL, 0x9b208000, 3},
     {a64_op::smulh, K_DP2, 0x9b407c00, 1},
     {a64_op::smull, K_MUL, 0x9b207c00, 2},
     {a64_op::sri, K_VSHIFT, 0x2f004400, 1},
@@ -763,9 +707,7 @@ static const Mn mns[] = {
     {a64_op::sub, K_ADDSUB, 2, 0},
     {a64_op::subg, K_PAC, 0xd1800000, 17},
     {a64_op::subp, K_PAC, 0x9ac00000, 5},
-    {a64_op::subps, K_PAC, 0xbac00000, 5},
     {a64_op::subs, K_ADDSUB, 3, 0},
-    {a64_op::svc, K_EXC, 0xd4000001, 0},
     {a64_op::sxtb, K_IALIAS, 0, 0x07},
     {a64_op::sxth, K_IALIAS, 0, 0x0f},
     {a64_op::sxtw, K_IALIAS, 0, 0x1f},
@@ -784,18 +726,15 @@ static const Mn mns[] = {
     {a64_op::uaddlp, K_VMISC, 0x2e202800, 1},
     {a64_op::uaddlv, K_ACROSS, 0x2e303800, 1},
     {a64_op::ubfiz, K_BFI, 2, 0},
-    {a64_op::ubfm, K_BFM, 2, 0},
     {a64_op::ubfx, K_BFX, 2, 0},
     {a64_op::ucvtf, K_FP, 0x1e230000, 8},
     {a64_op::udiv, K_DP2, 0x1ac00800, 0},
-    {a64_op::umaddl, K_MUL, 0x9ba00000, 3},
     {a64_op::umax, K_IALIAS, 0x1ac06400, 4},
     {a64_op::umaxv, K_ACROSS, 0x2e30a800, 0},
     {a64_op::umin, K_IALIAS, 0x1ac06c00, 4},
     {a64_op::uminv, K_ACROSS, 0x2e31a800, 0},
     {a64_op::umnegl, K_MUL, 0x9ba0fc00, 2},
     {a64_op::umov, K_UMOV, 0, 0},
-    {a64_op::umsubl, K_MUL, 0x9ba08000, 3},
     {a64_op::umulh, K_DP2, 0x9bc07c00, 1},
     {a64_op::umull, K_MUL, 0x9ba07c00, 2},
     {a64_op::uqsub, K_VPERM, 0x2e202c00, 0},
@@ -809,9 +748,7 @@ static const Mn mns[] = {
     {a64_op::uzp1, K_VPERM, 0x0e001800, 0},
     {a64_op::uzp2, K_VPERM, 0x0e005800, 0},
     {a64_op::wfe, K_FIXED, 0xd503205f, 0},
-    {a64_op::wfet, K_PAC, 0xd5031000, 1},
     {a64_op::wfi, K_FIXED, 0xd503207f, 0},
-    {a64_op::wfit, K_PAC, 0xd5031020, 1},
     {a64_op::wrffr, K_PREG, 0x25289000, 5},
     {a64_op::xpacd, K_PAC, 0xdac147e0, 1},
     {a64_op::xpaci, K_PAC, 0xdac143e0, 1},
@@ -831,19 +768,25 @@ static void mn_build(void)
         mn_row[static_cast<size_t>(mns[i].op)] = static_cast<uint16_t>(i + 1);
 }
 
-static const Mn *lookup(const char *s, size_t n)
+/* the op of a mnemonic, in any case */
+static bool op_of(const char *s, size_t n, a64_op &op)
 {
-    pthread_once(&mn_once, mn_build);
     char lower[32];
     if (n >= sizeof lower)
-        return nullptr;
+        return false;
     for (size_t i = 0; i < n; i++) {
         lower[i] = s[i];
         if (s[i] >= 'A' && s[i] <= 'Z')
             lower[i] = static_cast<char>(s[i] | 32);
     }
+    return a64_op_find(std::string_view(lower, n), op);
+}
+
+static const Mn *lookup(const char *s, size_t n)
+{
+    pthread_once(&mn_once, mn_build);
     a64_op op;
-    if (!a64_op_find(std::string_view(lower, n), op))
+    if (!op_of(s, n, op))
         return nullptr;
     unsigned row = mn_row[static_cast<size_t>(op)];
     return row ? &mns[row - 1] : nullptr;
@@ -1561,19 +1504,6 @@ static int k_bfi(Ctx *c, const Mn *m)
     return 0;
 }
 
-static int k_extr(Ctx *c, const Mn *m)
-{
-    const A64Op *o = c->op;
-    if (c->n != 4 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) || !gpr_nosp(&o[2]) ||
-        !iscimm(&o[3]))
-        BADOPS;
-    int sf = isx(&o[0]);
-    *c->out = m->base | static_cast<uint32_t>(sf) << 31 |
-              static_cast<uint32_t>(sf) << 22 | R(&o[2]) << 16 |
-              static_cast<unsigned>(o[3].imm) << 10 | R(&o[1]) << 5 | R(&o[0]);
-    return 0;
-}
-
 static int k_vnot(Ctx *c, const Mn *m);
 
 static int k_dp1(Ctx *c, const Mn *m)
@@ -1636,16 +1566,6 @@ static int k_mul(Ctx *c, const Mn *m)
     *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
               R(&o[2]) << 16 | (n == 4 ? R(&o[3]) << 10 : 0) | R(&o[1]) << 5 |
               R(&o[0]);
-    return 0;
-}
-
-static int k_crc(Ctx *c, const Mn *m)
-{
-    const A64Op *o = c->op;
-    if (c->n != 3 || !isw(&o[0]) || !isw(&o[1]) || !gpr_nosp(&o[2]) ||
-        isx(&o[2]) != static_cast<int>(m->x))
-        BADOPS;
-    *c->out = m->base | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -1805,14 +1725,6 @@ static int k_tbz(Ctx *c, const Mn *m)
         FAIL("immediate out of range");
     *c->out = m->base | (bit >> 5) << 31 | (bit & 31) << 19 | R(&o[0]);
     return setfix(c, R_AARCH64_TSTBR14, &o[2]);
-}
-
-static int k_br(Ctx *c, const Mn *m)
-{
-    if (c->n != 1 || !isx(&c->op[0]) || c->op[0].sp)
-        BADOPS;
-    *c->out = m->base | R(&c->op[0]) << 5;
-    return 0;
 }
 
 static int k_ret(Ctx *c, const Mn *m)
@@ -2470,19 +2382,6 @@ static int k_bti(Ctx *c, const Mn *m)
     return 0;
 }
 
-static int k_exc(Ctx *c, const Mn *m)
-{
-    unsigned v = 0;
-    if (c->n == 1) {
-        if (!iscimm(&c->op[0]) || c->op[0].imm < 0 || c->op[0].imm > 0xffff)
-            BADOPS;
-        v = static_cast<unsigned>(c->op[0].imm);
-    } else if (c->n)
-        BADOPS;
-    *c->out = m->base | v << 5;
-    return 0;
-}
-
 static int barrier_opt(const A64Op *o)
 {
     static const char *t[16] = {
@@ -2655,16 +2554,6 @@ static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
     return sysop(c, atops);
-}
-static int k_rdvl(Ctx *c, const Mn *m)
-{
-    const A64Op *o = c->op;
-    if (c->n != 2 || !isx(&o[0]) || o[0].sp || !iscimm(&o[1]) ||
-        o[1].imm < -32 || o[1].imm > 31)
-        BADOPS;
-    *c->out =
-        m->base | (static_cast<unsigned>(o[1].imm) & 0x3f) << 5 | R(&o[0]);
-    return 0;
 }
 /* SVE predicate ops with one Pn.b operand: x = bit position of the register */
 static int k_preg(Ctx *c, const Mn *m)
@@ -4396,9 +4285,73 @@ static int k_simd(Ctx *c, const Vf *v)
 
 #include "sve.inc"
 
+/* does the parsed operand fit the slot of a generated form? */
+static bool slot_fits(const A64Op &o, const a64_arg &arg)
+{
+    switch (arg.slot) {
+    case a64_slot::gpr32:
+        return isw(&o) && !o.sp;
+    case a64_slot::gpr32sp:
+        return isw(&o) && (o.reg != 31 || o.sp);
+    case a64_slot::gpr64:
+        return isx(&o) && !o.sp;
+    case a64_slot::gpr64sp:
+        return isx(&o) && (o.reg != 31 || o.sp);
+    case a64_slot::fpr8:
+        return o.kind == A64O_REG && o.cls == A64_B;
+    case a64_slot::fpr16:
+        return o.kind == A64O_REG && o.cls == A64_H;
+    case a64_slot::fpr32:
+        return o.kind == A64O_REG && o.cls == A64_S;
+    case a64_slot::fpr64:
+        return o.kind == A64O_REG && o.cls == A64_D;
+    case a64_slot::fpr128:
+        return o.kind == A64O_REG && o.cls == A64_Q;
+    case a64_slot::imm:
+        return iscimm(&o) && o.imm >= arg.lo && o.imm <= arg.hi;
+    }
+    return false;
+}
+
+/* an instruction the generated forms describe completely: registers and
+ * plain immediates, placed by the forms' operand fields */
+static bool encode_simple(a64_op op, const A64Op *o, int n, uint32_t *out)
+{
+    size_t index = static_cast<size_t>(op);
+    for (size_t i = a64_form_first[index]; i < a64_form_first[index + 1]; ++i) {
+        const a64_form &form = a64_forms[i];
+        if (!form.simple || form.arg_count != static_cast<unsigned>(n))
+            continue;
+        bool fits = true;
+        for (int k = 0; k < n && fits; ++k)
+            fits = slot_fits(
+                o[k], a64_args[form.first_arg + static_cast<unsigned>(k)]);
+        if (!fits)
+            continue;
+        uint32_t word = form.value;
+        for (int k = 0; k < n; ++k) {
+            const a64_arg &arg =
+                a64_args[form.first_arg + static_cast<unsigned>(k)];
+            uint32_t value = o[k].reg;
+            if (arg.slot == a64_slot::imm)
+                value = static_cast<uint32_t>(o[k].imm);
+            word |= a64_put(form, arg.operand, value);
+        }
+        *out = word;
+        return true;
+    }
+    return false;
+}
+
 int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             A64Fix *fix, const char **err)
 {
+    a64_op generated;
+    if (op_of(mn, n, generated) && encode_simple(generated, op, nop, out)) {
+        fix->type = 0;
+        *err = nullptr;
+        return 0;
+    }
     Ctx c = {op, nop, out, fix, err, mn};
     fix->type = 0;
     *err = nullptr;
@@ -4598,8 +4551,6 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_bfm(&c, m);
     case K_BFI:
         return k_bfi(&c, m);
-    case K_EXTR:
-        return k_extr(&c, m);
     case K_ADR:
         return k_adr(&c, m);
     case K_B:
@@ -4608,8 +4559,6 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_cbz(&c, m);
     case K_TBZ:
         return k_tbz(&c, m);
-    case K_BR:
-        return k_br(&c, m);
     case K_RET:
         return k_ret(&c, m);
     case K_LDST:
@@ -4632,8 +4581,6 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_hint(&c, m);
     case K_BTI:
         return k_bti(&c, m);
-    case K_EXC:
-        return k_exc(&c, m);
     case K_BARRIER:
         return k_barrier(&c, m);
     case K_MSR:
@@ -4666,8 +4613,6 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_ialias(&c, m);
     case K_PAC:
         return k_pac(&c, m);
-    case K_CRC:
-        return k_crc(&c, m);
     case K_VLD1:
         return k_vld1(&c, m);
     case K_VREV:
@@ -4700,8 +4645,6 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_umov(&c, m);
     case K_AT:
         return k_at(&c, m);
-    case K_RDVL:
-        return k_rdvl(&c, m);
     case K_PREG:
         return k_preg(&c, m);
     case K_V2:
