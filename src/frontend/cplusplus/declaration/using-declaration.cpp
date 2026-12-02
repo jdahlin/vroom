@@ -862,8 +862,13 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     copy.set(&entity_details::next_overload, entity_index{});
                     copy.set(&entity_details::member_templates, entity_index{});
                     copy.set(&entity_details::using_shadow_of, f);
-                    entity_index s = entity_table.make(entity_kind::function,
-                                                       name, copy.enclosing);
+                    /* [over.match.funcs]/4: "considered to be a member of
+                       the derived class for the purpose of defining the type
+                       of the implicit object parameter": the shadow is the
+                       derived class's */
+                    copy.enclosing = c;
+                    entity_index s =
+                        entity_table.make(entity_kind::function, name, c);
                     entity_table[s] = copy;
                     if (!head)
                         head = s;
