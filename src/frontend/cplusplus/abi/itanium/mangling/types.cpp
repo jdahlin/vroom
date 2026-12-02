@@ -188,6 +188,17 @@ bool itanium_mangler::class_enum_type(qualified_type t)
             return template_args(c);
         }
     }
+    /* [impl.clang] a closure type of a namespace-scope inline variable's
+       initializer: its <data-member-prefix> makes it a <nested-name>,
+       N <source-name> M Ul... E */
+    if ((x.enclosing == 0 || is_std(x.enclosing)) &&
+        x.details().closure_variable) {
+        enc.write(terminal::N_nested_name);
+        if (!unqualified_name(c))
+            return false;
+        enc.write(terminal::E_end);
+        return true;
+    }
     if (x.enclosing == 0 || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
     if (local) {
