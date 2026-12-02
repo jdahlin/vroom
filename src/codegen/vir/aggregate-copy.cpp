@@ -311,8 +311,22 @@ static bool virbuild_retarget_allowed(virbuild_context *V,
                     (in->op != vir::VIR_OP_LOAD &&
                      in->op != vir::VIR_OP_STORE &&
                      in->op != vir::VIR_OP_MEMCPY &&
-                     in->op != vir::VIR_OP_MEMSET))
+                     in->op != vir::VIR_OP_MEMSET)) {
                     allowed = false;
+                } else if (static_cast<uint64_t>(bytes) <
+                           V->slots[r->slot].size) {
+                    uint64_t off = static_cast<uint64_t>(at->c) << 32 | at->b;
+                    int64_t len = 0;
+                    if (in->op == vir::VIR_OP_LOAD ||
+                        in->op == vir::VIR_OP_STORE)
+                        len = 1ll << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+                    else if (!virbuild_value_integer_constant(V, in->c, &len) ||
+                             len < 0)
+                        allowed = false;
+                    if (off + static_cast<uint64_t>(len) >
+                        static_cast<uint64_t>(bytes))
+                        allowed = false;
+                }
             } else if (virbuild_retarget_points_in(V, r, *operand, &offset) &&
                        !virbuild_retarget_beside(V, r, q, address, offset,
                                                  bytes)) {
@@ -341,7 +355,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 
     if (!source || source->b || source->c ||
         !virbuild_value_integer_constant(V, in.c, &bytes) || bytes <= 0 ||
-        static_cast<uint64_t>(bytes) != V->slots[source->a].size ||
+        static_cast<uint64_t>(bytes) > V->slots[source->a].size ||
         uses[source->a].escaped)
         return false;
     virbuild_retarget r = {source->a, VIRBUILD_BLOCK_NONE, to, 0, 1};

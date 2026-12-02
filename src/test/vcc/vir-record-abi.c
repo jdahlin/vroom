@@ -3,6 +3,21 @@
 int printf(const char *, ...);
 #ifdef __x86_64__
 
+struct tok12 {
+    int a, b, c;
+};
+
+__attribute__((noinline)) static struct tok12 make_tok12(int x)
+{
+    struct tok12 t = {x, x + 1, x + 2};
+    return t;
+}
+
+__attribute__((noinline)) static int sum_tok12(struct tok12 t)
+{
+    return t.a * 100 + t.b * 10 + t.c;
+}
+
 struct empty {
 };
 
@@ -65,6 +80,9 @@ int main(void)
 
     struct align32 m = make_align32(2);
     printf("%d\n", sum_align32(m));
+
+    struct tok12 t = make_tok12(3);
+    printf("%d\n", sum_tok12(t));
     return 0;
 }
 #else

@@ -454,8 +454,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                  .offset = r->slot + 8 * j};
             virbuild_register_write(e, q, values[j]);
             int size_2;
+            uint64_t rem = r->size - 8 * static_cast<uint64_t>(j);
             if (pc == vir::VIR_CLASS_F32) {
                 size_2 = 4;
+            } else if (pc == vir::VIR_CLASS_INT &&
+                       (rem == 1 || rem == 2 || rem == 4)) {
+                size_2 = static_cast<int>(rem);
             } else {
                 size_2 = 8;
             }
@@ -611,7 +615,12 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                     }
                     at.offset += 8;
                     virbuild_register_write(e, q, v + 1);
-                    virbuild_store(e, q, &at, 8);
+                    uint64_t rem = a[k].size - 8;
+                    int size_hi = (a[k].classes[1] == WALK_ARGUMENT_INTEGER &&
+                                   (rem == 1 || rem == 2 || rem == 4))
+                                      ? static_cast<int>(rem)
+                                      : 8;
+                    virbuild_store(e, q, &at, size_hi);
                 }
             }
             virbuild_tfree(e, q);
