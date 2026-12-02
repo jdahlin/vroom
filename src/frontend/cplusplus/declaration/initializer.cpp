@@ -2239,6 +2239,11 @@ analysis_result semantic_analysis::class_list_initialization(
         return analysis_result::well_formed;
     }
     require_complete(c);
+    /* a member class of a specialization whose argument is being defined
+       (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
+       waits for it, unless an object of it is made, as here */
+    if (!entity_table[c].details().size && !entity_table[c].instantiation)
+        define_deferred_member_class(c, true);
     if (!entity_table[c].details().size)
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
