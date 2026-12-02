@@ -310,3 +310,13 @@ reference as constant expressions: `make -C src a64-encode-test` (a build is
 the test; in ci/premerge.sh).  Not yet used by codegen/emitter: its
 parameterised helpers (a64_movz, a64_ldst_uoff, ...) in a64.h come next.
 `forms.h` moved to include/arch/a64/.
+
+IB6, emitter helpers: a64.h's hand-written helpers (a64_dp2, a64_madd, a64_bfm,
+a64_ldst_imm9, a64_ldst_uoff, a64_ldstp) are constexpr and a64-encode-test
+asserts each equals the generated typed encoder (udiv, sdiv, lslv, rorv, madd,
+msub, sbfm, ubfm, ldur, ldr, ldp), so a base constant that drifts from the .td
+fails the build.  The others (movz/movn/movk, add/sub, logical, csel, b, bcond)
+have composite operands (shifted immediates, bitmasks, labels) that no simple
+form describes: they follow with the next operand types.  Callers pass sf, op
+and s as run-time values, so replacing the helpers by per-mnemonic calls would
+add switches; the check keeps the helpers and the .td in step instead.
