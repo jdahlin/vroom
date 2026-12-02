@@ -406,7 +406,7 @@ bool semantic_analysis::conversion_function_to_class(
     conversion_receiver = type_table[a.type.unqualified()].entity;
     if (!visible_conversion_functions(type_table[a.type.unqualified()].entity,
                                       candidates, conv_templates) ||
-        !deduce_conversion_templates(conv_templates, to, candidates)) {
+        !deduce_conversion_templates(conv_templates, to, candidates, true)) {
         unknown = true;
         return false;
     }

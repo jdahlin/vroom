@@ -9307,10 +9307,15 @@ class semantic_analysis
     bool visible_conversion_functions(
         entity_index c, owned_array<entity_index> &out,
         optional<owned_array<entity_index> &> templates = {}) const;
-    bool
-    deduce_conversion_templates(const owned_array<entity_index> &conv_templates,
-                                qualified_type to,
-                                owned_array<entity_index> &candidates);
+    /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
+       copy-initialization's, whose explicit templates are no candidates
+       and are not deduced) */
+    bool deduce_conversion_templates(
+        const owned_array<entity_index> &conv_templates, qualified_type to,
+        owned_array<entity_index> &candidates, bool implicit_only = false);
+    /* conversion function template g is declared explicit (not
+       explicit(bool)) */
+    bool conversion_template_explicit(template_ref g);
     /* the value a call of the conversion function f gives: its type and
        value category ([expr.call]/14) */
     expression_meaning conversion_function_result(entity_index f) const;

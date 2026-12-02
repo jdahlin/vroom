@@ -454,7 +454,7 @@ bool semantic_analysis::visible_conversion_functions(
  */
 bool semantic_analysis::deduce_conversion_templates(
     const owned_array<entity_index> &conv_templates, qualified_type to,
-    owned_array<entity_index> &candidates)
+    owned_array<entity_index> &candidates, bool implicit_only)
 {
     /* [temp.deduct.conv]/1: "Template argument deduction is done by
        comparing the return type of the conversion function template (call
@@ -473,6 +473,11 @@ bool semantic_analysis::deduce_conversion_templates(
         owned_array<template_ref> group;
         function_template_overloads(held, group);
         for (template_ref g : group) {
+            /* (an explicit one's default template arguments, substituted
+               here, may need what the type converted to has not: llvm-libc's
+               DyadicFloat::operator T() needs FPBits<T>) */
+            if (implicit_only && conversion_template_explicit(g))
+                continue;
             const function_template ft = function_templates[g];
             qualified_type ret =
                 type_table[entity_table[ft.entity].type.unqualified()].operand;
@@ -581,27 +586,30 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
 
 /* whether a conversion function template held under the name is not
    declared explicit (an explicit(bool) may be either) */
+bool semantic_analysis::conversion_template_explicit(template_ref g)
+{
+    SyntaxRef d = function_templates[g].declaration;
+    for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
+        standard_keyword k = standard_keyword::none;
+        if (tokens[t].kind == token_kind::keyword)
+            k = syntax_parser.keyword_of(tokens[t]);
+        if (k == standard_keyword::operator_)
+            break;
+        if (k == standard_keyword::explicit_ &&
+            !is_operator(tokens[t + 1],
+                         preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::implicit_conversion_template(entity_index held)
 {
     owned_array<template_ref> group;
     function_template_overloads(held, group);
-    for (template_ref g : group) {
-        bool explicit_ = false;
-        SyntaxRef d = function_templates[g].declaration;
-        for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-            standard_keyword k = standard_keyword::none;
-            if (tokens[t].kind == token_kind::keyword)
-                k = syntax_parser.keyword_of(tokens[t]);
-            if (k == standard_keyword::operator_)
-                break;
-            if (k == standard_keyword::explicit_ &&
-                !is_operator(tokens[t + 1],
-                             preprocessing_op_or_punc::LEFT_PARENTHESIS))
-                explicit_ = true;
-        }
-        if (!explicit_)
+    for (template_ref g : group)
+        if (!conversion_template_explicit(g))
             return true;
-    }
     return false;
 }
 
