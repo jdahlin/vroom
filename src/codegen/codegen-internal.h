@@ -1659,6 +1659,14 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n);
 /* codegen/vir/lower-memory.cpp: the locals moved to the VIR slots' offsets */
 VPRIV void virbuild_debug_locals_place(codegen_context *e,
                                        const int64_t *offsets);
+/* codegen/vir/lower-memory.cpp: the VIR slots' frame offsets, slots with disjoint lifetimes sharing one */
+namespace codegen
+{
+void virbuild_slots_place(codegen_context *e, vir::Function *f,
+                          int64_t *offsets,
+                          int64_t (*allocate)(codegen_context *e, uint64_t size,
+                                              uint32_t align));
+}
 /* debug-frame.cpp: -g -O0, the locals of the function being emitted: one given the walker's
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
