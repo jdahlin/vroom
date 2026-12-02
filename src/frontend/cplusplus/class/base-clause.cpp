@@ -91,11 +91,18 @@ node_index parser::base_specifier(scope_index derived)
         names.add_base(derived, base, concrete);
     if (!base && !concrete)
         names.set_dependent_base(derived);
+
     /* [class.member.lookup]: the specialization M<C> of such a template has
        C's members; the parser does not instantiate, so the classes its
        arguments name are searched */
-    if (base && names.has_dependent_base(base))
+    /* a base the parser cannot resolve to a class (an alias template's
+       specialization: FixedInputValueNodeT<3, StringSlice> for
+       FixedInputNodeTMixin<3, ValueNode, StringSlice>), or one derived from
+       a dependent base: the classes among its arguments are searched too */
+    if (!base || names.has_unresolved_base(base)) {
         add_argument_bases(derived, name_first, concrete);
+        names.set_unknown_base(derived);
+    }
     if (pending.size() == mark + 1)
         return 0;
     return finish_node(syntax_kind::base_specifier, mark, first);

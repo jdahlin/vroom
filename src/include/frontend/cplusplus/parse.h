@@ -480,6 +480,30 @@ class declared_names
     {
         return scopes[region].dependent_base;
     }
+    void set_unknown_base(scope_index region)
+    {
+        scopes[region].unknown_base = true;
+    }
+    /* whether region has a base that is, or derives from, a class template's
+       dependent base: the specialization's own arguments may name where its
+       members are (add_argument_bases) */
+    bool has_unresolved_base(scope_index region) const
+    {
+        return scopes[region].dependent_base || scopes[region].unknown_base;
+    }
+    /* whether the current scope is in a class (a member function's, also
+       one defined outside it) with a base the parser cannot look into */
+    bool in_class_with_unresolved_base() const
+    {
+        for (scope_index s = current_scope; s; s = scopes[s].enclosing) {
+            if (scopes[s].kind == scope_kind::class_ &&
+                (scopes[s].dependent_base || scopes[s].unknown_base))
+                return true;
+            if (scopes[s].enclosing == s)
+                break;
+        }
+        return false;
+    }
     /* [class.mem]/6: "A complete-class context of a class is a function
        body, default argument, noexcept-specifier, or default member
        initializer within the member-specification of the class", where
@@ -589,6 +613,9 @@ class declared_names
            scope extends the one) */
         scope_index unnamed = 0;
         bool dependent_base = false;
+        /* a base the parser could not resolve to a class (an alias
+           template's specialization, a decltype) */
+        bool unknown_base = false;
     };
     owned_objects<scope, scope_index> scopes;
     scope_index current_scope = 0;

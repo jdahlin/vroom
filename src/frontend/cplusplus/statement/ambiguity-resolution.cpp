@@ -140,7 +140,13 @@ bool parser::call_of_undeclared_name(unsigned ahead)
     if (names.lookup_unqualified(name, found, dependent) !=
         name_kind::not_declared)
         return false;
-    if (names.within_template()) {
+    if (names.in_class_with_unresolved_base()) {
+        /* a member function of a class with a base the parser cannot look
+           into (a specialization of a template whose own base is a
+           parameter: V8's NodeBase members in a class derived by
+           FixedInputValueNodeT<N, Derived>): T(x); is a call, no type of
+           that base is named so */
+    } else if (names.within_template()) {
         /* (a dependent base class may declare it).  Only where the
            function's trailing return type already names the call,
            decltype(name(...)) (fmt's flockfile): a template with another
