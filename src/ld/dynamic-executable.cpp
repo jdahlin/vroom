@@ -23,18 +23,33 @@ static const char *xstr_entry_name(const void *entries, uint32_t index,
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
 {
     uint32_t n = static_cast<uint32_t>(strlen(str));
-    uint32_t found = common::string_index_find(&ctx->dyn.xstr_index, ctx,
-                                               xstr_entry_name, str, n);
+    uint32_t hash = common::hash_string(str, n);
+    uint32_t found = common::string_index_find_hashed(
+        &ctx->dyn.xstr_index, ctx, xstr_entry_name, str, n, hash);
 
     if (found != VSTRING_INDEX_NONE)
         return ctx->dyn.xstr_offsets.v[found];
     uint32_t o = ctx->dyn.xstr.n;
 
-    for (size_t i = 0; i <= n; i++)
-        VVEC_PUSH(ctx->dyn.xstr, str[i], ld::region_alloc);
+    /* the name and its NUL appended at once (a push per byte was most of .dynstr's
+       39 MB for V8's mksnapshot) */
+    if (ctx->dyn.xstr.n + n + 1 > ctx->dyn.xstr.cap) {
+        uint32_t cap = ctx->dyn.xstr.cap;
+        if (!cap)
+            cap = 8;
+        while (cap < ctx->dyn.xstr.n + n + 1)
+            cap *= 2;
+        char *grown = static_cast<char *>(ld::region_alloc(cap));
+        if (ctx->dyn.xstr.n)
+            memcpy(grown, ctx->dyn.xstr.v, ctx->dyn.xstr.n);
+        ctx->dyn.xstr.v = grown;
+        ctx->dyn.xstr.cap = cap;
+    }
+    memcpy(ctx->dyn.xstr.v + ctx->dyn.xstr.n, str, static_cast<size_t>(n) + 1);
+    ctx->dyn.xstr.n += n + 1;
     VVEC_PUSH(ctx->dyn.xstr_offsets, o, ld::region_alloc);
-    common::string_index_add(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
-                             ctx->dyn.xstr_offsets.n - 1);
+    common::string_index_add_hashed(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
+                                    ctx->dyn.xstr_offsets.n - 1, hash);
     return o;
 }
 
@@ -436,16 +451,28 @@ VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
 /* the hashed definitions by .gnu.hash bucket, then by global id: each name hashed once (a
    comparison that hashed both names was a quarter of linking V8's mksnapshot, whose -rdynamic
    puts every definition there) */
+struct DynSortKeys {
+    ld::Context *ctx;
+    const uint32_t *symbols;
+    uint64_t *keys;
+};
+
+static void dyn_sort_key(void *arg, size_t i)
+{
+    DynSortKeys *k = static_cast<DynSortKeys *>(arg);
+    uint64_t bucket =
+        ld::symbol_name_gnu_hash(ld::global_name(k->ctx, k->symbols[i])) %
+        k->ctx->dyn.xgh_nb;
+    k->keys[i] = bucket << 32 | k->symbols[i];
+}
+
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
 {
     uint32_t *a = ctx->dyn.xdsyms.v + first;
     uint64_t *keys = static_cast<uint64_t *>(
         ld::region_alloc(static_cast<size_t>(n) * sizeof *keys));
-    for (uint32_t i = 0; i < n; i++) {
-        uint64_t bucket = ld::symbol_name_gnu_hash(ld::global_name(ctx, a[i])) %
-                          ctx->dyn.xgh_nb;
-        keys[i] = bucket << 32 | a[i];
-    }
+    DynSortKeys k = {ctx, a, keys};
+    ld::parallel_for(n, dyn_sort_key, &k);
     std::sort(keys, keys + n, [](uint64_t x, uint64_t y) { return x < y; });
     for (uint32_t i = 0; i < n; i++)
         a[i] = static_cast<uint32_t>(keys[i]);
@@ -616,6 +643,13 @@ VPRIV void dyn_localize(ld::Context *ctx)
     ctx->inputs.sections.v[ctx->dyn.copy_isec].alignment = calign;
 }
 
+static void dyn_name_hash(void *arg, size_t i)
+{
+    ld::Context *ctx = static_cast<ld::Context *>(arg);
+    ctx->dyn.xhash[i] =
+        ld::symbol_name_gnu_hash(ld::global_name(ctx, ctx->dyn.xdsyms.v[i]));
+}
+
 VPRIV void dyn_after_scan(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
@@ -682,6 +716,9 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.xstr.n = 0;
     ctx->dyn.xstr_offsets.n = 0;
     common::string_index_free(&ctx->dyn.xstr_index);
+    /* every .dynsym name, the sonames and versions besides: sized once */
+    common::string_index_reserve(&ctx->dyn.xstr_index, ctx, xstr_entry_name,
+                                 n + ctx->dso.dsos.n + 64);
     VVEC_PUSH(ctx->dyn.xstr, 0, ld::region_alloc);
     ctx->dyn.xname =
         static_cast<uint32_t *>(ld::region_alloc((n + 1) * sizeof(uint32_t)));
@@ -700,6 +737,8 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.needvers.n = 0;
     ctx->dyn.nverneed = 0;
     uint16_t nextver = 2;
+    /* each name's .gnu.hash value, on the pool */
+    ld::parallel_for(n, dyn_name_hash, ctx);
 
     for (uint32_t i = 0; i < n; i++) {
         uint32_t g = ctx->dyn.xdsyms.v[i];
@@ -707,7 +746,6 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
 
         s->dynamic_index = i + 1;
         ctx->dyn.xname[i] = ld::xstr_add(ctx, ld::global_name(ctx, g));
-        ctx->dyn.xhash[i] = ld::symbol_name_gnu_hash(ld::global_name(ctx, g));
         ctx->dyn.xver[i] = 1;
         if (!s->dso1)
             continue;

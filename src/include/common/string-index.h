@@ -46,17 +46,19 @@ struct StringIndex {
 using StringIndexNameFn = const char *(*)(const void *entries, uint32_t index,
                                           uint32_t *length);
 
-static inline uint32_t string_index_find(const common::StringIndex *t,
-                                         const void *entries,
-                                         common::StringIndexNameFn name,
-                                         const char *s, uint32_t n)
+/* string_index_find with s's hash_string already computed */
+static inline uint32_t string_index_find_hashed(const common::StringIndex *t,
+                                                const void *entries,
+                                                common::StringIndexNameFn name,
+                                                const char *s, uint32_t n,
+                                                uint32_t hash)
 {
     uint32_t mask, i;
 
     if (!t->nslot)
         return VSTRING_INDEX_NONE;
     mask = t->nslot - 1;
-    for (i = common::hash_string(s, n) & mask; t->slot[i]; i = (i + 1) & mask) {
+    for (i = hash & mask; t->slot[i]; i = (i + 1) & mask) {
         uint32_t len, index = t->slot[i] - 1;
         const char *e = name(entries, index, &len);
 
@@ -64,6 +66,15 @@ static inline uint32_t string_index_find(const common::StringIndex *t,
             return index;
     }
     return VSTRING_INDEX_NONE;
+}
+
+static inline uint32_t string_index_find(const common::StringIndex *t,
+                                         const void *entries,
+                                         common::StringIndexNameFn name,
+                                         const char *s, uint32_t n)
+{
+    return common::string_index_find_hashed(t, entries, name, s, n,
+                                            common::hash_string(s, n));
 }
 
 static inline void string_index_insert_(uint32_t *slot, uint32_t nslot,
@@ -76,43 +87,62 @@ static inline void string_index_insert_(uint32_t *slot, uint32_t nslot,
     slot[i] = index + 1;
 }
 
+/* room for count entries in all without growing: a table sized once for what
+   is known to come is not rehashed (each growth hashes every name again) */
+static inline void string_index_reserve(common::StringIndex *t,
+                                        const void *entries,
+                                        common::StringIndexNameFn name,
+                                        uint32_t count)
+{
+    uint32_t len;
+    uint32_t nn = 16;
+
+    while (static_cast<uint64_t>(count) * 2 > nn)
+        nn *= 2;
+    if (nn <= t->nslot)
+        return;
+    uint32_t *ns = static_cast<uint32_t *>(calloc(nn, sizeof *ns));
+
+    if (!ns)
+        common::out_of_memory();
+    for (uint32_t i = 0; i < t->nslot; i++) {
+        if (t->slot[i]) {
+            const char *old = name(entries, t->slot[i] - 1, &len);
+
+            common::string_index_insert_(ns, nn, common::hash_string(old, len),
+                                         t->slot[i] - 1);
+        }
+    }
+    free(t->slot);
+    t->slot = ns;
+    t->nslot = nn;
+}
+
+/* string_index_add with entries[index]'s hash_string already computed */
+static inline void string_index_add_hashed(common::StringIndex *t,
+                                           const void *entries,
+                                           common::StringIndexNameFn name,
+                                           uint32_t index, uint32_t hash)
+{
+    if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
+        uint32_t want = t->count + 1;
+        if (want < t->nslot)
+            want = t->nslot;
+        common::string_index_reserve(t, entries, name, want);
+    }
+    common::string_index_insert_(t->slot, t->nslot, hash, index);
+    t->count++;
+}
+
 static inline void string_index_add(common::StringIndex *t, const void *entries,
                                     common::StringIndexNameFn name,
                                     uint32_t index)
 {
     uint32_t len;
-    const char *s;
+    const char *s = name(entries, index, &len);
 
-    if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
-        uint32_t nn;
-        if (t->nslot) {
-            nn = t->nslot * 2;
-        } else {
-            nn = 16;
-        }
-        uint32_t *ns;
-
-        if (!nn)
-            common::out_of_memory();
-        ns = static_cast<uint32_t *>(calloc(nn, sizeof *ns));
-        if (!ns)
-            common::out_of_memory();
-        for (uint32_t i = 0; i < t->nslot; i++) {
-            if (t->slot[i]) {
-                const char *old = name(entries, t->slot[i] - 1, &len);
-
-                common::string_index_insert_(
-                    ns, nn, common::hash_string(old, len), t->slot[i] - 1);
-            }
-        }
-        free(t->slot);
-        t->slot = ns;
-        t->nslot = nn;
-    }
-    s = name(entries, index, &len);
-    common::string_index_insert_(t->slot, t->nslot, common::hash_string(s, len),
-                                 index);
-    t->count++;
+    common::string_index_add_hashed(t, entries, name, index,
+                                    common::hash_string(s, len));
 }
 
 static inline void string_index_free(common::StringIndex *t)

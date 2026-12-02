@@ -1,5 +1,7 @@
 /* ld_input_sections_assign: matching input sections to the script's output sections, orphans, and the order within each. */
 
+#include <algorithm>
+
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -42,7 +44,11 @@ static void orphans_sort(ld::Context *ctx)
         v[i].ordinal = i;
         v[i].section = section;
     }
-    qsort(v, n, sizeof *v, ld::orphan_entry_compare);
+    /* (key, ordinal) pairs are distinct: the order is qsort's, without a call per
+       comparison */
+    std::sort(v, v + n, [](const ld::OrphanEntry &x, const ld::OrphanEntry &y) {
+        return ld::orphan_entry_compare(&x, &y) < 0;
+    });
     for (uint32_t i = 0; i < n; i++)
         ctx->layout.orphans.v[i] = v[i].section;
 }
