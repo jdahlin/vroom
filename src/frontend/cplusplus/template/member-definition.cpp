@@ -942,6 +942,24 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                 return analysis_result::well_formed;
         }
     }
+    /* [temp.expl.spec]/7: an explicit specialization of a member function
+       of this specialization, defined before the template's definition, is
+       never implicitly instantiated from it (the one function of its
+       name) */
+    if (!o.inner && o.definition.is(syntax_kind::function_definition) &&
+        x.specialization) {
+        token_index function_name = member_definition_name(o);
+        if (function_name) {
+            entity_index mf = entity_table.find(
+                x.specialization, tokens.identifier(function_name));
+            if (mf && entity_table[mf].kind == entity_kind::function &&
+                !entity_table[mf].details().next_overload &&
+                entity_table[mf].defined &&
+                entity_table[mf].details().explicitly_instantiated ==
+                    instantiation_kind::specialization)
+                return analysis_result::well_formed;
+        }
+    }
     record_renamed_parameters(o, x);
     if (o.inner && !member_variable_template)
         return define_member_template(member, index, recorded);
