@@ -3557,7 +3557,10 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     if (called)
         defaults = entity_table[called].details().default_arguments;
     if (called && entity_table[called].unknown_defaults &&
-        arguments.size() < count)
+        arguments.size() < count &&
+        !(entity_table[called].details().unknown_defaults_through &&
+          arguments.size() >=
+              entity_table[called].details().unknown_defaults_through))
         return not_supported_because(
             n, "dcl.fct.default",
             "a call needing default arguments that were not analysed");

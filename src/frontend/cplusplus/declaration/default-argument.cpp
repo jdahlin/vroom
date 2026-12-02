@@ -416,6 +416,34 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             if (r != analysis_result::well_formed) {
                 unsupported.resize(unsupported_before);
                 r = analysis_result::well_formed;
+                /* the defaults of the last parameters alone, fewer each
+                   time, until they are analysed: those before stay
+                   unknown */
+                for (uint32_t cut = 1; cut < p.count; cut++) {
+                    if (!function_parameters[cut - 1].default_argument)
+                        continue;
+                    for (uint32_t i = 0; i < cut; i++)
+                        function_parameters[i].default_argument =
+                            SyntaxElement();
+                    entity_table[p.function].unknown_defaults = false;
+                    entity_table[p.function].set(&entity_details::first_default,
+                                                 0u);
+                    entity_table[p.function].set(
+                        &entity_details::default_arguments, 0u);
+                    analysis_result again = analysis_result::well_formed;
+                    size_t retry_before = unsupported.size();
+                    {
+                        diagnostics_suppressed hush(diagnostics);
+                        again = default_arguments(p.declaration, p.function,
+                                                  entity_kind::function);
+                    }
+                    unsupported.resize(retry_before);
+                    if (again == analysis_result::well_formed) {
+                        entity_table[p.function].set(
+                            &entity_details::unknown_defaults_through, cut);
+                        break;
+                    }
+                }
                 entity_table[p.function].unknown_defaults = true;
             }
         } else {

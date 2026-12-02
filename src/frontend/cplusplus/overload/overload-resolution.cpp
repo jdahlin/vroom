@@ -513,9 +513,13 @@ analysis_result semantic_analysis::best_viable_function(
             defaults = entity_table[c.function].details().default_arguments;
         /* default arguments that are not known: the candidate is taken to
            have them until an argument given rules it out */
-        bool assumed = c.function &&
-                       entity_table[c.function].unknown_defaults &&
-                       n < count + first;
+        bool assumed =
+            c.function && entity_table[c.function].unknown_defaults &&
+            n < count + first &&
+            !(entity_table[c.function].details().unknown_defaults_through &&
+              n >= first + entity_table[c.function]
+                               .details()
+                               .unknown_defaults_through);
         if (assumed)
             defaults = count;
         viability v = viability::viable;

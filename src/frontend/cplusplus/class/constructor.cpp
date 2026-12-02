@@ -1933,7 +1933,10 @@ analysis_result semantic_analysis::construct(
         type_table[entity_table[chosen].type.unqualified()].parameter_count;
     for (size_t i = n; i < count; i++) {
         const entity &k = entity_table[chosen];
-        if (k.unknown_defaults || !k.details().first_default ||
+        bool unknown_here =
+            k.unknown_defaults && (!k.details().unknown_defaults_through ||
+                                   i < k.details().unknown_defaults_through);
+        if (unknown_here || !k.details().first_default ||
             !default_argument_nodes[k.details().first_default + i])
             return not_supported_because(
                 at, "dcl.fct.default",

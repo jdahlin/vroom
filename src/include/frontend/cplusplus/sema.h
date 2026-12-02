@@ -819,6 +819,13 @@ struct entity_details {
     /* ... and where the default arguments of a function's parameters are in
        semantic_analysis::default_argument_nodes (0: none has one) */
     uint32_t first_default = 0;
+    /* a function with unknown_defaults, a member of an implicit
+       instantiation: the defaults of its parameters from this position on
+       are known (0: none is); a call that gives every argument before it
+       relies on no unknown one ([temp.inst]/3: llvm-libc++'s
+       unordered_map(n, hf = hasher(), eql = key_equal()) for a hasher with
+       no default constructor, called with hf) */
+    uint32_t unknown_defaults_through = 0;
     /* a class: the copy assignment operators it declares
        ([class.copy.assign]/1) not deleted on their first declaration */
     uint32_t user_copy_assignments = 0;
