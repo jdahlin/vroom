@@ -46,6 +46,8 @@ EXEMPT = (
     'src/headers/',
     'src/runtime/',
     'src/tools/clang-builtins/',
+    'src/tools/tablegen/',
+    'src/bindings/generate/',
     'src/tools/refactor/',
     'src/bin/vbuild/',
 )
