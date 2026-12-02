@@ -695,6 +695,22 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_text_append(L, text);
             return;
         }
+        if (!vir::type_is_vector(i->type) &&
+            (!strcmp(x64_x86_code_mnemonic(i->c), "ptestz") ||
+             !strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))) {
+            char text[128];
+            const char *cond =
+                !strcmp(x64_x86_code_mnemonic(i->c), "ptestc") ? "c" : "z";
+
+            snprintf(text, sizeof text,
+                     "\tvptest\t%%ymm%d, "
+                     "%%ymm%d\n\tset%s\t%%%s\n\tmovzbl\t%%%s, %%%s\n",
+                     x64_vector_index(c), x64_vector_index(a), cond,
+                     x64_register_names_8[d], x64_register_names_8[d],
+                     x64_register_names_32[d]);
+            x64_vir_text_append(L, text);
+            return;
+        }
         if (!vir::type_is_vector(i->type)) { /* movmsk: to a general register */
             char text[64];
 
@@ -1535,7 +1551,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         /* (the fused multiply-add of a ymm value is the VEX instruction;
            a 256-bit vpdpbusd is computed on zmm) */
         char reg = 'z';
-        if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA) {
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_PERMI2PD) {
+            accumulate = "vpermi2pd";
+        } else if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA) {
             accumulate = "vfmadd231ps";
             if (i->type == vir::VIR_TYPE_I64X4)
                 reg = 'y';

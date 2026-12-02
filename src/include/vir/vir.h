@@ -231,6 +231,7 @@ enum {
        b where a bit is set, else a */
     VIR_INSN_FLAG_DOT_MASK_BLEND_PS = 4,
     VIR_INSN_FLAG_DOT_MASK_BLEND_D = 8,
+    VIR_INSN_FLAG_DOT_PERMI2PD = 16,
     VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
     VIR_INSN_FLAG_CALL_NORETURN = 1,
     VIR_INSN_FLAG_CALL_PURE = 2,

@@ -166,6 +166,7 @@ struct walk_state {
         *label_cleanup_nodes, *label_cleanup_generations;
     /* Constants for locals or parameters never written, bound per sym when kgen == gen. */
     uint32_t *constant_generations;
+    uint32_t last_all_ones_vector_sym;
     codegen_value *constant_values;
     /* locals never written whose initializer was a constant only once generated (an inlined call's result,
        float a = move(1)): __builtin_constant_p's 1, as clang's optimizer folds it; kgen == gen */
