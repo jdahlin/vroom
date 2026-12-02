@@ -313,6 +313,8 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                 i));
         scoped_value<unsigned> recording(default_argument_unevaluated,
                                          unevaluated);
+        scoped_value<unsigned> recording_substitution(
+            default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
         analysis_result r = initialize_from(p.declaration, p.default_argument,
                                             type, false, false, value);

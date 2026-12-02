@@ -4176,6 +4176,10 @@ class semantic_analysis
     owned_array<entity_index> default_argument_needed;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
+    /* ... and the substitution depth there: a template's declaration
+       substituted inside the argument (a constructor's constraints in its
+       overload resolution) uses nothing the argument does */
+    unsigned default_argument_substituting = 0;
     void default_argument_used(uint32_t node);
     owned_array<parameter_meaning> function_parameters;
     /* [temp.variadic]/2: the name of the function parameter pack of no
@@ -7218,6 +7222,10 @@ class semantic_analysis
         uint32_t function_cv = 0, instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0;
+        /* (an instantiation inside a default argument records nothing
+           for it: its uses are the specialization's) */
+        unsigned default_argument_unevaluated = 0,
+                 default_argument_substituting = 0;
         uint8_t access = 0;
         bool in_condition = false, claimable = false, expanding = false;
         function_context function;

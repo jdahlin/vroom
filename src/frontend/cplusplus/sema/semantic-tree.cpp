@@ -164,6 +164,10 @@ void semantic_analysis::mark_needed(entity_index function)
 
 void semantic_analysis::default_argument_used(uint32_t node)
 {
+    /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
+       its default arguments name */
+    if (unevaluated)
+        return;
     for (const default_argument_need_range &r : default_argument_need_ranges)
         if (r.node == node)
             for (uint32_t i = 0; i < r.count; i++) {
@@ -266,7 +270,8 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
             !(kind == semantic_kind::construct && a && a == new_object_made))
             require_destructor_definition(m.type);
     } else if (default_argument_unevaluated &&
-               unevaluated == default_argument_unevaluated) {
+               unevaluated == default_argument_unevaluated &&
+               substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
         entity_index function = 0;
         if ((kind == semantic_kind::entity ||

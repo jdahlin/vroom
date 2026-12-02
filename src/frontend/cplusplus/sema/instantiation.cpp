@@ -2421,6 +2421,10 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.class_instantiating = class_instantiating;
     c.variable_instantiating = variable_instantiating;
     c.unevaluated = unevaluated;
+    c.default_argument_unevaluated = default_argument_unevaluated;
+    c.default_argument_substituting = default_argument_substituting;
+    default_argument_unevaluated = 0;
+    default_argument_substituting = 0;
     c.access = declaration_access;
     c.in_condition = in_condition;
     c.claimable = declarations_claimable;
@@ -2481,6 +2485,8 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     class_instantiating = c.class_instantiating;
     variable_instantiating = c.variable_instantiating;
     unevaluated = c.unevaluated;
+    default_argument_unevaluated = c.default_argument_unevaluated;
+    default_argument_substituting = c.default_argument_substituting;
     declaration_access = c.access;
     in_condition = c.in_condition;
     declarations_claimable = c.claimable;
