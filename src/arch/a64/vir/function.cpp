@@ -565,6 +565,15 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         e->vir_lowering = false;
         return false;
     }
+    /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
+       arrays, aggregates, address-taken locals, alloca; every function under -all); its slot
+       first, above every local, the guard stored at the entry and checked at each return */
+    e->canary_needed = e->unit->options->sprot && e->walk_state->canary &&
+                       e->walk_state->stack_pointer_needed;
+    if (e->canary_needed) {
+        e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
+        codegen::a64_canary_store_emit(e);
+    }
     for (uint32_t k = 0; k < f->slot_count; k++) {
         if (f->slot[k].align > 16)
             a64_vir_fail(&L, VIRBUILD_FAILURE(over_aligned_slot));

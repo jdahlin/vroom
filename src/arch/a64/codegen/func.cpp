@@ -994,6 +994,86 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = static_cast<int>(k);
 }
 
+namespace codegen
+{
+/* an access of the canary's slot, untagged: opt.cpp's slot cells neither forward nor drop it */
+static void a64_canary_slot_access(codegen_context *e, int op, int r)
+{
+    a64_record *i = a64_record_emit(e, op);
+
+    i->size = 3, i->rd = static_cast<uint8_t>(r);
+    i->rn = A64_REGISTER_FRAME;
+    i->immediate = e->canary_slot;
+}
+
+/* -fstack-protector*: the guard into x16 as clang reads it: __stack_chk_guard through the GOT
+   (Darwin's ___stack_chk_guard), or the kernel's word at sp_off from a system register */
+static void a64_canary_guard_load(codegen_context *e)
+{
+    const cc::Options *o = e->unit->options;
+
+    if (o->sp_sysreg) { /* (mrs of a named register: as text, no branch in it) */
+        common::tbuf *rb = &e->raw;
+        size_t st = rb->n;
+        const char *reg = "sp_el0";
+
+        if (o->sp_reg)
+            reg = o->sp_reg;
+        common::vtext_format_append(rb, "\tmrs\tx16, %s\n", reg);
+        if (o->sp_off >= 0 && o->sp_off < 32768 && !(o->sp_off & 7))
+            common::vtext_format_append(rb, "\tldr\tx16, [x16, #%d]",
+                                        o->sp_off);
+        else
+            common::vtext_format_append(rb, "\tldur\tx16, [x16, #%d]",
+                                        o->sp_off);
+        a64_record *i = a64_record_emit(e, A64_OP_RAW);
+        i->offset = static_cast<int32_t>(st);
+        i->reference = static_cast<uint32_t>(rb->n - st);
+        return;
+    }
+    uint32_t ref = CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_STACK_CHK_GUARD);
+
+    codegen_reference_note(e, ref);
+    a64_record_emit_symbol(e, A64_OP_LDGOT, 1, 0, R_X16, 0, ref, 0);
+    a64_record *l = a64_record_emit(e, A64_OP_LD);
+    l->size = 3, l->rd = R_X16, l->rn = R_X16;
+}
+
+/* the guard into the canary's slot (e->canary_slot) */
+VPRIV void a64_canary_store_emit(codegen_context *e)
+{
+    a64_canary_guard_load(e);
+    a64_canary_slot_access(e, A64_OP_ST, R_X16);
+}
+
+/* before a return or a sibling call: the slot against the guard (x16, x17), __stack_chk_fail
+   on a difference */
+VPRIV void a64_canary_check_emit(codegen_context *e)
+{
+    uint32_t ok = a64_label_new(e);
+
+    a64_canary_slot_access(e, A64_OP_LD, R_X17);
+    a64_canary_guard_load(e);
+    a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, R_X16, R_X17);
+    a64_branch_condition_emit(e, A64_CONDITION_EQ, ok);
+    uint32_t fail = CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_STACK_CHK_FAIL);
+    codegen_reference_note(e, fail);
+    a64_record_emit(e, A64_OP_BL)->reference = fail;
+    a64_label_define_forced(e, ok);
+}
+
+/* the records of a store or check the function may turn out not to need (direct emitter) */
+VPRIV void a64_canary_span_begin(codegen_context *e)
+{
+    e->canary_spans[e->canary_span_count][0] = e->record_count;
+}
+
+VPRIV void a64_canary_span_end(codegen_context *e)
+{
+    e->canary_spans[e->canary_span_count++][1] = e->record_count;
+}
+} // namespace codegen
+
 /* true: out of temporaries with register variables, generate it again without */
 static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
 {
@@ -1049,6 +1129,14 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     default:
         e->function_instance = nullptr;
         return false;
+    }
+    e->canary_needed = e->unit->options->sprot == 3;
+    if (e->unit->options->sprot) {
+        e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
+        e->canary_span_count = 0;
+        codegen::a64_canary_span_begin(e);
+        codegen::a64_canary_store_emit(e);
+        codegen::a64_canary_span_end(e);
     }
     if (a64_abi_result_is_indirect(c, rty)) {
         F.return_slot = a64_frame_slot_allocate(e, 8, 8);
@@ -1246,6 +1334,19 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         a64_record_emit_move_immediate(e, 0, 0, 0);
     a64_eh_pads(e); /* (exceptions: the landing pads, jumped over) */
     deflabel(e, F.return_label);
+    if (e->unit->options->sprot) {
+        e->canary_needed |=
+            e->dynamic_frame; /* (alloca'd memory below the frame) */
+        if (e->canary_needed && e->is_reachable)
+            codegen::a64_canary_check_emit(e);
+        else if (
+            !e->canary_needed) /* nothing to protect: the store and the checks go */
+            for (uint32_t n = 0; n < e->canary_span_count; n++)
+                for (uint32_t k = e->canary_spans[n][0];
+                     k < e->canary_spans[n][1]; k++)
+                    e->records[k] =
+                        VCC_LITERAL(a64_record, .opcode = A64_OP_NOP);
+    }
     e->function_instance = nullptr;
     if (unlikely(e->unit->stats)) {
         double t = codegen_clock_seconds();

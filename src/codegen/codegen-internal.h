@@ -152,6 +152,9 @@ static inline bool codegen_symbol_is_inline_only(const cc::sym *y)
 #include "flow/values.h"
 #include "vir/failure.h"
 
+/* arm64's direct emitter: the canary's store and the sibling calls' checks, in records it may drop */
+inline constexpr uint32_t CODEGEN_CANARY_SPAN_MAX = 16;
+
 /* references to things with a symbol: kind in the top 4 bits */
 enum {
     CODEGEN_REFERENCE_SYMBOL = 0,
@@ -636,6 +639,13 @@ struct codegen_context {
         compound_literal_top; /* frame offset above the block's compound literals (kept past statements) */
     int64_t outgoing_argument_bytes_max; /* outgoing stack argument bytes */
     bool dynamic_frame, has_calls, is_variadic;
+    /* arm64's direct emitter, -fstack-protector*: the canary's slot (allocated first: above
+       every local), the RAW record after the entry that stores it, and whether the function
+       needs it (an array, aggregate or address-taken local, alloca, a VLA; -all: always) */
+    int64_t canary_slot;
+    uint32_t canary_spans[CODEGEN_CANARY_SPAN_MAX][2],
+        canary_span_count; /* [first, end) */
+    bool canary_needed;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */
@@ -790,8 +800,10 @@ enum {
     CODEGEN_LIBRARY_RINTF,
     CODEGEN_LIBRARY_NEARBYINTF,
     CODEGEN_LIBRARY_FABSF,
-    FN___MAIN
-}; /* (MinGW: main calls __main first) */
+    FN___MAIN,                       /* (MinGW: main calls __main first) */
+    CODEGEN_LIBRARY_STACK_CHK_GUARD, /* -fstack-protector on arm64 (data, through the GOT) */
+    CODEGEN_LIBRARY_STACK_CHK_FAIL
+};
 #define CODEGEN_FIXED_REFERENCE(k)                                             \
     CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_NAME, 0x8000000u + (uint32_t)(k))
 
@@ -1284,6 +1296,14 @@ VPRIV void codegen_eh_chain_node(
 VPRIV uint32_t
 codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
                   const codegen_eh_chain *k); /* a call site's action field */
+namespace codegen
+{
+/* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
+VPRIV void a64_canary_store_emit(codegen_context *e);
+VPRIV void a64_canary_check_emit(codegen_context *e);
+VPRIV void a64_canary_span_begin(codegen_context *e);
+VPRIV void a64_canary_span_end(codegen_context *e);
+} // namespace codegen
 namespace vir
 {
 struct Function;

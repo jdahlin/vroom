@@ -131,6 +131,9 @@ struct Job {
         stack_protector, stack_protector_guard_gs, auto_variables_zero;
     const char *
         stack_protector_guard_symbol; /* x86-64 hardening (cc_options.xcf ...) */
+    /* arm64: -mstack-protector-guard=sysreg, -reg=NAME (sp_el0), -offset=N */
+    const char *stack_protector_guard_register;
+    int stack_protector_guard_sysreg, stack_protector_guard_offset;
     pp::Opts pp_options;
     char *prefix_map;
     double start_time;

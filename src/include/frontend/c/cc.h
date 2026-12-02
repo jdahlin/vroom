@@ -619,6 +619,10 @@ struct
 	   -ftrivial-auto-var-init=zero */
     int xcf, pfe_n, pfe_m, sprot, sp_gs, autozero;
     const char *sp_sym;
+    /* arm64's guard: global __stack_chk_guard, or with sp_sysreg the word at sp_off from the
+       system register sp_reg (-mstack-protector-guard=sysreg: the kernel's sp_el0) */
+    int sp_sysreg, sp_off;
+    const char *sp_reg;
     int nthreads; /* emitter threads (0: 1) */
     struct obj::ElfObj
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
