@@ -5039,7 +5039,10 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
        placeholder return type's is) */
     if (on_demand && defining_bodies && of == defining_bodies_class) {
         deduce_member_body_now(f);
-        return;
+        /* (a specialization of a member function template has its
+           definition from the template's, below) */
+        if (!entity_table[f].instantiation)
+            return;
     }
     /* a function template's specialization whose definition was not
        needed where it was named (an unevaluated operand, instantiate): a
