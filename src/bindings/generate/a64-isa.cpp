@@ -166,6 +166,131 @@ bool describe(const Database &db, const Record &r, Form &form,
     return true;
 }
 
+/* a register's number or a constant, for an alias's fixed operand */
+bool constant_of(const Database &db, const Value &v, uint32_t &number)
+{
+    if (v.kind == Value::integer) {
+        number = static_cast<uint32_t>(v.number);
+        return true;
+    }
+    if (v.kind == Value::bits) {
+        number = 0;
+        for (size_t i = 0; i < v.bit_values.size(); ++i) {
+            if (v.bit_values[i] < 0)
+                return false;
+            number |= static_cast<uint32_t>(v.bit_values[i]) << i;
+        }
+        return true;
+    }
+    if (v.record && db.derives(*v.record, "Register") &&
+        db.has_field(*v.record, "HWEncoding")) {
+        Value hw = db.field(*v.record, "HWEncoding");
+        if (hw.kind == Value::integer) {
+            number = static_cast<uint32_t>(hw.number);
+            return true;
+        }
+        if (hw.kind == Value::bits)
+            return constant_of(db, hw, number);
+    }
+    return false;
+}
+
+/* an InstAlias that spells an instruction with registers, plain immediates
+ * and fixed operands: the target's form with the fixed operands folded in
+ * and the alias's operands in the alias's order; false for the rest */
+bool alias_form(const Database &db, const Record &alias,
+                const std::map<std::string, std::vector<Form>> &by_record,
+                Form &result)
+{
+    std::vector<std::string> names;
+    if (!operand_names(db.field(alias, "AsmString").text, names))
+        return false;
+    Value dag = db.field(alias, "ResultInst");
+    if (dag.kind != Value::dag || dag.elements.empty() ||
+        !dag.elements[0].record)
+        return false;
+    const Record &target = *dag.elements[0].record;
+    auto forms = by_record.find(target.name);
+    if (forms == by_record.end() || forms->second.size() != 1)
+        return false;
+    Form form = forms->second[0];
+    std::vector<std::string> target_operands;
+    std::map<std::string, const Record *> target_types;
+    for (const char *list : {"OutOperandList", "InOperandList"}) {
+        Value ops = db.field(target, list);
+        for (size_t i = 1; i < ops.elements.size(); ++i)
+            target_operands.push_back(ops.names[i]);
+        for (size_t i = 1; i < ops.elements.size(); ++i)
+            if (ops.elements[i].record)
+                target_types[ops.names[i]] = ops.elements[i].record;
+    }
+    if (target_operands.size() + 1 != dag.elements.size())
+        return false;
+    std::map<std::string, Arg> by_alias_name;
+    std::set<std::string> placed;
+    std::vector<Field> remaining;
+    for (size_t i = 1; i < dag.elements.size(); ++i) {
+        const std::string &operand = target_operands[i - 1];
+        unsigned width = 0;
+        for (const Field &f : form.fields)
+            if (f.name == operand)
+                width += f.width;
+        if (!width)
+            return false;
+        const Value &element = dag.elements[i];
+        /* a stored-as-it-is operand: no encoder method of its own */
+        auto type = target_types.find(operand);
+        if (type == target_types.end() ||
+            (db.has_field(*type->second, "EncoderMethod") &&
+             !db.field(*type->second, "EncoderMethod").text.empty()))
+            return false;
+        if (dag.names[i].empty()) {
+            uint32_t number;
+            if (!constant_of(db, element, number))
+                return false;
+            for (const Field &f : form.fields)
+                if (f.name == operand)
+                    form.value |= ((number >> f.shift) & ((1u << f.width) - 1))
+                                  << f.lsb;
+            continue;
+        }
+        if (!element.record || by_alias_name.contains(dag.names[i]))
+            return false;
+        Arg arg;
+        arg.name = operand;
+        if (!classify(db, *element.record, arg))
+            return false;
+        if (arg.slot == "imm") {
+            int64_t top = (int64_t{1} << width) - 1;
+            int64_t low = 0, high = top;
+            if (arg.lo < 0) {
+                low = -(top + 1) / 2;
+                high = top / 2;
+            }
+            if (arg.lo < low || arg.hi > high)
+                return false;
+        }
+        by_alias_name[dag.names[i]] = arg;
+        placed.insert(operand);
+    }
+    if (by_alias_name.size() != names.size())
+        return false;
+    form.args.clear();
+    for (const std::string &n : names) {
+        auto found = by_alias_name.find(n);
+        if (found == by_alias_name.end())
+            return false;
+        form.args.push_back(found->second);
+    }
+    for (const Field &f : form.fields)
+        if (placed.contains(f.name))
+            remaining.push_back(f);
+    form.fields = remaining;
+    form.simple = true;
+    result = form;
+    return true;
+}
+
 /* "$Rd, $Rn, $Rm": the operand names, or false when the syntax has anything
  * else (brackets, shifts, fixed text) */
 bool operand_names(const std::string &text, std::vector<std::string> &names)
@@ -174,7 +299,7 @@ bool operand_names(const std::string &text, std::vector<std::string> &names)
     while (at < text.size() && text[at] != '\t')
         ++at;
     if (at == text.size())
-        return true; /* no operands */
+        return text.find_first_of(" ${[") == std::string::npos; /* none */
     ++at;
     while (at < text.size()) {
         if (text[at] != '$')
@@ -260,6 +385,7 @@ int main(int argc, char **argv)
     }
     std::map<std::string, std::vector<Form>> by_mnemonic;
     std::map<std::string, std::vector<Form>> by_record;
+    std::vector<const Record *> aliases;
     size_t records = 0;
     for (size_t index = 0; index < db.records().size(); ++index) {
         const Record &r = *db.records()[index];
@@ -271,6 +397,7 @@ int main(int argc, char **argv)
                     mnemonic_of(db.field(r, "AsmString").text);
                 if (!mnemonic.empty())
                     by_mnemonic[mnemonic];
+                aliases.push_back(&r);
             } catch (const std::exception &) {
             }
             continue;
@@ -320,6 +447,14 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "a64-isa-gen: %s: %s\n", r.name.c_str(),
                          e.what());
             return 1;
+        }
+    }
+    for (const Record *r : aliases) {
+        Form form;
+        if (alias_form(db, *r, by_record, form)) {
+            std::vector<Form> &forms =
+                by_mnemonic[mnemonic_of(db.field(*r, "AsmString").text)];
+            forms.push_back(form);
         }
     }
     for (const Record *r : db.records()) {

@@ -281,3 +281,10 @@ Kept for what InstAlias records give (default operands): ret, clrex, ror.
 `bench/a64-forms-check.py` assembles every simple form against llvm-mc
 (1620/1620).  Next slot types: vector arrangements, memory operands, shifted
 and extended registers, SVE; then InstAlias.
+
+IB2, InstAlias: an InstAlias whose syntax is registers and plain immediates and
+whose ResultInst fixes the rest (registers, constants) gets a form of its own:
+the target's form with the fixed operands folded into `value`, the alias's
+operands in the alias's order (7587 -> 7702 forms; ret, clrex, nop, paciasp,
+mneg, ...).  31 more `mns` rows and k_ret/k_fixed/k_bti are gone; enc.cpp is
+4457 lines (4736 before IB1).  ror stays (K_SHIFT alias of extr).
