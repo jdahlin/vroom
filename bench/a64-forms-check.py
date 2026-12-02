@@ -20,13 +20,13 @@ def load(header):
     args = re.findall(r"\{static_cast<a64_operand>\((\d+)\), a64_slot::(\w+), (-?\d+), (-?\d+), static_cast<a64_operand>\((\d+)\), (\d+)\},", h)
     return names, operands, first, forms, args
 
-def spell(slot, lo, hi, variant, scale=1):
-    regs = [(1, 17, 30), (0, 9, 28), (30, 2, 15)][variant % 3]
-    r = regs[variant % 3]
-    if slot == "gpr32": return "wzr" if variant == 3 else f"w{r}"
-    if slot == "gpr32sp": return "wsp" if variant == 3 else f"w{r}"
-    if slot == "gpr64": return "xzr" if variant == 3 else f"x{r}"
-    if slot == "gpr64sp": return "sp" if variant == 3 else f"x{r}"
+def spell(slot, lo, hi, variant, scale=1, k=0):
+    # a different register for each operand of the instruction
+    r = ([1, 17, 28, 9][variant % 4] + 5 * k) % 29
+    if slot == "gpr32": return "wzr" if variant == 3 and k == 0 else f"w{r}"
+    if slot == "gpr32sp": return "wsp" if variant == 3 and k == 0 else f"w{r}"
+    if slot == "gpr64": return "xzr" if variant == 3 and k == 0 else f"x{r}"
+    if slot == "gpr64sp": return "sp" if variant == 3 and k == 0 else f"x{r}"
     if slot == "addsub_imm":
         return ["#5", "#4095", "#7, lsl #12", "#4096"][variant % 4]
     if slot == "logical_imm32":
@@ -48,7 +48,7 @@ def spell(slot, lo, hi, variant, scale=1):
     if slot == "cond":
         return ["eq", "ne", "hs", "le"][variant % 4]
     if slot.startswith("mem_"):
-        base = "sp" if variant == 3 else f"x{r}"
+        base = "sp" if variant == 3 and k == 0 else f"x{r}"
         off = "#" + str(scale * [lo, hi, (lo + hi) // 2, hi][variant % 4])
         return {"mem_base": f"[{base}]", "mem_off": f"[{base}, {off}]", "mem_pre": f"[{base}, {off}]!",
                 "mem_post": f"[{base}], {off}"}[slot]
@@ -58,9 +58,13 @@ def spell(slot, lo, hi, variant, scale=1):
         return {"fpr8": "b", "fpr16": "h", "fpr32": "s", "fpr64": "d", "fpr128": "q"}[slot] + str(r)
     return "#" + str(scale * [lo, hi, (lo + hi) // 2, hi][variant % 4])
 
+BASELINE = os.path.join(ROOT, "bench/a64-forms-check.baseline")
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", action="store_true")
+    ap.add_argument("--check", action="store_true", help="fail on a DIFF, or a LENIENT line beyond the baseline")
+    ap.add_argument("--bless", action="store_true", help="rewrite the LENIENT baseline")
     ap.add_argument("mnemonic", nargs="*")
     a = ap.parse_args()
     names, operands, first, forms, args = load(os.path.join(BIN, "generated/include/arch/a64/isa.h"))
@@ -71,35 +75,52 @@ def main():
             if f[6] != "1": continue
             fa, n = int(f[4]), int(f[5])
             for v in range(4):
-                ops = [spell(args[fa + k][1], int(args[fa + k][2]), int(args[fa + k][3]), v, int(args[fa + k][5])) for k in range(n)]
+                ops = [spell(args[fa + k][1], int(args[fa + k][2]), int(args[fa + k][3]), v, int(args[fa + k][5]), k) for k in range(n)]
                 lines.append(f"{name} {', '.join(ops)}" if ops else name)
     lines = sorted(set(lines))
-    bad = 0; total = len(lines)
+    same = diff = gap = lenient = both_reject = 0
+    lenient_lines, gap_by_mnemonic = [], {}
     with tempfile.TemporaryDirectory() as t:
         open(f"{t}/a.s", "w").write("\n".join(lines) + "\n")
+        # llvm-mc keeps going after an error: the lines it rejects are named
+        # by number on stderr, the others encode in order
         mc = subprocess.run([MC, "--triple=aarch64", "-mattr=+all", "-show-encoding", f"{t}/a.s"], capture_output=True, text=True)
-        want = {}
-        cur = None
-        enc = re.findall(r"^\s*(\S.*?)\s*//\s*encoding: \[(.*?)\]", mc.stdout, re.M)
-        for text, e in enc:
-            b = [int(x, 16) for x in e.split(",") if x.startswith("0x")]
-            if len(b) == 4: want[" ".join(text.replace(",", ", ").split())] = b
-        for l in lines:
-            key = " ".join(l.replace(",", ", ").split())
-            w = want.get(key)
-            if w is None:
-                total -= 1; continue
+        rejected = {int(m) for m in re.findall(r"a\.s:(\d+):\d+: error", mc.stderr)}
+        enc = re.findall(r"encoding: \[(.*?)\]", mc.stdout)
+        accepted = [i for i in range(1, len(lines) + 1) if i not in rejected]
+        if len(enc) != len(accepted):
+            print(f"a64-forms-check: llvm-mc gave {len(enc)} encodings for {len(accepted)} accepted lines")
+            return 1
+        want = {accepted[k]: [int(x, 16) for x in e.split(",") if x.strip().startswith("0x")] for k, e in enumerate(enc)}
+        for number, l in enumerate(lines, 1):
             open(f"{t}/l.s", "w").write(l + "\n")
             r = subprocess.run([f"{BIN}/vasm", f"{t}/l.s", "-o", f"{t}/l.o"], capture_output=True, text=True)
-            if r.returncode:
-                got = None
-            else:
+            got = None
+            if r.returncode == 0:
                 subprocess.run(["/usr/lib/llvm-23/bin/llvm-objcopy", "-O", "binary", "-j", ".text", f"{t}/l.o", f"{t}/l.bin"])
                 got = list(open(f"{t}/l.bin", "rb").read())
-            if got != w:
-                bad += 1
-                if a.v or bad <= 15: print("DIFF", l, "llvm-mc", [hex(x) for x in w], "vasm", got and [hex(x) for x in got] or r.stderr.strip()[:60])
-    print(f"a64-forms-check: {total - bad}/{total} identical, {bad} differ")
-    return 1 if bad else 0
+            w = want.get(number)
+            if w is None and got is None:
+                both_reject += 1
+            elif w is None:
+                lenient += 1; lenient_lines.append(l)       # vasm accepts what llvm-mc rejects
+            elif got is None:
+                gap += 1; gap_by_mnemonic[l.split()[0]] = gap_by_mnemonic.get(l.split()[0], 0) + 1   # vasm lacks it
+            elif got != w:
+                diff += 1
+                print("DIFF", l, "llvm-mc", [hex(x) for x in w], "vasm", [hex(x) for x in got])
+            else:
+                same += 1
+    known = set(open(BASELINE).read().split("\n")) if os.path.exists(BASELINE) else set()
+    new = [l for l in lenient_lines if l not in known]
+    if a.bless:
+        open(BASELINE, "w").write("\n".join(sorted(lenient_lines)) + "\n")
+    if a.v:
+        for l in lenient_lines: print("LENIENT", l)
+        for m, c in sorted(gap_by_mnemonic.items()): print("GAP", m, c)
+    for l in new[:15]: print("NEW LENIENT", l)
+    print(f"a64-forms-check: {same} identical, {diff} differ, {gap} not assembled by vasm ({len(gap_by_mnemonic)} mnemonics), "
+          f"{lenient} accepted by vasm but rejected by llvm-mc ({len(new)} beyond the baseline), {both_reject} rejected by both")
+    return 1 if a.check and (diff or new) else 0
 
 sys.exit(main())

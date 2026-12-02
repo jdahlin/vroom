@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <regex>
 
 namespace tablegen
 {
@@ -697,8 +696,9 @@ struct Evaluator {
             d.kind = Value::dag;
             d.elements.push_back(a[0]);
             d.names.push_back("");
-            const auto &items =
-                a[1].kind == Value::list ? a[1].elements : std::vector<Value>{};
+            std::vector<Value> items;
+            if (a[1].kind == Value::list)
+                items = a[1].elements;
             for (size_t i = 0; i < items.size(); ++i) {
                 d.elements.push_back(items[i]);
                 std::string name;

@@ -877,7 +877,10 @@ class Parser
                 for (auto &r : parse_ranges("}")) {
                     auto *range = make(Expr::op);
                     range->text = "range_inclusive";
-                    range->args = {r.start, r.end ? r.end : r.start};
+                    const Expr *end = r.end;
+                    if (!end)
+                        end = r.start;
+                    range->args = {r.start, end};
                     list->args.push_back(range);
                 }
                 auto *flat = make(Expr::op);

@@ -97,8 +97,8 @@ relative to it); `TODO.md` stays at the top.
   in vcc: other projects' rules and how they enforce them, the C++ front end
   measured with clang-tidy and clang-query, 30 candidate rules by what a
   checker must know, the front end run on vcc's own sources, decisions needed.
-- `PLAN-instruction-bindings.md` (steps IB0-IB7, a proposal): instruction tables generated from LLVM's `.td`
-  (tblgen JSON), typed `x64_op`/`a64_op`/register enums, strings only at the parser boundary,
+- `PLAN-instruction-bindings.md` (steps IB0-IB8, in progress; read its "Review and trim" first): instruction tables generated from LLVM's `.td`
+  (our own TableGen evaluator, `src/tools/tablegen`), typed `x64_op`/`a64_op`/register enums, strings only at the parser boundary,
   no `strcmp` in codegen.  Update a step's status there.
 - `src/tools/tablegen/` (a typed TableGen evaluator, host tool), `src/bindings/generate/` (generators
   over its records: `a64-isa.cpp` writes `arch/a64/isa.h`, the mnemonics as `enum class a64_op`

@@ -798,7 +798,7 @@ int main(int argc, char **argv)
             std::snprintf(buffer, sizeof buffer,
                           "    {0x%08x, 0x%08x, %zu, %zu, %zu, %zu, %d},\n",
                           f.mask, f.value, next_field, f.fields.size(),
-                          next_arg, f.args.size(), f.simple ? 1 : 0);
+                          next_arg, f.args.size(), static_cast<int>(f.simple));
             out += buffer;
             next_field += f.fields.size();
             next_arg += f.args.size();

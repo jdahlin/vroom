@@ -1,6 +1,8 @@
 # Instruction bindings: one description, generated tables, typed names
 
-Status: proposal (2026-12-01).  Steps IB0-IB7; update a step's status here.
+Status: in progress, trimmed (2026-12-02).  Steps IB0-IB8 and IB4b; update a
+step's status here.  **Read "Review and trim" at the end first**: what was
+built, what a review found wrong, and what stayed.
 
 ## Problem
 
@@ -344,3 +346,46 @@ Coverage of enc.cpp (llvm-cov, vasm built with -fprofile-instr-generate, the
 corpus and vas-obj) shows no handler class that the generic path has made
 unreachable on those inputs: what is left is the part of each class that the
 .td has no form for.
+
+
+## Review and trim (2026-12-02)
+
+A review of the branch (an agent, then verified by hand) found that running the
+generated forms as an interpreter (`encode_simple`/`place`) in front of the
+hand-written handlers was the wrong shape:
+
+- It broke what the checks did not cover: `bti c`/`bti j`/`bti jc` and
+  `irg x0, x1` stopped assembling (`k_bti` deleted, the `InstAlias` default
+  operands unread).  `src/test/vas/*.s` has them; `vas-enc.py` is not in CI.
+- It accepted what clang rejects (`ld1 d1, [sp]`, `tbl` with a non-list
+  operand): the `Inst` bits do not carry operand legality, the AsmOperandClass
+  predicates and C++ validators in LLVM do.  `a64-forms-check.py` hid it by
+  skipping every line llvm-mc rejected.
+- Two sources of truth per mnemonic, and 4200 new lines (evaluator 3044,
+  generator ~1100) for about 280 fewer in enc.cpp.
+
+What was done: `enc.cpp` is back to the hand handlers (with the mnemonic table
+and vector table keyed by `a64_op`, so no `strcmp` lookup), `encode_simple`
+and the rows it replaced are gone, `bti` and `irg` assemble again, and
+`add x0, x1, w2` (no extend) is rejected as clang rejects it.
+
+What stays, as an oracle and a checked source of names:
+
+- the vendored `.td` files, the evaluator, `a64_op`, the forms and the typed
+  encoders (`encode.h`, `a64-encode-test`, the `a64.h` helpers tied to them);
+- `bench/a64-forms-check.py --check`: every simple form, spelled with a
+  different register per operand, through vasm and llvm-mc.  It counts as
+  failures a word that differs and a line vasm accepts that llvm-mc rejects
+  (baseline `bench/a64-forms-check.baseline`, empty); lines vasm cannot
+  assemble are reported, not failed (today 1829 lines, 250 mnemonics: a list
+  of what the assembler lacks, from the `.td`);
+- `bench/a64-isa-check.py --check`: the hand tables' base words against the
+  forms.
+
+Numbers to hold the next step to: `enc.cpp` 4736 lines before IB1; the
+generated headers are `isa.h` ~2 MB (the budget above said 400 KB) and
+`encode.h` ~0.7 MB, which only the test includes.  Stopping rule for any
+further slice: it must delete more hand-written lines than it adds and leave
+the forms check with zero `differ` and zero lenient lines.  Typed per-form
+encoders for the code generator (IB6) are the next candidate, since no parsing
+is involved; the instruction-parsing interpreter is not to grow.

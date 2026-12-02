@@ -2,11 +2,11 @@
  * superclasses, resolved fields), for comparison with llvm-tblgen
  * --dump-json (src/bindings/test).  Fields that fail to resolve are listed
  * under "!errors".
- *   tablegen-dump [-I DIR]... [-D NAME]... FILE [--only REGEX] */
+ *   tablegen-dump [-I DIR]... [-D NAME]... FILE [--only NAME[,NAME...]] */
 #include "tablegen.h"
 
 #include <cstdio>
-#include <regex>
+#include <set>
 
 using namespace tablegen;
 
@@ -115,7 +115,7 @@ int main(int argc, char **argv)
     }
     if (file.empty()) {
         std::fprintf(stderr, "usage: tablegen-dump [-I DIR] [-D NAME] FILE "
-                             "[--only REGEX]\n");
+                             "[--only NAME[,NAME...]]\n");
         return 2;
     }
     try {
@@ -124,14 +124,21 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;
     }
-    std::regex pattern(only.empty() ? ".*" : only);
+    std::set<std::string> wanted; /* --only NAME[,NAME...] */
+    for (size_t at = 0; at < only.size();) {
+        size_t end = only.find(',', at);
+        if (end == std::string::npos)
+            end = only.size();
+        wanted.insert(only.substr(at, end - at));
+        at = end + 1;
+    }
     std::string out = "{\n";
     bool first = true;
     size_t errors = 0, fields = 0;
     /* resolving a field can make anonymous records: index, not iterators */
     for (size_t index = 0; index < db.records().size(); ++index) {
         const Record *r = db.records()[index];
-        if (!std::regex_match(r->name, pattern))
+        if (!wanted.empty() && !wanted.contains(r->name))
             continue;
         if (!first)
             out += ",\n";

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The TableGen evaluator (src/tools/tablegen) against llvm-tblgen --dump-json.
 
-  bench/tablegen-oracle.py [--bin DIR] [--llvm DIR] [--only REGEX] [-v] TARGET...
+  bench/tablegen-oracle.py [--bin DIR] [--llvm DIR] [--only NAME[,NAME...]] [-v] TARGET...
 
 TARGET is X86 or AArch64 (work/testsuites/llvm-td, bench/fetch-testsuites.sh
 llvm-td).  Per record present in both: each field's resolved value must be

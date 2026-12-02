@@ -460,9 +460,12 @@ Value Database::convert(Value value, const Type &type) const
         if (value.kind == Value::integer) {
             Value v;
             v.kind = Value::bits;
-            for (unsigned i = 0; i < type.width; ++i)
-                v.bit_values.push_back(
-                    i < 64 ? static_cast<int8_t>((value.number >> i) & 1) : 0);
+            for (unsigned i = 0; i < type.width; ++i) {
+                int8_t bit = 0;
+                if (i < 64)
+                    bit = static_cast<int8_t>((value.number >> i) & 1);
+                v.bit_values.push_back(bit);
+            }
             return v;
         }
         if (value.kind == Value::unset) {

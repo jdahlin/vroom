@@ -308,14 +308,26 @@ enum {
     K_MOVW,
     K_SHIFT,
     K_BFX,
+    K_BFM,
     K_BFI,
     K_ADR,
     K_B,
+    K_BCOND,
     K_CBZ,
     K_TBZ,
+    K_BR,
+    K_RET,
     K_LDST,
+    K_LDSTU,
+    K_LDSTT,
+    K_LDP,
+    K_LDX,
+    K_STX,
     K_PRFM,
+    K_FIXED,
     K_HINT,
+    K_BTI,
+    K_EXC,
     K_BARRIER,
     K_MSR,
     K_MRS,
@@ -323,11 +335,15 @@ enum {
     K_IC,
     K_TLBI,
     K_SYS,
+    K_CSEL,
     K_CSET,
     K_CNEG,
+    K_CCMP,
     K_DP1,
     K_MUL,
+    K_CRC,
     K_DP2,
+    K_EXTR,
     K_VLD1,
     K_VREV,
     K_DUP,
@@ -344,12 +360,15 @@ enum {
     K_V3,
     K_UMOV,
     K_AT,
+    K_RDVL,
     K_PREG,
     K_V2,
     K_TBL,
     K_SHA512,
     K_LDR_REP,
     K_INS,
+    K_MTE,
+    K_MTEM,
     K_VNOT,
     K_SMOV,
     K_ACROSS,
@@ -370,6 +389,8 @@ struct Mn {
 /* sorted by name */
 static const Mn mns[] = {
     {a64_op::abs, K_IALIAS, 0x5ac02000, 3},
+    {a64_op::adc, K_DP2, 0x1a000000, 0},
+    {a64_op::adcs, K_DP2, 0x3a000000, 0},
     {a64_op::add, K_ADDSUB, 0, 0},
     {a64_op::addg, K_PAC, 0x91800000, 17},
     {a64_op::addp, K_ADDP, 0x0e20bc00, 0},
@@ -385,22 +406,53 @@ static const Mn mns[] = {
     {a64_op::ands, K_LOGIC, 3, 0},
     {a64_op::asr, K_SHIFT, 2, 0},
     {a64_op::at, K_AT, 0, 0},
+    {a64_op::autda, K_PAC, 0xdac11800, 3},
+    {a64_op::autdb, K_PAC, 0xdac11c00, 3},
+    {a64_op::autdza, K_PAC, 0xdac13be0, 1},
+    {a64_op::autdzb, K_PAC, 0xdac13fe0, 1},
+    {a64_op::autia, K_PAC, 0xdac11000, 3},
+    {a64_op::autia1716, K_FIXED, 0xd503219f, 0},
+    {a64_op::autiasp, K_FIXED, 0xd50323bf, 0},
+    {a64_op::autiaz, K_FIXED, 0xd503239f, 0},
+    {a64_op::autib, K_PAC, 0xdac11400, 3},
+    {a64_op::autib1716, K_FIXED, 0xd50321df, 0},
+    {a64_op::autibsp, K_FIXED, 0xd50323ff, 0},
+    {a64_op::autibz, K_FIXED, 0xd50323df, 0},
+    {a64_op::autiza, K_PAC, 0xdac133e0, 1},
+    {a64_op::autizb, K_PAC, 0xdac137e0, 1},
     {a64_op::b, K_B, 0x14000000, R_AARCH64_JUMP26},
     {a64_op::bcax, K_SHA512, 0xce200000, 3},
     {a64_op::bfc, K_IALIAS, 0, 5},
     {a64_op::bfi, K_BFI, 1, 0},
+    {a64_op::bfm, K_BFM, 1, 0},
     {a64_op::bfxil, K_BFX, 1, 0},
     {a64_op::bic, K_LOGIC, 0, 1},
     {a64_op::bics, K_LOGIC, 3, 1},
     {a64_op::bif, K_V3, 0x2ee01c00, 0},
     {a64_op::bit, K_V3, 0x2ea01c00, 0},
     {a64_op::bl, K_B, 0x94000000, R_AARCH64_CALL26},
+    {a64_op::blr, K_BR, 0xd63f0000, 0},
+    {a64_op::blraa, K_PAC, 0xd73f0800, 4},
+    {a64_op::blraaz, K_PAC, 0xd63f081f, 2},
+    {a64_op::blrab, K_PAC, 0xd73f0c00, 4},
+    {a64_op::blrabz, K_PAC, 0xd63f0c1f, 2},
+    {a64_op::br, K_BR, 0xd61f0000, 0},
+    {a64_op::braa, K_PAC, 0xd71f0800, 4},
+    {a64_op::braaz, K_PAC, 0xd61f081f, 2},
+    {a64_op::brab, K_PAC, 0xd71f0c00, 4},
+    {a64_op::brabz, K_PAC, 0xd61f0c1f, 2},
+    {a64_op::brk, K_EXC, 0xd4200000, 0},
     {a64_op::bsl, K_V3, 0x2e601c00, 0},
+    {a64_op::bti, K_BTI, 0xd503241f, 0},
     {a64_op::cbnz, K_CBZ, 0x35000000, 0},
     {a64_op::cbz, K_CBZ, 0x34000000, 0},
+    {a64_op::ccmn, K_CCMP, 0x3a400000, 0},
+    {a64_op::ccmp, K_CCMP, 0x7a400000, 0},
     {a64_op::chkfeat, K_PAC, 0xd503251f, 8},
     {a64_op::cinc, K_CNEG, 0x1a800400, 0},
     {a64_op::cinv, K_CNEG, 0x5a800000, 0},
+    {a64_op::clrbhb, K_FIXED, 0xd50322df, 0},
+    {a64_op::clrex, K_FIXED, 0xd5033f5f, 0},
     {a64_op::cls, K_DP1, 0x5ac01400, 0},
     {a64_op::clz, K_DP1, 0x5ac01000, 0},
     {a64_op::cmeq, K_VPERM, 0x2e208c00, 0},
@@ -450,19 +502,43 @@ static const Mn mns[] = {
     {a64_op::cpyprt, K_CPY, 0x1d000400, 2},
     {a64_op::cpypwn, K_CPY, 0x1d000400, 4},
     {a64_op::cpypwt, K_CPY, 0x1d000400, 1},
+    {a64_op::crc32b, K_CRC, 0x1ac04000, 0},
+    {a64_op::crc32cb, K_CRC, 0x1ac05000, 0},
+    {a64_op::crc32ch, K_CRC, 0x1ac05400, 0},
+    {a64_op::crc32cw, K_CRC, 0x1ac05800, 0},
+    {a64_op::crc32cx, K_CRC, 0x9ac05c00, 1},
+    {a64_op::crc32h, K_CRC, 0x1ac04400, 0},
+    {a64_op::crc32w, K_CRC, 0x1ac04800, 0},
+    {a64_op::crc32x, K_CRC, 0x9ac04c00, 1},
+    {a64_op::csdb, K_FIXED, 0xd503229f, 0},
+    {a64_op::csel, K_CSEL, 0x1a800000, 0},
     {a64_op::cset, K_CSET, 0x1a9f07e0, 0},
     {a64_op::csetm, K_CSET, 0x5a9f03e0, 0},
+    {a64_op::csinc, K_CSEL, 0x1a800400, 0},
+    {a64_op::csinv, K_CSEL, 0x5a800000, 0},
+    {a64_op::csneg, K_CSEL, 0x5a800400, 0},
+    {a64_op::ctz, K_IALIAS, 0x5ac01800, 3},
     {a64_op::dc, K_DC, 0, 0},
+    {a64_op::dgh, K_FIXED, 0xd50320df, 0},
     {a64_op::dmb, K_BARRIER, 0xd50330bf, 0},
     {a64_op::dsb, K_BARRIER, 0xd503309f, 0},
     {a64_op::dup, K_DUP, 0, 0},
+    {a64_op::eon, K_LOGIC, 2, 1},
     {a64_op::eor, K_LOGIC, 2, 0},
     {a64_op::eor3, K_SHA512, 0xce000000, 3},
+    {a64_op::eret, K_FIXED, 0xd69f03e0, 0},
+    {a64_op::eretaa, K_FIXED, 0xd69f0bff, 0},
+    {a64_op::eretab, K_FIXED, 0xd69f0fff, 0},
+    {a64_op::esb, K_FIXED, 0xd503221f, 0},
     {a64_op::ext, K_EXT, 0x2e000000, 0},
+    {a64_op::extr, K_EXTR, 0x13800000, 0},
     {a64_op::fabs, K_FP, 0x1e20c000, 2},
     {a64_op::fadd, K_FP, 0x1e202800, 1},
+    {a64_op::fccmp, K_FP, 0x1e200400, 5},
+    {a64_op::fccmpe, K_FP, 0x1e200410, 5},
     {a64_op::fcmp, K_FP, 0x1e202000, 4},
     {a64_op::fcmpe, K_FP, 0x1e202010, 4},
+    {a64_op::fcsel, K_FP, 0x1e200c00, 6},
     {a64_op::fcvt, K_FP, 0x1e224000, 9},
     {a64_op::fcvtas, K_FP, 0x1e240000, 7},
     {a64_op::fcvtau, K_FP, 0x1e250000, 7},
@@ -475,13 +551,18 @@ static const Mn mns[] = {
     {a64_op::fcvtzs, K_FP, 0x1e380000, 7},
     {a64_op::fcvtzu, K_FP, 0x1e390000, 7},
     {a64_op::fdiv, K_FP, 0x1e201800, 1},
+    {a64_op::fmadd, K_FP, 0x1f000000, 3},
     {a64_op::fmax, K_FP, 0x1e204800, 1},
     {a64_op::fmaxnm, K_FP, 0x1e206800, 1},
     {a64_op::fmin, K_FP, 0x1e205800, 1},
     {a64_op::fminnm, K_FP, 0x1e207800, 1},
     {a64_op::fmov, K_FMOV, 0, 0},
+    {a64_op::fmsub, K_FP, 0x1f008000, 3},
     {a64_op::fmul, K_FP, 0x1e200800, 1},
     {a64_op::fneg, K_FP, 0x1e214000, 2},
+    {a64_op::fnmadd, K_FP, 0x1f200000, 3},
+    {a64_op::fnmsub, K_FP, 0x1f208000, 3},
+    {a64_op::fnmul, K_FP, 0x1e208800, 1},
     {a64_op::frinta, K_FP, 0x1e264000, 2},
     {a64_op::frinti, K_FP, 0x1e27c000, 2},
     {a64_op::frintm, K_FP, 0x1e254000, 2},
@@ -491,9 +572,13 @@ static const Mn mns[] = {
     {a64_op::frintz, K_FP, 0x1e25c000, 2},
     {a64_op::fsqrt, K_FP, 0x1e21c000, 2},
     {a64_op::fsub, K_FP, 0x1e203800, 1},
+    {a64_op::gmi, K_PAC, 0x9ac01400, 5},
     {a64_op::hint, K_HINT, 0xd503201f, 0},
+    {a64_op::hlt, K_EXC, 0xd4400000, 0},
+    {a64_op::hvc, K_EXC, 0xd4000002, 0},
     {a64_op::ic, K_IC, 0, 0},
     {a64_op::ins, K_INS, 0, 0},
+    {a64_op::irg, K_PAC, 0x9ac01000, 16},
     {a64_op::isb, K_BARRIER, 0xd50330df, 1},
     {a64_op::ld1, K_VLD1, 0x0c400000, 0},
     {a64_op::ld1r, K_LDR_REP, 0x0d40c000, 1},
@@ -504,14 +589,39 @@ static const Mn mns[] = {
     {a64_op::ld4, K_VLD1, 0x0c400000, 4},
     {a64_op::ld4r, K_LDR_REP, 0x0d60e000, 4},
     {a64_op::ldapur, K_PAC, 0x99400000, 12},
+    {a64_op::ldapurb, K_PAC, 0x19400000, 11},
+    {a64_op::ldapurh, K_PAC, 0x59400000, 11},
+    {a64_op::ldapursb, K_PAC, 0x19800000, 13},
+    {a64_op::ldapursh, K_PAC, 0x59800000, 13},
+    {a64_op::ldapursw, K_PAC, 0x99800000, 14},
+    {a64_op::ldaxr, K_LDX, 0x085ffc00, 0},
+    {a64_op::ldg, K_MTE, 0xd9600000, 1},
+    {a64_op::ldgm, K_MTEM, 0xd9e00000, 0},
+    {a64_op::ldnp, K_LDP, 0, 1 | 2},
+    {a64_op::ldp, K_LDP, 0, 1},
+    {a64_op::ldpsw, K_LDP, 0, 1 | 4},
     {a64_op::ldr, K_LDST, 0x01, 0xff},
+    {a64_op::ldraa, K_PAC, 0xf8200400, 6},
+    {a64_op::ldrab, K_PAC, 0xf8a00400, 6},
     {a64_op::ldrb, K_LDST, 0x01, 0},
     {a64_op::ldrh, K_LDST, 0x01, 1},
     {a64_op::ldrsb, K_LDST, 0x02, 0},
     {a64_op::ldrsh, K_LDST, 0x02, 1},
     {a64_op::ldrsw, K_LDST, 0x02, 2},
+    {a64_op::ldtr, K_LDSTT, 0x01, 0xff},
+    {a64_op::ldtrb, K_LDSTT, 0x01, 0},
+    {a64_op::ldtrh, K_LDSTT, 0x01, 1},
+    {a64_op::ldur, K_LDSTU, 0x01, 0xff},
+    {a64_op::ldurb, K_LDSTU, 0x01, 0},
+    {a64_op::ldurh, K_LDSTU, 0x01, 1},
+    {a64_op::ldursb, K_LDSTU, 0x02, 0},
+    {a64_op::ldursh, K_LDSTU, 0x02, 1},
+    {a64_op::ldursw, K_LDSTU, 0x02, 2},
+    {a64_op::ldxr, K_LDX, 0x085f7c00, 0},
     {a64_op::lsl, K_SHIFT, 0, 0},
     {a64_op::lsr, K_SHIFT, 1, 0},
+    {a64_op::madd, K_MUL, 0x1b000000, 1},
+    {a64_op::mneg, K_MUL, 0x1b00fc00, 0},
     {a64_op::mov, K_MOV, 0, 0},
     {a64_op::movi, K_MOVI, 0, 0},
     {a64_op::movk, K_MOVW, 0x72800000, 0},
@@ -519,6 +629,7 @@ static const Mn mns[] = {
     {a64_op::movz, K_MOVW, 0x52800000, 0},
     {a64_op::mrs, K_MRS, 0xd5300000, 0},
     {a64_op::msr, K_MSR, 0xd5100000, 0},
+    {a64_op::msub, K_MUL, 0x1b008000, 1},
     {a64_op::mul, K_MUL, 0x1b007c00, 0},
     {a64_op::mvn, K_NEG, 0x2a2003e0, 1},
     {a64_op::mvni, K_MOVI, 0x00000000, 1},
@@ -526,9 +637,25 @@ static const Mn mns[] = {
     {a64_op::negs, K_NEG, 0x6b0003e0, 0},
     {a64_op::ngc, K_IALIAS, 0x5a0003e0, 2},
     {a64_op::ngcs, K_IALIAS, 0x7a0003e0, 2},
+    {a64_op::nop, K_FIXED, 0xd503201f, 0},
     {a64_op::not_, K_VNOT, 0x2e205800, 0},
     {a64_op::orn, K_LOGIC, 1, 1},
     {a64_op::orr, K_LOGIC, 1, 0},
+    {a64_op::pacda, K_PAC, 0xdac10800, 3},
+    {a64_op::pacdb, K_PAC, 0xdac10c00, 3},
+    {a64_op::pacdza, K_PAC, 0xdac12be0, 1},
+    {a64_op::pacdzb, K_PAC, 0xdac12fe0, 1},
+    {a64_op::pacga, K_PAC, 0x9ac03000, 5},
+    {a64_op::pacia, K_PAC, 0xdac10000, 3},
+    {a64_op::pacia1716, K_FIXED, 0xd503211f, 0},
+    {a64_op::paciasp, K_FIXED, 0xd503233f, 0},
+    {a64_op::paciaz, K_FIXED, 0xd503231f, 0},
+    {a64_op::pacib, K_PAC, 0xdac10400, 3},
+    {a64_op::pacib1716, K_FIXED, 0xd503215f, 0},
+    {a64_op::pacibsp, K_FIXED, 0xd503237f, 0},
+    {a64_op::pacibz, K_FIXED, 0xd503235f, 0},
+    {a64_op::paciza, K_PAC, 0xdac123e0, 1},
+    {a64_op::pacizb, K_PAC, 0xdac127e0, 1},
     {a64_op::pfalse, K_PREG, 0x2518e400, 0},
     {a64_op::pmul, K_V3, 0x2e209c00, 1},
     {a64_op::pmull, K_PMULL, 0x0e20e000, 0},
@@ -536,15 +663,25 @@ static const Mn mns[] = {
     {a64_op::prfm, K_PRFM, 0, 0},
     {a64_op::prfum, K_PAC, 0xf8800000, 15},
     {a64_op::psb, K_PAC, 0xd503223f, 7},
+    {a64_op::pssbb, K_FIXED, 0xd503349f, 0},
     {a64_op::rbit, K_DP1, 0x5ac00000, 0},
     {a64_op::rdffr, K_PREG, 0x2519f000, 0},
+    {a64_op::rdsvl, K_RDVL, 0x04bf5800, 0},
+    {a64_op::rdvl, K_RDVL, 0x04bf5000, 0},
+    {a64_op::ret, K_RET, 0xd65f0000, 0},
+    {a64_op::retaa, K_FIXED, 0xd65f0bff, 0},
+    {a64_op::retab, K_FIXED, 0xd65f0fff, 0},
     {a64_op::rev, K_DP1, 0x5ac00800, 1},
     {a64_op::rev16, K_VREV, 0x0e201800, 0x5ac00400},
     {a64_op::rev32, K_VREV, 0x2e200800, 0xdac00800},
     {a64_op::rev64, K_VREV, 0x0e200800, 0xdac00c00},
     {a64_op::ror, K_SHIFT, 3, 0},
     {a64_op::saddlv, K_ACROSS, 0x0e303800, 1},
+    {a64_op::sb, K_FIXED, 0xd50330ff, 0},
+    {a64_op::sbc, K_DP2, 0x5a000000, 0},
+    {a64_op::sbcs, K_DP2, 0x7a000000, 0},
     {a64_op::sbfiz, K_BFI, 0, 0},
+    {a64_op::sbfm, K_BFM, 0, 0},
     {a64_op::sbfx, K_BFX, 0, 0},
     {a64_op::scvtf, K_FP, 0x1e220000, 8},
     {a64_op::sdiv, K_DP2, 0x1ac00c00, 0},
@@ -552,6 +689,7 @@ static const Mn mns[] = {
     {a64_op::seten, K_SET, 0x19c08400, 2},
     {a64_op::setet, K_SET, 0x19c08400, 1},
     {a64_op::setetn, K_SET, 0x19c08400, 3},
+    {a64_op::setffr, K_FIXED, 0x252c9000, 0},
     {a64_op::setm, K_SET, 0x19c04400, 0},
     {a64_op::setmn, K_SET, 0x19c04400, 2},
     {a64_op::setmt, K_SET, 0x19c04400, 1},
@@ -560,6 +698,8 @@ static const Mn mns[] = {
     {a64_op::setpn, K_SET, 0x19c00400, 2},
     {a64_op::setpt, K_SET, 0x19c00400, 1},
     {a64_op::setptn, K_SET, 0x19c00400, 3},
+    {a64_op::sev, K_FIXED, 0xd503209f, 0},
+    {a64_op::sevl, K_FIXED, 0xd50320bf, 0},
     {a64_op::sha1c, K_SHA3, 0x5e000000, 0},
     {a64_op::sha1h, K_SHA2, 0x5e280800, 0},
     {a64_op::sha1m, K_SHA3, 0x5e002000, 0},
@@ -576,30 +716,56 @@ static const Mn mns[] = {
     {a64_op::sha512su1, K_SHA512, 0xce608800, 2},
     {a64_op::shl, K_VSHIFT, 0x0f005400, 0},
     {a64_op::sli, K_VSHIFT, 0x2f005400, 0},
+    {a64_op::smaddl, K_MUL, 0x9b200000, 3},
     {a64_op::smax, K_IALIAS, 0x1ac06000, 4},
     {a64_op::smaxv, K_ACROSS, 0x0e30a800, 0},
+    {a64_op::smc, K_EXC, 0xd4000003, 0},
     {a64_op::smin, K_IALIAS, 0x1ac06800, 4},
     {a64_op::sminv, K_ACROSS, 0x0e31a800, 0},
+    {a64_op::smnegl, K_MUL, 0x9b20fc00, 2},
     {a64_op::smov, K_SMOV, 0x0e002c00, 0},
+    {a64_op::smsubl, K_MUL, 0x9b208000, 3},
     {a64_op::smulh, K_DP2, 0x9b407c00, 1},
     {a64_op::smull, K_MUL, 0x9b207c00, 2},
     {a64_op::sri, K_VSHIFT, 0x2f004400, 1},
     {a64_op::srshr, K_VSHIFT, 0x0f002400, 1},
     {a64_op::srsra, K_VSHIFT, 0x0f003400, 1},
+    {a64_op::ssbb, K_FIXED, 0xd503309f, 0},
     {a64_op::sshr, K_VSHIFT, 0x0f000400, 1},
     {a64_op::ssra, K_VSHIFT, 0x0f001400, 1},
     {a64_op::st1, K_VLD1, 0x0c000000, 0},
     {a64_op::st2, K_VLD1, 0x0c000000, 2},
+    {a64_op::st2g, K_MTE, 0xd9a00000, 0},
     {a64_op::st3, K_VLD1, 0x0c000000, 3},
     {a64_op::st4, K_VLD1, 0x0c000000, 4},
+    {a64_op::stg, K_MTE, 0xd9200000, 0},
+    {a64_op::stgm, K_MTEM, 0xd9a00000, 0},
+    {a64_op::stgp, K_PAC, 0x69000000, 21},
     {a64_op::stlur, K_PAC, 0x99000000, 12},
+    {a64_op::stlurb, K_PAC, 0x19000000, 11},
+    {a64_op::stlurh, K_PAC, 0x59000000, 11},
+    {a64_op::stlxr, K_STX, 0x0800fc00, 0},
+    {a64_op::stnp, K_LDP, 0, 2},
+    {a64_op::stp, K_LDP, 0, 0},
     {a64_op::str, K_LDST, 0x00, 0xff},
     {a64_op::strb, K_LDST, 0x00, 0},
     {a64_op::strh, K_LDST, 0x00, 1},
+    {a64_op::sttr, K_LDSTT, 0x00, 0xff},
+    {a64_op::sttrb, K_LDSTT, 0x00, 0},
+    {a64_op::sttrh, K_LDSTT, 0x00, 1},
+    {a64_op::stur, K_LDSTU, 0x00, 0xff},
+    {a64_op::sturb, K_LDSTU, 0x00, 0},
+    {a64_op::sturh, K_LDSTU, 0x00, 1},
+    {a64_op::stxr, K_STX, 0x08007c00, 0},
+    {a64_op::stz2g, K_MTE, 0xd9e00000, 0},
+    {a64_op::stzg, K_MTE, 0xd9600000, 0},
+    {a64_op::stzgm, K_MTEM, 0xd9200000, 0},
     {a64_op::sub, K_ADDSUB, 2, 0},
     {a64_op::subg, K_PAC, 0xd1800000, 17},
     {a64_op::subp, K_PAC, 0x9ac00000, 5},
+    {a64_op::subps, K_PAC, 0xbac00000, 5},
     {a64_op::subs, K_ADDSUB, 3, 0},
+    {a64_op::svc, K_EXC, 0xd4000001, 0},
     {a64_op::sxtb, K_IALIAS, 0, 0x07},
     {a64_op::sxth, K_IALIAS, 0, 0x0f},
     {a64_op::sxtw, K_IALIAS, 0, 0x1f},
@@ -618,14 +784,18 @@ static const Mn mns[] = {
     {a64_op::uaddlp, K_VMISC, 0x2e202800, 1},
     {a64_op::uaddlv, K_ACROSS, 0x2e303800, 1},
     {a64_op::ubfiz, K_BFI, 2, 0},
+    {a64_op::ubfm, K_BFM, 2, 0},
     {a64_op::ubfx, K_BFX, 2, 0},
     {a64_op::ucvtf, K_FP, 0x1e230000, 8},
     {a64_op::udiv, K_DP2, 0x1ac00800, 0},
+    {a64_op::umaddl, K_MUL, 0x9ba00000, 3},
     {a64_op::umax, K_IALIAS, 0x1ac06400, 4},
     {a64_op::umaxv, K_ACROSS, 0x2e30a800, 0},
     {a64_op::umin, K_IALIAS, 0x1ac06c00, 4},
     {a64_op::uminv, K_ACROSS, 0x2e31a800, 0},
+    {a64_op::umnegl, K_MUL, 0x9ba0fc00, 2},
     {a64_op::umov, K_UMOV, 0, 0},
+    {a64_op::umsubl, K_MUL, 0x9ba08000, 3},
     {a64_op::umulh, K_DP2, 0x9bc07c00, 1},
     {a64_op::umull, K_MUL, 0x9ba07c00, 2},
     {a64_op::uqsub, K_VPERM, 0x2e202c00, 0},
@@ -638,7 +808,15 @@ static const Mn mns[] = {
     {a64_op::uxtw, K_IALIAS, 2, 0x1f},
     {a64_op::uzp1, K_VPERM, 0x0e001800, 0},
     {a64_op::uzp2, K_VPERM, 0x0e005800, 0},
+    {a64_op::wfe, K_FIXED, 0xd503205f, 0},
+    {a64_op::wfet, K_PAC, 0xd5031000, 1},
+    {a64_op::wfi, K_FIXED, 0xd503207f, 0},
+    {a64_op::wfit, K_PAC, 0xd5031020, 1},
     {a64_op::wrffr, K_PREG, 0x25289000, 5},
+    {a64_op::xpacd, K_PAC, 0xdac147e0, 1},
+    {a64_op::xpaci, K_PAC, 0xdac143e0, 1},
+    {a64_op::xpaclri, K_FIXED, 0xd50320ff, 0},
+    {a64_op::yield, K_FIXED, 0xd503203f, 0},
     {a64_op::zip1, K_VPERM, 0x0e003800, 0},
     {a64_op::zip2, K_VPERM, 0x0e007800, 0},
 };
@@ -653,28 +831,24 @@ static void mn_build(void)
         mn_row[static_cast<size_t>(mns[i].op)] = static_cast<uint16_t>(i + 1);
 }
 
-/* the op of a mnemonic, in any case */
-static bool op_of(const char *s, size_t n, a64_op &op)
+static const Mn *lookup(const char *s, size_t n)
 {
+    pthread_once(&mn_once, mn_build);
     char lower[32];
     if (n >= sizeof lower)
-        return false;
+        return nullptr;
     for (size_t i = 0; i < n; i++) {
         lower[i] = s[i];
         if (s[i] >= 'A' && s[i] <= 'Z')
             lower[i] = static_cast<char>(s[i] | 32);
     }
-    return a64_op_find(std::string_view(lower, n), op);
-}
-
-static const Mn *lookup(const char *s, size_t n)
-{
-    pthread_once(&mn_once, mn_build);
     a64_op op;
-    if (!op_of(s, n, op))
+    if (!a64_op_find(std::string_view(lower, n), op))
         return nullptr;
     unsigned row = mn_row[static_cast<size_t>(op)];
-    return row ? &mns[row - 1] : nullptr;
+    if (!row)
+        return nullptr;
+    return &mns[row - 1];
 }
 
 /* ---------------------------------------------------------------- integer data processing */
@@ -807,6 +981,9 @@ static int ext_option(const A64Op *sh, int sf, unsigned *opt, unsigned *amt,
 static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
                       const A64Op *n, const A64Op *m, const A64Op *sh)
 {
+    /* "add x0, x1, w2" needs an extend: clang rejects it without one */
+    if (sf && isw(m) && !sh)
+        BADOPS;
     int ext =
         issp(d) || issp(n) || (sf && isw(m)) || (sh && sh->shift >= A64_UXTB);
     if (ext) {
@@ -1341,6 +1518,16 @@ static int bf_ops(Ctx *c, int *sf, unsigned *a, unsigned *b)
     return 0;
 }
 
+static int k_bfm(Ctx *c, const Mn *m)
+{
+    int sf;
+    unsigned r, s;
+    if (bf_ops(c, &sf, &r, &s))
+        BADOPS;
+    *c->out = a64_bfm(sf, m->base, R(&c->op[0]), R(&c->op[1]), r, s);
+    return 0;
+}
+
 static int k_bfx(Ctx *c, const Mn *m)
 {
     int sf;
@@ -1376,6 +1563,19 @@ static int k_bfi(Ctx *c, const Mn *m)
         FAIL("requested insert overflows register");
     *c->out = a64_bfm(sf, m->base, R(&c->op[0]), R(&c->op[1]),
                       (size - lsb) & (size - 1), w - 1);
+    return 0;
+}
+
+static int k_extr(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 4 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) || !gpr_nosp(&o[2]) ||
+        !iscimm(&o[3]))
+        BADOPS;
+    int sf = isx(&o[0]);
+    *c->out = m->base | static_cast<uint32_t>(sf) << 31 |
+              static_cast<uint32_t>(sf) << 22 | R(&o[2]) << 16 |
+              static_cast<unsigned>(o[3].imm) << 10 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
 }
 
@@ -1444,11 +1644,35 @@ static int k_mul(Ctx *c, const Mn *m)
     return 0;
 }
 
+static int k_crc(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 3 || !isw(&o[0]) || !isw(&o[1]) || !gpr_nosp(&o[2]) ||
+        isx(&o[2]) != static_cast<int>(m->x))
+        BADOPS;
+    *c->out = m->base | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
+    return 0;
+}
+
 static int getcond(const A64Op *o)
 {
     if (o->kind != A64O_NAME)
         return -1;
     return a64_cond(o->name, o->nlen);
+}
+
+static int k_csel(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 4 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) || !gpr_nosp(&o[2]))
+        BADOPS;
+    int cc = getcond(&o[3]);
+    if (cc < 0)
+        FAIL("expected AArch64 condition code");
+    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+              R(&o[2]) << 16 | static_cast<unsigned>(cc) << 12 | R(&o[1]) << 5 |
+              R(&o[0]);
+    return 0;
 }
 
 static int k_cset(Ctx *c, const Mn *m)
@@ -1475,6 +1699,34 @@ static int k_cneg(Ctx *c, const Mn *m)
     *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
               R(&o[1]) << 16 | static_cast<unsigned>(cc ^ 1) << 12 |
               R(&o[1]) << 5 | R(&o[0]);
+    return 0;
+}
+
+static int k_ccmp(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 4 || !gpr_nosp(&o[0]) || !iscimm(&o[2]))
+        BADOPS;
+    int cc = getcond(&o[3]);
+    if (cc < 0)
+        FAIL("expected AArch64 condition code");
+    uint32_t w = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
+                 static_cast<unsigned>(cc) << 12 | R(&o[0]) << 5 |
+                 (static_cast<unsigned>(o[2].imm) & 15);
+    if (iscimm(&o[1])) {
+        int64_t v = o[1].imm;
+        if (v < 0 && v >= -31) {
+            v = -v;
+            w ^= 0x40000000;
+        } /* ccmp #-n -> ccmn #n */
+        if (v < 0 || v > 31)
+            FAIL("immediate out of range");
+        w |= 0x800 | static_cast<unsigned>(v) << 16;
+    } else if (gpr_nosp(&o[1]))
+        w |= R(&o[1]) << 16;
+    else
+        BADOPS;
+    *c->out = w;
     return 0;
 }
 
@@ -1558,6 +1810,27 @@ static int k_tbz(Ctx *c, const Mn *m)
         FAIL("immediate out of range");
     *c->out = m->base | (bit >> 5) << 31 | (bit & 31) << 19 | R(&o[0]);
     return setfix(c, R_AARCH64_TSTBR14, &o[2]);
+}
+
+static int k_br(Ctx *c, const Mn *m)
+{
+    if (c->n != 1 || !isx(&c->op[0]) || c->op[0].sp)
+        BADOPS;
+    *c->out = m->base | R(&c->op[0]) << 5;
+    return 0;
+}
+
+static int k_ret(Ctx *c, const Mn *m)
+{
+    unsigned r = 30;
+    if (c->n == 1) {
+        if (!isx(&c->op[0]) || c->op[0].sp)
+            BADOPS;
+        r = R(&c->op[0]);
+    } else if (c->n)
+        BADOPS;
+    *c->out = m->base | r << 5;
+    return 0;
 }
 
 /* ---------------------------------------------------------------- loads and stores */
@@ -1859,6 +2132,169 @@ static int k_ldst(Ctx *c, const Mn *m)
     }
 }
 
+static int k_ldstu(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    int load = static_cast<int>(m->base & 1);
+    unsigned size, v, opc;
+    int scale;
+    if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF)
+        BADOPS;
+    if (m->x == 0xff) {
+        scale = ldst_reg(&o[0], load, &size, &v, &opc);
+        if (scale < 0)
+            BADOPS;
+    } else if (m->base == 2) { /* ldurs[bhw] */
+        if (!gpr_nosp(&o[0]) || (m->x == 2 && !isx(&o[0])))
+            BADOPS;
+        size = m->x;
+        v = 0;
+        if (isx(&o[0])) {
+            opc = 2;
+        } else {
+            opc = 3;
+        }
+        scale = static_cast<int>(size);
+    } else {
+        if (!isw(&o[0]))
+            BADOPS;
+        size = m->x;
+        v = 0;
+        opc = static_cast<unsigned>(load);
+        scale = static_cast<int>(size);
+    }
+    int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1], nullptr, 1);
+    if (r == -1)
+        BADOPS;
+    if (r < 0) {
+        return -1;
+    } else {
+        return 0;
+    }
+}
+
+static int k_ldstt(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    unsigned size;
+    if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF ||
+        o[1].hassym || !gpr_nosp(&o[0]))
+        BADOPS;
+    if (m->x == 0xff) {
+        if (isx(&o[0])) {
+            size = 3;
+        } else {
+            size = 2;
+        }
+    } else {
+        if (!isw(&o[0]))
+            BADOPS;
+        size = m->x;
+    }
+    int64_t off = o[1].imm;
+    if (off < -256 || off > 255)
+        FAIL("index must be an integer in range [-256, 255].");
+    *c->out = 0x38000800u | size << 30 | (m->base & 1) << 22 |
+              (static_cast<uint32_t>(off) & 0x1ff) << 12 |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
+    return 0;
+}
+
+static int k_ldp(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    int load = m->x & 1, nt = (m->x & 2) != 0;
+    if (c->n < 3 || c->n > 4 || !isreg(&o[0]) || !isreg(&o[1]) ||
+        o[0].cls != o[1].cls || o[2].kind != A64O_MEM)
+        BADOPS;
+    unsigned opc, v = 0, scale;
+    switch (o[0].cls) {
+    case A64_W:
+        opc = 0;
+        scale = 2;
+        break;
+    case A64_X:
+        opc = 2;
+        scale = 3;
+        break;
+    case A64_S:
+        opc = 0;
+        v = 1;
+        scale = 2;
+        break;
+    case A64_D:
+        opc = 1;
+        v = 1;
+        scale = 3;
+        break;
+    case A64_Q:
+        opc = 2;
+        v = 1;
+        scale = 4;
+        break;
+    default:
+        BADOPS;
+    }
+    if (m->x & 4) {
+        if (o[0].cls != A64_X)
+            BADOPS;
+        opc = 1;
+        scale = 2;
+    } /* ldpsw */
+    if (isgpr(&o[0]) && (o[0].sp || o[1].sp))
+        BADOPS;
+    const A64Op *mem = &o[2];
+    unsigned mode;
+    int64_t off;
+    if (c->n == 4) {
+        if (mem->mode != A64M_OFF || mem->hasamt || !iscimm(&o[3]) || nt)
+            BADOPS;
+        mode = 1;
+        off = o[3].imm;
+    } else {
+        if (mem->mode == A64M_REG || mem->hassym)
+            BADOPS;
+        if (mem->mode == A64M_PRE) {
+            mode = 3;
+        } else {
+            mode = 2;
+        }
+        if (nt && mode != 2)
+            BADOPS;
+        off = mem->imm;
+    }
+    if (nt)
+        mode = 0;
+    int64_t unit = static_cast<int64_t>(1) << scale;
+    if (off & (unit - 1) || off / unit < -64 || off / unit > 63)
+        FAIL("index must be a multiple of the register size in range");
+    *c->out = a64_ldstp(opc, static_cast<int>(v), mode, load, R(&o[0]),
+                        R(&o[1]), mem->reg, static_cast<int>(off / unit));
+    return 0;
+}
+
+static int k_ldx(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64O_MEM ||
+        o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
+        BADOPS;
+    *c->out = m->base | (isx(&o[0]) ? 0xc0000000u : 0x80000000u) |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
+    return 0;
+}
+
+static int k_stx(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 3 || !isw(&o[0]) || o[0].sp || !gpr_nosp(&o[1]) ||
+        o[2].kind != A64O_MEM || o[2].mode != A64M_OFF || o[2].imm)
+        BADOPS;
+    *c->out = m->base | (isx(&o[1]) ? 0xc0000000u : 0x80000000u) |
+              R(&o[0]) << 16 | static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
+    return 0;
+}
+
 static int prfop(const char *s, size_t n)
 {
     static const char *t[] = {"pld", "pli", "pst"};
@@ -2001,12 +2437,54 @@ static int k_vld1(Ctx *c, const Mn *m)
 
 /* ---------------------------------------------------------------- system */
 
+static int k_fixed(Ctx *c, const Mn *m)
+{
+    if (c->n)
+        BADOPS;
+    *c->out = m->base;
+    return 0;
+}
+
 static int k_hint(Ctx *c, const Mn *m)
 {
     if (c->n != 1 || !iscimm(&c->op[0]) || c->op[0].imm < 0 ||
         c->op[0].imm > 127)
         BADOPS;
     *c->out = m->base | static_cast<unsigned>(c->op[0].imm) << 5;
+    return 0;
+}
+
+static int k_bti(Ctx *c, const Mn *m)
+{
+    unsigned t = 0;
+    if (c->n == 1) {
+        const A64Op *o = c->op;
+        if (o->kind != A64O_NAME)
+            BADOPS;
+        if (o->nlen == 1 && (o->name[0] | 32) == 'c')
+            t = 1;
+        else if (o->nlen == 1 && (o->name[0] | 32) == 'j')
+            t = 2;
+        else if (o->nlen == 2 && !strncasecmp(o->name, "jc", 2))
+            t = 3;
+        else
+            FAIL("invalid BTI target");
+    } else if (c->n)
+        BADOPS;
+    *c->out = m->base | t << 6;
+    return 0;
+}
+
+static int k_exc(Ctx *c, const Mn *m)
+{
+    unsigned v = 0;
+    if (c->n == 1) {
+        if (!iscimm(&c->op[0]) || c->op[0].imm < 0 || c->op[0].imm > 0xffff)
+            BADOPS;
+        v = static_cast<unsigned>(c->op[0].imm);
+    } else if (c->n)
+        BADOPS;
+    *c->out = m->base | v << 5;
     return 0;
 }
 
@@ -2182,6 +2660,16 @@ static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
     return sysop(c, atops);
+}
+static int k_rdvl(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 2 || !isx(&o[0]) || o[0].sp || !iscimm(&o[1]) ||
+        o[1].imm < -32 || o[1].imm > 31)
+        BADOPS;
+    *c->out =
+        m->base | (static_cast<unsigned>(o[1].imm) & 0x3f) << 5 | R(&o[0]);
+    return 0;
 }
 /* SVE predicate ops with one Pn.b operand: x = bit position of the register */
 static int k_preg(Ctx *c, const Mn *m)
@@ -3408,7 +3896,41 @@ static int k_ins(Ctx *c, const Mn *m)
 }
 
 /* MTE: stg/stzg/st2g/stz2g Xt|sp, [Xn|sp{, #simm}]{!} / [Xn], #simm; ldg Xt, [Xn{, #simm}] */
+static int k_mte(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n < 2 || c->n > 3 || !isx(&o[0]) || o[1].kind != A64O_MEM ||
+        o[1].mode == A64M_REG || o[1].hassym)
+        BADOPS;
+    int64_t off = o[1].imm;
+    unsigned mode = 2; /* signed offset */
+    if (c->n == 3) {
+        if (o[1].mode != A64M_OFF || off || !iscimm(&o[2]))
+            BADOPS;
+        off = o[2].imm, mode = 1;
+    } else if (o[1].mode == A64M_PRE)
+        mode = 3;
+    if (off & 15 || off < -4096 || off > 4080)
+        FAIL("index must be a multiple of 16 in range [-4096, 4080]");
+    if (m->x == 1 && mode != 2)
+        BADOPS; /* ldg: offset form only */
+    *c->out = m->base | (static_cast<unsigned>(off / 16) & 0x1ff) << 12 |
+              (m->x == 1 ? 0 : mode << 10) |
+              static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
+    return 0;
+}
+
 /* stgm/stzgm/ldgm Xt, [Xn|sp] */
+static int k_mtem(Ctx *c, const Mn *m)
+{
+    const A64Op *o = c->op;
+    if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64O_MEM ||
+        o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
+        BADOPS;
+    *c->out = m->base | static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
+    return 0;
+}
+
 /* FEAT_LSUI: cas{a}{l}t, swp{a}{l}t, ldt<add|clr|set>{a}{l}, stt<add|clr|set>{l} */
 static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
 {
@@ -3879,341 +4401,16 @@ static int k_simd(Ctx *c, const Vf *v)
 
 #include "sve.inc"
 
-static bool vec_fits(const A64Op &o, unsigned arrangement)
-{
-    return o.kind == A64O_VREG && o.arr == arrangement && !o.hasidx;
-}
-
-/* [xn|sp] with a constant offset (no relocation) in the given mode */
-static bool mem_fits(const A64Op &o, unsigned mode)
-{
-    return o.kind == A64O_MEM && o.mode == mode && !o.hassym && !o.mod;
-}
-
-static bool offset_fits(int64_t offset, const a64_arg &arg)
-{
-    return offset % arg.scale == 0 && offset / arg.scale >= arg.lo &&
-           offset / arg.scale <= arg.hi;
-}
-
-/* an optional ", lsl #n" / ", lsr #n" ... after an operand */
-static const A64Op *shift_of(const A64Op *o, int n, int at)
-{
-    if (at < n && o[at].kind == A64O_SHIFT && o[at].hasamt)
-        return &o[at];
-    return nullptr;
-}
-
-/* One generated arg against the parsed operands from `at` on: on a match the
- * arg's field values go into `word`, `at` moves past the operands it took.
- * Most args are one operand; an immediate with its shift, a shifted register
- * and a post-indexed access take two. */
-static bool place(const a64_form &form, const a64_arg &arg, const A64Op *o,
-                  int n, int &at, uint32_t &word)
-{
-    if (at >= n)
-        return false;
-    const A64Op &first = o[at];
-    switch (arg.slot) {
-    case a64_slot::gpr32:
-        if (!(isw(&first) && !first.sp))
-            return false;
-        break;
-    case a64_slot::gpr32sp:
-        if (!(isw(&first) && (first.reg != 31 || first.sp)))
-            return false;
-        break;
-    case a64_slot::gpr64:
-        if (!(isx(&first) && !first.sp))
-            return false;
-        break;
-    case a64_slot::gpr64sp:
-        if (!(isx(&first) && (first.reg != 31 || first.sp)))
-            return false;
-        break;
-    case a64_slot::fpr8:
-        if (!(first.kind == A64O_REG && first.cls == A64_B))
-            return false;
-        break;
-    case a64_slot::fpr16:
-        if (!(first.kind == A64O_REG && first.cls == A64_H))
-            return false;
-        break;
-    case a64_slot::fpr32:
-        if (!(first.kind == A64O_REG && first.cls == A64_S))
-            return false;
-        break;
-    case a64_slot::fpr64:
-        if (!(first.kind == A64O_REG && first.cls == A64_D))
-            return false;
-        break;
-    case a64_slot::fpr128:
-        if (!(first.kind == A64O_REG && first.cls == A64_Q))
-            return false;
-        break;
-    case a64_slot::vec_8b:
-        if (!vec_fits(first, A64_8B))
-            return false;
-        break;
-    case a64_slot::vec_16b:
-        if (!vec_fits(first, A64_16B))
-            return false;
-        break;
-    case a64_slot::vec_4h:
-        if (!vec_fits(first, A64_4H))
-            return false;
-        break;
-    case a64_slot::vec_8h:
-        if (!vec_fits(first, A64_8H))
-            return false;
-        break;
-    case a64_slot::vec_2s:
-        if (!vec_fits(first, A64_2S))
-            return false;
-        break;
-    case a64_slot::vec_4s:
-        if (!vec_fits(first, A64_4S))
-            return false;
-        break;
-    case a64_slot::vec_1d:
-        if (!vec_fits(first, A64_1D))
-            return false;
-        break;
-    case a64_slot::vec_2d:
-        if (!vec_fits(first, A64_2D))
-            return false;
-        break;
-    case a64_slot::imm: {
-        if (!iscimm(&first) || !offset_fits(first.imm, arg))
-            return false;
-        word |= a64_put(form, arg.operand,
-                        static_cast<uint32_t>(first.imm / arg.scale));
-        ++at;
-        return true;
-    }
-    case a64_slot::addsub_imm: {
-        if (!iscimm(&first) || first.imm < 0)
-            return false;
-        uint64_t value = static_cast<uint64_t>(first.imm);
-        unsigned lsl12 = 0;
-        const A64Op *shift = shift_of(o, n, at + 1);
-        if (shift) {
-            if (shift->shift != A64_LSL ||
-                (shift->imm != 0 && shift->imm != 12) || value > 4095)
-                return false;
-            lsl12 = shift->imm == 12;
-        } else if (value > 4095) {
-            if (value & 4095 || (value >> 12) > 4095)
-                return false;
-            value >>= 12;
-            lsl12 = 1;
-        }
-        word |= a64_put(form, arg.operand,
-                        static_cast<uint32_t>(value) | lsl12 << 12);
-        at += 1 + (shift != nullptr);
-        return true;
-    }
-    case a64_slot::logical_imm32:
-    case a64_slot::logical_imm64: {
-        if (!iscimm(&first))
-            return false;
-        bool wide = arg.slot == a64_slot::logical_imm64;
-        uint64_t value = static_cast<uint64_t>(first.imm);
-        if (!wide)
-            value &= 0xffffffffu;
-        int encoded = a64_logimm(value, wide);
-        if (encoded < 0)
-            return false;
-        word |= a64_put(form, arg.operand, static_cast<uint32_t>(encoded));
-        ++at;
-        return true;
-    }
-    case a64_slot::shreg_arith32:
-    case a64_slot::shreg_arith64:
-    case a64_slot::shreg_logic32:
-    case a64_slot::shreg_logic64: {
-        bool wide = arg.slot == a64_slot::shreg_arith64 ||
-                    arg.slot == a64_slot::shreg_logic64;
-        bool logic = arg.slot == a64_slot::shreg_logic32 ||
-                     arg.slot == a64_slot::shreg_logic64;
-        bool right = wide;
-        if (!(right ? isx(&first) : isw(&first)) || first.sp)
-            return false;
-        uint32_t kind = 0, amount = 0;
-        const A64Op *shift = shift_of(o, n, at + 1);
-        if (shift) {
-            if (shift->shift > A64_ROR || (shift->shift == A64_ROR && !logic) ||
-                shift->imm < 0 || shift->imm > (wide ? 63 : 31))
-                return false;
-            kind = shift->shift;
-            amount = static_cast<uint32_t>(shift->imm);
-        }
-        word |= a64_put(form, arg.operand, first.reg) |
-                a64_put(form, arg.base, kind << 6 | amount);
-        at += 1 + (shift != nullptr);
-        return true;
-    }
-    case a64_slot::ext_w:
-    case a64_slot::ext_x_w:
-    case a64_slot::ext_x_x: {
-        bool x_reg = arg.slot == a64_slot::ext_x_x;
-        if (!(x_reg ? isx(&first) : isw(&first)) || first.sp)
-            return false;
-        int option = 2; /* uxtw */
-        if (x_reg)
-            option = 3; /* uxtx, which lsl stands for */
-        unsigned amount = 0;
-        const A64Op *shift = o + at + 1;
-        bool given = at + 1 < n && shift->kind == A64O_SHIFT;
-        if (given) {
-            switch (shift->shift) {
-            case A64_LSL:
-                if (arg.slot == a64_slot::ext_x_w)
-                    return false;
-                break;
-            case A64_UXTB:
-            case A64_UXTH:
-            case A64_UXTW:
-                if (x_reg)
-                    return false;
-                option = shift->shift - A64_UXTB;
-                break;
-            case A64_SXTB:
-            case A64_SXTH:
-            case A64_SXTW:
-                if (x_reg)
-                    return false;
-                option = shift->shift - A64_SXTB + 4;
-                break;
-            case A64_UXTX:
-                if (!x_reg)
-                    return false;
-                break;
-            case A64_SXTX:
-                if (!x_reg)
-                    return false;
-                option = 7;
-                break;
-            default:
-                return false;
-            }
-            if (shift->hasamt) {
-                if (shift->imm < 0 || shift->imm > 4)
-                    return false;
-                amount = static_cast<unsigned>(shift->imm);
-            }
-        }
-        word |= a64_put(form, arg.operand, first.reg) |
-                a64_put(form, arg.base,
-                        static_cast<uint32_t>(option) << 3 | amount);
-        at += 1 + given;
-        return true;
-    }
-    case a64_slot::mov_wide32:
-    case a64_slot::mov_wide64: {
-        if (!iscimm(&first) || first.imm < 0 || first.imm > 0xffff)
-            return false;
-        uint32_t halfword = 0;
-        const A64Op *shift = shift_of(o, n, at + 1);
-        if (shift) {
-            int max = 48;
-            if (arg.slot == a64_slot::mov_wide32)
-                max = 16;
-            if (shift->shift != A64_LSL || shift->imm < 0 || shift->imm > max ||
-                shift->imm % 16)
-                return false;
-            halfword = static_cast<uint32_t>(
-                shift->imm); /* bits 5:4 are the halfword */
-        }
-        word |= a64_put(form, arg.operand, static_cast<uint32_t>(first.imm)) |
-                a64_put(form, arg.base, halfword);
-        at += 1 + (shift != nullptr);
-        return true;
-    }
-    case a64_slot::cond: {
-        int cc = -1;
-        if (first.kind == A64O_NAME)
-            cc = a64_cond(first.name, first.nlen);
-        if (cc < 0)
-            return false;
-        word |= a64_put(form, arg.operand, static_cast<uint32_t>(cc));
-        ++at;
-        return true;
-    }
-    case a64_slot::mem_base:
-        if (!(mem_fits(first, A64M_OFF) && !first.imm))
-            return false;
-        word |= a64_put(form, arg.base, first.reg);
-        ++at;
-        return true;
-    case a64_slot::mem_off:
-    case a64_slot::mem_pre: {
-        unsigned mode = A64M_OFF;
-        if (arg.slot == a64_slot::mem_pre)
-            mode = A64M_PRE;
-        if (!mem_fits(first, mode) || !offset_fits(first.imm, arg))
-            return false;
-        word |= a64_put(form, arg.base, first.reg) |
-                a64_put(form, arg.operand,
-                        static_cast<uint32_t>(first.imm / arg.scale));
-        ++at;
-        return true;
-    }
-    case a64_slot::mem_post: {
-        /* "[xn], #off": a memory operand and an immediate */
-        if (at + 1 >= n || !mem_fits(first, A64M_OFF) || first.imm ||
-            !iscimm(&o[at + 1]) || !offset_fits(o[at + 1].imm, arg))
-            return false;
-        word |= a64_put(form, arg.base, first.reg) |
-                a64_put(form, arg.operand,
-                        static_cast<uint32_t>(o[at + 1].imm / arg.scale));
-        at += 2;
-        return true;
-    }
-    }
-    /* a register of a class: its number */
-    word |= a64_put(form, arg.operand, first.reg);
-    ++at;
-    return true;
-}
-
-/* an instruction the generated forms describe completely, placed by the
- * forms' operand fields; false when no form fits (the hand tables go on) */
-static bool encode_simple(a64_op op, const A64Op *o, int n, uint32_t *out)
-{
-    size_t index = static_cast<size_t>(op);
-    for (size_t i = a64_form_first[index]; i < a64_form_first[index + 1]; ++i) {
-        const a64_form &form = a64_forms[i];
-        if (!form.simple)
-            continue;
-        uint32_t word = form.value;
-        int at = 0;
-        bool fits = true;
-        for (unsigned k = 0; k < form.arg_count && fits; ++k)
-            fits = place(form, a64_args[form.first_arg + k], o, n, at, word);
-        if (!fits || at != n)
-            continue;
-        *out = word;
-        return true;
-    }
-    return false;
-}
-
 int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             A64Fix *fix, const char **err)
 {
-    a64_op generated;
-    if (op_of(mn, n, generated) && encode_simple(generated, op, nop, out)) {
-        fix->type = 0;
-        *err = nullptr;
-        return 0;
-    }
     Ctx c = {op, nop, out, fix, err, mn};
     fix->type = 0;
     *err = nullptr;
     const Mn *m = lookup(mn, n);
-    /* none of the table's names is a b.cond, an LSUI form or an atomic */
-    if (!m) {
+    /* none of the table's names is a b.cond, an LSUI form or an atomic,
+	 * except the exclusives, which k_atomic encodes */
+    if (!m || m->k == K_LDX || m->k == K_STX) {
         /* b.cond / bcond */
         if (n >= 3 && (mn[0] | 32) == 'b') {
             int cc = -1;
@@ -4402,8 +4599,12 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_shift(&c, m);
     case K_BFX:
         return k_bfx(&c, m);
+    case K_BFM:
+        return k_bfm(&c, m);
     case K_BFI:
         return k_bfi(&c, m);
+    case K_EXTR:
+        return k_extr(&c, m);
     case K_ADR:
         return k_adr(&c, m);
     case K_B:
@@ -4412,12 +4613,32 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_cbz(&c, m);
     case K_TBZ:
         return k_tbz(&c, m);
+    case K_BR:
+        return k_br(&c, m);
+    case K_RET:
+        return k_ret(&c, m);
     case K_LDST:
         return k_ldst(&c, m);
+    case K_LDSTU:
+        return k_ldstu(&c, m);
+    case K_LDSTT:
+        return k_ldstt(&c, m);
+    case K_LDP:
+        return k_ldp(&c, m);
+    case K_LDX:
+        return k_ldx(&c, m);
+    case K_STX:
+        return k_stx(&c, m);
     case K_PRFM:
         return k_prfm(&c, m);
+    case K_FIXED:
+        return k_fixed(&c, m);
     case K_HINT:
         return k_hint(&c, m);
+    case K_BTI:
+        return k_bti(&c, m);
+    case K_EXC:
+        return k_exc(&c, m);
     case K_BARRIER:
         return k_barrier(&c, m);
     case K_MSR:
@@ -4432,10 +4653,14 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_tlbi(&c, m);
     case K_SYS:
         return k_sys(&c, m);
+    case K_CSEL:
+        return k_csel(&c, m);
     case K_CSET:
         return k_cset(&c, m);
     case K_CNEG:
         return k_cneg(&c, m);
+    case K_CCMP:
+        return k_ccmp(&c, m);
     case K_DP1:
         return k_dp1(&c, m);
     case K_DP2:
@@ -4446,6 +4671,8 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_ialias(&c, m);
     case K_PAC:
         return k_pac(&c, m);
+    case K_CRC:
+        return k_crc(&c, m);
     case K_VLD1:
         return k_vld1(&c, m);
     case K_VREV:
@@ -4478,6 +4705,8 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_umov(&c, m);
     case K_AT:
         return k_at(&c, m);
+    case K_RDVL:
+        return k_rdvl(&c, m);
     case K_PREG:
         return k_preg(&c, m);
     case K_V2:
@@ -4492,6 +4721,10 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_ldr_rep(&c, m);
     case K_INS:
         return k_ins(&c, m);
+    case K_MTE:
+        return k_mte(&c, m);
+    case K_MTEM:
+        return k_mtem(&c, m);
     case K_VNOT:
         return k_vnot(&c, m);
     case K_SMOV:
