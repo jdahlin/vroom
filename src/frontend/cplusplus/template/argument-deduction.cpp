@@ -1717,11 +1717,16 @@ analysis_result semantic_analysis::arguments_without_deduction(
         uint32_t p = ft.first_parameter + i;
         template_argument v;
         if (i < written) {
-            if (template_parameter_is_pack(p))
-                return not_supported_because(
-                    at, "over.over",
-                    "a template-id with a pack argument in a value use");
-            v = arguments[i];
+            if (template_parameter_is_pack(p)) {
+                /* [temp.arg.explicit]/9: the arguments from here on are the
+                   pack's */
+                owned_array<template_argument> rest;
+                for (uint32_t k = i; k < written; k++)
+                    rest.append(arguments[k]);
+                v = make_pack({rest.data(), rest.size()});
+            } else {
+                v = arguments[i];
+            }
         } else {
             template_parameter_parts form;
             if (!template_parameter_form(template_parameter_nodes[p], form) ||
