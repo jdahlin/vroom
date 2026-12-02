@@ -27,7 +27,7 @@ def main():
     names = re.search(r"a64_op_names\[a64_op_count\] = \{(.*?)\n\};", h, re.S).group(1)
     names = re.findall(r'"([^"]+)"', names)
     first = [int(x) for x in re.search(r"a64_form_first\[a64_op_count \+ 1\] = \{(.*?)\n\};", h, re.S).group(1).replace(",", " ").split()]
-    forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8}), \d+, \d+\},", h)
+    forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8}), \d+, \d+, \d+, \d+, \d\},", h)
     forms = [(int(m, 16), int(v, 16)) for m, v in forms]
     by = {n: forms[first[i]:first[i + 1]] for i, n in enumerate(names)}
     src = open(os.path.join(ROOT, "src/arch/a64/as/enc.cpp")).read()
