@@ -419,7 +419,7 @@ uint32_t c_lowering::predefined_name(const semantic_node &n)
 {
     owned_buffer text;
     analysis.predefined_name_text(
-        n.entity_b(), static_cast<predefined_name_form>(n.op), text, n.at);
+        n.entity_b(), static_cast<PredefinedNameForm>(n.op), text, n.at);
     owned_array<uint8_t> bytes;
     bytes.resize(text.size() + 1);
     for (size_t i = 0; i < text.size(); i++)

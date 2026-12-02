@@ -283,7 +283,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
            form operator "" X("n")" */
-        entity_index raw = 0;
+        entity_index raw = {};
         for (entity_index f : set) {
             const struct type &ft =
                 type_table[entity_table[f].type.unqualified()];
@@ -307,7 +307,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             str.evaluation = constness::constant;
             str.node = expression_node(
                 semantic_kind::predefined_name, str, t, 0, 0,
-                static_cast<uint8_t>(predefined_name_form::raw_literal));
+                static_cast<uint8_t>(PredefinedNameForm::raw_literal));
             arguments.append(str);
             analysis_result rr =
                 call_function(current_declaration, t, raw, arguments, m);

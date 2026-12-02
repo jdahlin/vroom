@@ -132,7 +132,7 @@ class/class.copy.ctor.3.cpp:6	pass
 class/class.copy.ctor.3.cpp:8	pass
 class/class.copy.ctor.4.cpp:9	pass
 class/class.copy.ctor.5.cpp:0	pass
-class/class.copy.elision.1.cpp:28	refused
+class/class.copy.elision.1.cpp:28	pass
 class/class.copy.elision.1.cpp:29	refused
 class/class.copy.elision.1.cpp:32	pass
 class/class.copy.elision.2.cpp:16	pass

@@ -5,8 +5,73 @@
 namespace ld
 {
 
+/*
+ * The output image as a shared mapping of a temporary file beside the output (lld's
+ * FileOutputBuffer): the sections are written into the file's pages, not into
+ * anonymous memory copied out by write() (627 MB, 130 ms for V8's mksnapshot).  The
+ * file is renamed over the output when the link succeeds and removed when it fails.
+ * Where it cannot be made or mapped (a device, a pipe), anonymous memory as before.
+ */
+VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
+{
+    static _Atomic uint32_t serial;
+    ctx->output.image_mapped = false;
+    if (size && !ctx->options.relocatable) {
+        size_t n = strlen(ctx->options.output_path) + 64;
+        char *temporary = static_cast<char *>(ld::region_alloc(n));
+        snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
+                 static_cast<long>(getpid()), atomic_fetch_add(&serial, 1) + 1);
+        int fd = openat(ctx->options.directory_fd, temporary,
+                        O_RDWR | O_CREAT | O_EXCL, 0777);
+        if (fd >= 0) {
+            void *p = MAP_FAILED;
+            if (!ftruncate(fd, static_cast<off_t>(size)))
+                p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                         0);
+            if (p != MAP_FAILED) {
+                ctx->output.image_mapped = true;
+                ctx->output.image_fd = fd;
+                ctx->output.image_size = size;
+                ctx->output.image_temporary = temporary;
+                return static_cast<uint8_t *>(p);
+            }
+            close(fd);
+            unlinkat(ctx->options.directory_fd, temporary, 0);
+        }
+    }
+    return static_cast<uint8_t *>(ld::region_large_alloc(size));
+}
+
+/* a failed link's mapped image: its temporary file removed */
+VPRIV void output_image_discard(ld::Context *ctx)
+{
+    if (!ctx->output.image_mapped)
+        return;
+    munmap(ctx->output.image, ctx->output.image_size);
+    close(ctx->output.image_fd);
+    unlinkat(ctx->options.directory_fd, ctx->output.image_temporary, 0);
+    ctx->output.image_mapped = false;
+    ctx->output.image = nullptr;
+}
+
 VPRIV int output_file_write(ld::Context *ctx)
 {
+    if (ctx->output.image_mapped) {
+        ctx->output.image_mapped = false;
+        bool failed = munmap(ctx->output.image, ctx->output.image_size) != 0;
+        failed = close(ctx->output.image_fd) != 0 || failed;
+        ctx->output.image = nullptr;
+        /* (rename replaces the old file as a new inode: a reader's mapping stays) */
+        if (failed ||
+            renameat(ctx->options.directory_fd, ctx->output.image_temporary,
+                     ctx->options.directory_fd, ctx->options.output_path)) {
+            ld::error_report(ctx, "cannot write output file %s: %s",
+                             ctx->options.output_path, strerror(errno));
+            unlinkat(ctx->options.directory_fd, ctx->output.image_temporary, 0);
+            return 1;
+        }
+        return 0;
+    }
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
     unlinkat(ctx->options.directory_fd, ctx->options.output_path, 0);
     int selected;

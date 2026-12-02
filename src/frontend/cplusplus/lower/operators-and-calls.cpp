@@ -305,6 +305,20 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
     const semantic_node &right = node(n.b);
+    if (a && n.c && right.kind == semantic_kind::construct && !right.a &&
+        side_effect_free(a)) {
+        /* [class.copy.elision]/1, [dcl.init]/17.6.1: a member initialized
+           from a prvalue of its class (V8's text_builder_(TextBuilder{...}))
+           is that object, its constructor called on the member: a
+           temporary copied in as bytes would leave a SmallVector pointing
+           at the temporary's inline storage */
+        cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+        uint32_t made = construct_at(right, a, 0, right.at);
+        if (!made)
+            return 0;
+        cc::ast_qualified_type pointer = pointer_to(t);
+        return dereference(comma(pointer, made, address_of(a, pointer)), t);
+    }
     bool destroyed =
         !n.c && !is_glvalue(right) &&
         record(right.type).kind == type_kind::class_type &&
@@ -333,8 +347,13 @@ uint32_t c_lowering::assignment(const semantic_node &n)
     if (preprocessing_op_or_punc_primary(static_cast<preprocessing_op_or_punc>(
             n.op)) == preprocessing_op_or_punc::EQUAL) {
         const struct type &r = record(n.type);
-        if (empty_object(n.type) && side_effect_free(a)) {
-            /* nothing is stored; the assignment's value, the object */
+        if (empty_object(n.type)) {
+            /* [intro.object]/8: an empty class's byte may be another
+               member's ([[no_unique_address]]): nothing is stored, whatever
+               names the object (libc++'s __hash_function() = std::move(..)
+               through a function's reference: a stored byte was the low one
+               of the table's size); the right operand, then the left one,
+               evaluated ([expr.ass]/1); the assignment's value, the object */
             cc::ast_qualified_type at = pointer_to(t);
             return dereference(comma(at, cast(b, void_type, cc::AST_CAST_VOID),
                                      address_of(a, at)),

@@ -1,5 +1,7 @@
 /* ld_input_sections_assign: matching input sections to the script's output sections, orphans, and the order within each. */
 
+#include <algorithm>
+
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -42,7 +44,11 @@ static void orphans_sort(ld::Context *ctx)
         v[i].ordinal = i;
         v[i].section = section;
     }
-    qsort(v, n, sizeof *v, ld::orphan_entry_compare);
+    /* (key, ordinal) pairs are distinct: the order is qsort's, without a call per
+       comparison */
+    std::sort(v, v + n, [](const ld::OrphanEntry &x, const ld::OrphanEntry &y) {
+        return ld::orphan_entry_compare(&x, &y) < 0;
+    });
     for (uint32_t i = 0; i < n; i++)
         ctx->layout.orphans.v[i] = v[i].section;
 }
@@ -103,6 +109,11 @@ VPRIV void input_sections_assign(ld::Context *ctx)
     /* lld sortSections: orphans stable-sorted by rank (non-allocated last), then
 	 * placed one by one, each seeing those placed before it */
     ld::orphans_sort(ctx);
+    /* the output section of the last orphan's output name: sorted orphans mostly
+       share it (-ffunction-sections' .text.NAME all go to .text), and a scan of the
+       output sections per orphan was most of this phase for V8's 1.2 million */
+    const char *last_name = nullptr;
+    uint32_t last_found = LD_NONE;
     for (uint32_t i = 0; i < ctx->layout.orphans.n; i++) {
         ld::InputSection *is =
             &ctx->inputs.sections.v[ctx->layout.orphans.v[i]];
@@ -115,9 +126,14 @@ VPRIV void input_sections_assign(ld::Context *ctx)
             oname = is->name;
         }
         uint32_t found = LD_NONE;
-        for (uint32_t k = 0; k < ctx->script.sections.n; k++)
-            if (!strcmp(ctx->script.sections.v[k].name, oname))
-                found = k;
+        if (last_name && !strcmp(last_name, oname)) {
+            found = last_found;
+        } else {
+            for (uint32_t k = 0; k < ctx->script.sections.n; k++)
+                if (!strcmp(ctx->script.sections.v[k].name, oname))
+                    found = k;
+        }
+        last_name = oname;
         if (found == LD_NONE) {
             found = ld::output_section_find(ctx, oname);
             VVEC_PUSH(
@@ -192,6 +208,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
                 }
             }
         }
+        last_found = found;
         ld::OutputSection *os = &ctx->script.sections.v[found];
         uint32_t di = LD_NONE;
         for (const auto &command : os->commands)

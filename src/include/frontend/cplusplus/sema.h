@@ -1965,7 +1965,7 @@ enum class semantic_kind : uint8_t {
        char*.  Inside a default_argument it is the call's */
     source_location,
     /* [dcl.fct.def.general]/8 __func__, and [ext:clang_predefined_names]'s
-       __FUNCTION__ and __PRETTY_FUNCTION__: op: a predefined_name_form; b:
+       __FUNCTION__ and __PRETTY_FUNCTION__: op: a PredefinedNameForm; b:
        the function it is written in (0: none); an lvalue of type const
        char[N], the function's name as a string constant.  With op
        raw_literal, [lex.ext]/3's str of a raw literal operator call: the
@@ -2069,12 +2069,7 @@ enum class semantic_kind : uint8_t {
 };
 
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
-enum class predefined_name_form : uint8_t {
-    func,
-    function,
-    pretty,
-    raw_literal
-};
+enum class PredefinedNameForm : uint8_t { func, function, pretty, raw_literal };
 
 /* [ext:clang_source_location]: the value a source_location node has */
 enum class source_location_builtin : uint8_t {
@@ -2399,6 +2394,12 @@ class semantic_analysis
 
     types type_table;
     entities entity_table;
+    /* [abi:mangling-scope]: per local class, enumeration or static local
+       variable, its number among the function's earlier ones of its name,
+       plus one (0: not counted yet).  The count scans the entities made
+       between the function and it, which never change once it is made:
+       counted once, not for every symbol whose name holds it */
+    mutable owned_array<uint32_t> local_entity_ordinals;
     /* the closure types made, in increasing order: numbering one among
        its context's looks at these, not at every entity */
     owned_array<entity_index> closure_entities;
@@ -5683,6 +5684,18 @@ class semantic_analysis
                              entity_index &g, constant_value &adjusted) const;
     uint32_t pointer_tree(const constant_evaluation &state, qualified_type t,
                           const constant_value &v, token_index at);
+    uint32_t array_element_pointer(const expression_meaning &m, uint32_t array,
+                                   uint32_t index, token_index at);
+    uint32_t static_subobject_tree(const constant_evaluation &state,
+                                   uint32_t element, uint32_t array_first,
+                                   uint64_t array_count, qualified_type &type,
+                                   token_index at);
+    uint32_t subobject_tree(const constant_evaluation &state,
+                            const constant_value &whole, qualified_type t,
+                            uint32_t object, uint32_t element,
+                            uint32_t array_first, uint64_t array_count,
+                            qualified_type &type, token_index at,
+                            uint32_t depth);
     bool immediate_function_address(const constant_evaluation &state,
                                     const constant_value &v) const;
     constness permitted_result(const constant_evaluation &state,
@@ -7959,11 +7972,11 @@ class semantic_analysis
     /* whether the template's parameters (template_parameter_entities from
        first) are another's (from other_first) of the same kinds and
        types, count of each */
-    enum class defaults_match { yes, no, unknown };
+    enum class DefaultsMatch { yes, no, unknown };
     /* [temp.arg.template]/4: class specialization c's arguments from
        position given on are its template's defaults for them */
-    defaults_match trailing_arguments_are_defaults(entity_index c,
-                                                   uint32_t given);
+    DefaultsMatch trailing_arguments_are_defaults(entity_index c,
+                                                  uint32_t given);
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
     /* [temp.param]/10: a class template redeclaration's default
@@ -8445,6 +8458,14 @@ class semantic_analysis
         bool implicit = false;
     };
     owned_array<postponed_body> postponed_bodies;
+    /* postponed_bodies by the entity a use finds them by
+       (postponed_body_key): analyse_postponed_body's candidates for a
+       function, in order, without a scan of them all (72 million entries
+       visited in a V8 TU's 1470 calls) */
+    record_chains postponed_bodies_by_key;
+    static entity_index postponed_body_key(const postponed_body &b);
+    void postponed_body_candidates(entity_index f, size_t from,
+                                   owned_array<uint32_t> &out);
     /* [temp.explicit]/10, /12: an explicit instantiation definition of a
        class or function: the entity it instantiates, its declaration, and
        the verdict of the definitions it instantiates (the worst: a body
@@ -8672,8 +8693,8 @@ class semantic_analysis
     /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: the characters
        (no NUL) of the name `form` of function f, as clang spells it; false
        when it cannot be (a typedef-name clang prints is lost); a raw
-       literal's (predefined_name_form::raw_literal) from token at */
-    bool predefined_name_text(entity_index f, predefined_name_form form,
+       literal's (PredefinedNameForm::raw_literal) from token at */
+    bool predefined_name_text(entity_index f, PredefinedNameForm form,
                               owned_buffer &out, token_index at) const;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
@@ -8875,12 +8896,12 @@ class semantic_analysis
     mutable owned_array<uint8_t> unit_local_memo;
     mutable owned_array<entity_index> unit_local_touched;
     mutable uint32_t unit_local_depth = 0;
-    struct unit_local_query {
+    struct UnitLocalQuery {
         const semantic_analysis &analysis;
-        explicit unit_local_query(const semantic_analysis &a);
-        ~unit_local_query();
-        unit_local_query(const unit_local_query &) = delete;
-        unit_local_query &operator=(const unit_local_query &) = delete;
+        explicit UnitLocalQuery(const semantic_analysis &a);
+        ~UnitLocalQuery();
+        UnitLocalQuery(const UnitLocalQuery &) = delete;
+        UnitLocalQuery &operator=(const UnitLocalQuery &) = delete;
     };
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,

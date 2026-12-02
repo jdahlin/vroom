@@ -2287,17 +2287,17 @@ semantic_analysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
  * specialization whose remaining arguments are the defaults, substituted
  * with the arguments before them ([temp.param]/12)
  */
-semantic_analysis::defaults_match
+semantic_analysis::DefaultsMatch
 semantic_analysis::trailing_arguments_are_defaults(entity_index c,
                                                    uint32_t given)
 {
     template_ref ct = entity_table[specialized_template(c)].template_record;
     if (!ct)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     const function_template t = function_templates[ct];
     uint32_t count = specialization_argument_count(c);
     if (count != t.parameter_count || given > count)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     owned_array<template_argument> arguments;
     owned_array<bool> set;
     for (uint32_t i = 0; i < count; i++) {
@@ -2306,7 +2306,7 @@ semantic_analysis::trailing_arguments_are_defaults(entity_index c,
             (!template_parameter_form(
                  template_parameter_nodes[t.first_parameter + i], form) ||
              !form.has_default))
-            return defaults_match::no;
+            return DefaultsMatch::no;
         arguments.append(specialization_template_argument(c, i));
         set.append(i < given);
     }
@@ -2320,11 +2320,11 @@ semantic_analysis::trailing_arguments_are_defaults(entity_index c,
     }
     unsupported.resize(unsupported_before);
     if (r != analysis_result::well_formed)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     for (uint32_t i = given; i < count; i++)
         if (!(arguments[i] == specialization_template_argument(c, i)))
-            return defaults_match::no;
-    return defaults_match::yes;
+            return DefaultsMatch::no;
+    return DefaultsMatch::yes;
 }
 
 bool semantic_analysis::same_template_parameters(uint32_t first,
