@@ -1127,8 +1127,13 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* [temp.deduct.conv]: conversion function templates alone
                    convert to the pointer type of a comparison's other
                    operand, whose built-in candidate is then exact */
-                if (fns.empty() && !templates.empty() && other &&
-                    is_comparison(op)) {
+                /* (and the plain conversion functions of a class that has
+                   several, operator void *() beside operator uintptr_t():
+                   V8's StackSlot <= a const void *) */
+                bool several_or_templates = fns.size() > 1;
+                if (fns.empty() && !templates.empty())
+                    several_or_templates = true;
+                if (several_or_templates && other && is_comparison(op)) {
                     qualified_type to =
                         compared_pointer_type(type_table, other->type);
                     bool converted = false;
@@ -1166,6 +1171,30 @@ analysis_result semantic_analysis::overloaded_operator(
                 qualified_type scoped;
                 if (other && is_comparison(op))
                     scoped = scoped_enumeration_among(fns, other->type);
+                /* [over.match.best]/2.2: with several conversion functions
+                   (operator void *() and operator uintptr_t()) and another
+                   operand of an arithmetic type that one of them yields
+                   exactly, the built-in candidate through it needs no
+                   conversion of that operand, and the pointer ones need an
+                   integral conversion: it is the better one (V8's
+                   StackSlot - uintptr_t) */
+                if (other && !scoped.unqualified() && fns.size() > 1 &&
+                    type_table[other->type.unqualified()].kind ==
+                        type_kind::fundamental) {
+                    size_t exact = 0;
+                    qualified_type wanted = qualified_type::make(
+                        other->type.unqualified(), cv_none);
+                    for (entity_index f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        qualified_type rt = conversion_function_result(f).type;
+                        if (qualified_type::make(rt.unqualified(), cv_none) ==
+                            wanted)
+                            exact++;
+                    }
+                    if (exact == 1)
+                        scoped = wanted;
+                }
                 for (entity_index f : fns) {
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
