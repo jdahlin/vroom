@@ -264,6 +264,20 @@ void declared_names::declare_template_parameter(uint32_t name, name_kind kind)
     journal.append(current_scope.index());
 }
 
+/* whether a template's parameters are in scope here ([temp.dep]: outside
+   every template no name is dependent) */
+bool declared_names::in_template() const
+{
+    if (!template_parameters_in_effect.empty())
+        return true;
+    for (scope_index s = current_scope;; s = scopes[s].enclosing) {
+        if (scopes[s].kind == scope_kind::template_parameter)
+            return true;
+        if (s == global_namespace)
+            return false;
+    }
+}
+
 scope_index declared_names::declaring_scope() const
 {
     scope_index s = current_scope;

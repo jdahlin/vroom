@@ -654,13 +654,16 @@ node_index parser::alias_declaration()
         region = specifiers.type_region;
     /* [temp.alias]/2: an alias template's specializations are dependent by
        their arguments, not by its name: EL<int> in template<class T> using
-       EL = E<T> is no dependent type, whether or not the parser knows the
-       class the alias names (V8's UnionOf<A, B>, typename
-       FlattenUnionHelper<...>::type: AB::Without<B> names a template) */
+       EL = E<T> is no dependent type; where the parser knows the class the
+       alias names (its region), else its members stay opaque as dependent
+       ones.  Outside every template nothing is dependent (V8's
+       AB = UnionOf<A, B>, an alias template the parser cannot follow:
+       AB::Without<B> names a template) */
     name_kind alias_kind = declared_kind(name_kind::type_name);
     names.declare(name, alias_kind, region,
                   specifiers.dependent &&
-                      alias_kind != name_kind::template_name);
+                      !(alias_kind == name_kind::template_name && region) &&
+                      names.in_template());
     return finish_node(syntax_kind::alias_declaration, mark, first);
 }
 
