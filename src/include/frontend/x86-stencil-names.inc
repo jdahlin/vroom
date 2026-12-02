@@ -73,6 +73,7 @@ X86_STENCIL("ia32_cmppd256_mask", "C5d5diC")
 X86_STENCIL("ia32_cmppd512_mask", "C6d6diCi")
 X86_STENCIL("ia32_cmpph128_mask", "C4x4xiC")
 X86_STENCIL("ia32_cmpph256_mask", "h5x5xih")
+X86_STENCIL("ia32_cmpph512_mask", "u6x6xiui")
 X86_STENCIL("ia32_cmpps128_mask", "C4f4fiC")
 X86_STENCIL("ia32_cmpps256", "5f5f5fc")
 X86_STENCIL("ia32_cmpps256_mask", "C5f5fiC")
@@ -1944,7 +1945,6 @@ X86_STENCIL("reduce_mul/64i4/1", "u6u")
 X86_STENCIL("reduce_mul/16i8/1", "W4W")
 X86_STENCIL("reduce_mul/32i8/1", "W5W")
 X86_STENCIL("reduce_mul/64i8/1", "W6W")
-/* __builtin_ia32_cmpph512_mask: 65536 combinations of constants */
 /* __builtin_ia32_extrqi: 65536 combinations of constants */
 /* __builtin_ia32_insertqi: 65536 combinations of constants */
 /* __builtin_ia32_prefetchi: argument to '__builtin_ia32_prefetchi' must be a constant integer */

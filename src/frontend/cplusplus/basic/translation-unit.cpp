@@ -145,6 +145,17 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
             return false;
         {
             entity_index named = entity_index_in(a.value);
+            /* (a local static of a function no other translation unit
+               defines, neither inline nor a specialization: clang keeps
+               the specialization to this unit) */
+            if (entity_table[named].kind == entity_kind::variable &&
+                !entity_table[named].automatic) {
+                entity_index owner = enclosing_function(entity_table, named);
+                if (owner && !entity_table[owner].instantiation &&
+                    (!entity_table[owner].inline_ ||
+                     entity_table[owner].linkage_of_name == linkage::internal))
+                    return true;
+            }
             return entity_table[named].linkage_of_name == linkage::internal ||
                    unit_local(named);
         }

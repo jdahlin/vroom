@@ -971,6 +971,15 @@ analysis_result semantic_analysis::implicit_captures(
                 if (!binding &&
                     (x.kind != entity_kind::variable || !x.automatic))
                     continue;
+                /* a variable whose type is not deduced yet is the one
+                   this lambda initializes ([dcl.spec.auto]/10 makes any use
+                   of it here ill-formed): the name is a local of the body
+                   that hides it (V8's maglev-regalloc.cc, RegisterMerge*
+                   merge in the lambda auto merge = ...), which the body's
+                   analysis sees */
+                if (type_table[x.type.unqualified()].kind ==
+                    type_kind::placeholder)
+                    continue;
                 bool captured = false;
                 for (size_t k = l.first_capture; k < lambda_captures.size();
                      k++)
