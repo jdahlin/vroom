@@ -329,6 +329,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     const cc::ctype *ft = T(c, c->syms[s].ty);
 
     *why = nullptr;
+    if (e->unit->options
+            ->sprot) { /* the canary: the direct emitter's (func.cpp) */
+        *why = VIRBUILD_FAILURE(a64_stack_protector);
+        return false;
+    }
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
     a64_vir_registers_describe(&regs, CODEGEN_IS_DARWIN(c),

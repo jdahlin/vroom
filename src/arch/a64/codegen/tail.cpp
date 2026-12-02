@@ -13,7 +13,7 @@ VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr)
     if (CODEGEN_IS_DARWIN(c) || e->unit->options->opt < 1 ||
         e->unit->cleanups_disabled || !e->function_instance ||
         e->function_instance->is_inlined || e->is_variadic ||
-        e->dynamic_frame ||
+        e->dynamic_frame || e->unit->options->sprot ||
         e->cleanup_count != e->function_instance->cleanup_base ||
         !em_tail_candidate(e, e->function_instance->function, expr, 8, &callee))
         return false;

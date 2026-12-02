@@ -633,6 +633,12 @@ struct codegen_context {
         compound_literal_top; /* frame offset above the block's compound literals (kept past statements) */
     int64_t outgoing_argument_bytes_max; /* outgoing stack argument bytes */
     bool dynamic_frame, has_calls, is_variadic;
+    /* arm64's direct emitter, -fstack-protector*: the canary's slot (allocated first: above
+       every local), the RAW record after the entry that stores it, and whether the function
+       needs it (an array, aggregate or address-taken local, alloca, a VLA; -all: always) */
+    int64_t canary_slot;
+    uint32_t canary_entry;
+    bool canary_needed;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */

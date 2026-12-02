@@ -994,6 +994,48 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = static_cast<int>(k);
 }
 
+/* -fstack-protector*: the guard into x16 as clang reads it (through the GOT; Darwin's
+   ___stack_chk_guard; the kernel's sysreg form), a RAW record: unknown effects to opt.cpp */
+namespace
+{
+a64_record *a64_canary_raw_emit(codegen_context *e, bool check)
+{
+    const cc::Options *o = e->unit->options;
+    common::tbuf *rb = &e->raw;
+    size_t st = rb->n;
+    const char *u = "";
+
+    if (CODEGEN_IS_DARWIN(e->compile_context))
+        u = "_";
+    if (o->sp_sysreg) {
+        const char *reg = "sp_el0";
+        if (o->sp_reg)
+            reg = o->sp_reg;
+        common::vtext_format_append(rb, "\tmrs\tx16, %s\n", reg);
+        if (o->sp_off >= 0 && o->sp_off < 32768 && !(o->sp_off & 7))
+            common::vtext_format_append(rb, "\tldr\tx16, [x16, #%d]",
+                                        o->sp_off);
+        else
+            common::vtext_format_append(rb, "\tldur\tx16, [x16, #%d]",
+                                        o->sp_off);
+    } else /* (ELF's dialect: Darwin's -S rewrites it, darwin.cpp) */
+        common::vtext_format_append(
+            rb,
+            "\tadrp\tx16, :got:%s__stack_chk_guard\n"
+            "\tldr\tx16, [x16, :got_lo12:%s__stack_chk_guard]\n"
+            "\tldr\tx16, [x16]",
+            u, u);
+    if (check)
+        common::vtext_format_append(
+            rb,
+            "\n\tcmp\tx16, x17\n\tb.eq\t1f\n\tbl\t%s__stack_chk_fail\n1:", u);
+    a64_record *i = a64_record_emit(e, A64_OP_RAW);
+    i->offset = static_cast<int32_t>(st);
+    i->reference = static_cast<uint32_t>(rb->n - st);
+    return i;
+}
+} // namespace
+
 /* true: out of temporaries with register variables, generate it again without */
 static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
 {
@@ -1049,6 +1091,14 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     default:
         e->function_instance = nullptr;
         return false;
+    }
+    e->canary_needed = e->unit->options->sprot == 3;
+    if (e->unit->options->sprot) {
+        e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
+        a64_canary_raw_emit(e, false);
+        e->canary_entry = e->record_count - 1;
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X16, A64_REGISTER_FRAME,
+                               e->canary_slot);
     }
     if (a64_abi_result_is_indirect(c, rty)) {
         F.return_slot = a64_frame_slot_allocate(e, 8, 8);
@@ -1246,6 +1296,17 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         a64_record_emit_move_immediate(e, 0, 0, 0);
     a64_eh_pads(e); /* (exceptions: the landing pads, jumped over) */
     deflabel(e, F.return_label);
+    if (e->unit->options->sprot) {
+        e->canary_needed |=
+            e->dynamic_frame; /* (alloca'd memory below the frame) */
+        if (e->canary_needed) {
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X17,
+                                   A64_REGISTER_FRAME, e->canary_slot);
+            a64_canary_raw_emit(e, true);
+        } else /* nothing to protect: the entry's store goes */
+            for (uint32_t k = e->canary_entry; k < e->canary_entry + 2; k++)
+                e->records[k] = VCC_LITERAL(a64_record, .opcode = A64_OP_NOP);
+    }
     e->function_instance = nullptr;
     if (unlikely(e->unit->stats)) {
         double t = codegen_clock_seconds();
