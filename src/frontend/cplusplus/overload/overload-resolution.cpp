@@ -439,9 +439,13 @@ void semantic_analysis::overload_set(entity_index e,
     size_t first = out.size();
     for (entity_index link = e; link;
          link = entity_table[link].details().next_overload) {
-        /* a class's copy of a base's function stands for it */
+        /* a class's copy of a base's function stands for it, and a copy of
+           a copy (a class template's specialization of its pattern's) too:
+           the function at the end of the chain, which is the one defined
+           (V8's TracedReference<T>::Reset() chose a copy: a symbol nothing
+           defined, called at address 0) */
         e = link;
-        if (entity_table[e].details().using_shadow_of)
+        while (entity_table[e].details().using_shadow_of)
             e = entity_table[e].details().using_shadow_of;
         bool seen = false;
         for (entity_index other : out)
