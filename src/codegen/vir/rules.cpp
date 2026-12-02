@@ -182,6 +182,86 @@ static const vir::Insn *virbuild_x86_operator(virbuild_context *V, uint32_t v,
     return &x->insn;
 }
 
+namespace
+{
+
+/*
+ * x + (y - z) as (x + y) - z, integer lanes (wrapping: the same value): the sum takes y from
+ * memory and the difference z, with no register for y - z.  An accumulator updated by a
+ * column's difference (Stockfish's acc[k] = vec_add_16(acc[k], vec_sub_16(a[k], r[k])) over 16
+ * registers) then fits in the 16 vector registers.  The difference, used only here, becomes
+ * the sum in place; x must be defined before it.
+ */
+bool virbuild_vector_add_reassociate(virbuild_context *V,
+                                     virbuild_simplify_state *S, uint32_t q)
+{
+    static const char *const adds[] = {"paddb", "paddw", "paddd", "paddq"};
+    static const char *const subs[] = {"psubb", "psubw", "psubd", "psubq"};
+    vir::Insn in = V->insns[q].insn;
+    int width = -1;
+
+    for (int w = 0; w < 4; w++)
+        if (x64_x86_operator_is(in.c, adds[w]))
+            width = w;
+    if (width < 0)
+        return false;
+    for (int side = 0; side < 2; side++) {
+        uint32_t d = virbuild_value_resolve(V, in.b);
+        uint32_t x = virbuild_value_resolve(V, in.a);
+        if (side) {
+            d = virbuild_value_resolve(V, in.a);
+            x = virbuild_value_resolve(V, in.b);
+        }
+        virbuild_preir_insn *difference = &V->insns[d];
+
+        if (difference->insn.op != vir::VIR_OP_X86 ||
+            !x64_x86_operator_is(difference->insn.c, subs[width]) ||
+            difference->insn.type != in.type || d == x ||
+            difference->block != V->insns[q].block || S->use_counts[d] != 1)
+            continue;
+        /* x before the difference: a parameter, a constant, from another block (which then
+           dominates it), or earlier in its block */
+        bool before = V->insns[x].block != difference->block ||
+                      V->insns[x].insn.op == vir::VIR_OP_BPARAM;
+        for (uint32_t k = V->blocks[difference->block].first_insn;
+             k && k != d && !before; k = V->insns[k].next)
+            before = k == x;
+        if (!before)
+            continue;
+        uint32_t y = difference->insn.a, z = difference->insn.b;
+
+        difference->insn.c = x64_x86_operator_code(adds[width]);
+        difference->insn.a = x;
+        difference->insn.b = y;
+        V->insns[q].insn.c = x64_x86_operator_code(subs[width]);
+        V->insns[q].insn.a = d;
+        V->insns[q].insn.b = z;
+        /* load y, load z, sum, difference: z's load goes behind the sum, so that each load is
+           next to its only user, which takes it as a memory operand (nothing between them
+           touches memory) */
+        uint32_t zl = virbuild_value_resolve(V, z);
+        if (V->insns[zl].insn.op == vir::VIR_OP_LOAD &&
+            !(V->insns[zl].insn.flags & vir::VIR_INSN_FLAG_VOL) &&
+            S->use_counts[zl] == 1 && V->insns[zl].next == d &&
+            difference->next == q) {
+            virbuild_preir_block *k = &V->blocks[difference->block];
+            uint32_t previous = 0;
+            for (uint32_t i = k->first_insn; i && i != zl; i = V->insns[i].next)
+                previous = i;
+            if (previous)
+                V->insns[previous].next = d;
+            else
+                k->first_insn = d;
+            V->insns[zl].next = q;
+            difference->next = zl;
+        }
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
 /*
  * y ^ ((x ^ y) & (a > b)), words, {a, b} = {x, y}: the front end's elementwise max or min
  * (__builtin_elementwise_max: _mm_max_epi16), one instruction on x86-64.
@@ -395,6 +475,8 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
     }
     case vir::VIR_OP_X86: {
         if (virbuild_minmax_simplify(V, S, q))
+            return true;
+        if (virbuild_vector_add_reassociate(V, S, q))
             return true;
         /* pand with all ones: the other operand (a shift by a constant ANDs
 		 * its mask of the counts in range) */
