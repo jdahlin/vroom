@@ -267,6 +267,28 @@ class c_lowering
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, token_index at);
     uint32_t terminate_function = 0;
+    /* a call in the body being lowered: one whose callee may throw by its
+       type but is a function named directly is kept in throwing_callees,
+       which may yet be found not to throw (non_throwing_inference) */
+    void note_call_may_throw(entity_index callee, qualified_type function_type);
+    owned_array<entity_index> throwing_callees;
+    /* each lowered definition: whether its body may throw other than
+       through its callees, the callees (throw_record_callees[first, first
+       + count)) and, for a non-throwing function, its terminate handler
+       (the block holding it and the body it guards) */
+    struct ThrowRecord {
+        entity_index function;
+        bool direct = false;
+        uint32_t first = 0, count = 0;
+        uint32_t wrapper = 0, guarded = 0;
+    };
+    owned_array<ThrowRecord> throw_records;
+    owned_array<entity_index> throw_record_callees;
+    /* [except.spec]/5: the functions that cannot throw though not declared
+       so (no throw, every call to one that cannot either), as LLVM infers
+       nounwind; a terminate handler around a body that cannot throw is
+       dropped, so the function can be inlined */
+    void non_throwing_inference();
     /* the complete object constructor or destructor's symbol (C1, D1) of
        each special member function, 0 until made; symbols has the base
        object one (C2, D2) */

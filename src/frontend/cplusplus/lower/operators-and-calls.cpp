@@ -961,6 +961,8 @@ uint32_t c_lowering::call(const semantic_node &n)
        values held for the call are then temporaries of the
        full-expression, assigned by comma operands */
     bool in_place = false;
+    /* the function named, called without virtual dispatch */
+    entity_index direct_callee = {};
     if (member_pointer_call) {
         in_place = built_in_place(record(function_type).operand);
         if (in_place && !in_function)
@@ -1162,6 +1164,8 @@ uint32_t c_lowering::call(const semantic_node &n)
                [expr.ref]/1) is evaluated before the arguments, which C
                leaves unsequenced with the function designator */
             uint32_t function = n.a;
+            if (node(named).kind == semantic_kind::entity)
+                direct_callee = node(named).entity_a();
             if (node(named).kind == semantic_kind::comma) {
                 before_call = discard(node(named).a);
                 if (!before_call)
@@ -1245,8 +1249,7 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (!made)
             made = forwarded_call(n.a, t, arguments);
         if (!made) {
-            if (!record(function_type).non_throwing)
-                body_may_throw = true;
+            note_call_may_throw(direct_callee, function_type);
             made = make(cc::AST_NODE_CALL, t, callee,
                         cc::ast_builder_list(c, arguments.data(), count), count,
                         0, 0);
