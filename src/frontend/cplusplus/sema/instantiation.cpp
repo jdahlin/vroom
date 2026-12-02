@@ -1448,9 +1448,17 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
             entity_table[v].details().explicitly_instantiated ==
                 instantiation_kind::specialization)
             return analysis_result::well_formed;
+        /* ([expr.const]/4: potentially-constant is constexpr, or const of
+           integral or enumeration type: a const array of a class is
+           not, and waits for its use, when its nested class is complete
+           (libc++abi's AbstractManglingParser<Derived, ...>::Ops[] with
+           Derived being defined) */
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             (cv_of(type_table, entity_table[v].type) & cv_const)))
+             ((cv_of(type_table, entity_table[v].type) & cv_const) &&
+              (is_integral(entity_table[v].type) ||
+               type_table[entity_table[v].type.unqualified()].kind ==
+                   type_kind::enumeration))))
             now = true;
     }
     if (now) {
