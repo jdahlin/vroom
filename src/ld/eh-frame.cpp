@@ -227,6 +227,11 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             }
             const ld::Object *o =
                 ctx->inputs.objects.v[ctx->inputs.sections.v[si].object];
+            /* the CIE the last FDE named and its merged entry: an object's FDEs mostly
+               share one, and a scan of the records per FDE was quadratic in the FDEs of
+               an object (most of section assignment when linking V8) */
+            const ld::EhFrameRecord *last_ce = nullptr;
+            uint32_t last_c = 0;
 
             for (const auto &record : common::vspan(rec, nrec)) {
                 if (record.is_cie)
@@ -242,6 +247,13 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                     continue; /* lld: an FDE without a live target */
                 const ld::EhFrameRecord *ce = nullptr;
 
+                if (last_ce && last_ce->offset == record.cie_offset) {
+                    uint32_t p =
+                        ld::eh_frame_record_section_make(ctx, si, &record);
+
+                    VVEC_PUSH(cies[last_c].fdes, p, ld::region_alloc);
+                    continue;
+                }
                 for (const auto &entry : common::vspan(rec, nrec))
                     if (entry.is_cie && entry.offset == record.cie_offset)
                         ce = &entry;
@@ -272,6 +284,8 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 uint32_t p = ld::eh_frame_record_section_make(ctx, si, &record);
 
                 VVEC_PUSH(cies[c].fdes, p, ld::region_alloc);
+                last_ce = ce;
+                last_c = c;
             }
             free(rec);
             ctx->inputs.sections.v[si].kind =
