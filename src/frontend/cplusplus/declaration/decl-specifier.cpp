@@ -1675,6 +1675,24 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     named_at = t;
                     continue;
                 }
+                /* an alias template whose arguments are all defaulted,
+                   written without them (V8's SimdShuffle::ShuffleArray) */
+                if (cand) {
+                    type_index aliased = 0;
+                    analysis_result defaulted = analysis_result::well_formed;
+                    if (alias_template_defaulted(seq, cand, aliased,
+                                                 defaulted)) {
+                        if (defaulted != analysis_result::well_formed)
+                            return defaulted;
+                        if (named || !k.first)
+                            k.first = t;
+                        if (named)
+                            k.alone++;
+                        named = aliased;
+                        named_at = t;
+                        continue;
+                    }
+                }
                 entity_index unknown = e;
                 if (!unknown) {
                     analysis_result r = not_supported(
@@ -2287,6 +2305,18 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
         }
         if (cand && class_template_for_deduction(cand))
             e = cand;
+        /* an alias template whose arguments are all defaulted, written
+           without them */
+        if (!e && cand) {
+            type_index aliased = 0;
+            analysis_result defaulted = analysis_result::well_formed;
+            if (alias_template_defaulted(n, cand, aliased, defaulted)) {
+                if (defaulted != analysis_result::well_formed)
+                    return defaulted;
+                type = aliased;
+                return analysis_result::well_formed;
+            }
+        }
     }
     return named_member_type(n, t, e, "basic.lookup.qual", type, cv,
                              allow_placeholder, scope.entity);

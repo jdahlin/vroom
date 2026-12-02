@@ -190,6 +190,33 @@ analysis_result semantic_analysis::alias_template_type(SyntaxRef id,
     return alias_template_specialization(id, at, arguments, type, cv);
 }
 
+bool semantic_analysis::alias_template_defaulted(SyntaxRef at,
+                                                 entity_index named,
+                                                 type_index &type,
+                                                 analysis_result &result)
+{
+    template_ref alias = alias_template_of(named);
+    if (!alias)
+        return false;
+    const function_template ft = function_templates[alias];
+    owned_array<template_argument> values;
+    owned_array<bool> set;
+    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        template_parameter_parts form;
+        if (!template_parameter_form(
+                template_parameter_nodes[ft.first_parameter + i], form) ||
+            !form.has_default || form.pack)
+            return false;
+        values.append(template_argument());
+        set.append(false);
+    }
+    result = default_template_arguments(at, alias, values, set);
+    if (result != analysis_result::well_formed)
+        return true;
+    result = alias_template_specialization(at, alias, values, type);
+    return true;
+}
+
 /* the type alias template function_templates[at] denotes with
    arguments (one per parameter, a pack's as one) */
 analysis_result semantic_analysis::alias_template_specialization(

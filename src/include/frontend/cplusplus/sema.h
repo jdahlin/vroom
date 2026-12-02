@@ -7441,6 +7441,13 @@ class semantic_analysis
     analysis_result alias_template_type(SyntaxRef id, template_ref at,
                                         type_index &type,
                                         optional<uint32_t &> cv = {});
+    /* [temp.names]/3 (a template-id with all its arguments defaulted is
+       written without them where a type-name is expected, clang): the type
+       the held name named is, an alias template whose parameters all have
+       defaults (no pack: a class template argument deduction's); false when
+       it names none such */
+    bool alias_template_defaulted(SyntaxRef at, entity_index named,
+                                  type_index &type, analysis_result &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    entity_index &qualifier);
