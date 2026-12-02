@@ -501,7 +501,11 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
         }
         /* no constructor takes these: no object is made, unless a
            conversion function of the argument's class gives one */
-        if (!entity_table[c].details().first_constructor && count &&
+        /* (a constructor template is a constructor too: pair<const G, int>
+           whose defaulted copy and move are deleted keeps its converting
+           templates) */
+        if (!entity_table[c].details().first_constructor &&
+            !entity_table[c].details().constructor_templates && count &&
             !one_of_its_own) {
             if (count == 1 &&
                 type_table[arguments[0].type.unqualified()].kind ==
