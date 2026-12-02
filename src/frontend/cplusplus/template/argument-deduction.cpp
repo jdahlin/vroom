@@ -230,16 +230,16 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                         return false;
                     /* (CWG2398, clang: in partial ordering A's other
                        arguments are not compared with the defaults) */
-                    defaults_match dm = defaults_match::yes;
+                    DefaultsMatch dm = DefaultsMatch::yes;
                     if (!dependent)
                         dm = trailing_arguments_are_defaults(ar.entity,
                                                              x.parameter_count);
                     switch (dm) {
-                    case defaults_match::yes:
+                    case DefaultsMatch::yes:
                         break;
-                    case defaults_match::no:
+                    case DefaultsMatch::no:
                         return false;
-                    case defaults_match::unknown:
+                    case DefaultsMatch::unknown:
                         deduction_unknowns++;
                         return false;
                     }

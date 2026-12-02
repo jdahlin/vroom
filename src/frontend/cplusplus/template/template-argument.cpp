@@ -1806,9 +1806,10 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         x.kind == entity_kind::variable && !x.automatic &&
         !x.cxx_thread_local && x.enclosing && !is_namespace(x.enclosing) &&
         entity_table[x.enclosing].kind != entity_kind::class_type;
-    /* (of a function that is no specialization and not inline, whose
-       local the argument's specialization keeps to this translation unit,
-       as clang does; a specialization's or an inline function's local
+    /* [impl.clang] (of a function that is no specialization and not
+       inline, whose local the argument's specialization keeps to this
+       translation unit, as clang does; a specialization's or an inline
+       function's local
        needs the function emitted with it: not analysed) */
     if (local_static) {
         entity_index owner = enclosing_function(entity_table, e);

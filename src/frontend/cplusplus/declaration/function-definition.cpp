@@ -85,7 +85,7 @@ void parser::defaultable_declarator(const declarator_facts &declarator,
 node_index parser::function_body(const declarator_facts &declarator,
                                  bool member)
 {
-    /* [temp.res.general]/4: a member-declaration's parameters assume
+    /* [temp.res]/4: a member-declaration's parameters assume
        typename, not those of a declaration in its body (in a block,
        E e(UP::f()); is a variable: UP::f no type without typename) */
     flag_set implicit(parameters_implicit_typename, false);
