@@ -1513,6 +1513,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (t == analysis_result::well_formed && none)
                     return analysis_result::well_formed;
             }
+            bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&
                 (type_table[operands[1].type.unqualified()].entity == 0 ||
                  enumeration_right || other_class || derived_right)) {
@@ -1541,8 +1542,30 @@ analysis_result semantic_analysis::overloaded_operator(
                         implicit_viable = false;
                         break;
                     }
+                    /* [over.ics.rank]/4.4.1: the conversion of a derived
+                       class to its base c is better than the one to a base
+                       of c (a declared operator=(Base) of c's base): the
+                       implicit one wins that */
+                    if (derived_right &&
+                        cs.kind == conversion_sequence::form::standard) {
+                        entity_index parameter_class =
+                            type_table[referenced_type(params[0]).unqualified()]
+                                .entity;
+                        bool ambiguous_up = false;
+                        if (!parameter_class ||
+                            !base_step(c, parameter_class, ambiguous_up) ||
+                            ambiguous_up)
+                            derived_right_wins = false;
+                    }
                 }
+            } else {
+                derived_right_wins = false;
             }
+            if (implicit_viable && derived_right && derived_right_wins &&
+                !declares_move && !copy_assignment_deleted(c) &&
+                operands.size() == 2 && !(operands[0].type.cv() & cv_const) &&
+                assigned_bitwise(c))
+                return analysis_result::well_formed;
             /* [over.match.viable]/2: where no declared operator= is viable
                (e.g. std::optional<E> = e, whose operator=(U&&) is constrained
                away, or Local<T> = LocalUnchecked<T>), the implicit ones
