@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <algorithm>
 #include <math.h>
 
 #include "../cplusplus-internal.h"
@@ -5435,6 +5436,35 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
  * evaluation"), unless a class is being defined, whose completeness the
  * wait was for.
  */
+entity_index semantic_analysis::postponed_body_key(const postponed_body &b)
+{
+    if (b.function)
+        return b.function;
+    if (b.member_definition || b.implicit)
+        return b.c;
+    return {};
+}
+
+/* the indexes of the postponed bodies from index from on that may be f's
+   (postponed_body_key f, f's enclosing class or none), in order */
+void semantic_analysis::postponed_body_candidates(entity_index f, size_t from,
+                                                  owned_array<uint32_t> &out)
+{
+    out.clear();
+    postponed_bodies_by_key.update(postponed_bodies, postponed_body_key);
+    entity_index keys[3] = {f, entity_table[f].enclosing, {}};
+    for (size_t k = 0; k < 3; k++) {
+        if (k == 1 && keys[1] == keys[0])
+            continue;
+        for (uint32_t i = postponed_bodies_by_key.first(keys[k]); i;
+             i = postponed_bodies_by_key.after(i))
+            if (i - 1 >= from && postponed_bodies[i - 1].c)
+                out.append(i - 1);
+    }
+    std::sort(out.begin(), out.begin() + out.size(),
+              [](uint32_t a, uint32_t b) { return a < b; });
+}
+
 void semantic_analysis::analyse_postponed_body(entity_index f)
 {
     if (entity_table[f].definition)
@@ -5481,12 +5511,18 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         return;
     }
     /* (C++26's later points of instantiation are not followed) */
-    size_t waiting = postponed_bodies.size();
-    if (tokens.files.behavior.edition >= standard_edition::cplusplus_26)
-        waiting = 0;
-    for (size_t i = 0; i < waiting && !entity_table[f].definition; i++) {
+    bool later_points =
+        tokens.files.behavior.edition < standard_edition::cplusplus_26;
+    owned_array<uint32_t> candidates;
+    size_t next = 0;
+    if (later_points)
+        postponed_body_candidates(f, 0, candidates);
+    for (size_t k = 0; k < candidates.size() && !entity_table[f].definition;
+         k++) {
         /* a member's definition outside its class template, waiting for a
            use: by name, until f has its body */
+        size_t i = candidates[k];
+        next = i + 1;
         const postponed_body m = postponed_bodies[i];
         if (!m.c || !m.member_definition)
             continue;
@@ -5514,13 +5550,15 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         /* the outcome is kept on the member and its refusals */
         (void)define_template_member(m.member_definition - 1, m.instantiation,
                                      true);
-        /* (the definition may have left its body to wait for the use) */
-        waiting = postponed_bodies.size();
+        /* (the definition may have left its body to wait for the use:
+           the candidates after this one, again) */
+        postponed_body_candidates(f, next, candidates);
+        k = SIZE_MAX;
     }
     if (entity_table[f].definition)
         return;
-    /* by index: the analysis of a body appends to postponed_bodies */
-    for (size_t i = 0; i < postponed_bodies.size(); i++) {
+    postponed_body_candidates(f, 0, candidates);
+    for (uint32_t i : candidates) {
         postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;

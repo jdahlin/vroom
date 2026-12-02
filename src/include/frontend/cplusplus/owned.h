@@ -461,6 +461,13 @@ class record_chains
     {
         return next[record - 1];
     }
+    /* no records: the records were cleared */
+    void clear()
+    {
+        page_of.clear();
+        chains.clear();
+        next.clear();
+    }
 
   private:
     struct chain {
