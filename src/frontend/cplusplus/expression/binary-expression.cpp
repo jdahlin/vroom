@@ -1182,32 +1182,33 @@ analysis_result semantic_analysis::conditional_class_operands(
            is a pointer (or an array, which decays) of type T: that
            candidate is the one viable (a flag's operator const char *() and
            "gc") */
-        expression_meaning *classed = nullptr;
-        const expression_meaning *plain = nullptr;
-        if (t2.kind == type_kind::class_type &&
-            t3.kind != type_kind::class_type) {
-            classed = &e2;
-            plain = &e3;
-        } else if (t3.kind == type_kind::class_type &&
-                   t2.kind != type_kind::class_type) {
-            classed = &e3;
-            plain = &e2;
-        }
-        if (conversions && classed) {
-            const struct type pt = type_table[plain->type.unqualified()];
+        bool class_second = t2.kind == type_kind::class_type &&
+                            t3.kind != type_kind::class_type;
+        bool class_third = t3.kind == type_kind::class_type &&
+                           t2.kind != type_kind::class_type;
+        if (conversions && (class_second || class_third)) {
+            qualified_type other_type = e3.type;
+            if (class_third)
+                other_type = e2.type;
+            const struct type pt = type_table[other_type.unqualified()];
             qualified_type to;
             if (pt.kind == type_kind::pointer)
-                to = qualified_type::make(plain->type.unqualified(), cv_none);
+                to = qualified_type::make(other_type.unqualified(), cv_none);
             else if (pt.kind == type_kind::array)
                 to = qualified_type::make(type_table.pointer_to(pt.operand),
                                           cv_none);
             if (to.unqualified()) {
                 bool converted_class = false;
-                expression_meaning candidate = *classed;
+                expression_meaning candidate = e2;
+                if (class_third)
+                    candidate = e3;
                 VTRY(cf, conversion_function_call(n, candidate, to, false,
                                                   converted_class));
                 if (converted_class) {
-                    *classed = candidate;
+                    if (class_third)
+                        e3 = candidate;
+                    else
+                        e2 = candidate;
                     return analysis_result::well_formed;
                 }
             }
