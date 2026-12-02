@@ -5410,6 +5410,13 @@ constness semantic_analysis::evaluate_invocation(
            is not known */
         if (e.implicit)
             return CONST_UNKNOWN;
+        /* [class.compare.default]/3: a defaulted comparison of a class
+           template's specialization, whose body waits for its use, is
+           constexpr if it is constexpr-compatible, not decided yet */
+        if (!e.definition && e.operator_function &&
+            (e.name == operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) ||
+             e.name == operator_name(preprocessing_op_or_punc::SPACESHIP)))
+            return CONST_UNKNOWN;
         /* [expr.prim.lambda.closure]/4: a closure's function call operator
            is constexpr if it satisfies those rules, not decided yet; its
            conversion function and the function it returns (/11) too */
