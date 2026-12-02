@@ -2394,6 +2394,12 @@ class semantic_analysis
 
     types type_table;
     entities entity_table;
+    /* [abi:mangling-scope]: per local class, enumeration or static local
+       variable, its number among the function's earlier ones of its name,
+       plus one (0: not counted yet).  The count scans the entities made
+       between the function and it, which never change once it is made:
+       counted once, not for every symbol whose name holds it */
+    mutable owned_array<uint32_t> local_entity_ordinals;
     /* the closure types made, in increasing order: numbering one among
        its context's looks at these, not at every entity */
     owned_array<entity_index> closure_entities;
