@@ -1462,7 +1462,12 @@ analysis_result semantic_analysis::expression_list_meanings(
         bool expands = i != end && (*i).is(preprocessing_op_or_punc::ELLIPSIS);
         if (!expands) {
             expression_meaning e;
-            VTRY(r, expression(a, e));
+            /* [over.over]/1: an overload set's name stays the set, which
+               each constructor's parameter converts (overload_set_sequence)
+               and construct resolves (as call_with) */
+            if (!written || !overload_set_operand(a, e)) {
+                VTRY(r, expression(a, e));
+            }
             out.append(e);
             if (written)
                 written.value().append(a);
@@ -1923,6 +1928,18 @@ analysis_result semantic_analysis::construct(
             qualified_type pt = p[i];
             VTRY(r, list_initialization(written_arguments.value()[i], pt, false,
                                         one));
+        } else if (arguments[i].overload_name && written_arguments &&
+                   i < written_arguments.value().size()) {
+            /* the overload set resolved for the parameter's type */
+            expression_meaning function_value;
+            VTRY(targeted, target_expression(written_arguments.value()[i], p[i],
+                                             function_value));
+            VTRY(initialized,
+                 initialize_with(at, function_value, p[i], false, false, one));
+        } else if (arguments[i].overload_name) {
+            return not_supported_because(
+                at, "over.over",
+                "an overload set argument of a construction not written");
         } else {
             VTRY(r, initialize_with(at, arguments[i], p[i], false, false, one));
         }
