@@ -305,6 +305,108 @@ bool wide_integer(fundamental_type t)
            t == fundamental_type::unsigned_int128;
 }
 
+/* [basic.fundamental]/12: long double's value bytes and their bits for the
+   double d (the evaluator's long double), in the target's format by its
+   fraction bits: 63 x87's 80-bit extended (10 bytes), 112 binary128, 52
+   binary64; false: no such format */
+bool long_double_encode(uint8_t fraction_bits, double d,
+                        unsigned __int128 &bits, uint32_t &value_bytes)
+{
+    uint64_t b = 0;
+    memcpy(&b, &d, sizeof b);
+    if (fraction_bits == 52) {
+        bits = b;
+        value_bytes = 8;
+        return true;
+    }
+    if (fraction_bits != 63 && fraction_bits != 112)
+        return false;
+    unsigned __int128 sign = b >> 63;
+    uint64_t exponent = b >> 52 & 0x7ff;
+    uint64_t fraction = b & ((UINT64_C(1) << 52) - 1);
+    uint64_t e = 0;
+    unsigned __int128 f = 0;
+    if (exponent == 0x7ff) {
+        e = 0x7fff;
+        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+    } else if (exponent) {
+        e = exponent - 1023 + 16383;
+        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+    } else if (fraction) {
+        /* a subnormal double is a normal number in the wider format */
+        int top = 63 - __builtin_clzll(fraction);
+        e = static_cast<uint64_t>(top - 1074 + 16383);
+        f = (static_cast<unsigned __int128>(fraction)
+             << (fraction_bits - top)) &
+            ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+    }
+    /* x87's explicit integer bit: set for a normal number, infinity and
+       NaN */
+    unsigned __int128 integer_bit = 0;
+    if (fraction_bits == 63 && (exponent || fraction))
+        integer_bit = static_cast<unsigned __int128>(1) << 63;
+    bits = sign << (fraction_bits + 15 + (fraction_bits == 63)) |
+           static_cast<unsigned __int128>(e)
+               << (fraction_bits + (fraction_bits == 63)) |
+           integer_bit | f;
+    value_bytes = 16;
+    if (fraction_bits == 63)
+        value_bytes = 10;
+    return true;
+}
+
+/* ... and the double whose encoding bits are; false: none is (a value a
+   double does not hold, a pseudo-denormal) */
+bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
+                        double &d)
+{
+    if (fraction_bits == 52) {
+        uint64_t b = static_cast<uint64_t>(bits);
+        memcpy(&d, &b, sizeof d);
+        return true;
+    }
+    if (fraction_bits != 63 && fraction_bits != 112)
+        return false;
+    unsigned shift = fraction_bits + (fraction_bits == 63);
+    bool negative = (bits >> (shift + 15)) & 1;
+    int e = static_cast<int>(bits >> shift & 0x7fff);
+    unsigned __int128 f =
+        bits & ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+    double candidate = 0;
+    if (e == 0x7fff) {
+        uint64_t top = static_cast<uint64_t>(f >> (fraction_bits - 52));
+        uint64_t b = UINT64_C(0x7ff0000000000000) | top;
+        memcpy(&candidate, &b, sizeof candidate);
+    } else {
+        /* the significand, the implicit bit of binary128's normal numbers
+           added, as two doubles' worth of bits */
+        unsigned __int128 significand = f;
+        if (fraction_bits == 112 && e)
+            significand |= static_cast<unsigned __int128>(1) << 112;
+        /* (x87's integer bit is explicit, bit 63) */
+        if (fraction_bits == 63)
+            significand =
+                bits & ((static_cast<unsigned __int128>(1) << 64) - 1);
+        int scale = e - 16383 - static_cast<int>(fraction_bits);
+        if (!e)
+            scale = 1 - 16383 - static_cast<int>(fraction_bits);
+        candidate =
+            ldexp(static_cast<double>(static_cast<uint64_t>(significand >> 64)),
+                  scale + 64) +
+            ldexp(static_cast<double>(static_cast<uint64_t>(significand)),
+                  scale);
+    }
+    if (negative)
+        candidate = -candidate;
+    unsigned __int128 again = 0;
+    uint32_t value_bytes = 0;
+    if (!long_double_encode(fraction_bits, candidate, again, value_bytes) ||
+        again != bits)
+        return false;
+    d = candidate;
+    return true;
+}
+
 } // namespace
 
 fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
@@ -349,6 +451,193 @@ constant_value semantic_analysis::value_of(fundamental_type t,
     r.integer = static_cast<unsigned __int128>(
         integer_value(tokens.files.behavior, t, kept));
     return r;
+}
+
+fundamental_type semantic_analysis::unsigned_of_size(uint64_t size) const
+{
+    const fundamental_type candidates[] = {
+        fundamental_type::unsigned_char, fundamental_type::unsigned_short_int,
+        fundamental_type::unsigned_int,
+        fundamental_type::unsigned_long_long_int,
+        fundamental_type::unsigned_int128};
+    for (fundamental_type f : candidates)
+        if (fundamental_type_width(tokens.files.behavior, f) == size * 8)
+            return f;
+    return fundamental_type::none;
+}
+
+bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
+                                       qualified_type t,
+                                       const constant_value &v, uint8_t *bytes,
+                                       uint8_t *set) const
+{
+    const struct type &x = type_table[t.unqualified()];
+    uint64_t size = size_of_type(t);
+    if (x.kind == type_kind::array) {
+        if (!x.bound_known || v.kind != constant_value_kind::array ||
+            v.count != x.bound)
+            return false;
+        uint64_t element = size_of_type(x.operand);
+        for (uint32_t i = 0; i < v.count; i++)
+            if (!bit_cast_store(state, x.operand, state.elements[v.first + i],
+                                bytes + i * element, set + i * element))
+                return false;
+        return true;
+    }
+    if (x.kind == type_kind::class_type) {
+        const entity &c = entity_table[x.entity];
+        if (c.kind != entity_kind::class_type || c.union_ ||
+            c.details().virtual_base_count ||
+            v.kind != constant_value_kind::class_object ||
+            v.count != c.member_count)
+            return false;
+        for (uint32_t i = 0; i < c.member_count; i++) {
+            const entity &m = entity_table[class_members[c.first_member + i]];
+            if (m.bit_field || m.details().offset + size_of_type(m.type) > size)
+                return false;
+            if (!bit_cast_store(state, m.type, state.elements[v.first + i],
+                                bytes + m.details().offset,
+                                set + m.details().offset))
+                return false;
+        }
+        return true;
+    }
+    fundamental_type f = evaluated_type(t);
+    if (f == fundamental_type::none)
+        return false;
+    /* an indeterminate value ([basic.indet]) gives no bytes */
+    if (v.kind == constant_value_kind::none)
+        return true;
+    unsigned __int128 bits = 0;
+    if (f == fundamental_type::long_double) {
+        /* (x87's padding bytes, past its 10, give no value) */
+        uint32_t value_bytes = 0;
+        if (v.kind != constant_value_kind::floating ||
+            !long_double_encode(tokens.files.behavior.long_double_fraction_bits,
+                                v.floating, bits, value_bytes) ||
+            value_bytes > size)
+            return false;
+        for (uint32_t i = 0; i < value_bytes; i++) {
+            bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
+            set[i] = 1;
+        }
+        return true;
+    }
+    if (wide_integer(f)) {
+        if (v.kind != constant_value_kind::integer)
+            return false;
+        bits = v.integer;
+    } else {
+        fundamental_type u = unsigned_of_size(size);
+        uint64_t kept = 0;
+        if (u == fundamental_type::none ||
+            !bit_cast_kept(tokens.files.behavior, f, u, kept_of(f, v), kept))
+            return false;
+        bits = kept;
+    }
+    for (uint64_t i = 0; i < size; i++) {
+        bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
+        set[i] = 1;
+    }
+    return true;
+}
+
+bool semantic_analysis::bit_cast_load(constant_evaluation &state,
+                                      qualified_type t, const uint8_t *bytes,
+                                      const uint8_t *set, constant_value &out)
+{
+    const struct type &x = type_table[t.unqualified()];
+    uint64_t size = size_of_type(t);
+    if (x.kind == type_kind::array || x.kind == type_kind::class_type) {
+        uint32_t count = 0;
+        if (x.kind == type_kind::array) {
+            if (!x.bound_known || x.bound > constant_full_expression_limit)
+                return false;
+            count = static_cast<uint32_t>(x.bound);
+        } else {
+            const entity &c = entity_table[x.entity];
+            if (c.kind != entity_kind::class_type || c.union_ ||
+                c.details().virtual_base_count)
+                return false;
+            count = c.member_count;
+        }
+        uint32_t first = static_cast<uint32_t>(state.elements.size());
+        for (uint32_t i = 0; i < count; i++) {
+            state.elements.append(constant_value());
+            state.element_read_only.append(0);
+        }
+        for (uint32_t i = 0; i < count; i++) {
+            qualified_type et = x.operand;
+            uint64_t at = 0;
+            if (x.kind == type_kind::array) {
+                at = i * size_of_type(x.operand);
+            } else {
+                const entity &m = entity_table
+                    [class_members[entity_table[x.entity].first_member + i]];
+                if (m.bit_field ||
+                    m.details().offset + size_of_type(m.type) > size)
+                    return false;
+                et = m.type;
+                at = m.details().offset;
+            }
+            constant_value element;
+            if (!bit_cast_load(state, et, bytes + at, set + at, element))
+                return false;
+            state.elements[first + i] = element;
+        }
+        out = constant_value();
+        out.kind = constant_value_kind::array;
+        if (x.kind == type_kind::class_type) {
+            out.kind = constant_value_kind::class_object;
+            out.designator = x.entity;
+        }
+        out.first = first;
+        out.count = count;
+        return true;
+    }
+    fundamental_type f = evaluated_type(t);
+    if (f == fundamental_type::none)
+        return false;
+    unsigned __int128 bits = 0;
+    if (f == fundamental_type::long_double) {
+        uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
+        uint64_t value_bytes = size;
+        if (fraction_bits == 63)
+            value_bytes = 10;
+        for (uint64_t i = 0; i < value_bytes && i < 16; i++) {
+            if (!set[i])
+                return false;
+            bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+        }
+        double d = 0;
+        if (!long_double_decode(fraction_bits, bits, d))
+            return false;
+        out = constant_value();
+        out.kind = constant_value_kind::floating;
+        out.floating = d;
+        return true;
+    }
+    for (uint64_t i = 0; i < size; i++) {
+        /* [bit.cast]/2: a byte no value gave is indeterminate: not a
+           constant ([impl.clang] clang refuses it) */
+        if (!set[i])
+            return false;
+        bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+    }
+    if (wide_integer(f)) {
+        out = constant_value();
+        out.kind = constant_value_kind::integer;
+        out.integer = bits;
+        return true;
+    }
+    fundamental_type u = unsigned_of_size(size);
+    uint64_t kept = 0;
+    if (u == fundamental_type::none ||
+        !bit_cast_kept(tokens.files.behavior, u, f, static_cast<uint64_t>(bits),
+                       kept))
+        return false;
+    out = value_of(f, kept);
+    return true;
 }
 
 void semantic_analysis::evaluated_meaning(expression_meaning &m,
@@ -4055,12 +4344,51 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return constness::constant;
         }
         if (k == conversion_kind::bit_cast) {
-            /* a class's object representation is not evaluated */
+            /* [bit.cast]/2: a class's or array's, or a 128-bit integer's,
+               object representation byte by byte */
             const qualified_type sides[] = {x.type, semantics[x.a].type};
-            for (qualified_type side : sides)
-                if (type_table[side.unqualified()].kind ==
-                    type_kind::class_type)
+            bool bytewise = false;
+            for (qualified_type side : sides) {
+                const struct type &st = type_table[side.unqualified()];
+                if (st.kind == type_kind::class_type ||
+                    st.kind == type_kind::array ||
+                    wide_integer(evaluated_type(side)) ||
+                    evaluated_type(side) == fundamental_type::long_double)
+                    bytewise = true;
+            }
+            if (bytewise) {
+                uint64_t size = size_of_type(x.type);
+                if (size != size_of_type(semantics[x.a].type) || !size ||
+                    size > constant_full_expression_limit)
                     return CONST_UNKNOWN;
+                constant_value from;
+                if (type_table[semantics[x.a].type.unqualified()].kind ==
+                        type_kind::class_type ||
+                    type_table[semantics[x.a].type.unqualified()].kind ==
+                        type_kind::array) {
+                    uint32_t object = 0;
+                    c = evaluate_object(state, x.a, object);
+                    if (c != constness::constant)
+                        return c;
+                    from = place_value(state, object);
+                } else {
+                    c = evaluate_node(state, x.a, from);
+                    if (c != constness::constant)
+                        return c;
+                }
+                owned_array<uint8_t> bytes, set;
+                bytes.resize(size);
+                set.resize(size);
+                for (uint64_t i = 0; i < size; i++) {
+                    bytes[i] = 0;
+                    set[i] = 0;
+                }
+                if (!bit_cast_store(state, semantics[x.a].type, from,
+                                    bytes.data(), set.data()) ||
+                    !bit_cast_load(state, x.type, bytes.data(), set.data(), v))
+                    return CONST_UNKNOWN;
+                return constness::constant;
+            }
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;

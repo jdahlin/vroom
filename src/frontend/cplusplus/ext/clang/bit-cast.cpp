@@ -158,7 +158,15 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     /* arithmetic types (__bf16 among them, which no arithmetic conversion
        takes), pointers, and [bit.cast]/1's trivially copyable classes */
     const qualified_type both[] = {to, m.type};
-    for (qualified_type t : both) {
+    for (size_t side = 0; side < 2; side++) {
+        qualified_type t = both[side];
+        /* [basic.types.general]/9: an array of trivially copyable
+           elements is trivially copyable (std::bit_cast of a char array:
+           V8's heap snapshot generator) */
+        while (side == 1 &&
+               type_table[t.unqualified()].kind == type_kind::array &&
+               type_table[t.unqualified()].bound_known)
+            t = type_table[t.unqualified()].operand;
         const struct type &x = type_table[t.unqualified()];
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type] vectors,
            trivially copyable: libc++'s __find_first_set casts a vector of
@@ -192,7 +200,10 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
                           "__builtin_bit_cast requires sizeof(To) == "
                           "sizeof(From)",
                           "bit.cast");
-    VTRY_SET(r, operand_value(n, m));
+    /* (an array operand is its object, not a pointer to its first
+       element: [bit.cast]/2 its object representation) */
+    if (type_table[m.type.unqualified()].kind != type_kind::array)
+        VTRY_SET(r, operand_value(n, m));
     uint64_t value = 0;
     if (pointer)
         m.evaluation = constness::not_constant;
@@ -204,6 +215,8 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         m.evaluation = constness::unknown;
     m.type = to;
     m.zero_literal = false;
+    /* ([expr.prim]: the result is a prvalue, of an array operand too) */
+    m.category = value_category::prvalue;
     converted(m, conversion_kind::bit_cast);
     return analysis_result::well_formed;
 }

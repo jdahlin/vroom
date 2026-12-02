@@ -5873,6 +5873,21 @@ class semantic_analysis
     /* a value of the arithmetic type t as expression_meaning keeps it, and
        back */
     uint64_t kept_of(fundamental_type t, const constant_value &v) const;
+    /* [bit.cast]/2: v, an object of type t, as its object representation
+       bytes[0 .. sizeof t) (little-endian), set marking the bytes a value
+       gives; false: a form not evaluated (a pointer, a virtual base, a
+       bit-field, a long double) */
+    bool bit_cast_store(const constant_evaluation &state, qualified_type t,
+                        const constant_value &v, uint8_t *bytes,
+                        uint8_t *set) const;
+    /* ... and the object of type t those bytes represent, its elements
+       appended to state's; false: a byte it needs is not set or a form not
+       evaluated */
+    bool bit_cast_load(constant_evaluation &state, qualified_type t,
+                       const uint8_t *bytes, const uint8_t *set,
+                       constant_value &out);
+    /* the unsigned integer type of `size` bytes (none: no such) */
+    fundamental_type unsigned_of_size(uint64_t size) const;
     constant_value value_of(fundamental_type t, uint64_t kept) const;
     /* m's value as expression_meaning keeps it, from the evaluator's */
     void evaluated_meaning(expression_meaning &m, const constant_value &v);

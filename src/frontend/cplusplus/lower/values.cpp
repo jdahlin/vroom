@@ -699,6 +699,13 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::pointer_to_integral:
         return cast(expression(n.a), t, cc::AST_CAST_POINTER_TO_INTEGER);
     case conversion_kind::bit_cast:
+        /* an array operand, an lvalue: its bytes read as the type */
+        if (record(node(n.a).type).kind == type_kind::array)
+            return dereference(
+                cast(address_of(expression(n.a),
+                                pointer_to(type(node(n.a).type, n.at))),
+                     pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER),
+                t);
         return cast(expression(n.a), t, cc::AST_CAST_BIT_CAST);
     case conversion_kind::vector_cast: {
         int kind = cc::AST_CAST_VECTOR_BITS;
