@@ -2667,6 +2667,12 @@ analysis_result semantic_analysis::template_callee_parts(
             return analysis_result::well_formed;
         name = id[0].token();
         VTRY(r, written_arguments_of(id, written, expansion));
+    } else if (qualified && id.operator_function_id()) {
+        /* [namespace.qual]: N::operator@(args), operator functions and
+           templates of a namespace (abseil's
+           detect_specialization::operator<<) */
+        name_operator_function(id.operator_function_id());
+        name = id.operator_function_id().operator_keyword().token();
     } else if (id.is(syntax_kind::template_id) && id.size() >= 3 &&
                id[0].operator_function_id() && !qualified) {
         /* [temp.names]/1: operator-function-id < template-argument-list >,
