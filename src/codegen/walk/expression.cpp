@@ -3416,9 +3416,32 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
     }
     if (KIND(c, f->base) != cc::AST_TYPE_VOID)
         walk_scalar_check_t<Target>(e, n, f->base);
-    if (fx->op == cc::AST_NODE_CAST && fx->aux == cc::AST_CAST_FUNCTION_DECAY &&
-        N(fx->a)->op == cc::AST_NODE_VARIABLE) {
-        uint32_t s = codegen_symbol_canonical(c, N(fx->a)->a);
+    uint32_t direct_sym = 0;
+    if ((fx->op == cc::AST_NODE_CAST &&
+         fx->aux == cc::AST_CAST_FUNCTION_DECAY &&
+         N(fx->a)->op == cc::AST_NODE_VARIABLE) ||
+        (fx->op == cc::AST_NODE_ADDRESS &&
+         N(fx->a)->op == cc::AST_NODE_VARIABLE &&
+         c->syms[codegen_symbol_canonical(c, N(fx->a)->a)].kind ==
+             cc::AST_SYMBOL_FUNCTION)) {
+        direct_sym = codegen_symbol_canonical(c, N(fx->a)->a);
+    } else if (!musttail && fx->op == cc::AST_NODE_VARIABLE &&
+               e->walk_state->constant_generations[fx->a] ==
+                   e->walk_state->generation &&
+               e->walk_state->constant_values[fx->a].kind ==
+                   CODEGEN_VALUE_ADDRESS &&
+               !e->walk_state->constant_values[fx->a].integer &&
+               CODEGEN_REFERENCE_KIND(
+                   e->walk_state->constant_values[fx->a].reference) ==
+                   CODEGEN_REFERENCE_SYMBOL) {
+        uint32_t cand = codegen_symbol_canonical(
+            c, CODEGEN_REFERENCE_INDEX(
+                   e->walk_state->constant_values[fx->a].reference));
+        if (c->syms[cand].kind == cc::AST_SYMBOL_FUNCTION)
+            direct_sym = cand;
+    }
+    if (direct_sym) {
+        uint32_t s = direct_sym;
 
         if (musttail) {
             /* the call itself: nothing folded, inlined or replaced */
