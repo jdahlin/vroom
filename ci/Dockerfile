@@ -25,5 +25,12 @@ RUN set -eu; \
     rm -f /usr/lib/llvm-*/lib/libclang*.a /usr/lib/llvm-*/lib/libLLVM*.a \
         /usr/lib/llvm-*/bin/llvm-exegesis /usr/lib/llvm-*/bin/c-index-test; \
     rm -rf /usr/share/locale/* /usr/share/doc/* /usr/share/man/*; \
+    # libclang.so (the C API: only c-index-test and Python's bindings use
+    # it), qemu-system-arm (32-bit; the boot tests use qemu-system-aarch64)
+    # and the 32-bit x86 runtimes (no job targets i386)
+    rm -f /usr/lib/*-linux-gnu/libclang-[0-9]*.so* /usr/lib/llvm-*/lib/libclang.so* \
+        /usr/bin/qemu-system-arm /usr/lib/llvm-*/lib/clang/*/lib/linux/*i386* \
+        /usr/lib/llvm-*/lib/clang/*/lib/linux/*i686*; \
+    rm -rf /usr/lib32; \
     apt-get clean; rm -rf /var/lib/apt/lists/*; \
     echo "$VARIANT" > /etc/vroom-ci-image
