@@ -323,10 +323,8 @@ enum {
     K_IC,
     K_TLBI,
     K_SYS,
-    K_CSEL,
     K_CSET,
     K_CNEG,
-    K_CCMP,
     K_DP1,
     K_MUL,
     K_DP2,
@@ -400,8 +398,6 @@ static const Mn mns[] = {
     {a64_op::bsl, K_V3, 0x2e601c00, 0},
     {a64_op::cbnz, K_CBZ, 0x35000000, 0},
     {a64_op::cbz, K_CBZ, 0x34000000, 0},
-    {a64_op::ccmn, K_CCMP, 0x3a400000, 0},
-    {a64_op::ccmp, K_CCMP, 0x7a400000, 0},
     {a64_op::chkfeat, K_PAC, 0xd503251f, 8},
     {a64_op::cinc, K_CNEG, 0x1a800400, 0},
     {a64_op::cinv, K_CNEG, 0x5a800000, 0},
@@ -454,12 +450,8 @@ static const Mn mns[] = {
     {a64_op::cpyprt, K_CPY, 0x1d000400, 2},
     {a64_op::cpypwn, K_CPY, 0x1d000400, 4},
     {a64_op::cpypwt, K_CPY, 0x1d000400, 1},
-    {a64_op::csel, K_CSEL, 0x1a800000, 0},
     {a64_op::cset, K_CSET, 0x1a9f07e0, 0},
     {a64_op::csetm, K_CSET, 0x5a9f03e0, 0},
-    {a64_op::csinc, K_CSEL, 0x1a800400, 0},
-    {a64_op::csinv, K_CSEL, 0x5a800000, 0},
-    {a64_op::csneg, K_CSEL, 0x5a800400, 0},
     {a64_op::dc, K_DC, 0, 0},
     {a64_op::dmb, K_BARRIER, 0xd50330bf, 0},
     {a64_op::dsb, K_BARRIER, 0xd503309f, 0},
@@ -470,11 +462,8 @@ static const Mn mns[] = {
     {a64_op::ext, K_EXT, 0x2e000000, 0},
     {a64_op::fabs, K_FP, 0x1e20c000, 2},
     {a64_op::fadd, K_FP, 0x1e202800, 1},
-    {a64_op::fccmp, K_FP, 0x1e200400, 5},
-    {a64_op::fccmpe, K_FP, 0x1e200410, 5},
     {a64_op::fcmp, K_FP, 0x1e202000, 4},
     {a64_op::fcmpe, K_FP, 0x1e202010, 4},
-    {a64_op::fcsel, K_FP, 0x1e200c00, 6},
     {a64_op::fcvt, K_FP, 0x1e224000, 9},
     {a64_op::fcvtas, K_FP, 0x1e240000, 7},
     {a64_op::fcvtau, K_FP, 0x1e250000, 7},
@@ -1463,20 +1452,6 @@ static int getcond(const A64Op *o)
     return a64_cond(o->name, o->nlen);
 }
 
-static int k_csel(Ctx *c, const Mn *m)
-{
-    const A64Op *o = c->op;
-    if (c->n != 4 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]) || !gpr_nosp(&o[2]))
-        BADOPS;
-    int cc = getcond(&o[3]);
-    if (cc < 0)
-        FAIL("expected AArch64 condition code");
-    *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
-              R(&o[2]) << 16 | static_cast<unsigned>(cc) << 12 | R(&o[1]) << 5 |
-              R(&o[0]);
-    return 0;
-}
-
 static int k_cset(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
@@ -1501,34 +1476,6 @@ static int k_cneg(Ctx *c, const Mn *m)
     *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
               R(&o[1]) << 16 | static_cast<unsigned>(cc ^ 1) << 12 |
               R(&o[1]) << 5 | R(&o[0]);
-    return 0;
-}
-
-static int k_ccmp(Ctx *c, const Mn *m)
-{
-    const A64Op *o = c->op;
-    if (c->n != 4 || !gpr_nosp(&o[0]) || !iscimm(&o[2]))
-        BADOPS;
-    int cc = getcond(&o[3]);
-    if (cc < 0)
-        FAIL("expected AArch64 condition code");
-    uint32_t w = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 |
-                 static_cast<unsigned>(cc) << 12 | R(&o[0]) << 5 |
-                 (static_cast<unsigned>(o[2].imm) & 15);
-    if (iscimm(&o[1])) {
-        int64_t v = o[1].imm;
-        if (v < 0 && v >= -31) {
-            v = -v;
-            w ^= 0x40000000;
-        } /* ccmp #-n -> ccmn #n */
-        if (v < 0 || v > 31)
-            FAIL("immediate out of range");
-        w |= 0x800 | static_cast<unsigned>(v) << 16;
-    } else if (gpr_nosp(&o[1]))
-        w |= R(&o[1]) << 16;
-    else
-        BADOPS;
-    *c->out = w;
     return 0;
 }
 
@@ -3950,111 +3897,247 @@ static bool offset_fits(int64_t offset, const a64_arg &arg)
            offset / arg.scale <= arg.hi;
 }
 
-/* does the parsed operand fit the slot of a generated form? */
-static bool slot_fits(const A64Op &o, const a64_arg &arg)
+/* an optional ", lsl #n" / ", lsr #n" ... after an operand */
+static const A64Op *shift_of(const A64Op *o, int n, int at)
 {
+    if (at < n && o[at].kind == A64O_SHIFT && o[at].hasamt)
+        return &o[at];
+    return nullptr;
+}
+
+/* One generated arg against the parsed operands from `at` on: on a match the
+ * arg's field values go into `word`, `at` moves past the operands it took.
+ * Most args are one operand; an immediate with its shift, a shifted register
+ * and a post-indexed access take two. */
+static bool place(const a64_form &form, const a64_arg &arg, const A64Op *o,
+                  int n, int &at, uint32_t &word)
+{
+    if (at >= n)
+        return false;
+    const A64Op &first = o[at];
     switch (arg.slot) {
     case a64_slot::gpr32:
-        return isw(&o) && !o.sp;
-    case a64_slot::gpr32sp:
-        return isw(&o) && (o.reg != 31 || o.sp);
-    case a64_slot::gpr64:
-        return isx(&o) && !o.sp;
-    case a64_slot::gpr64sp:
-        return isx(&o) && (o.reg != 31 || o.sp);
-    case a64_slot::fpr8:
-        return o.kind == A64O_REG && o.cls == A64_B;
-    case a64_slot::fpr16:
-        return o.kind == A64O_REG && o.cls == A64_H;
-    case a64_slot::fpr32:
-        return o.kind == A64O_REG && o.cls == A64_S;
-    case a64_slot::fpr64:
-        return o.kind == A64O_REG && o.cls == A64_D;
-    case a64_slot::fpr128:
-        return o.kind == A64O_REG && o.cls == A64_Q;
-    case a64_slot::imm:
-        return iscimm(&o) && o.imm % arg.scale == 0 &&
-               o.imm / arg.scale >= arg.lo && o.imm / arg.scale <= arg.hi;
-    case a64_slot::mem_base:
-        return mem_fits(o, A64M_OFF) && !o.imm;
-    case a64_slot::mem_off:
-        return mem_fits(o, A64M_OFF) && offset_fits(o.imm, arg);
-    case a64_slot::mem_pre:
-        return mem_fits(o, A64M_PRE) && offset_fits(o.imm, arg);
-    case a64_slot::mem_post:
-        return false; /* two parsed operands: see args_fit */
-    case a64_slot::vec_8b:
-        return vec_fits(o, A64_8B);
-    case a64_slot::vec_16b:
-        return vec_fits(o, A64_16B);
-    case a64_slot::vec_4h:
-        return vec_fits(o, A64_4H);
-    case a64_slot::vec_8h:
-        return vec_fits(o, A64_8H);
-    case a64_slot::vec_2s:
-        return vec_fits(o, A64_2S);
-    case a64_slot::vec_4s:
-        return vec_fits(o, A64_4S);
-    case a64_slot::vec_1d:
-        return vec_fits(o, A64_1D);
-    case a64_slot::vec_2d:
-        return vec_fits(o, A64_2D);
-    }
-    return false;
-}
-
-/* the parsed operands against a form's args: one operand each, but a
- * post-indexed access "[xn], #off" is a memory operand and an immediate */
-static bool args_fit(const a64_form &form, const A64Op *o, int n)
-{
-    int at = 0;
-    for (unsigned k = 0; k < form.arg_count; ++k) {
-        const a64_arg &arg = a64_args[form.first_arg + k];
-        if (at >= n)
+        if (!(isw(&first) && !first.sp))
             return false;
-        if (arg.slot == a64_slot::mem_post) {
-            if (at + 1 >= n || !mem_fits(o[at], A64M_OFF) || o[at].imm ||
-                !iscimm(&o[at + 1]) || !offset_fits(o[at + 1].imm, arg))
-                return false;
-            at += 2;
-        } else {
-            if (!slot_fits(o[at], arg))
-                return false;
-            ++at;
-        }
+        break;
+    case a64_slot::gpr32sp:
+        if (!(isw(&first) && (first.reg != 31 || first.sp)))
+            return false;
+        break;
+    case a64_slot::gpr64:
+        if (!(isx(&first) && !first.sp))
+            return false;
+        break;
+    case a64_slot::gpr64sp:
+        if (!(isx(&first) && (first.reg != 31 || first.sp)))
+            return false;
+        break;
+    case a64_slot::fpr8:
+        if (!(first.kind == A64O_REG && first.cls == A64_B))
+            return false;
+        break;
+    case a64_slot::fpr16:
+        if (!(first.kind == A64O_REG && first.cls == A64_H))
+            return false;
+        break;
+    case a64_slot::fpr32:
+        if (!(first.kind == A64O_REG && first.cls == A64_S))
+            return false;
+        break;
+    case a64_slot::fpr64:
+        if (!(first.kind == A64O_REG && first.cls == A64_D))
+            return false;
+        break;
+    case a64_slot::fpr128:
+        if (!(first.kind == A64O_REG && first.cls == A64_Q))
+            return false;
+        break;
+    case a64_slot::vec_8b:
+        if (!vec_fits(first, A64_8B))
+            return false;
+        break;
+    case a64_slot::vec_16b:
+        if (!vec_fits(first, A64_16B))
+            return false;
+        break;
+    case a64_slot::vec_4h:
+        if (!vec_fits(first, A64_4H))
+            return false;
+        break;
+    case a64_slot::vec_8h:
+        if (!vec_fits(first, A64_8H))
+            return false;
+        break;
+    case a64_slot::vec_2s:
+        if (!vec_fits(first, A64_2S))
+            return false;
+        break;
+    case a64_slot::vec_4s:
+        if (!vec_fits(first, A64_4S))
+            return false;
+        break;
+    case a64_slot::vec_1d:
+        if (!vec_fits(first, A64_1D))
+            return false;
+        break;
+    case a64_slot::vec_2d:
+        if (!vec_fits(first, A64_2D))
+            return false;
+        break;
+    case a64_slot::imm: {
+        if (!iscimm(&first) || !offset_fits(first.imm, arg))
+            return false;
+        word |= a64_put(form, arg.operand,
+                        static_cast<uint32_t>(first.imm / arg.scale));
+        ++at;
+        return true;
     }
-    return at == n;
+    case a64_slot::addsub_imm: {
+        if (!iscimm(&first) || first.imm < 0)
+            return false;
+        uint64_t value = static_cast<uint64_t>(first.imm);
+        unsigned lsl12 = 0;
+        const A64Op *shift = shift_of(o, n, at + 1);
+        if (shift) {
+            if (shift->shift != A64_LSL ||
+                (shift->imm != 0 && shift->imm != 12) || value > 4095)
+                return false;
+            lsl12 = shift->imm == 12;
+        } else if (value > 4095) {
+            if (value & 4095 || (value >> 12) > 4095)
+                return false;
+            value >>= 12;
+            lsl12 = 1;
+        }
+        word |= a64_put(form, arg.operand,
+                        static_cast<uint32_t>(value) | lsl12 << 12);
+        at += 1 + (shift != nullptr);
+        return true;
+    }
+    case a64_slot::logical_imm32:
+    case a64_slot::logical_imm64: {
+        if (!iscimm(&first))
+            return false;
+        bool wide = arg.slot == a64_slot::logical_imm64;
+        uint64_t value = static_cast<uint64_t>(first.imm);
+        if (!wide)
+            value &= 0xffffffffu;
+        int encoded = a64_logimm(value, wide);
+        if (encoded < 0)
+            return false;
+        word |= a64_put(form, arg.operand, static_cast<uint32_t>(encoded));
+        ++at;
+        return true;
+    }
+    case a64_slot::shreg_arith32:
+    case a64_slot::shreg_arith64:
+    case a64_slot::shreg_logic32:
+    case a64_slot::shreg_logic64: {
+        bool wide = arg.slot == a64_slot::shreg_arith64 ||
+                    arg.slot == a64_slot::shreg_logic64;
+        bool logic = arg.slot == a64_slot::shreg_logic32 ||
+                     arg.slot == a64_slot::shreg_logic64;
+        bool right = wide;
+        if (!(right ? isx(&first) : isw(&first)) || first.sp)
+            return false;
+        uint32_t kind = 0, amount = 0;
+        const A64Op *shift = shift_of(o, n, at + 1);
+        if (shift) {
+            if (shift->shift > A64_ROR || (shift->shift == A64_ROR && !logic) ||
+                shift->imm < 0 || shift->imm > (wide ? 63 : 31))
+                return false;
+            kind = shift->shift;
+            amount = static_cast<uint32_t>(shift->imm);
+        }
+        word |= a64_put(form, arg.operand, first.reg) |
+                a64_put(form, arg.base, kind << 6 | amount);
+        at += 1 + (shift != nullptr);
+        return true;
+    }
+    case a64_slot::mov_wide32:
+    case a64_slot::mov_wide64: {
+        if (!iscimm(&first) || first.imm < 0 || first.imm > 0xffff)
+            return false;
+        uint32_t halfword = 0;
+        const A64Op *shift = shift_of(o, n, at + 1);
+        if (shift) {
+            int max = 48;
+            if (arg.slot == a64_slot::mov_wide32)
+                max = 16;
+            if (shift->shift != A64_LSL || shift->imm < 0 || shift->imm > max ||
+                shift->imm % 16)
+                return false;
+            halfword = static_cast<uint32_t>(
+                shift->imm); /* bits 5:4 are the halfword */
+        }
+        word |= a64_put(form, arg.operand, static_cast<uint32_t>(first.imm)) |
+                a64_put(form, arg.base, halfword);
+        at += 1 + (shift != nullptr);
+        return true;
+    }
+    case a64_slot::cond: {
+        int cc = -1;
+        if (first.kind == A64O_NAME)
+            cc = a64_cond(first.name, first.nlen);
+        if (cc < 0)
+            return false;
+        word |= a64_put(form, arg.operand, static_cast<uint32_t>(cc));
+        ++at;
+        return true;
+    }
+    case a64_slot::mem_base:
+        if (!(mem_fits(first, A64M_OFF) && !first.imm))
+            return false;
+        word |= a64_put(form, arg.base, first.reg);
+        ++at;
+        return true;
+    case a64_slot::mem_off:
+    case a64_slot::mem_pre: {
+        unsigned mode = A64M_OFF;
+        if (arg.slot == a64_slot::mem_pre)
+            mode = A64M_PRE;
+        if (!mem_fits(first, mode) || !offset_fits(first.imm, arg))
+            return false;
+        word |= a64_put(form, arg.base, first.reg) |
+                a64_put(form, arg.operand,
+                        static_cast<uint32_t>(first.imm / arg.scale));
+        ++at;
+        return true;
+    }
+    case a64_slot::mem_post: {
+        /* "[xn], #off": a memory operand and an immediate */
+        if (at + 1 >= n || !mem_fits(first, A64M_OFF) || first.imm ||
+            !iscimm(&o[at + 1]) || !offset_fits(o[at + 1].imm, arg))
+            return false;
+        word |= a64_put(form, arg.base, first.reg) |
+                a64_put(form, arg.operand,
+                        static_cast<uint32_t>(o[at + 1].imm / arg.scale));
+        at += 2;
+        return true;
+    }
+    }
+    /* a register of a class: its number */
+    word |= a64_put(form, arg.operand, first.reg);
+    ++at;
+    return true;
 }
 
-/* an instruction the generated forms describe completely: registers, plain
- * immediates and memory operands, placed by the forms' operand fields */
+/* an instruction the generated forms describe completely, placed by the
+ * forms' operand fields; false when no form fits (the hand tables go on) */
 static bool encode_simple(a64_op op, const A64Op *o, int n, uint32_t *out)
 {
     size_t index = static_cast<size_t>(op);
     for (size_t i = a64_form_first[index]; i < a64_form_first[index + 1]; ++i) {
         const a64_form &form = a64_forms[i];
-        if (!form.simple || !args_fit(form, o, n))
+        if (!form.simple)
             continue;
         uint32_t word = form.value;
         int at = 0;
-        for (unsigned k = 0; k < form.arg_count; ++k) {
-            const a64_arg &arg = a64_args[form.first_arg + k];
-            const A64Op &operand = o[at++];
-            if (arg.slot >= a64_slot::mem_base) {
-                word |= a64_put(form, arg.base, operand.reg);
-                int64_t offset = operand.imm;
-                if (arg.slot == a64_slot::mem_post)
-                    offset = o[at++].imm;
-                if (arg.slot != a64_slot::mem_base)
-                    word |= a64_put(form, arg.operand,
-                                    static_cast<uint32_t>(offset / arg.scale));
-                continue;
-            }
-            uint32_t value = operand.reg;
-            if (arg.slot == a64_slot::imm)
-                value = static_cast<uint32_t>(operand.imm / arg.scale);
-            word |= a64_put(form, arg.operand, value);
-        }
+        bool fits = true;
+        for (unsigned k = 0; k < form.arg_count && fits; ++k)
+            fits = place(form, a64_args[form.first_arg + k], o, n, at, word);
+        if (!fits || at != n)
+            continue;
         *out = word;
         return true;
     }
@@ -4294,14 +4377,10 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return k_tlbi(&c, m);
     case K_SYS:
         return k_sys(&c, m);
-    case K_CSEL:
-        return k_csel(&c, m);
     case K_CSET:
         return k_cset(&c, m);
     case K_CNEG:
         return k_cneg(&c, m);
-    case K_CCMP:
-        return k_ccmp(&c, m);
     case K_DP1:
         return k_dp1(&c, m);
     case K_DP2:

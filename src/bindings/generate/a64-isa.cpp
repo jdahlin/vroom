@@ -76,6 +76,25 @@ bool classify(const Database &db, const Record &type, Arg &arg)
 {
     static const std::map<std::string, std::set<std::string>> arrangements = {
         {"V64", {"8b", "4h", "2s", "1d"}}, {"V128", {"16b", "8h", "4s", "2d"}}};
+    /* operands the assembler spells in several parts (an immediate and its
+     * shift, a register and its shift): one slot each */
+    static const std::map<std::string, std::string> specials = {
+        {"addsub_shifted_imm32", "addsub_imm"},
+        {"addsub_shifted_imm64", "addsub_imm"},
+        {"logical_imm32", "logical_imm32"},
+        {"logical_imm64", "logical_imm64"},
+        {"arith_shifted_reg32", "shreg_arith32"},
+        {"arith_shifted_reg64", "shreg_arith64"},
+        {"logical_shifted_reg32", "shreg_logic32"},
+        {"logical_shifted_reg64", "shreg_logic64"},
+        {"ccode", "cond"},
+        {"movimm32_shift", "mov_wide32"},
+        {"movimm64_shift", "mov_wide64"}};
+    auto special = specials.find(type.name);
+    if (special != specials.end()) {
+        arg.slot = special->second;
+        return true;
+    }
     auto vector_type = arrangements.find(type.name);
     if (vector_type != arrangements.end()) {
         if (!vector_type->second.contains(arg.suffix))
@@ -212,6 +231,9 @@ bool parse_syntax(const std::string &text, std::vector<Syn> &result)
         } else {
             if (!identifier(part, at, syn.name))
                 return false;
+            if (at < part.size() && part[at] == '$' &&
+                !identifier(part, at, syn.base))
+                return false;
             if (at < part.size() && part[at] == '.') {
                 syn.suffix = part.substr(at + 1);
                 at = part.size();
@@ -267,9 +289,54 @@ bool make_args(const Database &db, const std::vector<Syn> &syntax,
                 return false;
             arg.name = b->second.field;
             arg.suffix = syn.suffix;
+            Arg probe;
+            if (!syn.base.empty()) {
+                /* "$imm$shift": the type of the second names the slot */
+                auto second = bindings.find(syn.base);
+                if (second == bindings.end() ||
+                    !classify(db, *second->second.type, arg) ||
+                    arg.slot.rfind("mov_wide", 0) != 0)
+                    return false;
+                arg.base = second->second.field;
+                if (field_width(form, arg.name) != 16 ||
+                    field_width(form, arg.base) != 2)
+                    return false;
+                used.insert(arg.name);
+                used.insert(arg.base);
+                form.args.push_back(arg);
+                continue;
+            }
             if (!classify(db, *b->second.type, arg))
                 return false;
+            if (arg.slot.rfind("shreg_", 0) == 0) {
+                /* "$Rm_and_shift": the Rm and shift fields */
+                const std::string tail = "_and_shift";
+                if (arg.name.size() <= tail.size() ||
+                    arg.name.compare(arg.name.size() - tail.size(), tail.size(),
+                                     tail) != 0)
+                    return false;
+                arg.name = arg.name.substr(0, arg.name.size() - tail.size());
+                arg.base = "shift";
+                if (field_width(form, arg.name) != 5 ||
+                    field_width(form, arg.base) != 8)
+                    return false;
+                used.insert(arg.name);
+                used.insert(arg.base);
+                form.args.push_back(arg);
+                continue;
+            }
             unsigned width = field_width(form, arg.name);
+            unsigned wanted = 0;
+            if (arg.slot == "addsub_imm")
+                wanted = 13;
+            else if (arg.slot == "logical_imm32")
+                wanted = 12;
+            else if (arg.slot == "logical_imm64")
+                wanted = 13;
+            else if (arg.slot == "cond")
+                wanted = 4;
+            if (wanted && width != wanted)
+                return false;
             if (!width || (arg.slot == "imm" && !range_fits(arg, width)))
                 return false;
             used.insert(arg.name);
@@ -397,9 +464,10 @@ bool alias_form(const Database &db, const Record &alias,
     std::set<std::string> folded;
     for (size_t i = 1; i < dag.elements.size(); ++i) {
         const std::string &operand = target_operands[i - 1];
-        if (!field_width(form, operand))
-            return false;
         const Value &element = dag.elements[i];
+        bool composite = operand.find("_and_") != std::string::npos;
+        if (!field_width(form, operand) && !composite)
+            return false;
         /* a stored-as-it-is operand: no encoder method of its own (but the
          * scaled offsets' dividing one) */
         auto type = target_types.find(operand);
@@ -412,6 +480,8 @@ bool alias_form(const Database &db, const Record &alias,
                 return false;
         }
         if (dag.names[i].empty()) {
+            if (composite)
+                return false;
             uint32_t number;
             if (!constant_of(db, element, number))
                 return false;
@@ -669,6 +739,9 @@ int main(int argc, char **argv)
         "    gpr32, gpr32sp, gpr64, gpr64sp, fpr8, fpr16, fpr32, fpr64, "
         "fpr128, imm,\n"
         "    vec_8b, vec_16b, vec_4h, vec_8h, vec_2s, vec_4s, vec_1d, vec_2d,\n"
+        "    addsub_imm, logical_imm32, logical_imm64, shreg_arith32,\n"
+        "    shreg_arith64, shreg_logic32, shreg_logic64, mov_wide32,\n"
+        "    mov_wide64, cond,\n"
         "    mem_base, mem_off, mem_pre, mem_post\n"
         "};\n\n"
         "/* a simple form's operands in assembly order: [first_arg, "
@@ -780,6 +853,17 @@ int main(int argc, char **argv)
         "/* an immediate stored as value / Scale, in Lo..Hi once divided */\n"
         "template <int64_t Lo, int64_t Hi, int64_t Scale>\nstruct a64_imm {\n"
         "    int64_t v;\n};\n\n"
+        "/* an operand stored as one field value (a64_slot::addsub_imm: imm12 "
+        "and\n"
+        " * the shift as bits 11:0 and 12; logical_imm*: N:immr:imms; cond) "
+        "*/\n"
+        "template <a64_slot Slot>\nstruct a64_value {\n    uint32_t v;\n};\n\n"
+        "/* a register and its shift: shift = type << 6 | amount */\n"
+        "template <a64_slot Slot>\nstruct a64_shifted {\n    uint8_t n;\n"
+        "    uint8_t shift;\n};\n\n"
+        "/* a 16-bit immediate and its left shift in bits (0, 16, 32, 48) */\n"
+        "template <a64_slot Slot>\nstruct a64_movimm {\n    uint16_t imm;\n"
+        "    uint8_t shift;\n};\n\n"
         "/* [base, #offset] and its pre-, post-index and no-offset forms */\n"
         "template <a64_slot Slot, int64_t Lo, int64_t Hi, int64_t Scale>\n"
         "struct a64_mem {\n    uint8_t base;\n    int64_t offset;\n};\n\n"
@@ -788,6 +872,12 @@ int main(int argc, char **argv)
         "    return static_cast<uint32_t>((value >> shift) & ((1u << width) - "
         "1))\n           << lsb;\n}\n\n";
     auto is_mem = [](const Arg &a) { return a.slot.rfind("mem_", 0) == 0; };
+    auto is_shifted = [](const Arg &a) {
+        return a.slot.rfind("shreg_", 0) == 0;
+    };
+    auto is_movimm = [](const Arg &a) {
+        return a.slot.rfind("mov_wide", 0) == 0;
+    };
     auto type_of = [&](const Arg &a) {
         if (a.slot == "imm")
             return "a64_imm<" + std::to_string(a.lo) + ", " +
@@ -796,6 +886,13 @@ int main(int argc, char **argv)
             return "a64_mem<a64_slot::" + a.slot + ", " + std::to_string(a.lo) +
                    ", " + std::to_string(a.hi) + ", " +
                    std::to_string(a.scale) + ">";
+        if (a.slot == "addsub_imm" || a.slot.rfind("logical_imm", 0) == 0 ||
+            a.slot == "cond")
+            return "a64_value<a64_slot::" + a.slot + ">";
+        if (is_shifted(a))
+            return "a64_shifted<a64_slot::" + a.slot + ">";
+        if (is_movimm(a))
+            return "a64_movimm<a64_slot::" + a.slot + ">";
         return "a64_reg<a64_slot::" + a.slot + ">";
     };
     auto puts = [&](const Form &f, const std::string &operand,
@@ -853,6 +950,14 @@ int main(int argc, char **argv)
                     body += puts(f, a.name,
                                  "static_cast<uint64_t>(" + n + ".v / " +
                                      std::to_string(a.scale) + ")");
+                } else if (is_shifted(a)) {
+                    body += puts(f, a.name, n + ".n");
+                    body += puts(f, a.base, n + ".shift");
+                } else if (is_movimm(a)) {
+                    body += puts(f, a.name, n + ".imm");
+                    body += puts(f, a.base, n + ".shift");
+                } else if (type_of(a).rfind("a64_value", 0) == 0) {
+                    body += puts(f, a.name, n + ".v");
                 } else {
                     body += puts(f, a.name, n + ".n");
                 }
@@ -873,7 +978,11 @@ int main(int argc, char **argv)
                     second = std::to_string(a.scale * a.lo);
                 if (is_mem(a))
                     first = "7";
-                if (is_mem(a))
+                if (is_shifted(a))
+                    second = "1";
+                if (is_movimm(a))
+                    second = "16";
+                if (is_mem(a) || is_shifted(a) || is_movimm(a))
                     call += separator(k) + type_of(a) + "{" + first + ", " +
                             second + "}";
                 else
@@ -915,6 +1024,12 @@ int main(int argc, char **argv)
            "                word |= a64_put(f, a.operand,\n"
            "                                static_cast<uint32_t>(v[k][1] / "
            "a.scale));\n"
+           "        } else if (a.slot >= a64_slot::shreg_arith32 &&\n"
+           "                   a.slot <= a64_slot::mov_wide64) {\n"
+           "            word |= a64_put(f, a.operand, "
+           "static_cast<uint32_t>(v[k][0]));\n"
+           "            word |= a64_put(f, a.base, "
+           "static_cast<uint32_t>(v[k][1]));\n"
            "        } else if (a.slot == a64_slot::imm) {\n"
            "            word |= a64_put(f, a.operand,\n"
            "                            static_cast<uint32_t>(v[k][0] / "

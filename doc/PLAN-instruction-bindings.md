@@ -320,3 +320,15 @@ have composite operands (shifted immediates, bitmasks, labels) that no simple
 form describes: they follow with the next operand types.  Callers pass sf, op
 and s as run-time values, so replacing the helpers by per-mnemonic calls would
 add switches; the check keeps the helpers and the .td in step instead.
+
+IB2, composite operands: slots for an add/sub immediate with its optional lsl
+(imm12 + sh), logical (bitmask) immediates, a shifted register (Rm and
+type/amount, arithmetic or logical), a wide-move immediate with its lsl, and
+condition codes; the encoder takes one to two parsed operands per arg
+(`place`).  csel, csinc, csinv, csneg, ccmp, ccmn, fcsel, fccmp(e) rows and
+k_csel/k_ccmp are gone; movz/movn/movk stay (relocation forms :abs_g0:).
+Typed encoders: a64_value<>, a64_shifted<>, a64_movimm<>.  Forms 4822 checked
+against llvm-mc.  enc.cpp is 4452 lines: the table-driven `place` is as large
+as what it replaced for these classes, so the gain here is one description
+(the .td) for what were hand-written shapes; the big deletions come with the
+classes that stay whole (add/sub, logical, ldr/str, SIMD).

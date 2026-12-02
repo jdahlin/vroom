@@ -27,6 +27,22 @@ def spell(slot, lo, hi, variant, scale=1):
     if slot == "gpr32sp": return "wsp" if variant == 3 else f"w{r}"
     if slot == "gpr64": return "xzr" if variant == 3 else f"x{r}"
     if slot == "gpr64sp": return "sp" if variant == 3 else f"x{r}"
+    if slot == "addsub_imm":
+        return ["#5", "#4095", "#7, lsl #12", "#4096"][variant % 4]
+    if slot == "logical_imm32":
+        return ["#0xff", "#0x55555555", "#0xf0f0f0f0", "#0x7ffffffe"][variant % 4]
+    if slot == "logical_imm64":
+        return ["#0xff", "#0x5555555555555555", "#0xff00ff00ff00ff00", "#0x7ffffffffffffffe"][variant % 4]
+    if slot.startswith("shreg_"):
+        wide = slot.endswith("64")
+        reg = ("x" if wide else "w") + str(r)
+        ops = ["lsl", "lsr", "asr"] + (["ror"] if "logic" in slot else [])
+        return [reg, f"{reg}, {ops[0]} #3", f"{reg}, {ops[-1]} #{31 if not wide else 63}", f"{reg}, {ops[1]} #0"][variant % 4]
+    if slot.startswith("mov_wide"):
+        top = 48 if slot.endswith("64") else 16
+        return ["#5", "#65535", f"#9, lsl #{top}", "#1, lsl #16"][variant % 4]
+    if slot == "cond":
+        return ["eq", "ne", "hs", "le"][variant % 4]
     if slot.startswith("mem_"):
         base = "sp" if variant == 3 else f"x{r}"
         off = "#" + str(scale * [lo, hi, (lo + hi) // 2, hi][variant % 4])
