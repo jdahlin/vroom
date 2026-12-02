@@ -65,6 +65,22 @@ static triviality assignment_triviality(const semantic_analysis &a,
                call (including a memberwise implicit assignment) is
                non-trivial */
             return triviality::not_trivial;
+        case semantic_kind::construct: {
+            /* the object an assignment converts its right operand to
+               (T = U through a converting constructor): the constructor is
+               an operation the assignment calls, trivial only where it is
+               an implicit copy or move of a trivially copyable class */
+            entity_index constructor = s.entity_b();
+            if (!constructor)
+                return triviality::unknown;
+            const entity &ce = a.entity_table[constructor];
+            if (!ce.implicit || !a.trivial_copy_constructor(ce.enclosing))
+                return triviality::not_trivial;
+            checked_span<const uint32_t> items = a.semantics.items(s.first);
+            for (uint32_t i = 0; i < s.count; i++)
+                work.append(items[i]);
+            break;
+        }
         default:
             return triviality::unknown;
         }
