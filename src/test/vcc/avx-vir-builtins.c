@@ -36,7 +36,8 @@ __attribute__((noinline, target("avx2"))) static void test_avx2(
     I32x8 mask = {-1, -1, -1, -1, -1, -1, -1, -1};
     I32x8 ix = *(const I32x8 *)gidx;
     I32x8 gv = __builtin_ia32_gatherd_d256(zero, gbase, ix, mask, 4);
-    *(I32x8 *)gout = gv;
+    I32x8 ngv = ~gv;
+    *(I32x8 *)gout = ~ngv;
 
     I64x4 qzero = {0, 0, 0, 0};
     I64x4 qmask = {-1, -1, -1, -1};

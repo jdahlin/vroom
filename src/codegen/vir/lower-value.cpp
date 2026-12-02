@@ -1453,6 +1453,21 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
          op == lex::LEX_TOKEN_LESS_EQUAL || op == lex::LEX_TOKEN_GREATER ||
          op == lex::LEX_TOKEN_GREATER_EQUAL);
 
+    if (wide && unary && op == lex::LEX_TOKEN_TILDE &&
+        !codegen_type_is_float(c, T(c, vt)->base)) {
+        uint32_t x = virbuild_vector_load(e, wide, 8, ra, at);
+        uint32_t ones = virbuild_insn_append(
+            e, vir::VIR_OP_VSPLAT, wide, 0,
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64, -1), 0, 0);
+        uint32_t not_x = virbuild_insn_append(
+            e, vir::VIR_OP_X86, wide, 0, x, ones,
+            x64_x86_operator_code(wide == vir::VIR_TYPE_I64X8 ? "pxorq"
+                                                              : "pxor"));
+        codegen_lvalue to = *whole;
+        to.offset += at;
+        virbuild_vector_store(e, not_x, wide, &to);
+        return true;
+    }
     if (wide && !unary && a_vector && b_vector && !floating_compare) {
         uint32_t code = 0;
         bool swapped = false;
