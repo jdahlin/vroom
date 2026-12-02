@@ -224,6 +224,10 @@ uint32_t c_lowering::constant(const semantic_node &n)
         f = analysis.entity_table[r.entity].details().underlying;
     else if (r.kind != type_kind::fundamental)
         return fail("a constant of this type", n.at);
+    /* ([ext:gnu_float128] a binary128 constant the evaluator made,
+       bit_cast's, holds a double's value) */
+    if (f == fundamental_type::float128 && n.evaluation == constness::constant)
+        return cc::ast_builder_floating(c, t, floating_value(n.value));
     if (f == fundamental_type::long_double) {
         if (n.evaluation == constness::constant)
             return cc::ast_builder_floating(c, t, floating_value(n.value));

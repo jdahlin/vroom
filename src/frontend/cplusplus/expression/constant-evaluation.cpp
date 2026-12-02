@@ -503,6 +503,12 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
         return true;
     }
     fundamental_type f = evaluated_type(t);
+    /* ([ext:gnu_float128] binary128, its value a double's here) */
+    uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
+    if (fundamental_of(t) == fundamental_type::float128) {
+        f = fundamental_type::long_double;
+        fraction_bits = 112;
+    }
     if (f == fundamental_type::none)
         return false;
     /* an indeterminate value ([basic.indet]) gives no bytes */
@@ -513,8 +519,7 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
         /* (x87's padding bytes, past its 10, give no value) */
         uint32_t value_bytes = 0;
         if (v.kind != constant_value_kind::floating ||
-            !long_double_encode(tokens.files.behavior.long_double_fraction_bits,
-                                v.floating, bits, value_bytes) ||
+            !long_double_encode(fraction_bits, v.floating, bits, value_bytes) ||
             value_bytes > size)
             return false;
         for (uint32_t i = 0; i < value_bytes; i++) {
@@ -596,11 +601,15 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
         return true;
     }
     fundamental_type f = evaluated_type(t);
+    uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
+    if (fundamental_of(t) == fundamental_type::float128) {
+        f = fundamental_type::long_double;
+        fraction_bits = 112;
+    }
     if (f == fundamental_type::none)
         return false;
     unsigned __int128 bits = 0;
     if (f == fundamental_type::long_double) {
-        uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
         uint64_t value_bytes = size;
         if (fraction_bits == 63)
             value_bytes = 10;
@@ -4353,7 +4362,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 if (st.kind == type_kind::class_type ||
                     st.kind == type_kind::array ||
                     wide_integer(evaluated_type(side)) ||
-                    evaluated_type(side) == fundamental_type::long_double)
+                    evaluated_type(side) == fundamental_type::long_double ||
+                    fundamental_of(side) == fundamental_type::float128)
                     bytewise = true;
             }
             if (bytewise) {

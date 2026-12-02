@@ -14,8 +14,19 @@ long long to_int(__float128 q) { return static_cast<long long>(q); }
 double to_double(__float128 q) { return static_cast<double>(q); }
 bool lt(__float128 a, __float128 b) { return a < b; }
 __float128 acc(__float128 x) { x += 1; x *= 2; return x; }
+constexpr unsigned __int128 two_bits = static_cast<unsigned __int128>(0x4000) << 112;
+double twice_three() {
+  constexpr __float128 two = __builtin_bit_cast(__float128, two_bits);
+  __float128 x = two * 3;
+  return static_cast<double>(x);
+}
+static_assert(__builtin_bit_cast(unsigned __int128, __builtin_bit_cast(__float128, two_bits)) == two_bits);
+constexpr __float128 one_and_half = __builtin_bit_cast(__float128, static_cast<unsigned __int128>(0x3fff8) << 108);
+const __float128 *address() { return &one_and_half; }
 int main()
 {
+  if (twice_three() != 6.0) return 9;
+  if (static_cast<double>(*address()) != 1.5) return 10;
   __float128 a = 1.5, b = 2.25;
   if (to_double(add(a, b)) != 3.75) return 1;
   if (to_double(mul(a, 4.0)) != 6.0) return 2;
