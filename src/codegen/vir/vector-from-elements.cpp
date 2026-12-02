@@ -318,6 +318,11 @@ static uint32_t virbuild_elements_vector(const virbuild_elements_at *W,
         if (E->value[8] != E->value[0])
             built = virbuild_elements_insn(W, vir::VIR_OP_VINSERT, made, built,
                                            E->value[8], 1);
+    } else if (virbuild_elements_one_value(E, 4) &&
+               V->insns[E->value[0]].insn.type == vir::VIR_TYPE_F32) {
+        made = vir::VIR_TYPE_F32X4;
+        built = virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, made, E->value[0],
+                                       0, 0);
     } else if (virbuild_elements_one_value(E, 2)) {
         made = vir::VIR_TYPE_I16X8;
         built =
