@@ -1062,6 +1062,16 @@ analysis_result semantic_analysis::special_member_declarator(
     if (requires_clause)
         x.set(&entity_details::trailing_constraint, requires_clause);
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
+    /* [class.mem]/6: a noexcept-specifier analysed at the class's closing
+       } (member_noexcept_specifiers), as a member function's (abseil's
+       FixedArray(const FixedArray&) noexcept(NoexceptCopyable())) */
+    if (deferred_noexcept) {
+        pending_noexcept p;
+        p.function = e;
+        p.specifier = deferred_noexcept;
+        pending_noexcepts.append(p);
+        deferred_noexcept = 0;
+    }
     x.nonstatic_member = true;
     x.special = kind;
     /* [class.ctor]/1, [class.dtor]/1: the declarator-id is the class's

@@ -1049,7 +1049,15 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     block_variables = owned_array<entity_index>();
     entity_index enclosing_scope = current_scope;
     result = worse(result, member_default_arguments(c));
-    result = worse(result, member_noexcept_specifiers(c));
+    {
+        /* (a static constexpr member function they call, whose body is
+           among the class's, is defined on demand: abseil's
+           noexcept(NoexceptCopyable())) */
+        scoped_value<owned_array<SyntaxRef> *> waiting(defining_bodies,
+                                                       &bodies);
+        scoped_value<entity_index> waiting_class(defining_bodies_class, c);
+        result = worse(result, member_noexcept_specifiers(c));
+    }
     current_declaration = outer_declaration;
     bool incomplete_argument = false;
     if (specialization) {

@@ -259,9 +259,26 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
         current_scope = c;
         function_parameters.clear();
         bool non_throwing = false;
-        analysis_result r =
-            noexcept_specifier(p.specifier, false, non_throwing);
+        /* [temp.inst]/15: a specialization's exception specification is
+           instantiated where it is needed; one that fails here (CWG1330's
+           noexcept(U::value) of B<int>) is no error of the class: it stays
+           unknown, quietly */
+        bool specialization = bool(entity_table[c].instantiation);
+        size_t unsupported_before = unsupported.size();
+        substitution_mark mark = mark_substitution();
+        analysis_result r = analysis_result::well_formed;
+        {
+            diagnostics_suppressed_if hush(diagnostics, specialization);
+            r = noexcept_specifier(p.specifier, false, non_throwing);
+        }
         current_scope = scope;
+        if (specialization && r != analysis_result::well_formed) {
+            unsupported.resize(unsupported_before);
+            (void)undo_substitution(mark);
+            entity_table[p.function].exceptions.allows =
+                exception_allowance::unknown;
+            continue;
+        }
         result = worse(result, r);
         if (r != analysis_result::well_formed)
             continue;
@@ -549,7 +566,7 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
         names_parameter_of_class(n, defining_class);
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
-         noexcept_needs_complete_class(n) &&
+         (noexcept_needs_complete_class(n) || noexcept_names_later_member(n)) &&
          !names_earlier_parameter(n, function_parameters))) {
         /* [class.mem]/6: the noexcept-specifier is a complete-class context
            and it names the class being defined (libc++'s
