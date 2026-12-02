@@ -4,6 +4,7 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "common/span.h"
+#include <algorithm>
 
 /* ---------------- slots and memory ---------------- */
 
@@ -29,6 +30,77 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
         }
     }
 }
+
+/* The VIR slots' frame objects: one per vir::slot_colour group, so slots
+ * whose lifetimes never overlap share storage.  A slot a -g local is placed
+ * in keeps its own object (the debugger reads it anywhere in its scope), and
+ * a call that returns twice keeps every slot apart (a second return revives
+ * lifetimes the CFG does not show).  allocate(e, size, align) is the
+ * target's frame allocator; offsets[k] receives slot k's offset. */
+namespace codegen
+{
+void virbuild_slots_place(codegen_context *e, vir::Function *f,
+                          int64_t *offsets,
+                          int64_t (*allocate)(codegen_context *e, uint64_t size,
+                                              uint32_t align))
+{
+    const virbuild_context *V = e->vir_builder;
+    uint32_t n = f->slot_count;
+    bool returns_twice = false;
+    uint64_t *size = nullptr;
+    int64_t *group_offset = nullptr;
+    uint32_t *group = nullptr;
+    uint8_t *apart = nullptr;
+
+    if (!n)
+        return;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn *in = &f->insns[i];
+
+        if ((in->op == vir::VIR_OP_CALL || in->op == vir::VIR_OP_INVOKE) &&
+            in->a < f->insn_count &&
+            virbuild_call_returns_twice(e, &f->insns[in->a]))
+            returns_twice = true;
+    }
+    if (!returns_twice) {
+        size = static_cast<uint64_t *>(calloc(n, sizeof *size));
+        group_offset = static_cast<int64_t *>(calloc(n, sizeof *group_offset));
+        group = static_cast<uint32_t *>(
+            calloc(2 * static_cast<size_t>(n), sizeof *group));
+        apart = static_cast<uint8_t *>(calloc(n, 1));
+    }
+    if (size && group_offset && group && apart) {
+        uint32_t *align = group + n, groups;
+
+        for (const auto &debug_local :
+             common::vspan(e->debug_locals, e->debug_local_count))
+            for (uint32_t k = 0; k < V->slot_count; k++) {
+                const virbuild_preir_slot *s = &V->slots[k];
+
+                if (s->is_pinned && s->off == debug_local.offset &&
+                    s->final_slot < n)
+                    apart[s->final_slot] = 1;
+            }
+        groups = vir::slot_colour(f, apart, group, size, align);
+        /* the most aligned first: no padding between them */
+        for (uint32_t want = 1u << 31; want; want >>= 1)
+            for (uint32_t g = 0; g < groups; g++)
+                if (align[g] == want)
+                    group_offset[g] =
+                        allocate(e, std::max<uint64_t>(size[g], 1), align[g]);
+        for (uint32_t k = 0; k < n; k++)
+            offsets[k] = group_offset[group[k]];
+    } else {
+        for (uint32_t k = 0; k < n; k++)
+            offsets[k] = allocate(e, std::max<uint64_t>(f->slot[k].size, 1),
+                                  f->slot[k].align);
+    }
+    free(size);
+    free(group_offset);
+    free(group);
+    free(apart);
+}
+} // namespace codegen
 
 VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)

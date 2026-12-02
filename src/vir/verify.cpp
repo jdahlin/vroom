@@ -244,16 +244,10 @@ struct VerifyExposureGraph {
     vir::VerifyExposureEdge *edge;
     uint8_t *slots;
 };
-enum {
-    VIR_VERIFY_EXPOSURE_SAFE,
-    VIR_VERIFY_EXPOSURE_SINK,
-    VIR_VERIFY_EXPOSURE_FLOW
-};
-
 /* Classify an operand use exactly as the exposure contract in 6.4. For a
  * propagation, out is the derived value; for a branch it is its parameter. */
-static int verify_exposure_use(vir::Function *f, const vir::Insn *x,
-                               uint32_t ins, uint32_t pos, uint32_t *out)
+VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
+                              uint32_t ins, uint32_t pos, uint32_t *out)
 {
     switch (x->op) {
     case vir::VIR_OP_LOAD:

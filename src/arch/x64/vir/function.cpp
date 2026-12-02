@@ -5,6 +5,7 @@
  * Keep vector instructions in opaque records until the record vocabulary has SIMD ops.
  */
 
+#include <algorithm>
 #include "common/literal.h"
 #include "lowering-internal.h"
 #include "common/span.h"
@@ -527,15 +528,14 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         x64_record_emit_memory(e, X64_OP_ST, 8, RDI, &at, false);
     }
     L.uses_ymm = L.vector_size > 16;
-    for (uint32_t k = 0; k < f->slot_count; k++)
-        L.slot[k] =
-            walk_slot_temporary(e, f->slot[k].size ?: 1, f->slot[k].align);
+    codegen::virbuild_slots_place(e, f, L.slot, walk_slot_temporary);
     virbuild_debug_locals_place(e, L.slot);
-    for (uint32_t k = 0; k < V->allocation.spill_count; k++)
-        L.spill[k] = walk_slot_temporary(e, V->allocation.slot_sizes[k],
-                                         V->allocation.slot_sizes[k] > 16
-                                             ? 16
-                                             : V->allocation.slot_sizes[k]);
+    /* spill slots, the largest first (no padding between them) */
+    for (uint32_t want = 64; want >= 4; want >>= 1)
+        for (uint32_t k = 0; k < V->allocation.spill_count; k++)
+            if (V->allocation.slot_sizes[k] == want)
+                L.spill[k] =
+                    walk_slot_temporary(e, want, std::min<uint32_t>(want, 16));
     for (auto &entry : common::vspan(L.label, f->block_count))
         entry = walk_label_new(e);
     L.ret = walk_label_new(e);
