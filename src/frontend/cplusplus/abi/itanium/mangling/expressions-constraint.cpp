@@ -704,9 +704,31 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         }
     }
     /* another type (an alias template's specialization, a typename, ...):
-       analysed in the template's parameter scope */
-    if (!a.is_token())
-        return constraint_written_type(t, written);
+       analysed in the template's parameter scope; otherwise a non-type
+       expression template argument ([abi:mangle.template-arg]: X <expression>
+       E) */
+    /* (a member alias of the class the function is a member of, using
+       Base = maybe_const<C, V>;: [impl.clang] the type its type-id names in
+       the template's parameters) */
+    token_index alone{};
+    if (a.is_token())
+        alone = a.token();
+    else if (a.end_token() == a.first_token() + 1)
+        alone = a.first_token();
+    if (alone)
+        if (SyntaxElement alias_type_id =
+                analysis.constraint_member_alias_type_id(constraint_members,
+                                                         alone))
+            return constraint_written_type(t, alias_type_id);
+    if (!a.is_token()) {
+        if (constraint_written_type(t, written))
+            return true;
+        enc.write(terminal::X_template_arg_expression);
+        if (!expression_of_constraint(t, a))
+            return false;
+        enc.write(terminal::E_end);
+        return true;
+    }
     entity_index pe = analysis.constraint_parameter(t, a.token());
     if (!pe)
         pe = analysis.constraint_alias_parameter(t, a.token(),

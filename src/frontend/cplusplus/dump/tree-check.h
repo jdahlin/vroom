@@ -204,8 +204,16 @@ struct tree_checker {
                  !analysis.entity_table[node.entity_b()].base_subobject))
                 problem(n, "no base subobject");
             /* the conversions of a glvalue, and the discarding of any
-               value ([expr.static.cast]/6) */
-            if (node.op !=
+               value ([expr.static.cast]/6); [ext:clang_bit_cast] an array
+               operand is its object */
+            bool array_bit_cast =
+                node.op == static_cast<uint8_t>(conversion_kind::bit_cast) &&
+                node.a && node.a < analysis.semantics.size() &&
+                analysis.type_table[analysis.semantics[node.a]
+                                        .type.unqualified()]
+                        .kind == type_kind::array;
+            if (!array_bit_cast &&
+                node.op !=
                     static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue) &&
                 node.op !=
                     static_cast<uint8_t>(conversion_kind::array_to_pointer) &&

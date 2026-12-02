@@ -1,42 +1,40 @@
-// [over.match.copy]/1.2 with [over.match.best] and [over.ics.rank]/3.2.3:
-// a return of a class prvalue converted by a ref-qualified conversion
-// function template, && preferred to const& for an rvalue.
-template <class A, class B> struct out {
-    A in;
-    B out_;
+// [over.match.copy]/1.2, [over.match.funcs]/4: ref-qualified conversion
+// functions for an lvalue and an rvalue source (abseil's StatusBuilder)
 
-    template <class C, class D> constexpr operator out<C, D>() const &
-    {
-        return {C(in + 100), D(out_)};
-    }
-
-    template <class C, class D> constexpr operator out<C, D>() &&
-    {
-        return {C(in), D(out_)};
-    }
+struct Status {
+    Status(int x) : c(x) {}
+    Status(const Status &) = default;
+    int c;
 };
 
-template <class A, class B> struct raw {
-    A first;
-    B second;
-
-    template <class C, class D> constexpr operator out<C, D>() &&
-    {
-        return {C(first), D(second)};
-    }
+struct Builder {
+    operator Status() const & { return Status(st); }
+    operator Status() && { return Status(st + 100); }
+    int st;
 };
 
-static raw<int, int> make() { return {1, 2}; }
-static out<int, int> from_raw() { return make(); }
-static out<long, long> widened() { return from_raw(); }
+struct OnlyLvalue {
+    operator Status() & { return Status(7); }
+};
+
+static int from_lvalue(const Builder &b) { return static_cast<Status>(b).c; }
+static int from_rvalue(Builder b) {
+    return static_cast<Status>(static_cast<Builder &&>(b)).c;
+}
 
 int main()
 {
-    out<int, int> a = from_raw();
-    if (a.in != 1 || a.out_ != 2)
+    Builder b{3};
+    if (from_lvalue(b) != 3)
         return 1;
-    out<long, long> b = widened();
-    if (b.in != 1 || b.out_ != 2)
+    if (from_rvalue(b) != 103)
         return 2;
+    Status s = b;
+    if (s.c != 3)
+        return 3;
+    OnlyLvalue o;
+    Status t = o;
+    if (t.c != 7)
+        return 4;
     return 0;
 }

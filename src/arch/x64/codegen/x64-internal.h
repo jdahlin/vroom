@@ -178,7 +178,8 @@ enum {
     X64_X87_POP,
     X64_X87_STCW,
     X64_X87_LDCW,
-    X64_X87_LDZ
+    X64_X87_LDZ,
+    X64_X87_SQRT
 };
 
 /* condition codes in encoding order */

@@ -279,6 +279,42 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
         if (floating && with_parameter(fundamental_type::long_double))
             return floating_literal_call(
                 t, s, length, with_parameter(fundamental_type::long_double), m);
+        /* /3: "Otherwise, S shall contain a raw literal operator or a
+           numeric literal operator template but not both.  If S contains a
+           raw literal operator, the literal L is treated as a call of the
+           form operator "" X("n")" */
+        entity_index raw = 0;
+        for (entity_index f : set) {
+            const struct type &ft =
+                type_table[entity_table[f].type.unqualified()];
+            if (ft.parameter_count != 1)
+                continue;
+            const qualified_type p0 =
+                type_table.parameters(entity_table[f].type.unqualified())[0];
+            const struct type &pr = type_table[p0.unqualified()];
+            if (pr.kind == type_kind::pointer && pr.operand.cv() == cv_const &&
+                fundamental_of(pr.operand) == fundamental_type::char_)
+                raw = f;
+        }
+        if (raw && !with_parameter(fundamental_type::unsigned_long_long_int)) {
+            const qualified_type element = qualified_type::make(
+                type_table.fundamental(fundamental_type::char_), cv_const);
+            expression_meaning str;
+            str.type = qualified_type::make(
+                type_table.array_of(element, static_cast<uint64_t>(length) + 1),
+                cv_none);
+            str.category = value_category::lvalue;
+            str.evaluation = constness::constant;
+            str.node = expression_node(
+                semantic_kind::predefined_name, str, t, 0, 0,
+                static_cast<uint8_t>(predefined_name_form::raw_literal));
+            arguments.append(str);
+            analysis_result rr =
+                call_function(current_declaration, t, raw, arguments, m);
+            if (rr == analysis_result::well_formed)
+                used(t, raw);
+            return rr;
+        }
         unsigned __int128 value = 0;
         for (; i < length; i++) {
             char c = s[i];

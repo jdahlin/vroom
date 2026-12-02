@@ -670,7 +670,11 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                          (!template_parameter_alone(other, k) &&
                           !template_specialization_parameter(other, k))))
                         template_used = true;
-                if (whole_type)
+                /* (a return type that is a non-deduced context,
+                   HT<String>::MaybeType, deduces nothing: its use of TT
+                   takes no part, [temp.deduct.type]/5.1) */
+                if (whole_type && !non_deduced(d.operand) &&
+                    !member_of_unknown_specialization(d.operand))
                     template_used =
                         template_used || may_name_template(d.operand, pe);
                 if (template_used)
@@ -1249,6 +1253,19 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     if (is_expansion_element(e) && j + 1 == a.count &&
                         e.value != UINT32_MAX)
                         continue;
+                    /* a non-type element: a constant, or a non-type
+                       parameter's name, deduced as one outside a pack
+                       (V8's GetResultLocationAndSizeHelper<index,
+                       OperandType::kRegOut, operands...> beside <index,
+                       operand, operands...>); an expression of
+                       parameters is not ordered */
+                    if (e.kind == template_argument::kind_t::value) {
+                        if (e.template_entity &&
+                            entity_table[e.template_entity].kind ==
+                                entity_kind::dependent_value)
+                            unknown = true;
+                        continue;
+                    }
                     if (e.kind != template_argument::kind_t::template_name &&
                         (e.kind != template_argument::kind_t::type ||
                          !orderable(e.type, false)))

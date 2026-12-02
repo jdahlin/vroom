@@ -42,14 +42,33 @@ bool semantic_analysis::binary128_or_complex(qualified_type t) const
             record.fundamental == fundamental_type::float128);
 }
 
-/* [ext:gnu_float128], [ext:gnu_complex]: the conversions of a binary128 or
-   complex value are not analysed: only an identity is */
+/* [ext:gnu_complex]: the conversions of a complex value are not analysed:
+   only an identity is; [ext:gnu_float128] __float128's are the floating
+   conversions ([conv.double], [conv.fpint]), except to or from x87's long
+   double, which clang refuses (neither holds the other's values) */
 bool semantic_analysis::binary128_conversion(qualified_type from,
                                              qualified_type to) const
 {
     if (from.unqualified() == to.unqualified())
         return false;
-    return binary128_or_complex(from) || binary128_or_complex(to);
+    auto complex = [&](qualified_type t) {
+        return type_table[t.unqualified()].kind == type_kind::complex;
+    };
+    if (complex(from) || complex(to))
+        return true;
+    fundamental_type f = fundamental_of(from), t = fundamental_of(to);
+    bool float128 =
+        f == fundamental_type::float128 || t == fundamental_type::float128;
+    bool long_double = f == fundamental_type::long_double ||
+                       t == fundamental_type::long_double;
+    if (float128 && long_double)
+        return true;
+    /* (an arithmetic type, an enumeration or bool: the standard
+       conversions; a class, a pointer: not analysed) */
+    if (float128 && (!is_arithmetic(from) || !is_arithmetic(to)))
+        return type_table[from.unqualified()].kind != type_kind::enumeration &&
+               type_table[to.unqualified()].kind != type_kind::enumeration;
+    return false;
 }
 
 /* [ext:gnu_float128] the operand of a call: a binary128 object's name is
@@ -94,19 +113,14 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
     /* [ext:clang_atomic], [ext:clang_bit_int] the operations on an atomic
        object or a _BitInt are not analysed yet */
     type_kind k = type_table[m.type.unqualified()].kind;
-    bool binary128 = k == type_kind::fundamental &&
-                     type_table[m.type.unqualified()].fundamental ==
-                         fundamental_type::float128;
-    if (binary128 && passes && passes_binary128(e, m))
-        binary128 = false;
-    if (binary128) {
-        /* [ext:gnu_float128] binary128 arithmetic is not analysed yet */
-        if (e.is_token())
-            return not_supported_because(current_declaration, "ext.gnu",
-                                         "a __float128 value in this use");
-        return not_supported_because(e.index(), "ext.gnu",
-                                     "a __float128 value in this use");
-    }
+    (void)passes;
+    /* [ext:gnu_float128] binary128 arithmetic is analysed, its values are
+       not kept (a double does not hold them): no __float128 constant */
+    if (k == type_kind::fundamental &&
+        type_table[m.type.unqualified()].fundamental ==
+            fundamental_type::float128 &&
+        m.evaluation == constness::constant)
+        m.evaluation = constness::unknown;
     if ((k == type_kind::atomic &&
          (m.category == value_category::prvalue ||
           (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||

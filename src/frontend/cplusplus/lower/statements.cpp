@@ -1074,12 +1074,13 @@ uint32_t c_lowering::statement(uint32_t index)
         return block(items);
     }
     case semantic_kind::indirect_goto_statement: {
-        /* the target is unknown here: no object's destructor is run on the
-           way out, so a computed goto in an object's scope is refused */
-        if (leaving_objects())
-            return fail("a computed goto in the scope of an object with a "
-                        "destructor",
-                        n.at);
+        /* [ext:gnu_labels_as_values]: no object's destructor runs: every
+           possible target (a label whose address is taken) is in the
+           scope of each object live here, which the analysis checked
+           (check_indirect_gotos, clang's "cannot jump from this indirect
+           goto statement to one of its possible targets"; V8's regexp
+           interpreter dispatches so with its registers and backtrack
+           stack live) */
         uint32_t address = expression(n.a);
         if (!address)
             return 0;

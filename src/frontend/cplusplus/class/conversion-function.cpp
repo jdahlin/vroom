@@ -309,9 +309,17 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
             qualified_type::make(type_table.lvalue_reference_to(to), cv_none),
             specializations))
         return true;
-    for (entity_index f : functions)
-        if (conversion_function_result(f).category == value_category::lvalue)
+    /* [dcl.init.ref]/5.1.2: an lvalue of a type reference-compatible with
+       the one referred to (operator const char *&() binds no Builtin&:
+       V8's LocalCursor beside operator+=(Builtin&, int)) */
+    for (entity_index f : functions) {
+        expression_meaning result = conversion_function_result(f);
+        if (result.category == value_category::lvalue &&
+            (type_table[result.type.unqualified()].kind ==
+                 type_kind::class_type ||
+             reference_compatible(to, result.type)))
             return true;
+    }
     for (entity_index f : specializations)
         if (conversion_function_result(f).category == value_category::lvalue)
             return true;
@@ -454,7 +462,7 @@ bool semantic_analysis::visible_conversion_functions(
  */
 bool semantic_analysis::deduce_conversion_templates(
     const owned_array<entity_index> &conv_templates, qualified_type to,
-    owned_array<entity_index> &candidates)
+    owned_array<entity_index> &candidates, bool implicit_only)
 {
     /* [temp.deduct.conv]/1: "Template argument deduction is done by
        comparing the return type of the conversion function template (call
@@ -473,6 +481,11 @@ bool semantic_analysis::deduce_conversion_templates(
         owned_array<template_ref> group;
         function_template_overloads(held, group);
         for (template_ref g : group) {
+            /* (an explicit one's default template arguments, substituted
+               here, may need what the type converted to has not: llvm-libc's
+               DyadicFloat::operator T() needs FPBits<T>) */
+            if (implicit_only && conversion_template_explicit(g))
+                continue;
             const function_template ft = function_templates[g];
             qualified_type ret =
                 type_table[entity_table[ft.entity].type.unqualified()].operand;
@@ -557,6 +570,28 @@ bool semantic_analysis::deduce_conversion_templates(
                     continue;
                 return false;
             }
+            /* [temp.deduct]/5: "If the function template has associated
+               constraints ([temp.constr.decl]), those constraints are
+               checked for satisfaction ([temp.constr.constr]).  If the
+               constraints are not satisfied, type deduction fails" (V8's
+               turboshaft Var<T>::operator V<U>() requires
+               v_traits<U>::implicitly_constructible_from<T>) */
+            bool satisfied = true;
+            analysis_result cr =
+                template_constraints_satisfied(g, values, satisfied);
+            if (cr != analysis_result::well_formed) {
+                unevaluated--;
+                substituting--;
+                if (cr == analysis_result::ill_formed &&
+                    undo_substitution(mark))
+                    continue;
+                return false;
+            }
+            if (!satisfied) {
+                unevaluated--;
+                substituting--;
+                continue;
+            }
             analysis_result r =
                 instantiate(current_declaration, ft.entity, values.data(),
                             ft.parameter_count, spec);
@@ -581,27 +616,30 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
 
 /* whether a conversion function template held under the name is not
    declared explicit (an explicit(bool) may be either) */
+bool semantic_analysis::conversion_template_explicit(template_ref g)
+{
+    SyntaxRef d = function_templates[g].declaration;
+    for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
+        standard_keyword k = standard_keyword::none;
+        if (tokens[t].kind == token_kind::keyword)
+            k = syntax_parser.keyword_of(tokens[t]);
+        if (k == standard_keyword::operator_)
+            break;
+        if (k == standard_keyword::explicit_ &&
+            !is_operator(tokens[t + 1],
+                         preprocessing_op_or_punc::LEFT_PARENTHESIS))
+            return true;
+    }
+    return false;
+}
+
 bool semantic_analysis::implicit_conversion_template(entity_index held)
 {
     owned_array<template_ref> group;
     function_template_overloads(held, group);
-    for (template_ref g : group) {
-        bool explicit_ = false;
-        SyntaxRef d = function_templates[g].declaration;
-        for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-            standard_keyword k = standard_keyword::none;
-            if (tokens[t].kind == token_kind::keyword)
-                k = syntax_parser.keyword_of(tokens[t]);
-            if (k == standard_keyword::operator_)
-                break;
-            if (k == standard_keyword::explicit_ &&
-                !is_operator(tokens[t + 1],
-                             preprocessing_op_or_punc::LEFT_PARENTHESIS))
-                explicit_ = true;
-        }
-        if (!explicit_)
+    for (template_ref g : group)
+        if (!conversion_template_explicit(g))
             return true;
-    }
     return false;
 }
 

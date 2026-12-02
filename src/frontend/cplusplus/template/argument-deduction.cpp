@@ -179,6 +179,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
         entity_index at = specialized_template(ar.entity);
         bool ttp_trailing_pack = false;
         uint32_t ttp_fixed = 0;
+        uint32_t ttp_defaulted = 0;
         if (template_template_parameter(pt)) {
             /* /8's TT<T> or TT<T, Rest...>: TT a template template-parameter,
                deduced as A's template when their parameters match
@@ -218,17 +219,35 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                         deduction_unknowns++;
                         return false;
                     }
-                /* (A's template with more parameters, the others
-                   defaulted, may match too, [temp.arg.template]/4: not
-                   analysed, so no claim that deduction fails) */
+                /* [temp.arg.template]/4 (P0522): A's template with more
+                   parameters, those beyond TT's defaulted, matches when
+                   A's arguments for them are the defaults, TT<T> then
+                   naming the same specialization (clang) */
                 if (x.parameter_count < y.parameter_count) {
-                    deduction_unknowns++;
-                    return false;
-                }
-                if (x.parameter_count != y.parameter_count ||
-                    !same_template_parameters(x.first_parameter,
-                                              y.first_parameter,
-                                              x.parameter_count))
+                    if (!same_template_parameters(x.first_parameter,
+                                                  y.first_parameter,
+                                                  x.parameter_count))
+                        return false;
+                    /* (CWG2398, clang: in partial ordering A's other
+                       arguments are not compared with the defaults) */
+                    defaults_match dm = defaults_match::yes;
+                    if (!dependent)
+                        dm = trailing_arguments_are_defaults(ar.entity,
+                                                             x.parameter_count);
+                    switch (dm) {
+                    case defaults_match::yes:
+                        break;
+                    case defaults_match::no:
+                        return false;
+                    case defaults_match::unknown:
+                        deduction_unknowns++;
+                        return false;
+                    }
+                    ttp_defaulted = x.parameter_count;
+                } else if (x.parameter_count != y.parameter_count ||
+                           !same_template_parameters(x.first_parameter,
+                                                     y.first_parameter,
+                                                     x.parameter_count))
                     return false;
             }
             template_argument named;
@@ -316,7 +335,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 specialization_template_argument(pr.entity, fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
         }
-        if (count != ar_count)
+        if (count != ar_count && !(ttp_defaulted && count == ttp_defaulted))
             return false;
         for (uint32_t i = 0; i < count; i++) {
             const template_argument &x =
@@ -359,6 +378,14 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                             return false;
                         if (e.kind == template_argument::kind_t::pack) {
                             if (e.count != f.count || e.value != f.value)
+                                return false;
+                            continue;
+                        }
+                        /* (a non-type element, a template parameter's
+                           name among them: IS<k> for int... of IS, V8's
+                           Module::InState<SourceTextModule, kFromState>) */
+                        if (e.kind == template_argument::kind_t::value) {
+                            if (!deduce_argument(e, f, deduced, set))
                                 return false;
                             continue;
                         }

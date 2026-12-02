@@ -1448,9 +1448,17 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
             entity_table[v].details().explicitly_instantiated ==
                 instantiation_kind::specialization)
             return analysis_result::well_formed;
+        /* ([expr.const]/4: potentially-constant is constexpr, or const of
+           integral or enumeration type: a const array of a class is
+           not, and waits for its use, when its nested class is complete
+           (libc++abi's AbstractManglingParser<Derived, ...>::Ops[] with
+           Derived being defined) */
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             (cv_of(type_table, entity_table[v].type) & cv_const)))
+             ((cv_of(type_table, entity_table[v].type) & cv_const) &&
+              (is_integral(entity_table[v].type) ||
+               type_table[entity_table[v].type.unqualified()].kind ==
+                   type_kind::enumeration))))
             now = true;
     }
     if (now) {
@@ -2421,6 +2429,10 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.class_instantiating = class_instantiating;
     c.variable_instantiating = variable_instantiating;
     c.unevaluated = unevaluated;
+    c.default_argument_unevaluated = default_argument_unevaluated;
+    c.default_argument_substituting = default_argument_substituting;
+    default_argument_unevaluated = 0;
+    default_argument_substituting = 0;
     c.access = declaration_access;
     c.in_condition = in_condition;
     c.claimable = declarations_claimable;
@@ -2481,6 +2493,8 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     class_instantiating = c.class_instantiating;
     variable_instantiating = c.variable_instantiating;
     unevaluated = c.unevaluated;
+    default_argument_unevaluated = c.default_argument_unevaluated;
+    default_argument_substituting = c.default_argument_substituting;
     declaration_access = c.access;
     in_condition = c.in_condition;
     declarations_claimable = c.claimable;

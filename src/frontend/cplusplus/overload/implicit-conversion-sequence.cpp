@@ -92,6 +92,17 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
        integer vectors only: vectors of different element types, one of
        them floating, do not convert (x86 intrinsic types' overloads).
        The other pairs are left unknown below. */
+    /* (the same elements and size in two vector types, one spelled with
+       an attribute such as aligned: clang's is the same type, an exact
+       match) */
+    if (f.kind == type_kind::vector && t.kind == type_kind::vector &&
+        f.operand.unqualified() == t.operand.unqualified()) {
+        /* (another size: __m128 to __m256, no conversion) */
+        if (size_of_type(from) != size_of_type(to))
+            return of_form(sequence::form::bad);
+        s.rank = 0;
+        return s;
+    }
     if (f.kind == type_kind::vector && t.kind == type_kind::vector &&
         f.operand.unqualified() != t.operand.unqualified()) {
         const qualified_type elements[] = {f.operand, t.operand};
@@ -99,6 +110,13 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
             if (is_floating(element) ||
                 fundamental_of(element) == fundamental_type::bfloat16)
                 return of_form(sequence::form::bad);
+        /* integer vectors of the same size convert (a Conversion, as
+           clang ranks its vector conversion); of another size not */
+        if (!is_integral(f.operand) || !is_integral(t.operand))
+            return of_form(sequence::form::unknown);
+        if (size_of_type(from) != size_of_type(to))
+            return of_form(sequence::form::bad);
+        return s;
     }
     fundamental_type ff = fundamental_of(from), tf = fundamental_of(to);
     /* [ext:clang_ext_vector_type] an arithmetic scalar in every lane
@@ -406,7 +424,7 @@ bool semantic_analysis::conversion_function_to_class(
     conversion_receiver = type_table[a.type.unqualified()].entity;
     if (!visible_conversion_functions(type_table[a.type.unqualified()].entity,
                                       candidates, conv_templates) ||
-        !deduce_conversion_templates(conv_templates, to, candidates)) {
+        !deduce_conversion_templates(conv_templates, to, candidates, true)) {
         unknown = true;
         return false;
     }
@@ -428,13 +446,10 @@ bool semantic_analysis::conversion_function_to_class(
         }
         if (r.entity != c1 && !base_step(r.entity, c1, ambiguous) && !ambiguous)
             continue;
-        /* a ref-qualified one for an lvalue: [class.copy.elision]/3's
-           first overload resolution takes the returned lvalue as an
-           rvalue, which the sequence of an argument is not told apart
-           from */
-        if (ambiguous ||
-            (a.category == value_category::lvalue &&
-             (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue)))) {
+        /* (an implicitly moved operand is an xvalue here already:
+           [class.copy.elision]/3's first resolution is the caller's, so
+           the ref-qualifier is object_sequence's) */
+        if (ambiguous) {
             unknown = true;
             return false;
         }
@@ -451,6 +466,22 @@ bool semantic_analysis::conversion_function_to_class(
            ([over.ics.rank]/3.2.3: && for an rvalue over const&); two that
            it does not order are not ranked here */
         int order = compare_conversions(object, chosen_object);
+        /* [over.match.best]/2.2: "the context is an initialization by
+           user-defined conversion ... and the standard conversion sequence
+           from the return type of F1 to the destination type is a better
+           conversion sequence than the standard conversion sequence from
+           the return type of F2" (operator OpIndex() over operator
+           OptionalOpIndex(), whose class derives from OpIndex: V8's
+           turboshaft Var) */
+        if (!order) {
+            conversion_sequence mine =
+                class_sequence(conversion_function_result(f), to, false);
+            conversion_sequence theirs =
+                class_sequence(conversion_function_result(chosen), to, false);
+            if (mine.kind == sequence::form::standard &&
+                theirs.kind == sequence::form::standard)
+                order = compare_conversions(mine, theirs);
+        }
         if (order < 0) {
             chosen = f;
             chosen_object = object;
@@ -895,6 +926,12 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                 return of_form(sequence::form::bad);
             if (related &&
                 ((t2.cv() & ~t1.cv()) || (rvalue_reference && lvalue)))
+                return of_form(sequence::form::bad);
+            /* [conv]: no standard conversion makes an array of anything
+               but an array (const char (&)[N] from an unsigned long: V8's
+               TraceRingBuffer overload in heap.cc) */
+            if (x.kind == type_kind::array && y.kind != type_kind::array &&
+                y.kind != type_kind::none)
                 return of_form(sequence::form::bad);
             /* /5.4.2: "the initializer expression is implicitly converted
                to a prvalue of type "cv1 T1".  The temporary materialization

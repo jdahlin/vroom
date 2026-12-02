@@ -845,6 +845,56 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
+            if (kind == entity_kind::function &&
+                entity_table[e].special == special_member::none &&
+                entity_table[own].kind == entity_kind::none &&
+                member_function_template_of(own)) {
+                /* [namespace.udecl]/15, [temp.mem]/2: the class already has
+                   member function templates of this name; shadow the base's
+                   functions so the templates join the overload set without
+                   mutating the base's bindings */
+                owned_array<entity_index> introduced;
+                overload_set(e, introduced);
+                entity_index head{};
+                entity_index last{};
+                for (entity_index f : introduced) {
+                    entity copy = entity_table[f];
+                    copy.set(&entity_details::next_overload, entity_index{});
+                    copy.set(&entity_details::member_templates, entity_index{});
+                    copy.set(&entity_details::using_shadow_of, f);
+                    /* [over.match.funcs]/4: "considered to be a member of
+                       the derived class for the purpose of defining the type
+                       of the implicit object parameter": the shadow is the
+                       derived class's */
+                    copy.enclosing = c;
+                    entity_index s =
+                        entity_table.make(entity_kind::function, name, c);
+                    entity_table[s] = copy;
+                    if (!head)
+                        head = s;
+                    else
+                        entity_table[last].set(&entity_details::next_overload,
+                                               s);
+                    last = s;
+                }
+                if (head) {
+                    entity_index templates = own;
+                    if (entity_table[own].enclosing != c) {
+                        templates = make_held_name(name, c);
+                        entity_table[templates].set(
+                            &entity_details::using_shadow_of, own);
+                    }
+                    entity_table[head].set(&entity_details::member_templates,
+                                           templates);
+                    if (entity_table[e].details().member_templates)
+                        introduce_member_templates(
+                            c, head,
+                            entity_table[e].details().member_templates);
+                    entity_table.bind(c, name, head, true, declaration_access);
+                }
+                used(t, e);
+                return analysis_result::well_formed;
+            }
             if (kind != entity_kind::function ||
                 entity_table[e].special != special_member::none ||
                 entity_table[own].kind != entity_kind::function ||

@@ -224,6 +224,10 @@ uint32_t c_lowering::constant(const semantic_node &n)
         f = analysis.entity_table[r.entity].details().underlying;
     else if (r.kind != type_kind::fundamental)
         return fail("a constant of this type", n.at);
+    /* ([ext:gnu_float128] a binary128 constant the evaluator made,
+       bit_cast's, holds a double's value) */
+    if (f == fundamental_type::float128 && n.evaluation == constness::constant)
+        return cc::ast_builder_floating(c, t, floating_value(n.value));
     if (f == fundamental_type::long_double) {
         if (n.evaluation == constness::constant)
             return cc::ast_builder_floating(c, t, floating_value(n.value));
@@ -415,7 +419,7 @@ uint32_t c_lowering::predefined_name(const semantic_node &n)
 {
     owned_buffer text;
     analysis.predefined_name_text(
-        n.entity_b(), static_cast<predefined_name_form>(n.op), text);
+        n.entity_b(), static_cast<predefined_name_form>(n.op), text, n.at);
     owned_array<uint8_t> bytes;
     bytes.resize(text.size() + 1);
     for (size_t i = 0; i < text.size(); i++)
@@ -699,6 +703,13 @@ uint32_t c_lowering::conversion(const semantic_node &n)
     case conversion_kind::pointer_to_integral:
         return cast(expression(n.a), t, cc::AST_CAST_POINTER_TO_INTEGER);
     case conversion_kind::bit_cast:
+        /* an array operand, an lvalue: its bytes read as the type */
+        if (record(node(n.a).type).kind == type_kind::array)
+            return dereference(
+                cast(address_of(expression(n.a),
+                                pointer_to(type(node(n.a).type, n.at))),
+                     pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER),
+                t);
         return cast(expression(n.a), t, cc::AST_CAST_BIT_CAST);
     case conversion_kind::vector_cast: {
         int kind = cc::AST_CAST_VECTOR_BITS;

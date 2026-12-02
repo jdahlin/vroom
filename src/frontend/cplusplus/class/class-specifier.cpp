@@ -1049,7 +1049,15 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     block_variables = owned_array<entity_index>();
     entity_index enclosing_scope = current_scope;
     result = worse(result, member_default_arguments(c));
-    result = worse(result, member_noexcept_specifiers(c));
+    {
+        /* (a static constexpr member function they call, whose body is
+           among the class's, is defined on demand: abseil's
+           noexcept(NoexceptCopyable())) */
+        scoped_value<owned_array<SyntaxRef> *> waiting(defining_bodies,
+                                                       &bodies);
+        scoped_value<entity_index> waiting_class(defining_bodies_class, c);
+        result = worse(result, member_noexcept_specifiers(c));
+    }
     current_declaration = outer_declaration;
     bool incomplete_argument = false;
     if (specialization) {
@@ -1723,6 +1731,23 @@ entity_index semantic_analysis::current_class() const
     if (!f)
         return in_class;
     entity_index c = entity_table[f].enclosing;
+    /* an enclosing lambda no longer on the stack (a generic lambda's body
+       instantiated after its enclosing lambda's): its closure type is
+       in the function its lambda-expression is in, whose class is the
+       one this names */
+    for (unsigned guard = 0; f != function_state.function && guard < 64 && c &&
+                             entity_table[c].kind == entity_kind::class_type &&
+                             entity_table[c].details().lambda;
+         guard++) {
+        entity_index g = entity_table[c].enclosing;
+        while (g && entity_table[g].kind != entity_kind::function &&
+               entity_table[g].kind != entity_kind::class_type &&
+               !is_namespace(g))
+            g = entity_table[g].enclosing;
+        if (!g || entity_table[g].kind != entity_kind::function)
+            return in_class;
+        c = entity_table[g].enclosing;
+    }
     if (c && entity_table[c].kind == entity_kind::class_type)
         return c;
     return 0;

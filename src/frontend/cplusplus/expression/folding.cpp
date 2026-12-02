@@ -118,6 +118,9 @@ constness fold_binary(const implementation_defined_behavior &b,
                       uint64_t y, uint64_t &out)
 {
     bool comparison = folded_comparison(op);
+    /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
+    if (t == fundamental_type::float128 || right == fundamental_type::float128)
+        return constness::unknown;
     /* a long double's values are exact in a double, its results need not
        be: comparisons only */
     if (t == fundamental_type::long_double && !comparison)

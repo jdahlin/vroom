@@ -656,11 +656,14 @@ node_index parser::alias_declaration()
        their arguments, not by its name: EL<int> in template<class T> using
        EL = E<T> is no dependent type; where the parser knows the class the
        alias names (its region), else its members stay opaque as dependent
-       ones */
+       ones.  Outside every template nothing is dependent (V8's
+       AB = UnionOf<A, B>, an alias template the parser cannot follow:
+       AB::Without<B> names a template) */
     name_kind alias_kind = declared_kind(name_kind::type_name);
     names.declare(name, alias_kind, region,
                   specifiers.dependent &&
-                      !(alias_kind == name_kind::template_name && region));
+                      !(alias_kind == name_kind::template_name && region) &&
+                      names.in_template());
     return finish_node(syntax_kind::alias_declaration, mark, first);
 }
 
@@ -1738,7 +1741,7 @@ analysis_result semantic_analysis::default_initialize_variable(
                virtual bases is not constexpr */
             if (!entity_table[record].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
-                                      semantics[value.node].at, data);
+                                      semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
             if (c == constness::constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
@@ -1834,8 +1837,45 @@ analysis_result semantic_analysis::init_declarator(SyntaxRef declaration,
         init = item[1];
         initialized = true;
     }
-    return declare_with_initializer(declaration, d, init, initialized, s,
-                                    definition);
+    /* [ext:gnu_attributes] a namespace-scope function's enable_if
+       conditions on its parameters are evaluated per call
+       (enable_if_declared), as a constructor's (abseil's ABSL_BAD_CALL_IF)
+       */
+    bool namespace_function = !function_state.active && !defining_class;
+    /* (only beside unavailable, the overload no call may choose: any other
+       condition on the parameters is not analysed) */
+    if (namespace_function) {
+        bool unavailable = false;
+        for (token_index t = declaration.first_token();
+             t < declaration.end_token() && !unavailable; t++) {
+            if (tokens[t].kind != token_kind::identifier)
+                continue;
+            size_t length = 0;
+            const char *text = identifier_text(tokens.identifier(t), &length);
+            unavailable =
+                text && length == 11 && !memcmp(text, "unavailable", 11);
+        }
+        namespace_function = unavailable;
+    }
+    size_t pending = pending_enable_ifs.size();
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value<bool> deferral(enable_if_deferral_allowed,
+                                    enable_if_deferral_allowed ||
+                                        namespace_function);
+        r = declare_with_initializer(declaration, d, init, initialized, s,
+                                     definition);
+    }
+    if (namespace_function && pending_enable_ifs.size() != pending) {
+        /* (only beside unavailable, the overload no call may choose: any
+           other condition on the parameters is not analysed) */
+        if (r == analysis_result::well_formed && last_declared &&
+            entity_table[last_declared].kind == entity_kind::function)
+            enable_if_declared(declaration, last_declared);
+        else
+            pending_enable_ifs.resize(pending);
+    }
+    return r;
 }
 
 analysis_result semantic_analysis::declare_with_initializer(
@@ -2050,7 +2090,9 @@ analysis_result semantic_analysis::declare_with_initializer(
        member); [ext:gnu_attributes] visibility on the definition of a
        namespace's variable (boringssl's OPENSSL_ia32cap_P) */
     bool defines_variable = !is_function_type && !s.typedef_;
-    if (is_function_type && m.qualified_namespace)
+    /* (weak on a namespace's or a class's member function definition:
+       abseil's ABSL_ATTRIBUTE_WEAK StatusBuilder& StatusBuilder::SetCode) */
+    if (is_function_type && (m.qualified_namespace || m.qualifier))
         qualified_others &= ~static_cast<uint64_t>(gnu_weak);
     uint64_t qualified_ns_allowed = 0;
     if (defines_variable)
@@ -2102,7 +2144,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         if (redeclared == analysis_result::well_formed && last_declared)
             entity_table[last_declared].gnu_flags |=
                 gnu_flags & (gnu_noinline | gnu_always_inline |
-                             gnu_preserve_most | gnu_preserve_all);
+                             gnu_preserve_most | gnu_preserve_all | gnu_weak);
         if (redeclared != analysis_result::well_formed ||
             !added_member_defaults || !last_declared)
             return redeclared;

@@ -819,6 +819,13 @@ struct entity_details {
     /* ... and where the default arguments of a function's parameters are in
        semantic_analysis::default_argument_nodes (0: none has one) */
     uint32_t first_default = 0;
+    /* a function with unknown_defaults, a member of an implicit
+       instantiation: the defaults of its parameters from this position on
+       are known (0: none is); a call that gives every argument before it
+       relies on no unknown one ([temp.inst]/3: llvm-libc++'s
+       unordered_map(n, hf = hasher(), eql = key_equal()) for a hasher with
+       no default constructor, called with hf) */
+    uint32_t unknown_defaults_through = 0;
     /* a class: the copy assignment operators it declares
        ([class.copy.assign]/1) not deleted on their first declaration */
     uint32_t user_copy_assignments = 0;
@@ -1960,7 +1967,9 @@ enum class semantic_kind : uint8_t {
     /* [dcl.fct.def.general]/8 __func__, and [ext:clang_predefined_names]'s
        __FUNCTION__ and __PRETTY_FUNCTION__: op: a predefined_name_form; b:
        the function it is written in (0: none); an lvalue of type const
-       char[N], the function's name as a string constant */
+       char[N], the function's name as a string constant.  With op
+       raw_literal, [lex.ext]/3's str of a raw literal operator call: the
+       user-defined literal at `at` without its ud-suffix */
     predefined_name,
     /* [dcl.fct.default]/5: a default argument whose value depends on the
        call that uses it (source_location nodes inside): a: the argument's
@@ -2060,7 +2069,12 @@ enum class semantic_kind : uint8_t {
 };
 
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
-enum class predefined_name_form : uint8_t { func, function, pretty };
+enum class predefined_name_form : uint8_t {
+    func,
+    function,
+    pretty,
+    raw_literal
+};
 
 /* [ext:clang_source_location]: the value a source_location node has */
 enum class source_location_builtin : uint8_t {
@@ -4166,6 +4180,10 @@ class semantic_analysis
     owned_array<entity_index> default_argument_needed;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
+    /* ... and the substitution depth there: a template's declaration
+       substituted inside the argument (a constructor's constraints in its
+       overload resolution) uses nothing the argument does */
+    unsigned default_argument_substituting = 0;
     void default_argument_used(uint32_t node);
     owned_array<parameter_meaning> function_parameters;
     /* [temp.variadic]/2: the name of the function parameter pack of no
@@ -5633,6 +5651,17 @@ class semantic_analysis
     constness derived_object_place(const constant_evaluation &state,
                                    uint32_t place, entity_index base,
                                    uint32_t &out) const;
+    bool has_indeterminate_member(const constant_evaluation &state,
+                                  const constant_value &v) const;
+    uint32_t empty_base_target(constant_evaluation &state, qualified_type t,
+                               uint32_t place);
+    bool initialized_static_object(const constant_evaluation &state,
+                                   uint32_t place) const;
+    bool empty_base_of_initialized_variable(const constant_evaluation &state,
+                                            uint32_t place,
+                                            entity_index base) const;
+    uint32_t empty_base_pointer_tree(qualified_type t, entity_index variable,
+                                     uint32_t variable_node, token_index at);
     constness convert_base_pointer(constant_evaluation &state, bool to_base,
                                    entity_index base, const constant_value &p,
                                    constant_value &v,
@@ -5870,6 +5899,21 @@ class semantic_analysis
     /* a value of the arithmetic type t as expression_meaning keeps it, and
        back */
     uint64_t kept_of(fundamental_type t, const constant_value &v) const;
+    /* [bit.cast]/2: v, an object of type t, as its object representation
+       bytes[0 .. sizeof t) (little-endian), set marking the bytes a value
+       gives; false: a form not evaluated (a pointer, a virtual base, a
+       bit-field, a long double) */
+    bool bit_cast_store(const constant_evaluation &state, qualified_type t,
+                        const constant_value &v, uint8_t *bytes,
+                        uint8_t *set) const;
+    /* ... and the object of type t those bytes represent, its elements
+       appended to state's; false: a byte it needs is not set or a form not
+       evaluated */
+    bool bit_cast_load(constant_evaluation &state, qualified_type t,
+                       const uint8_t *bytes, const uint8_t *set,
+                       constant_value &out);
+    /* the unsigned integer type of `size` bytes (none: no such) */
+    fundamental_type unsigned_of_size(uint64_t size) const;
     constant_value value_of(fundamental_type t, uint64_t kept) const;
     /* m's value as expression_meaning keeps it, from the evaluator's */
     void evaluated_meaning(expression_meaning &m, const constant_value &v);
@@ -7193,6 +7237,10 @@ class semantic_analysis
         uint32_t function_cv = 0, instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0;
+        /* (an instantiation inside a default argument records nothing
+           for it: its uses are the specialization's) */
+        unsigned default_argument_unevaluated = 0,
+                 default_argument_substituting = 0;
         uint8_t access = 0;
         bool in_condition = false, claimable = false, expanding = false;
         function_context function;
@@ -7911,6 +7959,11 @@ class semantic_analysis
     /* whether the template's parameters (template_parameter_entities from
        first) are another's (from other_first) of the same kinds and
        types, count of each */
+    enum class defaults_match { yes, no, unknown };
+    /* [temp.arg.template]/4: class specialization c's arguments from
+       position given on are its template's defaults for them */
+    defaults_match trailing_arguments_are_defaults(entity_index c,
+                                                   uint32_t given);
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
     /* [temp.param]/10: a class template redeclaration's default
@@ -8618,9 +8671,10 @@ class semantic_analysis
     uint32_t invented_parameter_count(SyntaxRef n) const;
     /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: the characters
        (no NUL) of the name `form` of function f, as clang spells it; false
-       when it cannot be (a typedef-name clang prints is lost) */
+       when it cannot be (a typedef-name clang prints is lost); a raw
+       literal's (predefined_name_form::raw_literal) from token at */
     bool predefined_name_text(entity_index f, predefined_name_form form,
-                              owned_buffer &out) const;
+                              owned_buffer &out, token_index at) const;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct pretty_text {
@@ -8713,6 +8767,12 @@ class semantic_analysis
                                             entity_index members = {}) const;
     entity_index constraint_own_type_parameter(entity_index t,
                                                uint64_t position) const;
+    entity_index constraint_own_value_parameter(entity_index t,
+                                                uint64_t position) const;
+    /* the type-id of a member alias-declaration of class members named by
+       token i (using B = maybe_const<C, V>;), none for another name */
+    SyntaxElement constraint_member_alias_type_id(entity_index members,
+                                                  token_index i) const;
     bool constraint_parameter_is_own(entity_index t, entity_index p) const;
     /* whether template parameter entity p is a pack (the mangler's
        candidates of one position: a pack and a non-pack differ) */
@@ -8807,6 +8867,21 @@ class semantic_analysis
        symbol has its template's linkage (basic/translation-unit.cpp) */
     bool specialization_visible(entity_index e) const;
     bool unit_local(entity_index e) const;
+    bool unit_local_uncached(entity_index e) const;
+    /* unit_local's answers within one outermost query of it,
+       argument_unit_local or type_without_external_linkage (each class is
+       asked again for every type its specializations' arguments are made
+       of: V8's turboshaft reducer stacks): 0 unknown, 1 no, 2 yes */
+    mutable owned_array<uint8_t> unit_local_memo;
+    mutable owned_array<entity_index> unit_local_touched;
+    mutable uint32_t unit_local_depth = 0;
+    struct unit_local_query {
+        const semantic_analysis &analysis;
+        explicit unit_local_query(const semantic_analysis &a);
+        ~unit_local_query();
+        unit_local_query(const unit_local_query &) = delete;
+        unit_local_query &operator=(const unit_local_query &) = delete;
+    };
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,
                                        bool arguments = false) const;
@@ -9283,10 +9358,15 @@ class semantic_analysis
     bool visible_conversion_functions(
         entity_index c, owned_array<entity_index> &out,
         optional<owned_array<entity_index> &> templates = {}) const;
-    bool
-    deduce_conversion_templates(const owned_array<entity_index> &conv_templates,
-                                qualified_type to,
-                                owned_array<entity_index> &candidates);
+    /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
+       copy-initialization's, whose explicit templates are no candidates
+       and are not deduced) */
+    bool deduce_conversion_templates(
+        const owned_array<entity_index> &conv_templates, qualified_type to,
+        owned_array<entity_index> &candidates, bool implicit_only = false);
+    /* conversion function template g is declared explicit (not
+       explicit(bool)) */
+    bool conversion_template_explicit(template_ref g);
     /* the value a call of the conversion function f gives: its type and
        value category ([expr.call]/14) */
     expression_meaning conversion_function_result(entity_index f) const;
@@ -9494,6 +9574,7 @@ class semantic_analysis
     bool scoped_function_set(entity_index c, token_index at,
                              function_set &out) const;
     /* ... that N::f names, N the identifier at token qualifier */
+    entity_index named_scope(entity_index e) const;
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
     /* ... that A::B::f names: the plain names before it, outermost first */

@@ -633,10 +633,40 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                  f = entity_table[f].details().next_overload)
                 if (!entity_table[f].explicit_)
                     implicit_ones++;
-            if (implicit_ones > 1)
+            /* [over.match.ref]/1.1: for a non-const lvalue reference the
+               candidates yield an lvalue of a reference-compatible type:
+               one such function among several (V8's LocalCursor:
+               operator const Char*&() beside operator const Char*() const)
+               is the choice, and the call must make it */
+            uint32_t lvalue_ones = 0;
+            if (!rvalue_reference)
+                for (entity_index f = own_conversion_functions(y.entity); f;
+                     f = entity_table[f].details().next_overload) {
+                    if (entity_table[f].explicit_)
+                        continue;
+                    expression_meaning result = conversion_function_result(f);
+                    if (result.category == value_category::lvalue &&
+                        reference_compatible(t1, result.type))
+                        lvalue_ones++;
+                }
+            if (implicit_ones > 1 && lvalue_ones != 1)
                 return not_supported_because(
                     at, "over.match.ref",
                     "a non-const reference with several conversion functions");
+            if (implicit_ones > 1) {
+                bool made = false;
+                VTRY(c,
+                     conversion_function_call(
+                         at, m, qualified_type::make(t1.unqualified(), cv_none),
+                         false, made));
+                if (!made || m.category != value_category::lvalue ||
+                    !reference_compatible(t1, m.type))
+                    return not_supported_because(
+                        at, "over.match.ref",
+                        "a non-const reference with several conversion "
+                        "functions");
+                return reference_binding(at, m, reference);
+            }
         }
         bool converted = false;
         VTRY(c, conversion_function_call(
@@ -2209,6 +2239,11 @@ analysis_result semantic_analysis::class_list_initialization(
         return analysis_result::well_formed;
     }
     require_complete(c);
+    /* a member class of a specialization whose argument is being defined
+       (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
+       waits for it, unless an object of it is made, as here */
+    if (!entity_table[c].details().size && !entity_table[c].instantiation)
+        define_deferred_member_class(c, true);
     if (!entity_table[c].details().size)
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */

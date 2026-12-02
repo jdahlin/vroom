@@ -305,6 +305,108 @@ bool wide_integer(fundamental_type t)
            t == fundamental_type::unsigned_int128;
 }
 
+/* [basic.fundamental]/12: long double's value bytes and their bits for the
+   double d (the evaluator's long double), in the target's format by its
+   fraction bits: 63 x87's 80-bit extended (10 bytes), 112 binary128, 52
+   binary64; false: no such format */
+bool long_double_encode(uint8_t fraction_bits, double d,
+                        unsigned __int128 &bits, uint32_t &value_bytes)
+{
+    uint64_t b = 0;
+    memcpy(&b, &d, sizeof b);
+    if (fraction_bits == 52) {
+        bits = b;
+        value_bytes = 8;
+        return true;
+    }
+    if (fraction_bits != 63 && fraction_bits != 112)
+        return false;
+    unsigned __int128 sign = b >> 63;
+    uint64_t exponent = b >> 52 & 0x7ff;
+    uint64_t fraction = b & ((UINT64_C(1) << 52) - 1);
+    uint64_t e = 0;
+    unsigned __int128 f = 0;
+    if (exponent == 0x7ff) {
+        e = 0x7fff;
+        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+    } else if (exponent) {
+        e = exponent - 1023 + 16383;
+        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+    } else if (fraction) {
+        /* a subnormal double is a normal number in the wider format */
+        int top = 63 - __builtin_clzll(fraction);
+        e = static_cast<uint64_t>(top - 1074 + 16383);
+        f = (static_cast<unsigned __int128>(fraction)
+             << (fraction_bits - top)) &
+            ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+    }
+    /* x87's explicit integer bit: set for a normal number, infinity and
+       NaN */
+    unsigned __int128 integer_bit = 0;
+    if (fraction_bits == 63 && (exponent || fraction))
+        integer_bit = static_cast<unsigned __int128>(1) << 63;
+    bits = sign << (fraction_bits + 15 + (fraction_bits == 63)) |
+           static_cast<unsigned __int128>(e)
+               << (fraction_bits + (fraction_bits == 63)) |
+           integer_bit | f;
+    value_bytes = 16;
+    if (fraction_bits == 63)
+        value_bytes = 10;
+    return true;
+}
+
+/* ... and the double whose encoding bits are; false: none is (a value a
+   double does not hold, a pseudo-denormal) */
+bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
+                        double &d)
+{
+    if (fraction_bits == 52) {
+        uint64_t b = static_cast<uint64_t>(bits);
+        memcpy(&d, &b, sizeof d);
+        return true;
+    }
+    if (fraction_bits != 63 && fraction_bits != 112)
+        return false;
+    unsigned shift = fraction_bits + (fraction_bits == 63);
+    bool negative = (bits >> (shift + 15)) & 1;
+    int e = static_cast<int>(bits >> shift & 0x7fff);
+    unsigned __int128 f =
+        bits & ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+    double candidate = 0;
+    if (e == 0x7fff) {
+        uint64_t top = static_cast<uint64_t>(f >> (fraction_bits - 52));
+        uint64_t b = UINT64_C(0x7ff0000000000000) | top;
+        memcpy(&candidate, &b, sizeof candidate);
+    } else {
+        /* the significand, the implicit bit of binary128's normal numbers
+           added, as two doubles' worth of bits */
+        unsigned __int128 significand = f;
+        if (fraction_bits == 112 && e)
+            significand |= static_cast<unsigned __int128>(1) << 112;
+        /* (x87's integer bit is explicit, bit 63) */
+        if (fraction_bits == 63)
+            significand =
+                bits & ((static_cast<unsigned __int128>(1) << 64) - 1);
+        int scale = e - 16383 - static_cast<int>(fraction_bits);
+        if (!e)
+            scale = 1 - 16383 - static_cast<int>(fraction_bits);
+        candidate =
+            ldexp(static_cast<double>(static_cast<uint64_t>(significand >> 64)),
+                  scale + 64) +
+            ldexp(static_cast<double>(static_cast<uint64_t>(significand)),
+                  scale);
+    }
+    if (negative)
+        candidate = -candidate;
+    unsigned __int128 again = 0;
+    uint32_t value_bytes = 0;
+    if (!long_double_encode(fraction_bits, candidate, again, value_bytes) ||
+        again != bits)
+        return false;
+    d = candidate;
+    return true;
+}
+
 } // namespace
 
 fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
@@ -349,6 +451,202 @@ constant_value semantic_analysis::value_of(fundamental_type t,
     r.integer = static_cast<unsigned __int128>(
         integer_value(tokens.files.behavior, t, kept));
     return r;
+}
+
+fundamental_type semantic_analysis::unsigned_of_size(uint64_t size) const
+{
+    const fundamental_type candidates[] = {
+        fundamental_type::unsigned_char, fundamental_type::unsigned_short_int,
+        fundamental_type::unsigned_int,
+        fundamental_type::unsigned_long_long_int,
+        fundamental_type::unsigned_int128};
+    for (fundamental_type f : candidates)
+        if (fundamental_type_width(tokens.files.behavior, f) == size * 8)
+            return f;
+    return fundamental_type::none;
+}
+
+bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
+                                       qualified_type t,
+                                       const constant_value &v, uint8_t *bytes,
+                                       uint8_t *set) const
+{
+    const struct type &x = type_table[t.unqualified()];
+    uint64_t size = size_of_type(t);
+    if (x.kind == type_kind::array) {
+        if (!x.bound_known || v.kind != constant_value_kind::array ||
+            v.count != x.bound)
+            return false;
+        uint64_t element = size_of_type(x.operand);
+        for (uint32_t i = 0; i < v.count; i++)
+            if (!bit_cast_store(state, x.operand, state.elements[v.first + i],
+                                bytes + i * element, set + i * element))
+                return false;
+        return true;
+    }
+    if (x.kind == type_kind::class_type) {
+        const entity &c = entity_table[x.entity];
+        if (c.kind != entity_kind::class_type || c.union_ ||
+            c.details().virtual_base_count ||
+            v.kind != constant_value_kind::class_object ||
+            v.count != c.member_count)
+            return false;
+        for (uint32_t i = 0; i < c.member_count; i++) {
+            const entity &m = entity_table[class_members[c.first_member + i]];
+            if (m.bit_field || m.details().offset + size_of_type(m.type) > size)
+                return false;
+            if (!bit_cast_store(state, m.type, state.elements[v.first + i],
+                                bytes + m.details().offset,
+                                set + m.details().offset))
+                return false;
+        }
+        return true;
+    }
+    fundamental_type f = evaluated_type(t);
+    /* ([ext:gnu_float128] binary128, its value a double's here) */
+    uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
+    if (fundamental_of(t) == fundamental_type::float128) {
+        f = fundamental_type::long_double;
+        fraction_bits = 112;
+    }
+    if (f == fundamental_type::none)
+        return false;
+    /* an indeterminate value ([basic.indet]) gives no bytes */
+    if (v.kind == constant_value_kind::none)
+        return true;
+    unsigned __int128 bits = 0;
+    if (f == fundamental_type::long_double) {
+        /* (x87's padding bytes, past its 10, give no value) */
+        uint32_t value_bytes = 0;
+        if (v.kind != constant_value_kind::floating ||
+            !long_double_encode(fraction_bits, v.floating, bits, value_bytes) ||
+            value_bytes > size)
+            return false;
+        for (uint32_t i = 0; i < value_bytes; i++) {
+            bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
+            set[i] = 1;
+        }
+        return true;
+    }
+    if (wide_integer(f)) {
+        if (v.kind != constant_value_kind::integer)
+            return false;
+        bits = v.integer;
+    } else {
+        fundamental_type u = unsigned_of_size(size);
+        uint64_t kept = 0;
+        if (u == fundamental_type::none ||
+            !bit_cast_kept(tokens.files.behavior, f, u, kept_of(f, v), kept))
+            return false;
+        bits = kept;
+    }
+    for (uint64_t i = 0; i < size; i++) {
+        bytes[i] = static_cast<uint8_t>(bits >> (8 * i));
+        set[i] = 1;
+    }
+    return true;
+}
+
+bool semantic_analysis::bit_cast_load(constant_evaluation &state,
+                                      qualified_type t, const uint8_t *bytes,
+                                      const uint8_t *set, constant_value &out)
+{
+    const struct type &x = type_table[t.unqualified()];
+    uint64_t size = size_of_type(t);
+    if (x.kind == type_kind::array || x.kind == type_kind::class_type) {
+        uint32_t count = 0;
+        if (x.kind == type_kind::array) {
+            if (!x.bound_known || x.bound > constant_full_expression_limit)
+                return false;
+            count = static_cast<uint32_t>(x.bound);
+        } else {
+            const entity &c = entity_table[x.entity];
+            if (c.kind != entity_kind::class_type || c.union_ ||
+                c.details().virtual_base_count)
+                return false;
+            count = c.member_count;
+        }
+        uint32_t first = static_cast<uint32_t>(state.elements.size());
+        for (uint32_t i = 0; i < count; i++) {
+            state.elements.append(constant_value());
+            state.element_read_only.append(0);
+        }
+        for (uint32_t i = 0; i < count; i++) {
+            qualified_type et = x.operand;
+            uint64_t at = 0;
+            if (x.kind == type_kind::array) {
+                at = i * size_of_type(x.operand);
+            } else {
+                const entity &m = entity_table
+                    [class_members[entity_table[x.entity].first_member + i]];
+                if (m.bit_field ||
+                    m.details().offset + size_of_type(m.type) > size)
+                    return false;
+                et = m.type;
+                at = m.details().offset;
+            }
+            constant_value element;
+            if (!bit_cast_load(state, et, bytes + at, set + at, element))
+                return false;
+            state.elements[first + i] = element;
+        }
+        out = constant_value();
+        out.kind = constant_value_kind::array;
+        if (x.kind == type_kind::class_type) {
+            out.kind = constant_value_kind::class_object;
+            out.designator = x.entity;
+        }
+        out.first = first;
+        out.count = count;
+        return true;
+    }
+    fundamental_type f = evaluated_type(t);
+    uint8_t fraction_bits = tokens.files.behavior.long_double_fraction_bits;
+    if (fundamental_of(t) == fundamental_type::float128) {
+        f = fundamental_type::long_double;
+        fraction_bits = 112;
+    }
+    if (f == fundamental_type::none)
+        return false;
+    unsigned __int128 bits = 0;
+    if (f == fundamental_type::long_double) {
+        uint64_t value_bytes = size;
+        if (fraction_bits == 63)
+            value_bytes = 10;
+        for (uint64_t i = 0; i < value_bytes && i < 16; i++) {
+            if (!set[i])
+                return false;
+            bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+        }
+        double d = 0;
+        if (!long_double_decode(fraction_bits, bits, d))
+            return false;
+        out = constant_value();
+        out.kind = constant_value_kind::floating;
+        out.floating = d;
+        return true;
+    }
+    for (uint64_t i = 0; i < size; i++) {
+        /* [bit.cast]/2: a byte no value gave is indeterminate: not a
+           constant ([impl.clang] clang refuses it) */
+        if (!set[i])
+            return false;
+        bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+    }
+    if (wide_integer(f)) {
+        out = constant_value();
+        out.kind = constant_value_kind::integer;
+        out.integer = bits;
+        return true;
+    }
+    fundamental_type u = unsigned_of_size(size);
+    uint64_t kept = 0;
+    if (u == fundamental_type::none ||
+        !bit_cast_kept(tokens.files.behavior, u, f, static_cast<uint64_t>(bits),
+                       kept))
+        return false;
+    out = value_of(f, kept);
+    return true;
 }
 
 void semantic_analysis::evaluated_meaning(expression_meaning &m,
@@ -1159,6 +1457,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
     bool zero = init == zero_initializer || init == zero_fill ||
                 (init && semantics[init].kind == semantic_kind::zero);
     const struct type record = type_table[t.unqualified()];
+    place = empty_base_target(state, t, place);
     /* [ext:clang_atomic] _Atomic(T) (std::atomic's member) is initialized
        as T is; no constant expression reads it (its loads are not
        constexpr) */
@@ -2047,6 +2346,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             object = element_place | o.first;
             return constness::constant;
         }
+        /* [intro.object]/9: an empty base of the static variable under
+           initialization has no member and no value: its construction (in
+           the variable's constructor, abseil's btree EmptyNodeType) goes
+           to an object of its own, which nothing reads, so as not to
+           replace the variable's value; its address is the variable's
+           (base_subobject_place) */
+        if (entity_table[x.entity_b()].base_subobject &&
+            empty_base_of_initialized_variable(state, whole, x.entity_b())) {
+            constant_evaluation::object scratch;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, scratch);
+            return constness::constant;
+        }
         if (o.kind != constant_value_kind::class_object)
             return CONST_UNKNOWN;
         const entity &k = entity_table[o.designator];
@@ -2405,8 +2717,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            that a constant expression reads them (cppgc's GetTypename
            compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
         owned_buffer text;
-        if (!predefined_name_text(
-                x.entity_b(), static_cast<predefined_name_form>(x.op), text) ||
+        if (!predefined_name_text(x.entity_b(),
+                                  static_cast<predefined_name_form>(x.op), text,
+                                  x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;
         uint32_t count = static_cast<uint32_t>(text.size()) + 1;
@@ -2761,6 +3074,58 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     return true;
 }
 
+/* whether place is the object evaluate_variable initializes (object 0), a
+   variable of static storage duration that an address constant can name */
+bool semantic_analysis::initialized_static_object(
+    const constant_evaluation &state, uint32_t place) const
+{
+    if (place != 0 || state.objects.empty() || state.objects[0].frame ||
+        !state.initialized_variable)
+        return false;
+    const entity &variable = entity_table[state.initialized_variable];
+    return variable.kind == entity_kind::variable && !variable.automatic &&
+           !variable.nonstatic_member && !(variable.gnu_flags & gnu_weak) &&
+           !variable.c11_thread_local;
+}
+
+/* [intro.object]/9: an empty base of the static variable under
+   initialization is designated by the variable itself
+   (base_subobject_place); initializing it, which leaves no value, goes to
+   an object of its own so as not to replace the variable's.  place
+   otherwise */
+uint32_t semantic_analysis::empty_base_target(constant_evaluation &state,
+                                              qualified_type t, uint32_t place)
+{
+    if (!initialized_static_object(state, place))
+        return place;
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::class_type || !is_class_entity(r.entity) ||
+        !empty_class(r.entity))
+        return place;
+    const struct type &whole =
+        type_table[entity_table[state.initialized_variable].type.unqualified()];
+    if (whole.kind != type_kind::class_type || whole.entity == r.entity)
+        return place;
+    constant_evaluation::object scratch;
+    place = static_cast<uint32_t>(state.objects.size());
+    append_object(state, scratch);
+    return place;
+}
+
+/* [intro.object]/9: whether base is an empty non-virtual base class
+   subobject of the class object at place, the static variable under
+   initialization (not a subobject of another object) */
+bool semantic_analysis::empty_base_of_initialized_variable(
+    const constant_evaluation &state, uint32_t place, entity_index base) const
+{
+    if (!base || !initialized_static_object(state, place))
+        return false;
+    const entity &b = entity_table[base];
+    const struct type &bt = type_table[b.type.unqualified()];
+    return !b.virtual_base && bt.kind == type_kind::class_type &&
+           is_class_entity(bt.entity) && empty_class(bt.entity);
+}
+
 /* [class.derived]/2: the place of the base class subobject base inside
    the class object at place (the subobjects with data are members of
    the class, base-clause.cpp), or unknown: an empty base has none */
@@ -2838,6 +3203,16 @@ constness semantic_analysis::base_subobject_place(
     }
     if (designate_static_part(state, place, out, converted_tree, base))
         return constness::constant;
+    /* [intro.object]/9: an empty base of the static variable under
+       initialization, which has no member for it: its address, &variable
+       converted, is a constant (`this` converted to the base in the
+       variable's constructor, abseil's btree EmptyNodeType); nothing of it
+       is read: the whole designates it, as for an empty whole above, and
+       pointer_tree converts &variable to the base */
+    if (empty_base_of_initialized_variable(state, place, base)) {
+        out = place;
+        return constness::constant;
+    }
     const constant_value &o = place_value(state, place);
     if (o.kind != constant_value_kind::class_object || !o.designator)
         return CONST_UNKNOWN;
@@ -4054,12 +4429,52 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return constness::constant;
         }
         if (k == conversion_kind::bit_cast) {
-            /* a class's object representation is not evaluated */
+            /* [bit.cast]/2: a class's or array's, or a 128-bit integer's,
+               object representation byte by byte */
             const qualified_type sides[] = {x.type, semantics[x.a].type};
-            for (qualified_type side : sides)
-                if (type_table[side.unqualified()].kind ==
-                    type_kind::class_type)
+            bool bytewise = false;
+            for (qualified_type side : sides) {
+                const struct type &st = type_table[side.unqualified()];
+                if (st.kind == type_kind::class_type ||
+                    st.kind == type_kind::array ||
+                    wide_integer(evaluated_type(side)) ||
+                    evaluated_type(side) == fundamental_type::long_double ||
+                    fundamental_of(side) == fundamental_type::float128)
+                    bytewise = true;
+            }
+            if (bytewise) {
+                uint64_t size = size_of_type(x.type);
+                if (size != size_of_type(semantics[x.a].type) || !size ||
+                    size > constant_full_expression_limit)
                     return CONST_UNKNOWN;
+                constant_value from;
+                if (type_table[semantics[x.a].type.unqualified()].kind ==
+                        type_kind::class_type ||
+                    type_table[semantics[x.a].type.unqualified()].kind ==
+                        type_kind::array) {
+                    uint32_t object = 0;
+                    c = evaluate_object(state, x.a, object);
+                    if (c != constness::constant)
+                        return c;
+                    from = place_value(state, object);
+                } else {
+                    c = evaluate_node(state, x.a, from);
+                    if (c != constness::constant)
+                        return c;
+                }
+                owned_array<uint8_t> bytes, set;
+                bytes.resize(size);
+                set.resize(size);
+                for (uint64_t i = 0; i < size; i++) {
+                    bytes[i] = 0;
+                    set[i] = 0;
+                }
+                if (!bit_cast_store(state, semantics[x.a].type, from,
+                                    bytes.data(), set.data()) ||
+                    !bit_cast_load(state, x.type, bytes.data(), set.data(), v))
+                    return CONST_UNKNOWN;
+                return constness::constant;
+            }
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;
@@ -5679,7 +6094,14 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
     const semantic_node x = semantics[node];
     const entity &k = entity_table[x.entity_b()];
     entity_index c_entity = evaluated_class(entity_table[k.enclosing].type);
-    /* (an inheriting constructor has its own definition, invoked as any) */
+    if (c_entity)
+        place = empty_base_target(state, entity_table[c_entity].type, place);
+    /* (an inheriting constructor has its own definition, invoked as any;
+       one defined only when odr-used, not yet, is defined now: a class
+       template's member class's, Exponent(int) from using UP::UP in
+       llvm-libc's FPStorage<T>) */
+    if (k.implicit && k.details().inherited_constructor && !k.definition)
+        analyse_postponed_body(x.entity_b());
     if (k.implicit && !k.details().inherited_constructor) {
         /* [class.default.ctor]/4: the implicit default constructor of a
            class with no members does nothing where its bases' do; one with a
@@ -5864,6 +6286,12 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
         variable_kind != type_kind::lvalue_reference &&
         variable_kind != type_kind::rvalue_reference)
         c = permitted_result(state, state.objects[0].value);
+    /* [expr.const]/11.2 (n4861 /11): a constant expression's value has no
+       indeterminate part: a scalar member a constructor left uninitialized
+       ([class.base.init]/9) */
+    if (c == constness::constant &&
+        has_indeterminate_member(state, state.objects[0].value))
+        c = constness::not_constant;
     if (c == constness::constant)
         value = value_tree(state, t, state.objects[0].value, at);
     /* a member of a static object designated, and no data for it: lowering
@@ -5873,6 +6301,46 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
             if (made.static_part)
                 return CONST_UNKNOWN;
     return c;
+}
+
+/* whether the class object v has a named scalar non-static data member
+   (or one of a member or base subobject) that holds no value */
+bool semantic_analysis::has_indeterminate_member(
+    const constant_evaluation &state, const constant_value &v) const
+{
+    if (v.kind != constant_value_kind::class_object || !v.designator ||
+        !is_class_entity(v.designator))
+        return false;
+    const entity &k = entity_table[v.designator];
+    for (uint32_t i = 0; i < v.count && i < k.member_count; i++) {
+        if (v.first + i >= state.elements.size())
+            return false;
+        const constant_value &e = state.elements[v.first + i];
+        const entity &m = entity_table[class_members[k.first_member + i]];
+        if (e.kind == constant_value_kind::class_object) {
+            if (has_indeterminate_member(state, e))
+                return true;
+            continue;
+        }
+        /* C++11's [dcl.constexpr]/4: a union-like class's constructor
+           initializes one variant member of each anonymous union; an
+           inherited constructor that does not leaves no constant (clang:
+           a derived class's member not initialized).  C++14 (P0136R1's
+           inheriting constructors) has no such rule for it */
+        if (e.kind == constant_value_kind::union_object && !e.member &&
+            e.designator && is_class_entity(e.designator) &&
+            entity_table[e.designator].member_count &&
+            !tokens.files.behavior.has(language_feature::relaxed_constexpr))
+            return true;
+        if (e.kind != constant_value_kind::none || !m.name ||
+            m.base_subobject || m.bit_field)
+            continue;
+        type_kind mk = type_table[m.type.unqualified()].kind;
+        if (mk == type_kind::fundamental || mk == type_kind::pointer ||
+            mk == type_kind::enumeration)
+            return true;
+    }
+    return false;
 }
 
 /* [expr.const]/13 (/11 before C++23): "A constant expression is ... an
@@ -5957,6 +6425,10 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     /* [expr.const]/13.1 (/11.1 before C++23): a temporary the evaluation made
        is an object of automatic storage duration, whose address (a reference
        is one) a constant expression's result is not */
+    /* [expr.const]/13: the variable under initialization itself (`this`
+       in its constructor), of static storage duration */
+    if (initialized_static_object(state, place))
+        return constness::constant;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
         if (reference)
@@ -5979,6 +6451,77 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
         entity_table[state.objects[place].entity].c11_thread_local)
         return CONST_NOT_CONSTANT_RULE;
     return constness::constant;
+}
+
+/* [intro.object]/9: the address of an empty base class subobject of a
+   static variable, which the evaluation designates by the variable itself:
+   &variable converted along the one non-virtual path of bases to t's
+   pointee class; 0 when there is none or the base is not empty */
+uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
+                                                    entity_index variable,
+                                                    uint32_t variable_node,
+                                                    token_index at)
+{
+    const entity &x = entity_table[variable];
+    const struct type &pointer = type_table[t.unqualified()];
+    const struct type &target = type_table[pointer.operand.unqualified()];
+    const struct type &whole = type_table[x.type.unqualified()];
+    if (target.kind != type_kind::class_type ||
+        whole.kind != type_kind::class_type || !empty_class(target.entity))
+        return 0;
+    /* the base entities from the variable's class down to the target,
+       found depth first; a second path makes it ambiguous */
+    owned_array<entity_index> path, found;
+    int paths = 0;
+    auto search = [&](auto &self, entity_index c) -> void {
+        if (paths > 1)
+            return;
+        const entity &k = entity_table[c];
+        for (uint32_t i = 0; i < k.details().base_count; i++) {
+            entity_index b = class_bases[k.details().first_base + i];
+            entity_index bc =
+                type_table[entity_table[b].type.unqualified()].entity;
+            path.append(b);
+            if (bc == target.entity) {
+                paths++;
+                if (!entity_table[b].virtual_base && paths == 1) {
+                    found.resize(0);
+                    for (entity_index step : path)
+                        found.append(step);
+                }
+            } else if (is_class_entity(bc)) {
+                self(self, bc);
+            }
+            path.resize(path.size() - 1);
+        }
+    };
+    search(search, whole.entity);
+    if (paths != 1 || found.empty())
+        return 0;
+    for (entity_index step : found)
+        if (entity_table[step].virtual_base)
+            return 0;
+    expression_meaning am;
+    am.type = qualified_type::make(type_table.pointer_to(x.type), cv_none);
+    am.category = value_category::prvalue;
+    am.evaluation = constness::unknown;
+    uint32_t node =
+        expression_node(semantic_kind::address, am, at, variable_node);
+    for (size_t i = 0; i < found.size(); i++) {
+        if (i + 1 == found.size())
+            am.type = t;
+        else
+            am.type = qualified_type::make(
+                type_table.pointer_to(qualified_type::make(
+                    entity_table[found[i]].type.unqualified(),
+                    pointer.operand.cv())),
+                cv_none);
+        node = expression_node(
+            semantic_kind::conversion, am, at, node, 0,
+            static_cast<uint8_t>(conversion_kind::derived_to_base));
+        semantics[node].set_entity_b(found[i]);
+    }
+    return node;
 }
 
 /*
@@ -6005,6 +6548,9 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     if (v.extent && v.base == UINT32_MAX)
         return 0;
     qualified_type pointee = pointer.operand;
+    const struct type pointee_record = type_table[pointee.unqualified()];
+    bool void_pointer = pointee_record.kind == type_kind::fundamental &&
+                        pointee_record.fundamental == fundamental_type::void_;
     auto entity_object = [&](entity_index e, qualified_type &type) -> uint32_t {
         const entity &x = entity_table[e];
         if (x.kind != entity_kind::variable || x.automatic ||
@@ -6027,10 +6573,26 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             return 0;
         const constant_evaluation::object &o = state.objects[v.first];
         /* a designated member of a static object: the tree of its address
-           when it is a pointer of the type asked for */
-        if (o.static_part && o.tree &&
-            semantics[o.tree].type.unqualified() == t.unqualified())
-            return o.tree;
+           when it is a pointer of the type asked for, or converted to
+           cv void* ([conv.ptr]/2) */
+        if (o.static_part && o.tree) {
+            if (semantics[o.tree].type.unqualified() == t.unqualified())
+                return o.tree;
+            if (void_pointer)
+                return expression_node(
+                    semantic_kind::conversion, m, at, o.tree, 0,
+                    static_cast<uint8_t>(conversion_kind::pointer));
+        }
+        /* the variable under initialization: `this` in its constructor */
+        if (initialized_static_object(state, v.first)) {
+            base_node = entity_object(state.initialized_variable, base_type);
+            if (!base_node)
+                return 0;
+            if (base_type.unqualified() != pointee.unqualified())
+                return empty_base_pointer_tree(t, state.initialized_variable,
+                                               base_node, at);
+            return expression_node(semantic_kind::address, m, at, base_node);
+        }
         if (!o.entity || o.frame)
             return 0;
         /* [conv.func]/1: a function's address (a lambda's __invoke, which
@@ -6051,10 +6613,24 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
                 static_cast<uint8_t>(conversion_kind::function_to_pointer));
         }
         base_node = entity_object(o.entity, base_type);
-        if (!base_node || base_type.unqualified() != pointee.unqualified())
+        if (!base_node)
             return 0;
-        expression_meaning am = m;
-        return expression_node(semantic_kind::address, am, at, base_node);
+        if (base_type.unqualified() == pointee.unqualified()) {
+            expression_meaning am = m;
+            return expression_node(semantic_kind::address, am, at, base_node);
+        }
+        /* [conv.ptr]/2: a pointer to an object type converted to cv void* */
+        if (void_pointer) {
+            expression_meaning am = m;
+            am.type =
+                qualified_type::make(type_table.pointer_to(base_type), cv_none);
+            uint32_t addr =
+                expression_node(semantic_kind::address, am, at, base_node);
+            return expression_node(
+                semantic_kind::conversion, m, at, addr, 0,
+                static_cast<uint8_t>(conversion_kind::pointer));
+        }
+        return 0;
     }
     /* an element of the array a variable is or a string literal makes */
     if (!v.extent)

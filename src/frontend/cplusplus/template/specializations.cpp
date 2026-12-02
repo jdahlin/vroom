@@ -1102,17 +1102,13 @@ analysis_result semantic_analysis::declared_template_matches(
                                                     c.parameter_count - 1);
         if (text.size() > c.parameter_count && !pack_last)
             return analysis_result::well_formed;
-        /* a parameter beyond the written arguments that has no default is
-           deduced from the declared type; the arguments cannot be completed
-           here (analysing them would record a refusal), and a template so
-           is not taken */
-        for (size_t i = text.size(); i < c.parameter_count; i++) {
-            template_parameter_parts form;
-            if (!template_parameter_form(
-                    template_parameter_nodes[c.first_parameter + i], form) ||
-                (!form.has_default && !form.pack))
-                return analysis_result::well_formed;
-        }
+        /* [temp.deduct.decl]/1: a parameter beyond the written arguments
+           is deduced from the declared type, a default taken only where
+           deduction leaves it ([temp.deduct]/5: V8's TValue = MaybeObject
+           deduced as FeedbackCell from the return type); the written ones
+           are then taken one by one ([temp.arg.explicit]), not completed
+           as a template-id's */
+        bool deduced_rest = text.size() < c.parameter_count;
         /* a trial: arguments the template's parameters do not take (a
            type-id for a non-type parameter) leave it out, and say
            nothing */
@@ -1123,7 +1119,11 @@ analysis_result semantic_analysis::declared_template_matches(
         analysis_result w = analysis_result::well_formed;
         {
             diagnostics_suppressed hush(diagnostics);
-            w = template_id_arguments(d.id, candidate, values);
+            if (deduced_rest)
+                w = explicit_function_arguments(d.id, candidate, text,
+                                                text_expansion, values);
+            else
+                w = template_id_arguments(d.id, candidate, values);
         }
         name_uses.resize(uses);
         if (w != analysis_result::well_formed) {

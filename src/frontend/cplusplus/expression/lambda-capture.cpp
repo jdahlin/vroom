@@ -134,6 +134,11 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
     entity_index owner = enclosing_function(entity_table, e);
     for (size_t k = count; k-- > 0;) {
         const lambda_context &l = lambdas[k];
+        /* [expr.prim.lambda.capture]/7: a variable declared in this
+           lambda's own body is not captured by it (an inner [&] lambda's
+           reference to it is to the local, not to a copy) */
+        if (owner && entity_table[owner].enclosing == l.closure)
+            break;
         size_t last = end;
         if (k + 1 < count)
             last = lambdas[k + 1].first_capture;
@@ -965,6 +970,15 @@ analysis_result semantic_analysis::implicit_captures(
                     entity_table[x.details().binding_object].automatic;
                 if (!binding &&
                     (x.kind != entity_kind::variable || !x.automatic))
+                    continue;
+                /* a variable whose type is not deduced yet is the one
+                   this lambda initializes ([dcl.spec.auto]/10 makes any use
+                   of it here ill-formed): the name is a local of the body
+                   that hides it (V8's maglev-regalloc.cc, RegisterMerge*
+                   merge in the lambda auto merge = ...), which the body's
+                   analysis sees */
+                if (type_table[x.type.unqualified()].kind ==
+                    type_kind::placeholder)
                     continue;
                 bool captured = false;
                 for (size_t k = l.first_capture; k < lambda_captures.size();

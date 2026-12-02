@@ -263,6 +263,19 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
     const cc::Builtin *found = cc::builtin_stencil_named(shaped);
+    /* a scalar's square root with no stencil (x87's long double:
+       llvm-libc's fputil::sqrt<long double> in V8): the target's own square
+       root instruction, as clang's fsqrt; it sets no errno, as the builtin
+       does not */
+    if (!found && !width && n == 1 &&
+        !strcmp(name, "__builtin_elementwise_sqrt") &&
+        cc::type_is_float(c, t) &&
+        AST_TYPE_KIND(c, t) != cc::AST_TYPE_FLOAT128) {
+        cc::IdList one;
+        cc::id_list_init(&one);
+        cc::id_list_append(c, &one, args.v[0]);
+        return cc::builtin_node_new(c, cc::CC_BUILTIN_FAST_SQRT, t, loc, &one);
+    }
     if (!found) {
         cc::report_error(c, loc, "'%s' of this operand type is not supported",
                          name);

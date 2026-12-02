@@ -200,6 +200,17 @@ VPRIV codegen_value x64_fbin(codegen_context *e, int op,
 VPRIV codegen_value x64_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                               codegen_value a)
 {
+    /* x87's long double: fldt, fsqrt, fstpt (clang's) */
+    if (x64_isld(e->compile_context, t)) {
+        int ra = x64_toreg(e, &a), rd = x64_ldnew(e);
+        codegen_lvalue ma = x64_at(ra), md = x64_at(rd);
+
+        x64_x87(e, X64_X87_LDT, &ma, 10);
+        x64_x87(e, X64_X87_SQRT, nullptr, 0);
+        x64_x87(e, X64_X87_STPT, &md, 10);
+        x64_tfree(e, ra);
+        return x64_vr(rd);
+    }
     x64_record_emit_three_registers(
         e, X64_OP_FSQRT, x64_fsz(e->compile_context, t), a.register_number,
         a.register_number, X64_REGISTER_NONE);

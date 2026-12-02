@@ -417,6 +417,7 @@ class declared_names
        variable", whose name is in the scope that encloses the
        template-head's */
     scope_index declaring_scope() const;
+    bool in_template() const;
     /* whether the declaring scope itself (not an enclosing one) has a
        declaration of the name */
     bool declares_here(uint32_t name) const

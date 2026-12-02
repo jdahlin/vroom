@@ -130,8 +130,25 @@ bool semantic_analysis::specialization_visible(entity_index e) const
    other translation unit can name: a type without external linkage, the
    address of a function or object of internal linkage, such a template, or
    a pack with one of these */
+semantic_analysis::unit_local_query::unit_local_query(
+    const semantic_analysis &a)
+    : analysis(a)
+{
+    analysis.unit_local_depth++;
+}
+
+semantic_analysis::unit_local_query::~unit_local_query()
+{
+    if (--analysis.unit_local_depth)
+        return;
+    for (entity_index e : analysis.unit_local_touched)
+        analysis.unit_local_memo[e.index()] = 0;
+    analysis.unit_local_touched.clear();
+}
+
 bool semantic_analysis::argument_unit_local(const template_argument &a) const
 {
+    unit_local_query query(*this);
     switch (a.kind) {
     case template_argument::kind_t::type:
         return type_without_external_linkage(a.type, true, true);
@@ -145,6 +162,17 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
             return false;
         {
             entity_index named = entity_index_in(a.value);
+            /* (a local static of a function no other translation unit
+               defines, neither inline nor a specialization: clang keeps
+               the specialization to this unit) */
+            if (entity_table[named].kind == entity_kind::variable &&
+                !entity_table[named].automatic) {
+                entity_index owner = enclosing_function(entity_table, named);
+                if (owner && !entity_table[owner].instantiation &&
+                    (!entity_table[owner].inline_ ||
+                     entity_table[owner].linkage_of_name == linkage::internal))
+                    return true;
+            }
             return entity_table[named].linkage_of_name == linkage::internal ||
                    unit_local(named);
         }
@@ -180,6 +208,22 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
  * name (a $_0, a _GLOBAL__N_1) is another entity.
  */
 bool semantic_analysis::unit_local(entity_index e) const
+{
+    unit_local_query query(*this);
+    uint32_t i = e.index();
+    while (unit_local_memo.size() <= i)
+        unit_local_memo.append(0);
+    if (unit_local_memo[i])
+        return unit_local_memo[i] == 2;
+    bool local = unit_local_uncached(e);
+    unit_local_memo[i] = 1;
+    if (local)
+        unit_local_memo[i] = 2;
+    unit_local_touched.append(e);
+    return local;
+}
+
+bool semantic_analysis::unit_local_uncached(entity_index e) const
 {
     for (entity_index k = e; k; k = entity_table[k].enclosing) {
         const entity &x = entity_table[k];
@@ -226,6 +270,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
                                                       bool visible,
                                                       bool arguments) const
 {
+    unit_local_query query(*this);
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
     case type_kind::class_type:
@@ -254,16 +299,8 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
             return true;
         /* [basic.link]/4 (clang's template argument list linkage): a class
            template specialization has the weakest linkage of its template
-           arguments (overloaded<closure type of main>); one that is a local
-           class other translation units name too (visible_local_class) is
-           no weaker */
-        if (arguments && x.kind == entity_kind::class_type && x.instantiation) {
-            const instantiation_record &made = instantiations[x.instantiation];
-            for (uint32_t i = 0; i < made.argument_count; i++)
-                if (argument_unit_local(
-                        template_arguments[made.first_argument + i]))
-                    return true;
-        }
+           arguments (overloaded<closure type of main>): unit_local above
+           asked them already */
         return false;
     }
     case type_kind::pointer:

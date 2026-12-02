@@ -1079,8 +1079,20 @@ bool semantic_analysis::note_preferred_names(entity_index t, token_index first,
 
 bool semantic_analysis::predefined_name_text(entity_index f,
                                              predefined_name_form form,
-                                             owned_buffer &out) const
+                                             owned_buffer &out,
+                                             token_index at) const
 {
+    if (form == predefined_name_form::raw_literal) {
+        /* [lex.ext]/3: "let str be the literal without its ud-suffix" */
+        const token &k = tokens[at];
+        owned_buffer spelling;
+        tokens.spelling(at, spelling.get());
+        uint32_t end = k.preprocessing.ud_suffix_offset;
+        if (!end || end >= spelling.size())
+            return false;
+        common::buffer_append(out.get(), spelling.data(), end);
+        return true;
+    }
     if (!f)
         return true;
     if (form == predefined_name_form::pretty) {
@@ -1184,7 +1196,7 @@ analysis_result semantic_analysis::predefined_name(token_index t,
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
     owned_buffer text;
-    if (!predefined_name_text(f, form, text))
+    if (!predefined_name_text(f, form, text, t))
         return not_supported_because(
             current_declaration, "ext.clang",
             "a predefined function name whose text is not available");

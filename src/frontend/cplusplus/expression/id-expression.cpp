@@ -1339,6 +1339,45 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
                           "a qualified name shall name a member of the class "
                           "its nested-name-specifier nominates",
                           "class.qual");
+    /* [temp.arg.explicit]/3, [over.over]/2: of several templates, those
+       the written arguments do not fit (a non-type argument of another
+       type: V8Console::call<&V8Console::memoryGetterCallback>, overloaded
+       by the member pointer's signature) are no candidates; when the
+       arguments give every parameter of the one left, it is named */
+    if (group.size() > 1) {
+        owned_array<SyntaxElement> text;
+        owned_array<bool> text_expansion;
+        VTRY(tr, written_arguments_of(id, text, text_expansion));
+        owned_array<template_ref> fitting;
+        for (template_ref g : group) {
+            if (function_templates[g].parameter_count != text.size())
+                continue;
+            size_t uses = name_uses.size();
+            uint32_t independent = independent_errors;
+            uint32_t dependent = dependent_errors;
+            size_t unsupported_before = unsupported.size();
+            substitution_mark mark = mark_substitution();
+            owned_array<template_argument> values;
+            analysis_result w = analysis_result::well_formed;
+            {
+                diagnostics_suppressed hush(diagnostics);
+                w = explicit_function_arguments(id, g, text, text_expansion,
+                                                values);
+            }
+            name_uses.resize(uses);
+            independent_errors = independent;
+            dependent_errors = dependent;
+            unsupported.resize(unsupported_before);
+            (void)undo_substitution(mark);
+            if (w == analysis_result::well_formed &&
+                values.size() == function_templates[g].parameter_count)
+                fitting.append(g);
+        }
+        if (fitting.size() == 1) {
+            group.clear();
+            group.append(fitting[0]);
+        }
+    }
     if (group.size() != 1)
         return not_supported_because(
             n, "over.over",
