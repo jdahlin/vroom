@@ -267,6 +267,6 @@ forms.  Not yet read by enc.cpp: its tables still hold base words.
 
 IB1 status, enc.cpp: the `mns` table is keyed by `a64_op` (no name strings, no
 hash table: `mn_row[op]`, text becomes an op once in `lookup`); mnemonics the
-.td lacks (bitfield aliases, at/dc/ic/tlbi) are `bindings/extra/a64-mnemonics.txt`.
+.td lacks (bitfield aliases, at/dc/ic/tlbi) are `bindings/extra/a64-aliases.td` (our own A64Alias records, read after AArch64.td: an op and the target's forms).
 `as/forms.h`: `a64_find_form`, `a64_put`; `k_dp2` places Rd/Rn/Rm by the form's
 fields.  The other encoder classes still shift by hand (next: one class at a time).

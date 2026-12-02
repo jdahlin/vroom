@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     Database db;
     db.skip_missing_includes = true;
     std::string input, output;
-    std::vector<std::string> extra_files; /* mnemonics the .td lacks */
+    std::vector<std::string> extra_files; /* our records (A64Alias) */
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--extra" && i + 1 < argc)
@@ -111,11 +111,14 @@ int main(int argc, char **argv)
     }
     try {
         db.read(input);
+        for (const std::string &path : extra_files)
+            db.read(path);
     } catch (const std::exception &e) {
         std::fprintf(stderr, "a64-isa-gen: %s\n", e.what());
         return 1;
     }
     std::map<std::string, std::vector<Form>> by_mnemonic;
+    std::map<std::string, std::vector<Form>> by_record;
     size_t records = 0;
     for (size_t index = 0; index < db.records().size(); ++index) {
         const Record &r = *db.records()[index];
@@ -169,6 +172,7 @@ int main(int argc, char **argv)
                     form.value |= 1u << i;
             }
             by_mnemonic[mnemonic].push_back(form);
+            by_record[r.name].push_back(form);
             ++records;
         } catch (const std::exception &e) {
             std::fprintf(stderr, "a64-isa-gen: %s: %s\n", r.name.c_str(),
@@ -176,12 +180,13 @@ int main(int argc, char **argv)
             return 1;
         }
     }
-    for (const std::string &path : extra_files) {
-        std::ifstream list(path);
-        std::string line;
-        while (std::getline(list, line))
-            if (!line.empty() && line[0] != '#')
-                by_mnemonic[line];
+    for (const Record *r : db.records()) {
+        if (!db.derives(*r, "A64Alias"))
+            continue;
+        std::vector<Form> &forms = by_mnemonic[db.field(*r, "Mnemonic").text];
+        for (const Value &target : db.field(*r, "Targets").elements)
+            for (const Form &f : by_record[target.record->name])
+                forms.push_back(f);
     }
     std::set<std::string> names;
     for (auto &[mnemonic, forms] : by_mnemonic) {
