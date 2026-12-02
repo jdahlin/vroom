@@ -191,8 +191,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((x.enclosing == 0 || is_std(x.enclosing)) &&
-        x.details().closure_variable) {
+    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
         enc.write(terminal::N_nested_name);
         if (!unqualified_name(c))
             return false;
@@ -697,7 +696,7 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
        each type the next binding, each value an expression as
        template_args_of_written writes it) */
     owned_array<SyntaxElement> written;
-    template_arguments_written(n[n.size() - 1], written);
+    template_arguments_written(named.template_id(), written);
     bool values = false;
     for (SyntaxElement a : written)
         values |= !a.is(syntax_kind::type_id);

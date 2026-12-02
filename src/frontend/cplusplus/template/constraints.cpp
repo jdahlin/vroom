@@ -791,7 +791,7 @@ semantic_analysis::constraint_own_value_parameter(entity_index t,
 {
     template_ref ft = template_record(t);
     if (!ft)
-        return 0;
+        return {};
     const struct function_template &f = function_templates[ft];
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         entity_index pe = template_parameter_entities[f.first_parameter + k];
@@ -799,7 +799,7 @@ semantic_analysis::constraint_own_value_parameter(entity_index t,
             entity_table[pe].value == position)
             return pe;
     }
-    return 0;
+    return {};
 }
 
 SyntaxElement
