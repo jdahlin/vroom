@@ -45,6 +45,10 @@ struct TaskLoop {
     void *arg;
     size_t n;
     atomic_size_t next;
+    /* items taken per claim of next: 1, or for VTASK_SMALL_ITEMS about
+       VTASK_CLAIM_NS of them (one atomic add per item was 42% of linking
+       V8's mksnapshot, its threads contending for the index) */
+    size_t chunk;
     int want;                  /* helpers still wanted (under mu) */
     int active;                /* helpers assigned and not done (under mu) */
     pthread_cond_t done;       /* active reached 0 */
@@ -338,9 +342,14 @@ static void loop_run(port::TaskLoop *l)
 {
     size_t i;
 
-    while ((i = atomic_fetch_add_explicit(&l->next, 1, memory_order_relaxed)) <
-           l->n)
-        l->fn(l->arg, i);
+    while ((i = atomic_fetch_add_explicit(&l->next, l->chunk,
+                                          memory_order_relaxed)) < l->n) {
+        size_t end = l->n;
+        if (l->chunk < end - i)
+            end = i + l->chunk;
+        for (; i < end; i++)
+            l->fn(l->arg, i);
+    }
 }
 
 static void *thread_main(void *arg)
@@ -402,12 +411,16 @@ static uint64_t clock_ns(void)
 /* VTASK_SMALL_ITEMS: waking a thread costs about as much as 50 us of work */
 #define VTASK_PROBE_NS 30000u
 constexpr auto VTASK_HELPER_NS = 60000u;
+/* a claim of small items: about this much work, and at least this many claims per thread */
+constexpr auto VTASK_CLAIM_NS = 5000u;
+constexpr auto VTASK_CLAIMS_PER_THREAD = 8u;
 
 void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
                        unsigned flags)
 {
     port::TaskLoop l;
     size_t i = 0;
+    size_t chunk = 1;
     int helpers;
     bool outside;
 
@@ -432,6 +445,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
         /* the cost of the items left, by the cost of those run */
         left = static_cast<uint64_t>(n - i) * (el / i + 1);
         w = left / VTASK_HELPER_NS;
+        chunk = VTASK_CLAIM_NS / (el / i + 1);
         if (w > static_cast<uint64_t>(width - 1)) {
             helpers = width - 1;
         } else {
@@ -447,9 +461,18 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
             fn(arg, i);
         return;
     }
+    {
+        size_t most = (n - i) / (VTASK_CLAIMS_PER_THREAD *
+                                 (static_cast<size_t>(helpers) + 1));
+        if (chunk > most)
+            chunk = most;
+        if (chunk < 1)
+            chunk = 1;
+    }
     l.fn = fn;
     l.arg = arg;
     l.n = n;
+    l.chunk = chunk;
     atomic_init(&l.next, i);
     l.want = helpers;
     l.active = 0;
