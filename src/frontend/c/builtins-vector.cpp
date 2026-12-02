@@ -912,6 +912,48 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
                                cc::AST_CAST_VOID);
         return true;
     }
+    if (!strcmp(name, "minps") || !strcmp(name, "maxps")) {
+        /* a < b (a > b) ? a : b per lane, as the instruction (b when either is
+           a NaN): a vector compare's mask selects a's bits, b ^ ((a ^ b) & m) */
+        if (args->n != 2) {
+            *out = cc::node_error_new(c, loc);
+            return true;
+        }
+        cc::ast_qualified_type ft =
+            cc::type_vector(c, cc::type_basic(cc::AST_TYPE_FLOAT), 16);
+        cc::ast_qualified_type wt = cc::type_vector(c, it, 16);
+        uint32_t pre = 0;
+        uint32_t a =
+            cc::vector_hold(c,
+                            cc::cast_insert(c, cc::node_rvalue(c, args->v[0]),
+                                            ft, cc::AST_CAST_NOP),
+                            ft, &pre, loc);
+        uint32_t b =
+            cc::vector_hold(c,
+                            cc::cast_insert(c, cc::node_rvalue(c, args->v[1]),
+                                            ft, cc::AST_CAST_NOP),
+                            ft, &pre, loc);
+        int op = lex::LEX_TOKEN_LESS;
+        if (name[1] == 'a')
+            op = lex::LEX_TOKEN_GREATER;
+        uint32_t mask = cc::node_binary_new(c, op, cc::type_vector_mask(c, ft),
+                                            cc::node_rvalue(c, a),
+                                            cc::node_rvalue(c, b), loc);
+        mask = cc::cast_insert(c, mask, wt, cc::AST_CAST_NOP);
+        uint32_t ai =
+            cc::cast_insert(c, cc::node_rvalue(c, a), wt, cc::AST_CAST_NOP);
+        uint32_t bi =
+            cc::cast_insert(c, cc::node_rvalue(c, b), wt, cc::AST_CAST_NOP);
+        uint32_t diff = cc::vector_op(c, lex::LEX_TOKEN_CARET, wt, ai, bi, loc);
+        diff = cc::vector_op(c, lex::LEX_TOKEN_AMPERSAND, wt, diff, mask, loc);
+        uint32_t result = cc::vector_op(
+            c, lex::LEX_TOKEN_CARET, wt,
+            cc::cast_insert(c, cc::node_rvalue(c, b), wt, cc::AST_CAST_NOP),
+            diff, loc);
+        *out = cc::lowering_sequence(
+            c, pre, cc::cast_insert(c, result, rt, cc::AST_CAST_NOP));
+        return true;
+    }
     if (!strcmp(name, "undef128")) {
         /* any value: a fresh automatic variable's */
         uint32_t sym = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, rt, loc);
