@@ -744,7 +744,7 @@ semantic_analysis::constraint_alias_parameter(entity_index t, token_index i,
 {
     /* (a member of a class template's specialization: the alias is one of
        its members, using B = V;) */
-    entity_index e = 0;
+    entity_index e{};
     if (members)
         e = entity_table.find(members, tokens.identifier(i));
     if (!e)

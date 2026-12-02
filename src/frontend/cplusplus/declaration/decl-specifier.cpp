@@ -1678,7 +1678,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 /* an alias template whose arguments are all defaulted,
                    written without them (V8's SimdShuffle::ShuffleArray) */
                 if (cand) {
-                    type_index aliased = 0;
+                    type_index aliased{};
                     analysis_result defaulted = analysis_result::well_formed;
                     if (alias_template_defaulted(seq, cand, aliased,
                                                  defaulted)) {
@@ -2308,7 +2308,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
         /* an alias template whose arguments are all defaulted, written
            without them */
         if (!e && cand) {
-            type_index aliased = 0;
+            type_index aliased{};
             analysis_result defaulted = analysis_result::well_formed;
             if (alias_template_defaulted(n, cand, aliased, defaulted)) {
                 if (defaulted != analysis_result::well_formed)

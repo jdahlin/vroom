@@ -4812,7 +4812,7 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
 bool semantic_analysis::derived_from(entity_index derived, entity_index base)
 {
     bool ambiguous = false;
-    return base_step(derived, base, ambiguous) != 0;
+    return static_cast<bool>(base_step(derived, base, ambiguous));
 }
 
 /* whether class c has a constructor template and source is another
