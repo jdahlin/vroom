@@ -38,6 +38,10 @@ def spell(slot, lo, hi, variant, scale=1):
         reg = ("x" if wide else "w") + str(r)
         ops = ["lsl", "lsr", "asr"] + (["ror"] if "logic" in slot else [])
         return [reg, f"{reg}, {ops[0]} #3", f"{reg}, {ops[-1]} #{31 if not wide else 63}", f"{reg}, {ops[1]} #0"][variant % 4]
+    if slot in ("ext_w", "ext_x_w"):
+        return [f"w{r}", f"w{r}, uxtb #2", f"w{r}, sxtw", f"w{r}, uxth #4"][variant % 4]
+    if slot == "ext_x_x":
+        return [f"x{r}", f"x{r}, lsl #3", f"x{r}, sxtx #1", f"x{r}, uxtx"][variant % 4]
     if slot.startswith("mov_wide"):
         top = 48 if slot.endswith("64") else 16
         return ["#5", "#65535", f"#9, lsl #{top}", "#1, lsl #16"][variant % 4]

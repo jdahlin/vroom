@@ -456,7 +456,6 @@ static const Mn mns[] = {
     {a64_op::dmb, K_BARRIER, 0xd50330bf, 0},
     {a64_op::dsb, K_BARRIER, 0xd503309f, 0},
     {a64_op::dup, K_DUP, 0, 0},
-    {a64_op::eon, K_LOGIC, 2, 1},
     {a64_op::eor, K_LOGIC, 2, 0},
     {a64_op::eor3, K_SHA512, 0xce000000, 3},
     {a64_op::ext, K_EXT, 0x2e000000, 0},
@@ -4052,6 +4051,62 @@ static bool place(const a64_form &form, const a64_arg &arg, const A64Op *o,
         word |= a64_put(form, arg.operand, first.reg) |
                 a64_put(form, arg.base, kind << 6 | amount);
         at += 1 + (shift != nullptr);
+        return true;
+    }
+    case a64_slot::ext_w:
+    case a64_slot::ext_x_w:
+    case a64_slot::ext_x_x: {
+        bool x_reg = arg.slot == a64_slot::ext_x_x;
+        if (!(x_reg ? isx(&first) : isw(&first)) || first.sp)
+            return false;
+        int option = 2; /* uxtw */
+        if (x_reg)
+            option = 3; /* uxtx, which lsl stands for */
+        unsigned amount = 0;
+        const A64Op *shift = o + at + 1;
+        bool given = at + 1 < n && shift->kind == A64O_SHIFT;
+        if (given) {
+            switch (shift->shift) {
+            case A64_LSL:
+                if (arg.slot == a64_slot::ext_x_w)
+                    return false;
+                break;
+            case A64_UXTB:
+            case A64_UXTH:
+            case A64_UXTW:
+                if (x_reg)
+                    return false;
+                option = shift->shift - A64_UXTB;
+                break;
+            case A64_SXTB:
+            case A64_SXTH:
+            case A64_SXTW:
+                if (x_reg)
+                    return false;
+                option = shift->shift - A64_SXTB + 4;
+                break;
+            case A64_UXTX:
+                if (!x_reg)
+                    return false;
+                break;
+            case A64_SXTX:
+                if (!x_reg)
+                    return false;
+                option = 7;
+                break;
+            default:
+                return false;
+            }
+            if (shift->hasamt) {
+                if (shift->imm < 0 || shift->imm > 4)
+                    return false;
+                amount = static_cast<unsigned>(shift->imm);
+            }
+        }
+        word |= a64_put(form, arg.operand, first.reg) |
+                a64_put(form, arg.base,
+                        static_cast<uint32_t>(option) << 3 | amount);
+        at += 1 + given;
         return true;
     }
     case a64_slot::mov_wide32:

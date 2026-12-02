@@ -87,6 +87,9 @@ bool classify(const Database &db, const Record &type, Arg &arg)
         {"arith_shifted_reg64", "shreg_arith64"},
         {"logical_shifted_reg32", "shreg_logic32"},
         {"logical_shifted_reg64", "shreg_logic64"},
+        {"arith_extended_reg32_i32", "ext_w"},
+        {"arith_extended_reg32to64_i64", "ext_x_w"},
+        {"arith_extendlsl64", "ext_x_x"},
         {"ccode", "cond"},
         {"movimm32_shift", "mov_wide32"},
         {"movimm64_shift", "mov_wide64"}};
@@ -294,13 +297,20 @@ bool make_args(const Database &db, const std::vector<Syn> &syntax,
                 /* "$imm$shift": the type of the second names the slot */
                 auto second = bindings.find(syn.base);
                 if (second == bindings.end() ||
-                    !classify(db, *second->second.type, arg) ||
-                    arg.slot.rfind("mov_wide", 0) != 0)
+                    !classify(db, *second->second.type, arg))
                     return false;
                 arg.base = second->second.field;
-                if (field_width(form, arg.name) != 16 ||
-                    field_width(form, arg.base) != 2)
+                if (arg.slot.rfind("mov_wide", 0) == 0) {
+                    if (field_width(form, arg.name) != 16 ||
+                        field_width(form, arg.base) != 2)
+                        return false;
+                } else if (arg.slot == "ext_x_x") {
+                    if (field_width(form, arg.name) != 5 ||
+                        field_width(form, arg.base) != 6)
+                        return false;
+                } else {
                     return false;
+                }
                 used.insert(arg.name);
                 used.insert(arg.base);
                 form.args.push_back(arg);
@@ -308,17 +318,26 @@ bool make_args(const Database &db, const std::vector<Syn> &syntax,
             }
             if (!classify(db, *b->second.type, arg))
                 return false;
-            if (arg.slot.rfind("shreg_", 0) == 0) {
-                /* "$Rm_and_shift": the Rm and shift fields */
-                const std::string tail = "_and_shift";
+            if (arg.slot.rfind("shreg_", 0) == 0 || arg.slot == "ext_w" ||
+                arg.slot == "ext_x_w") {
+                /* "$Rm_and_shift" / "$Rm_and_extend": two fields */
+                bool extend = arg.slot.rfind("ext_", 0) == 0;
+                std::string tail = "_and_shift";
+                if (extend)
+                    tail = "_and_extend";
                 if (arg.name.size() <= tail.size() ||
                     arg.name.compare(arg.name.size() - tail.size(), tail.size(),
                                      tail) != 0)
                     return false;
                 arg.name = arg.name.substr(0, arg.name.size() - tail.size());
                 arg.base = "shift";
+                unsigned aux_width = 8;
+                if (extend) {
+                    arg.base = "extend";
+                    aux_width = 6;
+                }
                 if (field_width(form, arg.name) != 5 ||
-                    field_width(form, arg.base) != 8)
+                    field_width(form, arg.base) != aux_width)
                     return false;
                 used.insert(arg.name);
                 used.insert(arg.base);
@@ -385,9 +404,15 @@ bool describe(const Database &db, const Record &r, Form &form,
     for (const char *list : {"OutOperandList", "InOperandList"}) {
         Value dag = db.field(r, list);
         for (size_t i = 1; i < dag.elements.size(); ++i) {
-            if (!dag.elements[i].record)
+            const Record *type = dag.elements[i].record;
+            /* a composite operand "(shifted_reg $Rm, $shift):$Rm_and_shift"
+             * is a dag whose operator is its type */
+            if (!type && dag.elements[i].kind == Value::dag &&
+                !dag.elements[i].elements.empty())
+                type = dag.elements[i].elements[0].record;
+            if (!type)
                 return false;
-            bindings[dag.names[i]] = {dag.elements[i].record, dag.names[i]};
+            bindings[dag.names[i]] = {type, dag.names[i]};
         }
     }
     std::set<std::string> used;
@@ -740,7 +765,8 @@ int main(int argc, char **argv)
         "fpr128, imm,\n"
         "    vec_8b, vec_16b, vec_4h, vec_8h, vec_2s, vec_4s, vec_1d, vec_2d,\n"
         "    addsub_imm, logical_imm32, logical_imm64, shreg_arith32,\n"
-        "    shreg_arith64, shreg_logic32, shreg_logic64, mov_wide32,\n"
+        "    shreg_arith64, shreg_logic32, shreg_logic64, ext_w, ext_x_w,\n"
+        "    ext_x_x, mov_wide32,\n"
         "    mov_wide64, cond,\n"
         "    mem_base, mem_off, mem_pre, mem_post\n"
         "};\n\n"
@@ -858,7 +884,8 @@ int main(int argc, char **argv)
         " * the shift as bits 11:0 and 12; logical_imm*: N:immr:imms; cond) "
         "*/\n"
         "template <a64_slot Slot>\nstruct a64_value {\n    uint32_t v;\n};\n\n"
-        "/* a register and its shift: shift = type << 6 | amount */\n"
+        "/* a register and its shift (shreg_*: shift = type << 6 | amount) or\n"
+        " * extend (ext_*: shift = option << 3 | amount) */\n"
         "template <a64_slot Slot>\nstruct a64_shifted {\n    uint8_t n;\n"
         "    uint8_t shift;\n};\n\n"
         "/* a 16-bit immediate and its left shift in bits (0, 16, 32, 48) */\n"
@@ -873,7 +900,7 @@ int main(int argc, char **argv)
         "1))\n           << lsb;\n}\n\n";
     auto is_mem = [](const Arg &a) { return a.slot.rfind("mem_", 0) == 0; };
     auto is_shifted = [](const Arg &a) {
-        return a.slot.rfind("shreg_", 0) == 0;
+        return a.slot.rfind("shreg_", 0) == 0 || a.slot.rfind("ext_", 0) == 0;
     };
     auto is_movimm = [](const Arg &a) {
         return a.slot.rfind("mov_wide", 0) == 0;

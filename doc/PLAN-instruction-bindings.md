@@ -332,3 +332,15 @@ against llvm-mc.  enc.cpp is 4452 lines: the table-driven `place` is as large
 as what it replaced for these classes, so the gain here is one description
 (the .td) for what were hand-written shapes; the big deletions come with the
 classes that stay whole (add/sub, logical, ldr/str, SIMD).
+
+IB2, correction and extended registers: the shifted-register slots of the
+previous step were never used: a composite operand is a nested dag
+`(arith_shifted_reg32 $Rm, $shift):$Rm_and_shift` whose operator is its type,
+which the generator read as no type at all (no simple form had the slot).  Fixed
+with extended registers (ext_w, ext_x_w, ext_x_x: Rm and option << 3 | amount):
+4924 forms, all identical to llvm-mc; only `eon` leaves the table, because
+add/sub/and/orr/... keep forms the .td does not describe (relocations, sp).
+Coverage of enc.cpp (llvm-cov, vasm built with -fprofile-instr-generate, the
+corpus and vas-obj) shows no handler class that the generic path has made
+unreachable on those inputs: what is left is the part of each class that the
+.td has no form for.
