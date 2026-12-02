@@ -1253,6 +1253,19 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     if (is_expansion_element(e) && j + 1 == a.count &&
                         e.value != UINT32_MAX)
                         continue;
+                    /* a non-type element: a constant, or a non-type
+                       parameter's name, deduced as one outside a pack
+                       (V8's GetResultLocationAndSizeHelper<index,
+                       OperandType::kRegOut, operands...> beside <index,
+                       operand, operands...>); an expression of
+                       parameters is not ordered */
+                    if (e.kind == template_argument::kind_t::value) {
+                        if (e.template_entity &&
+                            entity_table[e.template_entity].kind ==
+                                entity_kind::dependent_value)
+                            unknown = true;
+                        continue;
+                    }
                     if (e.kind != template_argument::kind_t::template_name &&
                         (e.kind != template_argument::kind_t::type ||
                          !orderable(e.type, false)))
