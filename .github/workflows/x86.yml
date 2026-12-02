@@ -66,6 +66,9 @@ jobs:
           key: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
       - run: ci/premerge.sh ${{ matrix.job }}
+        env:
+          # pushes to main run every level (ci/premerge.sh CXX_RUN_LEVELS)
+          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

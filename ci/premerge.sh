@@ -22,6 +22,12 @@ set -u
 JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|wasm|win64}
 cd "$(dirname "$0")/.."
 J=${CI_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
+# cxx-run's -O levels: -O0 (its symbols are compared with clang's) and -O2
+# (VIR, the default) on PRs and premerge; all four with CI_FULL=1 (pushes to
+# main, which also fill the caches).  A miscompile that only -O1 or -O3 showed
+# has not happened so far: the ones found failed at -O2 as well.
+CXX_RUN_LEVELS=02
+[ -z "${CI_FULL:-}" ] || CXX_RUN_LEVELS=0123
 BUILD=$(python3 -c 'import sys; sys.path.insert(0, "bench"); import hostenv; print(hostenv.BUILD)')
 LOGS=$(dirname "$BUILD")/ci-logs
 mkdir -p "$LOGS"
@@ -79,7 +85,7 @@ arm64)
 	# builtins with a C body leave no helper call at any level
 	step builtin-bodies python3 bench/vcc-builtin-bodies.py --vpp "$BUILD/vpp"
 	# C++ programs lowered to C's AST (vpp -c, -O0..-O3) run as clang++'s under qemu
-	step cxx-run      python3 bench/cxx-run.py -j "$J"
+	step cxx-run      python3 bench/cxx-run.py -j "$J" -O "$CXX_RUN_LEVELS"
 	step cxx-reuse    python3 bench/cxx-reuse.py -j "$J"
 	# programs using libc++ headers: OK or a clean refusal, never a crash (needs libc++ headers; skipped without)
 	[ -d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}" ] && step cxx-libcxx-apps python3 bench/cxx-libcxx-apps.py -j "$J" --bin-dir "$BUILD"
@@ -258,7 +264,7 @@ asan)
 	step diag         python3 bench/vcc-diag.py -j "$J" --bin-dir "$B"
 	step field-uses   python3 bench/vcc-field-uses.py -j "$J" --bin-dir "$B"
 	# the C++ front end compiling its run tests: its own memory errors
-	step cxx-run      env VCC_BIN="$B" python3 bench/cxx-run.py -j "$J"
+	step cxx-run      env VCC_BIN="$B" python3 bench/cxx-run.py -j "$J" -O "$CXX_RUN_LEVELS"
 	step stress       python3 bench/vcc-stress.py --bin-dir "$B"
 	step vccd         python3 bench/vccd-test.py --bin-dir "$B"
 	step vlink-bad    python3 bench/vlink-bad.py --bin-dir "$B"
