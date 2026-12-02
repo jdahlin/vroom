@@ -244,6 +244,15 @@ static inline uint32_t alloc_block_last(const vir::Function *f, uint32_t b)
 {
     return f->blocks[b].first + f->blocks[b].insn_count - 1;
 }
+/* whether instructions first..last (a loop's) have a call */
+static bool alloc_positions_have_call(const vir::Function *f, uint32_t first,
+                                      uint32_t last)
+{
+    for (uint32_t i = first; i <= last; i++)
+        if (vir::op_is_call(f->insns[i].op))
+            return true;
+    return false;
+}
 
 static uint32_t
 alloc_value_block(const vir::Function *f,
@@ -1982,6 +1991,13 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                             !((!u || u > e) &&
                               !(ax.vfl[q] & vir::VIR_ALLOC_FLAG_CALL_FIRST) &&
                               vir::alloc_value_is_read_next(a, b, q));
+                /* a loop header's parameter that the loop's body reads, in a loop without a
+                   call: used on every trip, though not by the header (a loop-carried vector
+                   whose first value crossed a call before the loop) */
+                if (late && loop_header && u && u <= ax.lendpos[l] &&
+                    !(ax.vfl[q] & vir::VIR_ALLOC_FLAG_CALL_FIRST) &&
+                    !vir::alloc_positions_have_call(f, k->first, ax.lendpos[l]))
+                    late = false;
 
                 if (u == e && t->op == vir::VIR_OP_BR && t->a <= b) {
                     /* only passed on, to a parameter placed already (a loop's header): where

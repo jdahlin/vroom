@@ -160,7 +160,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     const qualified_type both[] = {to, m.type};
     for (size_t side = 0; side < 2; side++) {
         qualified_type t = both[side];
-        /* [basic.types.general]/9: an array of trivially copyable
+        /* [basic.types]/9: an array of trivially copyable
            elements is trivially copyable (std::bit_cast of a char array:
            V8's heap snapshot generator) */
         while (side == 1 &&
