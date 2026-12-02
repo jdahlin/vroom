@@ -381,6 +381,14 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                                 return false;
                             continue;
                         }
+                        /* (a non-type element, a template parameter's
+                           name among them: IS<k> for int... of IS, V8's
+                           Module::InState<SourceTextModule, kFromState>) */
+                        if (e.kind == template_argument::kind_t::value) {
+                            if (!deduce_argument(e, f, deduced, set))
+                                return false;
+                            continue;
+                        }
                         if (e.kind != template_argument::kind_t::type ||
                             !deduce_type(e.type, f.type, deduced, set, exact))
                             return false;

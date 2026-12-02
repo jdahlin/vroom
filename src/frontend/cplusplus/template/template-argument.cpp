@@ -153,6 +153,15 @@ void semantic_analysis::bind_template_argument(entity_index scope,
             const template_argument x = pack_arguments[a.value + k];
             entity_index e = 0;
             if (x.kind == template_argument::kind_t::value &&
+                x.template_entity && x.count != UINT32_MAX) {
+                /* a value-dependent element: the parameter it names, as
+                   for an argument that is no pack (InState<kFrom> through
+                   an alias whose pack is expanded: the element stays
+                   kFrom, not a constant of its position) */
+                elements.append(x.template_entity);
+                continue;
+            }
+            if (x.kind == template_argument::kind_t::value &&
                 type_table[x.type.unqualified()].kind ==
                     type_kind::class_type) {
                 elements.append(entity_index_in(x.value));
