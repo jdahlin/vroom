@@ -305,6 +305,20 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
     const semantic_node &right = node(n.b);
+    if (a && n.c && right.kind == semantic_kind::construct && !right.a &&
+        side_effect_free(a)) {
+        /* [class.copy.elision]/1, [dcl.init]/17.6.1: a member initialized
+           from a prvalue of its class (V8's text_builder_(TextBuilder{...}))
+           is that object, its constructor called on the member: a
+           temporary copied in as bytes would leave a SmallVector pointing
+           at the temporary's inline storage */
+        cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+        uint32_t made = construct_at(right, a, 0, right.at);
+        if (!made)
+            return 0;
+        cc::ast_qualified_type pointer = pointer_to(t);
+        return dereference(comma(pointer, made, address_of(a, pointer)), t);
+    }
     bool destroyed =
         !n.c && !is_glvalue(right) &&
         record(right.type).kind == type_kind::class_type &&
