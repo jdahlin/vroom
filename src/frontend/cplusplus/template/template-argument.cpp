@@ -1803,8 +1803,10 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
        needs the function emitted with it: not analysed) */
     if (local_static) {
         entity_index owner = enclosing_function(entity_table, e);
-        local_static = owner && !entity_table[owner].instantiation &&
-                       !entity_table[owner].inline_;
+        local_static =
+            owner && !entity_table[owner].instantiation &&
+            (!entity_table[owner].inline_ ||
+             entity_table[owner].linkage_of_name == linkage::internal);
     }
     if ((x.kind != entity_kind::variable && x.kind != entity_kind::function) ||
         (x.instantiation && x.kind != entity_kind::function) ||

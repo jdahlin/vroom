@@ -151,8 +151,9 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
             if (entity_table[named].kind == entity_kind::variable &&
                 !entity_table[named].automatic) {
                 entity_index owner = enclosing_function(entity_table, named);
-                if (owner && !entity_table[owner].inline_ &&
-                    !entity_table[owner].instantiation)
+                if (owner && !entity_table[owner].instantiation &&
+                    (!entity_table[owner].inline_ ||
+                     entity_table[owner].linkage_of_name == linkage::internal))
                     return true;
             }
             return entity_table[named].linkage_of_name == linkage::internal ||
