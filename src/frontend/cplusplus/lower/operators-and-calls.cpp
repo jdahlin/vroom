@@ -347,8 +347,13 @@ uint32_t c_lowering::assignment(const semantic_node &n)
     if (preprocessing_op_or_punc_primary(static_cast<preprocessing_op_or_punc>(
             n.op)) == preprocessing_op_or_punc::EQUAL) {
         const struct type &r = record(n.type);
-        if (empty_object(n.type) && side_effect_free(a)) {
-            /* nothing is stored; the assignment's value, the object */
+        if (empty_object(n.type)) {
+            /* [intro.object]/8: an empty class's byte may be another
+               member's ([[no_unique_address]]): nothing is stored, whatever
+               names the object (libc++'s __hash_function() = std::move(..)
+               through a function's reference: a stored byte was the low one
+               of the table's size); the right operand, then the left one,
+               evaluated ([expr.ass]/1); the assignment's value, the object */
             cc::ast_qualified_type at = pointer_to(t);
             return dereference(comma(at, cast(b, void_type, cc::AST_CAST_VOID),
                                      address_of(a, at)),
