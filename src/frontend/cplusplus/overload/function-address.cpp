@@ -202,12 +202,27 @@ bool semantic_analysis::qualifier_chain_function_set(const token_index *names,
         lookup_result found = lookup_unqualified(name, lookup_filter::any);
         if (i)
             found = lookup_qualified(scope, name, lookup_filter::any);
-        if (!found.entity || found.ambiguous || found.unknown ||
-            (!is_class_entity(found.entity) && !is_namespace(found.entity)))
+        if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = found.entity;
+        scope = named_scope(found.entity);
+        if (!is_class_entity(scope) && !is_namespace(scope))
+            return false;
     }
     return scoped_function_set(scope, at, out);
+}
+
+/* [basic.lookup.qual]/1: the scope a nested-name-specifier's name
+   nominates: a class or namespace, or the class a typedef-name (an alias, a
+   template parameter bound to a class in an instantiation: V8's
+   static_cast<Sig>(&T::Process)) denotes */
+entity_index semantic_analysis::named_scope(entity_index e) const
+{
+    if (!e || entity_table[e].kind != entity_kind::typedef_name)
+        return e;
+    const struct type &t = type_table[entity_table[e].type.unqualified()];
+    if (t.kind == type_kind::class_type && is_class_entity(t.entity))
+        return t.entity;
+    return e;
 }
 
 bool semantic_analysis::qualified_function_set(token_index qualifier,
@@ -218,7 +233,7 @@ bool semantic_analysis::qualified_function_set(token_index qualifier,
         lookup_unqualified(tokens.identifier(qualifier), lookup_filter::any);
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
-    return scoped_function_set(scope.entity, at, out);
+    return scoped_function_set(named_scope(scope.entity), at, out);
 }
 
 bool semantic_analysis::scoped_function_set(entity_index c, token_index at,

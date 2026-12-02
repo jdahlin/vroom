@@ -9538,6 +9538,7 @@ class semantic_analysis
     bool scoped_function_set(entity_index c, token_index at,
                              function_set &out) const;
     /* ... that N::f names, N the identifier at token qualifier */
+    entity_index named_scope(entity_index e) const;
     bool qualified_function_set(token_index qualifier, token_index at,
                                 function_set &out) const;
     /* ... that A::B::f names: the plain names before it, outermost first */
