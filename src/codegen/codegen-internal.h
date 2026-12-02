@@ -324,6 +324,9 @@ struct codegen_unit {
        is making another's */
     uint32_t *local_owner;
     int local_register_count; /* locals given callee-saved registers per function (VCC_LREGS) */
+    /* this round's number among all rounds of the process: what
+       em_argument_borrowed's per-thread answers were found in */
+    uint64_t borrow_serial;
     bool cleanups_disabled; /* VCC_NOOPT: no opt.c clean-ups (to compare) */
     i128 *constant_written_values;
     /* per CODEGEN_SYMBOL_CONSTANT_WRITTEN variable: the one constant it is assigned */ /* per function: prepass state (0 no, 1 running, 2 done) */
@@ -1179,8 +1182,8 @@ VPRIV bool em_tail_target_ok(codegen_context *e, uint32_t s);
 VPRIV bool em_tail_returns_twice(codegen_context *e, uint32_t s);
 VPRIV void em_tail_sites_find(codegen_context *e, uint32_t fn);
 VPRIV bool em_tail_site(const codegen_context *e, uint32_t call);
-VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint32_t fn, uint32_t i,
-                                    uint32_t arg);
+VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
+                                    uint32_t fn, uint32_t i, uint32_t arg);
 VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
                              uint32_t maxargs, uint32_t *callee);
 VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr);

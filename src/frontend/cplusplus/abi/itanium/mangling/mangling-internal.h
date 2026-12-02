@@ -456,6 +456,7 @@ class itanium_mangler
     entity_index
     local_function(entity_index e,
                    optional<entity_index &> local_class = {}) const;
+    void keep_local_entity_ordinal(entity_index e, uint64_t ordinal) const;
     uint64_t local_class_ordinal(entity_index c, entity_index function) const;
     void local_class_discriminator(entity_index c, entity_index function);
     bool closure_type_name(entity_index c);

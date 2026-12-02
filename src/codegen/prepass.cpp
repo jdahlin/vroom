@@ -1001,7 +1001,8 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                 uint32_t to = codegen_call_direct_callee(c, x->a, &ref);
 
                 if (to)
-                    P->borrowed = em_argument_borrowed(c, to, i, a);
+                    P->borrowed =
+                        em_argument_borrowed(c, P->E->borrow_serial, to, i, a);
             }
             lab |= codegen_prepass_node_walk(P, a);
         }
