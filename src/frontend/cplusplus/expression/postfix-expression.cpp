@@ -3144,6 +3144,32 @@ analysis_result semantic_analysis::template_call(
                 group.append(g);
         }
     }
+    /* [namespace.udir]/6: the templates of the name that a using-directive's
+       namespace (an unnamed one's, beside the one lookup found first) has
+       are overloads with it */
+    if (!qualified) {
+        owned_array<entity_index> declared;
+        size_t uses_before = name_uses.size();
+        {
+            scoped_value<owned_array<entity_index> *> collecting(
+                collected_names, &declared);
+            lookup_unqualified(tokens.identifier(name), lookup_filter::any);
+        }
+        name_uses.resize(uses_before);
+        for (entity_index held : declared) {
+            owned_array<template_ref> extra;
+            function_template_overloads(held, extra);
+            for (template_ref g : extra) {
+                bool present = false;
+                for (template_ref existing : group)
+                    if (function_templates[existing].entity ==
+                        function_templates[g].entity)
+                        present = true;
+                if (!present)
+                    group.append(g);
+            }
+        }
+    }
     owned_array<entity_index> associated_classes, associated_spaces;
     if (!qualified &&
         !associated_namespaces(types, associated_classes, associated_spaces))
