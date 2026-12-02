@@ -30,6 +30,8 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <math.h>
+
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
@@ -355,8 +357,8 @@ bool long_double_encode(uint8_t fraction_bits, double d,
     return true;
 }
 
-/* ... and the double whose encoding bits are; false: none is (a value a
-   double does not hold, a pseudo-denormal) */
+/* [basic.fundamental]/12: ... and the double whose encoding bits are;
+   false: none is (a value a double does not hold, a pseudo-denormal) */
 bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
                         double &d)
 {
@@ -2718,7 +2720,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
         owned_buffer text;
         if (!predefined_name_text(x.entity_b(),
-                                  static_cast<predefined_name_form>(x.op), text,
+                                  static_cast<PredefinedNameForm>(x.op), text,
                                   x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;

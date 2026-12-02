@@ -1965,7 +1965,7 @@ enum class semantic_kind : uint8_t {
        char*.  Inside a default_argument it is the call's */
     source_location,
     /* [dcl.fct.def.general]/8 __func__, and [ext:clang_predefined_names]'s
-       __FUNCTION__ and __PRETTY_FUNCTION__: op: a predefined_name_form; b:
+       __FUNCTION__ and __PRETTY_FUNCTION__: op: a PredefinedNameForm; b:
        the function it is written in (0: none); an lvalue of type const
        char[N], the function's name as a string constant.  With op
        raw_literal, [lex.ext]/3's str of a raw literal operator call: the
@@ -2069,12 +2069,7 @@ enum class semantic_kind : uint8_t {
 };
 
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
-enum class predefined_name_form : uint8_t {
-    func,
-    function,
-    pretty,
-    raw_literal
-};
+enum class PredefinedNameForm : uint8_t { func, function, pretty, raw_literal };
 
 /* [ext:clang_source_location]: the value a source_location node has */
 enum class source_location_builtin : uint8_t {
@@ -7977,11 +7972,11 @@ class semantic_analysis
     /* whether the template's parameters (template_parameter_entities from
        first) are another's (from other_first) of the same kinds and
        types, count of each */
-    enum class defaults_match { yes, no, unknown };
+    enum class DefaultsMatch { yes, no, unknown };
     /* [temp.arg.template]/4: class specialization c's arguments from
        position given on are its template's defaults for them */
-    defaults_match trailing_arguments_are_defaults(entity_index c,
-                                                   uint32_t given);
+    DefaultsMatch trailing_arguments_are_defaults(entity_index c,
+                                                  uint32_t given);
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
     /* [temp.param]/10: a class template redeclaration's default
@@ -8690,8 +8685,8 @@ class semantic_analysis
     /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: the characters
        (no NUL) of the name `form` of function f, as clang spells it; false
        when it cannot be (a typedef-name clang prints is lost); a raw
-       literal's (predefined_name_form::raw_literal) from token at */
-    bool predefined_name_text(entity_index f, predefined_name_form form,
+       literal's (PredefinedNameForm::raw_literal) from token at */
+    bool predefined_name_text(entity_index f, PredefinedNameForm form,
                               owned_buffer &out, token_index at) const;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
@@ -8893,12 +8888,12 @@ class semantic_analysis
     mutable owned_array<uint8_t> unit_local_memo;
     mutable owned_array<entity_index> unit_local_touched;
     mutable uint32_t unit_local_depth = 0;
-    struct unit_local_query {
+    struct UnitLocalQuery {
         const semantic_analysis &analysis;
-        explicit unit_local_query(const semantic_analysis &a);
-        ~unit_local_query();
-        unit_local_query(const unit_local_query &) = delete;
-        unit_local_query &operator=(const unit_local_query &) = delete;
+        explicit UnitLocalQuery(const semantic_analysis &a);
+        ~UnitLocalQuery();
+        UnitLocalQuery(const UnitLocalQuery &) = delete;
+        UnitLocalQuery &operator=(const UnitLocalQuery &) = delete;
     };
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,

@@ -130,14 +130,13 @@ bool semantic_analysis::specialization_visible(entity_index e) const
    other translation unit can name: a type without external linkage, the
    address of a function or object of internal linkage, such a template, or
    a pack with one of these */
-semantic_analysis::unit_local_query::unit_local_query(
-    const semantic_analysis &a)
+semantic_analysis::UnitLocalQuery::UnitLocalQuery(const semantic_analysis &a)
     : analysis(a)
 {
     analysis.unit_local_depth++;
 }
 
-semantic_analysis::unit_local_query::~unit_local_query()
+semantic_analysis::UnitLocalQuery::~UnitLocalQuery()
 {
     if (--analysis.unit_local_depth)
         return;
@@ -148,7 +147,7 @@ semantic_analysis::unit_local_query::~unit_local_query()
 
 bool semantic_analysis::argument_unit_local(const template_argument &a) const
 {
-    unit_local_query query(*this);
+    UnitLocalQuery query(*this);
     switch (a.kind) {
     case template_argument::kind_t::type:
         return type_without_external_linkage(a.type, true, true);
@@ -162,9 +161,10 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
             return false;
         {
             entity_index named = entity_index_in(a.value);
-            /* (a local static of a function no other translation unit
-               defines, neither inline nor a specialization: clang keeps
-               the specialization to this unit) */
+            /* [impl.clang] (a local static of a function no other
+               translation unit defines, neither inline nor a
+               specialization: clang keeps the specialization to this
+               unit) */
             if (entity_table[named].kind == entity_kind::variable &&
                 !entity_table[named].automatic) {
                 entity_index owner = enclosing_function(entity_table, named);
@@ -209,7 +209,7 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
  */
 bool semantic_analysis::unit_local(entity_index e) const
 {
-    unit_local_query query(*this);
+    UnitLocalQuery query(*this);
     uint32_t i = e.index();
     while (unit_local_memo.size() <= i)
         unit_local_memo.append(0);
@@ -270,7 +270,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
                                                       bool visible,
                                                       bool arguments) const
 {
-    unit_local_query query(*this);
+    UnitLocalQuery query(*this);
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
     case type_kind::class_type:
