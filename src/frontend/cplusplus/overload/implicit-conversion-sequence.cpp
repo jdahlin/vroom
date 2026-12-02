@@ -99,6 +99,13 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
             if (is_floating(element) ||
                 fundamental_of(element) == fundamental_type::bfloat16)
                 return of_form(sequence::form::bad);
+        /* integer vectors of the same size convert (a Conversion, as
+           clang ranks its vector conversion); of another size not */
+        if (!is_integral(f.operand) || !is_integral(t.operand))
+            return of_form(sequence::form::unknown);
+        if (size_of_type(from) != size_of_type(to))
+            return of_form(sequence::form::bad);
+        return s;
     }
     fundamental_type ff = fundamental_of(from), tf = fundamental_of(to);
     /* [ext:clang_ext_vector_type] an arithmetic scalar in every lane

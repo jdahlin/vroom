@@ -13,7 +13,7 @@
  "layout_refuted": 208,
  "layout_verified": 24515,
  "lookup_refuted": 38,
- "lookup_verified": 40628,
+ "lookup_verified": 40640,
  "lowering_lowered": 1056,
  "lowering_refuted": 15,
  "runs": 4434,
@@ -21,7 +21,7 @@
  "symbols_verified": 4687,
  "tests": 2867,
  "types_refuted": 34,
- "types_verified": 185306,
+ "types_verified": 185321,
  "unsupported_by_subclause": {
   "basic.def.odr": 150,
   "basic.link": 54,
