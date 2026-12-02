@@ -1960,7 +1960,9 @@ enum class semantic_kind : uint8_t {
     /* [dcl.fct.def.general]/8 __func__, and [ext:clang_predefined_names]'s
        __FUNCTION__ and __PRETTY_FUNCTION__: op: a predefined_name_form; b:
        the function it is written in (0: none); an lvalue of type const
-       char[N], the function's name as a string constant */
+       char[N], the function's name as a string constant.  With op
+       raw_literal, [lex.ext]/3's str of a raw literal operator call: the
+       user-defined literal at `at` without its ud-suffix */
     predefined_name,
     /* [dcl.fct.default]/5: a default argument whose value depends on the
        call that uses it (source_location nodes inside): a: the argument's
@@ -2060,7 +2062,12 @@ enum class semantic_kind : uint8_t {
 };
 
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
-enum class predefined_name_form : uint8_t { func, function, pretty };
+enum class predefined_name_form : uint8_t {
+    func,
+    function,
+    pretty,
+    raw_literal
+};
 
 /* [ext:clang_source_location]: the value a source_location node has */
 enum class source_location_builtin : uint8_t {
@@ -8619,9 +8626,10 @@ class semantic_analysis
     uint32_t invented_parameter_count(SyntaxRef n) const;
     /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: the characters
        (no NUL) of the name `form` of function f, as clang spells it; false
-       when it cannot be (a typedef-name clang prints is lost) */
+       when it cannot be (a typedef-name clang prints is lost); a raw
+       literal's (predefined_name_form::raw_literal) from token at */
     bool predefined_name_text(entity_index f, predefined_name_form form,
-                              owned_buffer &out) const;
+                              owned_buffer &out, token_index at) const;
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct pretty_text {

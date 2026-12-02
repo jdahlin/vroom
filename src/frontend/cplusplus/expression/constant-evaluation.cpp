@@ -2405,8 +2405,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            that a constant expression reads them (cppgc's GetTypename
            compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
         owned_buffer text;
-        if (!predefined_name_text(
-                x.entity_b(), static_cast<predefined_name_form>(x.op), text) ||
+        if (!predefined_name_text(x.entity_b(),
+                                  static_cast<predefined_name_form>(x.op), text,
+                                  x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;
         uint32_t count = static_cast<uint32_t>(text.size()) + 1;
