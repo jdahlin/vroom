@@ -389,3 +389,14 @@ further slice: it must delete more hand-written lines than it adds and leave
 the forms check with zero `differ` and zero lenient lines.  Typed per-form
 encoders for the code generator (IB6) are the next candidate, since no parsing
 is involved; the instruction-parsing interpreter is not to grow.
+
+IB6, codegen: the code generator's instruction words (obj.cpp 38, the emitter's
+helpers in a64.h, sve.inc's bases) are now checked against the forms by
+`bench/a64-isa-check.py --check`: each word, with sf/size/opc bits (31:30,
+23:22) left to the code that ORs them in, must be the fixed bits of some form:
+397 of 398 do (the exception, obj.cpp's register-offset ldr base, lacks the size
+bits).  Converting those sites to the typed encoders was tried on paper
+against the stopping rule and fails it: obj.cpp picks W or X, add or sub,
+from run-time `sf`/`op`, so each hex word becomes a switch over two to eight
+typed calls (more lines), while the constants it would replace are already
+checked.  Not done; the drift check is what stays.

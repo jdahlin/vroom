@@ -53,8 +53,23 @@ def main():
             unmatched.append(f"{n} (no such mnemonic)")
         elif not any((base & mask) == value for mask, value in fs):
             unmatched.append(f"{n} {base:#010x}")
-    print(f"{len(entries)} table entries, {len(entries) - len(unmatched)} match a generated form, "
-          f"{len(unmatched)} do not")
+    # the other hand-written instruction words: the code generator's records
+    # (obj.cpp), SVE's tables, the emitter's helpers (a64.h)
+    everything = [f for fs in by.values() for f in fs]
+    words = 0
+    for rel in ("src/arch/a64/codegen/obj.cpp", "src/arch/a64/as/sve.inc", "src/include/arch/a64/a64.h"):
+        text = open(os.path.join(ROOT, rel)).read()
+        for w in sorted({int(x, 16) for x in re.findall(r"\b0x([0-9a-fA-F]{8})u?\b", text)}):
+            words += 1
+            # the code ORs in size, sf, Q and opc bits later: a base word may
+            # leave bits 31:30 and 23:22 to it
+            loose = 0xc0c00000
+            if not any((w & mask & ~loose) == (value & ~loose) for mask, value in everything):
+                unmatched.append(f"{os.path.basename(rel)} {w:#010x}")
+    in_tables = [u for u in unmatched if u.split()[0] not in ("obj.cpp", "sve.inc", "a64.h")]
+    print(f"{len(entries)} table entries, {len(entries) - len(in_tables)} match a generated form, "
+          f"{len(in_tables)} do not")
+    print(f"{words} words in obj.cpp, sve.inc and a64.h, {len(unmatched) - len(in_tables)} match no form")
     base = os.path.join(ROOT, "bench/a64-isa-check.baseline")
     if a.bless:
         open(base, "w").write("\n".join(sorted(unmatched)) + "\n")
