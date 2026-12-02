@@ -427,7 +427,13 @@ analysis_result semantic_analysis::parameter_pack_expansion(
         return analysis_result::well_formed;
     uint32_t before = 0, after = 0;
     bool in_before = expansion_count(first, found, before);
-    bool in_after = expansion_count(found + 1, end, after);
+    /* (the declarator-id after the ellipsis is the name declared, not a
+       pack it expands: a generic lambda's auto... args inside a function
+       whose own pack is args) */
+    token_index after_from = found + 1;
+    if (after_from < end && tokens[after_from].kind == token_kind::identifier)
+        after_from++;
+    bool in_after = expansion_count(after_from, end, after);
     for (auto seq : d.elements()) {
         if (!seq.decl_specifier_seq())
             continue;
