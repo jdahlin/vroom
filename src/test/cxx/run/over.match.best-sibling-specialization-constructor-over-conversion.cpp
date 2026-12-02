@@ -8,5 +8,5 @@ template <size_t B> struct Big {
   template <size_t O> constexpr explicit operator Big<O>() const { return Big<O>(this); }
   template <typename T> constexpr explicit operator T() const { return static_cast<T>(v); }
 };
-int f(const Big<128> &a) { Big<64> b(a); Big<64> c = static_cast<Big<64>>(a); return b.v + c.v + static_cast<int>(a) + Big<64>(a).v; }
-int main() { Big<128> a; a.v = 2; return f(a) == 8 ? 0 : 1; }
+int f(const Big<128> &a) { Big<64> b(a); Big<64> c = static_cast<Big<64>>(a); return b.v + c.v + static_cast<int>(a) + Big<64>(a).v + Big<64>{a}.v + ((Big<64>)a).v; }
+int main() { Big<128> a; a.v = 2; return f(a) == 12 ? 0 : 1; }

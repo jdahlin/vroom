@@ -2501,7 +2501,10 @@ analysis_result semantic_analysis::constructor_list_initialization(
         bool ambiguous = false, unknown = false;
         entity_index conv = conversion_function_for(arguments[0], unqualified,
                                                     true, ambiguous, unknown);
-        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown) {
+        if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
+            !sibling_specialization_constructor(
+                type_table[type.unqualified()].entity,
+                type_table[arguments[0].type.unqualified()].entity)) {
             bool converted = false;
             VTRY(r, conversion_function_call(list, arguments[0], unqualified,
                                              true, converted));
