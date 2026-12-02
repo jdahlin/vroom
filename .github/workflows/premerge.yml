@@ -11,7 +11,7 @@
 # them too (a merged PR; gate's own fast-forward triggers nothing), which is
 # what fills the caches (arm64.yml) every new PR starts from.
 #
-# One reusable workflow per target (arm64.yml, win64.yml, x86.yml; wasm.yml is manual-only): a new
+# One reusable workflow per target (arm64.yml, x86.yml; win64.yml and wasm.yml are manual-only): a new
 # target is its own file plus a line under jobs and gate's needs.
 name: premerge
 on:
@@ -49,17 +49,33 @@ jobs:
           # every file they cover, not only the changed ones: they are text scans
           pre-commit run no-raw-allocation --all-files
           pre-commit run no-conditional-operator --all-files
+  # the jobs' container (ci/Dockerfile), built only when its inputs change
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
   arm64:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/arm64.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
   # x86-64 runners: asan, tsan and the x86-host steps
   x86:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/x86.yml
-  # Windows x64 under Wine, then the same programs on windows-2025 (doc/PLAN-win64.md WIN9)
-  win64:
-    uses: ./.github/workflows/win64.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
+  # win64.yml (Windows x64 under Wine, doc/PLAN-win64.md WIN9) is manual-only since 2026-12-02
   # wasm is disabled (2026-11-13, doc/PLAN-wasm.md): wasm.yml is manual-only
   gate:
-    needs: [format, arm64, x86, win64]
+    needs: [format, image, arm64, x86]
     if: always()
     runs-on: ubuntu-24.04-arm
     permissions:

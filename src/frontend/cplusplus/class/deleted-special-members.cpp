@@ -281,12 +281,31 @@ bool semantic_analysis::copy_constructor_deleted_by_move(entity_index c) const
     if ((x.defaulted_move_constructor || x.defaulted_move_assignment) &&
         !x.defaulted_copy_constructor)
         return true;
+    /* a defined class's subobjects are fixed: its answer is too */
+    size_t at = c.index();
+    if (x.defined && at < copy_deleted_by_move_memo.size() &&
+        copy_deleted_by_move_memo[at] != 0)
+        return copy_deleted_by_move_memo[at] == 2;
+    bool deleted = false;
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
-        if (copy_constructor_deleted_by_move(k))
-            return true;
-    return false;
+        if (copy_constructor_deleted_by_move(k)) {
+            deleted = true;
+            break;
+        }
+    if (x.defined) {
+        if (at >= copy_deleted_by_move_memo.size()) {
+            size_t old = copy_deleted_by_move_memo.size();
+            copy_deleted_by_move_memo.resize(at + 1);
+            for (size_t i = old; i <= at; i++)
+                copy_deleted_by_move_memo[i] = 0;
+        }
+        copy_deleted_by_move_memo[at] = 1;
+        if (deleted)
+            copy_deleted_by_move_memo[at] = 2;
+    }
+    return deleted;
 }
 
 /* [class.copy.assign]/3: "A user-declared move assignment operator

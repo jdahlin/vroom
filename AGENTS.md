@@ -586,7 +586,7 @@ fast-forwards main when everything is green).  A new harness belongs in
 `ci/premerge.sh` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`make -C src fuzz-regress`).
 
-`win64.yml` (Windows x64, doc/PLAN-win64.md WIN9) has two jobs.  `wine`
+`win64.yml` (Windows x64, doc/PLAN-win64.md WIN9; manual-only since 2026-12-02, not in the gate) has two jobs.  `wine`
 (ubuntu-24.04, Debian container; `ci/setup-debian.sh win64` adds Debian's
 Wine and unpacks the pinned llvm-mingw into `work/llvm-mingw`, its tarball
 cached on the pin) runs `ci/premerge.sh win64`: `vcc-win64.py --ref-only`,
