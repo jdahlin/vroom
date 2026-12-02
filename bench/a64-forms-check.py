@@ -17,21 +17,26 @@ def load(header):
     operands = re.findall(r'"([^"]+)"', re.search(r"a64_operand_names\[\] = \{(.*?)\n\};", h, re.S).group(1))
     first = [int(x) for x in re.search(r"a64_form_first\[a64_op_count \+ 1\] = \{(.*?)\n\};", h, re.S).group(1).replace(",", " ").split()]
     forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8}), (\d+), (\d+), (\d+), (\d+), (\d)\},", h)
-    args = re.findall(r"\{static_cast<a64_operand>\((\d+)\), a64_slot::(\w+), (-?\d+), (-?\d+)\},", h)
+    args = re.findall(r"\{static_cast<a64_operand>\((\d+)\), a64_slot::(\w+), (-?\d+), (-?\d+), static_cast<a64_operand>\((\d+)\), (\d+)\},", h)
     return names, operands, first, forms, args
 
-def spell(slot, lo, hi, variant):
+def spell(slot, lo, hi, variant, scale=1):
     regs = [(1, 17, 30), (0, 9, 28), (30, 2, 15)][variant % 3]
     r = regs[variant % 3]
     if slot == "gpr32": return "wzr" if variant == 3 else f"w{r}"
     if slot == "gpr32sp": return "wsp" if variant == 3 else f"w{r}"
     if slot == "gpr64": return "xzr" if variant == 3 else f"x{r}"
     if slot == "gpr64sp": return "sp" if variant == 3 else f"x{r}"
+    if slot.startswith("mem_"):
+        base = "sp" if variant == 3 else f"x{r}"
+        off = "#" + str(scale * [lo, hi, (lo + hi) // 2, hi][variant % 4])
+        return {"mem_base": f"[{base}]", "mem_off": f"[{base}, {off}]", "mem_pre": f"[{base}, {off}]!",
+                "mem_post": f"[{base}], {off}"}[slot]
     if slot.startswith("vec_"):
         return f"v{r}.{slot[4:]}"
     if slot.startswith("fpr"):
         return {"fpr8": "b", "fpr16": "h", "fpr32": "s", "fpr64": "d", "fpr128": "q"}[slot] + str(r)
-    return "#" + str([lo, hi, (lo + hi) // 2, hi][variant % 4])
+    return "#" + str(scale * [lo, hi, (lo + hi) // 2, hi][variant % 4])
 
 def main():
     ap = argparse.ArgumentParser()
@@ -46,7 +51,7 @@ def main():
             if f[6] != "1": continue
             fa, n = int(f[4]), int(f[5])
             for v in range(4):
-                ops = [spell(args[fa + k][1], int(args[fa + k][2]), int(args[fa + k][3]), v) for k in range(n)]
+                ops = [spell(args[fa + k][1], int(args[fa + k][2]), int(args[fa + k][3]), v, int(args[fa + k][5])) for k in range(n)]
                 lines.append(f"{name} {', '.join(ops)}" if ops else name)
     lines = sorted(set(lines))
     bad = 0; total = len(lines)

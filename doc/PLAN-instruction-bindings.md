@@ -288,3 +288,14 @@ the target's form with the fixed operands folded into `value`, the alias's
 operands in the alias's order (7587 -> 7702 forms; ret, clrex, nop, paciasp,
 mneg, ...).  31 more `mns` rows and k_ret/k_fixed/k_bti are gone; enc.cpp is
 4457 lines (4736 before IB1).  ror stays (K_SHIFT alias of extr).
+
+IB2, memory operands: a syntax with "[$Rn]", "[$Rn, $off]", "[$Rn, $off]!" or
+"[$Rn], $off" gives slots mem_base/mem_off/mem_pre/mem_post (base register,
+offset divided by the operand's scale: isUImm12Offset, isSImmScaled).  The
+parser has no post-index mode: "[xn], #off" is a memory operand and an
+immediate (args_fit).  Forms keep the order they were made in (a real
+instruction, then its aliases): the first form an instruction fits is its
+encoding.  61 more rows (ldp, ldur, ldxr, ldtr, pac*, ...) and eight handler
+classes are gone; enc.cpp is 4374 lines (4736 before IB1).
+Typing (proposal): typed register and immediate types and one generated
+encoder per form instead of slots interpreted at run time (IB6).

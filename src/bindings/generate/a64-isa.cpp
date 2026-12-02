@@ -36,10 +36,12 @@ struct Field {
  * immediate range */
 struct Arg {
     std::string name, slot, suffix; /* suffix: the arrangement (".16b") */
-    int64_t lo = 0, hi = 0;
+    std::string base; /* memory operands: the base register's operand */
+    int64_t lo = 0, hi = 0, scale = 1; /* an immediate is stored / scale */
     bool operator==(const Arg &o) const
     {
-        return name == o.name && slot == o.slot && lo == o.lo && hi == o.hi;
+        return name == o.name && slot == o.slot && base == o.base &&
+               lo == o.lo && hi == o.hi && scale == o.scale;
     }
 };
 
@@ -101,8 +103,11 @@ bool classify(const Database &db, const Record &type, Arg &arg)
         arg.slot = found->second;
         return true;
     }
-    if (!db.derives(type, "Operand") || !db.has_field(type, "EncoderMethod") ||
-        !db.field(type, "EncoderMethod").text.empty())
+    if (!db.derives(type, "Operand") || !db.has_field(type, "EncoderMethod"))
+        return false;
+    /* the unsigned scaled offset has an encoder that only divides */
+    std::string encoder = db.field(type, "EncoderMethod").text;
+    if (!encoder.empty() && encoder.rfind("getLdStUImm12OpValue", 0) != 0)
         return false;
     Value match = db.field(type, "ParserMatchClass");
     if (!match.record)
@@ -113,6 +118,11 @@ bool classify(const Database &db, const Record &type, Arg &arg)
         arg.lo = a, arg.hi = b;
     } else if (std::sscanf(predicate.c_str(), "isUImm<%ld>", &a) == 1) {
         arg.lo = 0, arg.hi = (1L << a) - 1;
+    } else if (std::sscanf(predicate.c_str(), "isUImm12Offset<%ld>", &a) == 1) {
+        arg.lo = 0, arg.hi = 4095, arg.scale = a;
+    } else if (std::sscanf(predicate.c_str(), "isSImmScaled<%ld, %ld>", &a,
+                           &b) == 2) {
+        arg.lo = -(1L << (a - 1)), arg.hi = (1L << (a - 1)) - 1, arg.scale = b;
     } else if (std::sscanf(predicate.c_str(), "isSImm<%ld>", &a) == 1) {
         arg.lo = -(1L << (a - 1)), arg.hi = (1L << (a - 1)) - 1;
     } else {
@@ -122,61 +132,202 @@ bool classify(const Database &db, const Record &type, Arg &arg)
     return true;
 }
 
-bool operand_names(const std::string &text, std::vector<std::string> &names,
-                   std::map<std::string, std::string> &suffixes);
+/* one operand of an assembly syntax: a plain "$Rd" or "$Rd.16b", or a memory
+ * operand "[$Rn]", "[$Rn, $off]", "[$Rn, $off]!" or "[$Rn], $off" */
+struct Syn {
+    enum Kind { plain, mem_base, mem_off, mem_pre, mem_post };
+    Kind kind = plain;
+    std::string name, base, suffix;
+};
 
-/* fills form.args when the record's whole syntax is a list of registers and
- * plain immediates whose bits are the operands' fields */
+/* the syntax after the mnemonic; false when it has anything else */
+bool parse_syntax(const std::string &text, std::vector<Syn> &result)
+{
+    size_t tab = text.find('\t');
+    if (tab == std::string::npos)
+        return text.find_first_of(" ${[") == std::string::npos;
+    std::vector<std::string> parts;
+    size_t depth = 0, from = tab + 1;
+    for (size_t i = tab + 1; i <= text.size(); ++i) {
+        if (i < text.size() && text[i] == '[')
+            ++depth;
+        if (i < text.size() && text[i] == ']')
+            --depth;
+        if (i == text.size() || (depth == 0 && text.compare(i, 2, ", ") == 0)) {
+            parts.push_back(text.substr(from, i - from));
+            from = i + 2;
+            ++i;
+        }
+    }
+    auto identifier = [](const std::string &t, size_t &at, std::string &out) {
+        if (at >= t.size() || t[at] != '$')
+            return false;
+        size_t end = at + 1;
+        while (
+            end < t.size() &&
+            (std::isalnum(static_cast<unsigned char>(t[end])) || t[end] == '_'))
+            ++end;
+        out = t.substr(at + 1, end - at - 1);
+        at = end;
+        return true;
+    };
+    for (size_t k = 0; k < parts.size(); ++k) {
+        const std::string &part = parts[k];
+        Syn syn;
+        size_t at = 0;
+        if (part.empty())
+            return false;
+        if (part[0] == '[') {
+            at = 1;
+            if (!identifier(part, at, syn.base))
+                return false;
+            syn.kind = Syn::mem_base;
+            if (part.compare(at, 2, ", ") == 0) {
+                at += 2;
+                if (!identifier(part, at, syn.name))
+                    return false;
+                syn.kind = Syn::mem_off;
+            }
+            if (at >= part.size() || part[at] != ']')
+                return false;
+            ++at;
+            if (at < part.size() && part[at] == '!') {
+                if (syn.kind != Syn::mem_off)
+                    return false;
+                syn.kind = Syn::mem_pre;
+                ++at;
+            }
+            if (at != part.size())
+                return false;
+            if (syn.kind == Syn::mem_base && k + 1 < parts.size() &&
+                parts[k + 1].size() > 1 && parts[k + 1][0] == '$' &&
+                parts[k + 1].find('.') == std::string::npos) {
+                size_t next = 0;
+                if (!identifier(parts[k + 1], next, syn.name) ||
+                    next != parts[k + 1].size())
+                    return false;
+                syn.kind = Syn::mem_post;
+                ++k;
+            }
+        } else {
+            if (!identifier(part, at, syn.name))
+                return false;
+            if (at < part.size() && part[at] == '.') {
+                syn.suffix = part.substr(at + 1);
+                at = part.size();
+            }
+            if (at != part.size())
+                return false;
+        }
+        result.push_back(syn);
+    }
+    return true;
+}
+
+/* where a syntax name's operand lives: its type, and its field's name in the
+ * instruction being encoded */
+struct Binding {
+    const Record *type;
+    std::string field;
+};
+
+/* does the value range of an immediate fit its field of `width` bits? */
+bool range_fits(const Arg &arg, unsigned width)
+{
+    int64_t top = (int64_t{1} << width) - 1;
+    int64_t low = 0, high = top;
+    if (arg.lo < 0) {
+        low = -(top + 1) / 2;
+        high = top / 2;
+    }
+    return arg.lo >= low && arg.hi <= high;
+}
+
+unsigned field_width(const Form &form, const std::string &name)
+{
+    unsigned width = 0;
+    for (const Field &f : form.fields)
+        if (f.name == name)
+            width += f.width;
+    return width;
+}
+
+/* the form's args from its syntax; `used` gets the field names they place */
+bool make_args(const Database &db, const std::vector<Syn> &syntax,
+               const std::map<std::string, Binding> &bindings, Form &form,
+               std::set<std::string> &used)
+{
+    static const char *const slots[] = {"", "mem_base", "mem_off", "mem_pre",
+                                        "mem_post"};
+    for (const Syn &syn : syntax) {
+        Arg arg;
+        if (syn.kind == Syn::plain) {
+            auto b = bindings.find(syn.name);
+            if (b == bindings.end())
+                return false;
+            arg.name = b->second.field;
+            arg.suffix = syn.suffix;
+            if (!classify(db, *b->second.type, arg))
+                return false;
+            unsigned width = field_width(form, arg.name);
+            if (!width || (arg.slot == "imm" && !range_fits(arg, width)))
+                return false;
+            used.insert(arg.name);
+        } else {
+            auto b = bindings.find(syn.base);
+            if (b == bindings.end())
+                return false;
+            Arg base;
+            if (!classify(db, *b->second.type, base) || base.slot != "gpr64sp")
+                return false;
+            arg.base = b->second.field;
+            if (!field_width(form, arg.base))
+                return false;
+            used.insert(arg.base);
+            arg.name = arg.base;
+            if (syn.kind != Syn::mem_base) {
+                auto o = bindings.find(syn.name);
+                if (o == bindings.end())
+                    return false;
+                Arg off;
+                if (!classify(db, *o->second.type, off) || off.slot != "imm")
+                    return false;
+                unsigned width = field_width(form, o->second.field);
+                if (!width || !range_fits(off, width))
+                    return false;
+                arg.name = o->second.field;
+                arg.lo = off.lo, arg.hi = off.hi, arg.scale = off.scale;
+                used.insert(arg.name);
+            }
+            arg.slot = slots[syn.kind];
+        }
+        form.args.push_back(arg);
+    }
+    return true;
+}
+
+/* fills form.args when the record's whole syntax is a list of registers,
+ * plain immediates and memory operands whose bits are the operands' fields */
 bool describe(const Database &db, const Record &r, Form &form,
               const std::string &text)
 {
-    std::vector<std::string> names;
-    std::map<std::string, std::string> suffixes;
-    if (!operand_names(text, names, suffixes))
+    std::vector<Syn> syntax;
+    if (!parse_syntax(text, syntax))
         return false;
-    std::map<std::string, const Record *> types;
+    std::map<std::string, Binding> bindings;
     for (const char *list : {"OutOperandList", "InOperandList"}) {
         Value dag = db.field(r, list);
         for (size_t i = 1; i < dag.elements.size(); ++i) {
             if (!dag.elements[i].record)
                 return false;
-            types[dag.names[i]] = dag.elements[i].record;
+            bindings[dag.names[i]] = {dag.elements[i].record, dag.names[i]};
         }
     }
-    if (types.size() != names.size())
+    std::set<std::string> used;
+    if (!make_args(db, syntax, bindings, form, used))
         return false;
-    std::set<std::string> fixed;
-    for (const std::string &n : names) {
-        auto t = types.find(n);
-        if (t == types.end())
-            return false;
-        Arg arg;
-        arg.name = n;
-        if (suffixes.contains(n))
-            arg.suffix = suffixes[n];
-        if (!classify(db, *t->second, arg))
-            return false;
-        unsigned width = 0;
-        for (const Field &f : form.fields)
-            if (f.name == n)
-                width += f.width;
-        if (!width)
-            return false;
-        if (arg.slot == "imm") {
-            int64_t top = (int64_t{1} << width) - 1;
-            int64_t low = 0, high = top;
-            if (arg.lo < 0) {
-                low = -(top + 1) / 2;
-                high = top / 2;
-            }
-            if (arg.lo < low || arg.hi > high)
-                return false;
-        }
-        form.args.push_back(arg);
-        fixed.insert(n);
-    }
     for (const Field &f : form.fields)
-        if (!fixed.contains(f.name))
+        if (!used.contains(f.name))
             return false;
     return true;
 }
@@ -210,16 +361,16 @@ bool constant_of(const Database &db, const Value &v, uint32_t &number)
     return false;
 }
 
-/* an InstAlias that spells an instruction with registers, plain immediates
- * and fixed operands: the target's form with the fixed operands folded in
- * and the alias's operands in the alias's order; false for the rest */
+/* an InstAlias that spells an instruction with registers, plain immediates,
+ * memory operands and fixed operands: the target's form with the fixed
+ * operands folded in and the alias's operands in the alias's order; false for
+ * the rest */
 bool alias_form(const Database &db, const Record &alias,
                 const std::map<std::string, std::vector<Form>> &by_record,
                 Form &result)
 {
-    std::vector<std::string> names;
-    std::map<std::string, std::string> suffixes;
-    if (!operand_names(db.field(alias, "AsmString").text, names, suffixes))
+    std::vector<Syn> syntax;
+    if (!parse_syntax(db.field(alias, "AsmString").text, syntax))
         return false;
     Value dag = db.field(alias, "ResultInst");
     if (dag.kind != Value::dag || dag.elements.empty() ||
@@ -234,116 +385,64 @@ bool alias_form(const Database &db, const Record &alias,
     std::map<std::string, const Record *> target_types;
     for (const char *list : {"OutOperandList", "InOperandList"}) {
         Value ops = db.field(target, list);
-        for (size_t i = 1; i < ops.elements.size(); ++i)
+        for (size_t i = 1; i < ops.elements.size(); ++i) {
             target_operands.push_back(ops.names[i]);
-        for (size_t i = 1; i < ops.elements.size(); ++i)
             if (ops.elements[i].record)
                 target_types[ops.names[i]] = ops.elements[i].record;
+        }
     }
     if (target_operands.size() + 1 != dag.elements.size())
         return false;
-    std::map<std::string, Arg> by_alias_name;
-    std::set<std::string> placed;
-    std::vector<Field> remaining;
+    std::map<std::string, Binding> bindings;
+    std::set<std::string> folded;
     for (size_t i = 1; i < dag.elements.size(); ++i) {
         const std::string &operand = target_operands[i - 1];
-        unsigned width = 0;
-        for (const Field &f : form.fields)
-            if (f.name == operand)
-                width += f.width;
-        if (!width)
+        if (!field_width(form, operand))
             return false;
         const Value &element = dag.elements[i];
-        /* a stored-as-it-is operand: no encoder method of its own */
+        /* a stored-as-it-is operand: no encoder method of its own (but the
+         * scaled offsets' dividing one) */
         auto type = target_types.find(operand);
-        if (type == target_types.end() ||
-            (db.has_field(*type->second, "EncoderMethod") &&
-             !db.field(*type->second, "EncoderMethod").text.empty()))
+        if (type == target_types.end())
             return false;
+        if (db.has_field(*type->second, "EncoderMethod")) {
+            std::string encoder = db.field(*type->second, "EncoderMethod").text;
+            if (!encoder.empty() &&
+                encoder.rfind("getLdStUImm12OpValue", 0) != 0)
+                return false;
+        }
         if (dag.names[i].empty()) {
             uint32_t number;
             if (!constant_of(db, element, number))
                 return false;
+            if (number != 0 && db.has_field(*type->second, "EncoderMethod") &&
+                !db.field(*type->second, "EncoderMethod").text.empty())
+                return false; /* a constant is not divided here */
             for (const Field &f : form.fields)
                 if (f.name == operand)
                     form.value |= ((number >> f.shift) & ((1u << f.width) - 1))
                                   << f.lsb;
+            folded.insert(operand);
             continue;
         }
-        if (!element.record || by_alias_name.contains(dag.names[i]))
+        if (!element.record || bindings.contains(dag.names[i]))
             return false;
-        Arg arg;
-        arg.name = operand;
-        if (suffixes.contains(dag.names[i]))
-            arg.suffix = suffixes[dag.names[i]];
-        if (!classify(db, *element.record, arg))
-            return false;
-        if (arg.slot == "imm") {
-            int64_t top = (int64_t{1} << width) - 1;
-            int64_t low = 0, high = top;
-            if (arg.lo < 0) {
-                low = -(top + 1) / 2;
-                high = top / 2;
-            }
-            if (arg.lo < low || arg.hi > high)
-                return false;
-        }
-        by_alias_name[dag.names[i]] = arg;
-        placed.insert(operand);
+        bindings[dag.names[i]] = {element.record, operand};
     }
-    if (by_alias_name.size() != names.size())
-        return false;
-    form.args.clear();
-    for (const std::string &n : names) {
-        auto found = by_alias_name.find(n);
-        if (found == by_alias_name.end())
-            return false;
-        form.args.push_back(found->second);
-    }
+    std::vector<Field> remaining;
     for (const Field &f : form.fields)
-        if (placed.contains(f.name))
+        if (!folded.contains(f.name))
             remaining.push_back(f);
     form.fields = remaining;
+    form.args.clear();
+    std::set<std::string> used;
+    if (!make_args(db, syntax, bindings, form, used))
+        return false;
+    for (const Field &f : form.fields)
+        if (!used.contains(f.name))
+            return false;
     form.simple = true;
     result = form;
-    return true;
-}
-
-/* "$Rd, $Rn, $Rm": the operand names, or false when the syntax has anything
- * else (brackets, shifts, fixed text) */
-bool operand_names(const std::string &text, std::vector<std::string> &names,
-                   std::map<std::string, std::string> &suffixes)
-{
-    size_t at = 0;
-    while (at < text.size() && text[at] != '\t')
-        ++at;
-    if (at == text.size())
-        return text.find_first_of(" ${[") == std::string::npos; /* none */
-    ++at;
-    while (at < text.size()) {
-        if (text[at] != '$')
-            return false;
-        size_t end = at + 1;
-        while (end < text.size() &&
-               (std::isalnum(static_cast<unsigned char>(text[end])) ||
-                text[end] == '_'))
-            ++end;
-        names.push_back(text.substr(at + 1, end - at - 1));
-        at = end;
-        if (at < text.size() && text[at] == '.') {
-            end = at + 1;
-            while (end < text.size() &&
-                   std::isalnum(static_cast<unsigned char>(text[end])))
-                ++end;
-            suffixes[names.back()] = text.substr(at + 1, end - at - 1);
-            at = end;
-        }
-        if (at == text.size())
-            break;
-        if (text.compare(at, 2, ", ") != 0)
-            return false;
-        at += 2;
-    }
     return true;
 }
 
@@ -497,8 +596,13 @@ int main(int argc, char **argv)
     }
     std::set<std::string> names;
     for (auto &[mnemonic, forms] : by_mnemonic) {
-        std::sort(forms.begin(), forms.end());
-        forms.erase(std::unique(forms.begin(), forms.end()), forms.end());
+        /* in the order made (a real instruction before its aliases: the
+         * first form an instruction fits is its encoding), once each */
+        std::vector<Form> once;
+        for (const Form &f : forms)
+            if (std::find(once.begin(), once.end(), f) == once.end())
+                once.push_back(f);
+        forms = once;
         if (!names.insert(enumerator(mnemonic)).second) {
             std::fprintf(stderr,
                          "a64-isa-gen: two mnemonics make the name %s\n",
@@ -564,13 +668,17 @@ int main(int argc, char **argv)
         "enum class a64_slot : uint8_t {\n"
         "    gpr32, gpr32sp, gpr64, gpr64sp, fpr8, fpr16, fpr32, fpr64, "
         "fpr128, imm,\n"
-        "    vec_8b, vec_16b, vec_4h, vec_8h, vec_2s, vec_4s, vec_1d, vec_2d\n"
+        "    vec_8b, vec_16b, vec_4h, vec_8h, vec_2s, vec_4s, vec_1d, vec_2d,\n"
+        "    mem_base, mem_off, mem_pre, mem_post\n"
         "};\n\n"
         "/* a simple form's operands in assembly order: [first_arg, "
         "+arg_count) "
         "of\n * a64_args; an immediate is stored as it is, lo..hi */\n"
         "struct a64_arg {\n    a64_operand operand;\n    a64_slot slot;\n"
-        "    int32_t lo, hi;\n};\n\n";
+        "    int32_t lo, hi;\n"
+        "    a64_operand base; /* memory: the base register's operand */\n"
+        "    int32_t scale;    /* an offset is stored divided by this "
+        "*/\n};\n\n";
     size_t arg_total = 0;
     for (auto &[mnemonic, forms] : by_mnemonic)
         for (const Form &f : forms)
@@ -584,7 +692,7 @@ int main(int argc, char **argv)
            "up to\n"
            " * a64_form_first[op + 1] */\n"
            "inline constexpr a64_form a64_forms[a64_form_count] = {\n";
-    char buffer[96];
+    char buffer[256];
     size_t next_field = 0, next_arg = 0;
     for (auto &[mnemonic, forms] : by_mnemonic)
         for (const Form &f : forms) {
@@ -604,15 +712,22 @@ int main(int argc, char **argv)
                 size_t id =
                     std::lower_bound(operands.begin(), operands.end(), x.name) -
                     operands.begin();
+                size_t base_id = id;
+                if (!x.base.empty())
+                    base_id = std::lower_bound(operands.begin(), operands.end(),
+                                               x.base) -
+                              operands.begin();
                 std::snprintf(
                     buffer, sizeof buffer,
                     "    {static_cast<a64_operand>(%zu), a64_slot::%s, "
-                    "%ld, %ld},\n",
+                    "%ld, %ld, static_cast<a64_operand>(%zu), %ld},\n",
                     id, x.slot.c_str(), static_cast<long>(x.lo),
-                    static_cast<long>(x.hi));
+                    static_cast<long>(x.hi), base_id,
+                    static_cast<long>(x.scale));
                 out += buffer;
             }
-    out += "    {static_cast<a64_operand>(0), a64_slot::imm, 0, 0},\n};\n\n";
+    out += "    {static_cast<a64_operand>(0), a64_slot::imm, 0, 0, "
+           "static_cast<a64_operand>(0), 1},\n};\n\n";
     out += "inline constexpr a64_field a64_fields[a64_field_count] = {\n";
     for (auto &[mnemonic, forms] : by_mnemonic)
         for (const Form &f : forms)
