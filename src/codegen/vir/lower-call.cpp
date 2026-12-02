@@ -25,7 +25,8 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
-            a->bool_lane_count || a->align > 16 || !size || size > 1024) {
+            a->bool_lane_count || a->align > (a->is_in_memory ? 64u : 16u) ||
+            !size || size > 1024) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
@@ -244,9 +245,12 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         virbuild_classify(e, rt, &r, false);
         *rpc = virbuild_call_group_pack(&r, &V->extra[o + 1], true);
     }
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < n; k++) {
+        if (a[k].is_in_memory && a[k].align > 16)
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         virbuild_call_group_pack(
             &a[k], &V->extra[o + 3 + static_cast<uint32_t>(2 * k)], false);
+    }
     V->extra_count += 3 + 2 * static_cast<uint32_t>(n);
     return o;
 }
@@ -547,6 +551,8 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         }
         uint32_t v = next;
         if (a[k].is_in_memory) {
+            if (a[k].align > 16)
+                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             next += 1;
         } else {
             next += a[k].eightbyte_count;
