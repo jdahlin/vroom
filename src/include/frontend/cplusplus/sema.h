@@ -8857,6 +8857,21 @@ class semantic_analysis
        symbol has its template's linkage (basic/translation-unit.cpp) */
     bool specialization_visible(entity_index e) const;
     bool unit_local(entity_index e) const;
+    bool unit_local_uncached(entity_index e) const;
+    /* unit_local's answers within one outermost query of it,
+       argument_unit_local or type_without_external_linkage (each class is
+       asked again for every type its specializations' arguments are made
+       of: V8's turboshaft reducer stacks): 0 unknown, 1 no, 2 yes */
+    mutable owned_array<uint8_t> unit_local_memo;
+    mutable owned_array<entity_index> unit_local_touched;
+    mutable uint32_t unit_local_depth = 0;
+    struct unit_local_query {
+        const semantic_analysis &analysis;
+        explicit unit_local_query(const semantic_analysis &a);
+        ~unit_local_query();
+        unit_local_query(const unit_local_query &) = delete;
+        unit_local_query &operator=(const unit_local_query &) = delete;
+    };
     bool argument_unit_local(const template_argument &a) const;
     bool type_without_external_linkage(qualified_type t, bool visible = false,
                                        bool arguments = false) const;
