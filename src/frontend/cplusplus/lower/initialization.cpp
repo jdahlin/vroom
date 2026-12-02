@@ -110,6 +110,13 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
             record(p0.operand).entity == klass &&
             analysis.trivial_copy_constructor(klass)) {
             cc::ast_qualified_type t = ast_unqualified_type(type_of(object));
+            /* [intro.object]/8: an empty class's byte may be another
+               member's ([[no_unique_address]], libc++'s unique_ptr
+               deleter over its pointer): nothing to copy */
+            if (analysis.empty_class(klass))
+                return comma(void_type,
+                             cast(arguments[0], void_type, cc::AST_CAST_VOID),
+                             cast(object, void_type, cc::AST_CAST_VOID));
             return assign(t, object, dereference(arguments[0], t));
         }
     }
