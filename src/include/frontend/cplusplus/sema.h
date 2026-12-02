@@ -2664,6 +2664,10 @@ class semantic_analysis
     bool may_be_default_constructible(entity_index c);
     bool destructor_deleted(entity_index c) const;
     bool copy_constructor_deleted_by_move(entity_index c) const;
+    /* its answers for defined classes, by entity index: 0 not asked, 1 no,
+       2 yes (without it a chain of N bases costs N^2 walks, N^3 with the
+       callers: SemaTemplate/stack-exhaustion.cpp's X<1000> took 9 s) */
+    mutable owned_array<uint8_t> copy_deleted_by_move_memo;
     bool declares_move_assignment(entity_index c, bool unknown_declares = true);
     bool mutable_member_assigns_by_template(entity_index c);
     bool copy_assignment_deleted(entity_index c);
