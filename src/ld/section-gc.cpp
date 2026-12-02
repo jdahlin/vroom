@@ -8,7 +8,8 @@ namespace ld
 
 /* --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
  * non-allocated sections, init/fini/preinit arrays, notes outside groups,
- * .ctors/.dtors/.init/.fini/.jcr, and under -shared the exported definitions;
+ * .ctors/.dtors/.init/.fini/.jcr, and the exported definitions (-shared, --export-dynamic,
+ * or named by a shared object);
  * relocations, SHF_LINK_ORDER and section groups propagate liveness; a
  * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc) */
 VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
@@ -81,12 +82,33 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     if (eg != LD_NONE &&
         ctx->symbols.globals[eg].state == ld::LD_SYMBOL_STATE_OBJECT)
         LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[eg].input_section);
-    for (uint32_t g = 0;
-         ctx->options.shared && g < atomic_load(&ctx->symbols.count); g++)
+    /* lld's isExported: every default or protected definition under -shared or
+       --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
+       nothing in the executable calls but glibc's own calls reach), and in an
+       executable one that a shared object's undefined symbol names */
+    bool export_all = ctx->options.shared || ctx->options.export_dynamic;
+    for (uint32_t g = 0; export_all && g < atomic_load(&ctx->symbols.count);
+         g++)
         if (ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
             (ctx->symbols.globals[g].visibility == ld::STV_DEFAULT ||
              ctx->symbols.globals[g].visibility == ld::STV_PROTECTED))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+    for (uint32_t d = 0; !export_all && d < ctx->dso.dsos.n; d++) {
+        const ld::Dso *so = ctx->dso.dsos.v[d];
+
+        for (uint32_t k = 1; k < so->ndsym; k++) {
+            if (so->dsym[k].st_shndx != ld::SHN_UNDEF)
+                continue;
+            uint32_t g =
+                ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
+
+            if (g != LD_NONE &&
+                ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
+                (ctx->symbols.globals[g].visibility == ld::STV_DEFAULT ||
+                 ctx->symbols.globals[g].visibility == ld::STV_PROTECTED))
+                LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+        }
+    }
     for (bool again = true; again;) {
         while (nw) {
             ld::InputSection *is = &ctx->inputs.sections.v[work[--nw]];

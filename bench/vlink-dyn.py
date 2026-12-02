@@ -4,8 +4,9 @@
   bench/vlink-dyn.py [-v] [PAT]
 
 Every C file in src/test/vlink-dyn is compiled by clang and by vpp, in
-four modes: -fPIE linked -pie, -fPIC linked -pie, -fno-pic linked -no-pie (copy relocations,
-canonical PLT entries), -fPIE linked -pie -z now.  Each object is linked by
+five modes: -fPIE linked -pie, -fPIC linked -pie, -fno-pic linked -no-pie (copy relocations,
+canonical PLT entries), -fPIE linked -pie -z now, -fPIE -ffunction-sections linked -pie
+-rdynamic --gc-sections.  Each object is linked by
 ld.lld and by vlink with the link line clang's driver gives (crt files, libc.so
 as a linker script, --as-needed libgcc_s), both programs run, and their exit
 status and output must be the same; vlink's must have no DT_TEXTREL and name
@@ -24,6 +25,9 @@ MODES = {
     'now':   (['-fPIE'], ['-pie'], ['-z', 'now']),
     # -fPIC objects in an executable: GOT calls, general- and local-dynamic TLS
     'pic':   (['-fPIC'], ['-pie'], []),
+    # -rdynamic with --gc-sections (V8's link line): every exported definition is a root,
+    # one nothing in the executable calls too (PartitionAlloc's calloc, which glibc's own calls reach)
+    'rdyn':  (['-fPIE', '-ffunction-sections'], ['-pie', '-rdynamic', '-Wl,--gc-sections'], []),
 }
 
 
