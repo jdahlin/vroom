@@ -21,6 +21,9 @@ bool semantic_analysis::names_entity(SyntaxElement operand) const
         return operand.is_identifier();
     if (operand.is(syntax_kind::qualified_id))
         return true;
+    /* (a function template-id, g<int>, is an id-expression as well) */
+    if (operand.is(syntax_kind::simple_template_id))
+        return true;
     if (!operand.is(syntax_kind::postfix_expression) || operand.size() != 3)
         return false;
     SyntaxElement op = operand[1];
@@ -61,6 +64,13 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
         }
         if (n.kind == semantic_kind::member && n.b) {
             type = entity_table[n.entity_b()].type;
+            return true;
+        }
+        /* a function template-id (g<int>, one of a specialization): the
+           type of the function it names, not a reference to it */
+        if (type_table[m.type.unqualified()].kind == type_kind::function &&
+            m.category == value_category::lvalue) {
+            type = m.type;
             return true;
         }
         /* an enumerator: a prvalue of its enumeration's type */

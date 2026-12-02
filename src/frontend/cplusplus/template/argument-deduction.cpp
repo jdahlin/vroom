@@ -1735,6 +1735,9 @@ analysis_result semantic_analysis::arguments_without_deduction(
                     at, "over.over",
                     "a template-id with not all template arguments in a value "
                     "use");
+            /* [temp.arg.explicit]/4: a pack with no argument is empty */
+            if (form.pack && !form.has_default)
+                v = make_pack({});
         }
         values.append(v);
         set.append(i < written);
