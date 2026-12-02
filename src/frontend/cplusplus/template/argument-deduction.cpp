@@ -324,6 +324,16 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             const template_argument &y =
                 specialization_template_argument(ar.entity, i);
             if (x.kind == template_argument::kind_t::type) {
+                /* [temp.deduct.type]/5.1: an argument that is a dependent
+                   member (ConstOrV<U, typename traits<U>::constexpr_type>)
+                   is a non-deduced context: it is checked against the
+                   concrete argument once U is deduced from the others */
+                const struct type &xr = type_table[x.type.unqualified()];
+                if (!matching_declaration && xr.kind == type_kind::dependent &&
+                    entity_table[xr.entity].kind ==
+                        entity_kind::dependent_member &&
+                    !depends_on_template_parameter(y.type))
+                    continue;
                 if (!deduce_type(x.type, y.type, deduced, set, exact))
                     return false;
                 continue;
