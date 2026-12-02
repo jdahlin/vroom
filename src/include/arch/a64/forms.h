@@ -23,7 +23,8 @@ inline const a64_form *a64_find_form(a64_op op, uint32_t word)
 
 /* the bits of `value` that operand `which` supplies, in place (0 when the form
  * has no such operand) */
-inline uint32_t a64_put(const a64_form &form, a64_operand which, uint32_t value)
+constexpr uint32_t a64_put(const a64_form &form, a64_operand which,
+                           uint32_t value)
 {
     uint32_t word = 0;
     for (uint32_t i = 0; i < form.field_count; ++i) {

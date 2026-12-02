@@ -319,6 +319,16 @@ $(ISA_GENERATED): $(OUT)/a64-isa-gen $(LLVM_TD) bindings/extra/a64-aliases.td
 		../contrib/llvm-td/llvm/lib/Target/AArch64/AArch64.td $@
 
 .PHONY: isa-bindings
+A64_ENCODE_TEST = $(OUT)/a64-encode-test
+
+# the generated typed encoders against the forms' tables: a build is the test
+$(A64_ENCODE_TEST): test/bindings/a64-encode-test.cpp $(ISA_GENERATED) include/arch/a64/forms.h | $(OUT)
+	$(HOST_CXX) -std=c++20 -O1 -fconstexpr-steps=50000000 -Iinclude -I$(OUT)/generated/include test/bindings/a64-encode-test.cpp -o $@
+
+.PHONY: a64-encode-test
+a64-encode-test: $(A64_ENCODE_TEST)
+	$(A64_ENCODE_TEST)
+
 isa-bindings: $(ISA_GENERATED)
 
 $(OBJ)/unity/as.o $(call o,$(as_SRC) $(AS_FILES)): $(ISA_GENERATED)

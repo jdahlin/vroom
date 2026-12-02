@@ -299,3 +299,14 @@ encoding.  61 more rows (ldp, ldur, ldxr, ldtr, pac*, ...) and eight handler
 classes are gone; enc.cpp is 4374 lines (4736 before IB1).
 Typing (proposal): typed register and immediate types and one generated
 encoder per form instead of slots interpreted at run time (IB6).
+
+IB6 first slice, typed encoders: the generator also writes `arch/a64/encode.h`:
+`a64_reg<a64_slot::gpr32>`, `a64_imm<Lo, Hi, Scale>`, `a64_mem<...>`, and one
+constexpr function per simple form in `namespace a64_encode`
+(`a64_encode::adc(Wreg, Wreg, Wreg)`; overloads by operand types, an alias
+after a real instruction never replaces it).  Wrong operand types do not
+compile.  `a64_encoders_agree(i)` checks every function against the tables'
+reference as constant expressions: `make -C src a64-encode-test` (a build is
+the test; in ci/premerge.sh).  Not yet used by codegen/emitter: its
+parameterised helpers (a64_movz, a64_ldst_uoff, ...) in a64.h come next.
+`forms.h` moved to include/arch/a64/.

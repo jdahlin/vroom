@@ -9,7 +9,7 @@
  */
 #include "arch/a64/a64.h"
 #include "arch/a64/isa.h"
-#include "forms.h"
+#include "arch/a64/forms.h"
 #include <string.h>
 #include <strings.h>
 #include <pthread.h>
