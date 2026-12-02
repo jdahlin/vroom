@@ -461,23 +461,25 @@ static bool em_borrow_definition_is_final(const cc::sym *y)
  * proof is a function of the AST, the depth it starts at and whether a returned value is
  * allowed; an entry holds both of its outcomes.
  */
-struct em_borrow_answer {
+namespace
+{
+struct BorrowAnswer {
     uint64_t key; /* 0: empty */
     bool borrows, returned;
 };
-static _Thread_local em_borrow_answer *em_borrow_answers;
-static _Thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
-static _Thread_local uint64_t em_borrow_answer_serial;
+_Thread_local BorrowAnswer *em_borrow_answers;
+_Thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
+_Thread_local uint64_t em_borrow_answer_serial;
 
-static uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,
-                                     bool with_returns)
+uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,
+                              bool with_returns)
 {
     return (uint64_t{fn} << 32 | uint64_t{i & 0xffffff} << 8 |
             static_cast<uint64_t>(depth) << 1 | uint64_t{with_returns}) +
            1;
 }
 
-static em_borrow_answer *em_borrow_answer_slot(uint64_t key)
+BorrowAnswer *em_borrow_answer_slot(uint64_t key)
 {
     size_t mask = em_borrow_answer_capacity - 1;
     size_t at = static_cast<size_t>((key * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
@@ -486,15 +488,15 @@ static em_borrow_answer *em_borrow_answer_slot(uint64_t key)
     return &em_borrow_answers[at];
 }
 
-static void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
+void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
 {
     if (2 * (em_borrow_answer_count + 1) > em_borrow_answer_capacity) {
-        em_borrow_answer *old = em_borrow_answers;
+        BorrowAnswer *old = em_borrow_answers;
         size_t old_capacity = em_borrow_answer_capacity;
         size_t selected = 1024;
         if (old_capacity)
             selected = 2 * old_capacity;
-        em_borrow_answers = static_cast<em_borrow_answer *>(
+        em_borrow_answers = static_cast<BorrowAnswer *>(
             calloc(selected, sizeof *em_borrow_answers));
         if (!em_borrow_answers)
             common::out_of_memory();
@@ -504,14 +506,15 @@ static void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
                 *em_borrow_answer_slot(old[j].key) = old[j];
         free(old);
     }
-    em_borrow_answer *slot = em_borrow_answer_slot(key);
+    BorrowAnswer *slot = em_borrow_answer_slot(key);
     if (!slot->key)
         em_borrow_answer_count++;
-    *slot = em_borrow_answer{key, borrows, returned};
+    *slot = BorrowAnswer{key, borrows, returned};
 }
 
-static bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
-                                       int depth, bool *returns);
+bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
+                                int depth, bool *returns);
+} // namespace
 
 /* parameter i of fn holds an address only during the call; with returns, fn may also return a
    derived value, which *returns then tells */
@@ -520,7 +523,7 @@ static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
 {
     uint64_t key = em_borrow_answer_key(fn, i, depth, returns != nullptr);
     if (em_borrow_answer_capacity) {
-        const em_borrow_answer *known = em_borrow_answer_slot(key);
+        const BorrowAnswer *known = em_borrow_answer_slot(key);
         if (known->key == key) {
             if (returns && known->returned)
                 *returns = true;
@@ -538,8 +541,10 @@ static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
     return borrows;
 }
 
-static bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
-                                       int depth, bool *returns)
+namespace
+{
+bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
+                                int depth, bool *returns)
 {
     const cc::sym *y = &c->syms[fn];
     const cc::node *body;
@@ -562,6 +567,7 @@ static bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
         return false;
     return em_borrow_ok(&B, y->body);
 }
+} // namespace
 
 /* call argument i of a direct call to fn: an address it holds only during the call.  Returns
    the node that takes the address (an address-of or a decay), else 0 */
