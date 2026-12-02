@@ -264,3 +264,9 @@ IB1 status, operand fields: each a64_form now has first_field/field_count into
 a64_fields (a64_operand name from the .td's Inst variables: Rd, Rn, imm12, ...;
 lsb, width and the operand bit it starts at).  isa.h has 95 operands, 7587
 forms.  Not yet read by enc.cpp: its tables still hold base words.
+
+IB1 status, enc.cpp: the `mns` table is keyed by `a64_op` (no name strings, no
+hash table: `mn_row[op]`, text becomes an op once in `lookup`); mnemonics the
+.td lacks (bitfield aliases, at/dc/ic/tlbi) are `bindings/extra/a64-mnemonics.txt`.
+`as/forms.h`: `a64_find_form`, `a64_put`; `k_dp2` places Rd/Rn/Rm by the form's
+fields.  The other encoder classes still shift by hand (next: one class at a time).

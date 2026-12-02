@@ -2,7 +2,7 @@
  * enum class of the mnemonics, their names, and one row per instruction form
  * (the bits the form fixes, and their values).  See
  * doc/PLAN-instruction-bindings.md (IB1).
- *   a64-isa-gen [-I DIR]... TARGET.td OUTPUT.h */
+ *   a64-isa-gen [-I DIR]... [--extra FILE]... TARGET.td OUTPUT.h */
 #include "tools/tablegen/tablegen.h"
 
 #include <algorithm>
@@ -92,9 +92,12 @@ int main(int argc, char **argv)
     Database db;
     db.skip_missing_includes = true;
     std::string input, output;
+    std::vector<std::string> extra_files; /* mnemonics the .td lacks */
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "-I" && i + 1 < argc)
+        if (a == "--extra" && i + 1 < argc)
+            extra_files.push_back(argv[++i]);
+        else if (a == "-I" && i + 1 < argc)
             db.include_dirs.push_back(argv[++i]);
         else if (input.empty())
             input = a;
@@ -102,8 +105,8 @@ int main(int argc, char **argv)
             output = a;
     }
     if (output.empty()) {
-        std::fprintf(stderr,
-                     "usage: a64-isa-gen [-I DIR]... TARGET.td OUTPUT.h\n");
+        std::fprintf(stderr, "usage: a64-isa-gen [-I DIR]... [--extra FILE]... "
+                             "TARGET.td OUTPUT.h\n");
         return 2;
     }
     try {
@@ -172,6 +175,13 @@ int main(int argc, char **argv)
                          e.what());
             return 1;
         }
+    }
+    for (const std::string &path : extra_files) {
+        std::ifstream list(path);
+        std::string line;
+        while (std::getline(list, line))
+            if (!line.empty() && line[0] != '#')
+                by_mnemonic[line];
     }
     std::set<std::string> names;
     for (auto &[mnemonic, forms] : by_mnemonic) {

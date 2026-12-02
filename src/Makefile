@@ -313,9 +313,9 @@ ISA_GENERATED = $(OUT)/generated/include/arch/a64/isa.h
 $(OUT)/a64-isa-gen: bindings/generate/a64-isa.cpp $(TABLEGEN_SRC) tools/tablegen/tablegen.h | $(OUT)
 	$(HOST_CXX) -std=c++20 -O2 -Wall -Wextra -Werror -I. bindings/generate/a64-isa.cpp $(TABLEGEN_SRC) -o $@
 
-$(ISA_GENERATED): $(OUT)/a64-isa-gen $(LLVM_TD)
+$(ISA_GENERATED): $(OUT)/a64-isa-gen $(LLVM_TD) bindings/extra/a64-mnemonics.txt
 	@mkdir -p $(dir $@)
-	$(OUT)/a64-isa-gen -I ../contrib/llvm-td/llvm/include -I ../contrib/llvm-td/llvm/lib/Target/AArch64 \
+	$(OUT)/a64-isa-gen --extra bindings/extra/a64-mnemonics.txt -I ../contrib/llvm-td/llvm/include -I ../contrib/llvm-td/llvm/lib/Target/AArch64 \
 		../contrib/llvm-td/llvm/lib/Target/AArch64/AArch64.td $@
 
 .PHONY: isa-bindings

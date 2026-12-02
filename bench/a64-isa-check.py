@@ -27,23 +27,23 @@ def main():
     names = re.search(r"a64_op_names\[a64_op_count\] = \{(.*?)\n\};", h, re.S).group(1)
     names = re.findall(r'"([^"]+)"', names)
     first = [int(x) for x in re.search(r"a64_form_first\[a64_op_count \+ 1\] = \{(.*?)\n\};", h, re.S).group(1).replace(",", " ").split()]
-    forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8})\},", h)
+    forms = re.findall(r"\{0x([0-9a-f]{8}), 0x([0-9a-f]{8}), \d+, \d+\},", h)
     forms = [(int(m, 16), int(v, 16)) for m, v in forms]
     by = {n: forms[first[i]:first[i + 1]] for i, n in enumerate(names)}
     src = open(os.path.join(ROOT, "src/arch/a64/as/enc.cpp")).read()
-    entries = []
-    a0 = src.index("static const Mn mns[]")
-    a1 = src.index("\n};", a0)
-    for m in re.finditer(r'^\s*\{"([a-z0-9.]+)",\s*K_[A-Z0-9_]+,\s*(0x[0-9a-fA-F]+)', src[a0:a1], re.M):
-        entries.append((m.group(1), int(m.group(2), 16)))
-    v0 = src.index("static const Vf vtab[]")
-    v1 = src.index("\n};", v0)
     rev = {}
     for i, n in enumerate(names):
         key = n.replace(".", "_")
-        if key in ("and", "not", "or", "xor"):
+        if key in ("and", "not", "or", "xor", "asm", "register", "int", "if", "else", "for", "do", "new", "delete"):
             key += "_"
         rev[key] = n
+    entries = []
+    a0 = src.index("static const Mn mns[]")
+    a1 = src.index("\n};", a0)
+    for m in re.finditer(r'^\s*\{a64_op::([a-z0-9_]+),\s*K_[A-Z0-9_]+,\s*(0x[0-9a-fA-F]+)', src[a0:a1], re.M):
+        entries.append((rev.get(m.group(1), m.group(1)), int(m.group(2), 16)))
+    v0 = src.index("static const Vf vtab[]")
+    v1 = src.index("\n};", v0)
     for m in re.finditer(r"\{a64_op::([a-z0-9_]+),\s*VS_[A-Z]+,\s*[A-Z_|0-9]+,\s*(0x[0-9a-fA-F]+)", src[v0:v1]):
         entries.append((rev.get(m.group(1), m.group(1)), int(m.group(2), 16)))
     unmatched = []
