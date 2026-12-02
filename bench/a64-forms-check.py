@@ -27,6 +27,8 @@ def spell(slot, lo, hi, variant):
     if slot == "gpr32sp": return "wsp" if variant == 3 else f"w{r}"
     if slot == "gpr64": return "xzr" if variant == 3 else f"x{r}"
     if slot == "gpr64sp": return "sp" if variant == 3 else f"x{r}"
+    if slot.startswith("vec_"):
+        return f"v{r}.{slot[4:]}"
     if slot.startswith("fpr"):
         return {"fpr8": "b", "fpr16": "h", "fpr32": "s", "fpr64": "d", "fpr128": "q"}[slot] + str(r)
     return "#" + str([lo, hi, (lo + hi) // 2, hi][variant % 4])

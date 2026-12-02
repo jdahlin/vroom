@@ -4209,6 +4209,11 @@ static int k_simd(Ctx *c, const Vf *v)
 
 #include "sve.inc"
 
+static bool vec_fits(const A64Op &o, unsigned arrangement)
+{
+    return o.kind == A64O_VREG && o.arr == arrangement && !o.hasidx;
+}
+
 /* does the parsed operand fit the slot of a generated form? */
 static bool slot_fits(const A64Op &o, const a64_arg &arg)
 {
@@ -4233,6 +4238,22 @@ static bool slot_fits(const A64Op &o, const a64_arg &arg)
         return o.kind == A64O_REG && o.cls == A64_Q;
     case a64_slot::imm:
         return iscimm(&o) && o.imm >= arg.lo && o.imm <= arg.hi;
+    case a64_slot::vec_8b:
+        return vec_fits(o, A64_8B);
+    case a64_slot::vec_16b:
+        return vec_fits(o, A64_16B);
+    case a64_slot::vec_4h:
+        return vec_fits(o, A64_4H);
+    case a64_slot::vec_8h:
+        return vec_fits(o, A64_8H);
+    case a64_slot::vec_2s:
+        return vec_fits(o, A64_2S);
+    case a64_slot::vec_4s:
+        return vec_fits(o, A64_4S);
+    case a64_slot::vec_1d:
+        return vec_fits(o, A64_1D);
+    case a64_slot::vec_2d:
+        return vec_fits(o, A64_2D);
     }
     return false;
 }

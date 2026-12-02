@@ -35,7 +35,7 @@ struct Field {
 /* one operand of a simple form, in assembly order: its register class or an
  * immediate range */
 struct Arg {
-    std::string name, slot;
+    std::string name, slot, suffix; /* suffix: the arrangement (".16b") */
     int64_t lo = 0, hi = 0;
     bool operator==(const Arg &o) const
     {
@@ -72,6 +72,17 @@ struct Form {
  * immediate that is stored as it is (range lo..hi); false for the rest */
 bool classify(const Database &db, const Record &type, Arg &arg)
 {
+    static const std::map<std::string, std::set<std::string>> arrangements = {
+        {"V64", {"8b", "4h", "2s", "1d"}}, {"V128", {"16b", "8h", "4s", "2d"}}};
+    auto vector_type = arrangements.find(type.name);
+    if (vector_type != arrangements.end()) {
+        if (!vector_type->second.contains(arg.suffix))
+            return false;
+        arg.slot = "vec_" + arg.suffix;
+        return true;
+    }
+    if (!arg.suffix.empty())
+        return false;
     static const std::map<std::string, std::string> registers = {
         {"GPR32", "gpr32"},  {"GPR32common", "gpr32"},
         {"GPR32z", "gpr32"}, {"GPR32sp", "gpr32sp"},
@@ -111,7 +122,8 @@ bool classify(const Database &db, const Record &type, Arg &arg)
     return true;
 }
 
-bool operand_names(const std::string &text, std::vector<std::string> &names);
+bool operand_names(const std::string &text, std::vector<std::string> &names,
+                   std::map<std::string, std::string> &suffixes);
 
 /* fills form.args when the record's whole syntax is a list of registers and
  * plain immediates whose bits are the operands' fields */
@@ -119,7 +131,8 @@ bool describe(const Database &db, const Record &r, Form &form,
               const std::string &text)
 {
     std::vector<std::string> names;
-    if (!operand_names(text, names))
+    std::map<std::string, std::string> suffixes;
+    if (!operand_names(text, names, suffixes))
         return false;
     std::map<std::string, const Record *> types;
     for (const char *list : {"OutOperandList", "InOperandList"}) {
@@ -139,6 +152,8 @@ bool describe(const Database &db, const Record &r, Form &form,
             return false;
         Arg arg;
         arg.name = n;
+        if (suffixes.contains(n))
+            arg.suffix = suffixes[n];
         if (!classify(db, *t->second, arg))
             return false;
         unsigned width = 0;
@@ -203,7 +218,8 @@ bool alias_form(const Database &db, const Record &alias,
                 Form &result)
 {
     std::vector<std::string> names;
-    if (!operand_names(db.field(alias, "AsmString").text, names))
+    std::map<std::string, std::string> suffixes;
+    if (!operand_names(db.field(alias, "AsmString").text, names, suffixes))
         return false;
     Value dag = db.field(alias, "ResultInst");
     if (dag.kind != Value::dag || dag.elements.empty() ||
@@ -258,6 +274,8 @@ bool alias_form(const Database &db, const Record &alias,
             return false;
         Arg arg;
         arg.name = operand;
+        if (suffixes.contains(dag.names[i]))
+            arg.suffix = suffixes[dag.names[i]];
         if (!classify(db, *element.record, arg))
             return false;
         if (arg.slot == "imm") {
@@ -293,7 +311,8 @@ bool alias_form(const Database &db, const Record &alias,
 
 /* "$Rd, $Rn, $Rm": the operand names, or false when the syntax has anything
  * else (brackets, shifts, fixed text) */
-bool operand_names(const std::string &text, std::vector<std::string> &names)
+bool operand_names(const std::string &text, std::vector<std::string> &names,
+                   std::map<std::string, std::string> &suffixes)
 {
     size_t at = 0;
     while (at < text.size() && text[at] != '\t')
@@ -311,6 +330,14 @@ bool operand_names(const std::string &text, std::vector<std::string> &names)
             ++end;
         names.push_back(text.substr(at + 1, end - at - 1));
         at = end;
+        if (at < text.size() && text[at] == '.') {
+            end = at + 1;
+            while (end < text.size() &&
+                   std::isalnum(static_cast<unsigned char>(text[end])))
+                ++end;
+            suffixes[names.back()] = text.substr(at + 1, end - at - 1);
+            at = end;
+        }
         if (at == text.size())
             break;
         if (text.compare(at, 2, ", ") != 0)
@@ -532,15 +559,18 @@ int main(int argc, char **argv)
         "    uint32_t first_field;\n    uint32_t field_count;\n"
         "    uint32_t first_arg;\n    uint16_t arg_count;\n"
         "    uint16_t simple; /* args are the whole syntax */\n};\n\n";
-    out += "/* what an operand of the assembly syntax is */\n"
-           "enum class a64_slot : uint8_t {\n"
-           "    gpr32, gpr32sp, gpr64, gpr64sp, fpr8, fpr16, fpr32, fpr64, "
-           "fpr128, imm\n};\n\n"
-           "/* a simple form's operands in assembly order: [first_arg, "
-           "+arg_count) "
-           "of\n * a64_args; an immediate is stored as it is, lo..hi */\n"
-           "struct a64_arg {\n    a64_operand operand;\n    a64_slot slot;\n"
-           "    int32_t lo, hi;\n};\n\n";
+    out +=
+        "/* what an operand of the assembly syntax is */\n"
+        "enum class a64_slot : uint8_t {\n"
+        "    gpr32, gpr32sp, gpr64, gpr64sp, fpr8, fpr16, fpr32, fpr64, "
+        "fpr128, imm,\n"
+        "    vec_8b, vec_16b, vec_4h, vec_8h, vec_2s, vec_4s, vec_1d, vec_2d\n"
+        "};\n\n"
+        "/* a simple form's operands in assembly order: [first_arg, "
+        "+arg_count) "
+        "of\n * a64_args; an immediate is stored as it is, lo..hi */\n"
+        "struct a64_arg {\n    a64_operand operand;\n    a64_slot slot;\n"
+        "    int32_t lo, hi;\n};\n\n";
     size_t arg_total = 0;
     for (auto &[mnemonic, forms] : by_mnemonic)
         for (const Form &f : forms)
