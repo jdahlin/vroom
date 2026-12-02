@@ -139,8 +139,14 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
     uint32_t g =
         L->allocation->edge_indices[L->allocation->slot_offsets[b] + 1];
 
-    if (g != VIR_BLOCK_NONE && L->allocation->edge[g].count)
+    if (g != VIR_BLOCK_NONE && L->allocation->edge[g].count) {
+        uint32_t unwind = f->extra[in->c + 2 + f->extra[in->c]];
+        snprintf(L->context->vir_builder->failure_detail,
+                 sizeof L->context->vir_builder->failure_detail,
+                 "unwind-edge count=%u preds=%u", L->allocation->edge[g].count,
+                 f->blocks[unwind].predecessor_count);
         x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+    }
     if (in->type == vir::VIR_TYPE_MULTI)
         x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
     if (res !=

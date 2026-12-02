@@ -296,6 +296,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         /* (an invoke's projections are in its normal block, not after it: 15.x wants them there) */
         if (f->insns[i].op == vir::VIR_OP_INVOKE &&
             f->insns[i].type == vir::VIR_TYPE_MULTI) {
+            snprintf(V->failure_detail, sizeof V->failure_detail,
+                     "invoke-multi");
             *why = VIRBUILD_FAILURE(exceptions_lowering);
             return false;
         }
@@ -502,6 +504,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         W->eh_in_pads = 0;
         W->eh_fn = (f->flags & vir::VIR_FUNCTION_FLAG_EH) != 0;
         if (W->eh_fn && f->block_count + 1 >= WALK_CLEANUP_MAX) {
+            snprintf(V->failure_detail, sizeof V->failure_detail, "blocks=%u",
+                     f->block_count);
             *why = VIRBUILD_FAILURE(exceptions_lowering);
             e->vir_try = false;
             return false;

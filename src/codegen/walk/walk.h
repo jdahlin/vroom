@@ -54,7 +54,7 @@ struct walk_loop {
     uint32_t break_label, continue_label;
     int cleanup_depth;
 }; /* cdepth: the cleanups live at its entry */
-#define WALK_CLEANUP_MAX 1024
+#define WALK_CLEANUP_MAX 4096
 struct walk_case {
     i128 low, high;
     uint32_t node;
