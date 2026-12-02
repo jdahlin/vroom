@@ -2681,7 +2681,7 @@ static void alloc_spill_slots_share(vir::Allocator *a)
     AllocSlotShare x;
     bool changed;
 
-    if (ns < 2 || ns > 4096 || (a->options && a->options->private_spills))
+    if (ns < 2 || (a->options && a->options->private_spills))
         return;
     x.key = static_cast<uint32_t *>(malloc(static_cast<size_t>(ni) * 4));
     x.value = static_cast<uint32_t *>(malloc(static_cast<size_t>(ni) * 4));
@@ -2699,6 +2699,11 @@ static void alloc_spill_slots_share(vir::Allocator *a)
         return;
     x.kw = (nk + 63) / 64;
     x.sw = (ns + 63) / 64;
+    /* the liveness and meet sets: at most 128 MB */
+    if ((static_cast<uint64_t>(nb) * x.kw + static_cast<uint64_t>(ns) * x.sw) *
+            2 >
+        (16u << 20))
+        return;
     x.live_in =
         static_cast<uint64_t *>(calloc(static_cast<size_t>(nb) * x.kw, 8));
     x.live_out =

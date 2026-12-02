@@ -88,7 +88,8 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
 }
 
 uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
-                     uint64_t *group_size, uint32_t *group_align)
+                     uint64_t *group_size, uint32_t *group_align,
+                     uint8_t *alone)
 {
     uint32_t n = f->slot_count, nb = f->block_count, ni = f->insn_count,
              w = (n + 63) / 64, nsucc = 0, longest = 0, groups = 0;
@@ -99,6 +100,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     size_t words;
 
     slot_colour_identity(f, group, group_size, group_align);
+    if (alone)
+        memset(alone, 1, n);
     if (n < 2 || n > SLOT_COLOUR_MAX_SLOTS || !nb)
         return n;
     for (uint32_t b = 0; b < nb; b++) {
@@ -310,6 +313,10 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             }
             x.order[j] = s;
         }
+        if (alone)
+            for (uint32_t s = 0; s < n; s++)
+                alone[s] =
+                    static_cast<uint8_t>(x.excluded[s / 64] >> (s % 64) & 1);
         for (uint32_t s = 0; s < n; s++)
             if (x.excluded[s / 64] >> (s % 64) & 1) {
                 group[s] = groups;
