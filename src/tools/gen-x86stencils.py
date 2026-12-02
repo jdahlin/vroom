@@ -330,9 +330,18 @@ def variants_with(builtin, work):
             probe = [base[:k] + (v,) + base[k + 1:] for v in range(256)]
             codes, _ = compile_values(builtin, probe, work)
             choices.append([key[k] for key in codes])
+        # a last constant that takes every value (an exception or rounding
+        # operand clang does not check: cmpph512_mask's): the values that
+        # mean something, _MM_FROUND_CUR_DIRECTION and _MM_FROUND_NO_EXC
         total = 1
         for c in choices:
             total *= len(c)
+        if (total > 4096 and len(choices[-1]) == 256
+                and builtin.features.startswith('avx512')):
+            choices[-1] = [4, 8]
+            total = 1
+            for c in choices:
+                total *= len(c)
         if total > 4096:
             raise Skip(f'{total} combinations of constants')
         values = list(itertools.product(*choices))
