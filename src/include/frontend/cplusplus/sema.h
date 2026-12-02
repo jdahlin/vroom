@@ -5683,6 +5683,18 @@ class semantic_analysis
                              entity_index &g, constant_value &adjusted) const;
     uint32_t pointer_tree(const constant_evaluation &state, qualified_type t,
                           const constant_value &v, token_index at);
+    uint32_t array_element_pointer(const expression_meaning &m, uint32_t array,
+                                   uint32_t index, token_index at);
+    uint32_t static_subobject_tree(const constant_evaluation &state,
+                                   uint32_t element, uint32_t array_first,
+                                   uint64_t array_count, qualified_type &type,
+                                   token_index at);
+    uint32_t subobject_tree(const constant_evaluation &state,
+                            const constant_value &whole, qualified_type t,
+                            uint32_t object, uint32_t element,
+                            uint32_t array_first, uint64_t array_count,
+                            qualified_type &type, token_index at,
+                            uint32_t depth);
     bool immediate_function_address(const constant_evaluation &state,
                                     const constant_value &v) const;
     constness permitted_result(const constant_evaluation &state,
