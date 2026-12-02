@@ -738,10 +738,17 @@ entity_index semantic_analysis::constraint_plain_typedef(entity_index t,
 /* the template parameter that the typedef-name token i spells there is
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */
-entity_index semantic_analysis::constraint_alias_parameter(entity_index t,
-                                                           token_index i) const
+entity_index
+semantic_analysis::constraint_alias_parameter(entity_index t, token_index i,
+                                              entity_index members) const
 {
-    entity_index e = constraint_name(entity_table[t].enclosing, i);
+    /* (a member of a class template's specialization: the alias is one of
+       its members, using B = V;) */
+    entity_index e = 0;
+    if (members)
+        e = entity_table.find(members, tokens.identifier(i));
+    if (!e)
+        e = constraint_name(entity_table[t].enclosing, i);
     if (!e || entity_table[e].kind != entity_kind::typedef_name ||
         !entity_table[e].first_declaration)
         return 0;

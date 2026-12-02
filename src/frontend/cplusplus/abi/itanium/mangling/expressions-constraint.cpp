@@ -709,7 +709,8 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
         return constraint_written_type(t, written);
     entity_index pe = analysis.constraint_parameter(t, a.token());
     if (!pe)
-        pe = analysis.constraint_alias_parameter(t, a.token());
+        pe = analysis.constraint_alias_parameter(t, a.token(),
+                                                 constraint_members);
     /* [abi:mangle.template-arg] a non-type parameter's name is an
        expression: X <template-param> E */
     if (pe && !analysis.template_template_parameter(pe) &&
