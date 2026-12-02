@@ -1173,8 +1173,14 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             if (body_fn &&
                 entity_table[body_fn].details().implemented ==
                     preprocessing_op_or_punc::SPACESHIP &&
-                body.function_definition().function_body().defaulted())
+                body.function_definition().function_body().defaulted()) {
+                /* ... declared with the class, though the body waits: a ==
+                   before the end of the translation unit finds it (V8's
+                   TimeTicks : TimeBase<TimeTicks>, whose base TimeConstants'
+                   == was found instead: every two times were equal) */
+                (void)implicit_member_equality(c, body_fn);
                 body_fn = {};
+            }
             postponed_bodies.append(postponed_body{
                 c, body, postponed_scope, postponed_declaration, body_fn});
         }
@@ -3954,33 +3960,8 @@ semantic_analysis::member_function_definition(entity_index c,
         VTRY(br, analyse_function_body(definition, body));
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */
-        uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
-        if (entity_table[fn].details().implemented ==
-                preprocessing_op_or_punc::SPACESHIP &&
-            !entity_table.find(c, eq_name)) {
-            type_index fn_t = entity_table[fn].type.unqualified();
-            const struct type &ft = type_table[fn_t];
-            owned_array<qualified_type> params;
-            for (uint32_t i = 0; i < ft.parameter_count; i++)
-                params.append(type_table.parameters(fn_t)[i]);
-            type_index eq_type = type_table.function(
-                qualified_type::make(
-                    type_table.fundamental(fundamental_type::bool_), cv_none),
-                {params.data(), params.size()}, false);
-            entity_index eq =
-                entity_table.make(entity_kind::function, eq_name, c);
-            entity_table.bind(c, eq_name, eq);
-            entity_table[eq].type = qualified_type::make(eq_type, cv_none);
-            entity_table[eq].nonstatic_member = true;
-            entity_table[eq].member_cv = entity_table[fn].member_cv;
-            entity_table[eq].inline_ = true;
-            entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
-            entity_table[eq].defined = true;
-            entity_table[eq].implicit = true;
-            entity_table[eq].operator_function = true;
-            entity_table[eq].set(&entity_details::implemented,
-                                 preprocessing_op_or_punc::EQUAL_EQUAL);
-            entity_table[eq].exceptions = entity_table[fn].exceptions;
+        /* (declared when the body was put off, or now; defined here) */
+        if (entity_index eq = implicit_member_equality(c, fn)) {
             last_declared = eq;
             VTRY(eq_r, analyse_function_body(definition, body));
         }
@@ -3991,6 +3972,52 @@ semantic_analysis::member_function_definition(entity_index c,
                                      "a member function body that is neither "
                                      "plain, deleted nor defaulted");
     return analyse_function_body(definition, body.compound_statement());
+}
+
+/*
+ * [class.compare.default]/5, [class.spaceship]/3: the operator== a defaulted
+ * member operator<=> f of class c implicitly declares, where c declares none:
+ * made at the first call, returned again while it has no definition (the
+ * defaulted <=> body that defines it may wait, a CRTP base's for the end of
+ * the translation unit); 0 when c declares its own == or it is defined.
+ */
+entity_index semantic_analysis::implicit_member_equality(entity_index c,
+                                                         entity_index fn)
+{
+    if (entity_table[fn].details().implemented !=
+        preprocessing_op_or_punc::SPACESHIP)
+        return 0;
+    uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
+    if (entity_index prior = entity_table.find(c, eq_name)) {
+        const entity &p = entity_table[prior];
+        if (p.implicit && p.kind == entity_kind::function && !p.definition &&
+            p.details().implemented == preprocessing_op_or_punc::EQUAL_EQUAL)
+            return prior;
+        return 0;
+    }
+    type_index fn_t = entity_table[fn].type.unqualified();
+    const struct type &ft = type_table[fn_t];
+    owned_array<qualified_type> params;
+    for (uint32_t i = 0; i < ft.parameter_count; i++)
+        params.append(type_table.parameters(fn_t)[i]);
+    type_index eq_type = type_table.function(
+        qualified_type::make(type_table.fundamental(fundamental_type::bool_),
+                             cv_none),
+        {params.data(), params.size()}, false);
+    entity_index eq = entity_table.make(entity_kind::function, eq_name, c);
+    entity_table.bind(c, eq_name, eq);
+    entity_table[eq].type = qualified_type::make(eq_type, cv_none);
+    entity_table[eq].nonstatic_member = true;
+    entity_table[eq].member_cv = entity_table[fn].member_cv;
+    entity_table[eq].inline_ = true;
+    entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
+    entity_table[eq].defined = true;
+    entity_table[eq].implicit = true;
+    entity_table[eq].operator_function = true;
+    entity_table[eq].set(&entity_details::implemented,
+                         preprocessing_op_or_punc::EQUAL_EQUAL);
+    entity_table[eq].exceptions = entity_table[fn].exceptions;
+    return eq;
 }
 
 /* the constraint-expression of a member declaration's or definition's
