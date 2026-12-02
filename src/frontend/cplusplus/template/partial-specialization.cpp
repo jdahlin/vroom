@@ -1069,6 +1069,24 @@ analysis_result semantic_analysis::matching_specialization(
     for (uint32_t n = templates_by_primary.first(class_template); n;
          n = templates_by_primary.after(n))
         partial_count++;
+    /* [temp.expl.spec]/1: an explicit specialization of exactly these
+       arguments is the class; no partial specialization is matched (its
+       arguments may need what these do not have: V8's MachineTypeOf<X>
+       beside a partial specialization testing is_base_of<HeapObject, X>,
+       X incomplete) */
+    for (uint32_t n = templates_by_primary.first(class_template); n;
+         n = templates_by_primary.after(n)) {
+        const function_template s = function_templates.at_index(n - 1);
+        if (s.parameter_count || s.pattern_count != count || s.unusable)
+            continue;
+        bool same = true;
+        for (uint32_t i = 0; i < count && same; i++)
+            same = template_arguments[s.first_pattern + i] == arguments[i];
+        if (same) {
+            pattern = n;
+            return analysis_result::well_formed;
+        }
+    }
     /* (deduction can declare templates: taken in as the walk goes on) */
     for (uint32_t n = templates_by_primary.first(class_template); n;
          templates_by_primary.update(function_templates, by_primary),
