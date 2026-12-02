@@ -670,7 +670,11 @@ int semantic_analysis::function_template_order(template_ref f, template_ref g,
                          (!template_parameter_alone(other, k) &&
                           !template_specialization_parameter(other, k))))
                         template_used = true;
-                if (whole_type)
+                /* (a return type that is a non-deduced context,
+                   HT<String>::MaybeType, deduces nothing: its use of TT
+                   takes no part, [temp.deduct.type]/5.1) */
+                if (whole_type && !non_deduced(d.operand) &&
+                    !member_of_unknown_specialization(d.operand))
                     template_used =
                         template_used || may_name_template(d.operand, pe);
                 if (template_used)
