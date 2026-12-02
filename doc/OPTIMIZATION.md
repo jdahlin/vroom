@@ -181,7 +181,7 @@ up.  An option overrides the level whatever their order.  VIR is on by default. 
 | `-frotate-loops` | `-O2` | the lowering puts a loop's test at its bottom |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
 | `-fvectorize` (`-ftree-vectorize`) | `-O3` | the loop vectorizer |
-| `-fhoist-loop-constants` | `-O3` | an innermost loop's constants made once in front of it |
+| `-fhoist-loop-constants` | `-O2` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
 | `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 
