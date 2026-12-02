@@ -22,6 +22,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
+#include "../../../codegen/walk/walk.h"
 #include "common/span.h"
 
 _Thread_local a64_vir_thread_state a64_vir_thread_state_instance;

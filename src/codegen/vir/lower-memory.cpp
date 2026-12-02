@@ -3,6 +3,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "lowering-driver.h"
 #include "common/span.h"
 #include <algorithm>
 
@@ -39,8 +40,9 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
  * from then on, so two slots whose walker ranges (hint, size) overlap never
  * live at once (the direct emitter's frame rests on the same fact).  Each run
  * of overlapping walker ranges becomes one object, its slots at their walker
- * distances.  A slot a -g local is placed in keeps its own object (the
- * debugger reads it anywhere in its scope), and a call that returns twice
+ * distances.  An -O0 named local's slot keeps its own object (the
+ * debugger reads it anywhere in its scope, and -g must not change the code),
+ * and a call that returns twice
  * keeps every slot apart (a second return revives lifetimes the CFG does not
  * show).  allocate(e, size, align) is the target's frame allocator;
  * offsets[k] receives slot k's offset. */
@@ -82,15 +84,11 @@ void virbuild_slots_place(codegen_context *e, vir::Function *f,
         uint32_t *align = group + n, groups;
         uint8_t *alone = apart + n, *placed = alone + n;
 
-        for (const auto &debug_local :
-             common::vspan(e->debug_locals, e->debug_local_count))
-            for (uint32_t k = 0; k < V->slot_count; k++) {
-                const virbuild_preir_slot *s = &V->slots[k];
-
-                if (s->is_pinned && s->off == debug_local.offset &&
-                    s->final_slot < n)
-                    apart[s->final_slot] = 1;
-            }
+        /* -O0's named locals stay where the source put them, with or without -g
+         * (the debugger's view, and -g must not change the code) */
+        for (uint32_t k = 0; k < V->slot_count; k++)
+            if (V->slots[k].is_pinned && V->slots[k].final_slot < n)
+                apart[V->slots[k].final_slot] = 1;
         groups = vir::slot_colour(f, apart, group, size, align, alone);
         /* the slots kept alone that the walker placed: by walker offset, then
          * each run of overlapping ranges as one object */
