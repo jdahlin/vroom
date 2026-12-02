@@ -149,6 +149,21 @@ bool itanium_mangler::class_enum_type(qualified_type t)
 
            the parameter a candidate */
         entity_index t2 = analysis.specialized_template(c);
+        /* [impl.clang] in the requires-clause of a member template, the
+           template's own parameter by its level (TL0__, as a type
+           parameter's), a candidate apart from the T_ the signature names
+           (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
+           named another symbol than vcc's) */
+        if (leveled_template && constraint_level(leveled_template) &&
+            analysis.constraint_parameter_is_own(leveled_template, t2)) {
+            if (!template_param_of_constraint(leveled_template, t2))
+                return false;
+            candidate y;
+            y.scope = t2;
+            y.level_of = leveled_template;
+            enc.add_candidate(y);
+            return template_args(c);
+        }
         template_param(table[t2].value);
         candidate y;
         y.scope = t2;
