@@ -578,20 +578,30 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         k.closure = c;
         k.member = kept_key;
         k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
-        k.capture_count =
-            static_cast<uint32_t>(lambda_captures.size() - l.first_capture);
-        for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
-            member_closure_captures.append(lambda_captures[i]);
+        /* (the generic closure's captures, off the shared list already:
+           generic_lambda) */
+        k.capture_count = 0;
+        for (const generic_closure &g : generic_closures)
+            if (g.closure == c) {
+                k.capture_count = g.capture_count;
+                for (uint32_t i = 0; i < g.capture_count; i++)
+                    member_closure_captures.append(
+                        generic_closure_captures[g.first_capture + i]);
+            }
         member_closures.append(k);
     }
-    if (r != analysis_result::well_formed || generic) {
-        lambda_captures.resize(l.first_capture);
-        if (r != analysis_result::well_formed) {
-            entity_table[c].kind = entity_kind::none;
-            note_held(c);
-        }
+    /* (a generic lambda's captures left the shared list in generic_lambda,
+       before its closure object named what an enclosing lambda captures
+       now: those stay) */
+    if (r != analysis_result::well_formed) {
+        if (lambda_captures.size() > l.first_capture)
+            lambda_captures.resize(l.first_capture);
+        entity_table[c].kind = entity_kind::none;
+        note_held(c);
         return r;
     }
+    if (generic)
+        return r;
 
     /* [expr.prim.lambda.closure]/3: "The closure type for a
        lambda-expression has a public inline function call operator (for a
@@ -1162,6 +1172,9 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     owned_array<capture_record> captures;
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         captures.append(lambda_captures[i]);
+    /* (off the shared list, as lambda_body's: an enclosing lambda's
+       captures go on after its own, and its this is not this one's) */
+    lambda_captures.resize(l.first_capture);
     generic_closure g;
     g.closure = c;
     g.default_capture = l.default_capture;
