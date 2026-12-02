@@ -2786,6 +2786,19 @@ constness semantic_analysis::base_subobject_place(
         out = place;
         return constness::constant;
     }
+    /* [intro.object]/9: an empty base subobject is at its object's address
+       and has no member to read or write: libc++'s tuple<E> constructs
+       its __tuple_leaf, derived from E, through it */
+    {
+        const constant_value &whole = place_value(state, place);
+        if (whole.kind == constant_value_kind::class_object &&
+            whole.designator && empty_class(whole.designator) &&
+            empty_class(
+                type_table[entity_table[base].type.unqualified()].entity)) {
+            out = place;
+            return constness::constant;
+        }
+    }
     /* ([conv.ptr]/3: the pointer to the member converted to the base) */
     uint32_t converted_tree = 0;
     uint32_t source_tree = 0;
