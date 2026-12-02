@@ -25,9 +25,15 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
-            a->bool_lane_count || a->align > 16 || !size || size > 1024 ||
-            (!a->is_in_memory && !a->eightbyte_count))
+            a->bool_lane_count || a->align > 16 || !size || size > 1024) {
+            snprintf(e->vir_builder->failure_detail,
+                     sizeof e->vir_builder->failure_detail,
+                     "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
+                     static_cast<unsigned long long>(size), a->align,
+                     a->is_in_memory, a->eightbyte_count, a->is_x87,
+                     a->is_sse_up, a->is_wide_record);
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
         return;
     }
     /* SysV: a vector of 16, 32 or 64 bytes in one vector register, the wider
@@ -91,6 +97,12 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
         w[0] =
             VIR_GROUP_WORD0(result ? vir::VIR_GROUP_SRET : vir::VIR_GROUP_MEM,
                             0, 0, 0, 0, 0, 0);
+        w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
+        return 0;
+    }
+    if (!a->is_in_memory && !a->eightbyte_count) {
+        w[0] = VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 0, 0, 0, 0, 0,
+                               a->is_unnamed ? VIR_GROUP_UNNAMED : 0);
         w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
         return 0;
     }
@@ -417,7 +429,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
         return codegen_value_constant(0);
     }
-    if (r && !sret) {
+    if (r && !sret && r->eightbyte_count) {
         uint32_t values[2] = {v};
         for (int j = 0; multi && j < 2; j++)
             values[j] = virbuild_insn_append(
@@ -539,6 +551,8 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         } else {
             next += a[k].eightbyte_count;
         }
+        if (!a[k].is_in_memory && !a[k].eightbyte_count)
+            continue;
         codegen_lvalue home;
         int q;
 
