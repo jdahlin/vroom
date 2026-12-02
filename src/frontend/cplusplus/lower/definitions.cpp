@@ -20,6 +20,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     in_function = true;
     defining_symbol = s;
     body_may_throw = false;
+    throwing_callees.clear();
     /* every parameter has a symbol, an unnamed one too */
     owned_array<uint32_t> parameters;
     const struct type &f = record(x.type);
@@ -156,9 +157,20 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         live.clear();
         block_node = block(whole);
     }
-    if (!failure.what && body_may_throw &&
-        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing)
+    ThrowRecord made;
+    made.function = e;
+    made.direct = body_may_throw;
+    made.first = static_cast<uint32_t>(throw_record_callees.size());
+    made.count = static_cast<uint32_t>(throwing_callees.size());
+    for (entity_index callee : throwing_callees)
+        throw_record_callees.append(callee);
+    if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
+        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing) {
+        made.guarded = block_node;
         block_node = terminating_body(block_node, body.at);
+        made.wrapper = block_node;
+    }
+    throw_records.append(made);
     result_local = 0;
     in_function = false;
     defining_symbol = 0;
@@ -675,7 +687,63 @@ bool c_lowering::translation_unit()
             if (e && used_symbols[e])
                 again = true;
     }
+    if (!failure.what)
+        non_throwing_inference();
     return !failure.what;
+}
+
+void c_lowering::note_call_may_throw(entity_index callee,
+                                     qualified_type function_type)
+{
+    if (record(function_type).non_throwing)
+        return;
+    if (callee && analysis.entity_table[callee].kind == entity_kind::function)
+        throwing_callees.append(callee);
+    else
+        body_may_throw = true;
+}
+
+void c_lowering::non_throwing_inference()
+{
+    /* by entity: 1 for a function defined here whose body throws only
+       through its callees (assumed not to throw until one is found to:
+       mutually recursive functions without a throw cannot throw either) */
+    owned_array<uint8_t, entity_index> may_throw;
+    owned_array<uint8_t, entity_index> candidate;
+    for (size_t i = 0; i < analysis.entity_table.size(); i++) {
+        may_throw.append(0);
+        candidate.append(0);
+    }
+    for (const ThrowRecord &r : throw_records) {
+        candidate[r.function] = 1;
+        if (r.direct)
+            may_throw[r.function] = 1;
+    }
+    /* a callee without a definition here may throw */
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (const ThrowRecord &r : throw_records) {
+            if (may_throw[r.function])
+                continue;
+            for (uint32_t i = 0; i < r.count; i++) {
+                entity_index callee = throw_record_callees[r.first + i];
+                if (!candidate[callee] || may_throw[callee]) {
+                    may_throw[r.function] = 1;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+    }
+    /* (a function lowered twice, as its base and complete object
+       variants, has a record of each: the same body) */
+    ::ast *a = cc::ast_builder_ast(c);
+    for (const ThrowRecord &r : throw_records) {
+        if (!r.wrapper || may_throw[r.function])
+            continue;
+        const cc::node &wrapper = a->nodes[r.wrapper];
+        a->lists[wrapper.b] = r.guarded;
+    }
 }
 
 /* the waiting functions a lowered definition uses, until none is left

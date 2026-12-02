@@ -307,6 +307,10 @@ static bool virbuild_retarget_allowed(virbuild_context *V,
             if (at && at->a == r->slot) {
                 uses = true;
                 (*references)++;
+                /* $S's lifetime starting: no bytes (it goes with $S) */
+                if (operand == &in->a && in->op == vir::VIR_OP_MEMSET &&
+                    in->flags == VIRBUILD_MEMSET_LIFETIME_FLAG)
+                    continue;
                 if (operand != &in->a || (in->flags & vir::VIR_INSN_FLAG_VOL) ||
                     (in->op != vir::VIR_OP_LOAD &&
                      in->op != vir::VIR_OP_STORE &&
@@ -418,6 +422,14 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 
         if (!at || at->a != r.slot)
             continue;
+        if (op == vir::VIR_OP_MEMSET &&
+            V->insns[q].insn.flags == VIRBUILD_MEMSET_LIFETIME_FLAG) {
+            /* (a mark of $S's lifetime, which ends with it: not D's) */
+            V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+                                           vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+            V->insns[q].slot_plus_one = 0;
+            continue;
+        }
         uint64_t offset = static_cast<uint64_t>(at->c) << 32 | at->b;
         uint32_t address = r.destination;
         uint64_t known = offset | r.align;

@@ -150,6 +150,12 @@ static const virbuild_pass virbuild_passes[] = {
      U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
     {"if-conversion", virbuild_if_convert, O | P, 0, O | P,
      VIRBUILD_PASS_FLAG_THEN_TRIVIAL, nullptr}, /* if-conversion.c */
+    /* a loop whose branches if-conversion made selects is straight-line
+       now: unrolled as the others (clang unrolls before simplifying its
+       control flow; a selection loop over a 3-entry cluster) */
+    {"unroll-converted", virbuild_loops_unroll, O | P, 0, O | P, 0, nullptr},
+    {"simplify-unrolled", virbuild_pass_simplify, O | P, 0, O | P | D,
+     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
     /* (loop-constants, virbuild_loop_constants_pin, runs inside vectorize, per loop: a row of its own needs vectorize.c) */
     {"vectorize", virbuild_pass_vectorize, O | P, 0, O | P,
      U | VIRBUILD_PASS_FLAG_VECTOR_GATE, nullptr}, /* vectorize.c */
