@@ -446,13 +446,10 @@ bool semantic_analysis::conversion_function_to_class(
         }
         if (r.entity != c1 && !base_step(r.entity, c1, ambiguous) && !ambiguous)
             continue;
-        /* a ref-qualified one for an lvalue: [class.copy.elision]/3's
-           first overload resolution takes the returned lvalue as an
-           rvalue, which the sequence of an argument is not told apart
-           from */
-        if (ambiguous ||
-            (a.category == value_category::lvalue &&
-             (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue)))) {
+        /* (an implicitly moved operand is an xvalue here already:
+           [class.copy.elision]/3's first resolution is the caller's, so
+           the ref-qualifier is object_sequence's) */
+        if (ambiguous) {
             unknown = true;
             return false;
         }
