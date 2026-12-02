@@ -1083,9 +1083,15 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 if (!next)
                     return written_form(false);
                 scope = next;
+                /* (a class that is no specialization, Utils::f, is a
+                   qualifier level as a namespace is) */
                 all_namespaces =
-                    all_namespaces && analysis.entity_table[scope].kind ==
-                                          entity_kind::namespace_entity;
+                    all_namespaces &&
+                    (analysis.entity_table[scope].kind ==
+                         entity_kind::namespace_entity ||
+                     (analysis.entity_table[scope].kind ==
+                          entity_kind::class_type &&
+                      !analysis.entity_table[scope].instantiation));
             }
             entity_index target = analysis.entity_table.find(
                 scope, analysis.token_identifier(member.token()));
