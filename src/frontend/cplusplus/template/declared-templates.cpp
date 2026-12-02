@@ -2281,6 +2281,52 @@ semantic_analysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
     return analysis_result::well_formed;
 }
 
+/*
+ * [temp.arg.template]/4 (P0522): a template template-parameter TT<T> matches
+ * a template with more parameters when those are defaulted; TT<T> names the
+ * specialization whose remaining arguments are the defaults, substituted
+ * with the arguments before them ([temp.param]/12)
+ */
+semantic_analysis::defaults_match
+semantic_analysis::trailing_arguments_are_defaults(entity_index c,
+                                                   uint32_t given)
+{
+    template_ref ct = entity_table[specialized_template(c)].template_record;
+    if (!ct)
+        return defaults_match::unknown;
+    const function_template t = function_templates[ct];
+    uint32_t count = specialization_argument_count(c);
+    if (count != t.parameter_count || given > count)
+        return defaults_match::unknown;
+    owned_array<template_argument> arguments;
+    owned_array<bool> set;
+    for (uint32_t i = 0; i < count; i++) {
+        template_parameter_parts form;
+        if (i >= given &&
+            (!template_parameter_form(
+                 template_parameter_nodes[t.first_parameter + i], form) ||
+             !form.has_default))
+            return defaults_match::no;
+        arguments.append(specialization_template_argument(c, i));
+        set.append(i < given);
+    }
+    size_t unsupported_before = unsupported.size();
+    analysis_result r;
+    {
+        diagnostics_suppressed_if hush(diagnostics, true);
+        substituting++;
+        r = default_template_arguments(SyntaxRef(), ct, arguments, set);
+        substituting--;
+    }
+    unsupported.resize(unsupported_before);
+    if (r != analysis_result::well_formed)
+        return defaults_match::unknown;
+    for (uint32_t i = given; i < count; i++)
+        if (!(arguments[i] == specialization_template_argument(c, i)))
+            return defaults_match::no;
+    return defaults_match::yes;
+}
+
 bool semantic_analysis::same_template_parameters(uint32_t first,
                                                  uint32_t other_first,
                                                  uint32_t count)

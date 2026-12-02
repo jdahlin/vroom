@@ -7907,6 +7907,11 @@ class semantic_analysis
     /* whether the template's parameters (template_parameter_entities from
        first) are another's (from other_first) of the same kinds and
        types, count of each */
+    enum class defaults_match { yes, no, unknown };
+    /* [temp.arg.template]/4: class specialization c's arguments from
+       position given on are its template's defaults for them */
+    defaults_match trailing_arguments_are_defaults(entity_index c,
+                                                   uint32_t given);
     bool same_template_parameters(uint32_t first, uint32_t other_first,
                                   uint32_t count);
     /* [temp.param]/10: a class template redeclaration's default
