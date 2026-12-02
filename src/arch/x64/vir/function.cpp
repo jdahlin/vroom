@@ -293,14 +293,6 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        /* (an invoke's projections are in its normal block, not after it: 15.x wants them there) */
-        if (f->insns[i].op == vir::VIR_OP_INVOKE &&
-            f->insns[i].type == vir::VIR_TYPE_MULTI) {
-            snprintf(V->failure_detail, sizeof V->failure_detail,
-                     "invoke-multi");
-            *why = VIRBUILD_FAILURE(exceptions_lowering);
-            return false;
-        }
         if (vir::op_is_call(f->insns[i].op) &&
             f->extra[f->insns[i].c] >= VIR_REGISTER_CONSTRAINT_MAX) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);

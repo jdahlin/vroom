@@ -147,8 +147,16 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
                  f->blocks[unwind].predecessor_count);
         x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
     }
-    if (in->type == vir::VIR_TYPE_MULTI)
-        x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+    if (in->type == vir::VIR_TYPE_MULTI) {
+        uint32_t g0 =
+            L->allocation->edge_indices[L->allocation->slot_offsets[b]];
+        if (g0 != VIR_BLOCK_NONE && L->allocation->edge[g0].count) {
+            snprintf(L->context->vir_builder->failure_detail,
+                     sizeof L->context->vir_builder->failure_detail,
+                     "invoke-multi-edge");
+            x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+        }
+    }
     if (res !=
         vir::
             VIR_REGISTER_NONE) { /* the result from rax or xmm0 (on the normal path only) */
