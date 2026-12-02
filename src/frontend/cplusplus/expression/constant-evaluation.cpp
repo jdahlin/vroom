@@ -5416,7 +5416,7 @@ constness semantic_analysis::evaluate_invocation(
         /* [class.compare.default]/3: a defaulted comparison of a class
            template's specialization, whose body waits for its use, is
            constexpr if it is constexpr-compatible, not decided yet */
-        if (!e.definition && e.operator_function &&
+        if (!e.definition && e.operator_function && declared_defaulted(f) &&
             (e.name == operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) ||
              e.name == operator_name(preprocessing_op_or_punc::SPACESHIP)))
             return CONST_UNKNOWN;

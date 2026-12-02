@@ -3145,7 +3145,7 @@ analysis_result semantic_analysis::template_call(
     /* [basic.lookup.argdep]/1: for an unqualified name only */
     owned_array<entity_index> others;
     owned_array<entity_index> adl_templates;
-    entity_index known_name = 0;
+    entity_index known_name{};
     if (!adl_only)
         known_name = function_templates[function_template].name;
     if (!qualified &&
