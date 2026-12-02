@@ -1576,10 +1576,15 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
                                                    entity_index v,
                                                    expression_meaning &m)
 {
-    if (m.category != value_category::lvalue)
+    /* (an xvalue is an object with an address as an lvalue is: libc++'s
+       operator<<(basic_ostream&&, ...) on std::move(stream); a prvalue
+       would be materialized first, not analysed) */
+    value_category category = m.category;
+    if (category != value_category::lvalue &&
+        category != value_category::xvalue)
         return not_supported_because(
             current_declaration, "class.temporary",
-            "a conversion of a non-lvalue to a virtual base");
+            "a conversion of a prvalue to a virtual base");
     if (!virtual_base_accessible(c, v)) {
         if (current_class())
             return not_supported_because(
@@ -1594,7 +1599,7 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
     expression_meaning result;
     result.type =
         qualified_type::make(entity_table[v].type.unqualified(), m.type.cv());
-    result.category = value_category::lvalue;
+    result.category = category;
     result.evaluation = constness::not_constant;
     expression_meaning address;
     address.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
