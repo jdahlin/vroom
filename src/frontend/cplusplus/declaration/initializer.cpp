@@ -1196,17 +1196,9 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        better candidate than a conversion function of the source, which
        [over.match.best] then does not call) */
     bool sibling_constructor = false;
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type &&
-        !same) {
-        entity_index source_class = type_table[m.type.unqualified()].entity;
-        const entity &sc = entity_table[source_class];
-        const entity &tc = entity_table[target.entity];
-        if (tc.details().constructor_templates && sc.instantiation &&
-            tc.instantiation && sc.instantiation != tc.instantiation)
-            sibling_constructor =
-                instantiations[sc.instantiation].template_entity ==
-                instantiations[tc.instantiation].template_entity;
-    }
+    if (type_table[m.type.unqualified()].kind == type_kind::class_type && !same)
+        sibling_constructor = sibling_specialization_constructor(
+            target.entity, type_table[m.type.unqualified()].entity);
     if (type_table[m.type.unqualified()].kind == type_kind::class_type &&
         !same && !related && !sibling_constructor) {
         /* [dcl.init]/17.6.3, [over.match.copy]/1.2: the conversion
