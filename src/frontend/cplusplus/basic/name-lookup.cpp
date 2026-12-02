@@ -411,7 +411,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
             for (uint32_t i = using_directives_by_scope.first(s); i;
                  i = using_directives_by_scope.after(i)) {
                 const using_directive_record &u = using_directives[i - 1];
-                if (lookup_horizon && u.at && u.at > lookup_horizon)
+                /* (a block's directive is the body's own, in an
+                   instantiation analysed with the template's horizon:
+                   libc++'s using namespace chrono; in
+                   __convert_to_timespec) */
+                if (lookup_horizon && u.at && u.at > lookup_horizon &&
+                    is_namespace(s))
                     continue;
                 visible.append(
                     {u.nominated, common_namespace(from, u.nominated)});
