@@ -353,6 +353,16 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
                                            V->insns[in.a].insn.type, k, k2));
             return false;
         }
+        /* A stack slot address is never null. */
+        if (((in.flags & 15) == 0 /* eq */ || (in.flags & 15) == 1 /* ne */) &&
+            ((V->insns[in.a].insn.op == vir::VIR_OP_SLOTADDR &&
+              virbuild_value_integer_constant(V, in.b, &k) && !k) ||
+             (V->insns[in.b].insn.op == vir::VIR_OP_SLOTADDR &&
+              virbuild_value_integer_constant(V, in.a, &k) && !k))) {
+            *r = virbuild_constant_integer(e, vir::VIR_TYPE_I32,
+                                           (in.flags & 15) == 1);
+            return false;
+        }
         /* A value that is 0 or 1 is its own comparison with zero. This also
 		 * preserves unordered floating comparison results verbatim. */
         if ((in.flags & 15) == 1 /* ne */ &&

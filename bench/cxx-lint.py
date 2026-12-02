@@ -4,6 +4,9 @@
 
   bench/cxx-lint.py [-j N] [--bless] [--report] [PATH...]
 
+PATH is a directory or a .cpp file (the pre-commit hook cxx-lint passes the
+staged ones; a count below the baseline is then expected and not reported).
+
 Runs clang-tidy with the checked-in .clang-tidy on every file of
 compile_commands.json under PATH (default src/), headers under src/
 included, and counts the unique findings per check and file.  Fails when a
@@ -93,8 +96,16 @@ def findings(paths, jobs, checks=None):
     db = f'{BUILD}/compile_commands.json'
     if not os.path.exists(db):
         subprocess.run(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='], check=True, stdout=subprocess.DEVNULL)
-    files = [e['file'] for e in json.load(open(db))
-             if e['file'].endswith('.cpp') and any(e['file'].startswith(os.path.abspath(p).rstrip('/') + '/') for p in paths)]
+    def wanted(name):
+        for p in paths:
+            p = os.path.abspath(p)
+            if name == p or name.startswith(p.rstrip('/') + '/'):
+                return True
+        return False
+
+    files = [e['file'] for e in json.load(open(db)) if e['file'].endswith('.cpp') and wanted(e['file'])]
+    if not files:
+        return collections.Counter()
     # the checked-in .clang-tidy (its custom checks too), or only CHECKS of it
     cmd = [tool('run-clang-tidy'), '-p', BUILD, '-j', str(jobs), '-quiet', '-clang-tidy-binary', custom_tidy(),
            '-header-filter', '.*', '-config-file', CONFIG, '-allow-no-checks']
@@ -167,7 +178,7 @@ def main():
                 better += 1
     for w in worse:
         print(w)
-    if better:
+    if better and not any(p.endswith('.cpp') for p in args.paths):
         print(f'cxx-lint: {better} counts below the baseline: --bless lowers them')
     if worse:
         sys.exit(f'cxx-lint: {len(worse)} counts above the baseline')

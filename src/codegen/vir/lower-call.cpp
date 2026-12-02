@@ -11,6 +11,17 @@
 VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
                                   walk_argument *a);
 
+/* The largest alignment VIR passes: 64 for a record in memory, else 16. */
+namespace
+{
+static uint32_t virbuild_align_limit(const walk_argument *a)
+{
+    if (a->is_in_memory)
+        return 64;
+    return 16;
+}
+} // namespace
+
 VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
                              walk_argument *a, bool unnamed)
 {
@@ -25,9 +36,16 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
-            a->bool_lane_count || a->align > 16 || !size || size > 1024 ||
-            (!a->is_in_memory && !a->eightbyte_count))
+            a->bool_lane_count || a->align > virbuild_align_limit(a) || !size ||
+            size > 1024) {
+            snprintf(e->vir_builder->failure_detail,
+                     sizeof e->vir_builder->failure_detail,
+                     "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
+                     static_cast<unsigned long long>(size), a->align,
+                     a->is_in_memory, a->eightbyte_count, a->is_x87,
+                     a->is_sse_up, a->is_wide_record);
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
         return;
     }
     /* SysV: a vector of 16, 32 or 64 bytes in one vector register, the wider
@@ -82,6 +100,16 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
     }
 }
 
+namespace
+{
+static uint32_t virbuild_group_unnamed(const walk_argument *a)
+{
+    if (a->is_unnamed)
+        return VIR_GROUP_UNNAMED;
+    return 0;
+}
+} // namespace
+
 static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
                                          bool result)
 {
@@ -94,10 +122,16 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
         w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
         return 0;
     }
+    if (!a->is_in_memory && !a->eightbyte_count) {
+        w[0] = VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 0, 0, 0, 0, 0,
+                               virbuild_group_unnamed(a));
+        w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
+        return 0;
+    }
     w[0] = VIR_GROUP_WORD0(vir::VIR_GROUP_REG, a->eightbyte_count, pc,
                            a->eightbyte_count == 2 ? virbuild_piece_class(a, 1)
                                                    : 0,
-                           0, 0, a->is_unnamed ? VIR_GROUP_UNNAMED : 0);
+                           0, 0, virbuild_group_unnamed(a));
     w[1] = VIR_GROUP_WORD1(
         a->size, virbuild_integer_log2(
                      a->align)); /* (the size: Apple packs stack arguments) */
@@ -232,9 +266,12 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         virbuild_classify(e, rt, &r, false);
         *rpc = virbuild_call_group_pack(&r, &V->extra[o + 1], true);
     }
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < n; k++) {
+        if (a[k].is_in_memory && a[k].align > 16)
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         virbuild_call_group_pack(
             &a[k], &V->extra[o + 3 + static_cast<uint32_t>(2 * k)], false);
+    }
     V->extra_count += 3 + 2 * static_cast<uint32_t>(n);
     return o;
 }
@@ -417,7 +454,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
         return codegen_value_constant(0);
     }
-    if (r && !sret) {
+    if (r && !sret && r->eightbyte_count) {
         uint32_t values[2] = {v};
         for (int j = 0; multi && j < 2; j++)
             values[j] = virbuild_insn_append(
@@ -438,8 +475,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                  .offset = r->slot + 8 * j};
             virbuild_register_write(e, q, values[j]);
             int size_2;
+            uint64_t rem = r->size - 8 * static_cast<uint64_t>(j);
             if (pc == vir::VIR_CLASS_F32) {
                 size_2 = 4;
+            } else if (pc == vir::VIR_CLASS_INT &&
+                       (rem == 1 || rem == 2 || rem == 4)) {
+                size_2 = static_cast<int>(rem);
             } else {
                 size_2 = 8;
             }
@@ -535,10 +576,14 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         }
         uint32_t v = next;
         if (a[k].is_in_memory) {
+            if (a[k].align > 16)
+                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             next += 1;
         } else {
             next += a[k].eightbyte_count;
         }
+        if (!a[k].is_in_memory && !a[k].eightbyte_count)
+            continue;
         codegen_lvalue home;
         int q;
 
@@ -591,7 +636,12 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                     }
                     at.offset += 8;
                     virbuild_register_write(e, q, v + 1);
-                    virbuild_store(e, q, &at, 8);
+                    uint64_t rem = a[k].size - 8;
+                    int size_hi = 8;
+                    if (a[k].classes[1] == WALK_ARGUMENT_INTEGER &&
+                        (rem == 1 || rem == 2 || rem == 4))
+                        size_hi = static_cast<int>(rem);
+                    virbuild_store(e, q, &at, size_hi);
                 }
             }
             virbuild_tfree(e, q);

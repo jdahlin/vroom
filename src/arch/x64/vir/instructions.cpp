@@ -139,10 +139,24 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
     uint32_t g =
         L->allocation->edge_indices[L->allocation->slot_offsets[b] + 1];
 
-    if (g != VIR_BLOCK_NONE && L->allocation->edge[g].count)
+    if (g != VIR_BLOCK_NONE && L->allocation->edge[g].count) {
+        uint32_t unwind = f->extra[in->c + 2 + f->extra[in->c]];
+        snprintf(L->context->vir_builder->failure_detail,
+                 sizeof L->context->vir_builder->failure_detail,
+                 "unwind-edge count=%u preds=%u", L->allocation->edge[g].count,
+                 f->blocks[unwind].predecessor_count);
         x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
-    if (in->type == vir::VIR_TYPE_MULTI)
-        x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+    }
+    if (in->type == vir::VIR_TYPE_MULTI) {
+        uint32_t g0 =
+            L->allocation->edge_indices[L->allocation->slot_offsets[b]];
+        if (g0 != VIR_BLOCK_NONE && L->allocation->edge[g0].count) {
+            snprintf(L->context->vir_builder->failure_detail,
+                     sizeof L->context->vir_builder->failure_detail,
+                     "invoke-multi-edge");
+            x64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+        }
+    }
     if (res !=
         vir::
             VIR_REGISTER_NONE) { /* the result from rax or xmm0 (on the normal path only) */
@@ -692,6 +706,23 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                      "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
                      x64_x86_code_mnemonic(i->c), x64_vector_index(c),
                      x64_vector_index(a), x64_register_names_32[d]);
+            x64_vir_text_append(L, text);
+            return;
+        }
+        if (!vir::type_is_vector(i->type) &&
+            (!strcmp(x64_x86_code_mnemonic(i->c), "ptestz") ||
+             !strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))) {
+            char text[128];
+            const char *cond = "z";
+            if (!strcmp(x64_x86_code_mnemonic(i->c), "ptestc"))
+                cond = "c";
+
+            snprintf(text, sizeof text,
+                     "\tvptest\t%%ymm%d, "
+                     "%%ymm%d\n\tset%s\t%%%s\n\tmovzbl\t%%%s, %%%s\n",
+                     x64_vector_index(c), x64_vector_index(a), cond,
+                     x64_register_names_8[d], x64_register_names_8[d],
+                     x64_register_names_32[d]);
             x64_vir_text_append(L, text);
             return;
         }
@@ -1535,7 +1566,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         /* (the fused multiply-add of a ymm value is the VEX instruction;
            a 256-bit vpdpbusd is computed on zmm) */
         char reg = 'z';
-        if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA) {
+        if (i->flags & vir::VIR_INSN_FLAG_DOT_PERMI2PD) {
+            accumulate = "vpermi2pd";
+        } else if (i->flags & vir::VIR_INSN_FLAG_DOT_FMA) {
             accumulate = "vfmadd231ps";
             if (i->type == vir::VIR_TYPE_I64X4)
                 reg = 'y';

@@ -293,12 +293,6 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        /* (an invoke's projections are in its normal block, not after it: 15.x wants them there) */
-        if (f->insns[i].op == vir::VIR_OP_INVOKE &&
-            f->insns[i].type == vir::VIR_TYPE_MULTI) {
-            *why = VIRBUILD_FAILURE(exceptions_lowering);
-            return false;
-        }
         if (vir::op_is_call(f->insns[i].op) &&
             f->extra[f->insns[i].c] >= VIR_REGISTER_CONSTRAINT_MAX) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
@@ -325,7 +319,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     uint64_t framesz =
         static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : common::vspan(f->slot, f->slot_count)) {
-        if (slot.align > 64 || (ms && slot.align > 16) ||
+        if (slot.align > 128 || (ms && slot.align > 16) ||
             slot.size > INT32_MAX / 4) {
             *why = VIRBUILD_FAILURE(x64_slot_size);
             return false;
@@ -502,6 +496,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         W->eh_in_pads = 0;
         W->eh_fn = (f->flags & vir::VIR_FUNCTION_FLAG_EH) != 0;
         if (W->eh_fn && f->block_count + 1 >= WALK_CLEANUP_MAX) {
+            snprintf(V->failure_detail, sizeof V->failure_detail, "blocks=%u",
+                     f->block_count);
             *why = VIRBUILD_FAILURE(exceptions_lowering);
             e->vir_try = false;
             return false;

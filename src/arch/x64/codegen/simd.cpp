@@ -1199,7 +1199,8 @@ static const char *const x64_x86_operators[] = {
     "insertf128", "insertf32x4", "insertf64x4", "inserti64x4", "pmovdw",
     "permpd",     "pmulld",      "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",
     "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd",    "pmovqd",      "pmovwb",
-    "pmovqw",     "pmovdb",      "cmpps",       "cmppd"};
+    "pmovqw",     "pmovdb",      "cmpps",       "cmppd",       "rsqrtps",
+    "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */

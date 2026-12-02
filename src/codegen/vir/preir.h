@@ -95,7 +95,7 @@ struct virbuild_location {
     uint32_t symbol, instance;
 };
 
-inline constexpr auto VIRBUILD_EH_NODES = 1025; /* WALK_CLEANUP_MAX + 1 */
+inline constexpr auto VIRBUILD_EH_NODES = 4097; /* WALK_CLEANUP_MAX + 1 */
 
 struct virbuild_context {
     virbuild_preir_insn *insns;

@@ -21,3 +21,13 @@ repos:
         language: python
         entry: src/tools/check-no-conditional-operator.py
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
+      # The style checks of .clang-tidy (bench/cxx-lint.py, CI's cxx-lint step)
+      # on the staged .cpp files: no count above bench/cxx-lint-baseline.json.
+      # Needs clang-tidy 23 and run-clang-tidy on PATH.
+      - id: cxx-lint
+        name: cxx-lint (.clang-tidy style checks against the baseline)
+        language: system
+        entry: python3 bench/cxx-lint.py
+        files: ^src/.*\.cpp$
+        exclude: ^src/(test|headers|runtime)/
+        require_serial: true

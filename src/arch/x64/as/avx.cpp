@@ -131,6 +131,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {"vcvtdq2ps", 0, 1, 0x5b, 1, 0, 0, 0},
             {"vcvttps2dq", 2, 1, 0x5b, 1, 0, 0, 0},
             {"vrcpps", 0, 1, 0x53, 1, 0, 0, 0},
+            {"vrsqrtps", 0, 1, 0x52, 1, 0, 0, 0},
             {"vroundps", 1, 3, 0x08, 1, 0, 1, 0},
             {"vcmpps", 0, 1, 0xc2, 0, 0, 1, 0},
             {"vcmppd", 1, 1, 0xc2, 0, 0, 1, 0},
@@ -228,6 +229,28 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             return as::x64_emit_form(a, F(.op = OPB("\x0f\x50"), .nop = 2,
                                           .reg = dst->reg, .rm = o, .vex = 1,
                                           .vl = o[0].size == 32));
+        /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps %ymm, %xmm: L from the source */
+        if ((!strcmp(mn, "vcvttpd2dq") || !strcmp(mn, "vcvtpd2dq") ||
+             !strcmp(mn, "vcvtpd2ps")) &&
+            nops == 2 && o[0].kind == as::XK_REG && o[0].cls == as::XR_XMM &&
+            o[0].size == 32 && dst->kind == as::XK_REG &&
+            dst->cls == as::XR_XMM && dst->size == 16) {
+            uint8_t rep = 0;
+            uint8_t op = 0xe6;
+            bool opsz16 = false;
+            if (mn[4] == 't') {
+                opsz16 = true;
+            } else if (mn[7] == 'd') {
+                rep = 0xf2;
+            } else {
+                opsz16 = true;
+                op = 0x5a;
+            }
+            uint8_t ops[2] = {0x0f, op};
+            return as::x64_emit_form(a, F(.opsz16 = opsz16, .rep = rep,
+                                          .op = ops, .nop = 2, .reg = dst->reg,
+                                          .rm = o, .vex = 1, .vl = 1));
+        }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
         if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||
                           !strcmp(mn, "vmovaps") || !strcmp(mn, "vmovups") ||
@@ -509,12 +532,14 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vpermpd", as::BINARY, 2, 0x16, 1, 1, 64},
     {"vpermd", as::BINARY, 2, 0x36, 1, 0, 64},
     {"vpermps", as::BINARY, 2, 0x16, 1, 0, 64},
+    {"vpermi2pd", as::BINARY, 2, 0x77, 1, 1, 64},
     {"vcvtps2ph", as::EXTRACT, 3, 0x1d, 1, 0, 32},
     {"vcvtdq2ps", as::LOAD, 1, 0x5b, 0, 0, 64},
     {"vcvttps2dq", as::LOAD, 1, 0x5b, 2, 0, 64},
     {"vblendmps", as::BINARY, 2, 0x65, 1, 0, 64},
     {"vpblendmd", as::BINARY, 2, 0x64, 1, 0, 64},
     {"vrcp14ps", as::LOAD, 2, 0x4c, 1, 0, 64},
+    {"vrsqrt14ps", as::LOAD, 2, 0x4e, 1, 0, 64},
     {"vrndscaleps", as::UNARY_IMMEDIATE, 3, 0x08, 1, 0, 64},
     {"vaddpd", as::BINARY, 1, 0x58, 1, 1, 64},
     {"vsubps", as::BINARY, 1, 0x5c, 0, 0, 64},
