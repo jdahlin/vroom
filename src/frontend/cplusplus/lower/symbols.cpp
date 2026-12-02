@@ -31,9 +31,13 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
     /* [impl.clang] clang gives an overloadable function a mangled
        name even with C language linkage; its definition here (glibc's
        static fortify printf, beside the library's printf) keeps the plain
-       name, so it must be local */
+       name, so it must be local.  Not an extern inline gnu_inline one
+       (glibc's fortify read): it is never emitted, its address and calls
+       are the library's; local, it was emitted where its address was
+       taken, and its __read_alias call (asm "read") bound to itself */
     else if (x.defined && x.c_language_linkage &&
-             (x.gnu_flags & gnu_overloadable))
+             (x.gnu_flags & gnu_overloadable) &&
+             !((x.gnu_flags & gnu_inline_definition) && x.inline_))
         storage = cc::AST_STORAGE_STATIC;
     /* [impl.clang]: an entity whose type has no linkage (an unnamed
        class's) cannot be named in another translation unit, so its symbol
