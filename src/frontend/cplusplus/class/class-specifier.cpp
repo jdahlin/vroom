@@ -3986,14 +3986,14 @@ entity_index semantic_analysis::implicit_member_equality(entity_index c,
 {
     if (entity_table[fn].details().implemented !=
         preprocessing_op_or_punc::SPACESHIP)
-        return 0;
+        return {};
     uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
     if (entity_index prior = entity_table.find(c, eq_name)) {
         const entity &p = entity_table[prior];
         if (p.implicit && p.kind == entity_kind::function && !p.definition &&
             p.details().implemented == preprocessing_op_or_punc::EQUAL_EQUAL)
             return prior;
-        return 0;
+        return {};
     }
     type_index fn_t = entity_table[fn].type.unqualified();
     const struct type &ft = type_table[fn_t];
