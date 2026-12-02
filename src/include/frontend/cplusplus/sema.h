@@ -8457,6 +8457,14 @@ class semantic_analysis
         bool implicit = false;
     };
     owned_array<postponed_body> postponed_bodies;
+    /* postponed_bodies by the entity a use finds them by
+       (postponed_body_key): analyse_postponed_body's candidates for a
+       function, in order, without a scan of them all (72 million entries
+       visited in a V8 TU's 1470 calls) */
+    record_chains postponed_bodies_by_key;
+    static entity_index postponed_body_key(const postponed_body &b);
+    void postponed_body_candidates(entity_index f, size_t from,
+                                   owned_array<uint32_t> &out);
     /* [temp.explicit]/10, /12: an explicit instantiation definition of a
        class or function: the entity it instantiates, its declaration, and
        the verdict of the definitions it instantiates (the worst: a body
