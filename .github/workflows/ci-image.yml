@@ -5,7 +5,8 @@
 #
 #   ghcr.io/OWNER/vroom-ci:TAG-arm64   base, for arm64.yml
 #   ghcr.io/OWNER/vroom-ci:TAG-amd64   base, for x86.yml
-#   ghcr.io/OWNER/vroom-ci:TAG-win64   + Wine and llvm-mingw, for win64.yml
+#   (VARIANT=win64 adds Wine and llvm-mingw; win64.yml is manual-only and
+#   installs in debian:trixie itself, so no job builds that variant now)
 #
 # Every premerge run calls this first: each variant that is already in the
 # registry costs one manifest lookup; one that is not (a changed input, or
@@ -30,7 +31,6 @@ jobs:
         include:
           - { variant: arm64, os: ubuntu-24.04-arm, arg: base }
           - { variant: amd64, os: ubuntu-24.04, arg: base }
-          - { variant: win64, os: ubuntu-24.04, arg: win64 }
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
