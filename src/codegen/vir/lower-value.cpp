@@ -1459,10 +1459,9 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
         uint32_t ones = virbuild_insn_append(
             e, vir::VIR_OP_VSPLAT, wide, 0,
             virbuild_constant_integer(e, vir::VIR_TYPE_I64, -1), 0, 0);
-        uint32_t not_x = virbuild_insn_append(
-            e, vir::VIR_OP_X86, wide, 0, x, ones,
-            x64_x86_operator_code(wide == vir::VIR_TYPE_I64X8 ? "pxorq"
-                                                              : "pxor"));
+        uint32_t not_x =
+            virbuild_insn_append(e, vir::VIR_OP_X86, wide, 0, x, ones,
+                                 x64_x86_operator_code("pxor"));
         codegen_lvalue to = *whole;
         to.offset += at;
         virbuild_vector_store(e, not_x, wide, &to);
