@@ -1741,7 +1741,7 @@ analysis_result semantic_analysis::default_initialize_variable(
                virtual bases is not constexpr */
             if (!entity_table[record].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
-                                      semantics[value.node].at, data);
+                                      semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
             if (c == constness::constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);

@@ -1457,6 +1457,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
     bool zero = init == zero_initializer || init == zero_fill ||
                 (init && semantics[init].kind == semantic_kind::zero);
     const struct type record = type_table[t.unqualified()];
+    place = empty_base_target(state, t, place);
     /* [ext:clang_atomic] _Atomic(T) (std::atomic's member) is initialized
        as T is; no constant expression reads it (its loads are not
        constexpr) */
@@ -2345,6 +2346,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             object = element_place | o.first;
             return constness::constant;
         }
+        /* [intro.object]/9: an empty base of the static variable under
+           initialization has no member and no value: its construction (in
+           the variable's constructor, abseil's btree EmptyNodeType) goes
+           to an object of its own, which nothing reads, so as not to
+           replace the variable's value; its address is the variable's
+           (base_subobject_place) */
+        if (entity_table[x.entity_b()].base_subobject &&
+            empty_base_of_initialized_variable(state, whole, x.entity_b())) {
+            constant_evaluation::object scratch;
+            object = static_cast<uint32_t>(state.objects.size());
+            append_object(state, scratch);
+            return constness::constant;
+        }
         if (o.kind != constant_value_kind::class_object)
             return CONST_UNKNOWN;
         const entity &k = entity_table[o.designator];
@@ -3060,6 +3074,58 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     return true;
 }
 
+/* whether place is the object evaluate_variable initializes (object 0), a
+   variable of static storage duration that an address constant can name */
+bool semantic_analysis::initialized_static_object(
+    const constant_evaluation &state, uint32_t place) const
+{
+    if (place != 0 || state.objects.empty() || state.objects[0].frame ||
+        !state.initialized_variable)
+        return false;
+    const entity &variable = entity_table[state.initialized_variable];
+    return variable.kind == entity_kind::variable && !variable.automatic &&
+           !variable.nonstatic_member && !(variable.gnu_flags & gnu_weak) &&
+           !variable.c11_thread_local;
+}
+
+/* [intro.object]/9: an empty base of the static variable under
+   initialization is designated by the variable itself
+   (base_subobject_place); initializing it, which leaves no value, goes to
+   an object of its own so as not to replace the variable's.  place
+   otherwise */
+uint32_t semantic_analysis::empty_base_target(constant_evaluation &state,
+                                              qualified_type t, uint32_t place)
+{
+    if (!initialized_static_object(state, place))
+        return place;
+    const struct type &r = type_table[t.unqualified()];
+    if (r.kind != type_kind::class_type || !is_class_entity(r.entity) ||
+        !empty_class(r.entity))
+        return place;
+    const struct type &whole =
+        type_table[entity_table[state.initialized_variable].type.unqualified()];
+    if (whole.kind != type_kind::class_type || whole.entity == r.entity)
+        return place;
+    constant_evaluation::object scratch;
+    place = static_cast<uint32_t>(state.objects.size());
+    append_object(state, scratch);
+    return place;
+}
+
+/* [intro.object]/9: whether base is an empty non-virtual base class
+   subobject of the class object at place, the static variable under
+   initialization (not a subobject of another object) */
+bool semantic_analysis::empty_base_of_initialized_variable(
+    const constant_evaluation &state, uint32_t place, entity_index base) const
+{
+    if (!base || !initialized_static_object(state, place))
+        return false;
+    const entity &b = entity_table[base];
+    const struct type &bt = type_table[b.type.unqualified()];
+    return !b.virtual_base && bt.kind == type_kind::class_type &&
+           is_class_entity(bt.entity) && empty_class(bt.entity);
+}
+
 /* [class.derived]/2: the place of the base class subobject base inside
    the class object at place (the subobjects with data are members of
    the class, base-clause.cpp), or unknown: an empty base has none */
@@ -3137,6 +3203,16 @@ constness semantic_analysis::base_subobject_place(
     }
     if (designate_static_part(state, place, out, converted_tree, base))
         return constness::constant;
+    /* [intro.object]/9: an empty base of the static variable under
+       initialization, which has no member for it: its address, &variable
+       converted, is a constant (`this` converted to the base in the
+       variable's constructor, abseil's btree EmptyNodeType); nothing of it
+       is read: the whole designates it, as for an empty whole above, and
+       pointer_tree converts &variable to the base */
+    if (empty_base_of_initialized_variable(state, place, base)) {
+        out = place;
+        return constness::constant;
+    }
     const constant_value &o = place_value(state, place);
     if (o.kind != constant_value_kind::class_object || !o.designator)
         return CONST_UNKNOWN;
@@ -6018,6 +6094,8 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
     const semantic_node x = semantics[node];
     const entity &k = entity_table[x.entity_b()];
     entity_index c_entity = evaluated_class(entity_table[k.enclosing].type);
+    if (c_entity)
+        place = empty_base_target(state, entity_table[c_entity].type, place);
     /* (an inheriting constructor has its own definition, invoked as any;
        one defined only when odr-used, not yet, is defined now: a class
        template's member class's, Exponent(int) from using UP::UP in
@@ -6208,6 +6286,12 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
         variable_kind != type_kind::lvalue_reference &&
         variable_kind != type_kind::rvalue_reference)
         c = permitted_result(state, state.objects[0].value);
+    /* [expr.const]/11.2 (n4861 /11): a constant expression's value has no
+       indeterminate part: a scalar member a constructor left uninitialized
+       ([class.base.init]/9) */
+    if (c == constness::constant &&
+        has_indeterminate_member(state, state.objects[0].value))
+        c = constness::not_constant;
     if (c == constness::constant)
         value = value_tree(state, t, state.objects[0].value, at);
     /* a member of a static object designated, and no data for it: lowering
@@ -6217,6 +6301,46 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
             if (made.static_part)
                 return CONST_UNKNOWN;
     return c;
+}
+
+/* whether the class object v has a named scalar non-static data member
+   (or one of a member or base subobject) that holds no value */
+bool semantic_analysis::has_indeterminate_member(
+    const constant_evaluation &state, const constant_value &v) const
+{
+    if (v.kind != constant_value_kind::class_object || !v.designator ||
+        !is_class_entity(v.designator))
+        return false;
+    const entity &k = entity_table[v.designator];
+    for (uint32_t i = 0; i < v.count && i < k.member_count; i++) {
+        if (v.first + i >= state.elements.size())
+            return false;
+        const constant_value &e = state.elements[v.first + i];
+        const entity &m = entity_table[class_members[k.first_member + i]];
+        if (e.kind == constant_value_kind::class_object) {
+            if (has_indeterminate_member(state, e))
+                return true;
+            continue;
+        }
+        /* C++11's [dcl.constexpr]/4: a union-like class's constructor
+           initializes one variant member of each anonymous union; an
+           inherited constructor that does not leaves no constant (clang:
+           a derived class's member not initialized).  C++14 (P0136R1's
+           inheriting constructors) has no such rule for it */
+        if (e.kind == constant_value_kind::union_object && !e.member &&
+            e.designator && is_class_entity(e.designator) &&
+            entity_table[e.designator].member_count &&
+            !tokens.files.behavior.has(language_feature::relaxed_constexpr))
+            return true;
+        if (e.kind != constant_value_kind::none || !m.name ||
+            m.base_subobject || m.bit_field)
+            continue;
+        type_kind mk = type_table[m.type.unqualified()].kind;
+        if (mk == type_kind::fundamental || mk == type_kind::pointer ||
+            mk == type_kind::enumeration)
+            return true;
+    }
+    return false;
 }
 
 /* [expr.const]/13 (/11 before C++23): "A constant expression is ... an
@@ -6301,6 +6425,10 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
     /* [expr.const]/13.1 (/11.1 before C++23): a temporary the evaluation made
        is an object of automatic storage duration, whose address (a reference
        is one) a constant expression's result is not */
+    /* [expr.const]/13: the variable under initialization itself (`this`
+       in its constructor), of static storage duration */
+    if (initialized_static_object(state, place))
+        return constness::constant;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
         if (reference)
@@ -6323,6 +6451,77 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
         entity_table[state.objects[place].entity].c11_thread_local)
         return CONST_NOT_CONSTANT_RULE;
     return constness::constant;
+}
+
+/* [intro.object]/9: the address of an empty base class subobject of a
+   static variable, which the evaluation designates by the variable itself:
+   &variable converted along the one non-virtual path of bases to t's
+   pointee class; 0 when there is none or the base is not empty */
+uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
+                                                    entity_index variable,
+                                                    uint32_t variable_node,
+                                                    token_index at)
+{
+    const entity &x = entity_table[variable];
+    const struct type &pointer = type_table[t.unqualified()];
+    const struct type &target = type_table[pointer.operand.unqualified()];
+    const struct type &whole = type_table[x.type.unqualified()];
+    if (target.kind != type_kind::class_type ||
+        whole.kind != type_kind::class_type || !empty_class(target.entity))
+        return 0;
+    /* the base entities from the variable's class down to the target,
+       found depth first; a second path makes it ambiguous */
+    owned_array<entity_index> path, found;
+    int paths = 0;
+    auto search = [&](auto &self, entity_index c) -> void {
+        if (paths > 1)
+            return;
+        const entity &k = entity_table[c];
+        for (uint32_t i = 0; i < k.details().base_count; i++) {
+            entity_index b = class_bases[k.details().first_base + i];
+            entity_index bc =
+                type_table[entity_table[b].type.unqualified()].entity;
+            path.append(b);
+            if (bc == target.entity) {
+                paths++;
+                if (!entity_table[b].virtual_base && paths == 1) {
+                    found.resize(0);
+                    for (entity_index step : path)
+                        found.append(step);
+                }
+            } else if (is_class_entity(bc)) {
+                self(self, bc);
+            }
+            path.resize(path.size() - 1);
+        }
+    };
+    search(search, whole.entity);
+    if (paths != 1 || found.empty())
+        return 0;
+    for (entity_index step : found)
+        if (entity_table[step].virtual_base)
+            return 0;
+    expression_meaning am;
+    am.type = qualified_type::make(type_table.pointer_to(x.type), cv_none);
+    am.category = value_category::prvalue;
+    am.evaluation = constness::unknown;
+    uint32_t node =
+        expression_node(semantic_kind::address, am, at, variable_node);
+    for (size_t i = 0; i < found.size(); i++) {
+        if (i + 1 == found.size())
+            am.type = t;
+        else
+            am.type = qualified_type::make(
+                type_table.pointer_to(qualified_type::make(
+                    entity_table[found[i]].type.unqualified(),
+                    pointer.operand.cv())),
+                cv_none);
+        node = expression_node(
+            semantic_kind::conversion, am, at, node, 0,
+            static_cast<uint8_t>(conversion_kind::derived_to_base));
+        semantics[node].set_entity_b(found[i]);
+    }
+    return node;
 }
 
 /*
@@ -6375,6 +6574,16 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         if (o.static_part && o.tree &&
             semantics[o.tree].type.unqualified() == t.unqualified())
             return o.tree;
+        /* the variable under initialization: `this` in its constructor */
+        if (initialized_static_object(state, v.first)) {
+            base_node = entity_object(state.initialized_variable, base_type);
+            if (!base_node)
+                return 0;
+            if (base_type.unqualified() != pointee.unqualified())
+                return empty_base_pointer_tree(t, state.initialized_variable,
+                                               base_node, at);
+            return expression_node(semantic_kind::address, m, at, base_node);
+        }
         if (!o.entity || o.frame)
             return 0;
         /* [conv.func]/1: a function's address (a lambda's __invoke, which

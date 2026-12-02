@@ -2464,7 +2464,6 @@ SemaCXX/constant-expression-cxx2a.cpp:520 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:521 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:522 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:523 -std=c++2a -Wno-mismatched-new-delete
-SemaCXX/constant-expression-cxx2a.cpp:560 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:585 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:595 -std=c++2a -Wno-mismatched-new-delete
 SemaCXX/constant-expression-cxx2a.cpp:774 -std=c++2a -Wno-mismatched-new-delete

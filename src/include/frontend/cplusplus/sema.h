@@ -5647,6 +5647,17 @@ class semantic_analysis
     constness derived_object_place(const constant_evaluation &state,
                                    uint32_t place, entity_index base,
                                    uint32_t &out) const;
+    bool has_indeterminate_member(const constant_evaluation &state,
+                                  const constant_value &v) const;
+    uint32_t empty_base_target(constant_evaluation &state, qualified_type t,
+                               uint32_t place);
+    bool initialized_static_object(const constant_evaluation &state,
+                                   uint32_t place) const;
+    bool empty_base_of_initialized_variable(const constant_evaluation &state,
+                                            uint32_t place,
+                                            entity_index base) const;
+    uint32_t empty_base_pointer_tree(qualified_type t, entity_index variable,
+                                     uint32_t variable_node, token_index at);
     constness convert_base_pointer(constant_evaluation &state, bool to_base,
                                    entity_index base, const constant_value &p,
                                    constant_value &v,
