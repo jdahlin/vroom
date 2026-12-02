@@ -1566,6 +1566,22 @@ analysis_result semantic_analysis::overloaded_operator(
                 if (t == analysis_result::well_formed && none)
                     return analysis_result::well_formed;
             }
+            /* [over.ics.list]/7, [over.match.best]/2: `optional = {}`: an
+               empty braced right operand value-initializes a temporary X
+               for the implicit move assignment, whose X&& conversion is as
+               good as a template operator=(U&&)'s and a non-template wins */
+            if (implicit_viable && !declares_move &&
+                !copy_assignment_deleted(c) && operands.size() == 2 &&
+                syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list) &&
+                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
+                owned_array<SyntaxElement> list_items;
+                owned_array<uint32_t> list_packs;
+                if (list_clauses(syntax[1], list_items, list_packs) ==
+                        analysis_result::well_formed &&
+                    list_items.size() == 0)
+                    return analysis_result::well_formed;
+            }
             /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy
                assignment operator declared defaulted is no entity; where
                it is trivial, a class's own lvalue or const right operand,
@@ -1596,6 +1612,13 @@ analysis_result semantic_analysis::overloaded_operator(
                     operands[0].type.unqualified() &&
                 operands[1].category != value_category::lvalue &&
                 !(operands[1].type.cv() & cv_const))
+                implicit_viable = false;
+            /* (the same for a braced right operand that list-initializes X,
+               `optional = {}`: it makes a temporary X, an rvalue) */
+            if (implicit_viable && declares_move &&
+                entity_table[c].defaulted_copy_assignment &&
+                operands.size() == 2 && syntax.size() == 2 &&
+                syntax[1].is(syntax_kind::braced_init_list))
                 implicit_viable = false;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
