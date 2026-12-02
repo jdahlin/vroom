@@ -16,5 +16,14 @@ RUN set -eu; \
     if [ "$VARIANT" = base ]; then a=; else a=$VARIANT; fi; \
     cd /opt/vroom-ci && sh ci/setup-debian.sh $a; \
     rm -f work/llvm-mingw/*.tar.xz; \
+    # what no job runs, ~0.8 GB of the pull: qemu-user's other emulators
+    # (the harnesses run qemu-aarch64 and qemu-x86_64), libclang-dev's static
+    # libraries (vcc-rewrite links the shared libclang-cpp and libLLVM), and
+    # two big LLVM tools
+    find /usr/bin -name 'qemu-*' ! -name qemu-aarch64 ! -name qemu-x86_64 \
+        ! -name 'qemu-system-*' ! -name qemu-img -type f -delete; \
+    rm -f /usr/lib/llvm-*/lib/libclang*.a /usr/lib/llvm-*/lib/libLLVM*.a \
+        /usr/lib/llvm-*/bin/llvm-exegesis /usr/lib/llvm-*/bin/c-index-test; \
+    rm -rf /usr/share/locale/* /usr/share/doc/* /usr/share/man/*; \
     apt-get clean; rm -rf /var/lib/apt/lists/*; \
     echo "$VARIANT" > /etc/vroom-ci-image
