@@ -259,3 +259,8 @@ the assemblers once the enums exist.
   lowering); only the instruction *description* and its costs are generated.
 - Running tblgen or reading `.td` at run time.
 - WebAssembly (disabled; its `.s` text path is unchanged).
+
+IB1 status, operand fields: each a64_form now has first_field/field_count into
+a64_fields (a64_operand name from the .td's Inst variables: Rd, Rn, imm12, ...;
+lsb, width and the operand bit it starts at).  isa.h has 95 operands, 7587
+forms.  Not yet read by enc.cpp: its tables still hold base words.

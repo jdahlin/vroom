@@ -11,22 +11,46 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <tuple>
 
 using namespace tablegen;
 
 namespace
 {
+/* a run of bits of the word that an operand supplies: bits lsb..lsb+width of
+ * the word are the operand's bits shift..shift+width */
+struct Field {
+    std::string name;
+    unsigned lsb, width, shift;
+    auto key() const
+    {
+        return std::tie(name, lsb, width, shift);
+    }
+    bool operator==(const Field &o) const
+    {
+        return key() == o.key();
+    }
+};
+
 struct Form {
     uint32_t mask, value;
+    std::vector<Field> fields;
+    auto key() const
+    {
+        return std::make_tuple(value, mask, fields.size());
+    }
     bool operator<(const Form &o) const
     {
-        if (value != o.value)
-            return value < o.value;
-        return mask < o.mask;
+        if (key() != o.key())
+            return key() < o.key();
+        for (size_t i = 0; i < fields.size(); ++i)
+            if (!(fields[i] == o.fields[i]))
+                return fields[i].key() < o.fields[i].key();
+        return false;
     }
     bool operator==(const Form &o) const
     {
-        return mask == o.mask && value == o.value;
+        return mask == o.mask && value == o.value && fields == o.fields;
     }
 };
 
@@ -117,10 +141,26 @@ int main(int argc, char **argv)
             std::string mnemonic = mnemonic_of(text.text);
             if (mnemonic.empty())
                 continue;
-            Form form{0, 0};
+            Form form{0, 0, {}};
             for (size_t i = 0; i < 32; ++i) {
-                if (inst.bit_values[i] < 0)
+                if (inst.bit_values[i] < 0) {
+                    if (i < inst.bit_vars.size() &&
+                        !inst.bit_vars[i].name.empty()) {
+                        VarBit v = inst.bit_vars[i];
+                        if (v.index < 0)
+                            v.index = 0; /* a single bit, not a bits<n> */
+                        std::vector<Field> &f = form.fields;
+                        if (!f.empty() && f.back().name == v.name &&
+                            f.back().lsb + f.back().width == i &&
+                            f.back().shift + f.back().width ==
+                                static_cast<unsigned>(v.index))
+                            ++f.back().width;
+                        else
+                            f.push_back({v.name, static_cast<unsigned>(i), 1,
+                                         static_cast<unsigned>(v.index)});
+                    }
                     continue;
+                }
                 form.mask |= 1u << i;
                 if (inst.bit_values[i])
                     form.value |= 1u << i;
@@ -164,22 +204,67 @@ int main(int argc, char **argv)
     size_t total = 0;
     for (auto &[mnemonic, forms] : by_mnemonic)
         total += forms.size();
+    std::set<std::string> operand_names;
+    size_t field_total = 0;
+    for (auto &[mnemonic, forms] : by_mnemonic)
+        for (const Form &f : forms) {
+            field_total += f.fields.size();
+            for (const Field &x : f.fields)
+                operand_names.insert(x.name);
+        }
+    std::vector<std::string> operands(operand_names.begin(),
+                                      operand_names.end());
     out +=
-        "/* an instruction form: the bits it fixes (mask) and their values */\n"
-        "struct a64_form {\n    uint32_t mask, value;\n};\n\n";
+        "/* the operands the forms name (the .td's field names: Rd, Rn, imm12, "
+        "...) */\nenum class a64_operand : uint16_t {\n";
+    for (const std::string &n : operands)
+        out += "    " + n + (n == "register" ? "_" : "") + ",\n";
+    out += "};\n\ninline constexpr std::string_view a64_operand_names[] = {\n";
+    for (const std::string &n : operands)
+        out += "    \"" + n + "\",\n";
+    out += "};\n\n";
+    out += "/* bits lsb..lsb+width of the word are bits shift.. of the operand "
+           "*/\n"
+           "struct a64_field {\n    a64_operand operand;\n"
+           "    uint8_t lsb, width, shift;\n};\n\n";
+    out += "inline constexpr size_t a64_field_count = " +
+           std::to_string(field_total) + ";\n\n";
+    out +=
+        "/* an instruction form: the bits it fixes (mask) and their values, "
+        "and "
+        "its\n * operand fields a64_fields[first_field ...][field_count] */\n"
+        "struct a64_form {\n    uint32_t mask, value;\n"
+        "    uint32_t first_field;\n    uint32_t field_count;\n};\n\n";
     out += "inline constexpr size_t a64_form_count = " + std::to_string(total) +
            ";\n\n";
     out += "/* the forms of each mnemonic, in a64_op order: a64_form_first[op] "
            "up to\n"
            " * a64_form_first[op + 1] */\n"
            "inline constexpr a64_form a64_forms[a64_form_count] = {\n";
-    char buffer[64];
+    char buffer[96];
+    size_t next_field = 0;
     for (auto &[mnemonic, forms] : by_mnemonic)
         for (const Form &f : forms) {
-            std::snprintf(buffer, sizeof buffer, "    {0x%08x, 0x%08x},\n",
-                          f.mask, f.value);
+            std::snprintf(buffer, sizeof buffer,
+                          "    {0x%08x, 0x%08x, %zu, %zu},\n", f.mask, f.value,
+                          next_field, f.fields.size());
             out += buffer;
+            next_field += f.fields.size();
         }
+    out += "};\n\n";
+    out += "inline constexpr a64_field a64_fields[a64_field_count] = {\n";
+    for (auto &[mnemonic, forms] : by_mnemonic)
+        for (const Form &f : forms)
+            for (const Field &x : f.fields) {
+                size_t id =
+                    std::lower_bound(operands.begin(), operands.end(), x.name) -
+                    operands.begin();
+                std::snprintf(
+                    buffer, sizeof buffer,
+                    "    {static_cast<a64_operand>(%zu), %u, %u, %u},\n", id,
+                    x.lsb, x.width, x.shift);
+                out += buffer;
+            }
     out += "};\n\n";
     out += "inline constexpr uint32_t a64_form_first[a64_op_count + 1] = {\n";
     size_t at = 0;
