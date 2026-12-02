@@ -309,9 +309,17 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
             qualified_type::make(type_table.lvalue_reference_to(to), cv_none),
             specializations))
         return true;
-    for (entity_index f : functions)
-        if (conversion_function_result(f).category == value_category::lvalue)
+    /* [dcl.init.ref]/5.1.2: an lvalue of a type reference-compatible with
+       the one referred to (operator const char *&() binds no Builtin&:
+       V8's LocalCursor beside operator+=(Builtin&, int)) */
+    for (entity_index f : functions) {
+        expression_meaning result = conversion_function_result(f);
+        if (result.category == value_category::lvalue &&
+            (type_table[result.type.unqualified()].kind ==
+                 type_kind::class_type ||
+             reference_compatible(to, result.type)))
             return true;
+    }
     for (entity_index f : specializations)
         if (conversion_function_result(f).category == value_category::lvalue)
             return true;
