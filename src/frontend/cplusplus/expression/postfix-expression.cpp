@@ -3471,6 +3471,16 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     if (!called && f.entity &&
         entity_table[f.entity].kind == entity_kind::function)
         called = f.entity;
+    /* a static member function named by an object expression (p->f(x)):
+       the comma node of the object and the function's name carries it, with
+       its default arguments */
+    if (!called && f.node && semantics[f.node].kind == semantic_kind::comma &&
+        semantics[f.node].b &&
+        semantics[semantics[f.node].b].kind == semantic_kind::entity &&
+        semantics[semantics[f.node].b].a &&
+        entity_table[semantics[semantics[f.node].b].entity_a()].kind ==
+            entity_kind::function)
+        called = semantics[semantics[f.node].b].entity_a();
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
