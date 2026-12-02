@@ -1078,11 +1078,11 @@ bool semantic_analysis::note_preferred_names(entity_index t, token_index first,
 }
 
 bool semantic_analysis::predefined_name_text(entity_index f,
-                                             predefined_name_form form,
+                                             PredefinedNameForm form,
                                              owned_buffer &out,
                                              token_index at) const
 {
-    if (form == predefined_name_form::raw_literal) {
+    if (form == PredefinedNameForm::raw_literal) {
         /* [lex.ext]/3: "let str be the literal without its ud-suffix" */
         const token &k = tokens[at];
         owned_buffer spelling;
@@ -1095,7 +1095,7 @@ bool semantic_analysis::predefined_name_text(entity_index f,
     }
     if (!f)
         return true;
-    if (form == predefined_name_form::pretty) {
+    if (form == PredefinedNameForm::pretty) {
         for (const pretty_text &p : pretty_texts)
             if (p.function == f) {
                 common::buffer_append(
@@ -1183,15 +1183,15 @@ uint32_t semantic_analysis::shown_template_arguments(entity_index c)
 analysis_result semantic_analysis::predefined_name(token_index t,
                                                    expression_meaning &m)
 {
-    predefined_name_form form = predefined_name_form::func;
+    PredefinedNameForm form = PredefinedNameForm::func;
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());
     if (spelling.size() == 12)
-        form = predefined_name_form::function;
+        form = PredefinedNameForm::function;
     if (spelling.size() == 19)
-        form = predefined_name_form::pretty;
+        form = PredefinedNameForm::pretty;
     entity_index f = function_state.function;
-    if (f && form == predefined_name_form::pretty && !keep_pretty_function(f))
+    if (f && form == PredefinedNameForm::pretty && !keep_pretty_function(f))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
