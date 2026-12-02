@@ -92,6 +92,17 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
        integer vectors only: vectors of different element types, one of
        them floating, do not convert (x86 intrinsic types' overloads).
        The other pairs are left unknown below. */
+    /* (the same elements and size in two vector types, one spelled with
+       an attribute such as aligned: clang's is the same type, an exact
+       match) */
+    if (f.kind == type_kind::vector && t.kind == type_kind::vector &&
+        f.operand.unqualified() == t.operand.unqualified()) {
+        /* (another size: __m128 to __m256, no conversion) */
+        if (size_of_type(from) != size_of_type(to))
+            return of_form(sequence::form::bad);
+        s.rank = 0;
+        return s;
+    }
     if (f.kind == type_kind::vector && t.kind == type_kind::vector &&
         f.operand.unqualified() != t.operand.unqualified()) {
         const qualified_type elements[] = {f.operand, t.operand};
