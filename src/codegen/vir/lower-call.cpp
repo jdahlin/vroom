@@ -79,7 +79,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         (codegen_type_is_record(c, t) || codegen_type_is_array(c, t))) {
         x64w_classify(e, t, a, unnamed);
         a->is_record = true;
-        if (a->is_sse_up || a->is_x87 || !size || a->align > 16) {
+        if (a->is_sse_up || a->is_x87 || !size) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "win64 record sz=%llu al=%u",
