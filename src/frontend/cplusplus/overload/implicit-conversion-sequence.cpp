@@ -830,15 +830,25 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                        ([over.ics.ref]/2) */
                     if (functions && !cannot_tell &&
                         found.kind == sequence::form::user_defined &&
-                        found.function && found.rank == 0) {
+                        found.function) {
                         expression_meaning res =
                             conversion_function_result(found.function);
                         const struct type &fr =
                             type_table[res.type.unqualified()];
                         bool yields_lvalue =
                             res.category == value_category::lvalue;
-                        if (fr.kind == type_kind::class_type &&
-                            fr.entity == c1 && !(res.type.cv() & ~t1.cv())) {
+                        /* [over.ics.ref]/1: ... or of a class derived from
+                           T1, a derived-to-base Conversion (gtest's
+                           ConvertibleTo<const Instruction &> to llvm's
+                           const Value &) */
+                        bool same_class = fr.kind == type_kind::class_type &&
+                                          fr.entity == c1 && found.rank == 0;
+                        bool derived = fr.kind == type_kind::class_type &&
+                                       found.rank == 2 &&
+                                       found.base_from == fr.entity &&
+                                       found.base_to == c1;
+                        if ((same_class || derived) &&
+                            !(res.type.cv() & ~t1.cv())) {
                             if (yields_lvalue && !rvalue_reference)
                                 return found;
                             /* /5.4.4: an rvalue reference binds no lvalue
