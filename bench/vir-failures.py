@@ -21,7 +21,7 @@ A set whose files are not on this machine is named as missing, not an error.
 -j N   parallel vpp processes (default 3)
 --keep-g       keep -g in postgres' flags (it builds with -g; VIR lowers the same functions
                with or without it, so -g is removed by default: line tables cost time)
---bin-dir DIR  tools from DIR (default build/src, or $VCC_BIN)
+--bin-dir DIR  tools from DIR (default hostenv.BUILD, or $VCC_BIN)
 --list REASON  also print every TU:function that falls back for REASON
 --level L      the level, -O2 (default) or -O3 (with the vectorizer); x86-64 lowers the same way
 --target T     the suites for target T instead of aarch64-linux-gnu (x86_64-linux-gnu,

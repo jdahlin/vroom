@@ -11,6 +11,8 @@ error message with a reason, exit 1) or CRASH (a signal, abort or more than
 """
 import argparse, glob, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEEP = ('vector', 'string', 'algorithm', 'memory', 'optional')
@@ -36,7 +38,7 @@ def run(vpp, src, level, tmp):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-j', type=int, default=8)
-    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', f'{R}/build/src'))
+    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
     ap.add_argument('-v', action='store_true')
     ap.add_argument('pattern', nargs='?', default='')
     a = ap.parse_args()

@@ -244,7 +244,7 @@ relative to it); `TODO.md` stays at the top.
   - `utils/`: what runs inside vccd for kbuild: fixdep, the archiver (`ar.cpp`:
     thin archives, llvm-ar-identical, so the build uses no llvm-ar) and
     `shell.cpp`, kbuild's recipe subset of sh, run for `vsh`
-    (`build/src/vsh/sh`, the shim with `-DVSH`), make's SHELL in
+    (`build/linux/src/vsh/sh`, the shim with `-DVSH`), make's SHELL in
     `bench/vccd-kbuild.sh`; anything outside the subset goes to `$VSH_REAL`.
   - `bin/<prog>/`: one directory per program's main: `vcc/shim.cpp` (the
     `vcc`/`vas`/`vld`/`var`/`vsh` shim), `vpp/` (the driver for parity
@@ -348,7 +348,7 @@ relative to it); `TODO.md` stays at the top.
 ## Build and test
 ```
 bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++20 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
-bench/vccbuild.py -j 6 --no-unity --out build/src-parts vcc   # file by file: each file compiles alone
+bench/vccbuild.py -j 6 --no-unity --out build/linux/src-parts vcc   # file by file: each file compiles alone
 bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_WASM, VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment
 cd src && cmake --preset vcc && cmake --build --preset vcc   # the same by hand: presets vcc, vcc-parts, vcc-asan, vcc-tsan (tree build/cmake/PRESET, same OUT)
@@ -383,14 +383,14 @@ bench/vlink-dyn.py                  # x86-64 dynamic executables against glibc: 
 bench/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)
 bench/vlink-pe.py [--run]           # vlink's PE linker vs ld.lld -m i386pep: options, errors, DLL+implib, -g objects (clang's, vcc's) with -s/--strip-debug/--gc-sections, byte-identical (~15 s; --run: under Wine)
 bench/vlink-pe-bad.py               # corrupt COFF objects/archives/import records: vlink (ASan) fails cleanly (~1 min)
-build/src/task-test                 # port/task.cpp: the pool and budget (also under TSan, <1 s)
+build/linux/src/task-test           # port/task.cpp: the pool and budget (also under TSan, <1 s)
 bench/sched-measure.py batch|emit|link|vccd|kbuild-log   # scheduling measurements A-F of doc/review/quality-scheduling.md
 bench/vcc-pic.py                    # GOT and TLS relocations per -fno-pic/-fPIE/-fPIC vs clang (<1 s)
 bench/vcc-volatile.py               # volatile loads/stores kept one for one at -O1, -O2 and -O3 (test/volatile, <1 s)
 bench/common-test.py                # src/common and src/port unit tests (src/test/common), host compiler, ASan+UBSan (~5 s)
 bench/vir-test.py -j 6              # VIR: parser/printer round trip, verifier rules, canon, dominators (src/test/vir, ~1 s)
 bench/vir-exposure.py               # VIR: generated long, cyclic and multi-slot exposure checks (<1 s)
-bench/vir-test.py --mutate 3000 --bin-dir build/src-asan   # random mutants of those units: virtest never crashes (~1 min)
+bench/vir-test.py --mutate 3000 --bin-dir build/linux/src-asan   # random mutants of those units: virtest never crashes (~1 min)
 bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
 bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline); -O1 for the direct emitter's inliner
 bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2, VIR; -O1 the direct emitter, -O3 the vectorizer); clang stays -O2
@@ -439,13 +439,13 @@ bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the f
 bench/vcc-diag.py -j 6             # test/diag: vcc's .stderr snapshots, clang's locations/levels/flags (~2 s)
 bench/vcc-field-uses.py -j 6       # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <1 s)
 bench/vcc-diag.py lint_naming       # vpp --lint (style checks, off elsewhere; frontend/c/naming-lint.cpp): cases with /* diag-vpp-flags: --lint */
-bench/vcc-diag.py --bin-dir build/src-asan   # ... with a sanitizer build (also vcc-mutate.py, VCC_BIN=$PWD/build/src-asan)
+bench/vcc-diag.py --bin-dir build/linux/src-asan   # ... with a sanitizer build (also vcc-mutate.py, VCC_BIN=$PWD/build/linux/src-asan)
 bench/vcc-diag.py --bless PATTERN   # ... rewrite the snapshots of a changed message (review the diff)
 src/tools/gen-diagids.py [--check]      # diag/diagnostic-ids.inc: each diagnostic format's id (clang's name or vcc_*)
 VCC_TRACK_DIAG=1 vpp ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 bench/vcc-mutate.py -j 6 --formats  # ... and every mutant's JSON rebuilds its text (diag-render.py), SARIF checked, HTML page has the text
 vpp ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
-bench/vcc-diag-catalog.py           # build/src/diag-catalog.html: every test/diag case, clang/vcc/narrated/JSON side by side
+bench/vcc-diag-catalog.py           # build/linux/src/diag-catalog.html: every test/diag case, clang/vcc/narrated/JSON side by side
 vpp -fdiagnostics-style=vcc|clang|narrated -fdiagnostics-text-art-charset=ascii|unicode   # text styles (vcc default)
 bench/sarif-check.py F.sarif        # SARIF structure (+ the official schema once `fetch`ed)
 bench/vcc-darwin-s.py -j 6 --clang   # clang's Darwin -S assembled by vpp -c runs as clang's (~2 min)
@@ -461,7 +461,7 @@ bench/vcc-mutate.py show firstloc     # ... the mutants of one category with bot
 bench/vcc-mutate.py -j 6 --fix       # ... vcc --fix on every rejected mutant: never worse for clang
 bench/vcc-explain.py                # doc/diag pages: the wrong example gives the id, the fixed one nothing
 src/tools/gen-explain.py [--check]      # driver/explain.inc from doc/diag/*.md (vcc --explain ID)
-build/src/viralloc --sweep F.vir     # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
+build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 bench/vir-alloc.py [--bless]        # src/test/vir-alloc: expected dumps and sweeps (<1 s); `random -n N`: generated functions (~1 s/unit)
 bench/vir-alloc.py mutate|time      # the checker catches corrupted allocations; ns per VIR instruction (budget 200 for now, target 60: SPEC 22.1)
 bench/vir-failures.py [-n N]        # why VIR gives up on functions (-fvir-stats; reasons: codegen/vir/failure.h; --level -O3): suites, kernel, PostgreSQL, SQLite, most frequent first (~1 min)
@@ -616,10 +616,10 @@ work/llvm-mingw on the host, clang 23 on PATH), then
 bench/vccbuild.py -j 6 vcc-asan     # -fsanitize=address,undefined -> build/linux/src-asan/
 bench/vccbuild.py -j 6 vcc-tsan     # -fsanitize=thread            -> build/linux/src-tsan/
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1   # UB fails the TU
-bench/vcc-sema.py run -j 6 --bin-dir build/src-asan       # any harness importing vcc-diff.py
-bench/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/src-tsan   # shared header cache, 6 threads
-bench/vcc-cbatch.py -j 6 --bin-dir build/src-tsan         # -c in one process, as vccd
-bench/vccd-cc.py --bin-dir build/src-tsan                 # vccd itself, 150 TUs; report in $LOG
+bench/vcc-sema.py run -j 6 --bin-dir build/linux/src-asan       # any harness importing vcc-diff.py
+bench/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/linux/src-tsan   # shared header cache, 6 threads
+bench/vcc-cbatch.py -j 6 --bin-dir build/linux/src-tsan         # -c in one process, as vccd
+bench/vccd-cc.py --bin-dir build/linux/src-tsan                 # vccd itself, 150 TUs; report in $LOG
 ```
 Both variants are `-O1 -g` with their own `obj/`; the normal build is
 unchanged.  `--bin-dir DIR` (or `VCC_BIN=DIR`) picks the tools in every
@@ -645,7 +645,7 @@ put any in `src/tsan.supp`, one reason per entry, and run with
 
 ## Fuzzing (`src/test/fuzz/`)
 Targets build with Homebrew LLVM's libFuzzer and ASan+UBSan into
-`build/src/fuzz/` (without libFuzzer, `driver.c` gives the same command line
+`build/linux/src/fuzz/` (`build/src/fuzz/` on macOS; without libFuzzer, `driver.c` gives the same command line
 minus coverage feedback).
 - `fuzz-lex`: lex_tokenize on raw bytes; checks token-array invariants, spelling,
   interning, NEON vs a scalar build of lex.c (`lexref.c`), buffer alignment.
@@ -657,13 +657,13 @@ minus coverage feedback).
   `FUZZ_PP_PRINT=1` prints output and diagnostics.
 ```
 bench/vccbuild.py fuzz             # build the targets
-src/test/fuzz/gen-corpus.py              # seed corpora from work/linux headers -> build/src/fuzz/corpus
-cd build/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
+src/test/fuzz/gen-corpus.py              # seed corpora from work/linux headers -> build/linux/src/fuzz/corpus
+cd build/linux/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
     -max_len=4096 -timeout=5 -artifact_prefix=art/ run-pp corpus/pp   # same for fuzz-lex
 bench/vccbuild.py fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag}
 bench/vccbuild.py fuzz-diff        # vpp vs clang -E -P on regress + seeds
 src/test/fuzz/pp-diff.py -j 4 --text DIR # ... byte for byte (spacing, indentation, blank lines)
-src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/src/fuzz/diff/
+src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/linux/src/fuzz/diff/
 ```
 Keep runs to minutes with `-fork=2`.  Every fixed finding gets a minimal
 input in `regress/lex` or `regress/pp`.
