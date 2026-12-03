@@ -810,6 +810,14 @@ CC_PRIVATE uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
                                          unsigned lanes, unsigned bytes,
                                          cc::ast_qualified_type result,
                                          uint32_t loc);
+CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
+                                            const cc::Builtin *b,
+                                            const uint32_t *argv, uint32_t loc);
+CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
+                                               const cc::Builtin *b,
+                                               cc::ast_qualified_type ft,
+                                               cc::ast_qualified_type rt,
+                                               cc::IdList *args, uint32_t loc);
 CC_PRIVATE uint32_t x86_header_call_build(cc::Context *c, const char *name,
                                           size_t length, const uint32_t *args,
                                           uint32_t n, uint32_t loc);
