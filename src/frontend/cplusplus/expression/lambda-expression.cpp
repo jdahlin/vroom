@@ -1131,10 +1131,6 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
                     n, "dcl.fct.default",
                     "a generic lambda's default argument with a [");
     }
-    if (r == analysis_result::well_formed && defaults && instantiation_depth)
-        r = not_supported_because(n, "dcl.fct.default",
-                                  "a lambda's default argument in a "
-                                  "template's specialization");
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     if (r != analysis_result::well_formed)
