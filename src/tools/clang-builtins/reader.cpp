@@ -311,6 +311,26 @@ class Parser
             block(overrides);
             return;
         }
+        if (take("assert")) {
+            // Checks of the definitions' consistency: LLVM's, not ours.
+            while (!take(";"))
+                if (peek().empty())
+                    fail("unterminated assert");
+                else
+                    ++position;
+            return;
+        }
+        if (take("defset")) {
+            // The records are defined as in a block; the list of them that
+            // `defset` binds is not built (nothing reads it yet).
+            type();
+            identifier();
+            expect("=");
+            expect("{");
+            while (!take("}"))
+                object(scoped);
+            return;
+        }
         if (take("defvar")) {
             auto assignment = field(true);
             auto value = resolve(assignment.value);
@@ -414,6 +434,10 @@ class Parser
         if (!take(";")) {
             expect("{");
             while (!take("}")) {
+                if (peek() == "assert") {
+                    object(scoped);
+                    continue;
+                }
                 record.fields.push_back(field(take("let")));
                 expect(";");
             }

@@ -207,27 +207,27 @@ int a64_cond(const char *name, size_t len); /* -1 if not a condition */
 int a64_logimm(uint64_t v, int is64);
 
 /* ---- inline encoders for the emitter ---- */
-static inline uint32_t a64_movz(int sf, unsigned rd, unsigned imm16,
-                                unsigned hw)
+static constexpr uint32_t a64_movz(int sf, unsigned rd, unsigned imm16,
+                                   unsigned hw)
 {
     return 0x52800000u | static_cast<uint32_t>(sf) << 31 | hw << 21 |
            (imm16 & 0xffff) << 5 | rd;
 }
-static inline uint32_t a64_movn(int sf, unsigned rd, unsigned imm16,
-                                unsigned hw)
+static constexpr uint32_t a64_movn(int sf, unsigned rd, unsigned imm16,
+                                   unsigned hw)
 {
     return 0x12800000u | static_cast<uint32_t>(sf) << 31 | hw << 21 |
            (imm16 & 0xffff) << 5 | rd;
 }
-static inline uint32_t a64_movk(int sf, unsigned rd, unsigned imm16,
-                                unsigned hw)
+static constexpr uint32_t a64_movk(int sf, unsigned rd, unsigned imm16,
+                                   unsigned hw)
 {
     return 0x72800000u | static_cast<uint32_t>(sf) << 31 | hw << 21 |
            (imm16 & 0xffff) << 5 | rd;
 }
 /* add/sub (immediate): op 0 add 1 sub, s sets flags; rn/rd 31 = sp (rd: zr if s) */
-static inline uint32_t a64_addsub_imm(int sf, int op, int s, unsigned rd,
-                                      unsigned rn, unsigned imm12, int lsl12)
+static constexpr uint32_t a64_addsub_imm(int sf, int op, int s, unsigned rd,
+                                         unsigned rn, unsigned imm12, int lsl12)
 {
     return 0x11000000u | static_cast<uint32_t>(sf) << 31 |
            static_cast<uint32_t>(op) << 30 | static_cast<uint32_t>(s) << 29 |
@@ -235,129 +235,131 @@ static inline uint32_t a64_addsub_imm(int sf, int op, int s, unsigned rd,
            rn << 5 | rd;
 }
 /* add/sub (shifted register) */
-static inline uint32_t a64_addsub_reg(int sf, int op, int s, unsigned rd,
-                                      unsigned rn, unsigned rm, unsigned shift,
-                                      unsigned amt)
+static constexpr uint32_t a64_addsub_reg(int sf, int op, int s, unsigned rd,
+                                         unsigned rn, unsigned rm,
+                                         unsigned shift, unsigned amt)
 {
     return 0x0b000000u | static_cast<uint32_t>(sf) << 31 |
            static_cast<uint32_t>(op) << 30 | static_cast<uint32_t>(s) << 29 |
            shift << 22 | rm << 16 | (amt & 63) << 10 | rn << 5 | rd;
 }
 /* logical (shifted register): opc 0 and 1 orr 2 eor 3 ands; n inverts rm */
-static inline uint32_t a64_logic_reg(int sf, unsigned opc, int n, unsigned rd,
-                                     unsigned rn, unsigned rm, unsigned shift,
-                                     unsigned amt)
+static constexpr uint32_t a64_logic_reg(int sf, unsigned opc, int n,
+                                        unsigned rd, unsigned rn, unsigned rm,
+                                        unsigned shift, unsigned amt)
 {
     return 0x0a000000u | static_cast<uint32_t>(sf) << 31 | opc << 29 |
            shift << 22 | static_cast<uint32_t>(n) << 21 | rm << 16 |
            (amt & 63) << 10 | rn << 5 | rd;
 }
 /* logical (immediate): nimms from a64_logimm() */
-static inline uint32_t a64_logic_imm(int sf, unsigned opc, unsigned rd,
-                                     unsigned rn, unsigned nimms)
+static constexpr uint32_t a64_logic_imm(int sf, unsigned opc, unsigned rd,
+                                        unsigned rn, unsigned nimms)
 {
     return 0x12000000u | static_cast<uint32_t>(sf) << 31 | opc << 29 |
            nimms << 10 | rn << 5 | rd;
 }
 /* bitfield: opc 0 sbfm 1 bfm 2 ubfm */
-static inline uint32_t a64_bfm(int sf, unsigned opc, unsigned rd, unsigned rn,
-                               unsigned immr, unsigned imms)
+static constexpr uint32_t a64_bfm(int sf, unsigned opc, unsigned rd,
+                                  unsigned rn, unsigned immr, unsigned imms)
 {
     return 0x13000000u | static_cast<uint32_t>(sf) << 31 | opc << 29 |
            static_cast<uint32_t>(sf) << 22 | immr << 16 | imms << 10 | rn << 5 |
            rd;
 }
 /* data processing 3-source: madd (o0=0) / msub (o0=1) */
-static inline uint32_t a64_madd(int sf, int o0, unsigned rd, unsigned rn,
-                                unsigned rm, unsigned ra)
+static constexpr uint32_t a64_madd(int sf, int o0, unsigned rd, unsigned rn,
+                                   unsigned rm, unsigned ra)
 {
     return 0x1b000000u | static_cast<uint32_t>(sf) << 31 | rm << 16 |
            static_cast<uint32_t>(o0) << 15 | ra << 10 | rn << 5 | rd;
 }
 /* data processing 2-source: opcode 2 udiv 3 sdiv 8 lslv 9 lsrv 10 asrv 11 rorv */
-static inline uint32_t a64_dp2(int sf, unsigned opcode, unsigned rd,
-                               unsigned rn, unsigned rm)
+static constexpr uint32_t a64_dp2(int sf, unsigned opcode, unsigned rd,
+                                  unsigned rn, unsigned rm)
 {
     return 0x1ac00000u | static_cast<uint32_t>(sf) << 31 | rm << 16 |
            opcode << 10 | rn << 5 | rd;
 }
 /* conditional select: op/o2 0,0 csel 0,1 csinc 1,0 csinv 1,1 csneg */
-static inline uint32_t a64_csel(int sf, int op, int o2, unsigned rd,
-                                unsigned rn, unsigned rm, unsigned cond)
+static constexpr uint32_t a64_csel(int sf, int op, int o2, unsigned rd,
+                                   unsigned rn, unsigned rm, unsigned cond)
 {
     return 0x1a800000u | static_cast<uint32_t>(sf) << 31 |
            static_cast<uint32_t>(op) << 30 | rm << 16 | cond << 12 |
            static_cast<uint32_t>(o2) << 10 | rn << 5 | rd;
 }
 /* load/store unsigned offset: size 0..3, opc 0 str 1 ldr 2 ldrs(64) 3 ldrs(32); v = SIMD&FP */
-static inline uint32_t a64_ldst_uoff(unsigned size, int v, unsigned opc,
-                                     unsigned rt, unsigned rn, unsigned uimm12)
+static constexpr uint32_t a64_ldst_uoff(unsigned size, int v, unsigned opc,
+                                        unsigned rt, unsigned rn,
+                                        unsigned uimm12)
 {
     return 0x39000000u | size << 30 | static_cast<uint32_t>(v) << 26 |
            opc << 22 | (uimm12 & 0xfff) << 10 | rn << 5 | rt;
 }
 /* load/store unscaled / pre / post: idx 0 unscaled(ldur) 1 post 3 pre */
-static inline uint32_t a64_ldst_imm9(unsigned size, int v, unsigned opc,
-                                     unsigned idx, unsigned rt, unsigned rn,
-                                     int simm9)
+static constexpr uint32_t a64_ldst_imm9(unsigned size, int v, unsigned opc,
+                                        unsigned idx, unsigned rt, unsigned rn,
+                                        int simm9)
 {
     return 0x38000000u | size << 30 | static_cast<uint32_t>(v) << 26 |
            opc << 22 | (static_cast<uint32_t>(simm9) & 0x1ff) << 12 |
            idx << 10 | rn << 5 | rt;
 }
 /* load/store pair: opc 0 32-bit 2 64-bit; mode 1 post 2 offset 3 pre; l load */
-static inline uint32_t a64_ldstp(unsigned opc, int v, unsigned mode, int l,
-                                 unsigned rt, unsigned rt2, unsigned rn,
-                                 int simm7)
+static constexpr uint32_t a64_ldstp(unsigned opc, int v, unsigned mode, int l,
+                                    unsigned rt, unsigned rt2, unsigned rn,
+                                    int simm7)
 {
     return 0x28000000u | opc << 30 | static_cast<uint32_t>(v) << 26 |
            mode << 23 | static_cast<uint32_t>(l) << 22 |
            (static_cast<uint32_t>(simm7) & 0x7f) << 15 | rt2 << 10 | rn << 5 |
            rt;
 }
-static inline uint32_t a64_b(int64_t off)
+static constexpr uint32_t a64_b(int64_t off)
 {
     return 0x14000000u | (static_cast<uint32_t>(off >> 2) & 0x3ffffff);
 }
-static inline uint32_t a64_bl(int64_t off)
+static constexpr uint32_t a64_bl(int64_t off)
 {
     return 0x94000000u | (static_cast<uint32_t>(off >> 2) & 0x3ffffff);
 }
-static inline uint32_t a64_bcond(unsigned cond, int64_t off)
+static constexpr uint32_t a64_bcond(unsigned cond, int64_t off)
 {
     return 0x54000000u | (static_cast<uint32_t>(off >> 2) & 0x7ffff) << 5 |
            cond;
 }
-static inline uint32_t a64_cbz(int sf, int nz, unsigned rt, int64_t off)
+static constexpr uint32_t a64_cbz(int sf, int nz, unsigned rt, int64_t off)
 {
     return 0x34000000u | static_cast<uint32_t>(sf) << 31 |
            static_cast<uint32_t>(nz) << 24 |
            (static_cast<uint32_t>(off >> 2) & 0x7ffff) << 5 | rt;
 }
-static inline uint32_t a64_tbz(int nz, unsigned rt, unsigned bit, int64_t off)
+static constexpr uint32_t a64_tbz(int nz, unsigned rt, unsigned bit,
+                                  int64_t off)
 {
     return 0x36000000u | (bit >> 5) << 31 | static_cast<uint32_t>(nz) << 24 |
            (bit & 31) << 19 | (static_cast<uint32_t>(off >> 2) & 0x3fff) << 5 |
            rt;
 }
-static inline uint32_t a64_br(unsigned rn)
+static constexpr uint32_t a64_br(unsigned rn)
 {
     return 0xd61f0000u | rn << 5;
 }
-static inline uint32_t a64_blr(unsigned rn)
+static constexpr uint32_t a64_blr(unsigned rn)
 {
     return 0xd63f0000u | rn << 5;
 }
-static inline uint32_t a64_ret(unsigned rn)
+static constexpr uint32_t a64_ret(unsigned rn)
 {
     return 0xd65f0000u | rn << 5;
 }
-static inline uint32_t a64_adr(unsigned rd, int64_t off)
+static constexpr uint32_t a64_adr(unsigned rd, int64_t off)
 {
     return 0x10000000u | (static_cast<uint32_t>(off) & 3) << 29 |
            (static_cast<uint32_t>(off >> 2) & 0x7ffff) << 5 | rd;
 }
-static inline uint32_t a64_adrp(unsigned rd, int64_t pages)
+static constexpr uint32_t a64_adrp(unsigned rd, int64_t pages)
 {
     return 0x90000000u | (static_cast<uint32_t>(pages) & 3) << 29 |
            (static_cast<uint32_t>(pages >> 2) & 0x7ffff) << 5 | rd;
