@@ -428,8 +428,42 @@ at E2 (needs clang++ and qemu, which CI has).
   `src/test/cxx/run/except.pre-function-try-block.cpp`,
   `class.base.init-aggregate-member-destructor.cpp` (found on the way: a
   member initialized by `a{1}` had its value destroyed as a temporary).
-  Not done: a placement argument of a class passed in registers whose copy
-  or destruction is not trivial (`trivial_abi`) is an error; a static
-  array's elements when one's destructor throws at exit (terminates
-  anyway, [except.terminate]/1); an array new-expression of a placement
-  form (not analysed, [expr.new]/25).
+  Not done then (done below): a `trivial_abi` placement argument, a
+  static array's elements at exit, placement array new.
+- E8 (2026-12-03, second part): what the first part left, and the LSDA
+  against clang's.  A placement argument of a class passed in registers
+  whose copy or destruction is not trivial (`[[clang::trivial_abi]]`) is
+  built once into the saved record and its bits handed to both the
+  allocation and the placement deallocation function, each callee
+  destroying its parameter, as clang (`cxx_placement_trivial_abi.cpp`).
+  An array new-expression of a placement form ([expr.new]/25-28) finds the
+  matching placement `operator delete[]`, saves the placement arguments
+  after the element count (clang's order) and frees the storage with them
+  after destroying the elements built, with or without a cookie
+  (`cxx_placement_array_new.cpp`).  A static array (and a function-local
+  static one) whose element destructor throws at exit destroys the
+  elements before it, as clang's `__cxx_global_array_dtor` landing pad:
+  already so through the guarded array destruction, pinned by
+  `cxx_static_array_dtor.cpp` (exit called through a pointer in a
+  try-block, the only way to see it).  The LSDA comparison:
+  `bench/vcc-eh.py --lsda` (parser `bench/lsda.py`, in CI for both
+  targets) reads both compilers' `.gcc_except_table` per function at -O0
+  through `.eh_frame` and the relocations, and requires the same handlers
+  per function (catch types, catch (...), filters as sets); call-site
+  order, cleanup regions and terminate pads it reports with `-v` only.
+  It found two real differences, both fixed: C++14's `throw()` terminated
+  where [except.spec]/9 of C++14 calls std::unexpected() (clang: an empty
+  filter; `cxx_dynamic_spec.cpp` checks the handler ran), and every call
+  with cleanups live had a landing pad, also to functions that cannot
+  throw (`AST_SYMBOL_FLAG_NOTHROW`, clang's nounwind: non-throwing
+  functions, those the TU's inference finds cannot throw, the unwind
+  functions of non-throwing destructors; VIR makes a plain call).  Left,
+  documented in vcc-eh.py: a new-expression's and a temporary's guard is
+  live (null) from the start of the full-expression, so the allocation
+  call is inside a cleanup region where clang's is not; vcc infers more
+  non-throwing functions than clang at -O0 (clang only those emitted
+  before the call); a filter's types are sorted (as [except.spec]/4
+  compares them), clang's in source order; a noexcept function's handler
+  is a catch (...) where clang sometimes leaves a call-site gap.  vcc-eh
+  216/216 (both targets, -O0..3), `--lsda` 44/44 (34 with such
+  differences).
