@@ -268,6 +268,7 @@ lower SemaTemplate/deferred-concept-inst.cpp -std=c++2a -Wno-unused-value: vpp -
 lower SemaTemplate/inject-templated-friend-post.cpp -std=c++98 -DINSTANTIATE: vpp -S defines [] clang -O0 does not, not ['_ZN8StreamerI3FooEC5ERKS0_']
 lower SemaTemplate/inject-templated-friend-post.cpp -std=c++98 -DPROTOTYPE -DINSTANTIATE: vpp -S defines [] clang -O0 does not, not ['_ZN8StreamerI3FooEC5ERKS0_']
 lower SemaTemplate/instantiate-deeply.cpp -std=gnu++17 -Wall: vpp -S defines [] clang -O0 does not, not ['_ZN3FooIiEC5Ev']
+lower SemaTemplate/instantiate-expr-2.cpp -std=gnu++17: vpp -S defines [] clang -O0 does not, not ['_ZN3N101AIiED5Ev']
 lower src/test/cxx/sema/gram/dcl.init.aggr.default-member-names-members.cpp -std=c++20: vpp -S defines ['_GLOBAL__sub_I_dcl.init.aggr.default_member_names_members.cpp', '__cxx_global_var_init', '__cxx_global_var_init.1'] clang -O0 does not, not []
 symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1av is not a symbol clang -O0 defines
 symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1bv is not a symbol clang -O0 defines
