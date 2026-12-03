@@ -433,7 +433,11 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
-            if (V->insns[w[0]].insn.type == S->ity &&
+            /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no
+               pcmpeqq or pcmpgtq) */
+            bool x64_wide_lanes = CODEGEN_IS_X64(S->context->compile_context) &&
+                                  S->ity == vir::VIR_TYPE_I64;
+            if (V->insns[w[0]].insn.type == S->ity && !x64_wide_lanes &&
                 virbuild_vectorize_info_is_lane(o[0]) &&
                 virbuild_vectorize_info_is_lane(o[1])) {
                 r.kind = VIRBUILD_VECTORIZE_KIND_MASK;
