@@ -1088,12 +1088,18 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
             hold_names(at);
             return r;
         }
+        /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
+           initializer may have instantiated a class (a deduced one,
+           ArrayRef(a, n)) whose members were declared after it */
+        entity_index variable = last_declared;
+        if (block_variables.size() > first)
+            variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));
-        const entity &e = entity_table[last_declared];
+        const entity &e = entity_table[variable];
         m = expression_meaning();
         m.category = value_category::lvalue;
         m.type = e.type;
-        m.entity = last_declared;
+        m.entity = variable;
         m.evaluation = constness::unknown;
         const struct type record = type_table[e.type.unqualified()];
         if (record.kind == type_kind::lvalue_reference ||
@@ -1101,9 +1107,8 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
             m.type = record.operand;
             m.entity = 0;
         }
-        m.node =
-            expression_node(semantic_kind::entity, m, first_token(at[lead + 1]),
-                            last_declared.index());
+        m.node = expression_node(semantic_kind::entity, m,
+                                 first_token(at[lead + 1]), variable.index());
     } else {
         VTRY_SET(r, expression(c, m));
     }
