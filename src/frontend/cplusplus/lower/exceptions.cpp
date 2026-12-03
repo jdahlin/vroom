@@ -201,7 +201,7 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
  * entered with the exception the unwinder delivered and calling __cxa_call_unexpected with it.  The
  * run-time library calls std::unexpected() and checks what it throws against the same filter: an
  * exception allowed is thrown on, another is replaced by std::bad_exception when the specification
- * allows that ([except.unexpected]/2-3 of C++14), else std::terminate().
+ * allows that (C++14 15.5.2 except.unexpected, paragraphs 2-3), else std::terminate().
  */
 uint32_t c_lowering::unexpected_filter(uint32_t block_node,
                                        const exception_specification &allowed,
