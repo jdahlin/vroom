@@ -387,7 +387,7 @@ other than to equal values, must clear its UB flags (R2).
 | 104 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
 | 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
-| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the eight bytes of `b`, least significant first. Zero-extended result, no initial or final complement. |
+| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is
@@ -459,6 +459,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
+| 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -481,7 +482,7 @@ of 16-byte vectors) is up to four `v128` pieces.  Its arithmetic, comparisons
 and conversions are calls of the runtime's helpers (`__addtf3`, `__lttf2`,
 `__extenddftf2`, `__fixtfdi`, ...), negation and `fabs` a change of the sign
 bit, conversion to `_Bool` a test of the bits but the sign.  x86-64's x87
-`long double` is not covered.
+`long double` is 7.6.3.
 
 7.6.2 A half (`_Float16`, `__bf16`) is an `i32` holding its bits in the low 16,
 the upper 16 zero.  By value it is the low 16 bits of an `f32` in class `f32`
@@ -493,6 +494,33 @@ rounds an `f32` or `f64` to one (arm64: `fcvt`); x86-64 calls
 `__extendhfsf2`/`__truncsfhf2`/`__truncdfhf2` instead.  A `__bf16` widens by a
 shift into an `f32`'s high half and rounds through `__truncsfbf2` or
 `__truncdfbf2`.  Integer conversions go through `f32`.
+
+7.6.3 x86-64's x87 `long double` (80 bits: 64 of significand with an
+explicit integer bit, 15 of exponent, the sign; MinGW-w64's too) is a 16-byte
+object in a slot, its value in bytes 0-9, as on the direct emitter.  Its
+arithmetic is the target instruction `x87` (#108) on objects' addresses: `a`
+the object it writes (or reads, for a result in a register), `b` the other
+operand, `c` what it does (`VIR_X87_*`, include/vir/vir.h): `add` `sub` `mul`
+`div` (`*a = *a op *b`; the builder copies the left operand to a new object
+first), `neg` and `sqrt` (`*a = op *b`), `fromfloat` (`*a` = the `f32` or `f64`
+`b`), `fromint` (`*a` = the `i64` `b`, signed), `tofloat` (the `f32` or `f64`
+result), `toint` (a signed integer of 2, 4 or 8 bytes, bits 8-11 of `c`, the
+widths LLVM picks so that an out-of-range value gives clang's: a signed char or
+short as 16 bits, an unsigned one as 32, an unsigned int as 64; `b` 16 bytes of
+scratch for the control word), `compare` (`i32` 0 or 1, fcmp's condition in
+bits 8-11) and `test` (`*a != 0`, a NaN true).  An unsigned 64-bit conversion
+is the builder's: from 2^63 up less 2^63 and the top bit set after, and to x87
+2^64 added back when `fild` took the top bit as a sign.  Negation and `fabs`
+change bit 15 of the high word.  It reads and writes memory (R, W), so it
+stays in order with the loads and stores of the objects; the x87 register
+stack is empty before and after each one.  By value (System V) an argument is
+in memory (class X87, X87UP: MEMORY for an argument), a result in `st(0)` (a
+complex `long double` in `st(0)`, `st(1)`): a register group of one or two
+`v128` pieces with flag `vir::GROUP_X87` (bit 1 of a group's flags), which the
+x86-64 lowering moves between `xmm0`/`xmm1` and the x87 stack through 16 or
+32 bytes below `rsp`, after the call and before the return.  Conversions to
+and from binary128, the halves and `__int128` are calls of the runtime's
+helpers (`__extendxftf2`, `__fixxfti`, ...).
 
 ## 8. Control flow
 
@@ -599,13 +627,13 @@ argument groups. A group is two words:
 
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits
   each (8-23; pieces 4 to 7 have the class of piece 3), flags (24-31: bit 0
-  unnamed/variadic argument);
+  unnamed/variadic argument, bit 1 a result on the x87 stack, 7.6.3);
 - word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
 |---|---|---|
 | `VG_NONE` | Nothing passed (void result, empty record) | None |
-| `VG_REG` | `n` pieces in registers (1-8; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6) | One value per piece |
+| `VG_REG` | `n` pieces in registers (1-8; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6; 0 for an empty C record of size 0, which takes no register and no stack) | One value per piece |
 | `VG_MEM` | By value in the argument area, `size` bytes | One `ptr`: the bytes to copy (call) or their address (param) |
 | `VG_SRET` | Result returned in memory the caller provides | One `ptr`: the result object; the result group only |
 

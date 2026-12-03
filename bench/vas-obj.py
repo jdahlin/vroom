@@ -12,7 +12,7 @@ errors at the same file:lines.  Directives, symbol tables and relocations, <1 s.
 Each file that assembles is also assembled with -g on both sides (MC's debug
 information for an assembler source; vasm -g -dwarf-debug-producer as clang's).
 """
-import glob, os, subprocess, sys, tempfile
+import glob, os, re, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import llvm, BUILD
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,10 +45,12 @@ def main():
             x86 = os.path.basename(f).startswith('x86-')
             win = os.path.basename(f).startswith('win64-')
             tgt = '--target=x86_64-w64-mingw32' if win else '--target=x86_64-linux-gnu' if x86 else '--target=aarch64-linux-gnu'
-            p = subprocess.run([CL, tgt, '-c', f, '-o', c], capture_output=True, text=True)
+            # (a "# vas-obj-flags: ..." line: clang's target features, which vasm needs not)
+            fm = re.search(r'^# vas-obj-flags:(.*)$', open(f, errors='replace').read(), re.M)
+            cf = fm.group(1).split() if fm else []
+            p = subprocess.run([CL, tgt] + cf + ['-c', f, '-o', c], capture_output=True, text=True)
             q = subprocess.run([VAS] + ([tgt] if win else ['--target=x86_64'] if x86 else []) + [f, '-o', v], capture_output=True, text=True)
             if p.returncode:    # an error test: the same file:line of every error
-                import re
                 ce = re.findall(r'^(\S+?):(\d+):\d+: (?:error|note)', p.stderr, re.M)
                 ve = re.findall(r'^(\S+?):(\d+): (?:error|note)', q.stderr, re.M)
                 if q.returncode and ce and ce == ve: ok += 1
@@ -67,7 +69,7 @@ def main():
                     for l in list(difflib.unified_diff(a, b, 'clang', 'vasm', lineterm='', n=0))[:30]: print('  ' + l)
             else: ok += 1
             # -g on the source (MC's debug information for assembler sources; .file N turns it off)
-            pg = subprocess.run([CL, tgt, '-g', '-c', f, '-o', c], capture_output=True, text=True)
+            pg = subprocess.run([CL, tgt] + cf + ['-g', '-c', f, '-o', c], capture_output=True, text=True)
             qg = subprocess.run([VAS] + ([tgt] if win else ['--target=x86_64'] if x86 else []) + ['-g', '-dwarf-debug-producer', PRODUCER, f, '-o', v],
                                 capture_output=True, text=True)
             same = not pg.returncode and not qg.returncode and open(c, 'rb').read() == open(v, 'rb').read()

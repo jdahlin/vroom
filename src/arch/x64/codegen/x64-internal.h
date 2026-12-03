@@ -348,6 +348,10 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
 VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n);
+namespace codegen
+{
+VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+} // namespace codegen
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_convert(codegen_context *e, int ra,

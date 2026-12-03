@@ -238,7 +238,7 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
     if (i->op == vir::VIR_OP_RETADDR) {
         l.offset = 8;
         x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
-    } else if (!level && L->ms) {
+    } else if (!level && CODEGEN_IS_WIN64(e->compile_context)) {
         /* Windows: the establisher frame (rbp less the save area, as clang's
            llvm.frameaddress), which MinGW's setjmp hands UCRT's unwinding longjmp */
         x64_record_emit_three_registers(e, X64_OP_FRAMEADDR, 8, d,
@@ -272,6 +272,161 @@ static void x64_vir_setjmp_lower(x64_vir_context *L, int a, int d)
     x64_label(e, done);
 }
 } // namespace codegen
+
+namespace
+{
+/* a result in st(0) (and st(1)) is xmm0 (and xmm1) in VIR (vir::GROUP_X87):
+   moved between them through the stack below rsp, after the call or before
+   the return */
+void x64_vir_x87_result_move(x64_vir_context *L, uint32_t signature,
+                             bool to_x87)
+{
+    uint32_t w0 = L->function->extra[signature + 1];
+    if (VIR_GROUP_KIND(w0) != vir::VIR_GROUP_REG ||
+        !(VIR_GROUP_FLAGS(w0) & vir::GROUP_X87))
+        return;
+    static const char *const text[2][2] = {
+        {"\tsubq\t$16, %rsp\n\tfstpt\t(%rsp)\n\tmovups\t(%rsp), "
+         "%xmm0\n\taddq\t$16, %rsp\n",
+         "\tsubq\t$32, %rsp\n\tfstpt\t(%rsp)\n\tfstpt\t16(%rsp)\n"
+         "\tmovups\t(%rsp), %xmm0\n\tmovups\t16(%rsp), %xmm1\n"
+         "\taddq\t$32, %rsp\n"},
+        {"\tsubq\t$16, %rsp\n\tmovups\t%xmm0, (%rsp)\n\tfldt\t(%rsp)\n"
+         "\taddq\t$16, %rsp\n",
+         "\tsubq\t$32, %rsp\n\tmovups\t%xmm0, (%rsp)\n"
+         "\tmovups\t%xmm1, 16(%rsp)\n\tfldt\t16(%rsp)\n\tfldt\t(%rsp)\n"
+         "\taddq\t$32, %rsp\n"}};
+    int pieces = 0;
+    if (VIR_GROUP_PIECE_COUNT(w0) == 2)
+        pieces = 1;
+    int direction = 0;
+    if (to_x87)
+        direction = 1;
+    x64_vir_text_append(L, text[direction][pieces]);
+}
+
+/* the memory operand (r) */
+codegen_lvalue x64_vir_x87_at(int r, int64_t offset)
+{
+    return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                       .register_number = static_cast<uint8_t>(r),
+                       .offset = static_cast<uint32_t>(offset), .align = 16);
+}
+
+/* an x87 instruction (SPEC-vir.md 7.6.3): its operands loaded from and its
+   result stored to the objects at a and b, as the direct emitter's
+   (arch/x64/codegen/fp.cpp); the x87 stack is empty before and after */
+void x64_vir_x87_lower(x64_vir_context *L, const vir::Insn *i, int d, int a,
+                       int b)
+{
+    codegen_context *e = L->context;
+    codegen_lvalue ma = x64_vir_x87_at(a, 0), mb = x64_vir_x87_at(b, 0);
+    int t = L->general_temporary;
+
+    switch (vir::x87_code(i->c)) {
+    case vir::VIR_X87_ADD:
+    case vir::VIR_X87_SUB:
+    case vir::VIR_X87_MUL:
+    case vir::VIR_X87_DIV: {
+        static const int xf[4] = {X64_X87_ADD, X64_X87_SUB, X64_X87_MUL,
+                                  X64_X87_DIV};
+        x64_x87(e, X64_X87_LDT, &ma, 10);
+        x64_x87(e, X64_X87_LDT, &mb, 10);
+        x64_x87(e, xf[vir::x87_code(i->c)], nullptr, 0);
+        x64_x87(e, X64_X87_STPT, &ma, 10);
+        return;
+    }
+    case vir::VIR_X87_NEG:
+    case vir::VIR_X87_SQRT: {
+        int op = X64_X87_CHS;
+        if (vir::x87_code(i->c) == vir::VIR_X87_SQRT)
+            op = X64_X87_SQRT;
+        x64_x87(e, X64_X87_LDT, &mb, 10);
+        x64_x87(e, op, nullptr, 0);
+        x64_x87(e, X64_X87_STPT, &ma, 10);
+        return;
+    }
+    case vir::VIR_X87_FROM_FLOAT: {
+        int width = x64_vir_type_size(L->function->insns[i->b].type);
+        x64_record_emit_memory(e, X64_OP_ST, width, b, &ma, false);
+        x64_x87(e, X64_X87_LD, &ma, width);
+        x64_x87(e, X64_X87_STPT, &ma, 10);
+        return;
+    }
+    case vir::VIR_X87_FROM_INT:
+        x64_record_emit_memory(e, X64_OP_ST, 8, b, &ma, false);
+        x64_x87(e, X64_X87_ILD, &ma, 8);
+        x64_x87(e, X64_X87_STPT, &ma, 10);
+        return;
+    case vir::VIR_X87_TO_FLOAT: {
+        int width = x64_vir_type_size(i->type);
+        x64_x87(e, X64_X87_LDT, &ma, 10);
+        x64_x87(e, X64_X87_STP, &mb, width);
+        x64_record_emit_memory(e, X64_OP_LD, width, d, &mb, false);
+        return;
+    }
+    case vir::VIR_X87_TO_INT: {
+        /* truncation: the control word's rounding set to zero around fistp
+           (the scratch: the control word at 0, the changed one at 2, the
+           integer at 8) */
+        codegen_lvalue changed = x64_vir_x87_at(b, 2),
+                       integer = x64_vir_x87_at(b, 8);
+        x64_x87(e, X64_X87_STCW, &mb, 2);
+        x64_record_emit_memory(e, X64_OP_LD, 2, t, &mb, false);
+        x64_record_emit_three_registers(e, X64_OP_ORI, 4, t, t,
+                                        X64_REGISTER_NONE)
+            ->immediate = 0xc00;
+        x64_record_emit_memory(e, X64_OP_ST, 2, t, &changed, false);
+        x64_x87(e, X64_X87_LDCW, &changed, 2);
+        x64_x87(e, X64_X87_LDT, &ma, 10);
+        int width = static_cast<int>(vir::x87_condition(i->c));
+        x64_x87(e, X64_X87_ISTP, &integer, width);
+        x64_x87(e, X64_X87_LDCW, &mb, 2);
+        x64_record_emit_memory(e, X64_OP_LD, width, d, &integer, false);
+        return;
+    }
+    case vir::VIR_X87_COMPARE:
+    case vir::VIR_X87_TEST: {
+        /* fucomip compares st0 with st1: st0 is the left of the comparison
+           (a < b is b > a: "above" is false for NaN) */
+        unsigned cc = vir::x87_condition(i->c);
+        bool swap = cc == 2 || cc == 3;
+        if (vir::x87_code(i->c) == vir::VIR_X87_TEST) {
+            cc = 1;
+            x64_x87(e, X64_X87_LDZ, nullptr, 0);
+            x64_x87(e, X64_X87_LDT, &ma, 10);
+        } else if (swap) {
+            x64_x87(e, X64_X87_LDT, &ma, 10);
+            x64_x87(e, X64_X87_LDT, &mb, 10);
+        } else {
+            x64_x87(e, X64_X87_LDT, &mb, 10);
+            x64_x87(e, X64_X87_LDT, &ma, 10);
+        }
+        x64_x87(e, X64_X87_UCOMIP, nullptr, 0);
+        x64_x87(e, X64_X87_POP, nullptr, 0);
+        if (cc < 2) {
+            x64_record_emit_three_registers(
+                e, X64_OP_FSETCC, 4, d, X64_REGISTER_NONE, X64_REGISTER_NONE)
+                ->condition = static_cast<uint8_t>(cc);
+            return;
+        }
+        uint8_t condition = X64_CONDITION_AE;
+        if (cc == 6)
+            condition = X64_CONDITION_P;
+        else if (cc == 7)
+            condition = X64_CONDITION_NE;
+        else if (cc == 2 || cc == 4)
+            condition = X64_CONDITION_A;
+        x64_record_emit_three_registers(e, X64_OP_SETCC, 4, d,
+                                        X64_REGISTER_NONE, X64_REGISTER_NONE)
+            ->condition = condition;
+        return;
+    }
+    default:
+        x64_vir_fail(L, VIRBUILD_FAILURE(unsupported_floating_type));
+    }
+}
+} // namespace
 
 VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
@@ -704,7 +859,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     }
     switch (i->op) {
     case vir::VIR_OP_CRC32C64:
-        x64_record_emit_three_registers(e, X64_OP_CRC32, 8, d, a, c);
+        x64_record_emit_three_registers(
+            e, X64_OP_CRC32, 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags), d, a, c);
+        return;
+    case vir::VIR_OP_X87:
+        x64_vir_x87_lower(L, i, d, a, c);
         return;
     case vir::VIR_OP_DEBUGTRAP:
         codegen::x64_debugtrap(e, i->a);
@@ -719,7 +878,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64_OP_ANDI, 8, d, d,
                                         X64_REGISTER_NONE)
             ->immediate = -16;
-        if (L->ms) {
+        if (CODEGEN_IS_WIN64(e->compile_context)) {
             /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
                page, rax the size (it keeps every register; rax's value waits in the
                scratch register) */
@@ -813,7 +972,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         }
         x64_vir_text_append(L, text);
         if (into != d) {
-            snprintf(text, sizeof text, "\tvmovdqa64\t%%%cmm%d, %%%cmm%d\n",
+            /* (vmovdqa64 is AVX-512's: a ymm copy is AVX's vmovdqa) */
+            const char *copy = "vmovdqa";
+            if (letter == 'z')
+                copy = "vmovdqa64";
+            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
                      letter, x64_vector_index(into), letter,
                      x64_vector_index(d));
             x64_vir_text_append(L, text);
@@ -1044,16 +1207,17 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (L->uses_ymm && !x64_vir_passes_wide(L->function, i->b, false))
             x64_vir_text_append(L, "\tvzeroupper\n");
         uint32_t ng = L->function->extra[i->c];
+        bool callms = vir::signature_is_ms(L->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
         for (uint32_t k = 0; k < ng; k++) {
             int off;
             uint8_t r =
-                x64_vir_argument_register(L->function, i->b, k, &off, L->ms);
+                x64_vir_argument_register(L->function, i->b, k, &off, callms);
             if (r == vir::VIR_REGISTER_NONE) {
                 stacked = true;
                 uint32_t bytes =
-                    x64_vir_stack_object_size(L->function, i->b, k, L->ms);
+                    x64_vir_stack_object_size(L->function, i->b, k, callms);
                 int word_bytes = 8;
                 if (bytes)
                     word_bytes = static_cast<int>(bytes);
@@ -1068,16 +1232,16 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             } else if (VIR_REGISTER_CLASS(r))
                 nf++;
         }
-        if (L->ms && total < 32)
+        if (callms && total < 32)
             total = 32; /* the shadow space */
         int outgoing_align = static_cast<int>(
             x64::vir_stack_argument_alignment(L->function, i->b));
-        if (L->ms)
+        if (callms)
             outgoing_align = 16;
         total = (total + outgoing_align - 1) & -outgoing_align;
         /* (Windows x64: a musttail call jumps past the epilogue as clang's; the shadow space is
            the caller's caller's, stack arguments go to the caller's own incoming words) */
-        if (musttail && total && !L->ms) /* the direct emitter says why */
+        if (musttail && total && !callms) /* the direct emitter says why */
             x64_vir_fail(L, VIRBUILD_FAILURE(musttail));
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
@@ -1087,7 +1251,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             CODEGEN_REFERENCE_KIND(target->a) == CODEGEN_REFERENCE_TLS_GD;
         bool sibling =
             !musttail && !tls_gd && i->op == vir::VIR_OP_CALL && !total &&
-            !L->ms &&
+            !callms &&
             !(p[0] != vir::VIR_REGISTER_NONE &&
               VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b])) &&
             virbuild_call_is_sibling(e, L->function, L->ret32, L->tail, b, v);
@@ -1095,13 +1259,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_record_emit(e, X64_OP_ADJSP)->immediate = -total;
         for (uint32_t k = 0; k < ng; k++) {
             int off;
-            if (x64_vir_argument_register(L->function, i->b, k, &off, L->ms) !=
+            if (x64_vir_argument_register(L->function, i->b, k, &off, callms) !=
                 vir::VIR_REGISTER_NONE)
                 continue;
             uint32_t value = L->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
             uint32_t bytes =
-                x64_vir_stack_object_size(L->function, i->b, k, L->ms);
+                x64_vir_stack_object_size(L->function, i->b, k, callms);
             if (bytes) {
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
@@ -1167,7 +1331,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             for (uint32_t k = 0; k < ng; k++) {
                 int off;
                 if (x64_vir_argument_register(L->function, i->b, k, &off,
-                                              L->ms) != vir::VIR_REGISTER_NONE)
+                                              callms) != vir::VIR_REGISTER_NONE)
                     continue;
                 codegen_lvalue from = {.kind = CODEGEN_LVALUE_REGISTER,
                                        .register_number = RSP,
@@ -1185,7 +1349,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         bool indirect = p[0] != vir::VIR_REGISTER_NONE;
         if (indirect)
             x64_mov(e, R11, a); /* al is set for variadic calls */
-        if (L->ms && VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]))
+        if (callms && VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]))
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
                 int off;
@@ -1234,11 +1398,12 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             call = x64_record_emit(e, X64_OP_CALL);
             call->reference = callee->a;
         }
-        call->shift = L->ms; /* (a Microsoft callee: print.c's save set) */
+        call->shift = callms; /* (a Microsoft callee: print.c's save set) */
         if (eh_site)
             x64_vir_eh_site_end(L, eh_site);
         if (total)
             x64_record_emit(e, X64_OP_ADJSP)->immediate = total;
+        x64_vir_x87_result_move(L, i->b, false);
         e->has_calls = true;
         if (i->op == vir::VIR_OP_INVOKE)
             x64_vir_invoke_finish(L, b, i, res, d);
@@ -2270,6 +2435,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     }
     case vir::VIR_OP_RET:
+        x64_vir_x87_result_move(L, L->function->signature, true);
         if (L->uses_ymm &&
             !x64_vir_passes_wide(L->function, L->function->signature, true))
             x64_vir_text_append(L, "\tvzeroupper\n");

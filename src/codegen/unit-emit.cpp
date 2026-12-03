@@ -81,8 +81,13 @@ codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     va_list ap;
 
     if (e->vir_try) { /* the VIR walker: no diagnostic, the function falls back (codegen/vir/) */
-        if (!e->vir_failure_reason)
+        if (!e->vir_failure_reason) {
             e->vir_failure_reason = fmt;
+            va_start(ap, fmt);
+            vsnprintf(e->vir_failure_message, sizeof e->vir_failure_message,
+                      fmt, ap);
+            va_end(ap);
+        }
         _longjmp(e->bail_jump, 1);
     }
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */

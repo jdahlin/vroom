@@ -159,7 +159,8 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
                  k = VIR_GROUP_KIND(w0), n = VIR_GROUP_PIECE_COUNT(w0);
 
         if (k == vir::VIR_GROUP_REG) {
-            if (n < 1 || n > 8)
+            /* (none: an empty record of size 0) */
+            if (n > 8 || (n < 1 && VIR_GROUP_SIZE(w1)))
                 return "a register group has 1 to 8 pieces";
             for (uint32_t i = 0; i < 4; i++)
                 if ((i < n) !=
@@ -828,7 +829,7 @@ static bool verify_result_type_is_ok(uint32_t w0, uint32_t ty)
         return VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_INT
                    ? ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_PTR
                    : ty == verify_class_type(VIR_GROUP_CLASS(w0, 0), 0);
-    if (k == vir::VIR_GROUP_REG)
+    if (k == vir::VIR_GROUP_REG && np) /* (none: an empty record, void) */
         return ty == vir::VIR_TYPE_MULTI;
     return ty == vir::VIR_TYPE_VOID;
 }

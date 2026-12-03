@@ -45,7 +45,9 @@ const vir::OpcodeInfo opcode_table[256] = {
       vir::VIR_TYPE_MASK_I64 | vir::VIR_TYPE_MASK_F | vir::VIR_TYPE_MASK_PTR |
           vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       IMM, IMM, NONE, 0, vir::VIR_EFFECT_P),
-    R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_ANY,
+    R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_I64X2 |
+          vir::VIR_TYPE_MASK_WIDE,
       MULTI, IMM, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_ADD, "add", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_I16X8,
@@ -84,7 +86,7 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_ASHR, "ashr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, T,
       NONE, vir::VIR_INSN_FLAG_EXACT, vir::VIR_EFFECT_P | vir::VIR_EFFECT_UF),
     R(vir::VIR_OP_CRC32C64, "crc32c64", vir::VIR_FORM_STD,
-      vir::VIR_TYPE_MASK_I64, I64, I64, NONE, 0, vir::VIR_EFFECT_P),
+      vir::VIR_TYPE_MASK_I64, I64, I64, NONE, 3, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_UMULHI, "umulhi", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I64,
       I64, I64, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_SMULHI, "smulhi", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I64,
@@ -236,6 +238,9 @@ const vir::OpcodeInfo opcode_table[256] = {
       PTR, NONE, NONE, 0, vir::VIR_EFFECT_C),
     R(vir::VIR_OP_LONGJMP, "longjmp", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_V,
       PTR, NONE, NONE, 0, vir::VIR_EFFECT_T),
+    R(vir::VIR_OP_X87, "x87", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_F, PTR,
+      ANY, IMM, 0, vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
     R(vir::VIR_OP_HINT, "hint", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_V, IMM,
       NONE, NONE, 0, vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
     R(vir::VIR_OP_FPCONTROL, "fpcontrol", vir::VIR_FORM_NONE,
@@ -277,7 +282,7 @@ const vir::OpcodeInfo opcode_table[256] = {
       T, T, ANY,
       vir::VIR_INSN_FLAG_DOT_FMA | vir::VIR_INSN_FLAG_DOT_BLEND |
           vir::VIR_INSN_FLAG_DOT_MASK_BLEND_PS |
-          vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D,
+          vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D | vir::VIR_INSN_FLAG_DOT_PERMI2PD,
       vir::VIR_EFFECT_P),
     R(vir::VIR_OP_VREDUCE, "vreduce", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I,
       VRED, NONE, NONE, 0, vir::VIR_EFFECT_P),
