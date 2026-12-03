@@ -632,3 +632,39 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     return e;
 }
 } // namespace cc
+
+namespace cc
+{
+/* __builtin_arm_rsr64("REG"): an asm body of mrs, as clang's
+   llvm.read_register; the register named by a string literal of letters,
+   digits and '_' (s1_0_c0_c0_0 forms too).  0 when the argument is not one. */
+uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
+                            cc::ast_qualified_type result, uint32_t loc)
+{
+    uint32_t m = arg;
+    while (AST_NODE(m)->op == cc::AST_NODE_CAST ||
+           AST_NODE(m)->op == cc::AST_NODE_ADDRESS)
+        m = AST_NODE(m)->a;
+    if (AST_NODE(m)->op != cc::AST_NODE_STRING)
+        return 0;
+    const cstr *name = &c->strs[AST_NODE(m)->a];
+    if (name->esz != 1 || name->n < 2 || name->n > 64)
+        return 0;
+    for (size_t i = 0; i + 1 < name->n; i++) {
+        char ch = name->s[i];
+        bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                  (ch >= '0' && ch <= '9') || ch == '_';
+        if (!ok)
+            return 0;
+    }
+    char text[160];
+    snprintf(text, sizeof text,
+             "({ unsigned long long __r; __asm__ __volatile__(\"mrs %%0, %s\" "
+             ": \"=r\"(__r)); __r; })",
+             name->s);
+    uint32_t e = cc::body_parse(c, text, loc);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    return e;
+}
+} // namespace cc

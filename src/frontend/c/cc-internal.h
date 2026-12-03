@@ -810,6 +810,9 @@ CC_PRIVATE uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
                                          unsigned lanes, unsigned bytes,
                                          cc::ast_qualified_type result,
                                          uint32_t loc);
+CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
+                                       cc::ast_qualified_type result,
+                                       uint32_t loc);
 CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                             const cc::Builtin *b,
                                             const uint32_t *argv, uint32_t loc);
