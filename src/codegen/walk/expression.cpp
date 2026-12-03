@@ -690,6 +690,8 @@ codegen_lvalue walk_lvalue_emit_t(codegen_context *e, uint32_t n)
             l.bit_offset = static_cast<uint16_t>(f->off % 8);
             l.width = f->width;
             l.is_signed = codegen_type_is_signed(c, f->ty);
+            l.record_offset = l.offset - static_cast<int64_t>(f->off / 8);
+            l.record_size = c->tags[x->b].size;
         }
         return l;
     }
@@ -842,6 +844,12 @@ static void walk_bitfield_unit_find_t(codegen_context *e,
         int64_t ub = walk_integer_floor_divide_t<Target>(bit, s * 8);
         int p = static_cast<int>(bit - ub * s * 8);
 
+        /* (a unit past the record's end, a packed record's last field: the bytes it has) */
+        if (l->record_size &&
+            (ub * s < l->record_offset ||
+             ub * s + s >
+                 l->record_offset + static_cast<int64_t>(l->record_size)))
+            continue;
         if (p + l->width <= s * 8) {
             *uoff = ub * s, *us = s, *pos = p;
             return;

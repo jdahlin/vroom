@@ -332,6 +332,8 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
                     el.bit_offset = static_cast<uint16_t>(f->off % 8);
                     el.width = f->width;
                     el.is_signed = codegen_type_is_signed(c, f->ty);
+                    el.record_offset = d->offset;
+                    el.record_size = r->size;
                     walk_bitfield_initialize_t<Target>(e, &el, f->ty, v[i]);
                     continue;
                 }

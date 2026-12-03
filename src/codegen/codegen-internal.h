@@ -967,6 +967,10 @@ struct codegen_lvalue {
     uint16_t bit_offset, width; /* bit-field: bits from the byte at off */
     uint32_t reference;         /* CODEGEN_LVALUE_SYMBOL */
     int64_t offset; /* byte offset (CODEGEN_LVALUE_FRAME: slot offset) */
+    /* bit-field: the record it is in, at offset record_offset (as offset), record_size bytes
+       (0 unknown): its access unit stays inside (clang's access units) */
+    int64_t record_offset;
+    uint64_t record_size;
 };
 
 enum {
