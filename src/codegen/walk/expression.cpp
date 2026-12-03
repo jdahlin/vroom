@@ -3653,6 +3653,12 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
         codegen_value v =
             Target::op_call(e, ref, selected_5, args, static_cast<int>(na), var,
                             selected_6, f->base);
+        /* a noreturn callee: what follows is dead until a label, not
+           generated (as the direct emitter and clang, which then neither
+           reference nor emit what only that code calls) */
+        if (Target::is_vir && direct_sym &&
+            (c->syms[direct_sym].flags & cc::AST_SYMBOL_FLAG_NORETURN))
+            e->is_reachable = false;
         codegen_lvalue l = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r.slot};
 
