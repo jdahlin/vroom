@@ -2230,6 +2230,15 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
         wide = virbuild_wide_type(e, bytes);
     if (bytes == 16 && !x64_target_has_no_simd(e))
         wide = vir::VIR_TYPE_I64X2; /* (only the square root below) */
+    /* (whole zmm float operations need AVX-512F alone, not the BW that
+       VIR's other 64-byte values want) */
+    bool foundation_only = false;
+    if (bytes == 64 && !wide &&
+        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
+                        X86_FEATURE_AVX512F)) {
+        wide = vir::VIR_TYPE_I64X8;
+        foundation_only = true;
+    }
     if (!wide)
         return false;
     const uint32_t *arg = &c->lists[x->b];
@@ -2317,6 +2326,15 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
             mnemonic = "rsqrt14ps";
         operands = 1;
         bits = X64_X86_UNARY;
+    } else if (bytes == 32 &&
+               (!strcmp(name, "ia32_cmpps256") ||
+                !strcmp(name, "ia32_cmppd256")) &&
+               count == 3 && constant(2, &control) && control >= 0 &&
+               control < 32) {
+        mnemonic = "cmpps";
+        if (!strcmp(name, "ia32_cmppd256"))
+            mnemonic = "cmppd";
+        bits = X64_X86_IMMEDIATE | static_cast<uint32_t>(control) << 16;
     } else if (bytes == 32 && !strcmp(name, "ia32_permdi256") && count == 2 &&
                constant(1, &control)) {
         mnemonic = "permq";
@@ -2375,6 +2393,9 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
     }
     if (bytes == 16 && (fused || strcmp(mnemonic, "sqrtps")))
         return false;
+    if (foundation_only &&
+        ((fused && select != vir::VIR_INSN_FLAG_DOT_PERMI2PD) || swap_operands))
+        return false;
     int r[3] = {-1, -1, -1};
     for (unsigned i = 0; i < operands; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
@@ -2391,8 +2412,9 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
                 value[i] = virbuild_vector_load(e, wide, 8, r[i], 0);
         uint32_t sum;
         if (select == vir::VIR_INSN_FLAG_DOT_PERMI2PD) {
+            /* (vpermi2pd writes over the indices: they accumulate) */
             sum = virbuild_insn_append(e, vir::VIR_OP_X86_DOT, wide, select,
-                                       value[0], value[1], value[2]);
+                                       value[1], value[0], value[2]);
         } else if (select) {
             uint32_t mask_bits =
                 virbuild_register_read(e, r[0], vir::VIR_TYPE_I32);
@@ -2932,6 +2954,29 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
             return virbuild_halved_builtin(e, n, code, count, wide);
     }
 
+    /* vmovmskps of a whole ymm register */
+    if (CODEGEN_IS_X64(c) && x->aux == cc::CC_BUILTIN_X86_STENCIL &&
+        x->c == 2 && !codegen_type_is_vector(c, x->ty) &&
+        !strcmp(x64_x86_stencil_name(
+                    static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
+                "ia32_movmskps256") &&
+        virbuild_wide_type(e, 32)) {
+        uint32_t movmsk;
+        if (codegen::x64_x86_operator_code("movmskps", &movmsk)) {
+            codegen_value v = virbuild_walk_value_emit(e, c->lists[x->b]);
+            int ra = virbuild_walk_value_to_register(e, &v);
+            uint32_t value =
+                virbuild_vector_load(e, vir::VIR_TYPE_I64X4, 8, ra, 0);
+            int result = virbuild_treg(e);
+            virbuild_register_write(e, result,
+                                    virbuild_insn_append(e, vir::VIR_OP_X86,
+                                                         vir::VIR_TYPE_I32, 0,
+                                                         value, value, movmsk));
+            virbuild_tfree(e, ra);
+            return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                               .register_number = (uint8_t)result);
+        }
+    }
     /* movmsk and pmovmskb: a 16-byte vector to a general register */
     if (CODEGEN_IS_X64(c) && !codegen_type_is_vector(c, x->ty) &&
         x64_x86_builtin_code(e, n, &code, &operands) && operands == 1) {

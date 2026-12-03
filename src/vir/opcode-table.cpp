@@ -277,7 +277,7 @@ const vir::OpcodeInfo opcode_table[256] = {
       T, T, ANY,
       vir::VIR_INSN_FLAG_DOT_FMA | vir::VIR_INSN_FLAG_DOT_BLEND |
           vir::VIR_INSN_FLAG_DOT_MASK_BLEND_PS |
-          vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D,
+          vir::VIR_INSN_FLAG_DOT_MASK_BLEND_D | vir::VIR_INSN_FLAG_DOT_PERMI2PD,
       vir::VIR_EFFECT_P),
     R(vir::VIR_OP_VREDUCE, "vreduce", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I,
       VRED, NONE, NONE, 0, vir::VIR_EFFECT_P),
