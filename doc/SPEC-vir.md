@@ -605,7 +605,7 @@ argument groups. A group is two words:
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
 |---|---|---|
 | `VG_NONE` | Nothing passed (void result, empty record) | None |
-| `VG_REG` | `n` pieces in registers (1-8; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6) | One value per piece |
+| `VG_REG` | `n` pieces in registers (0-8; 0: an empty record, which takes no register; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6) | One value per piece |
 | `VG_MEM` | By value in the argument area, `size` bytes | One `ptr`: the bytes to copy (call) or their address (param) |
 | `VG_SRET` | Result returned in memory the caller provides | One `ptr`: the result object; the result group only |
 

@@ -421,7 +421,8 @@ int asm_register_variable(codegen_context *e, uint32_t en)
     return r;
 }
 
-/* the next free general register for an operand: x0-x15; on x86-64 the
+/* the next free general register for an operand: x0-x15, then x19-x28 (saved by the prologue
+   as clobbers are); on x86-64 the
    caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
 uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 {
@@ -436,8 +437,8 @@ uint8_t asm_register_take(codegen_context *e, uint32_t *used)
             }
         asm_fail(e, "out of general registers");
     }
-    for (int r = 0; r < 16; r++)
-        if (!(*used >> r & 1)) {
+    for (int r = 0; r < 29; r++)
+        if ((r < 16 || r > 18) && !(*used >> r & 1)) {
             *used |= 1u << r;
             return static_cast<uint8_t>(r);
         }

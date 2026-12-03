@@ -45,7 +45,8 @@ const vir::OpcodeInfo opcode_table[256] = {
       vir::VIR_TYPE_MASK_I64 | vir::VIR_TYPE_MASK_F | vir::VIR_TYPE_MASK_PTR |
           vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       IMM, IMM, NONE, 0, vir::VIR_EFFECT_P),
-    R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_ANY,
+    R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_VEC | vir::VIR_TYPE_MASK_WIDE,
       MULTI, IMM, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_ADD, "add", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_I16X8,
@@ -214,7 +215,8 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_TLSADDR, "tlsaddr", vir::VIR_FORM_TLS, vir::VIR_TYPE_MASK_PTR,
       SYMREF, IMM, NONE, 0, vir::VIR_EFFECT_R),
     R(vir::VIR_OP_ASM, "asm", vir::VIR_FORM_ASM,
-      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI,
+      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_VEC |
+          vir::VIR_TYPE_MASK_MULTI,
       TPL, EXT, NONE, 0, vir::VIR_EFFECT_C),
     R(vir::VIR_OP_BARRIER, "barrier", vir::VIR_FORM_NONE, vir::VIR_TYPE_MASK_V,
       NONE, NONE, NONE, 7, /* vir::VirBarrierKind */
@@ -291,7 +293,8 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_IBR, "ibr", vir::VIR_FORM_IBR, vir::VIR_TYPE_MASK_V, PTR,
       NONE, EXT, 0, vir::VIR_EFFECT_T),
     R(vir::VIR_OP_ASMGOTO, "asmgoto", vir::VIR_FORM_ASMGOTO,
-      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_MULTI,
+      vir::VIR_TYPE_MASK_V | vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_VEC |
+          vir::VIR_TYPE_MASK_MULTI,
       TPL, EXT, EXT, 0, vir::VIR_EFFECT_T | vir::VIR_EFFECT_C),
     R(vir::VIR_OP_RET, "ret", vir::VIR_FORM_RET, vir::VIR_TYPE_MASK_V, NONE,
       NONE, EXT, 0, vir::VIR_EFFECT_T),

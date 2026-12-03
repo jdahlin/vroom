@@ -703,7 +703,8 @@ VPRIV int a64w_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
 }
 
 /* true: the walker compiled s; false: the direct generator has to */
-VPRIV bool a64_walker_function_try(codegen_context *e, uint32_t s)
+VPRIV __attribute__((unused)) bool a64_walker_function_try(codegen_context *e,
+                                                           uint32_t s)
 {
     if (!e->unit->options->vir_aid.a64_walker ||
         CODEGEN_IS_X64(e->compile_context) || WASM(e->compile_context) ||

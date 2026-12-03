@@ -298,6 +298,9 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             char n[16];
 
             snprintf(n, sizeof n, "%u", nerr);
+            e->vir_failure_reason = VIRBUILD_FAILURE(verifier_rejected);
+            snprintf(V->failure_detail, sizeof V->failure_detail, "%u failures",
+                     nerr);
             virbuild_failure_note(e, s, VIRBUILD_FAILURE(verifier_rejected),
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
@@ -338,6 +341,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
                             V->allocation.statistics.spills);
                 return true;
             }
+            e->vir_failure_reason = why;
             virbuild_failure_note(e, s, why, VIRBUILD_FAILURE_lowering_failed,
                                   V->failure_detail);
             if (m & VIRBUILD_MODE_REPORT)
@@ -348,3 +352,30 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     }
     return false;
 }
+
+/* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
+namespace codegen
+{
+VPRIV void virbuild_function_compile(codegen_context *e, uint32_t s)
+{
+    if (virbuild_function_try(e, s))
+        return;
+    const char *why = e->vir_failure_reason;
+    if (why == VIRBUILD_FAILURE(emitter_error))
+        return; /* the walker reported it */
+    if (!why)
+        why = VIRBUILD_FAILURE(build_failed);
+    const char *detail = "";
+    const char *separator = "";
+    if (e->vir_builder && e->vir_builder->failure_detail[0]) {
+        detail = e->vir_builder->failure_detail;
+        separator = ": ";
+    }
+    const common::vident *id =
+        &common::intern_ents[e->compile_context->syms[s].name];
+    codegen_error_report(e, e->compile_context->syms[s].loc,
+                         "cannot compile function '%.*s': %s%s%s",
+                         static_cast<int>(id->len), id->s, why, separator,
+                         detail);
+}
+} // namespace codegen

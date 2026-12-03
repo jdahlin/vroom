@@ -1803,6 +1803,10 @@ extern const virbuild_failure_info
 VPRIV void virbuild_statistics_print(
     codegen_unit
         *E); /* -fvir-stats: one line of totals, one per reason (stderr) */
+namespace codegen
+{
+VPRIV void virbuild_function_compile(codegen_context *e, uint32_t s);
+}
 VPRIV bool virbuild_function_try(
     codegen_context *e,
     uint32_t

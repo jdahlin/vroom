@@ -558,6 +558,17 @@ VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
 }
 
 /* v, a vector of type ty, stored at *d */
+namespace
+{
+/* a vector load's or store's width: its lane's (SPEC-vir.md 7.5.1, 7.5.1a) */
+int virbuild_vector_lane_width(uint32_t ty)
+{
+    if (ty == vir::VIR_TYPE_I16X8)
+        return 2;
+    return static_cast<int>(vir::type_size(vir::type_element(ty)));
+}
+} // namespace
+
 VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
                                  const codegen_lvalue *d)
 {
@@ -569,8 +580,10 @@ VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
     /* what was known of the slot's bytes is forgotten */
     if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
-    virbuild_insn_append(e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
-                         virbuild_memory_flags_make(8, 8, false), to, v, 0);
+    virbuild_insn_append(
+        e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
+        virbuild_memory_flags_make(virbuild_vector_lane_width(ty), 8, false),
+        to, v, 0);
     virbuild_store_table_clear(e, true);
 }
 
@@ -605,7 +618,8 @@ VPRIV void virbuild_vector_dot(codegen_context *e, uint32_t vt, const int *r,
     for (int i = 0; i < 3; i++)
         value[i] = virbuild_vector_load(e, vt, 8, r[i], 0);
     virbuild_context *V = e->vir_builder;
-    uint32_t flags = virbuild_memory_flags_make(8, 8, false);
+    uint32_t flags =
+        virbuild_memory_flags_make(virbuild_vector_lane_width(vt), 8, false);
     uint32_t sum = virbuild_insn_append(e, vir::VIR_OP_X86_DOT, vt, 0, value[0],
                                         value[1], value[2]);
     uint32_t slot;

@@ -795,7 +795,9 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity,
                         3 + 2 * (uint32_t)n);
     V->extra[o] = VIR_SIGNATURE_HEADER((uint32_t)n, variadic);
-    if (KIND(c, rt) == cc::AST_TYPE_VOID) {
+    if (KIND(c, rt) == cc::AST_TYPE_VOID ||
+        codegen_type_size(c, rt) ==
+            0) { /* (an empty record: nothing, as clang) */
         V->extra[o + 1] =
             VIR_GROUP_WORD0(vir::VIR_GROUP_NONE, 0, 0, 0, 0, 0, 0),
                      V->extra[o + 2] = 0;
@@ -853,7 +855,7 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
                      static_cast<unsigned long long>(argument.size));
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         }
-        if (argument.is_in_memory && argument.align > 16 &&
+        if (argument.is_in_memory && argument.align > 16 && CODEGEN_IS_X64(c) &&
             !CODEGEN_IS_WIN64(c))
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         if (virbuild_argument_split(&argument))

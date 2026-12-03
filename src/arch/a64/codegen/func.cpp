@@ -1371,7 +1371,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     return false;
 }
 
-VPRIV void emit_function(codegen_context *e, uint32_t s)
+VPRIV __attribute__((unused)) void emit_function(codegen_context *e, uint32_t s)
 {
     /* out of temporaries: again without register variables and with more of them free in inlined calls */
     e->inline_free_temporaries = CODEGEN_INLINE_FREE_FAST;
