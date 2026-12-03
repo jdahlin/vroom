@@ -431,7 +431,14 @@ analysis_result semantic_analysis::member_definition_of_template(
     entity_index expected_scope = outer;
     if (owner_cls)
         expected_scope = owner_cls;
-    if (!declared_in_scope_of(function_templates[ct].entity, expected_scope))
+    /* [class.mfct]/2, [class.static.data]/3: "in a namespace scope enclosing
+       the class definition": the class template's namespace is nested in the
+       one the definition is in (found through a using-directive) */
+    entity_index template_home =
+        entity_table[function_templates[ct].entity].enclosing;
+    if (!declared_in_scope_of(function_templates[ct].entity, expected_scope) &&
+        !(is_namespace(expected_scope) && is_namespace(template_home) &&
+          namespace_encloses(expected_scope, template_home)))
         return not_supported_because(
             n, "temp.mem.func",
             "the class template is declared in another scope");
