@@ -1142,6 +1142,20 @@ VPRIV void x64_trap(codegen_context *e)
 {
     x64_record_emit(e, X64_OP_UD2);
 }
+
+namespace codegen
+{
+VPRIV void x64_debugtrap(codegen_context *e, uint32_t immediate)
+{
+    static const char text[] = "\tint3\n";
+    record *r = x64_record_emit(e, X64_OP_RAW);
+
+    (void)immediate;
+    r->offset = static_cast<int32_t>(e->raw.n);
+    r->reference = static_cast<uint32_t>(sizeof text - 1);
+    common::vtext_string_append(&e->raw, text);
+}
+} // namespace codegen
 VPRIV void x64_barrier(codegen_context *e)
 {
     x64_record_emit(e, X64_OP_BARRIER);

@@ -149,6 +149,26 @@ static void vl_target_after_blocks(void *ctx)
             L->fallok = false;
             virbuild_lower_block(&L->drv, b);
         }
+    /* labels whose address is taken with no goto * in the function: nothing jumps to them,
+       so each name is a brk behind the blocks, apart from the others (as distinct addresses) */
+    const virbuild_context *V = L->context->vir_builder;
+    if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
+        for (uint32_t k = 0; k < V->indirect_count; k++) {
+            codegen_context *e = L->context;
+            uint32_t entry = a64_label_new(e);
+
+            e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
+            a64_label_define_forced(e, entry);
+            a64_record *r = a64_record_emit(e, A64_OP_RAW);
+            r->offset = static_cast<int32_t>(e->raw.n);
+            codegen_reference_name_append(e->compile_context, &e->raw,
+                                          V->indirect_targets[k].reference);
+            common::vtext_char_append(&e->raw, ':');
+            r->reference = static_cast<uint32_t>(e->raw.n) -
+                           static_cast<uint32_t>(r->offset);
+            a64_record_emit(e, A64_OP_BRK)->immediate = 1;
+            e->is_reachable = false;
+        }
 }
 
 static __attribute__((noreturn)) void vl_target_fail(void *ctx, const char *why)
@@ -579,8 +599,23 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
         codegen::a64_canary_store_emit(e);
     }
+    /* __builtin_setjmp: a longjmp back leaves x19-x28 and d8-d15 as the code between had them,
+       so the function keeps the caller's in its frame */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_SETJMP) {
+            V->allocation.callee[0] |= (1ull << 29) - (1ull << 19);
+            V->allocation.callee[1] |= 0xff00;
+        }
+    /* alloca, VLAs: sp moves, so the frame is addressed from x29 (a64_function_finish) */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_ALLOCA ||
+            f->insns[k].op == vir::VIR_OP_STACKRESTORE)
+            e->dynamic_frame = true;
+    /* over-aligned slots: the prologue realigns sp (a64_function_finish); with sp moving too
+       the realigned frame's base is x28, which the allocation must have left alone */
     for (uint32_t k = 0; k < f->slot_count; k++)
-        if (f->slot[k].align > 16)
+        if (f->slot[k].align > 16 && e->dynamic_frame &&
+            (V->allocation.callee[0] >> A64_REGISTER_FRAME_BASE & 1))
             a64_vir_fail(&L, VIRBUILD_FAILURE(over_aligned_slot));
     codegen::virbuild_slots_place(e, f, L.slot_offsets,
                                   a64_frame_slot_allocate);

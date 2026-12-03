@@ -184,7 +184,8 @@ VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
     V->slots[V->slot_count].is_pinned =
-        !e->unit->options->opt &&
+        (!e->unit->options->opt ||
+         codegen::virbuild_function_has_builtin_setjmp(e)) &&
         (kind == WALK_SLOT_LOCAL || kind == WALK_SLOT_PARAMETER);
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
@@ -1013,6 +1014,18 @@ static uint32_t virbuild_local_hash(uint32_t sym, uint32_t inst)
 }
 
 /* every eligible scalar local is a variable, keyed by (symbol, inline copy) */
+/* the function being built calls __builtin_setjmp (CODEGEN_NODE_BUILTIN_SETJMP) */
+namespace codegen
+{
+VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e)
+{
+    const cc::Context *c = e->compile_context;
+
+    return (e->unit->node_flags[c->syms[e->walk_state->function_symbol].body] &
+            CODEGEN_NODE_BUILTIN_SETJMP) != 0;
+}
+} // namespace codegen
+
 VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
 {
     virbuild_context *V = e->vir_builder;
@@ -1022,7 +1035,8 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
 
     /* -O0: every local and parameter stays in its frame slot, as clang's (a debugger finds
        it there, doc/PLAN-debuginfo.md) */
-    if (!e->unit->options->opt || !em_local_eligible(e, s))
+    if (!e->unit->options->opt || !em_local_eligible(e, s) ||
+        codegen::virbuild_function_has_builtin_setjmp(e))
         return false;
     if (codegen_type_is_pointer(c, t))
         ty = vir::VIR_TYPE_PTR;
