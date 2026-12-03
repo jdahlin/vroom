@@ -4749,6 +4749,9 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         Target::op_load(e, r, &at, 8, false);
         return codegen_value_register(r);
     }
+    case cc::CC_BUILTIN_STACK_ADDRESS:
+        /* the stack pointer, after the prologue (as clang) */
+        return codegen_value_register(Target::op_spget(e));
     case cc::CC_BUILTIN_RETURN_ADDRESS:
     case cc::CC_BUILTIN_FRAME_ADDRESS: {
         codegen_value v = walk_value_emit_t<Target>(e, arg[0]);
