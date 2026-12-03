@@ -2697,6 +2697,7 @@ class semantic_analysis
        copy constructor */
     bool template_beside_deleted_copy(entity_index c) const;
     bool declares_move_constructor(entity_index c) const;
+    bool trivial_implicit_move_declared(entity_index c);
     /* a user-declared copy constructor whose parameter is an lvalue reference
        ([class.copy.ctor]/1) */
     bool user_declares_move_constructor(entity_index c) const;
