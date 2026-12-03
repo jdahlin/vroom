@@ -2961,6 +2961,8 @@ static int virbuild_float_result_register(codegen_context *e,
 
 VPRIV codegen_value virbuild_fconst(codegen_context *e, uint64_t bits, int size)
 {
+    if (size == 2)
+        return codegen::virbuild_soft_fconst(e, bits);
     int r = virbuild_ftreg(e);
 
     uint32_t selected;
@@ -3016,6 +3018,8 @@ VPRIV codegen_value virbuild_fbin(codegen_context *e, int op,
                                   cc::ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
+    if (codegen::virbuild_type_is_soft_float(e, t))
+        return codegen::virbuild_soft_fbin(e, op, t, a, b);
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty),
              y = virbuild_walker_value_get(e, &b, ty);
@@ -3070,6 +3074,8 @@ VPRIV codegen_value virbuild_fbin(codegen_context *e, int op,
 VPRIV codegen_value virbuild_fabs(codegen_context *e, cc::ast_qualified_type t,
                                   codegen_value a)
 {
+    if (codegen::virbuild_type_is_soft_float(e, t))
+        return codegen::virbuild_soft_fneg(e, t, a, true);
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty);
     int r = virbuild_float_result_register(e, &a, nullptr);
@@ -3083,6 +3089,8 @@ VPRIV codegen_value virbuild_fabs(codegen_context *e, cc::ast_qualified_type t,
 VPRIV codegen_value virbuild_fneg(codegen_context *e, cc::ast_qualified_type t,
                                   codegen_value a)
 {
+    if (codegen::virbuild_type_is_soft_float(e, t))
+        return codegen::virbuild_soft_fneg(e, t, a, false);
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty);
     int r = virbuild_float_result_register(e, &a, nullptr);
@@ -3105,6 +3113,8 @@ VPRIV codegen_value virbuild_fneg(codegen_context *e, cc::ast_qualified_type t,
 VPRIV codegen_value virbuild_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                                    codegen_value a)
 {
+    if (codegen::virbuild_type_is_soft_float(e, t))
+        return codegen::virbuild_soft_fsqrt(e, t, a);
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty);
     int r = virbuild_float_result_register(e, &a, nullptr);
@@ -3130,6 +3140,8 @@ VPRIV codegen_value virbuild_fcmp(codegen_context *e, int op,
                                   cc::ast_qualified_type t, codegen_value a,
                                   codegen_value b)
 {
+    if (codegen::virbuild_type_is_soft_float(e, t))
+        return codegen::virbuild_soft_fcmp(e, op, t, a, b);
     uint32_t ty = virbuild_float_type(e, t),
              x = virbuild_walker_value_get(e, &a, ty),
              y = virbuild_walker_value_get(e, &b, ty), cc;
@@ -3180,6 +3192,9 @@ VPRIV codegen_value virbuild_cvt(codegen_context *e, codegen_value v,
                                  cc::ast_qualified_type from,
                                  cc::ast_qualified_type to)
 {
+    if (codegen::virbuild_type_is_soft_float(e, from) ||
+        codegen::virbuild_type_is_soft_float(e, to))
+        return codegen::virbuild_soft_cvt(e, v, from, to);
     cc::Context *c = e->compile_context;
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to);
     int fs = virbuild_walk_type_size(c, from),
@@ -3347,6 +3362,15 @@ VPRIV codegen_value virbuild_fbits(codegen_context *e, codegen_value v,
                                    int size)
 {
     uint32_t selected;
+    if (size == 2) { /* a half: its bits already (SPEC-vir.md 7.6) */
+        uint32_t bits = virbuild_walker_value_get(e, &v, vir::VIR_TYPE_I32);
+        if (v.kind == CODEGEN_VALUE_REGISTER)
+            virbuild_tfree(e, v.register_number);
+        int q = virbuild_treg(e);
+        virbuild_register_write(e, q, bits);
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                           .register_number = static_cast<uint8_t>(q));
+    }
     if (size == 4) {
         selected = vir::VIR_TYPE_F32;
     } else {

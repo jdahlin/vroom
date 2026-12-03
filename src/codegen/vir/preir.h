@@ -463,6 +463,29 @@ VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
 VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
                                     int r, int at);
 
+/* lower-soft-float.cpp: binary128 and the halves (SPEC-vir.md 7.6) */
+namespace codegen
+{
+VPRIV bool virbuild_type_is_soft_float(codegen_context *e,
+                                       cc::ast_qualified_type t);
+VPRIV codegen_value virbuild_soft_fconst(codegen_context *e, uint64_t bits);
+VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
+VPRIV codegen_value virbuild_soft_fneg(codegen_context *e,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, bool absolute);
+VPRIV codegen_value virbuild_soft_fsqrt(codegen_context *e,
+                                        cc::ast_qualified_type t,
+                                        codegen_value a);
+VPRIV codegen_value virbuild_soft_fcmp(codegen_context *e, int op,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
+VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
+                                      cc::ast_qualified_type from,
+                                      cc::ast_qualified_type to);
+} // namespace codegen
+
 /* pipeline.c */
 VPRIV bool virbuild_function_emit(codegen_context *e);
 

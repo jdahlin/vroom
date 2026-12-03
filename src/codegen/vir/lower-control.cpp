@@ -366,6 +366,16 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
     } else {
         for (int j = 0; j < r->eightbyte_count; j++) {
             uint32_t ty;
+            if (r->piece_bytes ==
+                16) { /* a q register's (binary128, a vector) */
+                uint32_t v = virbuild_vector_load(
+                    e, vir::VIR_TYPE_I64X2, 8, raddr,
+                    static_cast<int>(codegen::virbuild_piece_offset(r, j)));
+                virbuild_variable_write(
+                    e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
+                    e->vir_builder->current_block, v);
+                continue;
+            }
             if (r->classes[j] == WALK_ARGUMENT_INTEGER) {
                 ty = vir::VIR_TYPE_I64;
             } else if (r->size == 4 || r->piece_bytes == 4) {

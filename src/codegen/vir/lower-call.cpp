@@ -64,6 +64,20 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* AAPCS64: IEEE binary128 (long double on Linux, __float128) in one q
+       register, as a 16-byte vector (C.3-C.4): its value is a 16-byte object
+       (SPEC-vir.md 7.6) */
+    if (!CODEGEN_IS_X64(c) && size == 16 &&
+        (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128)) {
+        memset(a, 0, sizeof *a);
+        a->size = 16;
+        a->is_unnamed = unnamed;
+        a->align = 16;
+        a->is_vector = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+        return;
+    }
     /* AAPCS64: a short vector of 8 or 16 bytes in one v register (C.3-C.4;
        an argument of up to 4 bytes, clang's i32 in a general register); a larger one by reference, as a composite of
        over 16 bytes (B.4), and a larger result through x8 */
@@ -114,6 +128,9 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         uint32_t al = a64_abi_type_alignment(c, t);
 
         hfa_member = codegen::a64_abi_hfa_float_classify(c, t, &hfa_count);
+        /* (of binary128 members, or of 16-byte vectors: as many q registers) */
+        if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 16)
+            hfa_member = 16;
         if (!size || (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) ||
             codegen_type_alignment(c, t) > 16) {
             snprintf(e->vir_builder->failure_detail,
@@ -173,7 +190,9 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
         k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16 || size > 8) {
+        ((k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16) &&
+         CODEGEN_IS_WIN64(c)) ||
+        size > 8) {
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
                  static_cast<unsigned long long>(size));
@@ -200,6 +219,8 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
 {
     if (a->classes[piece] == WALK_ARGUMENT_INTEGER)
         return vir::VIR_CLASS_INT;
+    if (a->piece_bytes == 16)
+        return vir::VIR_CLASS_V128;
     if (a->piece_bytes == 4)
         return vir::VIR_CLASS_F32;
     if (a->piece_bytes == 8)
@@ -211,7 +232,7 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
             return vir::VIR_CLASS_V256;
         return vir::VIR_CLASS_V512;
     }
-    if (a->size == 4) {
+    if (a->size <= 4) { /* (a half: its bits in the low 16 of an s register) */
         return vir::VIR_CLASS_F32;
     } else {
         return vir::VIR_CLASS_F64;
@@ -361,7 +382,8 @@ static void virbuild_vector_registers_check(codegen_context *e,
     int floating = 0;
     bool vectors = false;
     for (auto &argument : common::vspan(a, n)) {
-        vectors = vectors || (argument.is_vector && !argument.is_record);
+        vectors = vectors || (argument.is_vector && !argument.is_record) ||
+                  argument.piece_bytes == 16;
         for (int j = 0; j < argument.eightbyte_count; j++)
             floating += !argument.is_in_memory &&
                         argument.classes[j] != WALK_ARGUMENT_INTEGER;
@@ -450,6 +472,39 @@ VPRIV codegen_value virbuild_wide_helper_call(
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
+
+/* A soft-float runtime helper's call (__addtf3, __truncsfbf2, ...): argument
+   k of type types[k] is the one value values[k] of its class's type (a
+   binary128 one an i64x2, a half one an f32); the call's value, of the
+   result's class's type */
+namespace codegen
+{
+VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
+                                    cc::ast_qualified_type rt,
+                                    const cc::ast_qualified_type *types,
+                                    const uint32_t *values, int n)
+{
+    walk_argument args[2];
+    uint32_t rpc;
+
+    if (n > 2)
+        VBUG("virbuild_helper_call: more than two arguments");
+    for (int k = 0; k < n; k++)
+        virbuild_classify(e, types[k], &args[k], false);
+    uint32_t sig = virbuild_call_signature_make(e, args, n, false, rt, &rpc);
+    uint32_t count = static_cast<uint32_t>(n);
+    uint32_t operands = virbuild_extra_append(e, &count, 1);
+    virbuild_extra_append(e, values, count);
+    uint32_t fn =
+        virbuild_constant_make(e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+                               CODEGEN_FIXED_REFERENCE(helper), 0, 0);
+    uint32_t call =
+        virbuild_insn_append(e, vir::VIR_OP_CALL, virbuild_pass_class_type(rpc),
+                             0, fn, sig, operands);
+    virbuild_store_table_clear(e, true);
+    return call;
+}
+} // namespace codegen
 
 /* Pass a pointer to the walker's private, padded argument or result object. */
 static uint32_t virbuild_call_slot_pointer(codegen_context *e, int64_t offset)
@@ -554,7 +609,11 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             if (argument.is_in_memory)
                 x = virbuild_call_slot_pointer(e, argument.slot);
             else if (vir::type_is_vector(ty))
-                x = virbuild_call_vector_load(e, argument.slot, ty);
+                x = virbuild_call_vector_load(
+                    e,
+                    argument.slot +
+                        codegen::virbuild_piece_offset(&argument, j),
+                    ty);
             else if (bytes == 1 || bytes == 2 || bytes == 4)
                 x = virbuild_call_narrow_load(e, argument.slot + 8 * j,
                                               static_cast<int>(bytes));
@@ -606,6 +665,14 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         for (int j = 0; j < r->eightbyte_count; j++) {
             uint32_t pc = virbuild_piece_class(r, static_cast<unsigned>(j));
             int q;
+            if (pc == vir::VIR_CLASS_V128) {
+                codegen_lvalue at = {
+                    .kind = CODEGEN_LVALUE_FRAME,
+                    .align = 8,
+                    .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
+                virbuild_vector_store(e, values[j], vir::VIR_TYPE_I64X2, &at);
+                continue;
+            }
             if (pc == vir::VIR_CLASS_INT) {
                 q = virbuild_treg(e);
             } else {
@@ -636,6 +703,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
     if (rpc != vir::VIR_CLASS_INT) {
         int q = virbuild_ftreg(e);
 
+        if (virbuild_walk_type_size(c, rt) == 2) /* a half: s's low 16 bits */
+            v = virbuild_insn_append(
+                e, vir::VIR_OP_AND, vir::VIR_TYPE_I32, 0,
+                virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_I32,
+                                     0, v, 0, 0),
+                virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0xffff), 0);
         virbuild_register_write(e, q, v);
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = (uint8_t)q);
@@ -759,6 +832,13 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                 for (int j = 0; j < a[k].eightbyte_count; j++) {
                     uint32_t piece =
                         virbuild_piece_class(&a[k], static_cast<unsigned>(j));
+                    if (piece == vir::VIR_CLASS_V128) {
+                        at.offset =
+                            base + codegen::virbuild_piece_offset(&a[k], j);
+                        virbuild_vector_store(e, v + static_cast<uint32_t>(j),
+                                              vir::VIR_TYPE_I64X2, &at);
+                        continue;
+                    }
                     if (j) {
                         virbuild_tfree(e, q);
                         if (piece == vir::VIR_CLASS_INT) {
@@ -789,7 +869,20 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             q = virbuild_ftreg(e);
         }
         virbuild_register_write(e, q, v);
-        if (pc == vir::VIR_CLASS_INT && virbuild_walk_type_size(c, ty) == 4)
+        if (pc != vir::VIR_CLASS_INT && virbuild_walk_type_size(c, ty) == 2)
+            virbuild_register_write(/* a half: the low 16 bits of s */
+                                    e, q,
+                                    virbuild_insn_append(
+                                        e, vir::VIR_OP_AND, vir::VIR_TYPE_I32,
+                                        0,
+                                        virbuild_insn_append(
+                                            e, vir::VIR_OP_BITCAST,
+                                            vir::VIR_TYPE_I32, 0, v, 0, 0),
+                                        virbuild_constant_integer(
+                                            e, vir::VIR_TYPE_I32, 0xffff),
+                                        0));
+        else if (pc == vir::VIR_CLASS_INT &&
+                 virbuild_walk_type_size(c, ty) == 4)
             virbuild_register_write(
                 e, q,
                 virbuild_value_convert(
@@ -848,8 +941,17 @@ VPRIV void virbuild_ret(codegen_context *e, codegen_value *v,
     if (v) {
         uint32_t x;
 
-        if (codegen_type_is_float(c, t)) {
+        if (virbuild_walk_type_size(c, t) == 2 && codegen_type_is_float(c, t)) {
+            /* a half: its bits in an s register's low 16 */
+            x = virbuild_insn_append(
+                e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
+                virbuild_walker_value_get(e, v, vir::VIR_TYPE_I32), 0, 0);
+            if (v->kind == CODEGEN_VALUE_REGISTER)
+                virbuild_tfree(e, v->register_number);
+        } else if (codegen_type_is_float(c, t)) {
             x = virbuild_walker_value_get(e, v, virbuild_float_type(e, t));
+            if (v->kind == CODEGEN_VALUE_REGISTER) /* (its name is free) */
+                virbuild_tfree(e, v->register_number);
         } else {
             int size = virbuild_walk_type_size(c, t);
             bool sgn = virbuild_walk_type_is_signed(c, t);

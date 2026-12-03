@@ -337,14 +337,18 @@ VPRIV void virbuild_load(codegen_context *e, int rd, const codegen_lvalue *l,
     if (l->kind == CODEGEN_LVALUE_VARIABLE) {
         v = virbuild_variable_read(e, l->reference, V->current_block,
                                    virbuild_lvalue_type(e, l));
-        if (f)
+        if (f && size == 2) /* a half: an i32 (SPEC-vir.md 7.6) */
+            v = virbuild_value_convert(e, v, vir::VIR_TYPE_I32);
+        else if (f)
             v = virbuild_value_convert(
                 e, v, size == 4 ? vir::VIR_TYPE_F32 : vir::VIR_TYPE_F64);
         virbuild_register_write(e, rd, v);
         return;
     }
     if (f) {
-        if (size == 4) {
+        if (size == 2) {
+            ty = vir::VIR_TYPE_I32;
+        } else if (size == 4) {
             ty = vir::VIR_TYPE_F32;
         } else if (size == 8) {
             ty = vir::VIR_TYPE_F64;
@@ -1033,6 +1037,9 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
         ty = vir::VIR_TYPE_F32;
     else if (KIND(c, t) == cc::AST_TYPE_DOUBLE)
         ty = vir::VIR_TYPE_F64;
+    else if (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+             KIND(c, t) == cc::AST_TYPE_BFLOAT16)
+        ty = vir::VIR_TYPE_I32; /* (a half's bits, SPEC-vir.md 7.6) */
     else
         return false;
     if ((V->location_count + 1) * 2 >
