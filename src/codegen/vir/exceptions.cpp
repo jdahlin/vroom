@@ -74,8 +74,11 @@ VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e)
         }
         return V->eh_terminate_block;
     }
-    if (node >= VIRBUILD_EH_NODES)
+    if (node >= VIRBUILD_EH_NODES) {
+        snprintf(V->failure_detail, sizeof V->failure_detail,
+                 "too many cleanup nodes for a call");
         virbuild_fail(e, VIRBUILD_FAILURE(exceptions));
+    }
     if (!V->eh_pad_blocks[node]) {
         V->eh_pad_blocks[node] = virbuild_block_new(e);
         V->blocks[V->eh_pad_blocks[node]].is_landing_pad = 1;
@@ -162,8 +165,11 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
 
     if (!V->eh_used)
         return;
-    if (n >= VIRBUILD_EH_NODES)
+    if (n >= VIRBUILD_EH_NODES) {
+        snprintf(V->failure_detail, sizeof V->failure_detail,
+                 "too many cleanup nodes");
         virbuild_fail(e, VIRBUILD_FAILURE(exceptions));
+    }
     memset(run, 0, (n + 1) * sizeof *run);
     for (uint32_t m = 1; m <= n; m++)
         if (V->eh_pad_blocks[m])

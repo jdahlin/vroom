@@ -2369,6 +2369,11 @@ static codegen_value walk_ternary_emit_t(codegen_context *e, uint32_t n)
         sl = walk_slot_temporary_t<Target>(e, 8, 8);
     }
     codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = sl};
+    /* (the slot's width: 8, a half's 2, which is its bits in a float
+       register, not a float or double a word reads back) */
+    int width = 8;
+    if (!vd && codegen_type_is_float(c, t) && codegen_type_size(c, t) == 2)
+        width = 2;
     uint32_t lf = walk_label_new_t<Target>(e), lj = walk_label_new_t<Target>(e);
     codegen_value v;
     int r;
@@ -2443,10 +2448,10 @@ static codegen_value walk_ternary_emit_t(codegen_context *e, uint32_t n)
                 return codegen_value_constant(
                     codegen_integer_truncate(c, v.integer, t));
             r = walk_value_to_register_t<Target>(e, &v);
-            Target::op_store(e, r, &l, 8);
+            Target::op_store(e, r, &l, width);
             Target::op_tfree(e, r);
             r = walk_register_temporary_new_t<Target>(e, t);
-            Target::op_load(e, r, &l, 8, false);
+            Target::op_load(e, r, &l, width, false);
             return walk_value_from_register_t<Target>(r);
         }
         walk_state_get_t<Target>(e)->condition_jumped = false;
@@ -2460,7 +2465,7 @@ static codegen_value walk_ternary_emit_t(codegen_context *e, uint32_t n)
                 walk_value_free_t<Target>(e, &v);
             } else {
                 r = walk_value_to_register_t<Target>(e, &v);
-                Target::op_store(e, r, &l, 8);
+                Target::op_store(e, r, &l, width);
                 Target::op_tfree(e, r);
             }
             Target::op_jump(e, lj);
@@ -2472,14 +2477,14 @@ static codegen_value walk_ternary_emit_t(codegen_context *e, uint32_t n)
         walk_value_free_t<Target>(e, &v);
     } else {
         r = walk_value_to_register_t<Target>(e, &v);
-        Target::op_store(e, r, &l, 8);
+        Target::op_store(e, r, &l, width);
         Target::op_tfree(e, r);
     }
     walk_label_place_t<Target>(e, lj);
     if (vd)
         return codegen_value_constant(0);
     r = walk_register_temporary_new_t<Target>(e, t);
-    Target::op_load(e, r, &l, 8, false);
+    Target::op_load(e, r, &l, width, false);
     return walk_value_from_register_t<Target>(r);
 }
 
@@ -3396,8 +3401,11 @@ static codegen_value walk_alloca_t(codegen_context *e, uint32_t an)
     return p;
 }
 
+/* (not inlined: its argbuf, 3 KB, would be in the frame of every level of
+   the expression recursion, walk_value_emit_inner_t's) */
 template <class Target>
-static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
+__attribute__((noinline)) static codegen_value
+walk_call_emit_t(codegen_context *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);

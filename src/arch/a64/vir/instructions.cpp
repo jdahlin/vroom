@@ -943,13 +943,13 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         a64_vir_call_lower(L, b, i, in);
         a64_eh_call_end(e, site);
-        /* (a two-register result: its projections start the normal block, which must find x0-x3 as the
-           call left them) */
+        /* (a result in several registers: its projections at the normal block's start read them,
+           so that edge must not move anything first) */
         if (in->type == vir::VIR_TYPE_MULTI &&
             !a64_vir_edge_is_plain(L, b, 0)) {
             snprintf(L->context->vir_builder->failure_detail,
                      sizeof L->context->vir_builder->failure_detail,
-                     "moves on the normal edge of b%u, whose result is two "
+                     "moves on the normal edge of b%u, a result in several "
                      "registers",
                      b);
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));

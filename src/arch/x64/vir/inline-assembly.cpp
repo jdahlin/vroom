@@ -125,6 +125,21 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     codegen_context *e = L->context;
     const vir::Function *f = L->function;
     cc::Context *c = e->compile_context;
+    if (in->a & VIR_ASM_STENCIL) {
+        /* (a builtin's code, its block's address in rdi) */
+        common::tbuf *rb = &e->raw;
+        size_t start = rb->n;
+        if (n < 1 || p[0] != RDI)
+            x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+        x64_x86_stencil_append(e, rb, in->a & ~VIR_ASM_STENCIL);
+        record *ri = x64_record_emit(e, X64_OP_RAW);
+        ri->offset = static_cast<int32_t>(start);
+        ri->reference = static_cast<uint32_t>(rb->n - start);
+        ri->shift = X64_RAW_USER;
+        L->compare_condition = UINT32_MAX, L->carry_value = 0,
+        L->fsetcc_value = 0;
+        return;
+    }
     const ast_asm_statement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin, nplus = 0;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];

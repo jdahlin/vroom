@@ -2687,6 +2687,14 @@ VPRIV int64_t virbuild_walk_slot_temporary(codegen_context *e, uint64_t size,
     return walk_slot_temporary_t<virbuild_walk_target>(e, size, align);
 }
 
+VPRIV void virbuild_walk_initializer_emit(codegen_context *e,
+                                          const codegen_lvalue *d,
+                                          cc::ast_qualified_type t,
+                                          uint32_t init)
+{
+    walk_initializer_emit_t<virbuild_walk_target>(e, d, t, init);
+}
+
 VPRIV uint32_t virbuild_walk_user_label_find(codegen_context *e, uint32_t l)
 {
     return walk_user_label_find_t<virbuild_walk_target>(e, l);

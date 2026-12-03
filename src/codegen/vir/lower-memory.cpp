@@ -1120,6 +1120,9 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
             return true;
         }
     }
+    /* (past the limit a new local stays in its slot) */
+    if (V->location_count >= codegen::virbuild_local_variable_max(e))
+        return false;
     V->local_hash[lj] = V->location_count + 1;
     VIRBUILD_ARRAY_GROW(V->locations, V->location_count, V->location_capacity,
                         1);

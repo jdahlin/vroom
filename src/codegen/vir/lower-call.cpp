@@ -99,8 +99,8 @@ void virbuild_sysv_wide_classify(codegen_context *e, cc::ast_qualified_type t,
 }
 
 /* SysV: a record of vectors (AVX's "wide record") the function's registers
-   do not hold, in memory both ways as clang; one a ymm or zmm register holds
-   is the direct emitter's still */
+   do not hold, in memory both ways as clang (an unnamed one always, as
+   clang: va_arg reads it from the overflow area) */
 bool virbuild_wide_record_in_memory(codegen_context *e,
                                     cc::ast_qualified_type t)
 {
@@ -234,7 +234,8 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             }
         }
         if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
-            (a->is_wide_record && !virbuild_wide_record_in_memory(e, t)) ||
+            (a->is_wide_record && !(unnamed && a->is_in_memory) &&
+             !virbuild_wide_record_in_memory(e, t)) ||
             a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
@@ -481,6 +482,21 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->size = size;
         a->eightbyte_count = static_cast<uint8_t>((size + 7) / 8);
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
+        return;
+    }
+    /* AAPCS64: a _BitInt of over 16 bytes by reference to the caller's
+       copy, a result through x8, as a composite of over 16 bytes (B.4; clang,
+       as SysV's in memory above) */
+    if (!CODEGEN_IS_X64(c) && codegen_type_is_bitint_big(c, t) && size > 16) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->align = 8; /* (the copy aligned as the type, as a record's) */
+        if (codegen_type_alignment(c, t) > 8)
+            a->align = 16;
+        if (codegen_type_alignment(c, t) > 16)
+            a->align = codegen_type_alignment(c, t);
+        a->is_unnamed = unnamed;
+        a->is_in_memory = true;
         return;
     }
     /* AAPCS64: an __int128 in an even-numbered pair of x registers, or

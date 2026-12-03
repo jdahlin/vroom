@@ -832,7 +832,8 @@ VPRIV codegen_value virbuild_wbitint(codegen_context *e, codegen_value v,
    at a time in a loop over frame slots */
 namespace
 {
-constexpr unsigned VIRBUILD_BIG_WORDS_MAX = 32;
+constexpr unsigned VIRBUILD_BIG_WORDS_MAX =
+    128; /* (_BitInt(8192): its words in SSA) */
 
 unsigned virbuild_big_word_count(codegen_context *e, cc::ast_qualified_type t)
 {
@@ -1261,6 +1262,9 @@ VPRIV codegen_value virbuild_bigcmp(codegen_context *e, int op,
     unsigned n = virbuild_big_word_count(e, t);
     bool sgn = virbuild_walk_type_is_signed(e->compile_context, t);
     uint32_t x[VIRBUILD_BIG_WORDS_MAX], y[VIRBUILD_BIG_WORDS_MAX];
+    /* (the result's register taken before the operands free theirs: a
+       switch keeps its operand's, op_tkeep, as virbuild_wcmp) */
+    int q = virbuild_treg(e);
     virbuild_big_words(e, a, n, x);
     virbuild_big_words(e, b, n, y);
     /* from the low word up: a word that differs decides, its sign the top one's */
@@ -1277,7 +1281,6 @@ VPRIV codegen_value virbuild_bigcmp(codegen_context *e, int op,
         result = virbuild_insn_append(e, vir::VIR_OP_SELECT, vir::VIR_TYPE_I32,
                                       0, eq, result, here);
     }
-    int q = virbuild_treg(e);
     virbuild_register_write(e, q, result);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)(q));
@@ -2756,6 +2759,67 @@ static bool virbuild_gather_builtin(codegen_context *e, uint32_t n,
     return true;
 }
 
+/* a builtin that is clang's code for it (a stencil, tools/gen-x86stencils.py):
+   the result and the operands in one frame block at multiples of 16 (the
+   result first), its address in rdi, then an asm of the code
+   (x64_x86_stencil_append) that clobbers what a call does */
+namespace codegen
+{
+static codegen_value virbuild_x86_stencil(codegen_context *e, uint32_t n)
+{
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    const uint32_t *arg = &c->lists[x->b];
+    unsigned count = x->c - 1;
+
+    x64_x86_stencil_check(e, n);
+    uint64_t result_size = 0;
+    if (KIND(c, x->ty) != cc::AST_TYPE_VOID)
+        result_size =
+            (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
+    uint64_t size = result_size;
+    for (unsigned i = 0; i < count; i++)
+        if (x64_x86_stencil_operand(e, n, i))
+            size += (codegen_type_size(c, N(arg[i])->ty) + 15) &
+                    ~static_cast<uint64_t>(15);
+    if (!size)
+        size = 16;
+    codegen_lvalue block = {.kind = CODEGEN_LVALUE_FRAME,
+                            .align = 16,
+                            .offset =
+                                virbuild_walk_slot_temporary(e, size, 16)};
+    codegen_lvalue operand = block;
+    operand.offset += static_cast<int64_t>(result_size);
+    for (unsigned i = 0; i < count; i++) {
+        if (!x64_x86_stencil_operand(e, n, i))
+            continue;
+        cc::ast_qualified_type t = N(arg[i])->ty;
+        virbuild_walk_initializer_emit(e, &operand, t, arg[i]);
+        operand.offset += static_cast<int64_t>((codegen_type_size(c, t) + 15) &
+                                               ~static_cast<uint64_t>(15));
+    }
+    int address = virbuild_laddr(e, &block);
+    uint32_t value = virbuild_register_read(e, address, vir::VIR_TYPE_PTR);
+    virbuild_tfree(e, address);
+    /* rdi in; every caller-saved register clobbered, rdi too */
+    uint32_t integer = (1u << RAX) | (1u << RCX) | (1u << RDX) | (1u << RSI) |
+                       (1u << RDI) | (1u << R8) | (1u << R9) | (1u << R10) |
+                       (1u << R11);
+    uint32_t words[5] = {
+        0, 1, vir_asm_descriptor(0, RDI, codegen::A64_ASM_OPERAND_REGISTER),
+        integer, UINT32_MAX};
+    uint32_t values[2] = {1, value};
+    uint32_t b = virbuild_extra_append(e, words, 5);
+    uint32_t vs = virbuild_extra_append(e, values, 2);
+    virbuild_insn_append(e, vir::VIR_OP_ASM, vir::VIR_TYPE_VOID, 0,
+                         codegen::VIR_ASM_STENCIL | n, b, vs);
+    virbuild_store_table_clear(e, false);
+    if (!result_size)
+        return codegen_value_constant(0);
+    return virbuild_walk_lvalue_reload(e, &block, x->ty);
+}
+} // namespace codegen
+
 /* a builtin that is one instruction on vector values: its result in a
    temporary, as the walker holds vectors */
 VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
@@ -3013,26 +3077,32 @@ VPRIV codegen_value virbuild_x86_instruction(codegen_context *e, uint32_t n)
                  x64_x86_stencil_name(
                      static_cast<unsigned>(c->ipool[N(aa[x->c - 1])->a])));
     }
-    if (!CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, x->ty) ||
-        !x64_x86_builtin_code(e, n, &code, &operands))
+    if (!CODEGEN_IS_X64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
-
     /* 16 bytes, or the whole of a 256- or 512-bit register the function may
-       use: then every operand as wide as the result */
+       use: then every operand as wide as the result; anything else of a
+       stencil is clang's code for it */
     uint64_t bytes = codegen_type_size(c, x->ty);
     uint32_t wide = 0;
+    bool whole_registers = codegen_type_is_vector(c, x->ty) &&
+                           x64_x86_builtin_code(e, n, &code, &operands);
     if (bytes == 32 || bytes == 64)
         wide = virbuild_wide_type(e, bytes);
     if (bytes != 16 && !wide)
-        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+        whole_registers = false;
 
     const uint32_t *arg = &c->lists[x->b];
     int r[2] = {-1, -1};
-    for (unsigned i = 0; i < operands; i++) {
+    for (unsigned i = 0; whole_registers && i < operands; i++) {
         cc::ast_qualified_type at = N(arg[i])->ty;
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
-            virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+            whole_registers = false;
     }
+    if (!whole_registers && (x->aux == cc::CC_BUILTIN_X86_STENCIL ||
+                             x->aux == cc::CC_BUILTIN_X86_INSTRUCTION))
+        return codegen::virbuild_x86_stencil(e, n);
+    if (!whole_registers)
+        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
     for (unsigned i = 0; i < operands; i++) {
         codegen_value v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
