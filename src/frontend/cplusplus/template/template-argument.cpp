@@ -627,8 +627,10 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
                 static_cast<uint32_t>(dependent_value_arguments.size());
             entity_table[e].member_count =
                 static_cast<uint32_t>(arguments.size());
-            for (qualified_type a : arguments)
+            for (qualified_type a : arguments) {
                 dependent_value_arguments.append(a);
+                dependent_value_template_names.append(entity_index{});
+            }
             dependent_values.append(e);
             return e;
         }
@@ -731,6 +733,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
        as written, the alias's name and arguments) */
     uint32_t alias = 0;
     owned_array<qualified_type> alias_arguments;
+    owned_array<entity_index> alias_template_names;
     if (r == analysis_result::well_formed && !level &&
         spec_node[0].is_identifier()) {
         lookup_result found;
@@ -743,7 +746,8 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         if (!held)
             held = found.unknown_entity;
         if (held && alias_template_of(held) &&
-            written_type_arguments(spec_node, alias_arguments))
+            written_type_arguments(spec_node, alias_arguments,
+                                   &alias_template_names))
             alias = id + 1;
     }
     if (r == analysis_result::well_formed && alias &&
@@ -771,8 +775,10 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
             static_cast<uint32_t>(dependent_value_arguments.size());
         entity_table[e].member_count =
             static_cast<uint32_t>(alias_arguments.size());
-        for (qualified_type a : alias_arguments)
-            dependent_value_arguments.append(a);
+        for (size_t i = 0; i < alias_arguments.size(); i++) {
+            dependent_value_arguments.append(alias_arguments[i]);
+            dependent_value_template_names.append(alias_template_names[i]);
+        }
         dependent_values.append(e);
         return e;
     }
@@ -825,8 +831,9 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
 
 /* the written template arguments of template-id id, each a type-id
    (its own unsupported records left out); false if one is not */
-bool semantic_analysis::written_type_arguments(SyntaxElement id,
-                                               owned_array<qualified_type> &out)
+bool semantic_analysis::written_type_arguments(
+    SyntaxElement id, owned_array<qualified_type> &out,
+    owned_array<entity_index> *template_names)
 {
     owned_array<SyntaxElement> written;
     for (uint32_t i = 2; i + 1 < id.size(); i++) {
@@ -845,9 +852,29 @@ bool semantic_analysis::written_type_arguments(SyntaxElement id,
         qualified_type t;
         analysis_result r = type_id(a, t);
         unsupported.resize(unsupported_before);
-        if (r != analysis_result::well_formed)
-            return false;
+        if (r != analysis_result::well_formed) {
+            /* [temp.arg.template]/1: a class or alias template's name
+               alone (LLVM's is_detected<HasByteSwapT, T>), not a template
+               template-parameter */
+            entity_index named{};
+            if (template_names && a.size() == 1 && a[0].is_node() &&
+                a[0].size() == 1 && a[0][0].is_identifier()) {
+                lookup_result found = lookup_unqualified(
+                    tokens.identifier(a[0][0].token()), lookup_filter::any);
+                named = found.entity;
+                if (!named)
+                    named = found.unknown_entity;
+            }
+            if (!named || entity_table[named].argument_bound ||
+                (!alias_template_of(named) && !class_template_of(named)))
+                return false;
+            out.append(qualified_type());
+            template_names->append(named);
+            continue;
+        }
         out.append(t);
+        if (template_names)
+            template_names->append(entity_index{});
     }
     return true;
 }

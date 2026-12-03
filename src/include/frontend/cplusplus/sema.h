@@ -2409,6 +2409,9 @@ class semantic_analysis
        Q::template f<args>() (dependent_value_call_value); the entity's
        first_member and member_count */
     owned_array<qualified_type> dependent_value_arguments;
+    /* beside each: the class or alias template a template template
+       argument names (no type: its qualified_type is empty), else 0 */
+    owned_array<entity_index> dependent_value_template_names;
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct wide_variable {
         entity_index entity = 0;
@@ -7780,8 +7783,9 @@ class semantic_analysis
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
-    bool written_type_arguments(SyntaxElement id,
-                                owned_array<qualified_type> &out);
+    bool
+    written_type_arguments(SyntaxElement id, owned_array<qualified_type> &out,
+                           owned_array<entity_index> *template_names = nullptr);
     analysis_result substituted_parameter_type(template_ref template_index,
                                                uint32_t position,
                                                const template_argument *before,

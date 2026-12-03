@@ -82,9 +82,19 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
     }
     auto written_arguments = [&]() {
         enc.write(terminal::I_template_args);
-        for (uint32_t i = 0; i < x.member_count; i++)
+        for (uint32_t i = 0; i < x.member_count; i++) {
+            /* (a class or alias template's name: its template template
+               argument's form) */
+            if (entity_index t =
+                    analysis
+                        .dependent_value_template_names[x.first_member + i]) {
+                if (!template_template_arg(t, 0))
+                    return false;
+                continue;
+            }
             if (!type(analysis.dependent_value_arguments[x.first_member + i]))
                 return false;
+        }
         enc.write(terminal::E_end);
         return true;
     };
