@@ -353,6 +353,11 @@ static bool virbuild_block_can_join(virbuild_context *V, uint32_t b, uint32_t t)
     for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
         if (V->forward[p] == p)
             return false;
+    /* an address-taken label's block: the dispatch's target list names it */
+    for (const auto &target :
+         common::vspan(V->indirect_targets, V->indirect_count))
+        if (target.block == t)
+            return false;
     return true;
 }
 
@@ -406,6 +411,9 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
             }
             q->first_insn = q->last_insn = q->terminator = 0;
             q->is_reachable = 0;
+            /* (the computed gotos' dispatch taken in: its ibr is b's now) */
+            if (t == V->indirect_dispatch)
+                V->indirect_dispatch = b;
             changed = true;
         }
     }
