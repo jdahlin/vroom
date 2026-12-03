@@ -5,6 +5,9 @@ import random
 from pathlib import Path
 import subprocess
 import tempfile
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 
 def graph(n, *, escapes, declared):
@@ -75,7 +78,7 @@ def multiple_slots(claims):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--bin-dir', type=Path, default=Path(__file__).resolve().parent.parent / 'build/src')
+    ap.add_argument('--bin-dir', type=Path, default=Path(BUILD))
     args = ap.parse_args()
     exe = (args.bin_dir / 'virtest').resolve()
     cases = [(5, True, False), (1003, True, False), (1003, True, True),

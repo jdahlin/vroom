@@ -22,13 +22,15 @@ print-parse-print must be identical, SPEC 11.1.)
 """
 import difflib, os, random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = f'{R}/src/test/vir'
 
 
 def bin_dir():
-    d = os.environ.get('VCC_BIN', f'{R}/build/src')
+    d = os.environ.get('VCC_BIN', BUILD)
     if '--bin-dir' in sys.argv:
         k = sys.argv.index('--bin-dir'); d = sys.argv[k + 1]; del sys.argv[k:k + 2]
     return os.path.abspath(d)

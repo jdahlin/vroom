@@ -8,7 +8,9 @@ same (status and bytes), refused by us, both fail, or DIFFERENT.
 """
 import os, sys, subprocess, tempfile, random, collections
 from multiprocessing.pool import ThreadPool
-R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); B = f"{R}/build/src"; L = "/opt/homebrew/opt/llvm/bin"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); B = BUILD; L = "/opt/homebrew/opt/llvm/bin"
 W = sys.argv[1]
 objs = sorted(os.path.join(d, f) for d, _, fs in os.walk(W) for f in fs if f.endswith('.o') and '/scripts/' not in d + '/' and not f.endswith('.mod.o'))
 random.seed(1); objs = random.sample(objs, min(int(sys.argv[2]) if len(sys.argv) > 2 else 200, len(objs)))

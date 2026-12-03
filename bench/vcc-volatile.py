@@ -3,9 +3,11 @@
 src/test/volatile/*.c (-S), against the "/* ld N st N */" before it, for the
 direct emitter (-O1) and for VIR (-O2, -O3).  --bin-dir DIR picks vpp."""
 import os, re, subprocess, sys, glob
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-bind = os.environ.get('VCC_BIN', os.path.join(root, 'build/src'))
+bind = os.environ.get('VCC_BIN', BUILD)
 if '--bin-dir' in sys.argv:
     bind = sys.argv[sys.argv.index('--bin-dir') + 1]
 vpp = os.path.join(bind, 'vpp')

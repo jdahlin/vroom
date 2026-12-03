@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vlink-pool.py: vlink's thread pool on small and big links (Q-SCHED-03).
 
-  bench/vlink-pool.py [-r REPS] [LABEL=DIR ...]      DIR holds vlink (default: build/src)
+  bench/vlink-pool.py [-r REPS] [LABEL=DIR ...]      DIR holds vlink (default: hostenv.BUILD)
 
 Three links from work/build-o0, each repeated inside one process (VLD_REPEAT),
 with the default thread count and with --threads=1: vmlinux.o -r (thin archive
@@ -20,7 +20,7 @@ while av:
     a = av.pop(0)
     if a == '-r': reps = int(av.pop(0))
     else: dirs.append(a.split('=', 1) if '=' in a else (a, a))
-if not dirs: dirs = [('new', f'{root}/build/src')]
+if not dirs: dirs = [('new', hostenv.BUILD)]
 T = tempfile.mkdtemp(prefix='vlink-pool-')
 base = ['-EL', '-maarch64elf', '-z', 'norelro', '-z', 'noexecstack']
 small = ['kernel/async.o', 'kernel/capability.o', 'kernel/cred.o', 'kernel/cpu.o']

@@ -358,7 +358,7 @@ if __name__ == '__main__':
         if flag: del av[k]; return True
         v = av[k + 1]; del av[k:k + 2]; return v
     quick = opt('--quick', False, True); show_tu = opt('--per-tu', False, True)
-    reps = int(opt('--reps', '3')); bin = os.path.abspath(opt('--bin', f'{R}/build/src'))
+    reps = int(opt('--reps', '3')); bin = os.path.abspath(opt('--bin', B))
     base = opt('--base'); base = os.path.abspath(base) if base else None
     budget = float(opt('--budget', '1'))
     cmd, rest = av[0], av[1:]
