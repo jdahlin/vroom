@@ -1131,12 +1131,22 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                     return written_form(false);
                 return written_form(true);
             }
-            /* ns::f as a callee: sr <source-name of ns>+ E <source-name>,
-               the namespaces as written (a function, or a name an inline
-               namespace of ns holds) */
-            if (scope && !global && all_namespaces &&
+            /* [impl.clang] ns::f, a single function that is no template:
+               lookup resolves it where the template is defined, and clang
+               names it, L _Z <encoding> E */
+            if (target && all_namespaces &&
+                analysis.entity_table[target].kind == entity_kind::function &&
+                !analysis.entity_table[target].details().next_overload &&
+                !analysis.names_function_template(target))
+                return written_form(expr_primary_external(target));
+            /* ns::f as a callee: [gs] sr <source-name of ns>+ E
+               <source-name>, the namespaces as written (a function, or a
+               name an inline namespace of ns holds); ::ns::f with gs */
+            if (scope && all_namespaces &&
                 (!target ||
                  analysis.entity_table[target].kind != entity_kind::variable)) {
+                if (global)
+                    enc.write(terminal::gs_global_scope);
                 enc.write(terminal::sr_unresolved_scope);
                 for (SyntaxElement name : names)
                     if (!source_name(analysis.token_identifier(name.token())))
