@@ -147,15 +147,18 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         return;
     }
     /* SysV: a vector of 16, 32 or 64 bytes in one vector register, the wider
-       ones where the target has registers of that width.  (Not a variadic
-       one, whose place the callee's va_arg decides.) */
-    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi && !unnamed &&
+       ones where the target has registers of that width.  A variadic one
+       of 16 bytes too (va_arg reads it from the xmm save area); a wider
+       variadic one is in memory, as clang. */
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
-        codegen_type_size(c, T(c, t)->base) <= 8 &&
-        (size == 16 ||
-         ((size == 32 || size == 64) && virbuild_wide_type(e, size)))) {
+        (size == 16 || /* (one __int128 lane too: in xmm, as clang) */
+         (codegen_type_size(c, T(c, t)->base) <= 8 &&
+          (size == 32 || size == 64) && !unnamed &&
+          virbuild_wide_type(e, size)))) {
         memset(a, 0, sizeof *a);
         a->size = size;
+        a->is_unnamed = unnamed;
         a->align = static_cast<uint32_t>(size);
         a->is_vector = true;
         a->eightbyte_count = 1;

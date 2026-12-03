@@ -572,6 +572,13 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
 
             virbuild_load(e, q, &from, 8, false);
             virbuild_store(e, q, &to, 8);
+            if (a.is_vector) {
+                /* (a 16-byte vector: its whole xmm slot, SSE and SSEUP) */
+                from.offset = 8;
+                to.offset += 8;
+                virbuild_load(e, q, &from, 8, false);
+                virbuild_store(e, q, &to, 8);
+            }
             virbuild_tfree(e, pr);
             *cursor = virbuild_insn_append(
                 e, vir::VIR_OP_ADD, vir::VIR_TYPE_I32, 0, *cursor,
