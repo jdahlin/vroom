@@ -636,6 +636,52 @@ VPRIV void x64_temporaries_restore(codegen_context *e, uint32_t saved,
         }
 }
 
+/* a wide vector's registers depend on the features: a direct call's caller
+   and callee must agree (as clang).  VIR's records in one ymm or zmm piece
+   (piece_bytes) are wide records here. */
+VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
+                                  const walk_argument *a, int n, bool variadic,
+                                  cc::ast_qualified_type rt)
+{
+    cc::Context *c = e->compile_context;
+    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL) {
+        x86_features features =
+            cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
+        uint32_t caller = e->walk_state->function_symbol;
+        if (e->walk_state->inline_call)
+            caller = e->walk_state->inline_call->function;
+        /* a wide vector's registers depend on the features: caller and callee
+           must agree (as clang) */
+        uint64_t ours = x64_abi_vector_register_bytes(
+                     cc::x86_features_get(c, caller)),
+                 theirs = x64_abi_vector_register_bytes(features);
+        walk_argument result = {};
+        result.size = codegen_type_size(c, rt);
+        result.is_vector = codegen_type_is_vector(c, rt);
+        result.is_wide_record = x64_abi_type_is_wide_record(c, rt);
+        x64_abi_bool_vector_check(e, result.size,
+                                  codegen_type_is_bool_vector(c, rt), features);
+        bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
+        for (auto &argument : common::vspan(a, n)) {
+            if (argument.is_unnamed)
+                continue;
+            x64_abi_bool_vector_check(
+                e, argument.size,
+                argument.is_vector && argument.bool_lane_count, features);
+            walk_argument seen = argument;
+            if (seen.piece_bytes >= 32)
+                seen.is_wide_record = true;
+            if (!variadic && x64_abi_widths_differ(&seen, false, ours, theirs))
+                differ = true;
+        }
+        if (differ)
+            codegen_fatal_report(
+                e, e->current_location,
+                "x86-64: AVX vector argument or return ABI differs between "
+                "caller and callee (their target features differ)");
+    }
+}
+
 VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
                              codegen_value *fn, const walk_argument *a, int n,
                              bool variadic, const walk_argument *r,
@@ -671,40 +717,7 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
     if (e->msabi)
         return x64w_call(e, ref, fn, a, n, variadic, r, rt);
 
-    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL) {
-        x86_features features =
-            cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
-        uint32_t caller = e->walk_state->function_symbol;
-        if (e->walk_state->inline_call)
-            caller = e->walk_state->inline_call->function;
-        /* a wide vector's registers depend on the features: caller and callee
-           must agree (as clang) */
-        uint64_t ours = x64_abi_vector_register_bytes(
-                     cc::x86_features_get(c, caller)),
-                 theirs = x64_abi_vector_register_bytes(features);
-        walk_argument result = {};
-        result.size = codegen_type_size(c, rt);
-        result.is_vector = codegen_type_is_vector(c, rt);
-        result.is_wide_record = x64_abi_type_is_wide_record(c, rt);
-        x64_abi_bool_vector_check(e, result.size,
-                                  codegen_type_is_bool_vector(c, rt), features);
-        bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
-        for (auto &argument : common::vspan(a, n)) {
-            if (argument.is_unnamed)
-                continue;
-            x64_abi_bool_vector_check(
-                e, argument.size,
-                argument.is_vector && argument.bool_lane_count, features);
-            if (!variadic &&
-                x64_abi_widths_differ(&argument, false, ours, theirs))
-                differ = true;
-        }
-        if (differ)
-            codegen_fatal_report(
-                e, e->current_location,
-                "x86-64: AVX vector argument or return ABI differs between "
-                "caller and callee (their target features differ)");
-    }
+    x64_abi_features_check(e, ref, a, n, variadic, rt);
 
     if (variadic) {
         /* The walker knows fixed parameters for direct and indirect calls. */
