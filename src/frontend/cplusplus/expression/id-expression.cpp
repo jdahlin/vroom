@@ -745,6 +745,11 @@ analysis_result semantic_analysis::id_expression(token_index t,
         !e &&
         (builtin_spelled(name) ||
          clang_has_builtin(tokens.files.behavior, spelled, spelled_length));
+    /* (an x86 builtin elsewhere: undeclared, as clang) */
+    if (!e && spelled_length > 15 && !memcmp(spelled, "__builtin_ia32_", 15) &&
+        !x86_64_target())
+        return ill_formed_at_token(t, "use of an undeclared identifier",
+                                   "basic.lookup.unqual");
     bool called = callee && !implementation_name;
     /* (a name that is no call's in an instantiation: [temp.res]/10 makes
        the template's definition ill-formed, which clang diagnoses there,
