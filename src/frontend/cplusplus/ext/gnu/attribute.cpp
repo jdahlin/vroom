@@ -493,6 +493,10 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"noalias", 0},
     {"allocator", 0},
     {"nodebug", 0},
+    /* [ext.clang] "preferred_type (type): the type a bit-field's value is
+       shown as by a debugger" (LLVM's bit-fields of enum or bool): debug
+       information only, nothing for analysis */
+    {"preferred_type", 0},
     {"min_vector_width", 0},
     {"target", 0},
     {"may_alias", 0},

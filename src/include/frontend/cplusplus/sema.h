@@ -5406,7 +5406,7 @@ class semantic_analysis
                                              bool &non_throwing);
     /* the noexcept-specifier of the member function declarator analysed last
        that waits for its class's closing } ([class.mem]/6), or 0 */
-    SyntaxRef deferred_noexcept = 0;
+    SyntaxRef deferred_noexcept;
     /* implicit_guide_type's declarator: no exception specification */
     bool forming_guide_type = false;
     struct pending_noexcept {

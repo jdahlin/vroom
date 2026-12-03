@@ -3320,7 +3320,7 @@ analysis_result semantic_analysis::member_declarator(
             p.function = e;
             p.specifier = deferred_noexcept;
             pending_noexcepts.append(p);
-            deferred_noexcept = 0;
+            deferred_noexcept = SyntaxRef();
         }
         entity_table[e].placeholder_return = placeholder_return;
         SyntaxRef requires_clause = trailing_requires_clause(declaration, d);

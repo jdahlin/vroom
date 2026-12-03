@@ -862,7 +862,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         /* not analysed with the declaration ([temp.inst]/15) */
         value.allows = exception_allowance::unknown;
     }
-    deferred_noexcept = 0;
+    deferred_noexcept = SyntaxRef();
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&

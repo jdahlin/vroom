@@ -37,6 +37,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
+#include <math.h>
 
 namespace cplusplus
 {
