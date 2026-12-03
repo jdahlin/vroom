@@ -152,6 +152,22 @@ __attribute__((noinline)) double x87_pair(double a, double b)
     return s * 10 + t;
 }
 
+/* "f" inputs (any x87 register): st(0) when free, kept under an output in
+   st(0); else st(1) */
+__attribute__((noinline)) double x87_f_copy(double x)
+{
+    double r;
+    __asm__("fld %%st(0)" : "=t"(r) : "f"(x));
+    return r;
+}
+
+__attribute__((noinline)) double x87_f_add(double x, double y)
+{
+    double r;
+    __asm__("fadd %%st(1), %%st" : "=t"(r) : "0"(x), "f"(y));
+    return r;
+}
+
 /* a long double constant input (its bytes in a slot) */
 __attribute__((noinline)) double x87_scale(double a)
 {
@@ -203,6 +219,8 @@ int main(void)
     fail |= x87_atan(0.0, 1.0) != 0.0 || x87_pair(1.0, 2.0) != 21.0;
     fail |= rax_a(41) != 42;
     fail |= x87_scale(3.0) != 12.0 || plus_seven() != 8;
+    fail |= x87_f_copy(2.5) != 2.5 || x87_f_add(1.5, 2.0) != 3.5;
+    fail |= x87_f_copy(1.0) + x87_f_copy(2.0) != 3.0; /* (the stack balanced) */
     fail |= flag(1, 2) != 1 || flag(3, 2) != 0;
     printf("%d\n", fail);
     return fail;

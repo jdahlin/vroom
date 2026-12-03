@@ -107,6 +107,43 @@ void asm_x87_plan(codegen_context *e, AsmPlan *o, uint32_t address, bool st1,
         o->bits |= VIR_ASM_INOUT;
 }
 
+/* an "f" input (any x87 register, clang's): st(0) when no other input takes
+   it, else st(1) (*st1); true for st(0), where it stays below an output.
+   Inputs after i that name "t" or "u" are seen too; an output in st(1) is
+   not taken with one */
+bool asm_x87_free_place(codegen_context *e, const ast_asm_statement *a,
+                        const AsmPlan *plan, uint32_t i, bool *st1)
+{
+    cc::Context *c = e->compile_context;
+    bool used[2] = {false, false};
+
+    for (uint32_t k = 0; k < a->nout + a->nin; k++) {
+        if (k == i)
+            continue;
+        if (k < i && plan[k].kind == A64_ASM_OPERAND_X87) {
+            bool upper = (plan[k].bits & VIR_ASM_X87_ST1) != 0;
+            if (k < a->nout && upper)
+                asm_fail(e, "an \"f\" input with an output in st(1)");
+            if (k >= a->nout)
+                used[upper] = true;
+            continue;
+        }
+        const char *cs = c->strs[a->ops[k].constraint - 1].s;
+        if (k >= a->nout && strchr(cs, 't'))
+            used[0] = true;
+        if (k >= a->nout && strchr(cs, 'u'))
+            used[1] = true;
+    }
+    if (!used[0]) {
+        *st1 = false;
+        return true;
+    }
+    if (used[1])
+        asm_fail(e, "a third x87 input");
+    *st1 = true;
+    return false;
+}
+
 /* an expression the builder can take the address of */
 bool asm_is_lvalue(cc::Context *c, uint32_t en)
 {
@@ -584,7 +621,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                                static_cast<char *>(__builtin_alloca(room + 1)));
         /* (the x87 stack, rdx:rax: the direct emitter's) */
         for (uint32_t i = 0; i < nops; i++)
-            if (strpbrk(cons[i], "fYy") ||
+            if (strpbrk(cons[i], "Yy") ||
+                (i < a->nout && strchr(cons[i], 'f')) ||
                 (strchr(cons[i], 'A') &&
                  codegen_type_size(c, N(a->ops[i].expr)->ty) > 8))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
@@ -789,13 +827,17 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         for (const char *p = cs; *p; p++)
             if (*p >= '0' && *p <= '9')
                 tied = atoi(p);
-        if (x64 && (strpbrk(cs, "tu") ||
+        if (x64 && (strpbrk(cs, "tuf") ||
                     (tied >= 0 && static_cast<uint32_t>(tied) < a->nout &&
                      plan[tied].kind == A64_ASM_OPERAND_X87))) {
-            bool st1 = strchr(cs, 'u') != nullptr;
+            bool st1 = strchr(cs, 'u') != nullptr, kept = false;
             if (tied >= 0)
                 st1 = (plan[tied].bits & VIR_ASM_X87_ST1) != 0;
+            else if (!strpbrk(cs, "tu"))
+                kept = asm_x87_free_place(e, a, plan, i, &st1);
             asm_x87_plan(e, o, asm_x87_address(e, en), st1, true, false);
+            if (kept)
+                o->bits |= VIR_ASM_X87_KEPT;
             continue;
         }
         if (!x64 && tied < 0 && codegen_type_is_sve(c, o->ast_type)) {

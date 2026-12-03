@@ -173,7 +173,8 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
        inputs it did not pop (one in st(1) is popped when the asm clobbers
        st(1), as GCC's rules) */
     if (nx87) {
-        bool read[2] = {false, false}, out[2] = {false, false}, popped = false;
+        bool read[2] = {false, false}, out[2] = {false, false}, popped = false,
+             kept = false;
         int depth;
 
         for (uint32_t k = 0; k < nx87; k++) {
@@ -182,6 +183,8 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
                 out[st] = true;
             else
                 read[st] = true;
+            if (x87[k] & VIR_ASM_X87_KEPT)
+                kept = true;
         }
         for (uint32_t clobber : a->clobbers_range())
             if (!strcmp(c->strs[clobber - 1].s, "st(1)"))
@@ -189,8 +192,10 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         depth = (read[0] || out[0]) + (read[1] || out[1]);
         if (read[1] && !out[1] && popped)
             depth--;
+        if (kept && out[0]) /* (an "f" input under the output) */
+            depth++;
         common::vtext_char_append(rb, '\n');
-        for (int st = 0; st < 2 && depth > 0; st++, depth--) {
+        for (int st = 0; depth > 0; st++, depth--) {
             bool stored = false;
             for (uint32_t k = 0; k < nx87 && !stored; k++)
                 if ((x87[k] & VIR_ASM_INOUT) &&

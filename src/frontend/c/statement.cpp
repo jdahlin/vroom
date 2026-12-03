@@ -316,7 +316,7 @@ static bool asm_constraint_is_foreign(cc::Context *c, const char *s, bool out)
         return false;
     if (CC_X86_64(c)) {
         bad = "w";
-        bad_output = "";
+        bad_output = "f"; /* (clang: "f" is an input only) */
     }
     for (; *s; s++) {
         if (*s == '@')
