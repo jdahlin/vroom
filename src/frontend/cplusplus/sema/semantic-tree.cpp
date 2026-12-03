@@ -251,9 +251,19 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
 {
     if (!unevaluated) {
         entity_index function = 0;
+        /* ([basic.def.odr]/4: an overload set of static or non-member
+           functions named before overload resolution, C<T>::f, is no use
+           of its first function either: the call's node of the one chosen
+           is (an implicit member's call of a member is no such call).  A default constructor deleted
+           for these arguments in an overload no call chose: LLVM's
+           df_iterator<..., true>::end(const GraphT &)) */
         if ((kind == semantic_kind::entity ||
              kind == semantic_kind::member_pointer) &&
-            a && entity_table[entity_index_in(a)].kind == entity_kind::function)
+            a &&
+            entity_table[entity_index_in(a)].kind == entity_kind::function &&
+            !(kind == semantic_kind::entity &&
+              !entity_table[entity_index_in(a)].nonstatic_member &&
+              entity_table[entity_index_in(a)].details().next_overload))
             function = entity_index_in(a);
         else if (kind == semantic_kind::construct ||
                  kind == semantic_kind::destroy)

@@ -1891,9 +1891,8 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
        template specialization whose definition is not instantiated yet:
        the argument odr-uses it ([basic.def.odr]/5), so it is instantiated
        with the translation unit's other needed members */
-    if (static_member && x.kind == entity_kind::function &&
-        x.member_body_deferred)
-        entity_table[e].member_definition_needed = true;
+    if (static_member && x.kind == entity_kind::function && !unevaluated)
+        mark_needed(e);
     if ((x.kind != entity_kind::variable && x.kind != entity_kind::function) ||
         (x.instantiation && x.kind != entity_kind::function) ||
         (x.details().next_overload && !selected) ||
