@@ -283,7 +283,23 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
             past = x64_vir_constant_bits(i);
             a.offset -= past;
         }
+        /* (an addend past a 32-bit displacement: the symbol's address, then
+           the addend added from a register) */
+        int64_t far = 0;
+        if (i->op == vir::VIR_OP_SYMADDR &&
+            (a.offset < INT32_MIN / 2 || a.offset > INT32_MAX / 2)) {
+            far = a.offset;
+            a.offset = 0;
+        }
         x64_record_emit_memory(L->context, X64_OP_LEA, 8, d, &a, false);
+        if (far) {
+            x64_record_emit_three_registers(
+                L->context, X64_OP_MOVI, 8, L->general_temporary,
+                X64_REGISTER_NONE, X64_REGISTER_NONE)
+                ->immediate = far;
+            x64_record_emit_three_registers(L->context, X64_OP_ADD, 8, d, d,
+                                            L->general_temporary);
+        }
         if (past) {
             codegen_lvalue more = {.kind = CODEGEN_LVALUE_REGISTER,
                                    .register_number = static_cast<uint8_t>(d),

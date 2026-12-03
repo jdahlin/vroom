@@ -218,6 +218,24 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
     return ok;
 }
 
+/* a call's arguments past the register constraint's operands are all on
+   the stack (VIR_CONSTRAINT_FLAG_REST_MEMORY) */
+namespace
+{
+bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in,
+                                bool ms)
+{
+    uint32_t n = f->extra[in->c];
+    for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < n; k++) {
+        int stack;
+        if (x64_vir_argument_register(f, in->b, k, &stack, ms) !=
+            vir::VIR_REGISTER_NONE)
+            return false;
+    }
+    return true;
+}
+} // namespace
+
 VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                                   const char **why)
 {
@@ -326,8 +344,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if ((f->insns[i].op == vir::VIR_OP_SYMADDR ||
-             f->insns[i].op == vir::VIR_OP_SLOTADDR) &&
+        if (f->insns[i].op == vir::VIR_OP_SLOTADDR &&
             (x64_vir_constant_bits(&f->insns[i]) < INT32_MIN / 2 ||
              x64_vir_constant_bits(&f->insns[i]) > INT32_MAX / 2)) {
             *why = VIRBUILD_FAILURE(x64_constant_range);
@@ -335,7 +352,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         if (vir::op_is_call(f->insns[i].op) &&
-            f->extra[f->insns[i].c] >= VIR_REGISTER_CONSTRAINT_MAX) {
+            !x64_vir_call_rest_on_stack(f, &f->insns[i], ms)) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
         } else if (f->insns[i].op == vir::VIR_OP_CALL &&
@@ -360,7 +377,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     uint64_t framesz =
         static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : common::vspan(f->slot, f->slot_count)) {
-        if (slot.align > 128 || slot.size > INT32_MAX / 4) {
+        if (slot.align > 65536 || slot.size > INT32_MAX / 4) {
             *why = VIRBUILD_FAILURE(x64_slot_size);
             return false;
         }
