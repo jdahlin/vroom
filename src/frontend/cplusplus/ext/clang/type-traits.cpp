@@ -523,6 +523,14 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
         known = false;
         return false;
     }
+    /* [over.ics.rank]/3.2.3: X(X&&) = default, trivial, is no entity: an
+       rvalue that is not const binds to it in preference to a copy
+       constructor (deleted or not), as trivial_copy_selected's */
+    if (category != value_category::lvalue && !source_const &&
+        entity_table[c].defaulted_move_constructor &&
+        !entity_table[c].details().defaulted_constructor_access &&
+        !(selected.constructor && selected.rvalue_reference))
+        return true;
     /* [over.match]/4: a deleted function selected makes the
        initialization ill-formed; [class.access]/1: a private or protected
        one is no candidate the trait's context can use */
