@@ -438,8 +438,13 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 /* (in partial ordering it deduces nothing and is not
                    compared, [temp.deduct.partial]/5: libc++'s
                    swap(__bit_reference<_Cp>, __bit_reference<_Dp>) of
-                   __bit_reference<_Cp, _Cp::__is_const>) */
-                if (exact && !ordering &&
+                   __bit_reference<_Cp, _Cp::__is_const>; matching a
+                   partial specialization it is the same: the argument is
+                   concrete, and substitute_specialization compares the
+                   substituted expression, [temp.class.spec.match]/2: LLVM's
+                   packed_endian_specific_integral<V, E, A, PickAlignment<V,
+                   A>::value> against ScalarTraits<...<V, E, A>>) */
+                if (exact && !ordering && !matching_partial &&
                     entity_table[x.template_entity].details().expression &&
                     y.template_entity != x.template_entity)
                     return false;
