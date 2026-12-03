@@ -780,6 +780,36 @@ VPRIV void virbuild_trap(codegen_context *e)
 
 namespace codegen
 {
+/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
+VPRIV codegen_value virbuild_flt_rounds(codegen_context *e)
+{
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(emitter_error));
+    uint32_t x = virbuild_insn_append(e, vir::VIR_OP_FPCONTROL,
+                                      vir::VIR_TYPE_I64, 0, 0, 0, 0);
+    x = virbuild_insn_append(
+        e, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, x,
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1 << 22), 0);
+    x = virbuild_insn_append(
+        e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, x,
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 22), 0);
+    x = virbuild_value_convert(e, x, vir::VIR_TYPE_I32);
+    x = virbuild_insn_append(e, vir::VIR_OP_AND, vir::VIR_TYPE_I32, 0, x,
+                             virbuild_constant_integer(e, vir::VIR_TYPE_I32, 3),
+                             0);
+    int r = virbuild_treg(e);
+    virbuild_register_write(e, r, x);
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
+}
+
+VPRIV void virbuild_hint(codegen_context *e, uint32_t word)
+{
+    virbuild_insn_append(e, vir::VIR_OP_HINT, vir::VIR_TYPE_VOID, 0, word, 0,
+                         0);
+    virbuild_store_table_clear(e, true);
+}
+
 VPRIV void virbuild_debugtrap(codegen_context *e, uint32_t immediate)
 {
     virbuild_insn_append(e, vir::VIR_OP_DEBUGTRAP, vir::VIR_TYPE_VOID, 0,
