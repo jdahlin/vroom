@@ -13,7 +13,6 @@ c-only-callable __builtin_ms_va_copy c++/arm64 # the rules of [ext.gnu] are not 
 c-only-callable __builtin_ms_va_copy c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_copy is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_end c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_end is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_end c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_end is the Microsoft va_list builtin, which has no lowering for this target
-c-only-callable __builtin_ms_va_start c++/x86_64 # the C++ front end does not handle a declaration the parser kept as tokens yet
 c-only-callable __builtin_neon_vaddh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vaddh_f16 has a signature whose parameter types are not supported
 c-only-callable __builtin_neon_vsubh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vsubh_f16 has a signature whose parameter types are not supported
 claimed-not-callable __builtin_cpu_init c/arm64 # builtin '__builtin_cpu_init' requires an x86-64 target
