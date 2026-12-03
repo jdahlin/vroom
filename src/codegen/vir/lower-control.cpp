@@ -57,10 +57,12 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
 
 VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) &&
-        !CODEGEN_IS_DARWIN(e->compile_context) && model <= 2) {
-        /* arm64 ELF: tlsaddr, lowered as the direct emitter's sequences (x0, x1) */
+    if (!CODEGEN_IS_X64(e->compile_context) && model <= 2) {
+        /* arm64: tlsaddr, lowered as the direct emitter's sequences (x0, x1); on Darwin
+           model 3, the TLV thunk */
         int r = virbuild_treg(e);
+        if (CODEGEN_IS_DARWIN(e->compile_context))
+            model = 3;
 
         virbuild_register_write(
             e, r,

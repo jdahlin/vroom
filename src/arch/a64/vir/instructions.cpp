@@ -782,12 +782,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     }
     case vir::
         VIR_OP_TLSADDR: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
-        static const uint8_t models[3] = {
-            A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR};
+        /* (3: Darwin's TLV thunk, A64_OP_TLV's condition 0) */
+        static const uint8_t models[4] = {
+            A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR, 0};
         a64_record *t = a64_record_emit(e, A64_OP_TLV);
 
-        if (in->b == 2)
-            e->has_calls = true; /* (the TLSDESC call writes lr) */
+        if (in->b >= 2)
+            e->has_calls =
+                true; /* (the TLSDESC call or the thunk's writes lr) */
         t->reference = in->a;
         t->condition = models[in->b];
         codegen_reference_note(e, in->a);
