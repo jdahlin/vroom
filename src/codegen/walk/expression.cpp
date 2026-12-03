@@ -3556,7 +3556,7 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
                 } else {
                     selected_4 = "";
                 }
-                codegen_fatal_report(
+                codegen_error_report(
                     e, N(x->a)->loc,
                     "call to '%.*s' declared with 'error' attribute: %s",
                     static_cast<int>(nm->len), nm->s, selected_4);

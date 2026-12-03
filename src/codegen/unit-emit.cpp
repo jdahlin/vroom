@@ -60,9 +60,8 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
-    if (e->vir_try &&
-        !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
-        e->vir_failure_reason = VIRBUILD_FAILURE(emitter_error);
+    /* (the walk goes on, as clang's, to report the function's other errors;
+       the unit's error count keeps its object from being written) */
     {
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
