@@ -3205,13 +3205,19 @@ analysis_result semantic_analysis::omitted_element_value(
             VTRY(r, member_default_in_aggregate(
                         list, owner, default_initializer, member_type, one));
         }
+        /* (one that names members is wrapped, with the aggregate as its
+           `this`: what it initializes with is the wrapped value) */
+        uint32_t made = one.node;
+        if (made &&
+            semantics[made].kind == semantic_kind::default_member_initializer)
+            made = semantics[made].a;
         if (member.kind == type_kind::class_type &&
             entity_table[member.entity].kind == entity_kind::class_type &&
             (entity_table[member.entity].details().first_constructor ||
              destroys(member.entity)) &&
-            !aggregate_value_stored(member.entity, one.node) &&
-            !aggregate_built_in_place(one.node) &&
-            (!one.node || semantics[one.node].kind != semantic_kind::construct))
+            !aggregate_value_stored(member.entity, made) &&
+            !aggregate_built_in_place(made) &&
+            (!made || semantics[made].kind != semantic_kind::construct))
             /* a class with constructors initialized in place by something
                other than a constructor call: not analysed */
             return not_supported_because(
