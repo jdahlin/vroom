@@ -442,6 +442,10 @@ VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
 VPRIV uint32_t virbuild_slot_address(codegen_context *e, uint32_t s,
                                      int64_t rel);
 VPRIV void virbuild_store_table_clear(codegen_context *e, bool exposed_only);
+namespace codegen
+{
+VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e);
+}
 VPRIV uint32_t virbuild_vector_type(codegen_context *e,
                                     cc::ast_qualified_type vt, int *lane);
 VPRIV void virbuild_vector_scalar(codegen_context *e, uint32_t op,

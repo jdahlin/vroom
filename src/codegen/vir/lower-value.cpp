@@ -50,6 +50,13 @@ VPRIV uint32_t virbuild_value_convert_in_block(codegen_context *e, uint32_t b,
     case vir::VIR_TYPE_F32 * 8 + vir::VIR_TYPE_I32:
     case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_I64:
         return I(vir::VIR_OP_BITCAST, to, 0, v);
+    case vir::VIR_TYPE_PTR * 8 +
+        vir::VIR_TYPE_F64: /* (a pointer in a 64-bit vector) */
+        return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                 I(vir::VIR_OP_P2I, vir::VIR_TYPE_I64, 0, v));
+    case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_PTR:
+        return I(vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0,
+                 I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_I64, 0, v));
     case vir::VIR_TYPE_I64 * 8 + vir::VIR_TYPE_F32:
         return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
                  I(vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, v));
@@ -738,13 +745,8 @@ VPRIV bool virbuild_i128mem(void)
 {
     return true;
 }
-/* A SysV or AAPCS64 __int128 crosses the same two integer registers as a
- * pair of uint64_t (AAPCS64: an even-numbered pair). The walker represents both as the address of a 16-byte object. */
-static void virbuild_wide_target_check(codegen_context *e)
-{
-    if (CODEGEN_IS_WIN64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
-}
+/* The walker represents an __int128 as the address of a 16-byte object, its arithmetic two
+ * words (any target; a helper call: lower-call.cpp). */
 
 VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
                                        uint32_t hi)
@@ -790,7 +792,6 @@ static void virbuild_wide_unpack(codegen_context *e, codegen_value v,
 
 VPRIV codegen_value virbuild_wconst(codegen_context *e, i128 v)
 {
-    virbuild_wide_target_check(e);
     return virbuild_wide_pack(
         e,
         virbuild_constant_integer(
@@ -2624,7 +2625,6 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
     uint32_t x[2], y[2], lo, hi;
-    virbuild_wide_target_check(e);
     virbuild_wide_unpack(e, a, x);
     if (op == lex::LEX_TOKEN_LESS_LESS ||
         op == lex::LEX_TOKEN_GREATER_GREATER) {
@@ -2796,7 +2796,6 @@ VPRIV codegen_value virbuild_wcmp(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
     uint32_t x[2], y[2];
-    virbuild_wide_target_check(e);
     /* A switch reuses its selector after every comparison. */
     int q = virbuild_treg(e);
     virbuild_wide_unpack(e, a, x);
@@ -2875,7 +2874,6 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
                                   cc::ast_qualified_type to)
 {
     cc::Context *c = e->compile_context;
-    virbuild_wide_target_check(e);
     bool fw = KIND(c, from) == cc::AST_TYPE_INT128 ||
               KIND(c, from) == cc::AST_TYPE_UINT128;
     bool tw = KIND(c, to) == cc::AST_TYPE_INT128 ||
@@ -3125,10 +3123,20 @@ VPRIV codegen_value virbuild_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                        .register_number = (uint8_t)r);
 }
 
+/* pow(x, 0.25) under -ffast-math: sqrt(sqrt(x)), a double */
 VPRIV codegen_value virbuild_root4(codegen_context *e, codegen_value a)
 {
-    (void)a;
-    virbuild_fail(e, VIRBUILD_FAILURE(root4));
+    uint32_t x = virbuild_walker_value_get(e, &a, vir::VIR_TYPE_F64);
+    int r = virbuild_float_result_register(e, &a, nullptr);
+
+    x = virbuild_insn_append(e, vir::VIR_OP_FSQRT, vir::VIR_TYPE_F64, 0, x, 0,
+                             0);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_FSQRT,
+                                                 vir::VIR_TYPE_F64, 0, x, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
 {

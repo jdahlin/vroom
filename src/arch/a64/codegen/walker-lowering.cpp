@@ -603,6 +603,16 @@ __attribute__((noreturn)) VPRIV void a64w_trap(codegen_context *e)
     a64w_bail(e, "trap");
 }
 
+namespace codegen
+{
+__attribute__((noreturn)) VPRIV void a64w_debugtrap(codegen_context *e,
+                                                    uint32_t immediate)
+{
+    (void)immediate;
+    a64w_bail(e, "debugtrap");
+}
+} // namespace codegen
+
 __attribute__((noreturn)) VPRIV void a64w_asm(codegen_context *e, uint32_t n)
 {
     a64w_bail(e, "asm");

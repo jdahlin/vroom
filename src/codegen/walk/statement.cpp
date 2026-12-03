@@ -332,6 +332,8 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
                     el.bit_offset = static_cast<uint16_t>(f->off % 8);
                     el.width = f->width;
                     el.is_signed = codegen_type_is_signed(c, f->ty);
+                    el.record_offset = d->offset;
+                    el.record_size = r->size;
                     walk_bitfield_initialize_t<Target>(e, &el, f->ty, v[i]);
                     continue;
                 }
@@ -1575,6 +1577,28 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
             Target::op_load(e, r, &l, 8, false);
             Target::op_spset(e, r);
+            /* left the normal way: a later entry (the next turn of a loop) has nothing of
+               this instance to free, and freeing to its sp would free an alloca made since */
+            for (uint32_t k = 0; k < x->c; k++) {
+                const cc::node *d = N(c->lists[x->b + k]);
+
+                if (d->op != cc::AST_NODE_DECLARATION ||
+                    c->syms[d->a].kind != cc::AST_SYMBOL_VARIABLE ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_TYPEDEF ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_STATIC ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_EXTERN ||
+                    !(T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA))
+                    continue;
+                codegen_lvalue z = {.kind = CODEGEN_LVALUE_FRAME,
+                                    .align = 8,
+                                    .offset =
+                                        walk_local_slot_t<Target>(e, d->a) + 8};
+                codegen_value zero = codegen_value_constant(0);
+                int rz = Target::op_toreg(e, &zero);
+
+                Target::op_store(e, rz, &z, 8);
+                Target::op_tfree(e, rz);
+            }
         }
         codegen::walk_block_locals_free_t<Target>(e, x);
         return;
@@ -2171,6 +2195,12 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
     if (e->unit->symbol_flags[s] & CODEGEN_SYMBOL_NO_INLINE)
         return false;
     if constexpr (Target::is_vir) {
+        /* VIR names each address-taken label once per function: no copies */
+        if (e->vir_try &&
+            (e->unit->node_flags[y->body] & CODEGEN_NODE_LABEL_ADDRESS))
+            return false;
+    }
+    if constexpr (Target::is_vir) {
         if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
             return false; /* (calls setjmp: prepass.c) */
     }
@@ -2553,7 +2583,8 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
             bool byref = Target::op_byref(e, p);
             codegen_debug_local_add(e, p, pa[i].slot, !Target::is_vir, byref);
         }
-        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
+        /* (a parameter in a lowering's variable, VIR's: op_params narrowed it) */
+        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) && pa[i].slot &&
             KIND(c, c->syms[p].ty) == cc::AST_TYPE_FLOAT) {
             /* the double narrowed to the float the parameter is, in place */
             codegen_lvalue l = {

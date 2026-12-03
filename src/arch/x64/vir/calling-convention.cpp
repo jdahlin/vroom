@@ -26,19 +26,26 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
     bool sret = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VIR_GROUP_SRET;
     uint32_t ni = sret, nf = 0;
     int off = 16;
-    if (sret && !word)
+    /* (Microsoft: the hidden result pointer is the first word, in rcx; each argument one word,
+       a record by reference its address) */
+    if (sret && !word) {
+        *stack = 16;
+        if (ms)
+            return RCX;
         return RDI;
+    }
     uint32_t g = word - sret;
     if (ms) {
-        bool fp =
-            VIR_GROUP_CLASS(f->extra[sig + 3 + 2 * g], 0) != vir::VIR_CLASS_INT;
-        *stack = 16 + 8 * static_cast<int>(g);
-        if (g >= 4) {
+        uint32_t w0 = f->extra[sig + 3 + 2 * g];
+        bool fp = VIR_GROUP_KIND(w0) != vir::VIR_GROUP_MEM &&
+                  VIR_GROUP_CLASS(w0, 0) != vir::VIR_CLASS_INT;
+        *stack = 16 + 8 * static_cast<int>(word);
+        if (word >= 4) {
             return vir::VIR_REGISTER_NONE;
         } else if (fp) {
-            return VIR_REGISTER_MAKE(1, g);
+            return VIR_REGISTER_MAKE(1, word);
         } else {
-            return static_cast<uint8_t>(x64w_argreg(static_cast<int>(g)));
+            return static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
         }
     }
     for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
@@ -77,8 +84,10 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
 }
 
 VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
-                                         uint32_t word)
+                                         uint32_t word, bool ms)
 {
+    if (ms)
+        return 0; /* (Microsoft: a record in memory is passed by its address) */
     bool sret = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VIR_GROUP_SRET;
     if (sret && !word)
         return 0;
@@ -104,7 +113,10 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     bool fp = VIR_GROUP_CLASS(group, piece) != vir::VIR_CLASS_INT;
     bool second =
         piece && (VIR_GROUP_CLASS(group, 0) != vir::VIR_CLASS_INT) == fp;
-    if (fp) {
+    if (fp && VIR_GROUP_CLASS(group, piece) == vir::VIR_CLASS_V128 && piece) {
+        /* (Windows x64: a vector of 32 or 64 bytes in xmm0 and on) */
+        return VIR_REGISTER_MAKE(1, piece);
+    } else if (fp) {
         return VIR_REGISTER_MAKE(1, second);
     } else if (second) {
         return RDX;
@@ -123,6 +135,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         int stack;
         x->result = x64_vir_argument_register(
             f, f->signature, x64_vir_param_word(f, i), &stack, ms);
+    } else if (i->op == vir::VIR_OP_SETJMP) {
+        /* 0 or 1 in eax; a longjmp back leaves no register as it was */
+        x->result = RAX;
+        x->clobbered[0] = UINT16_MAX;
+        x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (i->op == vir::VIR_OP_ACAS) {
         x->operand_count = 3;
         x->operands[1] = RAX;
@@ -184,7 +201,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->operands[k + 1] =
                 x64_vir_argument_register(f, i->b, k, &stack, ms);
             if (x->operands[k + 1] == vir::VIR_REGISTER_NONE &&
-                !x64_vir_stack_object_size(f, i->b, k))
+                !x64_vir_stack_object_size(f, i->b, k, ms))
                 x->mem |= 1u << (k + 1);
         }
         const vir::Insn *callee = &f->insns[i->a];

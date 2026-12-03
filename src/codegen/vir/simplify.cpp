@@ -262,6 +262,9 @@ static void virbuild_literal_string_call_fold(codegen_context *e,
     } else if (arguments == 2 && !strcmp(name, "strcpy") && !S->use_counts[q] &&
                virbuild_literal_string(e, source, &length) && length < 128) {
         uint32_t destination = virbuild_value_resolve(V, V->extra[call.c + 1]);
+        /* (an argument passed as an integer, a pointer local read from its slot: memcpy takes a ptr) */
+        if (V->insns[destination].insn.type != vir::VIR_TYPE_PTR)
+            return;
         uint32_t bytes = virbuild_constant_integer(
             e, vir::VIR_TYPE_I64, static_cast<int64_t>(length) + 1);
 
