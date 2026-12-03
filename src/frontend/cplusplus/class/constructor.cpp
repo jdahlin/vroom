@@ -378,6 +378,14 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
             continue;
         if (of.kind == type_kind::class_type && trivial_class(of.entity))
             continue;
+        /* [dcl.init]/17.6.1, [class.copy.elision]/1: a prvalue of the
+           element's own class (a call's result, as std::array<T, 3>{
+           T::create(a), ...}) initializes the element itself */
+        if (of.kind == type_kind::class_type &&
+            item.kind != semantic_kind::initializer_list &&
+            item.kind != semantic_kind::zero &&
+            item.category == value_category::prvalue)
+            continue;
         if (!aggregate_built_in_place(items[i]))
             return false;
     }
