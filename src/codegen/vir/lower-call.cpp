@@ -499,11 +499,11 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         if (argument.is_in_memory && argument.align > 16 &&
             !CODEGEN_IS_WIN64(c))
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-        /* (Windows x64: LLVM reads a vector argument of 4 or 8 bytes as 16, from a 16-aligned
-           copy: not yet) */
-        if (argument.is_sse_up && argument.size < 16) {
+        /* (Windows x64: LLVM passes a vector of 32 or 64 bytes as a pointer per 16 bytes:
+           not yet) */
+        if (argument.is_sse_up && argument.piece_bytes == 16) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
-                     "win64 short vector argument sz=%llu",
+                     "win64 wide vector argument sz=%llu",
                      static_cast<unsigned long long>(argument.size));
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         }
@@ -740,7 +740,21 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             if (argument.is_record && !argument.is_in_memory &&
                 ty == vir::VIR_TYPE_I64)
                 bytes = argument.size - 8 * static_cast<uint64_t>(j);
-            if (by_reference)
+            if (by_reference && argument.is_sse_up && argument.size < 16) {
+                /* Windows x64: a vector of 4 or 8 bytes, which LLVM reads as 16 bytes with
+                   an aligned load: a 16-aligned copy of 16 */
+                codegen_lvalue from = {.kind = CODEGEN_LVALUE_FRAME,
+                                       .offset = argument.slot},
+                               to = {.kind = CODEGEN_LVALUE_FRAME,
+                                     .align = 16,
+                                     .offset = virbuild_walk_slot_temporary(
+                                         e, 16, 16)};
+                int rs = virbuild_laddr(e, &from), rd = virbuild_laddr(e, &to);
+                virbuild_copy(e, rd, rs, argument.size);
+                virbuild_tfree(e, rs);
+                virbuild_tfree(e, rd);
+                x = virbuild_call_slot_pointer(e, to.offset);
+            } else if (by_reference)
                 x = virbuild_call_slot_pointer(e, argument.slot);
             else if (vir::type_is_vector(ty))
                 x = virbuild_call_vector_load(
