@@ -147,20 +147,8 @@ bool parser::call_of_undeclared_name(unsigned ahead)
            FixedInputValueNodeT<N, Derived>): T(x); is a call, no type of
            that base is named so */
     } else if (names.within_template()) {
-        /* (a dependent base class may declare it).  Only where the
-           function's trailing return type already names the call,
-           decltype(name(...)) (fmt's flockfile): a template with another
-           is not parsed, as analysis would not diagnose all of what
-           [temp.res] rejects in it */
-        bool named = false;
-        for (unsigned back = 3; back < 12 && back <= (position + ahead).index();
-             back++) {
-            token_index t{(position + ahead).index() - back};
-            named =
-                named || (tokens.identifier(t + 2) == name &&
-                          keyword_of(tokens[t]) == standard_keyword::decltype_);
-        }
-        if (dependent || !named)
+        /* (a dependent base class may declare it) */
+        if (dependent)
             return false;
     } else {
         /* (not in a template: a call that depends on nothing is bound at
