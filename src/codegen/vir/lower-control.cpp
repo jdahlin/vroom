@@ -122,11 +122,9 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
     virbuild_register_write(e, r, addr);
     return r;
 }
-/* __builtin_frame_address, __builtin_return_address: frameaddr, retaddr (arm64) */
+/* __builtin_frame_address, __builtin_return_address: frameaddr, retaddr */
 VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(frame_address));
     int r = virbuild_treg(e);
     uint32_t op;
     if (ret) {
@@ -140,12 +138,9 @@ VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
-/* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore
-   (arm64; x86-64's lowering does not take them yet) */
+/* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
 VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(alloca));
     uint32_t size = virbuild_walker_value_get(e, &n, vir::VIR_TYPE_I64);
     int r;
 
@@ -161,8 +156,6 @@ VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 }
 VPRIV int virbuild_spget(codegen_context *e)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
     int r = virbuild_treg(e);
 
     virbuild_register_write(e, r,
@@ -173,17 +166,13 @@ VPRIV int virbuild_spget(codegen_context *e)
 }
 VPRIV void virbuild_spset(codegen_context *e, int r)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
     virbuild_insn_append(e, vir::VIR_OP_STACKRESTORE, vir::VIR_TYPE_VOID, 0,
                          virbuild_register_read(e, r, vir::VIR_TYPE_PTR), 0, 0);
     virbuild_tfree(e, r);
 }
-/* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp (arm64) */
+/* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp */
 VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(setjmp));
     uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
     int r;
 
@@ -199,8 +188,6 @@ VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 }
 VPRIV void virbuild_longjmp(codegen_context *e, int rbuf)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(longjmp));
     uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
 
     virbuild_tfree(e, rbuf);

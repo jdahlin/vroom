@@ -65,6 +65,14 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_BRIF:
     case vir::VIR_OP_RET:
     case vir::VIR_OP_TRAP:
+    case vir::VIR_OP_DEBUGTRAP:
+    case vir::VIR_OP_ALLOCA:
+    case vir::VIR_OP_STACKSAVE:
+    case vir::VIR_OP_STACKRESTORE:
+    case vir::VIR_OP_FRAMEADDR:
+    case vir::VIR_OP_RETADDR:
+    case vir::VIR_OP_SETJMP:
+    case vir::VIR_OP_LONGJMP:
     case vir::VIR_OP_BARRIER:
     case vir::VIR_OP_VA_START:
     case vir::VIR_OP_PREFETCH:

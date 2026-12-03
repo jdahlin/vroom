@@ -1117,10 +1117,9 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
         V->blocks[dispatch].terminator =
             virbuild_preir_insn_add(e, vir::VIR_OP_IBR, vir::VIR_TYPE_VOID, 0,
                                     addr, 0, targets, dispatch);
-    } else if (V->indirect_count && CODEGEN_IS_X64(e->compile_context)) {
-        /* (arm64 names such labels behind the blocks: a64 function.cpp) */
-        virbuild_fail(e, VIRBUILD_FAILURE(label_address));
     }
+    /* (labels whose address is taken without a goto *: the lowerings name them behind the
+       blocks) */
     if (!virbuild_function_emit(e))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
                                            : VIRBUILD_FAILURE(build_failed));
