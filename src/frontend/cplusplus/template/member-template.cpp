@@ -911,7 +911,14 @@ analysis_result semantic_analysis::bound_member_call(
                           "it is declared",
                           "class.access");
     if (x.enclosing != object_class) {
-        VTRY(r, to_base(at, x.enclosing, e));
+        /* [class.access.base]/6: the object converts to the naming class;
+           access to the member through it was checked above (a public
+           using-declaration of a private base's member template,
+           googletest's FlatTuple::Get) */
+        uint8_t using_access = 0;
+        bool by_using =
+            entity_table.bound_by_using_access(named_in, x.name, using_access);
+        VTRY(r, to_base(at, x.enclosing, e, !by_using, true));
     }
     if (aggregate_prvalue(e) &&
         (!at_block_scope() || entity_table[x.enclosing].details().destructor ||
