@@ -723,7 +723,8 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
     if (!a->is_in_memory && !a->eightbyte_count) {
         w[0] = VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 0, 0, 0, 0, 0,
                                virbuild_group_unnamed(a));
-        w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
+        /* (passes nothing: a C++ empty class's byte too, as C's empty record of size 0) */
+        w[1] = VIR_GROUP_WORD1(0, virbuild_integer_log2(a->align));
         return 0;
     }
     uint32_t piece_classes[4] = {pc, 0, 0, 0};
