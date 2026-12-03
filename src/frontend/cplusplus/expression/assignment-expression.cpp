@@ -489,8 +489,31 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                           "the copy assignment operator of a class cannot be "
                           "called on a const object",
                           "over.match.viable");
-    if (left.category != value_category::lvalue ||
-        (left.type.cv() & cv_volatile))
+    if (left.type.cv() & cv_volatile)
+        return not_supported_because(
+            n, "class.copy.assign",
+            "a class assignment to a volatile or non-lvalue left operand");
+    /* [class.copy.assign]/12 (a member function, [over.match.oper]/3.2),
+       [basic.lval]/7: a prvalue left operand (getFlags() = Flags::Err) is
+       the object expression of the call: the temporary materialization
+       conversion makes it an xvalue, and the operator returns an lvalue:
+       the object's address, and the object through it */
+    if (left.category == value_category::prvalue) {
+        expression_meaning address;
+        address.type =
+            qualified_type::make(type_table.pointer_to(left.type), cv_none);
+        address.category = value_category::prvalue;
+        address.evaluation = constness::not_constant;
+        address.node = expression_node(semantic_kind::address, address,
+                                       n.first_token(), left.node);
+        left.category = value_category::lvalue;
+        left.evaluation = constness::not_constant;
+        left.node = expression_node(semantic_kind::indirection, left,
+                                    n.first_token(), address.node);
+    }
+    if (left.category == value_category::xvalue)
+        left.category = value_category::lvalue;
+    if (left.category != value_category::lvalue)
         return not_supported_because(
             n, "class.copy.assign",
             "a class assignment to a volatile or non-lvalue left operand");
