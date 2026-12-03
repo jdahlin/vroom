@@ -1521,6 +1521,8 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
     for (size_t i = 0; i < function_templates.size(); i++)
         if (function_templates.at_index(i).guide_of == ct)
             group.append(template_ref::at(i));
+    const uint32_t rejections_before = guide_lvalue_rejections;
+    const size_t refusals_before = unsupported.size();
     if (!group.empty()) {
         owned_array<overload_candidate> candidates;
         owned_array<uint32_t> first_arguments;
@@ -1563,6 +1565,17 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             VTRY(added, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all, none_value, 0));
+            /* [over.match.class.deduct]/1, [over.match.best]: an lvalue
+               argument made the implicit guides no candidates and nothing
+               else is one: "no viable constructor or deduction guide" */
+            if (candidates.empty() &&
+                guide_lvalue_rejections != rejections_before &&
+                unsupported.size() == refusals_before)
+                return ill_formed(n,
+                                  "no constructor or deduction guide is "
+                                  "viable for the class template argument "
+                                  "deduction",
+                                  "over.match.class.deduct");
             if (!candidates.empty()) {
                 optional<const owned_array<SyntaxElement> &> lists;
                 if (any_braced)

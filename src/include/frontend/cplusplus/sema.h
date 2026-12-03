@@ -8194,6 +8194,10 @@ class semantic_analysis
        the end, a template template-parameter's pack) and answered false
        without knowing: a caller that compares the count refuses */
     uint32_t deduction_unknowns = 0;
+    /* implicit deduction guides that an lvalue argument made no candidate
+       of ([temp.deduct.call]/3): the class template argument deduction that
+       has no other candidate is ill-formed, not unknown */
+    uint32_t guide_lvalue_rejections = 0;
     /* a deduction failed for the type of a non-type argument differing from
        its parameter's ([temp.deduct.type]/17): the failure is certain */
     uint32_t deduction_value_type_mismatches = 0;

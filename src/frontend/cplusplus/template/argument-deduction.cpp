@@ -1514,6 +1514,7 @@ analysis_result semantic_analysis::deduce_from_call(
             arguments[i].category == value_category::lvalue &&
             type_table[a.unqualified()].kind != type_kind::function &&
             class_parameter_of_guide(type_table[p.unqualified()].operand)) {
+            guide_lvalue_rejections++;
             failed.value() = true;
             return analysis_result::well_formed;
         }
