@@ -853,6 +853,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit(e, X64_OP_BARRIER);
         x64_vir_barrier_text(L, i->flags);
         return;
+    case vir::VIR_OP_VA_START:
+        if (L->ms || !e->x64_context->variadic_save_slot)
+            x64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
+        x64::vir_va_start_lower(L, a);
+        return;
     case vir::VIR_OP_MEMCPY:
     case vir::VIR_OP_MEMSET:
         if (x64_vir_memory_block_is_small(L->function, i)) {

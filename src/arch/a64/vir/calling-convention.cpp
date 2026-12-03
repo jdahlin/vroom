@@ -18,6 +18,58 @@ uint32_t a64_vir_group_word_count(uint32_t w0)
 
 namespace a64
 {
+/* as the direct emitter (arch/a64/codegen/func.cpp): x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
+   16 bytes each in a 128-byte one (none under -mgeneral-regs-only, as clang: __vr_offs 0) */
+VPRIV void vir_variadic_save_areas_store(a64_vir_context *L)
+{
+    codegen_context *e = L->context;
+    vir::Function *f = L->function;
+    a64_vir_argument none;
+    int32_t stk;
+    uint32_t ngr, nfr;
+
+    a64_vir_arguments_assign(false, &f->extra[f->signature],
+                             common::vspan(&none, 0), &stk, &ngr, &nfr);
+    e->named_general_register_count = static_cast<int>(ngr);
+    e->named_stack_bytes = stk;
+    e->variadic_register_save_slot = a64_frame_slot_allocate(e, 64, 16);
+    for (int r = static_cast<int>(ngr); r < 8; r++)
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, A64_REGISTER_FRAME,
+                               e->variadic_register_save_slot + 8 * r);
+    if (e->compile_context->o->general_regs_only) {
+        e->named_vector_register_count = 8;
+        e->variadic_vector_save_slot = e->variadic_register_save_slot - 64;
+        return;
+    }
+    e->named_vector_register_count = static_cast<int>(nfr);
+    e->variadic_vector_save_slot = a64_frame_slot_allocate(e, 128, 16);
+    for (int r = static_cast<int>(nfr); r < 8; r++)
+        vr_store(e, 16, r, A64_REGISTER_FRAME,
+                 e->variadic_vector_save_slot + 16 * r);
+}
+
+/* the va_list at base+offset (t a scratch register): __stack, __gr_top, __vr_top,
+   __gr_offs, __vr_offs, as va_start_ in arch/a64/codegen/builtin.cpp */
+VPRIV void vir_va_list_initialise(codegen_context *e, int base, int64_t offset,
+                                  int t)
+{
+    a64_record_emit_immediate(e, A64_OP_ADDI, 1, t, R_FP,
+                              16 + e->named_stack_bytes);
+    a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, base, offset);
+    a64_record_emit_immediate(e, A64_OP_ADDI, 1, t, A64_REGISTER_FRAME,
+                              e->variadic_register_save_slot + 64);
+    a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, base, offset + 8);
+    a64_record_emit_immediate(e, A64_OP_ADDI, 1, t, A64_REGISTER_FRAME,
+                              e->variadic_vector_save_slot + 128);
+    a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, base, offset + 16);
+    a64_record_emit_move_immediate(e, 0, t,
+                                   -(8 - e->named_general_register_count) * 8);
+    a64_record_emit_memory(e, A64_OP_ST, 2, 0, t, base, offset + 24);
+    a64_record_emit_move_immediate(e, 0, t,
+                                   -(8 - e->named_vector_register_count) * 16);
+    a64_record_emit_memory(e, A64_OP_ST, 2, 0, t, base, offset + 28);
+}
+
 /* the operand words of a call of signature w: the result's address first when
    the result is in memory, then each group's words */
 VPRIV uint32_t vir_signature_word_count(const uint32_t *w)
@@ -53,7 +105,7 @@ VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
  */
 VPRIV uint32_t a64_vir_arguments_assign(
     bool darwin, const uint32_t *w, common::vspan_range<a64_vir_argument> out,
-    int32_t *stk)
+    int32_t *stk, uint32_t *named_general, uint32_t *named_float)
 {
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0, nw = 0;
     int32_t s = 0;
@@ -167,6 +219,10 @@ VPRIV uint32_t a64_vir_arguments_assign(
         put(a);
     }
     *stk = s;
+    if (named_general)
+        *named_general = ngr;
+    if (named_float)
+        *named_float = nfr;
     return nw;
 }
 

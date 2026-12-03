@@ -381,8 +381,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                 e, f,
                 static_cast<uint8_t *>(memset(
                     a64_vir_thread_state_instance.low32, 0, f->insn_count)));
+        /* (a variadic function's save areas are stored at the entry, in the frame) */
+        bool variadic_saves =
+            (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
-            !e->unit->cleanups_disabled &&
+            !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
             memset(a64_vir_thread_state_instance.needs_fallthrough, 0,
                    f->insn_count);
@@ -597,6 +600,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             e->label_reference_counts[L.labels[b]] |= CODEGEN_LABEL_EXTERNAL;
     }
     L.return_label = a64_label_new(e);
+    if (e->is_variadic && !CODEGEN_IS_DARWIN(c))
+        a64::vir_variadic_save_areas_store(&L);
     a64_vir_function_body_lower(&L);
     a64_label_define_forced(e, L.return_label);
     if (L.frame_is_at_risk &&
