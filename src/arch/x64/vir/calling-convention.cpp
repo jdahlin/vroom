@@ -36,9 +36,21 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
     }
     uint32_t g = word - sret;
     if (ms) {
-        uint32_t w0 = f->extra[sig + 3 + 2 * g];
+        /* (the group and piece of this word: a vector of 32 or 64 bytes is a pointer per
+           16 bytes) */
+        uint32_t piece = g, k = 0;
+        for (; k + 1 < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
+            uint32_t wk = f->extra[sig + 3 + 2 * k], words = 1;
+            if (VIR_GROUP_KIND(wk) != vir::VIR_GROUP_MEM &&
+                VIR_GROUP_PIECE_COUNT(wk) > 1)
+                words = VIR_GROUP_PIECE_COUNT(wk);
+            if (piece < words)
+                break;
+            piece -= words;
+        }
+        uint32_t w0 = f->extra[sig + 3 + 2 * k];
         bool fp = VIR_GROUP_KIND(w0) != vir::VIR_GROUP_MEM &&
-                  VIR_GROUP_CLASS(w0, 0) != vir::VIR_CLASS_INT;
+                  VIR_GROUP_CLASS(w0, piece) != vir::VIR_CLASS_INT;
         *stack = 16 + 8 * static_cast<int>(word);
         if (word >= 4) {
             return vir::VIR_REGISTER_NONE;
