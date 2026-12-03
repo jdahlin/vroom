@@ -3368,6 +3368,7 @@ class semantic_analysis
        entity or the first, else ambiguous or unknown */
     bool all_past_horizon(entity_index e) const;
     bool declared_around(entity_index space, uint32_t name) const;
+    bool named_by_elaborated_specifier(uint32_t name, token_index end) const;
     void found_also(lookup_result &r, entity_index e, entity_index in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each

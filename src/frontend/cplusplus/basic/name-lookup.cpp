@@ -253,6 +253,45 @@ bool semantic_analysis::declared_around(entity_index space, uint32_t name) const
     return false;
 }
 
+/* [basic.scope.pdecl]/7.2, [dcl.type.elab]/4: an elaborated-type-specifier
+   "class-key identifier" used in a declaration (class IO &) declares the
+   class in the smallest enclosing namespace.  One written in a template's
+   member before end, which the analysis has not analysed yet (YAMLTraits.h's
+   has_ScalarEnumerationTraits names class IO before IO's own declaration),
+   still declared the name there: a class-key and the name, followed by
+   what follows a type in an abstract declarator (&, &&, *, )), not by
+   what makes it a definition, a declaration of its own or a
+   template-parameter ({ : ; < :: , > =) */
+bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
+                                                      token_index end) const
+{
+    for (token_index t{1}; t + 2 < end; t++) {
+        if (tokens[t].kind != token_kind::keyword)
+            continue;
+        standard_keyword key = syntax_parser.keyword_of(tokens[t]);
+        if (key != standard_keyword::class_ &&
+            key != standard_keyword::struct_ && key != standard_keyword::union_)
+            continue;
+        token_index id = t + 1;
+        if (tokens[id].kind != token_kind::identifier ||
+            tokens.identifier(id) != name)
+            continue;
+        token_index next = id + 1;
+        if (tokens[next].kind != token_kind::operator_or_punctuator)
+            continue;
+        switch (preprocessing_op_or_punc_primary(tokens[next].op_or_punc)) {
+        case preprocessing_op_or_punc::AMPERSAND:
+        case preprocessing_op_or_punc::AMPERSAND_AMPERSAND:
+        case preprocessing_op_or_punc::STAR:
+        case preprocessing_op_or_punc::RIGHT_PARENTHESIS:
+            return true;
+        default:
+            break;
+        }
+    }
+    return false;
+}
+
 void semantic_analysis::found_also(lookup_result &r, entity_index e,
                                    entity_index in) const
 {
@@ -578,6 +617,10 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
            namespace declares the name, which the definition's lookup
            would find instead) */
         bool outer = declared_around(r.found_in, name);
+        if (late && !early && !functions &&
+            entity_table[r.entity].kind == entity_kind::class_type &&
+            named_by_elaborated_specifier(name, lookup_horizon))
+            late = false;
         if (late && !early && functions && !outer && !r.unknown &&
             !r.ambiguous) {
             r.entity = 0;
