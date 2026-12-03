@@ -976,6 +976,19 @@ void semantic_analysis::complete_instantiation(entity_index c)
     uint32_t index = x.instantiation.index();
     if (instantiations.at_index(index).defining)
         return;
+    /* [temp.inst]/2: one deferred while an argument of it was being defined
+       (std::unique_ptr<Region> in a member of Region) is defined where it
+       must be complete (llvm's SmallVector<std::unique_ptr<Region>>, whose
+       default size takes sizeof(T)) */
+    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
+        const deferred_class_instantiation d = deferred_class_instantiations[i];
+        if (d.specialization != c || instantiations.at_index(d.index).defining)
+            continue;
+        entity_index done;
+        /* the outcome is kept on the instantiation record */
+        (void)define_class_outside(d.at, d.index, done);
+        return;
+    }
     if (!instantiations.at_index(index).lazy) {
         /* [temp.inst]/2: named before its template was defined (libc++'s
            streampos, in iosfwd, before <__ios/fpos.h> defines fpos), it
