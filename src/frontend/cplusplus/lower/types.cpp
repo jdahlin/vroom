@@ -130,6 +130,7 @@ bool c_lowering::without_linkage(qualified_type t) const
 /* the C type of a C++ type; a reference is a pointer to what it refers to */
 cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
 {
+    cover_tables();
     const struct type &r = record(t);
     cc::ast_qualified_type made = 0;
     switch (r.kind) {

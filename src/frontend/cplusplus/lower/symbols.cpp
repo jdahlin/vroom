@@ -203,6 +203,7 @@ cc::ast_qualified_type c_lowering::writable_type(qualified_type t,
    is automatic */
 uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
 {
+    cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
     const entity x = analysis.entity_table[e];
     if (x.details().unsupported_body && !declaring_symbols) {

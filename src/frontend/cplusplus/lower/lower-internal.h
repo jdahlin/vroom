@@ -90,51 +90,42 @@ class c_lowering
           main_path(main_path), rtti(rtti), inlines_hidden(inlines_hidden),
           default_visibility(default_visibility)
     {
-        symbols.resize(analysis.entity_table.size());
-        for (uint32_t &s : symbols)
-            s = 0;
-        records.resize(analysis.entity_table.size());
-        debug_enums.resize(analysis.entity_table.size());
-        first_enumerator.resize(analysis.entity_table.size());
-        next_enumerator.resize(analysis.entity_table.size());
-        data_records.resize(analysis.entity_table.size());
-        for (cc::ast_qualified_type &r : debug_enums)
-            r = 0;
-        for (entity_index &i : first_enumerator)
-            i = 0;
-        for (entity_index &i : next_enumerator)
-            i = 0;
-        for (cc::ast_qualified_type &r : records)
-            r = 0;
-        for (cc::ast_qualified_type &r : data_records)
-            r = 0;
-        variable_arrays.resize(analysis.type_table.size());
-        for (cc::ast_qualified_type &r : variable_arrays)
-            r = 0;
-        c_fields.resize(analysis.entity_table.size());
-        for (uint32_t &f : c_fields)
-            f = 0;
-        deferred_class.resize(analysis.entity_table.size());
-        for (uint8_t &f : deferred_class)
-            f = 0;
-        tail_reused.resize(analysis.entity_table.size());
-        for (uint8_t &f : tail_reused)
-            f = 0;
-        used_symbols.resize(analysis.entity_table.size());
-        for (uint8_t &f : used_symbols)
-            f = 0;
-        complete_symbols.resize(analysis.entity_table.size());
-        for (uint32_t &s : complete_symbols)
-            s = 0;
-        deleting_symbols.resize(analysis.entity_table.size());
-        for (uint32_t &s : deleting_symbols)
-            s = 0;
-        vtables.resize(analysis.entity_table.size());
-        for (uint32_t &s : vtables)
-            s = 0;
-        vtts.resize(analysis.entity_table.size());
-        for (uint32_t &s : vtts)
-            s = 0;
+        cover_tables();
+    }
+    /* the per-entity and per-type tables cover every entity and type: the
+       analysis may add some while the unit is lowered (an instantiation
+       the lowering asks for); new slots are unset */
+    template <typename T, typename I>
+    static void cover(owned_array<T, I> &a, size_t n)
+    {
+        size_t from = a.size();
+        if (from >= n)
+            return;
+        a.resize(n);
+        for (size_t i = from; i < n; i++)
+            a[I{static_cast<uint32_t>(i)}] = T{};
+    }
+    void cover_tables()
+    {
+        size_t n = analysis.entity_table.size();
+        if (symbols.size() >= n &&
+            variable_arrays.size() >= analysis.type_table.size())
+            return;
+        cover(symbols, n);
+        cover(records, n);
+        cover(debug_enums, n);
+        cover(first_enumerator, n);
+        cover(next_enumerator, n);
+        cover(data_records, n);
+        cover(variable_arrays, analysis.type_table.size());
+        cover(c_fields, n);
+        cover(deferred_class, n);
+        cover(tail_reused, n);
+        cover(used_symbols, n);
+        cover(complete_symbols, n);
+        cover(deleting_symbols, n);
+        cover(vtables, n);
+        cover(vtts, n);
     }
 
     bool explicit_instantiations_complete();
