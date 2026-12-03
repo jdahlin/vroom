@@ -90,6 +90,20 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* AAPCS64 (clang): a packed boolean vector of up to 8 bytes (64 lanes
+       or fewer) as its bits, in a general register; a result of 2, 3, 4 or
+       8 lanes: see virbuild_bool_vector_result */
+    if (!CODEGEN_IS_X64(c) && !CODEGEN_IS_DARWIN(c) &&
+        codegen_type_is_bool_vector(c, t) && size <= 8 && T(c, t)->n < 64) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->is_unnamed = unnamed;
+        a->align = 8;
+        a->is_record = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
+        return;
+    }
     /* AAPCS64: a short vector of 8 or 16 bytes in one v register (C.3-C.4;
        an argument of up to 4 bytes, clang's i32 in a general register); a larger one by reference, as a composite of
        over 16 bytes (B.4), and a larger result through x8 */
@@ -289,6 +303,94 @@ VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
                                 acc, 0, 0);
 }
 } // namespace codegen
+
+namespace codegen
+{
+/* AAPCS64 (clang, as LLVM legalizes them): a packed boolean vector result
+   of 2, 4 or 8 lanes is in d0, each lane a 0 or 1 widened to 8 / n bytes
+   (kind 1); one of 3 lanes in x0-x2, a lane each (kind 2); else 0 (other
+   lane counts: not yet in VIR) */
+VPRIV int virbuild_bool_vector_result(codegen_context *e,
+                                      cc::ast_qualified_type t, uint32_t *n)
+{
+    cc::Context *c = e->compile_context;
+    if (CODEGEN_IS_X64(c) || CODEGEN_IS_DARWIN(c) ||
+        !codegen_type_is_bool_vector(c, t))
+        return 0;
+    *n = T(c, t)->n;
+    if (*n == 2 || *n == 4 || *n == 8)
+        return 1;
+    if (*n == 3)
+        return 2;
+    return 0;
+}
+
+/* lane i (0 or 1) of the packed object at [raddr], as an i64 */
+VPRIV uint32_t virbuild_bool_lane_load(codegen_context *e, int raddr,
+                                       uint32_t i)
+{
+    int q = virbuild_treg(e);
+    codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
+                         .register_number = static_cast<uint8_t>(raddr),
+                         .align = 1,
+                         .offset = static_cast<int64_t>(i / 8)};
+    virbuild_load(e, q, &at, 1, false);
+    uint32_t v = virbuild_register_read(e, q, vir::VIR_TYPE_I64);
+    virbuild_tfree(e, q);
+    if (i % 8)
+        v = virbuild_insn_append(
+            e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, v,
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64, i % 8), 0);
+    return virbuild_insn_append(
+        e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, v,
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1), 0);
+}
+
+/* a d0 result of n lanes, from the packed object at [raddr] */
+VPRIV uint32_t virbuild_bool_vector_result_pack(codegen_context *e, int raddr,
+                                                uint32_t n)
+{
+    uint32_t acc = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t lane = virbuild_bool_lane_load(e, raddr, i);
+        if (i)
+            lane = virbuild_insn_append(
+                e, vir::VIR_OP_SHL, vir::VIR_TYPE_I64, 0, lane,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64, 64 / n * i), 0);
+        acc = virbuild_insn_append(e, vir::VIR_OP_OR, vir::VIR_TYPE_I64, 0, acc,
+                                   lane, 0);
+    }
+    return virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                                acc, 0, 0);
+}
+} // namespace codegen
+
+namespace
+{
+/* lanes[i] (each an i64 whose low bit is lane i) packed into the slot at off */
+void virbuild_bool_lanes_store(codegen_context *e, const uint32_t *lanes,
+                               uint32_t n, int64_t off)
+{
+    uint32_t acc = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t lane = virbuild_insn_append(
+            e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, lanes[i],
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1), 0);
+        if (i)
+            lane = virbuild_insn_append(
+                e, vir::VIR_OP_SHL, vir::VIR_TYPE_I64, 0, lane,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64, i), 0);
+        acc = virbuild_insn_append(e, vir::VIR_OP_OR, vir::VIR_TYPE_I64, 0, acc,
+                                   lane, 0);
+    }
+    int q = virbuild_treg(e);
+    virbuild_register_write(e, q, acc);
+    codegen_lvalue at = {
+        .kind = CODEGEN_LVALUE_FRAME, .align = 1, .offset = off};
+    virbuild_store(e, q, &at, 1);
+    virbuild_tfree(e, q);
+}
+} // namespace
 
 namespace
 {
@@ -517,8 +619,23 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
 
         virbuild_classify(e, rt, &r, false);
         uint32_t lanes, es, stride;
-        if (codegen::virbuild_small_vector_result(e, rt, &lanes, &es,
-                                                  &stride)) {
+        int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
+        if (bool_kind == 1) { /* (d0) */
+            r.is_record = false;
+            r.size = 8;
+            r.classes[0] = WALK_ARGUMENT_SSE;
+        } else if (bool_kind == 2) { /* (x0-x2) */
+            r.is_record = false;
+            r.size = 8 * lanes;
+            r.eightbyte_count = static_cast<uint8_t>(lanes);
+            for (auto &piece_class : r.classes)
+                piece_class = WALK_ARGUMENT_INTEGER;
+        } else if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, rt)) {
+            snprintf(V->failure_detail, sizeof V->failure_detail,
+                     "a64 boolean vector result of %u lanes", T(c, rt)->n);
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        } else if (codegen::virbuild_small_vector_result(e, rt, &lanes, &es,
+                                                         &stride)) {
             /* (in d0, or s0 for one lane: see virbuild_small_vector_result) */
             r.is_record = false;
             r.classes[0] = WALK_ARGUMENT_SSE;
@@ -777,7 +894,31 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
         return codegen_value_constant(0);
     }
-    uint32_t lanes, es, stride;
+    uint32_t lanes = 0, es, stride;
+    int bool_kind = 0;
+    if (r && !sret)
+        bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
+    if (bool_kind) {
+        uint32_t lane_values[8];
+        for (uint32_t i = 0; i < lanes; i++) {
+            if (bool_kind == 2) {
+                lane_values[i] = virbuild_insn_append(
+                    e, vir::VIR_OP_PROJ, vir::VIR_TYPE_I64, 0, v, i, 0);
+                continue;
+            }
+            uint32_t bits = virbuild_insn_append(e, vir::VIR_OP_BITCAST,
+                                                 vir::VIR_TYPE_I64, 0, v, 0, 0);
+            lane_values[i] = bits;
+            if (i)
+                lane_values[i] = virbuild_insn_append(
+                    e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, bits,
+                    virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                              64 / lanes * i),
+                    0);
+        }
+        virbuild_bool_lanes_store(e, lane_values, lanes, r->slot);
+        return codegen_value_constant(0);
+    }
     if (r && !sret &&
         codegen::virbuild_small_vector_result(e, rt, &lanes, &es, &stride)) {
         virbuild_small_vector_result_store(e, v, rt, r->slot);

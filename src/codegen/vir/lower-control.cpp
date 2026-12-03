@@ -647,8 +647,24 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
         .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
     int q;
     uint32_t lanes, es, stride;
-    if (codegen::virbuild_small_vector_result(e, e->walk_state->return_type,
-                                              &lanes, &es, &stride)) {
+    int bool_kind = codegen::virbuild_bool_vector_result(
+        e, e->walk_state->return_type, &lanes);
+    if (bool_kind == 1) {
+        uint32_t v = codegen::virbuild_bool_vector_result_pack(e, raddr, lanes);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = vir::VIR_TYPE_F64;
+        q = -1;
+    } else if (bool_kind == 2) {
+        for (uint32_t i = 0; i < lanes; i++)
+            virbuild_variable_write(
+                e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE) + i,
+                e->vir_builder->current_block,
+                codegen::virbuild_bool_lane_load(e, raddr, i));
+        q = -1;
+    } else if (codegen::virbuild_small_vector_result(
+                   e, e->walk_state->return_type, &lanes, &es, &stride)) {
         uint32_t v = codegen::virbuild_small_vector_result_pack(
             e, raddr, e->walk_state->return_type);
         virbuild_variable_write(e,
