@@ -350,8 +350,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if ((f->insns[i].op == vir::VIR_OP_SYMADDR ||
-             f->insns[i].op == vir::VIR_OP_SLOTADDR) &&
+        if (f->insns[i].op == vir::VIR_OP_SLOTADDR &&
             (x64_vir_constant_bits(&f->insns[i]) < INT32_MIN / 2 ||
              x64_vir_constant_bits(&f->insns[i]) > INT32_MAX / 2)) {
             *why = VIRBUILD_FAILURE(x64_constant_range);
