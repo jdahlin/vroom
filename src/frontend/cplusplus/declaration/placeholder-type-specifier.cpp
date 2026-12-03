@@ -665,8 +665,11 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     qualified_type element;
     for (size_t i = 0; i < clauses.size(); i++) {
         SyntaxElement c = clauses[i];
+        /* [temp.deduct.call]/1: a braced-init-list element is a
+           non-deduced context for U; the other elements give it
+           (auto &[n, v] : {std::pair{"a", 1}, {"b", 2}}) */
         if (c.is(syntax_kind::braced_init_list))
-            return analysis_result::well_formed;
+            continue;
         /* (for its type alone: the list is analysed again as it
            initializes, so nothing of this trial is kept) */
         expression_meaning m;
@@ -702,6 +705,10 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
                 "dcl.type.auto.deduct");
         element = decayed;
     }
+    /* (every element a braced-init-list: nothing deduces U, left to
+       the general path) */
+    if (!element.unqualified())
+        return analysis_result::well_formed;
     template_ref list_template = 0;
     VTRY(found, std_class_template(current_declaration, "initializer_list",
                                    list_template));

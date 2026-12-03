@@ -468,6 +468,11 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                                      "dcl.type.auto.deduct"));
         qualified_type elem;
         for (size_t i = 0; i < clauses.size(); i++) {
+            /* [temp.deduct.call]/1: a braced-init-list element is a
+               non-deduced context for the element type; the others give it
+               (for (auto &[n, v] : {std::pair{"a", 1}, {"b", 2}})) */
+            if (clauses[i].is(syntax_kind::braced_init_list))
+                continue;
             expression_meaning item;
             clause_packs = &packs;
             r = clause_expression(clauses, i, item);
@@ -483,13 +488,18 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                 t = qualified_type::make(type_table.pointer_to(t), cv_none);
             else
                 t = qualified_type::make(t.unqualified(), cv_none);
-            if (i == 0)
+            if (!elem.unqualified())
                 elem = t;
             else if (t != elem)
                 return failed(not_supported_because(
                     n, "stmt.ranged",
                     "a braced range with elements of different types"));
         }
+        if (!elem.unqualified())
+            return failed(ill_formed(n,
+                                     "the element type cannot be deduced "
+                                     "from a braced range of braced lists",
+                                     "dcl.type.auto.deduct"));
         entity_index std_ns =
             entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
         entity_index ilist_tmpl = 0;
