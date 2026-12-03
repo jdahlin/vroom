@@ -3401,12 +3401,23 @@ analysis_result semantic_analysis::aggregate_element_clause(
                                      "a flexible array member initializer");
     if ((record.kind == type_kind::array && !record.bound) ||
         (record.kind == type_kind::class_type &&
-         !entity_table[record.entity].member_count))
-        /* [impl.clang] a subaggregate with no elements takes no clause:
-           clang's "initializer for aggregate with no elements requires
-           explicit braces" error */
+         !entity_table[record.entity].member_count)) {
+        /* [dcl.init.aggr]/16: the braces elided, a subaggregate with no
+           elements takes no clause and the clause is one too many (clang's
+           "initializer for aggregate with no elements requires explicit
+           braces"): ill-formed, so a conversion to it is no candidate
+           (StringSet<>({...}) beside explicit StringSet(MallocAllocator)) */
+        if (substituting) {
+            return ill_formed(list,
+                              "a subaggregate with no elements takes no "
+                              "initializer clause",
+                              "dcl.init.aggr");
+        }
+        /* (written in a program, the class may have lost a member to an
+           error clang reports alone: not claimed) */
         return not_supported_because(list, "dcl.init.aggr",
                                      "a subaggregate with no elements");
+    }
     /* the braces elided: the subaggregate's elements from the clauses */
     return aggregate_elements(list, clauses, next, element, one);
 }
