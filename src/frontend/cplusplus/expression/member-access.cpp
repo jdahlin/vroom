@@ -836,15 +836,11 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             SyntaxElement id = member_template_id(n);
             if (id.is(syntax_kind::simple_template_id,
                       syntax_kind::template_id)) {
+                /* [temp.variadic]/5: an expansion among the written
+                   arguments is told by member_template_candidates */
                 owned_array<bool> expansion;
                 VTRY(w, written_arguments_of(id, member_template_written,
                                              expansion));
-                for (bool x : expansion)
-                    if (x)
-                        return not_supported_because(
-                            id.index(), "temp.variadic",
-                            "a pack expansion in a member template's explicit "
-                            "arguments");
                 member_template_written_at = id.index();
             }
             return analysis_result::well_formed;
