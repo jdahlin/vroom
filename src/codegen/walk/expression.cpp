@@ -958,6 +958,7 @@ static codegen_value walk_bitfield_wide_load_t(codegen_context *e,
                                                const codegen_lvalue *l)
 {
     codegen_lvalue src = *l;
+    src.is_bitfield = 0; /* (the pieces are whole loads and stores) */
     codegen_lvalue dst = {.kind = CODEGEN_LVALUE_FRAME,
                           .align = 16,
                           .offset = walk_slot_temporary_t<Target>(e, 16, 16)};
@@ -1011,6 +1012,7 @@ static codegen_value walk_bitfield_big_load_t(codegen_context *e,
                                               cc::ast_qualified_type t)
 {
     codegen_lvalue src = *l;
+    src.is_bitfield = 0; /* (the pieces are whole loads and stores) */
     codegen_lvalue dst = {.kind = CODEGEN_LVALUE_FRAME,
                           .align = 8,
                           .offset = walk_slot_temporary_t<Target>(
@@ -1057,6 +1059,7 @@ static void walk_bitfield_wide_store_t(codegen_context *e,
     codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
                           .register_number = static_cast<uint8_t>(address)},
                    dst = *l;
+    dst.is_bitfield = 0; /* (the pieces are whole loads and stores) */
     int part = Target::op_treg(e);
     for (unsigned done = 0; done < l->width; done += 64) {
         unsigned bits = l->width - done;

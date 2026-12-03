@@ -149,6 +149,19 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
         return;
     }
+    /* AAPCS64: an __int128 in an even-numbered pair of x registers, or
+       16-aligned on the stack (C.8-C.9); a result in x0:x1.  The pieces are
+       those of x86-64's SysV classification, two INTEGER eightbytes. */
+    if (!CODEGEN_IS_X64(c) &&
+        (k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128)) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->align = 16;
+        a->is_unnamed = unnamed;
+        a->eightbyte_count = 2;
+        a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
+        return;
+    }
     memset(a, 0, sizeof *a);
     a->size = size;
     if (codegen_type_alignment(c, t) > 8) {
