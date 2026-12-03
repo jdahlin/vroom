@@ -47,15 +47,23 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
        xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
         k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        codegen_type_is_bitint_big(c, t) ||
-        ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
-         !codegen_type_is_bitint(c, t));
-    if (CODEGEN_IS_WIN64(c) &&
-        (win64_wide || (codegen_type_is_vector(c, t) &&
-                        !codegen_type_is_bool_vector(c, t) && T(c, t)->n > 1 &&
-                        (size == 4 || size == 8 || size == 16 || size == 32 ||
-                         size == 64)))) {
+        codegen_type_is_bitint_big(c, t) || k == cc::AST_TYPE_INT128 ||
+        k ==
+            cc::AST_TYPE_UINT128; /* (_BitInt(65..128): by reference both ways) */
+    /* a vector of one lane: its element's register; one past 64 bytes: by reference both
+       ways */
+    bool win64_vector =
+        codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
+        ((T(c, t)->n == 1 && size <= 8) ||
+         (T(c, t)->n > 1 && (size == 4 || size == 8 || size == 16 ||
+                             size == 32 || size == 64 || size > 64)));
+    if (CODEGEN_IS_WIN64(c) && (win64_wide || win64_vector)) {
         x64w_classify(e, t, a, unnamed);
+        if (T(c, t)->n == 1 && codegen_type_is_vector(c, t)) {
+            /* (one lane: as a record of its size, or the float it holds) */
+            a->is_vector = false;
+            a->is_record = a->classes[0] == WALK_ARGUMENT_INTEGER;
+        }
         if (a->is_sse_up && !a->is_in_memory)
             a->is_vector = true; /* (its class: V128, in xmm0 as a result) */
         if (a->is_sse_up && size < 16) {
@@ -79,7 +87,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         (codegen_type_is_record(c, t) || codegen_type_is_array(c, t))) {
         x64w_classify(e, t, a, unnamed);
         a->is_record = true;
-        if (a->is_sse_up || a->is_x87 || !size) {
+        if (a->is_sse_up || a->is_x87) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "win64 record sz=%llu al=%u",
