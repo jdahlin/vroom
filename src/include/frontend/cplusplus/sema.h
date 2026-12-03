@@ -6545,6 +6545,8 @@ class semantic_analysis
        operators that are not trivial (class/implicit-assignment.cpp) */
     enum class assignment_use : uint8_t { usable, deleted, unknown };
     bool declared_deleted(entity_index f) const;
+    bool value_parameter_constructible(entity_index k, bool move,
+                                       bool &non_throwing) const;
     bool move_assigned_by_template(entity_index k, entity_index head,
                                    bool &non_throwing);
     assignment_use subobject_assignment(entity_index k, entity_index c,

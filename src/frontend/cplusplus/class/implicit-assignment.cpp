@@ -158,6 +158,63 @@ bool semantic_analysis::move_assigned_by_template(entity_index k,
 }
 
 /*
+ * [class.copy.assign]/1: X& operator=(X) takes its parameter by value, which
+ * [dcl.init]/17.6.2 initializes from the source: from a const lvalue by k's
+ * copy constructor, from an xvalue by its move constructor (the copy one
+ * where it has none, [over.match.funcs]).  Whether that constructor is
+ * the one non-template, public, not deleted constructor of its kind, so the
+ * assignment is usable; non_throwing is cleared when it may throw
+ * ([except.spec]/8).  False where analysis does not follow overload
+ * resolution (a constructor template, an X& copy constructor, a move
+ * constructor defaulted without an entity).
+ */
+bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
+                                                      bool &non_throwing) const
+{
+    /* [over.match.best]/2.4: a constructor template that is no better
+       match loses to the non-template copy or move constructor; for a
+       const lvalue none is better, for an xvalue one taking U&& is better
+       than a copy constructor's const X& */
+    bool templated = has_user_constructor_template(k);
+    entity_index copy{}, moving{};
+    uint32_t copies = 0, movings = 0;
+    for (entity_index f = entity_table[k].details().first_constructor; f;
+         f = entity_table[f].details().next_constructor) {
+        if (!copy_or_move_constructor(k, f))
+            continue;
+        const struct type &p =
+            type_table[type_table
+                           .parameters(entity_table[f].type.unqualified())[0]
+                           .unqualified()];
+        if (p.kind == type_kind::rvalue_reference) {
+            moving = f;
+            movings++;
+        } else if (p.operand.cv() & cv_const) {
+            copy = f;
+            copies++;
+        } else {
+            return false;
+        }
+    }
+    entity_index chosen = copy;
+    uint32_t count = copies;
+    if (move) {
+        if ((!movings && entity_table[k].defaulted_move_constructor) ||
+            (!movings && templated))
+            return false;
+        if (movings) {
+            chosen = moving;
+            count = movings;
+        }
+    }
+    if (count != 1 || declared_deleted(chosen) || entity_table[chosen].access)
+        return false;
+    if (!type_table[entity_table[chosen].type.unqualified()].non_throwing)
+        non_throwing = false;
+    return true;
+}
+
+/*
  * [class.copy.assign]/7: whether the assignment of a subobject of class k,
  * from a const lvalue (the copy) or an xvalue (the move, /13's "x"), is
  * usable or makes the assignment operator of class c deleted: "a non-static
@@ -260,7 +317,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         if (r.kind == type_kind::class_type && r.entity == k) {
             /* by value: initialized from the source by a copy or move
                constructor */
-            if (!copies_bytes(k))
+            if (!copies_bytes(k) &&
+                !value_parameter_constructible(k, move, non_throwing))
                 return assignment_use::unknown;
             copy = f;
             copies++;
