@@ -910,10 +910,10 @@ bool c_lowering::placement_arguments_save(const semantic_node &n,
             v = temporary_object(kept);
             address = true;
         } else if (nontrivial_object(node(kept).type)) {
-            fail("a placement argument of a class passed in registers whose "
-                 "copy or destruction is not trivial",
-                 node(kept).at);
-            return false;
+            /* [impl.clang] trivial_abi: a class passed in registers whose copy or destruction is
+               not trivial is built once and its bits handed to both calls, each callee destroying
+               its parameter, as clang (the caller destroys nothing) */
+            v = class_argument(kept, node(kept).type, node(kept).at);
         } else {
             v = expression(kept);
         }
