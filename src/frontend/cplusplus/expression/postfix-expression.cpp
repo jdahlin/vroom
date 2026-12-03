@@ -2195,6 +2195,16 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         token_index outer_callee = overloaded_callee;
         bool outer_has_arguments = callee_has_arguments;
         overloaded_callee = callee_name(callee);
+        /* [over.call.func]/3: (f)(a) calls the functions f names, which
+           are its candidates; the parentheses only keep argument-dependent
+           lookup away (googletest's (VoidifyPointer)(ptr.get())) */
+        if (!overloaded_callee && within != callee && within.is_identifier()) {
+            lookup_result named = lookup_unqualified(
+                tokens.identifier(within.token()), lookup_filter::any);
+            if (named.entity &&
+                entity_table[named.entity].kind == entity_kind::function)
+                overloaded_callee = within.token();
+        }
         callee_has_arguments = !arguments.empty();
         member_template_name = 0;
         r = expression(callee, f);
