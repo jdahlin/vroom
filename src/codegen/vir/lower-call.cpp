@@ -44,10 +44,10 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
        to the caller's copy (a result through a hidden pointer), as the direct emitter's
        x64w_classify.  A vector and __int128 go by reference too, and come back in
-       xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
+       xmm0 (is_sse_up); long double and a large _BitInt by reference both ways.  (__float128:
+       not yet, its helper calls are System V's) */
     bool win64_wide =
-        k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        codegen_type_is_bitint_big(c, t) ||
+        k == cc::AST_TYPE_LONG_DOUBLE || codegen_type_is_bitint_big(c, t) ||
         ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
          !codegen_type_is_bitint(c, t));
     if (CODEGEN_IS_WIN64(c) &&
