@@ -1,3 +1,4 @@
+/* vcc-skip-vflags: -fno-vir (the direct emitter has no floating-point asm operands) */
 /* arm64 asm through VIR: clobbers of x18, lr and d8-d15 (the frame
    saves what the caller keeps; d8-d15 only without unwind tables), vector outputs of asm goto, and 30 operands
    (an arm64 test: other targets return 0 at once) */

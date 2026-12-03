@@ -1,3 +1,4 @@
+/* vcc-skip-vflags: -fno-vir (the direct emitter has no floating-point asm operands) */
 /* Inline assembly with vector-register operands ("w", "x", "y") through
    VIR (arm64): float and double scalars, 16-byte vectors, in-out and tied
    operands, modifiers (%s, %d, %q, plain v), values live across a clobber
