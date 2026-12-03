@@ -172,11 +172,11 @@ set(vcc_includes "${SRC}/include" "${GEN}")
 # (VBUG's messages) is that path; a header found through -Iinclude keeps its
 # absolute path, and so do the files a unity TU includes.  Map each source
 # directory but include/ back to the relative path.
-set(file_maps "")
+set(file_maps "-fdebug-compilation-dir=${SRC}")
 file(GLOB src_dirs LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
 foreach(d IN LISTS src_dirs)
   if(IS_DIRECTORY "${SRC}/${d}" AND NOT d STREQUAL "include")
-    list(APPEND file_maps "-fmacro-prefix-map=${SRC}/${d}/=${d}/")
+    list(APPEND file_maps "-ffile-prefix-map=${SRC}/${d}/=${d}/")
   endif()
 endforeach()
 
@@ -550,10 +550,12 @@ vcc_fuzzer(fuzz-lex test/fuzz/fuzz-lex.c test/fuzz/lexref.c)
 vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${pp_SRC} frontend/pp/dircache.cpp)
 vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${pp_SRC} frontend/pp/dircache.cpp)
 add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
+# (vcc exits with its arenas mapped: no LeakSanitizer, AGENTS.md "Sanitizers")
+set(fuzz_run ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0)
 add_custom_target(fuzz-regress
-  COMMAND "${OUT}/fuzz/fuzz-lex" -runs=0 test/fuzz/regress/lex
-  COMMAND "${OUT}/fuzz/fuzz-pp" -runs=0 -timeout=10 test/fuzz/regress/pp
-  COMMAND "${OUT}/fuzz/fuzz-diag" -runs=0 test/fuzz/regress/diag
+  COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-lex" -runs=0 test/fuzz/regress/lex
+  COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-pp" -runs=0 -timeout=10 test/fuzz/regress/pp
+  COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-diag" -runs=0 test/fuzz/regress/diag
   DEPENDS fuzz WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp

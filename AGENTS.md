@@ -348,6 +348,9 @@ relative to it); `TODO.md` stays at the top.
 make -C src -j 6 vcc                # all vcc tools, hosted in GNU C++20
 make -C src -j 6 vcc VCC_UNITY= OUT=../build/src-parts   # file by file: each file compiles alone
 make -C src -k -j 6 cplusplus-check # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
+cd src && cmake --preset vcc && cmake --build --preset vcc   # CMake + Ninja (src/CMakeLists.txt, beside the Makefile until it replaces it): the same tools into the same OUT, byte-identical to make vcc under LC_ALL=C
+cmake --build --preset vcc --target cplusplus-check|vbuild|vref|vccrt|fuzz-regress|compile-commands   # the Makefile's other targets
+                                    # presets vcc-parts (VCC_UNITY=OFF), vcc-asan, vcc-tsan; options are -D cache variables, never the environment (build tree build/cmake/PRESET)
 bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
