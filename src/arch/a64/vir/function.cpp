@@ -578,7 +578,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->local_register_candidate_count = 0;
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
-    e->vir_lowering = true;
     e->vir_try = true; /* efatal, eerror: back here */
     switch (_setjmp(e->bail_jump)) {
     case 0:
@@ -587,7 +586,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         *why = e->vir_failure_reason ? e->vir_failure_reason
                                      : VIRBUILD_FAILURE(lowering_failed);
         e->vir_try = false;
-        e->vir_lowering = false;
         return false;
     }
     /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
@@ -678,6 +676,5 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->saves_x29 = clobbers_fp;
     a64_function_finish(e, s);
     e->vir_try = false;
-    e->vir_lowering = false;
     return true;
 }

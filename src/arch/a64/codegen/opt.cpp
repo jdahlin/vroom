@@ -1416,7 +1416,7 @@ VPRIV uint64_t a64_registers_used(codegen_context *e, unsigned *fl)
             u |= RBT[i->rd] | RB(16) | RB(17);
             continue;
         }
-        if (i->opcode == A64_OP_WORD && e->vir_lowering &&
+        if (i->opcode == A64_OP_WORD &&
             a64_word_registers(static_cast<uint32_t>(i->immediate), &r)) {
             u |=
                 r; /* (VIR's lowering: FP, vector and system instructions with their registers in them) */
@@ -2615,7 +2615,7 @@ VPRIV void rp_snap(codegen_context *e)
  */
 VPRIV void rp_count(codegen_context *e, int pass)
 {
-    _Atomic uint64_t *c = e->unit->record_pass_counts[e->vir_lowering][pass];
+    _Atomic uint64_t *c = e->unit->record_pass_counts[pass];
     uint64_t ch = 0, rm = 0, ad = 0;
 
     if (pass != A64_RECORD_PASS_FUNCTION) {
@@ -2640,22 +2640,21 @@ VPRIV void rp_count(codegen_context *e, int pass)
     atomic_fetch_add_explicit(&c[3], ad, memory_order_relaxed);
 }
 
-/* one line per pass and path: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */
+/* one line per pass: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */
 VPRIV void rp_print(codegen_unit *E)
 {
-    for (int v = 0; v < 2; v++)
-        for (int p = 0; p < A64_RECORD_PASS_COUNT; p++) {
-            unsigned long long r = E->record_pass_counts[v][p][0],
-                               ch = E->record_pass_counts[v][p][1],
-                               rm = E->record_pass_counts[v][p][2],
-                               ad = E->record_pass_counts[v][p][3];
+    for (int p = 0; p < A64_RECORD_PASS_COUNT; p++) {
+        unsigned long long r = E->record_pass_counts[p][0],
+                           ch = E->record_pass_counts[p][1],
+                           rm = E->record_pass_counts[p][2],
+                           ad = E->record_pass_counts[p][3];
 
-            if (r)
-                fprintf(stderr,
-                        "vcc rec-pass: path=%s pass=%s runs=%llu changed=%llu "
-                        "removed=%llu added=%llu\n",
-                        v ? "vir" : "direct", rp_names[p], r, ch, rm, ad);
-        }
+        if (r)
+            fprintf(stderr,
+                    "vcc rec-pass: path=vir pass=%s runs=%llu changed=%llu "
+                    "removed=%llu added=%llu\n",
+                    rp_names[p], r, ch, rm, ad);
+    }
 }
 
 VPRIV void opt_function(codegen_context *e)
@@ -2672,16 +2671,15 @@ VPRIV void opt_function(codegen_context *e)
         if (lanes <= 8 && lanes != 2 && lanes != 4 && lanes != 8)
             retreads = RB(lanes) - 1;
     }
-    if (e->vir_lowering) { /* (VIR's functions: what the return value takes) */
-        if (codegen_type_is_void(e->compile_context, rt) ||
-            (codegen_type_is_float(e->compile_context, rt) &&
-             codegen_type_size(e->compile_context, rt) <= 8))
-            retreads = 0;
-        else if ((codegen_type_is_integer(e->compile_context, rt) ||
-                  codegen_type_is_pointer(e->compile_context, rt)) &&
-                 codegen_type_size(e->compile_context, rt) <= 8)
-            retreads = RB(0);
-    }
+    /* what the return value takes */
+    if (codegen_type_is_void(e->compile_context, rt) ||
+        (codegen_type_is_float(e->compile_context, rt) &&
+         codegen_type_size(e->compile_context, rt) <= 8))
+        retreads = 0;
+    else if ((codegen_type_is_integer(e->compile_context, rt) ||
+              codegen_type_is_pointer(e->compile_context, rt)) &&
+             codegen_type_size(e->compile_context, rt) <= 8)
+        retreads = RB(0);
     A64_RECORD_PASS_BEGIN(e);
     bool lv = liveness(e);
 
@@ -2719,14 +2717,12 @@ VPRIV void opt_function(codegen_context *e)
     A64_RECORD_PASS_BEGIN(e);
     dead(e);
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_DEAD);
-    if (e->vir_lowering) {
-        A64_RECORD_PASS_BEGIN(e);
-        fold(e);
-        A64_RECORD_PASS_END(e, A64_RECORD_PASS_FOLD);
-        A64_RECORD_PASS_BEGIN(e);
-        flags(e);
-        A64_RECORD_PASS_END(e, A64_RECORD_PASS_FLAGS);
-    }
+    A64_RECORD_PASS_BEGIN(e);
+    fold(e);
+    A64_RECORD_PASS_END(e, A64_RECORD_PASS_FOLD);
+    A64_RECORD_PASS_BEGIN(e);
+    flags(e);
+    A64_RECORD_PASS_END(e, A64_RECORD_PASS_FLAGS);
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {
