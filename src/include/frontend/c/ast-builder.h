@@ -263,6 +263,12 @@ bool ast_builder_exceptions_enabled(cc::Context *c);
 uint32_t ast_builder_end_catch_function(cc::Context *c);
 /* GNU C's __attribute__((section(name))): the section the symbol is
    placed in */
+/* s is an alias of the symbol named name (alias("name")) */
+void ast_builder_symbol_alias(cc::Context *c, uint32_t s, const char *name,
+                              size_t length);
+/* s's COMDAT group (ELF) is named name instead of s */
+void ast_builder_symbol_comdat(cc::Context *c, uint32_t s, const char *name,
+                               size_t length);
 void ast_builder_symbol_section(cc::Context *c, uint32_t s, const char *name,
                                 size_t length);
 /* GNU C's __attribute__((target(features))) on a function (x86-64): the

@@ -323,6 +323,27 @@ bool c_lowering::function_definition(entity_index e)
     uint32_t complete = symbol(e, body.at, 1);
     if (!complete)
         return false;
+    /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
+       object variant is an alias of the base object one; when weak
+       (an explicit instantiation definition), both are in one COMDAT
+       group named by the C5/D5 variant */
+    if (target_id != pp::PP_DARWIN && target_id != pp::PP_WIN64 &&
+        !PP_IS_WASM(target_id)) {
+        owned_buffer base_name, group_name, why;
+        if (itanium_symbol_name(analysis, tokens.pp, e, base_name.get(), 2,
+                                why.get()) &&
+            itanium_symbol_name(analysis, tokens.pp, e, group_name.get(), 5,
+                                why.get())) {
+            cc::ast_builder_symbol_alias(c, complete, base_name.data(),
+                                         base_name.size());
+            if (analysis.explicitly_instantiated(e) ==
+                instantiation_kind::definition)
+                cc::ast_builder_symbol_comdat(c, s, group_name.data(),
+                                              group_name.size());
+            cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+            return true;
+        }
+    }
     owned_array<uint32_t> forwarded, arguments;
     owned_array<cc::ast_qualified_type> parameter_types;
     parameter_types.append(

@@ -922,6 +922,17 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     }
                     common::vtext_string_append(&tail, selected_3);
                 }
+                /* (as clang: the alias's own visibility) */
+                int visibility = codegen_symbol_visibility(c, s);
+                if (visibility != obj::STV_DEFAULT && !CODEGEN_IS_DARWIN(c) &&
+                    !CODEGEN_IS_WIN64(c) && !WASM(c)) {
+                    if (visibility == obj::STV_HIDDEN)
+                        common::vtext_string_append(&tail, "\t.hidden\t");
+                    else
+                        common::vtext_string_append(&tail, "\t.protected\t");
+                    codegen_symbol_name_append(c, &tail, s);
+                    common::vtext_char_append(&tail, '\n');
+                }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
                 common::vtext_string_append(
