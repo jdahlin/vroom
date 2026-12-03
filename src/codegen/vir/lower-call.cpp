@@ -232,6 +232,17 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
         return;
     }
+    /* (a larger one: by reference to a copy, as a composite of over 16
+       bytes, B.4) */
+    if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, t) && size > 16) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->is_unnamed = unnamed;
+        a->align = 16;
+        a->is_record = true;
+        a->is_in_memory = true;
+        return;
+    }
     if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, t) && size <= 16) {
         memset(a, 0, sizeof *a);
         a->size = size;
@@ -470,6 +481,8 @@ VPRIV int virbuild_bool_vector_result(codegen_context *e,
     if (CODEGEN_IS_X64(c) || !codegen_type_is_bool_vector(c, t))
         return 0;
     *n = T(c, t)->n;
+    if (*n == 1) /* (as a record of one byte: in w0) */
+        return 0;
     if (*n == 2 || *n == 4 || *n == 8)
         return 1;
     if (*n == 3 || (*n >= 5 && *n <= 7))
@@ -962,7 +975,8 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
             r.eightbyte_count = static_cast<uint8_t>(lanes);
             for (auto &piece_class : r.classes)
                 piece_class = WALK_ARGUMENT_INTEGER;
-        } else if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, rt)) {
+        } else if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, rt) &&
+                   T(c, rt)->n != 1) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
                      "a64 boolean vector result of %u lanes", T(c, rt)->n);
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
