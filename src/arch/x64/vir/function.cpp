@@ -222,9 +222,9 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
    the stack (VIR_CONSTRAINT_FLAG_REST_MEMORY) */
 namespace
 {
-bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in,
-                                bool ms)
+bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
 {
+    bool ms = vir::signature_is_ms(f->extra[in->b]);
     uint32_t n = f->extra[in->c];
     for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < n; k++) {
         int stack;
@@ -248,7 +248,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     vir::Function *f = &V->f;
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
-    bool ms = CODEGEN_IS_WIN64(e->compile_context);
+    /* (the function's own convention: ms_abi on x86_64-linux-gnu too, as clang) */
+    bool ms = vir::signature_is_ms(f->extra[f->signature]);
     /* an exception function keeps rbp: an invoke with stack arguments lowers rsp around its call, and
        the unwinder enters the pad with rsp as at the call ([except.handle]/9: the stack is as at the
        try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
@@ -357,7 +358,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         if (vir::op_is_call(f->insns[i].op) &&
-            !x64_vir_call_rest_on_stack(f, &f->insns[i], ms)) {
+            !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
         } else if (f->insns[i].op == vir::VIR_OP_CALL &&

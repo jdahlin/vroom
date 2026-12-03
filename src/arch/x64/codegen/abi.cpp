@@ -439,6 +439,106 @@ VPRIV codegen_lvalue x64_fr(int64_t off)
                        .offset = off);
 }
 
+/* the bytes of the widest vector register the features give */
+static uint64_t x64_abi_vector_register_bytes(x86_features features)
+{
+    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+        return 64;
+    if (x86_feature_has(features, X86_FEATURE_AVX))
+        return 32;
+    return 16;
+}
+
+/* [x86-64 psABI 3.2.3] a named __m256 or __m512 (or a record of one) is SSE
+   and SSEUPs: one register, where there is one that wide */
+static bool x64_abi_in_one_register(uint64_t size, uint64_t width)
+{
+    return (size == 32 || size == 64) && size <= width;
+}
+
+/* a wider vector result is split over up to four registers, else it goes
+   through the hidden pointer (clang): the bytes in each, 0 for the pointer */
+static uint64_t x64_abi_result_split(uint64_t size, uint64_t width)
+{
+    if (size < 32 || size / width > 4)
+        return 0;
+    if (size < width)
+        return size;
+    return width;
+}
+
+/* whether caller and callee, with vector registers of these widths, would
+   place a value differently */
+static bool x64_abi_widths_differ(const walk_argument *a, bool result,
+                                  uint64_t caller, uint64_t callee)
+{
+    if (!a->is_vector && !a->is_wide_record)
+        return false;
+    if (x64_abi_in_one_register(a->size, caller) !=
+        x64_abi_in_one_register(a->size, callee))
+        return true;
+    if (!result || !a->is_vector || x64_abi_in_one_register(a->size, caller))
+        return false;
+    return x64_abi_result_split(a->size, caller) !=
+           x64_abi_result_split(a->size, callee);
+}
+
+/* LLVM's transport of a vector of more than 256 packed bools is not done */
+static void x64_abi_bool_vector_check(codegen_context *e, uint64_t size,
+                                      bool bool_vector, x86_features features)
+{
+    if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
+        codegen_fatal_report(e, e->current_location,
+                             "x86-64: AVX vector argument or return ABI is not "
+                             "supported yet (PLAN-x86.md)");
+}
+
+/* a wide vector's registers depend on the features: a direct call's caller
+   and callee must agree (as clang).  VIR's records in one ymm or zmm piece
+   (piece_bytes) are wide records here. */
+VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
+                                  const walk_argument *a, int n, bool variadic,
+                                  cc::ast_qualified_type rt)
+{
+    cc::Context *c = e->compile_context;
+    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL) {
+        x86_features features =
+            cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
+        uint32_t caller = e->walk_state->function_symbol;
+        if (e->walk_state->inline_call)
+            caller = e->walk_state->inline_call->function;
+        /* a wide vector's registers depend on the features: caller and callee
+           must agree (as clang) */
+        uint64_t ours = x64_abi_vector_register_bytes(
+                     cc::x86_features_get(c, caller)),
+                 theirs = x64_abi_vector_register_bytes(features);
+        walk_argument result = {};
+        result.size = codegen_type_size(c, rt);
+        result.is_vector = codegen_type_is_vector(c, rt);
+        result.is_wide_record = x64_abi_type_is_wide_record(c, rt);
+        x64_abi_bool_vector_check(e, result.size,
+                                  codegen_type_is_bool_vector(c, rt), features);
+        bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
+        for (auto &argument : common::vspan(a, n)) {
+            if (argument.is_unnamed)
+                continue;
+            x64_abi_bool_vector_check(
+                e, argument.size,
+                argument.is_vector && argument.bool_lane_count, features);
+            walk_argument seen = argument;
+            if (seen.piece_bytes >= 32)
+                seen.is_wide_record = true;
+            if (!variadic && x64_abi_widths_differ(&seen, false, ours, theirs))
+                differ = true;
+        }
+        if (differ)
+            codegen_fatal_report(
+                e, e->current_location,
+                "x86-64: AVX vector argument or return ABI differs between "
+                "caller and callee (their target features differ)");
+    }
+}
+
 /* ---------------- the incoming side ---------------- */
 
 /* ---------------- varargs ---------------- */
