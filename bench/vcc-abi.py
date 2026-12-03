@@ -106,6 +106,8 @@ def one(name, wd, verbose):
             return 'skip', ' '.join(sk.group(1).split()), None
         if name.startswith('avx'):
             return 'skip', 'AVX: the System V x86-64 target only', None
+    elif not (X86 or W64 or WASM or HOST) and re.search(r'/\*\s*vcc-skip-arm64:', src):
+        return 'skip', ' '.join(re.search(r'/\*\s*vcc-skip-arm64:(.*?)\*/', src, re.S).group(1).split()), None
     elif name.startswith('msabi') and not X86:
         return 'skip', 'ms_abi/sysv_abi: x86-64 only', None
     elif name.startswith('avx') and not X86:

@@ -646,14 +646,25 @@ static void x64_epilogue_leave_append(codegen_context *e, common::tbuf *b,
    frame's rows are kept aside for what follows */
 static void x64_tail_call_append(codegen_context *e, common::tbuf *b,
                                  const record *i, uint32_t s, int64_t frame,
-                                 bool cfi)
+                                 bool cfi, uint64_t wsaves)
 {
     cc::Context *c = e->compile_context;
 
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
     x64_epilogue_restores_append(e, b, s, cfi);
-    x64_epilogue_leave_append(e, b, frame, cfi);
+    if (e->x64_context->winframe) {
+        /* Windows: the epilogue the unwinder recognizes, then the jump (as clang) */
+        if (!e->x64_context->frame_free)
+            x64w_epilogue(e, b, wsaves, true);
+        if (!i->condition && codegen_symbol_needs_got(c, i->reference)) {
+            common::vtext_string_append(b, "\tjmpq\t*");
+            x64w_indirect(e, b, i->reference);
+            common::vtext_string_append(b, "(%rip)");
+            return;
+        }
+    } else
+        x64_epilogue_leave_append(e, b, frame, cfi);
     if (i->condition) {
         if (e->unit->options->xcf & 4) /* -mretpoline-external-thunk */
             common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_rax");
@@ -686,6 +697,10 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
+    /* (a realigned frame keeps the stack pointer aligned as much below it:
+       a call's 32- or 64-byte aligned stack arguments) */
+    if (A > 16)
+        frame = (frame + A - 1) & -static_cast<int64_t>(A);
     bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
@@ -1212,7 +1227,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
         case X64_OP_TAIL:
             continue; /* argument uses stay in records; branch follows the epilogue */
         case X64_OP_TAILCALL:
-            x64_tail_call_append(e, b, i, s, frame, cfi);
+            x64_tail_call_append(e, b, i, s, frame, cfi, wsaves);
             break;
         case X64_OP_CALL:
             if (CODEGEN_IS_WIN64(c) &&

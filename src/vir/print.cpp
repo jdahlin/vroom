@@ -162,7 +162,7 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
                                      1u << VIR_GROUP_ALIGN_LOG2(w1));
         break;
     default:
-        for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0) && i < 4; i++) {
+        for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
             const char *selected;

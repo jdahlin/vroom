@@ -70,8 +70,11 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
                                  ref, static_cast<uint32_t>(model), 0));
         return r;
     }
-    if (!CODEGEN_IS_X64(e->compile_context) || model > 2 ||
-        (model && CODEGEN_IS_WIN64(e->compile_context)))
+    /* Windows has one model (_tls_index and the TEB's array), as the direct
+       emitter: an extern or exported variable is reached the same way. */
+    if (CODEGEN_IS_WIN64(e->compile_context))
+        model = 0;
+    if (!CODEGEN_IS_X64(e->compile_context) || model > 2)
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
     int r = virbuild_treg(e);
     uint32_t addr;
@@ -726,7 +729,40 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
     codegen_lvalue at = {
         .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
     int q;
-    if (!r->is_in_memory && r->is_vector && !r->is_record) {
+    uint32_t lanes, es, stride;
+    int bool_kind = codegen::virbuild_bool_vector_result(
+        e, e->walk_state->return_type, &lanes);
+    if (bool_kind == 1) {
+        uint32_t v = codegen::virbuild_bool_vector_result_pack(e, raddr, lanes);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = vir::VIR_TYPE_F64;
+        q = -1;
+    } else if (bool_kind == 4) {
+        uint32_t v = codegen::virbuild_bool_vector_result_pack16(e, raddr);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = vir::VIR_TYPE_I64X2;
+        q = -1;
+    } else if (bool_kind == 2) {
+        for (uint32_t i = 0; i < lanes; i++)
+            virbuild_variable_write(
+                e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE) + i,
+                e->vir_builder->current_block,
+                codegen::virbuild_bool_lane_load(e, raddr, i));
+        q = -1;
+    } else if (codegen::virbuild_small_vector_result(
+                   e, e->walk_state->return_type, &lanes, &es, &stride)) {
+        uint32_t v = codegen::virbuild_small_vector_result_pack(
+            e, raddr, e->walk_state->return_type);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = virbuild_value_type(e, v);
+        q = -1;
+    } else if (!r->is_in_memory && r->is_vector && !r->is_record) {
         uint32_t ty = vir::VIR_TYPE_I64X2;
         if (r->size == 32)
             ty = vir::VIR_TYPE_I64X4;

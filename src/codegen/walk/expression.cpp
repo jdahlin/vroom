@@ -1102,8 +1102,10 @@ static codegen_value walk_bitfield_load_t(codegen_context *e,
                              .offset = l->dynamic_bit_slot};
         codegen_value bit =
             walk_value_from_register_t<Target>(Target::op_treg(e));
+        codegen_lvalue byte = *l; /* (the byte holding the bit, whole) */
+        byte.is_bitfield = 0;
         v = walk_value_from_register_t<Target>(Target::op_treg(e));
-        Target::op_load(e, v.register_number, l, 1, false);
+        Target::op_load(e, v.register_number, &byte, 1, false);
         Target::op_load(e, bit.register_number, &bs, 8, false);
         v = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false, v, bit);
         return Target::op_bin(e, lex::LEX_TOKEN_AMPERSAND, 8, false, v,
@@ -1167,8 +1169,10 @@ static void walk_bitfield_store_t(codegen_context *e, const codegen_lvalue *l,
                            codegen_value_constant(1), bit);
         int rm = Target::op_treg(e);
         Target::op_mov(e, rm, mask.register_number);
+        codegen_lvalue byte = *l; /* (the byte holding the bit, whole) */
+        byte.is_bitfield = 0;
         old = walk_value_from_register_t<Target>(Target::op_treg(e));
-        Target::op_load(e, old.register_number, l, 1, false);
+        Target::op_load(e, old.register_number, &byte, 1, false);
         old = Target::op_bin(e, lex::LEX_TOKEN_AMPERSAND, 8, false, old,
                              Target::op_bin(e, lex::LEX_TOKEN_CARET, 8, false,
                                             mask, codegen_value_constant(-1)));
@@ -1179,7 +1183,7 @@ static void walk_bitfield_store_t(codegen_context *e, const codegen_lvalue *l,
         nv = Target::op_bin(e, lex::LEX_TOKEN_AMPERSAND, 8, false, nv,
                             walk_value_from_register_t<Target>(rm));
         old = Target::op_bin(e, lex::LEX_TOKEN_PIPE, 8, false, old, nv);
-        Target::op_store(e, old.register_number, l, 1);
+        Target::op_store(e, old.register_number, &byte, 1);
         Target::op_tfree(e, old.register_number);
         return;
     }

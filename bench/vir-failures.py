@@ -51,9 +51,11 @@ JOBS = option('-j', 3, int)
 SAMPLE = option('-n', 150, int)
 SETS = option('--sets', '', str)
 LEVEL = option('--level', '-O2', str)
-TARGET = option('--target', '', str)
 TOP = option('--top', 0, int)
 LIST = option('--list', '', str)
+TARGET = option('--target', '', str)
+if TARGET == 'x86_64':
+    TARGET = 'x86_64-linux-gnu'
 KEEPG = '--keep-g' in sys.argv
 if KEEPG:
     sys.argv.remove('--keep-g')
@@ -101,9 +103,9 @@ def set_suites():
                 fl = ct.exec_marks(src)[0]
             else:
                 fl = ['-fdollars-in-identifiers'] if name.startswith('76_dollars') else []
-            base = list(ct.BASE)
+            base = ct.BASE
             if TARGET:
-                base[0] = f'--target={TARGET}'
+                base = [f'--target={TARGET}'] + [a for a in base if not a.startswith('--target=')]
             out.append((f'{s}/{name}', base + ct.CLFL + fl + [path], os.path.dirname(path)))
     return (out, None) if out else (None, 'src/test has no C files')
 
