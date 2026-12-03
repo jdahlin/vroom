@@ -1712,7 +1712,6 @@ CXX/special/class.copy/p11.0x.move.cpp:78 -std=c++11
 CXX/special/class.copy/p11.0x.move.cpp:99 -std=c++11
 CXX/special/class.copy/p12-0x.cpp:6 -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted -DCLANG_ABI_COMPAT=14
 CXX/special/class.copy/p13-0x.cpp:127 -std=c++11
-CXX/special/class.copy/p20.cpp:37 -std=c++11
 CXX/special/class.copy/p23-cxx11.cpp:11 -std=c++11 -Wno-defaulted-function-deleted
 CXX/special/class.copy/p23-cxx11.cpp:128 -std=c++11 -Wno-defaulted-function-deleted
 CXX/special/class.copy/p23-cxx11.cpp:129 -std=c++11 -Wno-defaulted-function-deleted

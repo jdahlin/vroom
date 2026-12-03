@@ -452,7 +452,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
        leaves no implicit one, and none declared was viable
        (binary_operator_function): "overload resolution fails when there is
        no viable function" ([over.match]/3) */
-    if (!unevaluated && !assigned_bitwise(c)) {
+    if (!assigned_bitwise(c)) {
         lookup_result declared =
             lookup_qualified(c, operator_name(preprocessing_op_or_punc::EQUAL),
                              lookup_filter::any);
