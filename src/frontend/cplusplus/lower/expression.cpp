@@ -17,6 +17,9 @@ uint32_t c_lowering::expression(uint32_t index)
 {
     if (failure.what)
         return 0;
+    for (size_t i = 0; i < saved_arguments.size(); i++)
+        if (saved_arguments[i] == index)
+            return saved_argument(i);
     at_result_object = index == result_object;
     if (at_result_object)
         result_object = 0;

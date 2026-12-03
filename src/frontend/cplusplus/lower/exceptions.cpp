@@ -735,6 +735,105 @@ uint32_t c_lowering::guard_temporary(qualified_type object,
     return guard;
 }
 
+/* [expr.new]/28: "If a placement deallocation function is called, it is passed the same additional
+   arguments as were passed to the placement allocation function": the allocation call's arguments
+   after the size, each evaluated once into a record declared before the full-expression (a glvalue's
+   address, a prvalue's value), the call and the deallocation then reading them there */
+bool c_lowering::placement_arguments_save(const semantic_node &n,
+                                          cc::ast_qualified_type t,
+                                          owned_array<uint32_t> &out)
+{
+    static const char *const names[] = {"p",   "a1",  "a2",  "a3", "a4",  "a5",
+                                        "a6",  "a7",  "a8",  "a9", "a10", "a11",
+                                        "a12", "a13", "a14", "a15"};
+    saved_arguments.clear();
+    saved_types.clear();
+    saved_addresses.clear();
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
+        !n.b || n.d || !temporaries_in_block ||
+        node(n.a).kind != semantic_kind::call)
+        return true;
+    checked_span<const uint32_t> passed =
+        analysis.semantics.items(node(n.a).first);
+    if (passed.size() <= 1)
+        return true;
+    if (passed.size() > sizeof names / sizeof names[0]) {
+        fail("a placement new-expression of over 15 placement arguments", n.at);
+        return false;
+    }
+    owned_array<uint32_t> values;
+    owned_array<cc::ast_qualified_type> fields;
+    owned_array<const char *> field_names;
+    owned_array<size_t> lengths;
+    owned_array<uint32_t> aligned;
+    owned_array<uint8_t> packed;
+    owned_array<int32_t> widths;
+    fields.append(t);
+    for (size_t i = 1; i < passed.size(); i++) {
+        uint32_t kept = analysis.placement_argument_saved(passed[i]);
+        bool address = is_glvalue(node(kept));
+        uint32_t v = 0;
+        if (address)
+            v = object(kept);
+        else
+            v = expression(kept);
+        if (!v)
+            return false;
+        cc::ast_qualified_type vt = type_of(v);
+        saved_types.append(vt);
+        if (address) {
+            v = address_of(v, pointer_to(vt));
+            vt = pointer_to(vt);
+        }
+        saved_addresses.append(static_cast<uint8_t>(address));
+        values.append(v);
+        fields.append(vt);
+    }
+    for (size_t i = 0; i < fields.size(); i++) {
+        field_names.append(names[i]);
+        lengths.append(strlen(names[i]));
+        aligned.append(0);
+        packed.append(0);
+        widths.append(-1);
+    }
+    saved_frame_type = cc::ast_builder_type_record(c, "", 0, false);
+    cc::ast_builder_type_record_complete(
+        c, saved_frame_type, fields.data(), field_names.data(), lengths.data(),
+        aligned.data(), packed.data(), widths.data(),
+        static_cast<uint32_t>(fields.size()));
+    saved_frame = c_local(c, saved_frame_type);
+    temporaries.append(c_declare(c, saved_frame));
+    for (size_t i = 0; i < values.size(); i++)
+        out.append(c_statement(
+            c, assign(fields[i + 1],
+                      cc::ast_builder_member(
+                          c, c_variable(c, saved_frame, saved_frame_type),
+                          static_cast<uint32_t>(i + 1), fields[i + 1]),
+                      values[i])));
+    for (size_t i = 1; i < passed.size(); i++)
+        saved_arguments.append(analysis.placement_argument_saved(passed[i]));
+    return true;
+}
+
+uint32_t c_lowering::saved_argument(size_t i)
+{
+    uint32_t frame = 0;
+    if (saved_frame_pointer)
+        frame = dereference(
+            c_variable(c, saved_frame_pointer, pointer_to(saved_frame_type)),
+            saved_frame_type);
+    else
+        frame = c_variable(c, saved_frame, saved_frame_type);
+    cc::ast_qualified_type vt = saved_types[i];
+    if (!saved_addresses[i])
+        return cc::ast_builder_member(c, frame, static_cast<uint32_t>(i + 1),
+                                      vt);
+    return dereference(cc::ast_builder_member(c, frame,
+                                              static_cast<uint32_t>(i + 1),
+                                              pointer_to(vt)),
+                       vt);
+}
+
 /* [expr.new]/25: "If any part of the object initialization described above terminates by throwing an
    exception, storage has been obtained for the object, and a suitable deallocation function can be
    found, the deallocation function is called to free the storage": the guard of the pointer in symbol
@@ -764,9 +863,34 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t p = c_local(c, t);
     owned_array<uint32_t> items;
-    items.append(c_declare(c, p,
-                           cast(dereference(c_variable(c, g, vpp), vp), t,
-                                cc::AST_CAST_POINTER_TO_POINTER)));
+    uint32_t frame_pointer = 0;
+    if (!saved_arguments.empty()) {
+        /* the guard points to the record of the saved arguments */
+        cc::ast_qualified_type fp = pointer_to(saved_frame_type);
+        frame_pointer = c_local(c, fp);
+        items.append(c_declare(c, frame_pointer,
+                               cast(dereference(c_variable(c, g, vpp), vp), fp,
+                                    cc::AST_CAST_POINTER_TO_POINTER)));
+        /* (null: the guard was cleared) */
+        items.append(c_declare(
+            c, p,
+            cast(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                 t, cc::AST_CAST_INTEGER_TO_POINTER)));
+        items.append(if_statement(
+            truth(c_variable(c, frame_pointer, fp)),
+            c_statement(c,
+                        assign(t, c_variable(c, p, t),
+                               cc::ast_builder_member(
+                                   c,
+                                   dereference(c_variable(c, frame_pointer, fp),
+                                               saved_frame_type),
+                                   0, t))),
+            0));
+    } else
+        items.append(c_declare(c, p,
+                               cast(dereference(c_variable(c, g, vpp), vp), t,
+                                    cc::AST_CAST_POINTER_TO_POINTER)));
     uint32_t count = count_symbol;
     if (n.d && n.value) {
         /* [abi:array-cookies]: the elements' count, "stored immediately
@@ -787,7 +911,9 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     uint32_t call = 0;
     {
         allocation bound(*this, p, t, count);
+        saved_frame_pointer = frame_pointer;
         call = expression(n.first);
+        saved_frame_pointer = 0;
     }
     if (!call)
         return 0;
@@ -812,6 +938,21 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
                   cast(cc::ast_builder_integer(
                            c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
                        vp, cc::AST_CAST_INTEGER_TO_POINTER)));
+    if (!saved_arguments.empty()) {
+        out.append(c_statement(
+            c,
+            assign(t,
+                   cc::ast_builder_member(
+                       c, c_variable(c, saved_frame, saved_frame_type), 0, t),
+                   c_variable(c, symbol, t))));
+        out.append(c_statement(
+            c,
+            assign(vp, c_variable(c, guard, vp),
+                   cast(address_of(c_variable(c, saved_frame, saved_frame_type),
+                                   pointer_to(saved_frame_type)),
+                        vp, cc::AST_CAST_POINTER_TO_POINTER))));
+        return guard;
+    }
     out.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
                                      cast(c_variable(c, symbol, t), vp,
                                           cc::AST_CAST_POINTER_TO_POINTER))));

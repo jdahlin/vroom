@@ -2786,6 +2786,9 @@ class semantic_analysis
     entity_index element_destructor(qualified_type type,
                                     qualified_type &object) const;
     /* the i-th type of a dynamic exception specification that allows types */
+    /* the node of a placement allocation call's argument node whose value or address is kept: a
+       reference parameter's object (the deallocation function binds its own reference) */
+    uint32_t placement_argument_saved(uint32_t node) const;
     type_index exception_type(const exception_specification &allowed,
                               uint32_t i) const;
     /* [dcl.init.aggr]/4: whether the member has an element in the
@@ -9234,10 +9237,10 @@ class semantic_analysis
                            checked_span<const expression_meaning> placement,
                            entity_index scope, bool array,
                            entity_index &matched);
-    /* whether the code that frees a new-expression's storage while unwinding (a function of its
-       own) can evaluate placement argument node again: a constant, or a variable of static
-       storage duration converted or its address taken */
-    bool placement_argument_repeatable(uint32_t node) const;
+    /* whether the lowering can keep the value of a placement allocation call's argument node for
+       the deallocation function while unwinding: a glvalue (its address) or a prvalue not of class
+       type (its value) */
+    bool placement_argument_savable(uint32_t node) const;
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,

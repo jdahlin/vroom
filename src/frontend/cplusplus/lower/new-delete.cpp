@@ -35,13 +35,18 @@ uint32_t c_lowering::new_object(const semantic_node &n)
     owned_array<uint32_t> items;
     if (n.d)
         return new_array(n, t);
-    uint32_t symbol = held_value(n.a, t, items);
-    if (!symbol)
+    if (!placement_arguments_save(n, t, items))
         return 0;
+    uint32_t symbol = held_value(n.a, t, items);
+    if (!symbol) {
+        saved_arguments.clear();
+        return 0;
+    }
     auto variable = [&] { return c_variable(c, symbol, t); };
     if (n.b) {
         qualified_type object = record(n.type).operand;
         uint32_t guard = allocation_guard(n, symbol, t, items);
+        saved_arguments.clear();
         if (failure.what)
             return 0;
         allocation bound(*this, symbol, t, count_symbol);

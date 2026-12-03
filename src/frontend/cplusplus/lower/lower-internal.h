@@ -611,6 +611,20 @@ class c_lowering
     uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
                               cc::ast_qualified_type t,
                               owned_array<uint32_t> &out);
+    /* [expr.new]/28: a placement new-expression's arguments kept for its deallocation function, in a
+       record of the frame (field 0 the allocated pointer, field 1 + i argument i: a glvalue's address,
+       another's value) that the guard points to; while saved_arguments is not empty, expression()
+       of one of them reads its field, through saved_frame_pointer (a local of the unwinding
+       function) when that is not 0 */
+    owned_array<uint32_t> saved_arguments;
+    owned_array<cc::ast_qualified_type> saved_types;
+    owned_array<uint8_t> saved_addresses;
+    uint32_t saved_frame = 0, saved_frame_pointer = 0;
+    cc::ast_qualified_type saved_frame_type = 0;
+    bool placement_arguments_save(const semantic_node &n,
+                                  cc::ast_qualified_type t,
+                                  owned_array<uint32_t> &out);
+    uint32_t saved_argument(size_t i);
     /* the declaration lowered now: the owner of what it makes live */
     entity_index declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the

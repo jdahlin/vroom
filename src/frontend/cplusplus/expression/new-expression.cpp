@@ -441,24 +441,19 @@ analysis_result semantic_analysis::placement_deallocation(
     return analysis_result::well_formed;
 }
 
-bool semantic_analysis::placement_argument_repeatable(uint32_t node) const
+bool semantic_analysis::placement_argument_savable(uint32_t node) const
 {
     const semantic_node &x = semantics[node];
-    switch (x.kind) {
-    case semantic_kind::constant:
-    case semantic_kind::zero:
-        return true;
-    case semantic_kind::conversion:
-    case semantic_kind::address:
-        return x.a && placement_argument_repeatable(x.a);
-    case semantic_kind::entity: {
-        entity_index e = x.entity_a();
-        return e && entity_table[e].kind == entity_kind::variable &&
-               !entity_table[e].automatic;
-    }
-    default:
-        return false;
-    }
+    return x.category != value_category::prvalue ||
+           type_table[x.type.unqualified()].kind != type_kind::class_type;
+}
+
+uint32_t semantic_analysis::placement_argument_saved(uint32_t node) const
+{
+    if (semantics[node].kind == semantic_kind::bind_reference &&
+        semantics[node].a)
+        return semantics[node].a;
+    return node;
 }
 
 analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
@@ -486,8 +481,8 @@ analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
  *
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
  * new-extended alignment (/18), the deallocation of an array of a placement
- * form, or of a placement form whose arguments the unwinding code cannot
- * evaluate again, when the initialization throws (/25).
+ * form, or of a placement form with a class prvalue argument, when the
+ * initialization throws (/25).
  */
 analysis_result semantic_analysis::new_expression(NewExpression n,
                                                   expression_meaning &m)
@@ -1219,17 +1214,25 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        called": with the pointer and the placement arguments ([expr.new]/28: "it passes the value
        returned from the allocation function call as the first argument ... If a placement deallocation
        function is called, it is passed the same additional arguments as were passed to the placement
-       allocation function"), which the unwinding code evaluates again (not
-       analysed: an argument only the new-expression's evaluation has, such as a local variable's
-       value, or a default argument of the allocation function) */
-    bool repeatable =
-        value.node && placement_free && !array && !over_aligned &&
-        type_table[entity_table[placement_free].type.unqualified()]
-                .parameter_count == placement_arguments.size() + 1;
-    for (const expression_meaning &e : placement_arguments)
-        if (!placement_argument_repeatable(e.node))
-            repeatable = false;
-    if (repeatable) {
+       allocation function"): the allocation call's own arguments after the size, default arguments
+       included, whose values the lowering keeps before the call (a glvalue's address, another's value) */
+    const semantic_node &allocation_call = semantics[call.node];
+    bool releasable = value.node && placement_free && !array && !over_aligned &&
+                      allocation_call.kind == semantic_kind::call;
+    /* (a copy: the analysis of the call below adds lists) */
+    owned_array<uint32_t> passed;
+    if (releasable) {
+        for (uint32_t k : semantics.items(allocation_call.first))
+            passed.append(k);
+        releasable = passed.size() == allocation_call.count &&
+                     passed.size() >= 1 &&
+                     type_table[entity_table[placement_free].type.unqualified()]
+                             .parameter_count == passed.size();
+    }
+    for (size_t k = 1; releasable && k < passed.size(); k++)
+        if (!placement_argument_savable(placement_argument_saved(passed[k])))
+            releasable = false;
+    if (releasable) {
         expression_meaning freed;
         freed.type =
             qualified_type::make(type_table.pointer_to(qualified_type::make(
@@ -1240,8 +1243,15 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         freed.node = expression_node(semantic_kind::allocated, freed, at);
         owned_array<expression_meaning> release;
         release.append(freed);
-        for (const expression_meaning &e : placement_arguments)
+        for (size_t k = 1; k < passed.size(); k++) {
+            uint32_t kept = placement_argument_saved(passed[k]);
+            expression_meaning e;
+            e.type = semantics[kept].type;
+            e.category = semantics[kept].category;
+            e.evaluation = constness::not_constant;
+            e.node = kept;
             release.append(e);
+        }
         expression_meaning release_call;
         VTRY_SET(r,
                  call_function(n, at, placement_free, release, release_call));
