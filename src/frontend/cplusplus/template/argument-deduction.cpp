@@ -1500,6 +1500,23 @@ analysis_result semantic_analysis::deduce_from_call(
         bool reference =
             type_table[p.unqualified()].kind == type_kind::lvalue_reference ||
             type_table[p.unqualified()].kind == type_kind::rvalue_reference;
+        /* [over.match.class.deduct]/1.1, [temp.deduct.call]/3: the T&& of
+           an implicit guide, T a parameter of the class template, is no
+           forwarding reference: T is deduced from the argument's type, and
+           an lvalue cannot bind to the Error&& that results ([dcl.init.ref]
+           /5.4), so the guide is no candidate (and the class it would name
+           is not instantiated) */
+        if (failed && reference &&
+            type_table[p.unqualified()].kind == type_kind::rvalue_reference &&
+            type_table[type_table[p.unqualified()].operand.unqualified()]
+                    .kind == type_kind::template_parameter &&
+            !type_table[p.unqualified()].operand.cv() &&
+            arguments[i].category == value_category::lvalue &&
+            type_table[a.unqualified()].kind != type_kind::function &&
+            class_parameter_of_guide(type_table[p.unqualified()].operand)) {
+            failed.value() = true;
+            return analysis_result::well_formed;
+        }
         adjust_call_deduction(p, a, arguments[i].category);
         /* [temp.deduct.call]/4.1: "the transformed A can be more
            cv-qualified than the deduced A": an array's cv-qualifiers are its
