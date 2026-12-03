@@ -22,6 +22,7 @@ A set whose files are not on this machine is named as missing, not an error.
 --keep-g       keep -g in postgres' flags (it builds with -g; VIR lowers the same functions
                with or without it, so -g is removed by default: line tables cost time)
 --bin-dir DIR  tools from DIR (default build/src, or $VCC_BIN)
+--list REASON  also print every TU:function that falls back for REASON
 --level L      the level, -O2 (default) or -O3 (with the vectorizer); x86-64 lowers the same way
 --target T     the suites for target T instead of aarch64-linux-gnu (x86_64-linux-gnu,
                x86_64-w64-mingw32, ...): what x86-64's lowering leaves to the direct emitter
@@ -54,6 +55,7 @@ TOP = option('--top', 0, int)
 TARGET = option('--target', '', str)
 if TARGET == 'x86_64':
     TARGET = 'x86_64-linux-gnu'
+LIST = option('--list', '', str)
 KEEPG = '--keep-g' in sys.argv
 if KEEPG:
     sys.argv.remove('--keep-g')
@@ -195,6 +197,8 @@ def table(name, jobs, res):
             cnt[reason] += n
             nt[reason] += 1
             ex.setdefault(reason, (f'{label}:{fn}', detail))
+            if reason == LIST:
+                print(f'   {reason}: {label}:{fn} x{n}  [{detail}]')
     print(f'\n== {name}{" (-g removed from the flags)" if name == "postgres" and not KEEPG else ""}: {len(jobs)} TUs, {len(bad)} without a statistic '
           f'(vpp failed or timed out), {sum(1 for r in ok if r[1])} more exited nonzero after printing one')
     print(f'   functions: {att} attempted, {low} through VIR ({100 * low / max(att, 1):.1f} %), '

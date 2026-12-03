@@ -77,6 +77,8 @@ struct a64_vir_context {
     uint32_t edit_first;          /* ... the first */
     bool
         frame_is_at_risk; /* x17 held data across a frame access: the frame must stay small */
+    bool fp_kept_on_stack; /* an asm that clobbers fp in a function with a
+                              frame record: x29 pushed before it, popped after */
     bool
         tail; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool
@@ -359,6 +361,7 @@ namespace codegen
 VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                              const vir::Insn *in, uint8_t res);
 VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_pair_access(common::tbuf *rb, const char *op, uint32_t d);
 /* moves.cpp: a move between VIR register bytes of one class */
 VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src);
 } // namespace codegen

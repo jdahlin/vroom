@@ -215,6 +215,8 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         return false;
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
+    if (e->vir_builder)
+        e->vir_builder->failure_detail[0] = 0;
     if (e->unit->vir_statistics)
         e->unit->vir_attempted++;
     timed = e->unit->vir_statistics && e->unit->vir_pass_switch.time;

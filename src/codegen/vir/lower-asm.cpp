@@ -107,6 +107,66 @@ void asm_x87_plan(codegen_context *e, AsmPlan *o, uint32_t address, bool st1,
         o->bits |= VIR_ASM_INOUT;
 }
 
+/* an "f" input (any x87 register, clang's): st(0) when no other input takes
+   it, else st(1) (*st1); true for st(0), where it stays below an output.
+   Inputs after i that name "t" or "u" are seen too; an output in st(1) is
+   not taken with one */
+bool asm_x87_free_place(codegen_context *e, const ast_asm_statement *a,
+                        const AsmPlan *plan, uint32_t i, bool *st1)
+{
+    cc::Context *c = e->compile_context;
+    bool used[2] = {false, false};
+
+    for (uint32_t k = 0; k < a->nout + a->nin; k++) {
+        if (k == i)
+            continue;
+        if (k < i && plan[k].kind == A64_ASM_OPERAND_X87) {
+            bool upper = (plan[k].bits & VIR_ASM_X87_ST1) != 0;
+            if (k < a->nout && upper)
+                asm_fail(e, "an \"f\" input with an output in st(1)");
+            if (k >= a->nout)
+                used[upper] = true;
+            continue;
+        }
+        const char *cs = c->strs[a->ops[k].constraint - 1].s;
+        if (k >= a->nout && strchr(cs, 't'))
+            used[0] = true;
+        if (k >= a->nout && strchr(cs, 'u'))
+            used[1] = true;
+    }
+    if (!used[0]) {
+        *st1 = false;
+        return true;
+    }
+    if (used[1])
+        asm_fail(e, "a third x87 input");
+    *st1 = true;
+    return false;
+}
+
+/* a 16-byte operand in two general registers, through its address: on
+   x86-64 an "A" one in rdx:rax (clang's), on arm64 an __int128 "r" one in
+   two consecutive registers, %H the second (GCC's, as the direct emitter) */
+bool asm_is_pair(codegen_context *e, const char *cs, uint32_t en)
+{
+    cc::Context *c = e->compile_context;
+
+    if (CODEGEN_IS_X64(c))
+        return strchr(cs, 'A') && codegen_type_size(c, N(en)->ty) > 8;
+    return strpbrk(cs, "rg") && codegen_type_is_wide(c, N(en)->ty);
+}
+
+/* arm64: two consecutive free general registers for a pair, the first */
+uint8_t asm_register_pair_take(codegen_context *e, uint32_t *used)
+{
+    for (int r = 0; r < 28; r += 2)
+        if ((r < 16 || r > 18) && !(*used >> r & 3)) {
+            *used |= 3u << r;
+            return static_cast<uint8_t>(r);
+        }
+    asm_fail(e, "out of general register pairs");
+}
+
 /* an expression the builder can take the address of */
 bool asm_is_lvalue(cc::Context *c, uint32_t en)
 {
@@ -124,7 +184,31 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
     cc::ast_qualified_type t = N(en)->ty;
     codegen_lvalue l;
 
-    if (codegen_type_size(c, t) > 8) {
+    if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AST_NODE_FLOAT_NUMBER) {
+        /* a long double constant: its x87 bytes in a slot */
+        u128 q;
+        uint8_t bytes[10];
+        uint64_t image[2] = {0, 0};
+
+        memcpy(&q, &c->fpool[N(en)->a + 1], sizeof q);
+        common::softfloat_to_x87(q, bytes);
+        memcpy(image, bytes, sizeof bytes);
+        l = {.kind = CODEGEN_LVALUE_FRAME,
+             .align = 16,
+             .offset = virbuild_walk_slot_permanent(e, 16, 16)};
+        for (int k = 0; k < 2; k++) {
+            codegen_lvalue half = l;
+            int r = virbuild_treg(e);
+
+            half.offset += 8 * k;
+            virbuild_register_write(
+                e, r,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                          static_cast<int64_t>(image[k])));
+            virbuild_store(e, r, &half, 8);
+            virbuild_tfree(e, r);
+        }
+    } else if (codegen_type_size(c, t) > 8) {
         if (!asm_is_lvalue(c, en))
             asm_fail(e, "an x87 input of a long double value");
         l = virbuild_walk_lvalue_emit(e, en);
@@ -280,8 +364,8 @@ void asm_alternative_choose(codegen_context *e, const ast_asm_statement *a,
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
                      bool *bad)
 {
-    static const char *const ignored[] = {"memory", "cc", "flags", "dirflag",
-                                          "fpsr"};
+    static const char *const ignored[] = {"memory",  "cc",   "flags",
+                                          "dirflag", "fpsr", "unwind"};
     int r = x64_asm_register_lookup(s);
 
     if (r >= XMM0) {
@@ -421,8 +505,8 @@ int asm_register_variable(codegen_context *e, uint32_t en)
     return r;
 }
 
-/* the next free general register for an operand: x0-x15, then x19-x28 (saved by the prologue
-   as clobbers are); on x86-64 the
+/* the next free general register for an operand: x0-x15, then x19-x28
+   (callee-saved: the asm clobbers it); on x86-64 the
    caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
 uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 {
@@ -560,9 +644,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                                static_cast<char *>(__builtin_alloca(room + 1)));
         /* (the x87 stack, rdx:rax: the direct emitter's) */
         for (uint32_t i = 0; i < nops; i++)
-            if (strpbrk(cons[i], "fYy") ||
+            if (strpbrk(cons[i], "Yy") ||
+                (i < a->nout && strchr(cons[i], 'f')) ||
                 (strchr(cons[i], 'A') &&
-                 codegen_type_size(c, N(a->ops[i].expr)->ty) > 8))
+                 codegen_type_size(c, N(a->ops[i].expr)->ty) > 16))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
     }
     for (uint32_t clobber : a->clobbers_range()) {
@@ -582,8 +667,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             clobbered_float |= 1u << r;
             continue;
         }
-        if (strcmp(s, "memory") && strcmp(s, "cc"))
-            bad = true;
+        if (strcmp(s, "memory") && strcmp(s, "cc") && strcmp(s, "unwind"))
+            bad = true; /* ("unwind": C has no exception to unwind) */
     }
     if (bad)
         asm_fail(e,
@@ -598,6 +683,16 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             (1u << RSP) | (1u << RBP) | (1u << R10) | (1u << R11) | (1u << R12);
         used_float = clobbered_float | 0xc000u;
     }
+    /* inputs that are inlined parameters still holding their constant
+       argument, read before an output's lvalue ends that (the direct
+       emitter's rule; rip_rel_ptr: "=r"(p) : "i"(p)) */
+    codegen_value bound[64];
+    uint64_t bound_mask = 0;
+    for (uint32_t i = a->nout; i < nops && i < 64; i++)
+        if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&
+            strpbrk(c->strs[a->ops[i].constraint - 1].s, "in") &&
+            walk_parameter_constant_get(e, N(a->ops[i].expr)->a, &bound[i]))
+            bound_mask |= 1ull << i;
     AsmPlan *plan =
         static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
@@ -613,10 +708,15 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             uint32_t *mine = &fixed_inputs;
             if (i < a->nout)
                 mine = &fixed_outputs;
-            if ((clobbered_integer >> r & 1) || (*mine >> r & 1))
+            uint32_t bits = 1u << r;
+            if (x64 && asm_is_pair(e, cons[i], a->ops[i].expr))
+                bits |= 1u << RDX;
+            else if (asm_is_pair(e, cons[i], a->ops[i].expr))
+                asm_fail(e, "a register variable of 16 bytes");
+            if ((clobbered_integer & bits) || (*mine & bits))
                 asm_fail(e, "a register two operands or a clobber fix");
-            *mine |= 1u << r;
-            fixed_used |= 1u << r;
+            *mine |= bits;
+            fixed_used |= bits;
         }
     }
     used |= fixed_used;
@@ -631,6 +731,21 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         o->ast_type = N(en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
         o->early = strchr(cs, '&') != nullptr;
+        if (asm_is_pair(e, cs, en)) {
+            if (a->nlabel)
+                asm_fail(e, "a 16-byte register output of asm goto");
+            codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
+            int r = virbuild_laddr(e, &l);
+
+            o->kind = A64_ASM_OPERAND_PAIR;
+            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->reg = vir::VIR_REGISTER_NONE;
+            o->bits |= VIR_ASM_INOUT;
+            if (o->inout)
+                o->bits |= VIR_ASM_SVE_READ;
+            virbuild_tfree(e, r);
+            continue;
+        }
         if (x64 && strpbrk(cs, "tu")) {
             /* (a float or double through a slot, stored to its lvalue after) */
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
@@ -755,13 +870,32 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         for (const char *p = cs; *p; p++)
             if (*p >= '0' && *p <= '9')
                 tied = atoi(p);
-        if (x64 && (strpbrk(cs, "tu") ||
+        if (asm_is_pair(e, cs, en) ||
+            (tied >= 0 && static_cast<uint32_t>(tied) < a->nout &&
+             plan[tied].kind == A64_ASM_OPERAND_PAIR)) {
+            if (!asm_is_lvalue(c, en))
+                asm_fail(e, "a 16-byte register input not an lvalue");
+            codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
+            int r = virbuild_laddr(e, &l);
+
+            o->kind = A64_ASM_OPERAND_PAIR;
+            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->reg = vir::VIR_REGISTER_NONE;
+            o->bits |= VIR_ASM_SVE_READ;
+            virbuild_tfree(e, r);
+            continue;
+        }
+        if (x64 && (strpbrk(cs, "tuf") ||
                     (tied >= 0 && static_cast<uint32_t>(tied) < a->nout &&
                      plan[tied].kind == A64_ASM_OPERAND_X87))) {
-            bool st1 = strchr(cs, 'u') != nullptr;
+            bool st1 = strchr(cs, 'u') != nullptr, kept = false;
             if (tied >= 0)
                 st1 = (plan[tied].bits & VIR_ASM_X87_ST1) != 0;
+            else if (!strpbrk(cs, "tu"))
+                kept = asm_x87_free_place(e, a, plan, i, &st1);
             asm_x87_plan(e, o, asm_x87_address(e, en), st1, true, false);
+            if (kept)
+                o->bits |= VIR_ASM_X87_KEPT;
             continue;
         }
         if (!x64 && tied < 0 && codegen_type_is_sve(c, o->ast_type)) {
@@ -821,6 +955,13 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue;
         }
         codegen_value v = virbuild_walk_value_emit(e, en);
+        if (i < 64 && (bound_mask >> i & 1) &&
+            v.kind != CODEGEN_VALUE_CONSTANT &&
+            v.kind != CODEGEN_VALUE_ADDRESS) {
+            if (v.kind == CODEGEN_VALUE_REGISTER)
+                virbuild_tfree(e, v.register_number);
+            v = bound[i];
+        }
         if (v.kind != CODEGEN_VALUE_CONSTANT &&
             v.kind != CODEGEN_VALUE_ADDRESS && !reg_ok && !mem_ok &&
             strpbrk(cs, "iInJKLMN") &&
@@ -886,8 +1027,14 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             o->reg = asm_vector_register_take(e, &used_float, o->low);
             continue;
         }
-        if (o->kind == A64_ASM_OPERAND_X87) {
+        if (o->kind == A64_ASM_OPERAND_X87 || o->kind == A64_ASM_OPERAND_PAIR) {
             o->reg = asm_register_take(e, &used);
+            if (o->kind == A64_ASM_OPERAND_PAIR && !x64) {
+                uint32_t low = asm_register_pair_take(e, &used);
+
+                o->bits |= low << 27;
+                clobbered_integer |= 3u << low;
+            }
             continue;
         }
         if (o->kind == A64_ASM_OPERAND_SVE) {
@@ -1004,6 +1151,13 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             values[nv++] = o->slot_address;
         }
     }
+    /* (rdx:rax, which the lowering loads and stores around a pair) */
+    for (uint32_t i = 0; x64 && i < nops; i++)
+        if (plan[i].kind == A64_ASM_OPERAND_PAIR)
+            clobbered_integer |= (1u << RAX) | (1u << RDX);
+    /* (an operand in x19-x28: the prologue saves it, as a clobber's) */
+    if (!x64)
+        clobbered_integer |= used & 0x1ff80000u;
     words[nw++] = clobbered_integer;
     words[nw++] = clobbered_float;
     uint32_t type = vir::VIR_TYPE_VOID;

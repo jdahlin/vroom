@@ -250,11 +250,14 @@ inline constexpr uint32_t VIR_ASM_SVE_PREDICATE = 1u << 25;
 inline constexpr uint32_t VIR_ASM_SVE_READ = 1u << 26;
 /* an x87 operand (A64_ASM_OPERAND_X87, its address in the register): in
    st(1) ("u") rather than st(0), read (VIR_ASM_SVE_READ: loaded before the
-   template), written (VIR_ASM_INOUT: stored after), its size (4, 8, 10) */
+   template), written (VIR_ASM_INOUT: stored after), its size (4, 8, 10);
+   VIR_ASM_X87_KEPT: an "f" input in st(0), which an output in st(0) does not
+   replace (clang: the asm pushes the output above it) */
 inline constexpr uint32_t VIR_ASM_X87_ST1 = 1u << 25;
+inline constexpr uint32_t VIR_ASM_X87_KEPT = 1u << 31;
 inline uint32_t vir_asm_x87_size(uint32_t d)
 {
-    return d >> 27;
+    return d >> 27 & 0xf;
 }
 inline uint32_t vir_asm_sve_number(uint32_t d)
 {
