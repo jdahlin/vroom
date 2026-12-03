@@ -87,12 +87,12 @@ void virbuild_slots_place(codegen_context *e, vir::Function *f,
         group_offset = static_cast<int64_t *>(calloc(n, sizeof *group_offset));
         group = static_cast<uint32_t *>(
             calloc(2 * static_cast<size_t>(n), sizeof *group));
-        apart = static_cast<uint8_t *>(calloc(3 * static_cast<size_t>(n), 1));
+        apart = static_cast<uint8_t *>(calloc(4 * static_cast<size_t>(n), 1));
         order = static_cast<uint32_t *>(calloc(n, sizeof *order));
     }
     if (size && group_offset && group && apart && order) {
         uint32_t *align = group + n, groups;
-        uint8_t *alone = apart + n, *placed = alone + n;
+        uint8_t *alone = apart + n, *placed = alone + n, *early = placed + n;
 
         /* -O0's named locals stay where the source put them, with or without -g
          * (the debugger's view, and -g must not change the code) */
@@ -100,11 +100,17 @@ void virbuild_slots_place(codegen_context *e, vir::Function *f,
             if (V->slots[k].is_pinned && V->slots[k].final_slot < n)
                 apart[V->slots[k].final_slot] = 1;
         groups = vir::slot_colour(f, apart, group, size, align, alone);
+        /* a retargeted copy's destination is written before the walker gave
+         * it its range, while an earlier owner of those bytes may still be
+         * live: not at its walker distance (its own object) */
+        for (uint32_t k = 0; k < V->slot_count; k++)
+            if (V->slots[k].written_early && V->slots[k].final_slot < n)
+                early[V->slots[k].final_slot] = 1;
         /* the slots kept alone that the walker placed: by walker offset, then
          * each run of overlapping ranges as one object */
         uint32_t m = 0;
         for (uint32_t k = 0; k < n; k++)
-            if (alone[k] && !apart[k] &&
+            if (alone[k] && !apart[k] && !early[k] &&
                 !(f->slot[k].flags & vir::VIR_SLOT_FLAG_PARAM) &&
                 f->slot[k].hint != INT64_MIN && f->slot[k].size &&
                 f->slot[k].size <= INT32_MAX)
