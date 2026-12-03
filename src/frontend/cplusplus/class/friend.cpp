@@ -442,15 +442,27 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
                               "the identifier of an elaborated-type-specifier "
                               "resolves to a class-name",
                               "dcl.type.elab");
+        /* a class of another namespace: an enclosing one, or one a
+           using-directive makes visible from a namespace that does not
+           lie inside the space ([namespace.udir]/2: its names appear as
+           if in the nearest namespace that encloses both, which is then
+           outside the space), is not considered by the lookup either */
         bool outside = is_namespace(found.found_in) &&
                        found.found_in != space &&
-                       namespace_encloses(found.found_in, space);
+                       !namespace_encloses(space, found.found_in);
         /* the scopes lookup considers: the innermost enclosing namespace
            (or block, /11) and the classes inside it, c and those around
            c (friend class Nested; names c's own member class) */
         bool considered = !is_namespace(found.found_in) ||
                           (x.enclosing == space && found.found_in == space &&
                            !entity_table.bound_by_using(space, name));
+        /* [namespace.udir]/2: a namespace nested in the space, named by a
+           using-directive of the space (or inside it), appears as if its
+           names were the space's own: found by the lookup */
+        if (is_namespace(found.found_in) && found.found_in != space &&
+            namespace_encloses(space, found.found_in) &&
+            x.enclosing == found.found_in)
+            considered = true;
         /* ... a base's injected-class-name is a member of those classes
            ([class.pre]/2), whichever namespace the base is of */
         for (entity_index k = c;
