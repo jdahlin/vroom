@@ -3334,6 +3334,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             copy_usable = true;
         if (copy_usable)
             copy_ok = true;
+        /* [class.copy.ctor]/10.1: a union-like class X's copy constructor is
+           deleted when X "has a variant member with a non-trivial copy
+           constructor", usable or not (libc++'s variant: its __union of an
+           __alt<std::string>) */
+        if (x.union_ && !trivial_copy_constructor(k))
+            copy_ok = false;
         /* [class.default.ctor]/2.1: a constructor template whose template
            arguments all have defaults and that takes no parameter (libc++'s
            unique_ptr()) is the subobject's default constructor */
