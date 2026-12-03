@@ -147,6 +147,77 @@ int asm_clobber_float(const char *s, bool *bad)
     return -1;
 }
 
+/* x86-64: each operand's constraint (cons[i]) in the first of the
+   statement's alternatives whose fixed registers (a b c d S D) do not
+   collide, as x64_asm picks it; a flag output ("=@cc<cond>") reads as "=r"
+   (the lowering sets it from the condition) */
+void asm_alternative_choose(codegen_context *e, const ast_asm_statement *a,
+                            const char **cons, char *buffer)
+{
+    cc::Context *c = e->compile_context;
+    uint32_t nops = a->nout + a->nin;
+    unsigned alternatives = 1;
+
+    for (uint32_t i = 0; i < nops; i++) {
+        unsigned count = 1;
+        for (const char *p = c->strs[a->ops[i].constraint - 1].s; *p; p++)
+            count += *p == ',';
+        if (count > alternatives)
+            alternatives = count;
+    }
+    for (unsigned alt = 0; alt < alternatives; alt++) {
+        bool valid = true;
+        char *start = buffer;
+        uint32_t occupied = 0, early = 0;
+
+        for (uint32_t clobber : a->clobbers_range()) {
+            int r = x64_asm_register_lookup(c->strs[clobber - 1].s);
+            if (r >= 0 && r < 32)
+                occupied |= 1u << r;
+        }
+        for (uint32_t i = 0; i < nops && valid; i++) {
+            const char *original = c->strs[a->ops[i].constraint - 1].s;
+            const char *cs = original;
+
+            for (unsigned k = 0; k < alt && cs; k++) {
+                cs = strchr(cs, ',');
+                if (cs)
+                    cs++;
+            }
+            if (!cs) {
+                valid = false;
+                break;
+            }
+            size_t len = strcspn(cs, ",");
+            char *copy = buffer;
+            buffer += len + 2;
+            copy[0] = ' ';
+            if (i < a->nout)
+                copy[0] = original[0];
+            memcpy(copy + 1, cs, len);
+            copy[len + 1] = 0;
+            cons[i] = copy;
+            if (i < a->nout && strstr(copy, "@cc")) {
+                cons[i] = "=r";
+                continue;
+            }
+            int r = asm_fixed_letter(true, copy);
+            if (r >= 0) {
+                if ((occupied | early) >> r & 1)
+                    valid = false;
+                if (i < a->nout && strchr(copy, '&'))
+                    early |= 1u << r;
+                if (i >= a->nout)
+                    occupied |= 1u << r;
+            }
+        }
+        if (valid)
+            return;
+        buffer = start;
+    }
+    asm_fail(e, "no x86-64 constraint alternative");
+}
+
 /* an x86-64 clobber: into *integer or *vector, *bad when it names one the
    function cannot give up (rsp, rbp) or no register the builder knows */
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
@@ -417,11 +488,19 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         return false;
     if (nops + a->nlabel > 255) /* (a descriptor's index is a byte) */
         asm_fail(e, "more than 255 operands and labels");
+    const char **cons = static_cast<const char **>(
+        __builtin_alloca((nops + 1) * sizeof(const char *)));
+    for (uint32_t i = 0; i < nops; i++)
+        cons[i] = c->strs[a->ops[i].constraint - 1].s;
     if (x64) {
-        /* (alternatives, flag outputs, the x87 stack, rdx:rax: the direct
-           emitter's) */
+        size_t room = 0;
         for (uint32_t i = 0; i < nops; i++)
-            if (strpbrk(c->strs[a->ops[i].constraint - 1].s, ",@tufAYy"))
+            room += strlen(cons[i]) + 2;
+        asm_alternative_choose(e, a, cons,
+                               static_cast<char *>(__builtin_alloca(room + 1)));
+        /* (the x87 stack, rdx:rax: the direct emitter's) */
+        for (uint32_t i = 0; i < nops; i++)
+            if (strpbrk(cons[i], "tufAYy"))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
     }
     for (uint32_t clobber : a->clobbers_range()) {
@@ -467,7 +546,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         int r = asm_register_variable(e, a->ops[i].expr);
 
         if (r < 0)
-            r = asm_fixed_letter(x64, c->strs[a->ops[i].constraint - 1].s);
+            r = asm_fixed_letter(x64, cons[i]);
         if (r >= 0) {
             uint32_t *mine = &fixed_inputs;
             if (i < a->nout)
@@ -481,7 +560,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     used |= fixed_used;
     /* outputs: where each goes */
     for (uint32_t i = 0; i < a->nout; i++) {
-        const char *cs = c->strs[a->ops[i].constraint - 1].s;
+        const char *cs = cons[i];
         uint32_t en = a->ops[i].expr;
         AsmPlan *o = &plan[i];
         bool mem_ok = strpbrk(cs, letters.mem) != nullptr,
@@ -562,9 +641,17 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                 virbuild_tfree(e, v.register_number);
         }
     }
+    /* x86-64: the xmm registers left for inputs; past them an input that
+       may be memory ("xm") is (clang under the same pressure) */
+    int vector_budget = 14 - __builtin_popcount(clobbered_float & 0x3fffu);
+    for (uint32_t i = 0; i < a->nout; i++)
+        vector_budget -= plan[i].kind == A64_ASM_OPERAND_VECTOR_REGISTER;
+    for (uint32_t i = a->nout; i < nops; i++)
+        if (strpbrk(cons[i], letters.vector) && !strpbrk(cons[i], "m"))
+            vector_budget--;
     /* inputs */
     for (uint32_t i = a->nout; i < nops; i++) {
-        const char *cs = c->strs[a->ops[i].constraint - 1].s;
+        const char *cs = cons[i];
         uint32_t en = a->ops[i].expr;
         AsmPlan *o = &plan[i];
         bool reg_ok = strpbrk(cs, letters.reg) != nullptr,
@@ -600,7 +687,18 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             o->inout = true;
             continue;
         }
-        if (strpbrk(cs, letters.vector) && !reg_ok) {
+        bool spill = false;
+        if (x64 && mem_ok && strpbrk(cs, letters.vector) && !reg_ok &&
+            tied < 0) {
+            if (vector_budget > 0)
+                vector_budget--;
+            else
+                spill = N(en)->op == cc::AST_NODE_VARIABLE ||
+                        N(en)->op == cc::AST_NODE_INDEX ||
+                        N(en)->op == cc::AST_NODE_MEMBER ||
+                        N(en)->op == cc::AST_NODE_DEREFERENCE;
+        }
+        if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
 
             if (x64 && o->lane == 8)

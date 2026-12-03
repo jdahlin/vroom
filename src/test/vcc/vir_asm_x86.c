@@ -1,6 +1,7 @@
 /* x86-64 inline asm through VIR: register, fixed-register, memory and
    immediate operands, "+", "=&", matching constraints, register variables,
-   clobbers, modifiers, %[name], xmm operands and asm goto with outputs
+   clobbers, modifiers, %[name], xmm operands, asm goto with outputs,
+   constraint alternatives and flag outputs
    (an x86-64 test: other targets return 0 at once) */
 #include <stdio.h>
 
@@ -109,6 +110,21 @@ five:
     return y + 100;
 }
 
+__attribute__((noinline)) int alternatives(int x)
+{
+    int r;
+    __asm__("movl %1, %0" : "=r,r"(r) : "m,r"(x));
+    __asm__("addl $2, %0" : "+&a,&r"(r) : : "cc");
+    return r;
+}
+
+__attribute__((noinline)) int flag(unsigned a, unsigned b)
+{
+    _Bool below;
+    __asm__("cmpl %2, %1" : "=@ccb"(below) : "r"(a), "r"(b));
+    return below;
+}
+
 int main(void)
 {
     int m = 10;
@@ -128,6 +144,8 @@ int main(void)
     fail |= root(16.0) != 4.0;
     fail |= zero(0) != 0 || zero(3) != 1;
     fail |= goto_out(4) != 105 || goto_out(1) != 4;
+    fail |= alternatives(5) != 7;
+    fail |= flag(1, 2) != 1 || flag(3, 2) != 0;
     printf("%d\n", fail);
     return fail;
 }

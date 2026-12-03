@@ -129,6 +129,13 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     }
     x64_asm_template_append(e, rb, a, e->current_location, op, nplus,
                             trampolines, serial);
+    /* flag outputs ("=@cc<cond>"): the condition into the output's register */
+    for (uint32_t k = 0; k < a->nout; k++) {
+        const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");
+
+        if (flag)
+            x64_asm_flag_output_append(rb, flag + 3, op[k].register_number);
+    }
     for (uint32_t k = 0; nslot && k <= a->nlabel; k++) {
         if (k) {
             common::vtext_string_append(rb, "\n.LBB");

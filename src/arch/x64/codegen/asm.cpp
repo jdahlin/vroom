@@ -519,6 +519,19 @@ VPRIV int x64_asm_register_lookup(const char *s)
     return x64_asm_register_find(s);
 }
 
+VPRIV void x64_asm_flag_output_append(common::tbuf *rb, const char *condition,
+                                      int r)
+{
+    common::vtext_string_append(rb, "\n\tset");
+    common::vtext_string_append(rb, condition);
+    common::vtext_char_append(rb, ' ');
+    x64_asm_register_append(rb, r, 1, false);
+    common::vtext_string_append(rb, "\n\tmovzbl ");
+    x64_asm_register_append(rb, r, 1, false);
+    common::vtext_string_append(rb, ", ");
+    x64_asm_register_append(rb, r, 4, false);
+}
+
 } // namespace codegen
 
 VPRIV void x64_asm(codegen_context *e, uint32_t n)

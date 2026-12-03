@@ -462,5 +462,8 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
 VPRIV bool x64_asm_immediate_check(int ch, i128 v);
 /* the register a clobber or register variable names, -1 none */
 VPRIV int x64_asm_register_lookup(const char *s);
+/* a flag output's value in register r: set<condition>, then zero-extended */
+VPRIV void x64_asm_flag_output_append(common::tbuf *rb, const char *condition,
+                                      int r);
 } // namespace codegen
 #endif
