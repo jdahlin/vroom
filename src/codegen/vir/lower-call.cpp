@@ -1399,10 +1399,19 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             virbuild_ext(e, q, virbuild_walk_type_size(c, ty),
                          virbuild_walk_type_is_signed(c, ty));
         if (virbuild_local(e, sym, &home)) {
-            virbuild_store(e, q, &home,
-                           pc == vir::VIR_CLASS_INT
-                               ? virbuild_walk_type_size(c, ty)
-                               : static_cast<int>(a[k].size));
+            int size = static_cast<int>(a[k].size);
+            if (pc == vir::VIR_CLASS_INT)
+                size = virbuild_walk_type_size(c, ty);
+            /* K&R: a float parameter arrives as the double the caller promoted */
+            if (pc == vir::VIR_CLASS_F64 &&
+                virbuild_walk_type_size(c, ty) == 4) {
+                virbuild_register_write(
+                    e, q,
+                    virbuild_insn_append(e, vir::VIR_OP_FTRUNC,
+                                         vir::VIR_TYPE_F32, 0, v, 0, 0));
+                size = 4;
+            }
+            virbuild_store(e, q, &home, size);
         } else {
             codegen_lvalue s = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = a[k].slot};
@@ -1609,9 +1618,9 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
         V->blocks[dispatch].terminator =
             virbuild_preir_insn_add(e, vir::VIR_OP_IBR, vir::VIR_TYPE_VOID, 0,
                                     addr, 0, targets, dispatch);
-    } else if (V->indirect_count) {
-        virbuild_fail(e, VIRBUILD_FAILURE(label_address));
     }
+    /* (labels whose address is taken without a goto *: the lowerings name them behind the
+       blocks) */
     if (!virbuild_function_emit(e))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
                                            : VIRBUILD_FAILURE(build_failed));

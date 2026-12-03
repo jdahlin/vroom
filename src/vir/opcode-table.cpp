@@ -223,6 +223,22 @@ const vir::OpcodeInfo opcode_table[256] = {
       vir::VIR_TYPE_MASK_PTR, IMM, NONE, NONE, 0, vir::VIR_EFFECT_R),
     R(vir::VIR_OP_RETADDR, "retaddr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_PTR,
       IMM, NONE, NONE, 0, vir::VIR_EFFECT_R),
+    /* the stack pointer moves: ordered against each other and every memory access */
+    R(vir::VIR_OP_ALLOCA, "alloca", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_PTR,
+      I64, NONE, NONE, 0, vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
+    R(vir::VIR_OP_STACKSAVE, "stacksave", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_PTR, NONE, NONE, NONE, 0,
+      vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
+    R(vir::VIR_OP_STACKRESTORE, "stackrestore", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_V, PTR, NONE, NONE, 0,
+      vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
+    R(vir::VIR_OP_SETJMP, "setjmp", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I32,
+      PTR, NONE, NONE, 0, vir::VIR_EFFECT_C),
+    R(vir::VIR_OP_LONGJMP, "longjmp", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_V,
+      PTR, NONE, NONE, 0, vir::VIR_EFFECT_T),
+    R(vir::VIR_OP_DEBUGTRAP, "debugtrap", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_V, IMM, NONE, NONE, 0,
+      vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
     R(vir::VIR_OP_VSPLAT, "vsplat", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_VEC | vir::VIR_TYPE_MASK_I16X8 |
           vir::VIR_TYPE_MASK_WIDE,
@@ -320,7 +336,8 @@ bool opcode_is_terminator(uint32_t op)
 {
     return (op >= vir::VIR_OP_BR && op <= vir::VIR_OP_TRAP &&
             vir::opcode_table[op].name) ||
-           op == vir::VIR_OP_INVOKE || op == vir::VIR_OP_RESUME;
+           op == vir::VIR_OP_INVOKE || op == vir::VIR_OP_RESUME ||
+           op == vir::VIR_OP_LONGJMP;
 }
 
 uint32_t type_size(uint32_t ty)

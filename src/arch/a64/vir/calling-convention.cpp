@@ -347,6 +347,24 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->result = a64_vir_return_register(in->type);
         return;
     }
+    case vir::
+        VIR_OP_SETJMP: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
+        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
+        x->clobbered[1] =
+            A64_VIR_ALLOCATABLE_FLOAT | A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+        return;
+    case vir::
+        VIR_OP_TLSADDR: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
+        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->clobbered[0] = 3;
+        return;
+    case vir::VIR_OP_AXCHG:
+    case vir::VIR_OP_AXADD:
+    case vir::
+        VIR_OP_ACAS: /* x13-x15: the operands a constant makes, the loop's status */
+        x->edge_clobbered[0] = 7ull << 13;
+        return;
     case vir::VIR_OP_RET:
         if (f->extra[in->c] == 1) {
             x->operand_count = 1;
@@ -449,17 +467,18 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
    a constant table, since every lowering thread hands it to the allocator */
 static const uint8_t a64_vir_operand_fixes[256] = {
 #define A64_VIR_FIXES(op) [vir::VIR_OP_##op] = 1,
-    A64_VIR_FIXES(PARAM) A64_VIR_FIXES(CALL) A64_VIR_FIXES(INVOKE)
-        A64_VIR_FIXES(LANDINGPAD) A64_VIR_FIXES(PROJ) A64_VIR_FIXES(RET)
-            A64_VIR_FIXES(MEMCPY) A64_VIR_FIXES(MEMSET) A64_VIR_FIXES(LOAD)
-                A64_VIR_FIXES(STORE) A64_VIR_FIXES(ADD) A64_VIR_FIXES(SUB)
-                    A64_VIR_FIXES(AND) A64_VIR_FIXES(OR) A64_VIR_FIXES(XOR)
-                        A64_VIR_FIXES(ICMP) A64_VIR_FIXES(PTRADD)
-                            A64_VIR_FIXES(SHL) A64_VIR_FIXES(LSHR)
-                                A64_VIR_FIXES(ASHR) A64_VIR_FIXES(MUL)
-                                    A64_VIR_FIXES(I2P) A64_VIR_FIXES(P2I)
-                                        A64_VIR_FIXES(TRUNC) A64_VIR_FIXES(EXT)
-                                            A64_VIR_FIXES(SELECT)
+    A64_VIR_FIXES(PARAM) A64_VIR_FIXES(CALL) A64_VIR_FIXES(
+        INVOKE) A64_VIR_FIXES(LANDINGPAD) A64_VIR_FIXES(PROJ) A64_VIR_FIXES(RET)
+        A64_VIR_FIXES(MEMCPY) A64_VIR_FIXES(MEMSET) A64_VIR_FIXES(
+            LOAD) A64_VIR_FIXES(STORE) A64_VIR_FIXES(ADD) A64_VIR_FIXES(SUB)
+            A64_VIR_FIXES(AND) A64_VIR_FIXES(OR) A64_VIR_FIXES(XOR)
+                A64_VIR_FIXES(ICMP) A64_VIR_FIXES(PTRADD) A64_VIR_FIXES(SHL)
+                    A64_VIR_FIXES(LSHR) A64_VIR_FIXES(ASHR) A64_VIR_FIXES(MUL)
+                        A64_VIR_FIXES(I2P) A64_VIR_FIXES(P2I)
+                            A64_VIR_FIXES(TRUNC) A64_VIR_FIXES(EXT)
+                                A64_VIR_FIXES(SELECT) A64_VIR_FIXES(TLSADDR)
+                                    A64_VIR_FIXES(SETJMP) A64_VIR_FIXES(AXCHG)
+                                        A64_VIR_FIXES(AXADD) A64_VIR_FIXES(ACAS)
 #undef A64_VIR_FIXES
 };
 

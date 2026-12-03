@@ -50,6 +50,13 @@ VPRIV uint32_t virbuild_value_convert_in_block(codegen_context *e, uint32_t b,
     case vir::VIR_TYPE_F32 * 8 + vir::VIR_TYPE_I32:
     case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_I64:
         return I(vir::VIR_OP_BITCAST, to, 0, v);
+    case vir::VIR_TYPE_PTR * 8 +
+        vir::VIR_TYPE_F64: /* (a pointer in a 64-bit vector) */
+        return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                 I(vir::VIR_OP_P2I, vir::VIR_TYPE_I64, 0, v));
+    case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_PTR:
+        return I(vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0,
+                 I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_I64, 0, v));
     case vir::VIR_TYPE_I64 * 8 + vir::VIR_TYPE_F32:
         return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
                  I(vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, v));
@@ -3645,10 +3652,20 @@ VPRIV codegen_value virbuild_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                        .register_number = (uint8_t)r);
 }
 
+/* pow(x, 0.25) under -ffast-math: sqrt(sqrt(x)), a double */
 VPRIV codegen_value virbuild_root4(codegen_context *e, codegen_value a)
 {
-    (void)a;
-    virbuild_fail(e, VIRBUILD_FAILURE(root4));
+    uint32_t x = virbuild_walker_value_get(e, &a, vir::VIR_TYPE_F64);
+    int r = virbuild_float_result_register(e, &a, nullptr);
+
+    x = virbuild_insn_append(e, vir::VIR_OP_FSQRT, vir::VIR_TYPE_F64, 0, x, 0,
+                             0);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_FSQRT,
+                                                 vir::VIR_TYPE_F64, 0, x, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
 {

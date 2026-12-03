@@ -57,6 +57,19 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
 
 VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
 {
+    if (!CODEGEN_IS_X64(e->compile_context) && model <= 2) {
+        /* arm64: tlsaddr, lowered as the direct emitter's sequences (x0, x1); on Darwin
+           model 3, the TLV thunk */
+        int r = virbuild_treg(e);
+        if (CODEGEN_IS_DARWIN(e->compile_context))
+            model = 3;
+
+        virbuild_register_write(
+            e, r,
+            virbuild_insn_append(e, vir::VIR_OP_TLSADDR, vir::VIR_TYPE_PTR, 0,
+                                 ref, static_cast<uint32_t>(model), 0));
+        return r;
+    }
     if (!CODEGEN_IS_X64(e->compile_context) || model > 2 ||
         (model && CODEGEN_IS_WIN64(e->compile_context)))
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
@@ -109,35 +122,76 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
     virbuild_register_write(e, r, addr);
     return r;
 }
+/* __builtin_frame_address, __builtin_return_address: frameaddr, retaddr */
 VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
 {
-    (void)ret, (void)level;
-    virbuild_fail(e, VIRBUILD_FAILURE(frame_address));
+    int r = virbuild_treg(e);
+    uint32_t op;
+    if (ret) {
+        op = vir::VIR_OP_RETADDR;
+    } else {
+        op = vir::VIR_OP_FRAMEADDR;
+    }
+
+    virbuild_register_write(
+        e, r, virbuild_insn_append(e, op, vir::VIR_TYPE_PTR, 0, level, 0, 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
+/* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
 VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 {
-    (void)n;
-    virbuild_fail(e, VIRBUILD_FAILURE(alloca));
+    uint32_t size = virbuild_walker_value_get(e, &n, vir::VIR_TYPE_I64);
+    int r;
+
+    if (n.kind == CODEGEN_VALUE_REGISTER)
+        virbuild_tfree(e, n.register_number);
+    r = virbuild_treg(e);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_ALLOCA,
+                                                 vir::VIR_TYPE_PTR, 0, size, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 VPRIV int virbuild_spget(codegen_context *e)
 {
-    virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    int r = virbuild_treg(e);
+
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_STACKSAVE,
+                                                 vir::VIR_TYPE_PTR, 0, 0, 0,
+                                                 0));
+    return r;
 }
-VPRIV __attribute__((noreturn)) void virbuild_spset(codegen_context *e, int r)
+VPRIV void virbuild_spset(codegen_context *e, int r)
 {
-    (void)r;
-    virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    virbuild_insn_append(e, vir::VIR_OP_STACKRESTORE, vir::VIR_TYPE_VOID, 0,
+                         virbuild_register_read(e, r, vir::VIR_TYPE_PTR), 0, 0);
+    virbuild_tfree(e, r);
 }
+/* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp */
 VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 {
-    (void)rbuf;
-    virbuild_fail(e, VIRBUILD_FAILURE(setjmp));
+    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+    int r;
+
+    virbuild_tfree(e, rbuf);
+    virbuild_store_table_clear(e, false);
+    r = virbuild_treg(e);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_SETJMP,
+                                                 vir::VIR_TYPE_I32, 0, p, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
-VPRIV __attribute__((noreturn)) void virbuild_longjmp(codegen_context *e,
-                                                      int rbuf)
+VPRIV void virbuild_longjmp(codegen_context *e, int rbuf)
 {
-    (void)rbuf;
-    virbuild_fail(e, VIRBUILD_FAILURE(longjmp));
+    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+
+    virbuild_tfree(e, rbuf);
+    virbuild_block_terminate(e, vir::VIR_OP_LONGJMP, p, 0, 0, 0);
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
@@ -757,6 +811,16 @@ VPRIV void virbuild_trap(codegen_context *e)
     virbuild_block_terminate(e, vir::VIR_OP_TRAP, 0, 0, 0, 0);
 }
 
+namespace codegen
+{
+VPRIV void virbuild_debugtrap(codegen_context *e, uint32_t immediate)
+{
+    virbuild_insn_append(e, vir::VIR_OP_DEBUGTRAP, vir::VIR_TYPE_VOID, 0,
+                         immediate, 0, 0);
+    virbuild_store_table_clear(e, true);
+}
+} // namespace codegen
+
 VPRIV void virbuild_prefetch(codegen_context *e, int r, int kind)
 {
     uint32_t address = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
@@ -797,7 +861,7 @@ VPRIV void virbuild_jump(codegen_context *e, uint32_t l)
 VPRIV void virbuild_jumpr(codegen_context *e, int r)
 {
     virbuild_context *V = e->vir_builder;
-    if (!CODEGEN_IS_X64(e->compile_context) || e->walk_state->instance)
+    if (e->walk_state->instance)
         virbuild_fail(e, VIRBUILD_FAILURE(computed_goto));
     if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         V->indirect_dispatch = virbuild_block_new(e);
@@ -810,7 +874,7 @@ VPRIV void virbuild_jumpr(codegen_context *e, int r)
 
 VPRIV void virbuild_named(codegen_context *e, uint32_t ref)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) || e->walk_state->instance)
+    if (e->walk_state->instance)
         virbuild_fail(e, VIRBUILD_FAILURE(label_address));
     virbuild_context *V = e->vir_builder;
     VIRBUILD_ARRAY_GROW(V->indirect_targets, V->indirect_count,

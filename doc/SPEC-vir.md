@@ -373,11 +373,17 @@ other than to equal values, must clear its UB flags (R2).
 | 64 | `call` | void, a piece type, or multi | v:ptr callee | @x signature | @x arguments | C | Section 9. Direct when `a` is a `symaddr` with addend 0 |
 | 65 | `va_start` | void | v:ptr va_list | - | - | W | Initialize the `va_list` at `a` |
 | 66 | `va_arg` | ptr | v:ptr va_list | @x one argument group | - | R,W,U | Address of the next variadic argument as that group passes it; advances the list |
-| 67 | `tlsaddr` | ptr | # emitter ref | # model (0 local-exec, 1 initial-exec, 2 general dynamic) | - | R | Address of a thread-local; based on its symbol |
+| 67 | `tlsaddr` | ptr | # emitter ref | # model (0 local-exec, 1 initial-exec, 2 general dynamic, 3 Darwin's TLV thunk) | - | R | Address of a thread-local; based on its symbol |
 | 68 | `asm` | void or multi | # asm template id | @x operands | - | C or less (8.6) | Inline assembly without label operands |
 | 69 | `barrier` | void | - | - | - | R,W | Reads and writes all exposed memory; no code |
 | 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)` |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
+| 98 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
+| 99 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
+| 100 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
+| 101 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
+| 102 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
+| 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the eight bytes of `b`, least significant first. Zero-extended result, no initial or final complement. |
 
@@ -859,8 +865,8 @@ them is run with two seeds and the outputs compared.
 13.6 Built-in externs, the only observable channel besides the exit status:
 `@vir.out_i64(i64)`, `@vir.out_f64(f64)`, `@vir.out_bytes(ptr, i64)`,
 `@malloc`, `@free`, `@abort`, `@exit`. Volatile accesses are logged as events.
-A call to any other extern, `asm`, `asmgoto`, `tlsaddr`, `frameaddr` and
-`retaddr` stop the run with `unsupported`, exit status 3.
+A call to any other extern, `asm`, `asmgoto`, `tlsaddr`, `frameaddr`,
+`retaddr`, `alloca`, `stacksave` and `stackrestore` stop the run with `unsupported`, exit status 3.
 
 13.7 Calls between functions of the unit pass group values directly; no
 register assignment is modelled. `va_start`/`va_arg` use an interpreter list
