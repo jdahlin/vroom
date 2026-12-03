@@ -255,6 +255,13 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
                specialization: no type without typename ([temp.res]/4) */
             if (class_name && dependent)
                 return name_class::dependent;
+            /* [temp.res]/4 (as above): a member the parser finds nothing for
+               in a specialization of a class template whose base is its
+               parameter (template<class B> struct M : B) is the argument's:
+               no type without typename.  M<A, I>::initialize(x); is a call,
+               not a declaration */
+            if (class_name && class_known && p.names.has_dependent_base(scope))
+                return name_class::dependent;
             return name_class::unknown;
         default:
             return name_class::not_a_type;
