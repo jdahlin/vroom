@@ -93,10 +93,21 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
         return qualifier_chain_function_set(names, count, at, out);
     }
     out.at = at;
+    owned_array<entity_index> declared;
+    collected_names = &declared;
     lookup_result found =
         lookup_unqualified(tokens.identifier(at), lookup_filter::any);
+    collected_names = nullptr;
     if (found.ambiguous)
         return false;
+    /* [namespace.udir]/6: functions of several namespaces (nominated by
+       using-directives) are one overload set; those declared after the
+       template being instantiated are told apart only for a call */
+    if (!lookup_horizon && functions_of_several_namespaces(found, declared)) {
+        for (entity_index d : declared)
+            overload_set(d, out.functions);
+        return true;
+    }
     if (found.unknown) {
         /* function templates of the name, and the functions beside them */
         if (!function_template_of(found.unknown_entity))

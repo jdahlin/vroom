@@ -3363,7 +3363,7 @@ class semantic_analysis
                                    lookup_filter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
-    owned_array<entity_index> *collected_names = nullptr;
+    mutable owned_array<entity_index> *collected_names = nullptr;
     bool functions_of_several_namespaces(
         const lookup_result &found,
         const owned_array<entity_index> &declared) const;
