@@ -240,7 +240,7 @@ void virbuild_promote_insert_after(virbuild_context *V, uint32_t i, uint32_t p)
 /* exceptions: a landing pad takes no parameters (SPEC-vir.md 8.8), so a slot read in a block a pad reaches
  * stays in memory (a promoted one would need its value as the pad's parameter when invokes unwind to the pad
  * with different values; doc/PLAN-vir-eh.md E7).  work: block_count words, reached: block_count bytes. */
-namespace codegen
+namespace
 {
 void virbuild_promote_pad_reads_mark(virbuild_context *V, uint8_t *bad,
                                      uint32_t *work, uint8_t *reached)
@@ -280,7 +280,7 @@ void virbuild_promote_pad_reads_mark(virbuild_context *V, uint8_t *bad,
             bad[V->insns[a].insn.a] = 1;
     }
 }
-} // namespace codegen
+} // namespace
 
 /* a slot whose address does not escape, read and written only as fields (offset, size) that
  * do not overlap, becomes one variable per field: its loads read the value the field holds
@@ -313,8 +313,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         /* (promoted by an earlier run: its stores are dead, its loads gone) */
         bad[s] = V->slots[s].is_promoted || V->slots[s].is_pinned;
     if (V->eh_used)
-        codegen::virbuild_promote_pad_reads_mark(V, bad, fof + np0,
-                                                 bad + V->slot_count);
+        virbuild_promote_pad_reads_mark(V, bad, fof + np0, bad + V->slot_count);
     /* a slot escapes when its address is anything but the address of a load or store (the
 	 * walker's exposed flag is set by any address taken, *(T *)&x too) */
     for (uint32_t i = 0; i < np0; i++) {
