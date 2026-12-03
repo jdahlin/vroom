@@ -238,7 +238,7 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
     if (i->op == vir::VIR_OP_RETADDR) {
         l.offset = 8;
         x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
-    } else if (!level && L->ms) {
+    } else if (!level && CODEGEN_IS_WIN64(e->compile_context)) {
         /* Windows: the establisher frame (rbp less the save area, as clang's
            llvm.frameaddress), which MinGW's setjmp hands UCRT's unwinding longjmp */
         x64_record_emit_three_registers(e, X64_OP_FRAMEADDR, 8, d,
@@ -879,7 +879,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64_OP_ANDI, 8, d, d,
                                         X64_REGISTER_NONE)
             ->immediate = -16;
-        if (L->ms) {
+        if (CODEGEN_IS_WIN64(e->compile_context)) {
             /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
                page, rax the size (it keeps every register; rax's value waits in the
                scratch register) */
@@ -1204,16 +1204,17 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (L->uses_ymm && !x64_vir_passes_wide(L->function, i->b, false))
             x64_vir_text_append(L, "\tvzeroupper\n");
         uint32_t ng = L->function->extra[i->c];
+        bool callms = vir::signature_is_ms(L->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
         for (uint32_t k = 0; k < ng; k++) {
             int off;
             uint8_t r =
-                x64_vir_argument_register(L->function, i->b, k, &off, L->ms);
+                x64_vir_argument_register(L->function, i->b, k, &off, callms);
             if (r == vir::VIR_REGISTER_NONE) {
                 stacked = true;
                 uint32_t bytes =
-                    x64_vir_stack_object_size(L->function, i->b, k, L->ms);
+                    x64_vir_stack_object_size(L->function, i->b, k, callms);
                 int word_bytes = 8;
                 if (bytes)
                     word_bytes = static_cast<int>(bytes);
@@ -1228,16 +1229,16 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             } else if (VIR_REGISTER_CLASS(r))
                 nf++;
         }
-        if (L->ms && total < 32)
+        if (callms && total < 32)
             total = 32; /* the shadow space */
         int outgoing_align = static_cast<int>(
             x64::vir_stack_argument_alignment(L->function, i->b));
-        if (L->ms)
+        if (callms)
             outgoing_align = 16;
         total = (total + outgoing_align - 1) & -outgoing_align;
         /* (Windows x64: a musttail call jumps past the epilogue as clang's; the shadow space is
            the caller's caller's, stack arguments go to the caller's own incoming words) */
-        if (musttail && total && !L->ms) /* the direct emitter says why */
+        if (musttail && total && !callms) /* the direct emitter says why */
             x64_vir_fail(L, VIRBUILD_FAILURE(musttail));
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
@@ -1247,7 +1248,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             CODEGEN_REFERENCE_KIND(target->a) == CODEGEN_REFERENCE_TLS_GD;
         bool sibling =
             !musttail && !tls_gd && i->op == vir::VIR_OP_CALL && !total &&
-            !L->ms &&
+            !callms &&
             !(p[0] != vir::VIR_REGISTER_NONE &&
               VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b])) &&
             virbuild_call_is_sibling(e, L->function, L->ret32, L->tail, b, v);
@@ -1255,13 +1256,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_record_emit(e, X64_OP_ADJSP)->immediate = -total;
         for (uint32_t k = 0; k < ng; k++) {
             int off;
-            if (x64_vir_argument_register(L->function, i->b, k, &off, L->ms) !=
+            if (x64_vir_argument_register(L->function, i->b, k, &off, callms) !=
                 vir::VIR_REGISTER_NONE)
                 continue;
             uint32_t value = L->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
             uint32_t bytes =
-                x64_vir_stack_object_size(L->function, i->b, k, L->ms);
+                x64_vir_stack_object_size(L->function, i->b, k, callms);
             if (bytes) {
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
@@ -1288,6 +1289,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                         .register_number =
                             static_cast<uint8_t>(x64_vir_register_number(r)),
                         .offset = pos};
+                    if (r == vir::VIR_REGISTER_NONE) {
+                        /* (a slot's address, left in memory: the slot) */
+                        const vir::Insn *slot = &L->function->insns[value];
+                        src = {.kind = CODEGEN_LVALUE_FRAME,
+                               .offset = L->slot[slot->a] +
+                                         x64_vir_constant_bits(slot) + pos};
+                    }
                     codegen_lvalue dst = {
                         .kind = CODEGEN_LVALUE_REGISTER,
                         .register_number = RSP,
@@ -1327,7 +1335,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             for (uint32_t k = 0; k < ng; k++) {
                 int off;
                 if (x64_vir_argument_register(L->function, i->b, k, &off,
-                                              L->ms) != vir::VIR_REGISTER_NONE)
+                                              callms) != vir::VIR_REGISTER_NONE)
                     continue;
                 codegen_lvalue from = {.kind = CODEGEN_LVALUE_REGISTER,
                                        .register_number = RSP,
@@ -1345,7 +1353,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         bool indirect = p[0] != vir::VIR_REGISTER_NONE;
         if (indirect)
             x64_mov(e, R11, a); /* al is set for variadic calls */
-        if (L->ms && VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]))
+        if (callms && VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]))
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
                 int off;
@@ -1394,7 +1402,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             call = x64_record_emit(e, X64_OP_CALL);
             call->reference = callee->a;
         }
-        call->shift = L->ms; /* (a Microsoft callee: print.c's save set) */
+        call->shift = callms; /* (a Microsoft callee: print.c's save set) */
         if (eh_site)
             x64_vir_eh_site_end(L, eh_site);
         if (total)

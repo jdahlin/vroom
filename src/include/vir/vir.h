@@ -532,6 +532,12 @@ enum {
     ((uint32_t)(ngroups) | ((uint32_t)(variadic) << 16))
 #define VIR_SIGNATURE_GROUP_COUNT(w) ((w) & 0xffffu)
 #define VIR_SIGNATURE_IS_VARIADIC(w) (((w) >> 16) & 1)
+/* bit 17: x86-64, Microsoft's convention (ms_abi, or Windows x64's own) */
+inline constexpr uint32_t VIR_SIGNATURE_MS = 1u << 17;
+inline constexpr bool signature_is_ms(uint32_t w)
+{
+    return ((w >> 17) & 1) != 0;
+}
 /* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
    that of pieces 4 to 7), flags */
 #define VIR_GROUP_WORD0(kind, n, c0, c1, c2, c3, fl)                           \
