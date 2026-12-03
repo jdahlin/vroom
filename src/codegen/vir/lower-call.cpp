@@ -513,7 +513,19 @@ VPRIV codegen_value virbuild_wide_helper_call(
                                            false, result_type, &rpc);
     uint32_t count = nargs * args[0].eightbyte_count;
     uint32_t operands = virbuild_extra_append(e, &count, 1);
-    virbuild_extra_append(e, values, count);
+    if (args[0].is_sse_up) {
+        /* Windows x64: each __int128 operand by reference to a copy */
+        for (unsigned k = 0; k < nargs; k++) {
+            codegen_value copy =
+                virbuild_wide_pack(e, values[2 * k], values[2 * k + 1]);
+            uint32_t ptr = virbuild_register_read(e, copy.register_number,
+                                                  vir::VIR_TYPE_PTR);
+            virbuild_tfree(e, copy.register_number);
+            virbuild_extra_append(e, &ptr, 1);
+        }
+    } else {
+        virbuild_extra_append(e, values, count);
+    }
     uint32_t fn =
         virbuild_constant_make(e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
                                CODEGEN_FIXED_REFERENCE(helper), 0, 0);
@@ -523,6 +535,16 @@ VPRIV codegen_value virbuild_wide_helper_call(
                                               : virbuild_pass_class_type(rpc),
                                          0, fn, sig, operands);
     virbuild_store_table_clear(e, true);
+    if (result.is_sse_up) {
+        /* Windows x64: an __int128 result in xmm0 */
+        codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
+                             .align = 16,
+                             .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+        virbuild_vector_store(e, call, vir::VIR_TYPE_I64X2, &at);
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                           .register_number =
+                               (uint8_t)(virbuild_laddr(e, &at)));
+    }
     if (wide) {
         uint32_t lo = virbuild_insn_append(e, vir::VIR_OP_PROJ,
                                            vir::VIR_TYPE_I64, 0, call, 0, 0);
