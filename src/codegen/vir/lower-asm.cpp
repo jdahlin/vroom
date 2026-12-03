@@ -22,6 +22,9 @@ struct AsmPlan {
     bool has_lvalue; /* register outputs: lvalue holds where it goes */
     codegen_lvalue lvalue;
     cc::ast_qualified_type ast_type;
+    int64_t slot;          /* asm goto: the slot the register goes through */
+    uint32_t slot_address; /* ... its address, in register slot_reg */
+    uint8_t slot_reg;
 };
 
 /* the general register a clobber names (x0-x28, w0-w28), -1 none; *bad when
@@ -119,9 +122,28 @@ bool asm_immediate_fits(const char *cs, const codegen_value *v)
  * predecessor), then the fallthrough block; values has room for the
  * successors after the input values (preir.h)
  */
+/* the register outputs of an asm goto, from their slots into their lvalues
+   (in the block being built) */
+void asm_goto_outputs_store(codegen_context *e, const ast_asm_statement *a,
+                            const AsmPlan *plan)
+{
+    for (uint32_t i = 0; i < a->nout; i++) {
+        const AsmPlan *o = &plan[i];
+
+        if (o->kind != A64_ASM_OPERAND_REGISTER)
+            continue;
+        codegen_lvalue at = {
+            .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = o->slot};
+        codegen_value v = virbuild_walk_lvalue_reload(e, &at, o->ast_type);
+        int r = virbuild_walk_value_to_register(e, &v);
+        virbuild_walk_lvalue_store_register(e, &o->lvalue, o->ast_type, r);
+        virbuild_tfree(e, r);
+    }
+}
+
 void asm_goto_terminate(codegen_context *e, uint32_t index,
                         const uint32_t *words, uint32_t nw, uint32_t *values,
-                        uint32_t nv)
+                        uint32_t nv, const AsmPlan *plan)
 {
     virbuild_context *V = e->vir_builder;
     const ast_asm_statement *a = &e->compile_context->asms[index];
@@ -139,12 +161,14 @@ void asm_goto_terminate(codegen_context *e, uint32_t index,
     for (uint32_t k = 0; k < a->nlabel; k++) {
         V->current_block = V->extra[vs + nv - a->nlabel + k];
         V->store_count = 0;
+        asm_goto_outputs_store(e, a, plan);
         virbuild_branch_emit(
             e, virbuild_label_block(
                    e, virbuild_walk_user_label_find(e, a->labels[k])));
     }
     V->current_block = fall;
     V->store_count = 0;
+    asm_goto_outputs_store(e, a, plan);
 }
 
 } // namespace
@@ -357,6 +381,34 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
     }
     nin += a->nin;
+    /* asm goto: a register output goes through a slot, its register an
+       in-out operand (its value 0 unless it is one) and the slot's address
+       another, which the lowering stores it to on every way out */
+    bool slots = a->nlabel && nreg;
+    if (slots) {
+        for (uint32_t i = 0; i < a->nout; i++) {
+            AsmPlan *o = &plan[i];
+
+            if (o->kind != A64_ASM_OPERAND_REGISTER)
+                continue;
+            o->slot = virbuild_walk_slot_permanent(e, 8, 8);
+            codegen_lvalue at = {
+                .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = o->slot};
+            int r = virbuild_laddr(e, &at);
+            o->slot_address = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            virbuild_tfree(e, r);
+            o->slot_reg = asm_register_take(e, &used);
+            if (!o->inout) {
+                uint32_t ty = o->type;
+                if (ty == vir::VIR_TYPE_PTR)
+                    ty = vir::VIR_TYPE_I64;
+                o->value = virbuild_constant_integer(e, ty, 0);
+                nin++;
+            }
+            nin++;
+        }
+        nreg = 0;
+    }
     uint32_t *words = static_cast<uint32_t *>(
         __builtin_alloca((4 + nreg + nin) * sizeof(uint32_t)));
     uint32_t *values = static_cast<uint32_t *>(
@@ -366,19 +418,24 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     words[nw++] = nin;
     values[nv++] = nin;
     for (uint32_t i = 0; i < a->nout; i++)
-        if (plan[i].kind == A64_ASM_OPERAND_REGISTER)
+        if (plan[i].kind == A64_ASM_OPERAND_REGISTER && !slots)
             words[nw++] = vir_asm_descriptor(i, plan[i].reg, plan[i].kind);
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
         uint32_t d = vir_asm_descriptor(i, o->reg, o->kind);
 
         if (i < a->nout && o->kind == A64_ASM_OPERAND_REGISTER) {
-            if (!o->inout)
+            if (!o->inout && !slots)
                 continue;
             d |= VIR_ASM_INOUT;
         }
         words[nw++] = d;
         values[nv++] = o->value;
+        if (i < a->nout && o->kind == A64_ASM_OPERAND_REGISTER && slots) {
+            words[nw++] =
+                vir_asm_descriptor(i, o->slot_reg, A64_ASM_OPERAND_OUTPUT_SLOT);
+            values[nv++] = o->slot_address;
+        }
     }
     words[nw++] = clobbered_integer;
     words[nw++] = clobbered_float;
@@ -391,9 +448,11 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         type = vir::VIR_TYPE_MULTI;
     }
     if (a->nlabel) {
-        if (nreg) /* (asm goto with register outputs: not yet) */
-            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
-        asm_goto_terminate(e, index, words, nw, values, nv);
+        asm_goto_terminate(e, index, words, nw, values, nv, plan);
+        for (uint32_t i = 0; i < a->nout; i++)
+            if (plan[i].kind == A64_ASM_OPERAND_REGISTER &&
+                plan[i].lvalue.kind == CODEGEN_LVALUE_REGISTER)
+                virbuild_tfree(e, plan[i].lvalue.register_number);
         return true;
     }
     uint32_t b = virbuild_extra_append(e, words, nw);

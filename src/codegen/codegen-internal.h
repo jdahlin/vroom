@@ -1728,7 +1728,10 @@ enum {
     A64_ASM_OPERAND_IMMEDIATE,
     A64_ASM_OPERAND_MEMORY,
     A64_ASM_OPERAND_ZERO,
-    A64_ASM_OPERAND_VECTOR_REGISTER
+    A64_ASM_OPERAND_VECTOR_REGISTER,
+    /* VIR's asm goto: the address of the slot an output's register is
+       stored to on every way out (codegen/vir/lower-asm.cpp) */
+    A64_ASM_OPERAND_OUTPUT_SLOT
 };
 struct a64_asm_operand {
     uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;

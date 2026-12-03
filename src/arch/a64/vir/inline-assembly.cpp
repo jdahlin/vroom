@@ -55,6 +55,8 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     uint32_t *labels = static_cast<uint32_t *>(
         __builtin_alloca((a->nlabel + 1) * sizeof(uint32_t)));
     bool go = in->op == vir::VIR_OP_ASMGOTO;
+    uint8_t slot_outputs[24], slot_registers[24];
+    uint32_t nslot = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -88,8 +90,17 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                 a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
             masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
         }
-        if (d & VIR_ASM_INOUT)
-            continue; /* (the output's register) */
+        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_OUTPUT_SLOT) {
+            slot_outputs[nslot] = o->register_number;
+            slot_registers[nslot++] =
+                static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
+            continue;
+        }
+        if (d & VIR_ASM_INOUT) { /* (the output's register) */
+            o->kind = A64_ASM_OPERAND_REGISTER;
+            o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
+            continue;
+        }
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
         if (r != vir::VIR_REGISTER_NONE) {
             o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
@@ -112,7 +123,40 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     }
     common::tbuf *rb = &e->raw;
     size_t start = rb->n;
-    a64_asm_template_append(e, rb, a, e->current_location, op, labels);
+    /* asm goto with outputs: the template's labels are trampolines in the
+       text that store the outputs (lower-asm.cpp), as the fallthrough does */
+    uint32_t *trampolines = labels;
+    if (nslot) {
+        trampolines = static_cast<uint32_t *>(
+            __builtin_alloca((a->nlabel + 2) * sizeof(uint32_t)));
+        for (uint32_t k = 0; k <= a->nlabel; k++)
+            trampolines[k] = a64_label_new(e);
+    }
+    a64_asm_template_append(e, rb, a, e->current_location, op, trampolines);
+    for (uint32_t k = 0; nslot && k <= a->nlabel; k++) {
+        if (k) {
+            common::vtext_char_append(rb, '\n');
+            a64_print_label(rb, e->top_symbol, trampolines[k - 1]);
+            common::vtext_char_append(rb, ':');
+        }
+        for (uint32_t s = 0; s < nslot; s++) {
+            common::vtext_string_append(rb, "\n\tstr\t");
+            a64_register_name_append(rb, slot_outputs[s], 1);
+            common::vtext_string_append(rb, ", [");
+            a64_register_name_append(rb, slot_registers[s], 1);
+            common::vtext_char_append(rb, ']');
+        }
+        common::vtext_string_append(rb, "\n\tb\t");
+        uint32_t to = trampolines[a->nlabel];
+        if (k)
+            to = labels[k - 1];
+        a64_print_label(rb, e->top_symbol, to);
+    }
+    if (nslot) {
+        common::vtext_char_append(rb, '\n');
+        a64_print_label(rb, e->top_symbol, trampolines[a->nlabel]);
+        common::vtext_char_append(rb, ':');
+    }
     /* extended asm reads and writes only its operands and clobbers: the
        registers after the text, as a64_asm_emit's; basic asm and asm goto
        (its labels need what is live there) stay unknown */
