@@ -12,13 +12,15 @@ arch/arm64/include) and writes, deterministically:
              headers fuzz-pp serves ("a.h", "b.h", <c.h>), and multi-file
              inputs (main \\x01 a.h \\x01 b.h, see fuzz-pp.c)
 
-OUT defaults to build/src/fuzz/corpus.  Nothing here is committed: the
+OUT defaults to BUILD/fuzz/corpus.  Nothing here is committed: the
 kernel text stays in work/.
 """
 import argparse, hashlib, os, re, sys
 
 H = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(os.path.dirname(os.path.dirname(H)))	# src/test/fuzz/ -> the checkout
+sys.path.insert(0, f'{R}/bench')
+from hostenv import BUILD
 
 
 def default_linux():
@@ -60,7 +62,7 @@ def fake_includes(s, k):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--linux', default=default_linux())
-    ap.add_argument('--out', default=f'{R}/build/src/fuzz/corpus')
+    ap.add_argument('--out', default=f'{BUILD}/fuzz/corpus')
     ap.add_argument('-n', type=int, default=1500, help='snippets per corpus')
     a = ap.parse_args()
     srcs = []

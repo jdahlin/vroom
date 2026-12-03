@@ -17,10 +17,12 @@ used: lowering refuses the use, -fsyntax-only does not).
     bench/cxx-unsupported.py [-v] [--bless] [--bin-dir DIR] [PATTERN]
 """
 import os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = f'{R}/src/test/cxx/unsupported'
-BIN = os.environ.get('VCC_BIN', f'{R}/build/src')
+BIN = os.environ.get('VCC_BIN', BUILD)
 if '--bin-dir' in sys.argv:
     k = sys.argv.index('--bin-dir'); BIN = os.path.abspath(sys.argv[k + 1]); del sys.argv[k:k + 2]
 VPP = f'{BIN}/vpp'

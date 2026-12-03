@@ -15,11 +15,13 @@ difference.  Nothing else in bench/ links Mach-O with vld: the self build
 links with the host cc.
 """
 import argparse, collections, glob, os, platform, random, subprocess, sys, tempfile, shutil
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
 ap.add_argument('--base', required=True, help='directory with the base vlink')
-ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', f'{R}/build/src'))
+ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
 ap.add_argument('-n', type=int, default=80)
 a = ap.parse_args()
 if platform.system() != 'Darwin':
