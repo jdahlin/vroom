@@ -282,6 +282,8 @@ enum {
         << 25, /* local pointer has a certified immutable initializer */
     AST_SYMBOL_FLAG_UNINITIALIZED_PENDING = 1u
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
+    AST_SYMBOL_FLAG_NOTHROW = 1u
+        << 30, /* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
 };
 
 struct sym {

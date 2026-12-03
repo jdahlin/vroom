@@ -284,6 +284,8 @@ class c_lowering
         bool direct = false;
         uint32_t first = 0, count = 0;
         uint32_t wrapper = 0, guarded = 0;
+        /* the C function the body is (0: none) */
+        uint32_t symbol = 0;
     };
     owned_array<ThrowRecord> throw_records;
     owned_array<entity_index> throw_record_callees;
@@ -583,6 +585,7 @@ class c_lowering
     uint32_t destroyed_array(uint32_t s) const;
     uint32_t member_array_destruction(uint32_t s);
     bool destructor_may_throw(qualified_type object) const;
+    void unwind_function_nothrow(uint32_t f, entity_index destructor);
     uint32_t guarded_array_destruction(uint32_t lvalue, qualified_type object,
                                        token_index at);
     /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */

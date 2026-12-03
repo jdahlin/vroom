@@ -183,6 +183,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     ThrowRecord made;
     made.function = e;
     made.direct = body_may_throw;
+    made.symbol = defining_symbol;
     made.first = static_cast<uint32_t>(throw_record_callees.size());
     made.count = static_cast<uint32_t>(throwing_callees.size());
     for (entity_index callee : throwing_callees)
@@ -771,6 +772,10 @@ void c_lowering::non_throwing_inference()
        variants, has a record of each: the same body) */
     ::ast *a = cc::ast_builder_ast(c);
     for (const ThrowRecord &r : throw_records) {
+        /* a call to it needs no landing pad, as clang's to a function it found nounwind */
+        if (!may_throw[r.function] && r.symbol)
+            cc::ast_builder_symbol_flags_add(c, r.symbol,
+                                             cc::AST_SYMBOL_FLAG_NOTHROW);
         if (!r.wrapper || may_throw[r.function])
             continue;
         const cc::node &wrapper = a->nodes[r.wrapper];

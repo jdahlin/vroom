@@ -310,6 +310,7 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
         cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
                                name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
     cc::ast_builder_toplevel(c, f);
+    unwind_function_nothrow(f, destructor);
     uint32_t g = c_local(c, vpp);
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t held = dereference(c_variable(c, g, vpp), vp);
@@ -403,6 +404,7 @@ uint32_t c_lowering::partial_unwind_function(entity_index destructor,
         cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
                                name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
     cc::ast_builder_toplevel(c, f);
+    unwind_function_nothrow(f, destructor);
     uint32_t g = c_local(c, vpp);
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     auto member = [&](int index) {
@@ -782,6 +784,14 @@ uint32_t c_lowering::member_array_destruction(uint32_t s)
     if (!lvalue)
         return 0;
     return guarded_array_destruction(lvalue, x.type, x.at);
+}
+
+/* the unwind function f of a non-throwing destructor ([except.spec]/8) throws nothing either: its calls
+   in a landing pad need no terminate pad, as clang's of the destructor (nounwind) */
+void c_lowering::unwind_function_nothrow(uint32_t f, entity_index destructor)
+{
+    if (record(analysis.entity_table[destructor].type).non_throwing)
+        cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_NOTHROW);
 }
 
 /* whether the destructor of object (of its elements, for an array) may throw ([except.spec]/8: a

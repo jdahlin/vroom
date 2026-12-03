@@ -1360,7 +1360,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
 
-    if (!musttail)
+    /* (a direct call to a function no exception leaves needs no landing pad) */
+    bool nothrow = !fn &&
+                   CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL &&
+                   (c->syms[CODEGEN_REFERENCE_INDEX(ref)].flags &
+                    cc::AST_SYMBOL_FLAG_NOTHROW);
+    if (!musttail && !nothrow)
         unwind = virbuild_eh_unwind_block(e);
 
     if (unwind != VIRBUILD_BLOCK_NONE)
