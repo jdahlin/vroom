@@ -473,8 +473,7 @@ analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
  * initialization rules of [dcl.init] for direct-initialization."
  *
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
- * new-extended alignment (/18), the deallocation of an array of a placement
- * form when the initialization throws (/25).
+ * new-extended alignment (/18).
  */
 analysis_result semantic_analysis::new_expression(NewExpression n,
                                                   expression_meaning &m)
@@ -1210,7 +1209,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        included, whose values the lowering keeps before the call (a glvalue's address, a class prvalue's
        temporary's address, another's value) */
     const semantic_node &allocation_call = semantics[call.node];
-    bool releasable = value.node && placement_free && !array && !over_aligned &&
+    bool releasable = value.node && placement_free && !over_aligned &&
                       allocation_call.kind == semantic_kind::call;
     /* (a copy: the analysis of the call below adds lists) */
     owned_array<uint32_t> passed;

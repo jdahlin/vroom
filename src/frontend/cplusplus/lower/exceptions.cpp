@@ -878,8 +878,7 @@ bool c_lowering::placement_arguments_save(const semantic_node &n,
     saved_types.clear();
     saved_addresses.clear();
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
-        !n.b || n.d || !temporaries_in_block ||
-        node(n.a).kind != semantic_kind::call)
+        !n.b || !temporaries_in_block || node(n.a).kind != semantic_kind::call)
         return true;
     checked_span<const uint32_t> passed =
         analysis.semantics.items(node(n.a).first);

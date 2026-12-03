@@ -186,16 +186,22 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
     uint32_t count = held_value(n.d, size, items);
     if (!count)
         return 0;
+    /* [expr.new]/28: the placement arguments kept for operator delete[], after the count as clang */
+    if (!placement_arguments_save(n, bytes, items))
+        return 0;
     uint32_t raw = 0;
     {
         allocation bound(*this, allocated_symbol, allocated_type, count);
         raw = held_value(n.a, bytes, items);
     }
-    if (!raw)
+    if (!raw) {
+        saved_arguments.clear();
         return 0;
+    }
     /* [expr.new]/25: before the elements' guard, so that they are destroyed
        before their storage is freed */
     uint32_t guard = allocation_guard(n, raw, bytes, items);
+    saved_arguments.clear();
     if (failure.what)
         return 0;
     auto variable = [&](uint32_t s, cc::ast_qualified_type st) {
