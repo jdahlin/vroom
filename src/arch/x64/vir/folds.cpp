@@ -75,6 +75,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_SETJMP:
     case vir::VIR_OP_LONGJMP:
     case vir::VIR_OP_BARRIER:
+    case vir::VIR_OP_ASM:
+    case vir::VIR_OP_ASMGOTO:
     case vir::VIR_OP_PREFETCH:
     case vir::VIR_OP_VA_START:
     case vir::VIR_OP_CALL:
