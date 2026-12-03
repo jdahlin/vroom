@@ -124,7 +124,31 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
     cc::ast_qualified_type t = N(en)->ty;
     codegen_lvalue l;
 
-    if (codegen_type_size(c, t) > 8) {
+    if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AST_NODE_FLOAT_NUMBER) {
+        /* a long double constant: its x87 bytes in a slot */
+        u128 q;
+        uint8_t bytes[10];
+        uint64_t image[2] = {0, 0};
+
+        memcpy(&q, &c->fpool[N(en)->a + 1], sizeof q);
+        common::softfloat_to_x87(q, bytes);
+        memcpy(image, bytes, sizeof bytes);
+        l = {.kind = CODEGEN_LVALUE_FRAME,
+             .align = 16,
+             .offset = virbuild_walk_slot_permanent(e, 16, 16)};
+        for (int k = 0; k < 2; k++) {
+            codegen_lvalue half = l;
+            int r = virbuild_treg(e);
+
+            half.offset += 8 * k;
+            virbuild_register_write(
+                e, r,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                          static_cast<int64_t>(image[k])));
+            virbuild_store(e, r, &half, 8);
+            virbuild_tfree(e, r);
+        }
+    } else if (codegen_type_size(c, t) > 8) {
         if (!asm_is_lvalue(c, en))
             asm_fail(e, "an x87 input of a long double value");
         l = virbuild_walk_lvalue_emit(e, en);
@@ -598,6 +622,16 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             (1u << RSP) | (1u << RBP) | (1u << R10) | (1u << R11) | (1u << R12);
         used_float = clobbered_float | 0xc000u;
     }
+    /* inputs that are inlined parameters still holding their constant
+       argument, read before an output's lvalue ends that (the direct
+       emitter's rule; rip_rel_ptr: "=r"(p) : "i"(p)) */
+    codegen_value bound[64];
+    uint64_t bound_mask = 0;
+    for (uint32_t i = a->nout; i < nops && i < 64; i++)
+        if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&
+            strpbrk(c->strs[a->ops[i].constraint - 1].s, "in") &&
+            walk_parameter_constant_get(e, N(a->ops[i].expr)->a, &bound[i]))
+            bound_mask |= 1ull << i;
     AsmPlan *plan =
         static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
@@ -821,6 +855,13 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue;
         }
         codegen_value v = virbuild_walk_value_emit(e, en);
+        if (i < 64 && (bound_mask >> i & 1) &&
+            v.kind != CODEGEN_VALUE_CONSTANT &&
+            v.kind != CODEGEN_VALUE_ADDRESS) {
+            if (v.kind == CODEGEN_VALUE_REGISTER)
+                virbuild_tfree(e, v.register_number);
+            v = bound[i];
+        }
         if (v.kind != CODEGEN_VALUE_CONSTANT &&
             v.kind != CODEGEN_VALUE_ADDRESS && !reg_ok && !mem_ok &&
             strpbrk(cs, "iInJKLMN") &&

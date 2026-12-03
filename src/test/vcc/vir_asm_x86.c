@@ -152,6 +152,27 @@ __attribute__((noinline)) double x87_pair(double a, double b)
     return s * 10 + t;
 }
 
+/* a long double constant input (its bytes in a slot) */
+__attribute__((noinline)) double x87_scale(double a)
+{
+    double r;
+    __asm__("fscale" : "=t"(r) : "0"(a), "u"(2.0L));
+    return r;
+}
+
+/* an inlined parameter bound to its constant argument as an "i" operand
+   (the kernel's rip_rel_ptr) */
+static inline __attribute__((always_inline)) long plus(long k)
+{
+    __asm__("mov $%c1, %0" : "=r"(k) : "i"(k)); /* (k written: a binding) */
+    return k + 1;
+}
+
+__attribute__((noinline)) long plus_seven(void)
+{
+    return plus(7);
+}
+
 __attribute__((noinline)) unsigned long rax_a(unsigned long x)
 {
     __asm__("addq $1, %0" : "+A"(x));
@@ -181,6 +202,7 @@ int main(void)
     fail |= x87_root(25.0) != 5.0 || x87_inout(9.0f) != 3.0f;
     fail |= x87_atan(0.0, 1.0) != 0.0 || x87_pair(1.0, 2.0) != 21.0;
     fail |= rax_a(41) != 42;
+    fail |= x87_scale(3.0) != 12.0 || plus_seven() != 8;
     fail |= flag(1, 2) != 1 || flag(3, 2) != 0;
     printf("%d\n", fail);
     return fail;
