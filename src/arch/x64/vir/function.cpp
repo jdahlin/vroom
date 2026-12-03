@@ -219,7 +219,7 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
 }
 
 /* a call's arguments past the register constraint's operands are all on
-   the stack (VIR_CONSTRAINT_FLAG_REST_MEMORY) */
+   the stack, as values (VIR_CONSTRAINT_FLAG_REST_MEMORY) */
 namespace
 {
 bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in,
@@ -230,6 +230,9 @@ bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in,
         int stack;
         if (x64_vir_argument_register(f, in->b, k, &stack, ms) !=
             vir::VIR_REGISTER_NONE)
+            return false;
+        /* (a record copied to the stack: its address needs a register) */
+        if (x64_vir_stack_object_size(f, in->b, k))
             return false;
     }
     return true;
