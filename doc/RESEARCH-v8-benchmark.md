@@ -72,7 +72,29 @@ A quieter earlier single run of `run.js` (also pinned): clang
 78235, vcc 48989 (0.63); Splay 0.41, SplayLatency 0.27, PdfJS 0.33,
 CodeLoad 0.41, Typescript 0.41, RegExp 0.66.
 
-## Hotspots
+## Correction: the cause is VIR fallbacks, not missing SROA
+
+The slot-to-slot copies below are the direct emitter's code: VIR never ran
+on these functions.  `vpp -fvir-stats` on `src/heap/scavenger.cc` with
+d8's command line:
+
+- with the vpp that built `out/vcc` (before b52458d49): all 911 functions
+  fell back with `x64_unsupported_target_option`, i.e. `-fstack-protector`
+  (V8 passes it), which VIR x86-64 then refused.  b52458d49 on main fixes
+  it, so `out/vcc` is older than main and every number here is pessimistic
+  until it is rebuilt with main's vpp;
+- with main's vpp: 533 of 543 lowered; `Scavenger::Process` and 7 more
+  still fell back with `VIR: thread-local`, general-dynamic TLS under
+  `-fPIC`.  PR #929 lowers it as a call.
+
+With #929, `src/heap`'s 127 TUs rebuilt and d8 relinked (scratch copy):
+`Scavenger::Process` 680 KB -> 70 KB, `ConcurrentMarking::RunMajor`
+548 KB -> 78 KB, Splay 3.0k -> 7.2k (clang 16k), Octane score
+49.0k -> 56.2k.  Next: rebuild all of `out/vcc` with main's vpp plus #929,
+re-run this table, and look at what is left (`-fvir-stats` over the
+build: `bench/vir-failures.py`).
+
+## Hotspots (from the old out/vcc; see the correction above)
 
 ### GC: Splay, SplayLatency, PdfJS (the worst, ~4x)
 
@@ -116,7 +138,8 @@ from the last.  Each copy is a store-to-load forward on the critical path
 of the object-visiting loop.  clang's SROA turns all of these into one
 register.  Likely vcc gaps, in order:
 
-1. **Small aggregates are not promoted to registers** (SROA): a one-word
+1. (Wrong, see the correction: these functions were not compiled by VIR.)
+   **Small aggregates are not promoted to registers** (SROA): a one-word
    class object in a frame slot, copied whole, stays in memory through
    inlining.  `slot-promotion.cpp` promotes scalars; a by-value struct
    copy (`memcpy`-like aggregate move) of 8/16 bytes should become a scalar
