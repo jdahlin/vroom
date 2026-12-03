@@ -1117,11 +1117,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 if (first_lookup) {
                     entity_index s =
                         analysis.entity_table[encoding_template].enclosing;
-                    for (;; s = analysis.entity_table[s].enclosing) {
-                        next = analysis.entity_table.find(s, id);
-                        if (next || !s)
-                            break;
-                    }
+                    next = analysis.constraint_qualifier(s, id);
                     first_lookup = false;
                 } else {
                     next = analysis.entity_table.find(scope, id);

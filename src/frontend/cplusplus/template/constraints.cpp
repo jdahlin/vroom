@@ -1228,6 +1228,20 @@ entity_index semantic_analysis::constraint_name(entity_index scope,
     }
 }
 
+entity_index semantic_analysis::constraint_qualifier(entity_index scope,
+                                                     uint32_t name) const
+{
+    for (entity_index s = scope;; s = entity_table[s].enclosing) {
+        entity_index e{};
+        if (!s || entity_table[s].kind == entity_kind::namespace_entity)
+            e = lookup_in_namespace(s, name, lookup_filter::scopes).entity;
+        else
+            e = entity_table.find(s, name);
+        if (e || !s)
+            return e;
+    }
+}
+
 entity_index semantic_analysis::constraint_concept(entity_index scope,
                                                    token_index i) const
 {

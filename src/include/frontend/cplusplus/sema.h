@@ -8920,6 +8920,11 @@ class semantic_analysis
         owned_array<requirement_parameter> &names) const;
     /* what token i names, looked up from scope outward (0: none) */
     entity_index constraint_name(entity_index scope, token_index i) const;
+    /* the name a qualifier of a qualified-id written in scope's template
+       finds ([basic.lookup.qual]/1: namespaces, types and templates), from
+       scope outward, a namespace with its using-directives
+       ([namespace.qual]/2) (0: none) */
+    entity_index constraint_qualifier(entity_index scope, uint32_t name) const;
     /* the concept token i names, looked up from scope outward (0: none) */
     entity_index constraint_concept(entity_index scope, token_index i) const;
     /* the concept or variable template token i names in a requires-clause
