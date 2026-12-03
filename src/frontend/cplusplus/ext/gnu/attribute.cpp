@@ -672,8 +672,9 @@ bool parser::is_gnu_namespace(unsigned ahead)
 
 /* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
    ahead has the meaning of __attribute__ of its name: a gnu:: one, and
-   clang's always_inline, noinline and exclude_from_explicit_instantiation
-   by clang:: too (the last is how a newer libc++ spells it) */
+   clang's always_inline, noinline, exclude_from_explicit_instantiation and
+   require_constant_initialization by clang:: too (the third is how a newer
+   libc++ spells it, the last LLVM's LLVM_REQUIRE_CONSTANT_INITIALIZATION) */
 bool parser::has_gnu_meaning(unsigned scope, unsigned name)
 {
     if (is_gnu_namespace(scope))
@@ -684,7 +685,8 @@ bool parser::has_gnu_meaning(unsigned scope, unsigned name)
         return false;
     n = tokens.spelling(position + name, spelling.get());
     static const char *const clang[] = {"always_inline", "noinline",
-                                        "exclude_from_explicit_instantiation"};
+                                        "exclude_from_explicit_instantiation",
+                                        "require_constant_initialization"};
     for (const char *c : clang)
         if (strlen(c) == n && !memcmp(spelling.data(), c, n))
             return true;

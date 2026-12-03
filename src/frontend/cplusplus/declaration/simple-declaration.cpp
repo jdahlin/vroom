@@ -2091,7 +2091,8 @@ analysis_result semantic_analysis::declare_with_initializer(
        and used there) */
     uint64_t qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
-        qualified_others &= ~(gnu_section | gnu_used);
+        qualified_others &=
+            ~(gnu_section | gnu_used | gnu_require_constant_initialization);
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
     if (is_function_type && m.qualifier)
@@ -2222,17 +2223,14 @@ analysis_result semantic_analysis::declare_with_initializer(
                                      "noreturn on something not a function");
     /* [ext:gnu_attributes] require_constant_initialization: on a variable
        with static or thread storage duration (clang: "only applies to
-       global variables"), the declarator's own definition, not a member
-       defined by a qualified name */
+       global variables"), the declarator's own definition or a static data
+       member's (LLVM's options structs' Default) */
     bool require_constant_initialization =
         (gnu_flags & gnu_require_constant_initialization) != 0;
     if (require_constant_initialization &&
-        (kind != entity_kind::variable || m.qualifier ||
-         m.qualified_namespace ||
+        (kind != entity_kind::variable || m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||
-         (at_block_scope() && !s.static_ && !s.extern_ &&
-          !s.c11_thread_local) ||
-         (!initialized && element_class(type))))
+         (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
             declaration, "ext.gnu",
             "require_constant_initialization on this declaration");
@@ -2448,6 +2446,12 @@ analysis_result semantic_analysis::declare_with_initializer(
         entity &x = entity_table[declared_entity];
         /* (a static data member initialized in its class: clang's "added
            after initialization") */
+        /* (clang's attribute there is a warning, -Wrequire-constant-
+           initialization's "added after initialization": the variable's
+           initialization was checked without it) */
+        if (m.qualifier && !initialized && !x.constinit_ && x.definition &&
+            !s.constinit_)
+            return analysis_result::well_formed;
         if (m.qualifier && !initialized && !x.constinit_ && x.definition)
             return ill_formed(declaration,
                               "the constinit specifier shall be applied to "

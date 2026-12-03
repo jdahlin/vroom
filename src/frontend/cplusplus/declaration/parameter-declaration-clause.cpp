@@ -797,9 +797,15 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         /* [class.abstract]/3 (Note), [dcl.fct.def.general]/2: a
            parameter of abstract class type is checked where the function
            is defined or called: not analysed */
-        if (abstract_class(t))
+        if (abstract_class(t)) {
+            /* [impl.clang] C++17's [temp.deduct]/8.12, which clang keeps
+               after P0929R2: a substitution that makes a parameter of
+               abstract class type fails */
+            if (substituting)
+                return analysis_result::ill_formed;
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
+        }
         if (record.kind == type_kind::array)
             t = qualified_type::make(type_table.pointer_to(record.operand),
                                      cv_none);
