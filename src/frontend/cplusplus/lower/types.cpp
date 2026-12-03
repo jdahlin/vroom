@@ -228,7 +228,8 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
     case type_kind::enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
-        fundamental_type u = Enumeration(r.entity).underlying();
+        fundamental_type u =
+            analysis.entity_table[r.entity].enum_properties().underlying;
         if (u == fundamental_type::none) {
             fail("an incomplete enumeration type", at);
             return cc::ast_builder_type_basic(cc::AST_TYPE_INT);

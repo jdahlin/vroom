@@ -1564,7 +1564,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
             fundamental_type held = record.fundamental;
             if (enumeration)
-                held = Type(m.type).enumeration().underlying();
+                held = enum_properties(m.type).underlying;
             __int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {

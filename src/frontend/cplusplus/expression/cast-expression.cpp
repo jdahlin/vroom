@@ -305,7 +305,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            truncated value cannot be represented in the destination type."
            bool is an integer type here, not [conv.bool]'s: 0.5 is false,
            2.5 has no value (clang 23; CWG1094 changes it later) */
-        if (Type(to).enumeration().underlying() == fundamental_type::bool_ &&
+        if (enum_properties(to).underlying == fundamental_type::bool_ &&
             is_floating(m.type)) {
             convert_arithmetic(m, fundamental_type::long_long_int);
             if (m.evaluation == constness::constant && m.value > 1)
@@ -322,14 +322,14 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            no core constant expression ([expr.const]/5); the evaluator's
            conversion has the same rule for an operand known only there */
         fundamental_type from = fundamental_of(m.type);
-        if (!Type(to).enumeration().fixed_underlying() &&
-            entity_table[e].defined && m.evaluation == constness::constant &&
+        if (!enum_properties(to).fixed_underlying && entity_table[e].defined &&
+            m.evaluation == constness::constant &&
             fundamental_type_is_integral(from)) {
             __int128 n = integer_value(tokens.files.behavior, from, m.value);
             if (!enumeration_holds(entity_table[e], n))
                 m.evaluation = constness::not_constant;
         }
-        convert_arithmetic(m, Type(to).enumeration().underlying());
+        convert_arithmetic(m, enum_properties(to).underlying);
         m.type = qualified_type::make(to.unqualified(), cv_none);
         converted(m, conversion_kind::integral);
         return analysis_result::well_formed;

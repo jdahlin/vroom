@@ -1309,7 +1309,7 @@ analysis_result semantic_analysis::template_argument_for(
                ([expr.const]/10): such a parameter (TagT N with TagT an
                enumeration, LLVM's PointerSumType) is as an integral one */
             bool integral_from = is_integral(from);
-            if (Type(from).enumeration().unscoped() && is_integral(to) &&
+            if (unscoped_enumeration(from) && is_integral(to) &&
                 fundamental_of(to) != fundamental_type::bool_)
                 integral_from = true;
             /* (not in a function parameter's type or a specialization's
@@ -1654,10 +1654,10 @@ analysis_result semantic_analysis::template_argument_for(
        allows the integral promotions: an unscoped enumerator is its value
        as the promoted underlying type (fmt's conditional_t<long_short,
        ...>, long_short an enumerator) */
-    Enumeration en = Type(m.type).enumeration();
-    if (en.unscoped() && en.complete()) {
-        {
-            fundamental_type promoted = en.promoted();
+    if (unscoped_enumeration(m.type)) {
+        const EnumProperties &en = enum_properties(m.type);
+        if (en.complete()) {
+            fundamental_type promoted = en.promoted;
             if (promoted != fundamental_type::none)
                 m.type = qualified_type::make(type_table.fundamental(promoted),
                                               cv_none);
@@ -1667,7 +1667,7 @@ analysis_result semantic_analysis::template_argument_for(
        allows no conversion from a scoped enumeration ([conv.integral]/1
        converts only an unscoped one): LLVM's read<uint16_t, E> against
        read<value_type, size_t alignment> is a substitution failure */
-    if (Type(m.type).enumeration().scoped())
+    if (scoped_enumeration(m.type))
         return ill_formed(at,
                           "a scoped enumeration value is no converted "
                           "constant expression of an integral type",

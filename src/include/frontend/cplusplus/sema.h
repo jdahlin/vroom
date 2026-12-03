@@ -209,7 +209,6 @@ class types
 {
   public:
     types();
-    ~types();
     types(const types &) = delete;
     types &operator=(const types &) = delete;
 
@@ -284,12 +283,7 @@ class types
     stable_array<qualified_type> parameter_lists;
     /* open addressing: a type's index, 0 for an empty slot */
     owned_array<type_index> slots;
-    /* the thread's table before this one (Type) */
-    const types *outer = nullptr;
 };
-
-/* the thread's translation unit's types (what Type reads) */
-inline thread_local const types *thread_types = nullptr;
 
 /* ---- entities ----------------------------------------------------------- */
 
@@ -1529,7 +1523,6 @@ class entities
     stable_array<entity_details> *outer_details = nullptr;
     stable_array<EnumProperties> enum_records;
     stable_array<EnumProperties> *outer_enum_records = nullptr;
-    const entities *outer_entities = nullptr;
     stable_array<entity, entity_index> records;
     stable_array<entity_declaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an
@@ -1547,148 +1540,6 @@ class entities
     /* the entities with C language linkage, chained by name */
     owned_array<entity_index> c_linkage;
     mutable record_chains c_linkage_by_name;
-};
-
-/* the thread's translation unit's entities (what Entity reads) */
-inline thread_local const entities *thread_entities = nullptr;
-
-/* ---- entity handles ------------------------------------------------------ */
-
-/*
- * An entity as an object: its index, read through the thread's table, each
- * kind a class of its own with the questions that kind answers (Enumeration;
- * Class, Function and Variable to come).  4 bytes, copied by value; every
- * method is the load it replaces.  The empty handle is entity 0, whose
- * record has every default, so it answers each question with false or none.
- * A handle reads; an entity changes through the analysis (entity::publish).
- */
-class Entity
-{
-  public:
-    constexpr Entity() = default;
-    explicit constexpr Entity(entity_index e) : at(e)
-    {
-    }
-    explicit operator bool() const
-    {
-        return static_cast<bool>(at);
-    }
-    entity_index index() const
-    {
-        return at;
-    }
-    entity_kind kind() const
-    {
-        return record().kind;
-    }
-    /* the preprocessor's identifier number, 0 for an unnamed entity */
-    uint32_t name() const
-    {
-        return record().name;
-    }
-    Entity enclosing() const
-    {
-        return Entity(record().enclosing);
-    }
-    bool defined() const
-    {
-        return record().defined;
-    }
-    /* this entity as a T if it is of T's kind, else the empty T */
-    template <typename T> T as() const
-    {
-        if (kind() == T::entity_kind_of)
-            return T(at);
-        return T();
-    }
-    friend bool operator==(Entity a, Entity b)
-    {
-        return a.at == b.at;
-    }
-
-  protected:
-    const entity &record() const
-    {
-        return (*thread_entities)[at];
-    }
-
-  private:
-    entity_index at;
-};
-
-/* [dcl.enum] */
-class Enumeration : public Entity
-{
-  public:
-    static constexpr entity_kind entity_kind_of = entity_kind::enumeration;
-    using Entity::Entity;
-    const EnumProperties &properties() const
-    {
-        return record().enum_properties();
-    }
-    /* [dcl.enum]/2 */
-    bool scoped() const
-    {
-        return properties().scoped;
-    }
-    /* an enumeration that is not scoped (false for the empty handle) */
-    bool unscoped() const
-    {
-        return static_cast<bool>(*this) && !scoped();
-    }
-    /* [dcl.enum]/5 */
-    bool fixed_underlying() const
-    {
-        return properties().fixed_underlying;
-    }
-    /* [dcl.enum]/6: complete once its underlying type is known */
-    bool complete() const
-    {
-        return properties().complete();
-    }
-    /* none while incomplete */
-    fundamental_type underlying() const
-    {
-        return properties().underlying;
-    }
-    /* [conv.prom]/4 */
-    fundamental_type promoted() const
-    {
-        return properties().promoted;
-    }
-};
-
-/* A type as an object: a qualified_type read through the thread's table. */
-class Type
-{
-  public:
-    constexpr Type() = default;
-    explicit constexpr Type(qualified_type t) : of(t)
-    {
-    }
-    qualified_type qualified() const
-    {
-        return of;
-    }
-    type_kind kind() const
-    {
-        return record().kind;
-    }
-    /* the enumeration it is (cv-qualified or not), else the empty one */
-    Enumeration enumeration() const
-    {
-        const type &r = record();
-        if (r.kind != type_kind::enumeration)
-            return Enumeration();
-        return Enumeration(r.entity);
-    }
-
-  private:
-    const type &record() const
-    {
-        return (*thread_types)[of.unqualified()];
-    }
-    qualified_type of;
 };
 
 /* ---- analysis ----------------------------------------------------------- */
@@ -5535,6 +5386,13 @@ class semantic_analysis
     fundamental_type promotion_of(fundamental_type t) const;
     /* the enumeration t, 0 if t is no complete enumeration */
     entity_index enumeration_of(qualified_type t) const;
+    /* the properties of t's enumeration, complete or not;
+       no_enum_properties if t is no enumeration type */
+    const EnumProperties &enum_properties(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped_enumeration(qualified_type t) const;
+    bool unscoped_enumeration(qualified_type t) const;
     /* a prvalue of enumeration type as its underlying type
        ([dcl.enum]/8: "the values of the enumeration are the values of the
        underlying type"): false if it has no enumeration type */
