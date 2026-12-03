@@ -892,6 +892,36 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                     x.kind != type_kind::function &&
                     !conversion_may_yield_lvalue(c2, t1))
                     functions = false;
+                /* [dcl.init.ref]/5.1.2, [over.match.ref]/1: a non-const
+                   lvalue reference to a scalar binds directly the lvalue
+                   the one conversion function of the class yields
+                   (std::reference_wrapper<T>'s operator T&, to f(T&)) */
+                if (functions && !c1 && !binds_rvalues &&
+                    (x.kind == type_kind::fundamental ||
+                     x.kind == type_kind::enumeration ||
+                     x.kind == type_kind::pointer ||
+                     x.kind == type_kind::pointer_to_member)) {
+                    bool several = false, cannot_tell = false;
+                    entity_index found = conversion_function_for(
+                        a, qualified_type::make(t1.unqualified(), cv_none),
+                        false, several, cannot_tell);
+                    if (found && !several && !cannot_tell &&
+                        !has_implicit_conversion_function_templates(c2)) {
+                        expression_meaning value =
+                            conversion_function_result(found);
+                        if (value.category == value_category::lvalue &&
+                            reference_compatible(t1, value.type)) {
+                            sequence direct =
+                                of_form(sequence::form::user_defined);
+                            direct.function = found;
+                            direct.reference = true;
+                            direct.rvalue_reference = false;
+                            direct.binds_rvalue = false;
+                            direct.target = t1;
+                            return direct;
+                        }
+                    }
+                }
                 /* [dcl.init.ref]/5.2.1.2, /5.3.2, [over.best.ics]/4: a
                    reference to a type that is no class binds no class a
                    conversion function yields (that would take a second
