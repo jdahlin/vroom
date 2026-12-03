@@ -890,8 +890,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_fail(L, VIRBUILD_FAILURE(musttail));
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
+        const vir::Insn *target = &L->function->insns[i->a];
+        bool tls_gd =
+            target->op == vir::VIR_OP_SYMADDR &&
+            CODEGEN_REFERENCE_KIND(target->a) == CODEGEN_REFERENCE_TLS_GD;
         bool sibling =
-            !musttail && i->op == vir::VIR_OP_CALL && !total && !L->ms &&
+            !musttail && !tls_gd && i->op == vir::VIR_OP_CALL && !total &&
+            !L->ms &&
             !(p[0] != vir::VIR_REGISTER_NONE &&
               VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b])) &&
             virbuild_call_is_sibling(e, L->function, L->ret32, L->tail, b, v);
@@ -995,10 +1000,18 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         uint32_t eh_site = 0;
         if (i->op == vir::VIR_OP_INVOKE)
             eh_site = x64_vir_eh_site_begin(L, i);
-        if (indirect)
+        if (indirect) {
             call = x64_record_emit_three_registers(
                 e, X64_OP_CALLR, 8, X64_REGISTER_NONE, R11, X64_REGISTER_NONE);
-        else {
+        } else if (tls_gd) {
+            uint32_t variable = CODEGEN_REFERENCE_MAKE(
+                CODEGEN_REFERENCE_SYMBOL, CODEGEN_REFERENCE_INDEX(target->a));
+            codegen_reference_note(e, variable);
+            call = x64_record_emit(e, X64_OP_TLS);
+            call->registers[0] = RAX;
+            call->reference = variable;
+            call->condition = 2;
+        } else {
             const vir::Insn *callee = &L->function->insns[i->a];
             codegen_reference_note(e, callee->a);
             call = x64_record_emit(e, X64_OP_CALL);
