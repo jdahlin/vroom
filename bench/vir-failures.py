@@ -23,6 +23,7 @@ A set whose files are not on this machine is named as missing, not an error.
                with or without it, so -g is removed by default: line tables cost time)
 --bin-dir DIR  tools from DIR (default build/src, or $VCC_BIN)
 --level L      the level, -O2 (default) or -O3 (with the vectorizer); x86-64 lowers the same way
+--target T     the suites for target T instead of aarch64-linux-gnu (x86_64: x86_64-linux-gnu)
 Counts are functions, not TUs.  A TU vpp rejects (exit status != 0) is listed
 as failed and counted only as far as vpp reported.
 """
@@ -49,6 +50,9 @@ SAMPLE = option('-n', 150, int)
 SETS = option('--sets', '', str)
 LEVEL = option('--level', '-O2', str)
 TOP = option('--top', 0, int)
+TARGET = option('--target', '', str)
+if TARGET == 'x86_64':
+    TARGET = 'x86_64-linux-gnu'
 KEEPG = '--keep-g' in sys.argv
 if KEEPG:
     sys.argv.remove('--keep-g')
@@ -96,7 +100,10 @@ def set_suites():
                 fl = ct.exec_marks(src)[0]
             else:
                 fl = ['-fdollars-in-identifiers'] if name.startswith('76_dollars') else []
-            out.append((f'{s}/{name}', ct.BASE + ct.CLFL + fl + [path], os.path.dirname(path)))
+            base = ct.BASE
+            if TARGET:
+                base = [f'--target={TARGET}'] + [a for a in base if not a.startswith('--target=')]
+            out.append((f'{s}/{name}', base + ct.CLFL + fl + [path], os.path.dirname(path)))
     return (out, None) if out else (None, 'src/test has no C files')
 
 
