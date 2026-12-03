@@ -43,7 +43,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
 
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
-         k == cc::AST_TYPE_UINT128)) {
+         k == cc::AST_TYPE_UINT128 || codegen_type_is_bitint_big(c, t))) {
         x64_abi_classify_named(e, t, a);
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
