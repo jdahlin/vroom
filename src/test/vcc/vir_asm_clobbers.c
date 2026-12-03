@@ -1,5 +1,5 @@
 /* vcc-skip-vflags: -fno-vir (the direct emitter has no floating-point asm operands) */
-/* arm64 asm through VIR: clobbers of x18, lr and d8-d15 (the frame
+/* arm64 asm through VIR: clobbers of x18, fp, lr and d8-d15 (the frame
    saves what the caller keeps), vector outputs of asm goto, and 30 operands
    (an arm64 test: other targets return 0 at once) */
 #include <stdio.h>
@@ -35,6 +35,13 @@ __attribute__((noinline)) int clobber_lr(int x)
 {
     __asm__ volatile("mov x30, #0" ::: "lr");
     return x + 1;
+}
+
+/* fp in a function without a frame record: saved and restored (clang's) */
+__attribute__((noinline)) int clobber_fp(int x)
+{
+    __asm__ volatile("mov x29, #0" ::: "fp");
+    return x + 2;
 }
 
 __attribute__((noinline)) int clobber_x18(int x)
@@ -95,6 +102,7 @@ int main(void)
 
     fail |= keep_d8(1.5) != 3.0 || d8_after_call() != 0x3ff8000000000000;
     fail |= clobber_lr(1) != 2;
+    fail |= clobber_fp(1) != 3;
     fail |= clobber_x18(1) != 4;
     fail |= goto_double(2.0, 0) != 5.0 || goto_double(2.0, 1) != 104.0;
     fail |= goto_vector(&a, 0, &r) != 0 || r[0] != 2 || r[3] != 8;

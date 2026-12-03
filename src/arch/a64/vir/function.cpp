@@ -537,7 +537,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
     e->callee_saved_used = 0;
-    e->saves_d8_d15 = false;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
@@ -602,6 +602,15 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         }
     if (asm_clobbers[1] & 0xff00u)
         e->saves_d8_d15 = true;
+    /* fp (clang's rule): kept only where the function needs no frame record
+       (no call, nothing addressed from x29), which then saves it with the
+       callee-saved registers, addressed from sp; else the function falls
+       back */
+    bool clobbers_fp = asm_clobbers[0] >> 29 & 1;
+    if (clobbers_fp)
+        for (const auto &in : common::vspan(f->insns, f->insn_count))
+            if (vir::op_is_call(in.op))
+                a64_vir_fail(&L, VIRBUILD_FAILURE(inline_assembly));
     for (int r = 8; r < 16; r++)
         if (V->allocation.callee[1] >> r & 1)
             L.callee_saved_float_offsets[r - 8] =
@@ -623,6 +632,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (int r = 19; r <= 28; r++)
         if (V->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;
+    if (clobbers_fp && (e->dynamic_frame || e->frame_alignment > 16 ||
+                        e->outgoing_argument_bytes_max ||
+                        e->frame_maximum + 8 * 12 + 16 > 480))
+        a64_vir_fail(&L, VIRBUILD_FAILURE(inline_assembly));
+    e->saves_x29 = clobbers_fp;
     a64_function_finish(e, s);
     e->vir_try = false;
     e->vir_lowering = false;

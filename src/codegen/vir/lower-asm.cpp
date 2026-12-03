@@ -110,22 +110,25 @@ void asm_output_store(codegen_context *e, const AsmPlan *o, uint32_t v)
     virbuild_tfree(e, name);
 }
 
-/* the general register a clobber names (x0-x30, w0-w30, lr), -1 none; *bad
-   when it names one the function cannot give up (sp, and fp: the epilogue
-   restores sp from it).  x18 is left as clang leaves it; lr makes the frame
-   save it (the record of the asm writes it) */
+/* the general register a clobber names (x0-x30, w0-w30, fp, lr), -1 none;
+   *bad when it names sp.  x18 is left as clang leaves it; lr makes the frame
+   save it (the record of the asm writes it); fp as clang: a function that
+   needs no frame record saves it as a callee-saved register
+   (a64_vir_function_lower) */
 int asm_clobber_integer(const char *s, bool *bad)
 {
     if ((s[0] == 'x' || s[0] == 'w') && s[1] >= '0' && s[1] <= '9') {
         int r = atoi(s + 1);
 
-        if (r == 29 || r > 30)
+        if (r > 30)
             *bad = true;
         return r;
     }
+    if (!strcmp(s, "fp"))
+        return 29;
     if (!strcmp(s, "lr"))
         return 30;
-    if (!strcmp(s, "fp") || !strcmp(s, "sp"))
+    if (!strcmp(s, "sp"))
         *bad = true;
     return -1;
 }

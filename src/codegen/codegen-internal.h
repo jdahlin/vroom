@@ -680,6 +680,8 @@ struct codegen_context {
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
     bool
+        saves_x29; /* arm64 VIR: an asm clobbers fp in a function without a frame record */
+    bool
         saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */
     bool is_reachable;
