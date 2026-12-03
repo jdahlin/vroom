@@ -266,9 +266,27 @@ static uint32_t virbuild_address_make(codegen_context *e,
             static_cast<uint32_t>(l->offset),
             static_cast<uint32_t>(static_cast<uint64_t>(l->offset) >> 32));
     case CODEGEN_LVALUE_REGISTER: {
+        virbuild_context *V = e->vir_builder;
         uint32_t b =
             virbuild_register_read(e, l->register_number, vir::VIR_TYPE_PTR);
+        const vir::Insn *k = &V->insns[b].insn;
 
+        /* a register holding a slot's address: that slot, as a frame access
+           (the store table then knows what it holds: a record result stored
+           by a call and loaded back to be returned) */
+        if (k->op == vir::VIR_OP_SLOTADDR && !V->slots[k->a].incoming_object) {
+            int64_t at =
+                static_cast<int64_t>(static_cast<uint64_t>(k->b) |
+                                     static_cast<uint64_t>(k->c) << 32) +
+                l->offset;
+
+            if (at >= 0 &&
+                static_cast<uint64_t>(at) + size <= V->slots[k->a].size) {
+                *slot = k->a;
+                *rel = at;
+                return virbuild_slot_address(e, k->a, at);
+            }
+        }
         if (!l->offset)
             return b;
         return virbuild_insn_append(
@@ -357,7 +375,8 @@ VPRIV void virbuild_load(codegen_context *e, int rd, const codegen_lvalue *l,
         for (uint32_t i = V->store_count; i-- > 0;) {
             virbuild_store_entry *s = &V->stores[i];
 
-            if (s->slot == slot && s->offset == l->offset && s->size == size) {
+            if (s->slot == slot && s->offset == V->slots[slot].off + rel &&
+                s->size == size) {
                 uint32_t x = s->v, xt = virbuild_value_type(e, x);
 
                 if (!f && size < 8 && xt != vir::VIR_TYPE_F32 &&
@@ -494,14 +513,15 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
     }
     if (slot != VIRBUILD_BLOCK_NONE) {
         /* the bytes it covers are this value now */
+        int64_t at = V->slots[slot].off + rel; /* (its frame offset) */
+
         for (uint32_t i = 0; i < V->store_count; i++)
-            if (V->stores[i].slot == slot &&
-                V->stores[i].offset < l->offset + size &&
-                l->offset < V->stores[i].offset + V->stores[i].size)
+            if (V->stores[i].slot == slot && V->stores[i].offset < at + size &&
+                at < V->stores[i].offset + V->stores[i].size)
                 V->stores[i--] = V->stores[--V->store_count];
         VIRBUILD_ARRAY_GROW(V->stores, V->store_count, V->store_capacity, 1);
         V->stores[V->store_count++] =
-            VCC_LITERAL(virbuild_store_entry, slot, l->offset, size, v);
+            VCC_LITERAL(virbuild_store_entry, slot, at, size, v);
     } else {
         virbuild_store_table_clear(
             e, true); /* through a pointer: any exposed slot */
@@ -783,10 +803,11 @@ VPRIV int virbuild_laddr(codegen_context *e, const codegen_lvalue *l)
         l->kind == CODEGEN_LVALUE_LOCAL_REGISTER)
         virbuild_fail(e, VIRBUILD_FAILURE(register_variable_address));
     a = virbuild_address_make(e, l, 1, &slot, &rel);
-    if (slot != VIRBUILD_BLOCK_NONE) {
+    /* (the store table stays: a store through this address is a store to
+       the slot (virbuild_address_make), and every other write through a
+       pointer, a copy, a call or an atomic, clears it) */
+    if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
-        virbuild_store_table_clear(e, true);
-    }
     if (l->kind == CODEGEN_LVALUE_REGISTER) {
         r = static_cast<int>(l->register_number);
     } else {

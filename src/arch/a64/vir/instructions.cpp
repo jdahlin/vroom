@@ -679,6 +679,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         VIR_OP_LANDINGPAD: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
         return;
     case vir::VIR_OP_PROJ:
+        if (f->insns[in->a].op == vir::VIR_OP_CALL) {
+            /* (the allocator put it in its result register: x0-x3 or v0-v3) */
+            if (res != vir::VIR_REGISTER_NONE &&
+                !a64_vir_register_is_float(res) &&
+                rd != static_cast<int>(in->b))
+                a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
+            return;
+        }
         if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
         /* a try block's selector: refused until an invoke's normal edge keeps its moves here (a value defined

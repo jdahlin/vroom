@@ -4,23 +4,108 @@
 #include "lowering-internal.h"
 #include "common/span.h"
 
-/* where each argument of signature w goes (AAPCS64; Apple: unnamed on the stack, named
- * packed); returns the count, *stk the bytes of stack arguments */
+namespace
+{
+/* the words a group of signature w passes: a register piece each, one (its
+   copy's address) for a record in memory */
+uint32_t a64_vir_group_word_count(uint32_t w0)
+{
+    if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM)
+        return 1;
+    return VIR_GROUP_PIECE_COUNT(w0);
+}
+} // namespace
+
+namespace a64
+{
+/* the operand words of a call of signature w: the result's address first when
+   the result is in memory, then each group's words */
+VPRIV uint32_t vir_signature_word_count(const uint32_t *w)
+{
+    uint32_t n = VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET;
+
+    for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(w[0]); g++)
+        n += a64_vir_group_word_count(w[3 + 2 * g]);
+    return n;
+}
+
+/* the operand word of parameter in (group in->a, piece in->b) of f */
+VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
+{
+    const uint32_t *w = &f->extra[f->signature];
+    uint32_t word = VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET;
+
+    if (in->a == VIR_GROUP_RESULT)
+        return 0;
+    for (uint32_t g = 0; g < in->a; g++)
+        word += a64_vir_group_word_count(w[3 + 2 * g]);
+    return word + in->b;
+}
+} // namespace a64
+
+/*
+ * Where each operand word of signature w goes (AAPCS64 C.1-C.16; Apple:
+ * unnamed arguments on the stack, named scalars packed): the result's
+ * address in x8, a scalar in the next x or v register, a record's words in
+ * consecutive x registers (an even pair first for one aligned to 16, not on
+ * Apple) or all on the stack once they do not fit, a record in memory as its
+ * copy's address.  Returns the word count, *stk the bytes of stack arguments.
+ */
 VPRIV uint32_t a64_vir_arguments_assign(
     bool darwin, const uint32_t *w, common::vspan_range<a64_vir_argument> out,
     int32_t *stk)
 {
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0;
+    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0, nw = 0;
     int32_t s = 0;
+    auto put = [&](a64_vir_argument a) {
+        if (nw < out.size())
+            out[nw] = a;
+        nw++;
+    };
 
+    if (VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET)
+        put(a64_vir_argument{VIR_REGISTER_MAKE(0, 8), 8, 0});
     for (uint32_t g = 0; g < ng; g++) {
         uint32_t w0 = w[3 + 2 * g], w1 = w[4 + 2 * g],
                  pc = VIR_GROUP_CLASS(w0, 0), size = VIR_GROUP_SIZE(w1);
+        bool in_registers =
+            !(darwin && (VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED));
+
+        if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM) {
+            pc = vir::VIR_CLASS_INT;
+            size = 8;
+        }
+        if (a64_vir_group_word_count(w0) > 1) {
+            uint32_t n = VIR_GROUP_PIECE_COUNT(w0), al = 8;
+
+            for (uint32_t j = 0; j < n; j++)
+                if (VIR_GROUP_CLASS(w0, j) != vir::VIR_CLASS_INT)
+                    in_registers = false; /* (the builder makes none yet) */
+            if (VIR_GROUP_ALIGN_LOG2(w1) >= 4) {
+                al = 16;
+                if (!darwin && (ngr & 1) && in_registers)
+                    ngr++;
+            }
+            if (in_registers && ngr + n <= 8) {
+                for (uint32_t j = 0; j < n; j++)
+                    put(a64_vir_argument{VIR_REGISTER_MAKE(0, ngr++), 8, 0});
+                continue;
+            }
+            if (in_registers)
+                ngr = 8;
+            s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
+                                     ~(al - 1));
+            for (uint32_t j = 0; j < n; j++) {
+                put(a64_vir_argument{vir::VIR_REGISTER_NONE, 8, s});
+                s += 8;
+            }
+            continue;
+        }
         a64_vir_argument a = {vir::VIR_REGISTER_NONE, 8, 0};
 
         if (!size || size > 8)
             size = 8;
-        if (!(darwin && (VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED))) {
+        if (in_registers) {
             if (pc == vir::VIR_CLASS_INT && ngr < 8)
                 a.reg = VIR_REGISTER_MAKE(0, ngr++);
             else if (pc != vir::VIR_CLASS_INT && nfr < 8)
@@ -48,12 +133,27 @@ VPRIV uint32_t a64_vir_arguments_assign(
         } else {
             a.size = static_cast<uint8_t>(size);
         }
-        if (g < out.size())
-            out[g] = a;
+        put(a);
     }
     *stk = s;
-    return ng;
+    return nw;
 }
+
+namespace
+{
+/* the register of piece j of result group w0: x0-x3 for its integer pieces, v0-v3 for the others */
+uint8_t a64_vir_result_register(uint32_t w0, uint32_t j)
+{
+    bool fp = VIR_GROUP_CLASS(w0, j) != vir::VIR_CLASS_INT;
+    uint32_t k = 0;
+
+    for (uint32_t i = 0; i < j; i++)
+        k += (VIR_GROUP_CLASS(w0, i) != vir::VIR_CLASS_INT) == fp;
+    if (fp)
+        return VIR_REGISTER_MAKE(1, k);
+    return VIR_REGISTER_MAKE(0, k);
+}
+} // namespace
 
 static uint8_t a64_vir_return_register(uint32_t ty)
 {
@@ -101,22 +201,27 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
     switch (in->op) {
     case vir::VIR_OP_PARAM: {
-        uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+        uint32_t nw = a64::vir_signature_word_count(&f->extra[f->signature]),
+                 word = a64::vir_parameter_word(f, in);
         a64_vir_argument *a = static_cast<a64_vir_argument *>(
-            ng <= A64_VIR_OPERAND_MAX
-                ? __builtin_alloca(sizeof(a64_vir_argument) * ng)
+            nw <= A64_VIR_OPERAND_MAX
+                ? __builtin_alloca(sizeof(a64_vir_argument) * nw)
                 : nullptr);
 
-        if (!a || in->a >= ng)
+        if (!a || word >= nw)
             return;
         a64_vir_arguments_assign(darwin, &f->extra[f->signature],
-                                 common::vspan(a, ng), &stk);
-        x->result = a[in->a].reg;
+                                 common::vspan(a, nw), &stk);
+        x->result = a[word].reg;
         return;
     }
-    case vir::VIR_OP_PROJ: /* a landing pad's exception and selector: x0, x1 */
+    case vir::
+        VIR_OP_PROJ: /* a landing pad's exception and selector: x0, x1; a call's result pieces */
         if (f->insns[in->a].op == vir::VIR_OP_LANDINGPAD)
             x->result = VIR_REGISTER_MAKE(0, in->b ? 1 : 0);
+        else if (f->insns[in->a].op == vir::VIR_OP_CALL)
+            x->result =
+                a64_vir_result_register(f->extra[f->insns[in->a].b + 1], in->b);
         return;
     case vir::
         VIR_OP_LANDINGPAD: /* (the unwinder leaves only the callee-saved registers) */
@@ -150,10 +255,15 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         return;
     }
     case vir::VIR_OP_RET:
-        if (f->extra[in->c]) {
+        if (f->extra[in->c] == 1) {
             x->operand_count = 1;
             x->operands[0] =
                 a64_vir_return_register(f->insns[f->extra[in->c + 1]].type);
+        } else if (f->extra[in->c]) {
+            x->operand_count = static_cast<uint8_t>(f->extra[in->c]);
+            for (uint32_t j = 0; j < x->operand_count; j++)
+                x->operands[j] =
+                    a64_vir_result_register(f->extra[f->signature + 1], j);
         }
         return;
     case vir::VIR_OP_MEMCPY:

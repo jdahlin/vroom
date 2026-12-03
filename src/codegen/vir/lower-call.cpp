@@ -64,6 +64,34 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* AAPCS64 (and Apple's): a record of up to 16 bytes, not homogeneous
+       floating-point, in one or two general registers (B.3, C.10-C.12); a
+       larger one by reference to the caller's copy (B.4), a larger result
+       through x8. */
+    if (!CODEGEN_IS_X64(c) && codegen_type_is_record(c, t)) {
+        int hfa_count;
+        uint32_t al = a64_abi_type_alignment(c, t);
+
+        if (!size || a64_abi_hfa_classify(c, t, &hfa_count) ||
+            codegen_type_alignment(c, t) > 16)
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        memset(a, 0, sizeof *a);
+        a->is_unnamed = unnamed;
+        a->is_record = true;
+        a->align = 8;
+        if (al > 8)
+            a->align = 16;
+        /* (a C++ class non-trivial for calls: by address whatever its size) */
+        if (size > 16 || codegen_type_is_in_memory(c, t)) {
+            a->is_in_memory = true;
+            a->size = size;
+            return;
+        }
+        a->size = size;
+        a->eightbyte_count = static_cast<uint8_t>((size + 7) / 8);
+        a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
+        return;
+    }
     memset(a, 0, sizeof *a);
     a->size = size;
     if (codegen_type_alignment(c, t) > 8) {
@@ -132,9 +160,12 @@ static uint32_t virbuild_call_group_pack(const walk_argument *a, uint32_t *w,
                            a->eightbyte_count == 2 ? virbuild_piece_class(a, 1)
                                                    : 0,
                            0, 0, virbuild_group_unnamed(a));
-    w[1] = VIR_GROUP_WORD1(
-        a->size, virbuild_integer_log2(
-                     a->align)); /* (the size: Apple packs stack arguments) */
+    /* the size: Apple packs scalar stack arguments; a record's is rounded up to
+       its words, which go on the stack whole */
+    uint64_t size = a->size;
+    if (a->is_record)
+        size = (size + 7) & ~static_cast<uint64_t>(7);
+    w[1] = VIR_GROUP_WORD1(size, virbuild_integer_log2(a->align));
     return pc;
 }
 

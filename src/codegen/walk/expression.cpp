@@ -5524,6 +5524,14 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
                 walk_global_constant_value_t<Target>(e, x->a, &cv))
                 return codegen_value_constant(
                     codegen_integer_truncate(c, cv.i, x->ty));
+            /* a const float or double with a constant initializer: its value,
+               as clang at every level (long double keeps its load: cv.f is a
+               double; a NaN too, whose payload cv.f may not keep) */
+            if (codegen_type_is_float(c, x->ty) &&
+                !codegen_type_is_long_double(c, x->ty) &&
+                walk_global_constant_value_t<Target>(e, x->a, &cv) &&
+                !__builtin_isnan(cv.f))
+                return walk_float_constant_t<Target>(e, x->ty, cv.f, 0);
         }
         if (y->sc == cc::AST_STORAGE_REGISTER &&
             codegen_symbol_attributes(c, x->a)->asmname &&

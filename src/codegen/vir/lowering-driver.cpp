@@ -279,6 +279,13 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
     for (int hop = 0; hop <= 4; hop++) {
         const vir::Insn *t;
 
+        /* a store to this frame's own slot (the results kept in the
+           walker's record): nothing reads it once the function returns */
+        while (j < k->first + k->insn_count &&
+               f->insns[j].op == vir::VIR_OP_STORE &&
+               !(f->insns[j].flags & vir::VIR_INSN_FLAG_VOL) &&
+               f->insns[f->insns[j].a].op == vir::VIR_OP_SLOTADDR)
+            j++;
         if (j >= k->first + k->insn_count)
             return false;
         t = &f->insns[j];
@@ -327,6 +334,11 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
                   !em_tail_target_ok(e, codegen_symbol_canonical(
                                             e->compile_context,
                                             CODEGEN_REFERENCE_INDEX(t->a)))))
+        return false;
+    /* a result in memory: the callee writes where this call says, which a
+       jump would not tell it (arm64's x8 is no argument register of a tail
+       call; x86-64 would return that address, not this function's own) */
+    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VIR_GROUP_SRET)
         return false;
     if (f->insns[i].type == vir::VIR_TYPE_MULTI)
         return virbuild_call_results_returned(f, b, i);
