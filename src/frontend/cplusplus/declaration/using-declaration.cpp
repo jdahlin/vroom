@@ -286,7 +286,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
 {
     auto plain = [&](entity_index f) {
         const entity &x = entity_table[f];
-        return x.kind == entity_kind::function && !x.virtual_ &&
+        return x.kind == entity_kind::function &&
                !x.details().member_templates && !x.conversion_function &&
                x.special == special_member::none;
     };

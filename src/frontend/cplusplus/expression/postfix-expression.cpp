@@ -2392,6 +2392,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             if (semantics[f.node].kind ==
                 semantic_kind::bound_member_function) {
                 member = semantics[f.node].entity_b();
+                /* the object of a set from several bases is the derived
+                   class's (member_access): the base subobject of the
+                   function chosen, [class.derived]/1 */
+                VTRY_SET(r, object_to_member_class(semantics[f.node].at, member,
+                                                   object));
             } else {
                 /* [expr.ref]/1: the object of a static member function
                    chosen is evaluated, as a comma's left operand */
@@ -3557,6 +3562,36 @@ analysis_result semantic_analysis::call_function(
     for (size_t i = 0; i < arguments.size(); i++)
         syntax.append(SyntaxElement{});
     return call_with(n, callee, x.type, 0, 0, syntax, arguments, m);
+}
+
+/* the address node object converted to a pointer to the class of the
+   non-static member function member, when that is a base of its class */
+analysis_result semantic_analysis::object_to_member_class(token_index at,
+                                                          entity_index member,
+                                                          uint32_t &object)
+{
+    if (!object || !entity_table[member].nonstatic_member)
+        return analysis_result::well_formed;
+    const struct type pointer =
+        type_table[semantics[object].type.unqualified()];
+    if (pointer.kind != type_kind::pointer)
+        return analysis_result::well_formed;
+    entity_index from = type_table[pointer.operand.unqualified()].entity;
+    entity_index to = entity_table[member].enclosing;
+    if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
+        return analysis_result::well_formed;
+    expression_meaning m;
+    m.type = semantics[object].type;
+    m.category = value_category::prvalue;
+    m.evaluation = constness::not_constant;
+    m.node = object;
+    qualified_type type = qualified_type::make(
+        type_table.pointer_to(qualified_type::make(
+            entity_table[to].type.unqualified(), pointer.operand.cv())),
+        cv_none);
+    VTRY(r, pointer_to_base(at, from, to, type, m));
+    object = m.node;
+    return analysis_result::well_formed;
 }
 
 analysis_result

@@ -6429,6 +6429,8 @@ class semantic_analysis
                                 standard_keyword key);
     /* [conv.ptr]/3: the pointer m to class from as a pointer to its base
        to, of type type */
+    analysis_result object_to_member_class(token_index at, entity_index member,
+                                           uint32_t &object);
     analysis_result pointer_to_base(token_index at, entity_index from,
                                     entity_index to, qualified_type type,
                                     expression_meaning &m);

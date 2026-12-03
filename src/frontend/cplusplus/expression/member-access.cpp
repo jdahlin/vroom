@@ -228,7 +228,20 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
     const entity x = entity_table[e];
-    if (x.nonstatic_member && x.enclosing != object_class) {
+    /* [namespace.udecl]/1: a set whose functions using-declarations
+       brought from different bases is called on the object as it is: the
+       call converts it to the class of the function chosen (call_with) */
+    bool from_several_classes = false;
+    if (x.kind == entity_kind::function && x.details().next_overload &&
+        at == overloaded_callee) {
+        owned_array<entity_index> set;
+        overload_set(e, set);
+        for (entity_index f : set)
+            if (entity_table[f].enclosing != entity_table[set[0]].enclosing)
+                from_several_classes = true;
+    }
+    if (x.nonstatic_member && x.enclosing != object_class &&
+        !from_several_classes) {
         /* [class.derived]/1: a member of a base class, of the base class
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
