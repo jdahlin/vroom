@@ -164,7 +164,10 @@ enum {
     CODEGEN_REFERENCE_TABLE = 4,
     CODEGEN_REFERENCE_TLS_LE = 5,
     CODEGEN_REFERENCE_TLS_BASE = 6,
-    CODEGEN_REFERENCE_TLS_OFFSET = 7
+    CODEGEN_REFERENCE_TLS_OFFSET = 7,
+    /* VIR x86-64, general dynamic: the callee of a call that returns the
+       variable's address (__tls_get_addr through the TLSGD sequence) */
+    CODEGEN_REFERENCE_TLS_GD = 8
 };
 #define CODEGEN_REFERENCE_MAKE(k, i) (((uint32_t)(k) << 28) | (uint32_t)(i))
 #define CODEGEN_REFERENCE_KIND(r) ((r) >> 28)

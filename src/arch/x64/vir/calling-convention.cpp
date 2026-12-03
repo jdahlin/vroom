@@ -189,7 +189,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         const vir::Insn *callee = &f->insns[i->a];
         if (callee->op == vir::VIR_OP_SYMADDR &&
-            CODEGEN_REFERENCE_KIND(callee->a) < CODEGEN_REFERENCE_TLS_LE &&
+            (CODEGEN_REFERENCE_KIND(callee->a) < CODEGEN_REFERENCE_TLS_LE ||
+             CODEGEN_REFERENCE_KIND(callee->a) == CODEGEN_REFERENCE_TLS_GD) &&
             !callee->b && !callee->c)
             x->mem |= 1;
         if (r10) {

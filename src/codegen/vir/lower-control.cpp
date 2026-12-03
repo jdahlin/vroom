@@ -52,12 +52,37 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
 
 VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) || model > 1 ||
+    if (!CODEGEN_IS_X64(e->compile_context) || model > 2 ||
         (model && CODEGEN_IS_WIN64(e->compile_context)))
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
     int r = virbuild_treg(e);
     uint32_t addr;
-    if (model == 1) {
+    if (model == 2) {
+        /* General dynamic (x86-64 ELF): a call without arguments that returns
+           the address in rax.  Its callee is the variable as a
+           CODEGEN_REFERENCE_TLS_GD reference, which the lowering prints as
+           the linker-relaxable `data16 leaq x@TLSGD(%rip), %rdi; call
+           __tls_get_addr` (the direct emitter's sequence); otherwise it is an
+           ordinary call: caller-saved registers clobbered, rsp aligned.
+           Signature: no groups, one integer word as the result. */
+        const uint32_t signature[3] = {
+            0,
+            static_cast<uint32_t>(vir::VIR_GROUP_REG) | (1u << 4) |
+                (static_cast<uint32_t>(vir::VIR_CLASS_INT) << 8),
+            8u | (3u << 28)};
+        uint32_t sig = virbuild_extra_append(e, signature, 3);
+        uint32_t none = 0;
+        uint32_t operands = virbuild_extra_append(e, &none, 1);
+        uint32_t fn = virbuild_constant_make(
+            e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+            CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_GD,
+                                   CODEGEN_REFERENCE_INDEX(ref)),
+            0, 0);
+        uint32_t call = virbuild_insn_append(
+            e, vir::VIR_OP_CALL, vir::VIR_TYPE_I64, 0, fn, sig, operands);
+        virbuild_store_table_clear(e, true);
+        addr = virbuild_value_convert(e, call, vir::VIR_TYPE_PTR);
+    } else if (model == 1) {
         uint32_t base = virbuild_constant_make(
             e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
             CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_BASE, 0), 0, 0);
