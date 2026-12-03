@@ -265,8 +265,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
          cc::AST_TYPE_FLAG_VARIADIC) != 0;
     bool spframe = e->unit->options->omit_frame_pointer && !guarded &&
                    !variadic && !e->unit->cleanups_disabled && !ms &&
-                   !moves_stack &&
-                   !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
+                   !moves_stack && !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
         (1u << RBX) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);
