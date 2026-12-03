@@ -747,6 +747,7 @@ analysis_result semantic_analysis::member_template_call(
         function_candidates(functions, object.has_value(), candidates,
                             first_arguments);
     }
+    uint32_t argument_failures = deduction_argument_failures;
     VTRY(r, member_template_candidates(
                 n, templates, object.has_value(), {early.data(), early.size()},
                 candidates, first_arguments, all, written, written_at));
@@ -755,6 +756,15 @@ analysis_result semantic_analysis::member_template_call(
            context this is a substitution failure. */
         if (substituting)
             return analysis_result::ill_formed;
+        /* [over.match]/3: a deduction failed by an argument that does not
+           convert to its non-dependent parameter, no other candidate */
+        if (deduction_argument_failures != argument_failures &&
+            first_arguments.empty())
+            return ill_formed(n,
+                              "overload resolution fails when there is no "
+                              "viable function, and the invocation is "
+                              "ill-formed",
+                              "over.match.viable");
         return not_supported_because(
             n, "temp.deduct",
             "no member function template is a candidate of this call");

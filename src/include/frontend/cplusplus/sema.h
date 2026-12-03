@@ -8184,6 +8184,9 @@ class semantic_analysis
     /* deductions that failed on the template's constraints (a failure the
        analysis may have wrong: fold expressions in them) */
     uint32_t deduction_constraint_failures = 0;
+    /* deductions failed by an argument that does not convert to its
+       non-dependent parameter (deduce_from_call, CWG1391) */
+    uint32_t deduction_argument_failures = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     qualified_type remove_cv(qualified_type t, uint32_t cv);

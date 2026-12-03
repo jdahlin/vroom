@@ -3410,8 +3410,18 @@ analysis_result semantic_analysis::template_call(
         bool failed = false;
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
+        uint32_t argument_failures = deduction_argument_failures;
         VTRY(r, deduce_from_call(n, function_template, {meanings, early.size()},
                                  deduced, failed));
+        /* [over.match]/3: the only candidate's deduction failed by an
+           argument that does not convert to its non-dependent parameter */
+        if (failed && !substituting &&
+            deduction_argument_failures != argument_failures)
+            return ill_formed(n,
+                              "overload resolution fails when there is no "
+                              "viable function, and the invocation is "
+                              "ill-formed",
+                              "over.match.viable");
         if (failed && !substituting &&
             deduction_value_type_mismatches != mismatches)
             return ill_formed(n,

@@ -1689,6 +1689,31 @@ analysis_result semantic_analysis::deduce_from_call(
         failed.value() = true;
         return analysis_result::well_formed;
     }
+    /* [temp.deduct.call]/4 (CWG1391): a parameter whose type has no
+       template parameter is not part of the deduction, its argument
+       converted as in any call; [impl.clang] one that cannot be converted
+       fails the deduction before the declaration is substituted
+       (googlemock's ElementsAreArray(const T *, size_t), whose
+       trailing-return-type calls ElementsAreArray(pointer, pointer +
+       count): itself, with a pointer for its size_t) */
+    if (failed)
+        for (uint32_t i = 0; i < count && i < parameter_count; i++) {
+            qualified_type p = parameters[i];
+            /* (between scalar types alone: the conversions of classes,
+               through constructor and conversion templates, are left to
+               the call) */
+            if (depends_on_template_parameter(p) ||
+                !scalar_type(p.unqualified()) ||
+                !scalar_type(arguments[i].type.unqualified()))
+                continue;
+            conversion_sequence s =
+                implicit_conversion_sequence(arguments[i], p, false);
+            if (s.kind == conversion_sequence::form::bad) {
+                deduction_argument_failures++;
+                failed.value() = true;
+                return analysis_result::well_formed;
+            }
+        }
     deduced.clear();
     for (const template_argument &x : values)
         deduced.append(x);
