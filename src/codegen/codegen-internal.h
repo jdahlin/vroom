@@ -1462,6 +1462,11 @@ VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n);
 /* abi.c */
 VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::ast_qualified_type t,
                                int *n);
+namespace codegen
+{
+VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::ast_qualified_type t,
+                                     int *n);
+} // namespace codegen
 VPRIV bool a64_abi_vector_is_small(cc::Context *c, cc::ast_qualified_type t);
 VPRIV void a64_abi_bool_vector_return(codegen_context *e,
                                       cc::ast_qualified_type t, int rs);

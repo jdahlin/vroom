@@ -105,6 +105,24 @@ VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::ast_qualified_type t, int *n)
     return base & ~A64_ABI_HFA_VECTOR;
 }
 
+/* a homogeneous aggregate of float or double members (no vectors, no
+   half or quad precision): the member size (4 or 8), else 0 */
+namespace codegen
+{
+VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::ast_qualified_type t,
+                                     int *n)
+{
+    int base = 0;
+    uint64_t m = 0;
+
+    if (!codegen_type_is_record_like(c, t) ||
+        !a64_abi_hfa_scan(c, t, &base, &m) || m > 4 || (base != 4 && base != 8))
+        return 0;
+    *n = static_cast<int>(m);
+    return base;
+}
+} // namespace codegen
+
 /*
  * A vector under 8 bytes is returned in v0 the way LLVM legalizes it
  * (clang; AAPCS64 says nothing): with more than one lane, each lane is

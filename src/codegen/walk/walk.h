@@ -31,7 +31,9 @@
  */
 enum { WALK_ARGUMENT_INTEGER, WALK_ARGUMENT_SSE };
 struct walk_argument {
-    uint8_t eightbyte_count, classes[2];
+    /* its pieces: eightbytes, or (piece_bytes nonzero) a homogeneous
+       floating-point aggregate's members of that size (AAPCS64) */
+    uint8_t eightbyte_count, classes[4], piece_bytes;
     bool is_in_memory, is_x87, is_sse_up, is_vector, is_wide_record, is_unnamed;
     uint8_t bool_lane_count;
     /* x86-64: a result both in memory and "up" comes back in vector registers
