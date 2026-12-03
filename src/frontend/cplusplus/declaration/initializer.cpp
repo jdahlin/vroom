@@ -2606,8 +2606,13 @@ analysis_result semantic_analysis::constructor_list_initialization(
         VTRY_SET(r, narrowing(at, value, to, narrows));
         /* [impl.clang] into a reference's temporary: its own warning
            group (-Wc++11-narrowing-const-reference) */
-        if (narrows &&
-            (reference || tokens.files.behavior.microsoft_extensions))
+        /* (in overload resolution's trial of a candidate, as a parameter
+           that is no reference: [over.ics.list] forms the sequence whatever
+           the narrowing, which only the call of the candidate chosen
+           checks; LLVM's DenseMap::insert({key, size}) beside a
+           DenseMapPair overload) */
+        if (narrows && ((reference && !substituting) ||
+                        tokens.files.behavior.microsoft_extensions))
             return not_supported_because(
                 at, "dcl.init.list",
                 "narrowing into a reference or under Microsoft extensions");
