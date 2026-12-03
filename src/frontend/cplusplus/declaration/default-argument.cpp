@@ -316,8 +316,17 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         scoped_value<unsigned> recording_substitution(
             default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
+        /* (a function declarator analysed meanwhile, in a partial
+           specialization the conversion matches, makes the parameters
+           its own: the last declarator to finish is the function's) */
+        owned_array<parameter_meaning> declared;
+        for (const parameter_meaning &parameter : function_parameters)
+            declared.append(parameter);
         analysis_result r = initialize_from(p.declaration, p.default_argument,
                                             type, false, false, value);
+        function_parameters.clear();
+        for (const parameter_meaning &parameter : declared)
+            function_parameters.append(parameter);
         default_argument_function = outer_function;
         if (r != analysis_result::well_formed)
             return r;
