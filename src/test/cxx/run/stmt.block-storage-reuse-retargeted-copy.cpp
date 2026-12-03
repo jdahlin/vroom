@@ -29,4 +29,4 @@ __attribute__((noinline)) long f(long v)
     }
     return r;
 }
-int main() { long r = f(1); printf("%ld\n", r); return r != 312; }
+int main() { return f(1) != 312; }
