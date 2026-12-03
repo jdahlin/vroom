@@ -649,23 +649,16 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     bool arrow = n[1].is(preprocessing_op_or_punc::ARROW);
     token_index name = 0;
     entity_index qual_class = 0;
+    SyntaxElement qualifier;
     bool conversion_id = false;
     qualified_type conversion_target;
     if (n[2].is_identifier()) {
         name = n[2].token();
     } else if (n[2].is(syntax_kind::qualified_id) && n[2].size() >= 2 &&
                n[2][0].is(syntax_kind::nested_name_specifier)) {
-        /* [expr.ref]/4: E1.B::m or E1->B::m */
-        nominated_scope qscope;
-        VTRY(qr, nested_name_specifier(n[2][0], qscope, false));
-        require_complete(qscope.entity);
-        if (qscope.global || qscope.dependent || !qscope.entity ||
-            entity_table[qscope.entity].kind != entity_kind::class_type ||
-            !entity_table[qscope.entity].details().size)
-            return not_supported_because(n, "expr.ref",
-                                         "a qualified pseudo-member name whose "
-                                         "scope is not a complete class");
-        qual_class = qscope.entity;
+        /* [expr.ref]/4: E1.B::m or E1->B::m (B looked up once the object's
+           class is known, [basic.lookup.classref]) */
+        qualifier = n[2][0];
         SyntaxElement rhs = n[2].back();
         if (rhs.is_identifier()) {
             name = rhs.token();
@@ -735,6 +728,35 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     /* [temp.inst]/2: a specialization named only is defined here; one
        that cannot be is no class */
     require_complete(c);
+    if (qualifier) {
+        /* [basic.lookup.classref]/4: the first name of the qualifier is
+           looked up in the object's class as well as in the context of the
+           whole expression (E1.A::m with A a member of E1's class) */
+        nominated_scope qscope;
+        VTRY(qr, nested_name_specifier(qualifier, qscope, false, false, c));
+        if (!qscope.global && !qscope.dependent && qscope.entity &&
+            entity_table[qscope.entity].kind == entity_kind::enumeration) {
+            /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
+               enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
+               Disabled) */
+            lookup_result found = lookup_qualified(
+                qscope.entity, tokens.identifier(name), lookup_filter::any);
+            if (!found.entity || found.ambiguous || found.unknown ||
+                entity_table[found.entity].kind != entity_kind::enumerator)
+                return not_supported_because(n, "expr.ref",
+                                             "a name in an enumeration that "
+                                             "is no enumerator");
+            return member_access(n[2].first_token(), found.entity, m);
+        }
+        require_complete(qscope.entity);
+        if (qscope.global || qscope.dependent || !qscope.entity ||
+            entity_table[qscope.entity].kind != entity_kind::class_type ||
+            !entity_table[qscope.entity].details().size)
+            return not_supported_because(n, "expr.ref",
+                                         "a qualified pseudo-member name whose "
+                                         "scope is not a complete class");
+        qual_class = qscope.entity;
+    }
     uint32_t made_by = entity_table[c].instantiation.number();
     if (entity_table[c].kind != entity_kind::class_type) {
         /* a class whose definition was not analysed */

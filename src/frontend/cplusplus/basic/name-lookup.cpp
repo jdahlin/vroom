@@ -1170,10 +1170,9 @@ bool semantic_analysis::argument_dependent_lookup(
  * nominate.  A simple-template-id names its class template's
  * specialization; a decltype-specifier has no rules yet.
  */
-analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
-                                                         nominated_scope &scope,
-                                                         bool dependent_allowed,
-                                                         bool member_pointer)
+analysis_result semantic_analysis::nested_name_specifier(
+    NestedNameSpecifier n, nominated_scope &scope, bool dependent_allowed,
+    bool member_pointer, entity_index object_class)
 {
     bool qualified = false;
     scope = nominated_scope();
@@ -1321,10 +1320,16 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
         token_index t = part.name.token();
         uint32_t name = tokens.identifier(t);
         lookup_result r;
-        if (qualified)
+        if (qualified) {
             r = lookup_qualified(scope.entity, name, lookup_filter::scopes);
-        else
-            r = lookup_unqualified(name, lookup_filter::scopes);
+        } else {
+            /* [basic.lookup.classref]/4: in a class member access the first
+               name is looked up in the object's class first */
+            if (object_class)
+                r = lookup_qualified(object_class, name, lookup_filter::scopes);
+            if (!r.entity && !r.ambiguous && !r.unknown)
+                r = lookup_unqualified(name, lookup_filter::scopes);
+        }
         if (r.ambiguous && r.naming_class)
             return ambiguous_member_name(t);
         if (r.ambiguous)

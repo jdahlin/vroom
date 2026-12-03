@@ -3505,6 +3505,7 @@ SemaCXX/qual-id-test.cpp:125 -std=gnu++17
 SemaCXX/qual-id-test.cpp:138 -std=c++11
 SemaCXX/qual-id-test.cpp:138 -std=c++98
 SemaCXX/qual-id-test.cpp:138 -std=gnu++17
+SemaCXX/qual-id-test.cpp:91 -std=c++98
 SemaCXX/recovery-expr-type.cpp:120 -std=gnu++17
 SemaCXX/recovery-expr-type.cpp:120 -std=gnu++20
 SemaCXX/recovery-expr-type.cpp:14 -std=gnu++17
