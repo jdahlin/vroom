@@ -64,6 +64,18 @@ declared_names::find(scope_index in, uint32_t name, unsigned depth,
             d.kind != name_kind::template_name &&
             d.kind != name_kind::namespace_name)
             continue;
+        /* [namespace.udir]/6, [temp.names]/2: a function found here is
+           one of an overload set with the functions of the namespaces
+           nominated by a using-directive, and the set is a template-name
+           when one of them is a function template (LLVM's unwrap<T>(ref)
+           in namespace llvm, beside Core.cpp's global unwrap(ref)) */
+        if (d.kind == name_kind::function && depth <= 16)
+            for (const scope::searched &other : s.searched_with) {
+                const declaration *t =
+                    find(other.region, name, depth + 1, concrete);
+                if (t && t->kind == name_kind::function_template)
+                    return t;
+            }
         return &d;
     }
     /* a using-directive can nominate a namespace that encloses this one:
