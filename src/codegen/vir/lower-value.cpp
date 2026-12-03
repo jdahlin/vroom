@@ -1935,7 +1935,7 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
                 second = ra;
             }
             virbuild_vector_binary(e, vir::VIR_OP_X86, code, wide, 8, first,
-                                   second, whole, at);
+                                   second, d, at);
             return true;
         }
     }
