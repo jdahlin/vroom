@@ -348,6 +348,18 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
         result = analysis_result::well_formed;
         return true;
     }
+    /* [temp.expl.spec]/17: the specialization is the member's definition
+       for this specialization, not the template's, which the implicit
+       instantiation had left to define where the class must be complete
+       (define_deferred_member_class) */
+    for (size_t i = 0; i < deferred_member_classes.size(); i++) {
+        if (deferred_member_classes[i].member != member)
+            continue;
+        deferred_member_classes[i] =
+            deferred_member_classes[deferred_member_classes.size() - 1];
+        deferred_member_classes.resize(deferred_member_classes.size() - 1);
+        break;
+    }
     flag_set exempt(explicit_declaration_names, true);
     result = simple_declaration(n[3]);
     return true;
