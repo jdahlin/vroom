@@ -1534,6 +1534,28 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
             Target::op_load(e, r, &l, 8, false);
             Target::op_spset(e, r);
+            /* left the normal way: a later entry (the next turn of a loop) has nothing of
+               this instance to free, and freeing to its sp would free an alloca made since */
+            for (uint32_t k = 0; k < x->c; k++) {
+                const cc::node *d = N(c->lists[x->b + k]);
+
+                if (d->op != cc::AST_NODE_DECLARATION ||
+                    c->syms[d->a].kind != cc::AST_SYMBOL_VARIABLE ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_TYPEDEF ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_STATIC ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_EXTERN ||
+                    !(T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA))
+                    continue;
+                codegen_lvalue z = {.kind = CODEGEN_LVALUE_FRAME,
+                                    .align = 8,
+                                    .offset =
+                                        walk_local_slot_t<Target>(e, d->a) + 8};
+                codegen_value zero = codegen_value_constant(0);
+                int rz = Target::op_toreg(e, &zero);
+
+                Target::op_store(e, rz, &z, 8);
+                Target::op_tfree(e, rz);
+            }
         }
         codegen::walk_block_locals_free_t<Target>(e, x);
         return;

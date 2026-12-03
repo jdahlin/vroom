@@ -68,6 +68,9 @@ static bool virbuild_unroll_copyable(const vir::Insn *in)
     case vir::VIR_OP_AFENCE:
     case vir::VIR_OP_BARRIER:
     case vir::VIR_OP_LABELADDR:
+    case vir::VIR_OP_ALLOCA:
+    case vir::VIR_OP_STACKSAVE:
+    case vir::VIR_OP_STACKRESTORE:
         return false;
     default:
         return !(in->op == vir::VIR_OP_LOAD || in->op == vir::VIR_OP_STORE) ||

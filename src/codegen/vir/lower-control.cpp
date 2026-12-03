@@ -114,19 +114,44 @@ VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
     (void)ret, (void)level;
     virbuild_fail(e, VIRBUILD_FAILURE(frame_address));
 }
+/* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore
+   (arm64; x86-64's lowering does not take them yet) */
 VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 {
-    (void)n;
-    virbuild_fail(e, VIRBUILD_FAILURE(alloca));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(alloca));
+    uint32_t size = virbuild_walker_value_get(e, &n, vir::VIR_TYPE_I64);
+    int r;
+
+    if (n.kind == CODEGEN_VALUE_REGISTER)
+        virbuild_tfree(e, n.register_number);
+    r = virbuild_treg(e);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_ALLOCA,
+                                                 vir::VIR_TYPE_PTR, 0, size, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 VPRIV int virbuild_spget(codegen_context *e)
 {
-    virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    int r = virbuild_treg(e);
+
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_STACKSAVE,
+                                                 vir::VIR_TYPE_PTR, 0, 0, 0,
+                                                 0));
+    return r;
 }
-VPRIV __attribute__((noreturn)) void virbuild_spset(codegen_context *e, int r)
+VPRIV void virbuild_spset(codegen_context *e, int r)
 {
-    (void)r;
-    virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    virbuild_insn_append(e, vir::VIR_OP_STACKRESTORE, vir::VIR_TYPE_VOID, 0,
+                         virbuild_register_read(e, r, vir::VIR_TYPE_PTR), 0, 0);
+    virbuild_tfree(e, r);
 }
 VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 {

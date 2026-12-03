@@ -581,6 +581,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].align > 16)
             a64_vir_fail(&L, VIRBUILD_FAILURE(over_aligned_slot));
+    /* alloca, VLAs: sp moves, so the frame is addressed from x29 (a64_function_finish) */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_ALLOCA ||
+            f->insns[k].op == vir::VIR_OP_STACKRESTORE)
+            e->dynamic_frame = true;
     codegen::virbuild_slots_place(e, f, L.slot_offsets,
                                   a64_frame_slot_allocate);
     virbuild_debug_locals_place(e, L.slot_offsets);

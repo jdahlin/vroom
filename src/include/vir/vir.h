@@ -212,6 +212,11 @@ enum {
     /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
     VIR_OP_HEXT = 98,   /* the half in a, exactly as an f32 or f64 */
     VIR_OP_HTRUNC = 99, /* the f32 or f64 a rounded to a half, in an i32 */
+    VIR_OP_ALLOCA =
+        100, /* a bytes on the stack (rounded up to 16), below everything allocated so far; their address */
+    VIR_OP_STACKSAVE = 101, /* the stack pointer, for a later stackrestore */
+    VIR_OP_STACKRESTORE =
+        102, /* the stack pointer back to a stacksave's: frees what alloca took since */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256

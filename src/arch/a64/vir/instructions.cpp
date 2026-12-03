@@ -566,6 +566,28 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     case vir::VIR_OP_BARRIER:
         return;
+    case vir::
+        VIR_OP_ALLOCA: { /* sp -= the size rounded up to 16; the address above the outgoing arguments */
+        int n = a64_vir_operand_general_register(L, 0, R_X16);
+        a64_record *k;
+
+        a64_record_emit_immediate(e, A64_OP_ADDI, 1, R_X16, n, 15);
+        a64_record_emit_immediate(e, A64_OP_ANDI, 1, R_X16, R_X16, -16);
+        a64_record_emit_three_registers(e, A64_OP_SUB, 1, SP, SP, R_X16);
+        if (e->is_reachable) {
+            k = a64_record_emit(e, A64_OP_ADDI);
+            k->size = 1, k->rd = static_cast<uint8_t>(rd), k->rn = SP,
+            k->immediate = 0, k->condition = 0xee; /* + outgoing area */
+        }
+        return;
+    }
+    case vir::VIR_OP_STACKSAVE:
+        a64_record_emit_move(e, 1, rd, SP);
+        return;
+    case vir::VIR_OP_STACKRESTORE:
+        a64_record_emit_move(e, 1, SP,
+                             a64_vir_operand_general_register(L, 0, R_X16));
+        return;
     case vir::VIR_OP_CALL:
         a64_vir_call_lower(L, b, i, in);
         return;
