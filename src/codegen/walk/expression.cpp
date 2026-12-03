@@ -4720,6 +4720,9 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         return codegen_value_constant(0);
     }
     case cc::CC_BUILTIN_RESULT_ADDRESS: {
+        /* (no in-memory result, no hidden pointer: null) */
+        if (!e->walk_state->return_record.is_in_memory)
+            return codegen_value_constant(0);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .align = 8,
                              .offset = e->walk_state->return_record.slot};
