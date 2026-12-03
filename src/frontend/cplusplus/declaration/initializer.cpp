@@ -637,19 +637,22 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                candidates yield an lvalue of a reference-compatible type:
                one such function among several (V8's LocalCursor:
                operator const Char*&() beside operator const Char*() const)
-               is the choice, and the call must make it */
-            uint32_t lvalue_ones = 0;
-            if (!rvalue_reference)
-                for (entity_index f = own_conversion_functions(y.entity); f;
-                     f = entity_table[f].details().next_overload) {
-                    if (entity_table[f].explicit_)
-                        continue;
-                    expression_meaning result = conversion_function_result(f);
-                    if (result.category == value_category::lvalue &&
-                        reference_compatible(t1, result.type))
-                        lvalue_ones++;
-                }
-            if (implicit_ones > 1 && lvalue_ones != 1)
+               is the choice, and the call must make it.  /1.2: for an
+               rvalue reference they yield a prvalue or xvalue of one
+               (LLVM's MachineInstrBuilder: operator MachineInstr*() beside
+               operator Register() for a MachineInstr *&&) */
+            uint32_t chosen_ones = 0;
+            for (entity_index f = own_conversion_functions(y.entity); f;
+                 f = entity_table[f].details().next_overload) {
+                if (entity_table[f].explicit_)
+                    continue;
+                expression_meaning result = conversion_function_result(f);
+                bool lvalue_result = result.category == value_category::lvalue;
+                if (lvalue_result != rvalue_reference &&
+                    reference_compatible(t1, result.type))
+                    chosen_ones++;
+            }
+            if (implicit_ones > 1 && chosen_ones != 1)
                 return not_supported_because(
                     at, "over.match.ref",
                     "a non-const reference with several conversion functions");
@@ -659,7 +662,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                      conversion_function_call(
                          at, m, qualified_type::make(t1.unqualified(), cv_none),
                          false, made));
-                if (!made || m.category != value_category::lvalue ||
+                bool lvalue_made = m.category == value_category::lvalue;
+                if (!made || lvalue_made == rvalue_reference ||
                     !reference_compatible(t1, m.type))
                     return not_supported_because(
                         at, "over.match.ref",
