@@ -27,7 +27,7 @@ with `{vir}` in it replaced by the option (and by nothing for the first run).
 -n N   TUs per sample for kernel and postgres (default 200; 0: all)
 -j N   parallel vpp processes (default 3)
 --sets suites,kernel,sqlite,postgres   (default: suites, kernel, sqlite)
---bin-dir DIR  tools from DIR (default build/src, or $VCC_BIN)
+--bin-dir DIR  tools from DIR (default hostenv.BUILD, or $VCC_BIN)
 """
 import importlib.util, os, re, subprocess, sys, time
 from collections import defaultdict

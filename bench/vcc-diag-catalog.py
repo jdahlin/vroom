@@ -7,7 +7,7 @@ JSON records, side by side.  For review by eye: a change to the renderer or
 to a message shows up as a page to read, not only as snapshot diffs.
 
   bench/vcc-diag-catalog.py [-o FILE] [--bin-dir DIR] [PATTERN]
-      default FILE: build/src/diag-catalog.html
+      default FILE: BUILD/diag-catalog.html (bench/hostenv.py)
 """
 import html, importlib.util, json, os, re, sys
 from multiprocessing import Pool

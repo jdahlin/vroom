@@ -66,10 +66,9 @@ def run(cc, src, level, tmp, clang):
 
 
 def default_bin():
-    for d in ('build/src', 'build/linux/src'):
-        if os.path.exists(f'{R}/{d}/vpp'):
-            return f'{R}/{d}'
-    return f'{R}/build/src'
+    sys.path.insert(0, f'{R}/bench')
+    from hostenv import BUILD
+    return BUILD
 
 
 def main():
