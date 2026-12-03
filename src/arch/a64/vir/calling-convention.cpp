@@ -78,9 +78,36 @@ VPRIV uint32_t a64_vir_arguments_assign(
         if (a64_vir_group_word_count(w0) > 1) {
             uint32_t n = VIR_GROUP_PIECE_COUNT(w0), al = 8;
 
-            for (uint32_t j = 0; j < n; j++)
-                if (VIR_GROUP_CLASS(w0, j) != vir::VIR_CLASS_INT)
-                    in_registers = false; /* (the builder makes none yet) */
+            if (pc != vir::VIR_CLASS_INT) {
+                /* a homogeneous floating-point aggregate: consecutive v
+                 * registers, or all its members on the stack */
+                uint32_t piece = 8;
+                if (pc == vir::VIR_CLASS_F32)
+                    piece = 4;
+                if (in_registers && nfr + n <= 8) {
+                    for (uint32_t j = 0; j < n; j++)
+                        put(a64_vir_argument{VIR_REGISTER_MAKE(1, nfr++),
+                                             static_cast<uint8_t>(piece), 0});
+                    continue;
+                }
+                if (in_registers)
+                    nfr = 8;
+                bool exact = darwin && in_registers;
+                if (exact)
+                    al = piece;
+                else if (VIR_GROUP_ALIGN_LOG2(w1) >= 4)
+                    al = 16;
+                s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
+                                         ~(al - 1));
+                for (uint32_t j = 0; j < n; j++)
+                    put(a64_vir_argument{vir::VIR_REGISTER_NONE,
+                                         static_cast<uint8_t>(piece),
+                                         s + static_cast<int32_t>(piece * j)});
+                s += static_cast<int32_t>(piece * n);
+                if (!exact)
+                    s = (s + 7) & ~7;
+                continue;
+            }
             if (VIR_GROUP_ALIGN_LOG2(w1) >= 4) {
                 al = 16;
                 if (!darwin && (ngr & 1) && in_registers)

@@ -4,6 +4,11 @@
 #include "../walk/proto.h"
 #include "preir.h"
 
+namespace codegen
+{
+VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
+} // namespace codegen
+
 /* sequentially consistent; a result is zero-extended (an i32 for 4 bytes or less) */
 VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
                           int rexp)
@@ -272,7 +277,7 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
             uint32_t ty;
             if (r->classes[j] == WALK_ARGUMENT_INTEGER) {
                 ty = vir::VIR_TYPE_I64;
-            } else if (r->size == 4) {
+            } else if (r->size == 4 || r->piece_bytes == 4) {
                 ty = vir::VIR_TYPE_F32;
             } else {
                 ty = vir::VIR_TYPE_F64;
@@ -284,7 +289,7 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
             }
             at = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
                              .register_number = (uint8_t)(raddr),
-                             .offset = 8 * j);
+                             .offset = codegen::virbuild_piece_offset(r, j));
             int bytes = 8;
             uint64_t left = r->size - 8 * static_cast<uint64_t>(j);
 
