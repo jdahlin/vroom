@@ -909,6 +909,13 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit(e, A64_OP_BRK)->immediate = 1;
         e->is_reachable = false;
         return;
+    case vir::VIR_OP_HINT:
+        a64_record_emit(e, A64_OP_WORD)->immediate = in->a;
+        return;
+    case vir::VIR_OP_FPCONTROL:
+        a64_record_emit(e, A64_OP_WORD)->immediate =
+            0xd53b4400 | static_cast<unsigned>(rd); /* mrs xd, FPCR */
+        return;
     case vir::VIR_OP_DEBUGTRAP:
         a64_record_emit(e, A64_OP_BRK)->immediate = in->a & 0xffff;
         return;

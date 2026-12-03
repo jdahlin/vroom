@@ -253,12 +253,6 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         default:
             break;
         }
-    /* (Windows: alloca probes the guard pages, frame_address is the establisher frame:
-       the direct emitter's) */
-    if (moves_stack && ms) {
-        *why = VIRBUILD_FAILURE(stack_pointer);
-        return false;
-    }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
     bool variadic =
         (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &
@@ -355,8 +349,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     uint64_t framesz =
         static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : common::vspan(f->slot, f->slot_count)) {
-        if (slot.align > 128 || (ms && slot.align > 16) ||
-            slot.size > INT32_MAX / 4) {
+        if (slot.align > 128 || slot.size > INT32_MAX / 4) {
             *why = VIRBUILD_FAILURE(x64_slot_size);
             return false;
         }
@@ -545,6 +538,15 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
         }
     }
+    if (ms && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
+        /* the register words to the caller's shadow space, where va_arg reads every argument
+           (a float's too: a variadic call passes it in both registers) */
+        for (int p = 0; p < 4; p++) {
+            codegen_lvalue home = {
+                .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = 16 + 8 * p};
+            x64_record_emit_memory(e, X64_OP_ST, 8, x64w_argreg(p), &home,
+                                   false);
+        }
     if (guarded) {
         /* the canary's slot first, above every local (as the walker's, statement.cpp) */
         e->walk_state->canary =
@@ -555,7 +557,10 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .offset = L.result_pointer_slot};
-        x64_record_emit_memory(e, X64_OP_ST, 8, RDI, &at, false);
+        int incoming = RDI;
+        if (ms)
+            incoming = RCX;
+        x64_record_emit_memory(e, X64_OP_ST, 8, incoming, &at, false);
     }
     e->x64_context->variadic_save_slot = 0;
     if (variadic && !ms)
@@ -591,8 +596,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         /* a parameter in memory is an address in the incoming arguments */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
             if (f->insns[i].op == vir::VIR_OP_PARAM &&
-                x64_vir_stack_object_size(f, f->signature,
-                                          x64_vir_param_word(f, &f->insns[i])))
+                x64_vir_stack_object_size(
+                    f, f->signature, x64_vir_param_word(f, &f->insns[i]), ms))
                 frame_address[i] = 1;
         L.ret32 = KIND(e->compile_context, ft->base) != cc::AST_TYPE_VOID &&
                   codegen_type_is_integer(e->compile_context, ft->base) &&

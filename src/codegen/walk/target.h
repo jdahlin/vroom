@@ -180,6 +180,14 @@ struct a64_walk_target {
     static constexpr auto op_zero = &a64w_zero;
 };
 
+namespace codegen
+{
+/* __builtin_flt_rounds: VIR's only (the direct emitters lower it themselves) */
+VPRIV codegen_value virbuild_flt_rounds(codegen_context *e);
+/* arm64's hint and barrier builtins: the instruction word */
+VPRIV void virbuild_hint(codegen_context *e, uint32_t word);
+} // namespace codegen
+
 struct virbuild_walk_target {
     static constexpr bool is_vir = true;
     static constexpr auto op_un = &virbuild_un;
@@ -253,6 +261,8 @@ struct virbuild_walk_target {
     static constexpr auto op_tlsaddr = &virbuild_tlsaddr;
     static constexpr auto op_trap = &virbuild_trap;
     static constexpr auto op_debugtrap = &codegen::virbuild_debugtrap;
+    static constexpr auto op_flt_rounds = &codegen::virbuild_flt_rounds;
+    static constexpr auto op_hint = &codegen::virbuild_hint;
     static constexpr auto op_undecl = &virbuild_undecl;
     static constexpr auto op_va_arg = &virbuild_va_arg;
     static constexpr auto op_va_start = &virbuild_va_start;
