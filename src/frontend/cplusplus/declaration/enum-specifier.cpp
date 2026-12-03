@@ -1004,6 +1004,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         previous = value;
         previous_type = value_type;
         uint32_t enumerator_name = tokens.identifier(at);
+        entity_index hidden_by_enumerator = {};
         entity_index conflict = entity_table.find(scope, enumerator_name);
         if (scoped)
             conflict = entity_table.find(e, enumerator_name);
@@ -1023,9 +1024,16 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                            "the enumerator's name is "
                                            "declared in the scope already",
                                            "basic.scope.declarative");
-            return not_supported_because(
-                n, "basic.scope.declarative",
-                "an enumerator name that conflicts with a declaration");
+            /* [basic.scope.hiding]/2: a class or enumeration name and an
+               enumerator "declared in the same declarative region (in any
+               order) with the same name": the class or enumeration name is
+               hidden wherever the enumerator's is visible */
+            if (entity_table[conflict].kind != entity_kind::class_type &&
+                entity_table[conflict].kind != entity_kind::enumeration)
+                return not_supported_because(
+                    n, "basic.scope.declarative",
+                    "an enumerator name that conflicts with a declaration");
+            hidden_by_enumerator = conflict;
         }
         entity_index enumerator_scope = scope;
         if (scoped)
@@ -1044,6 +1052,8 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             y.usable = constness::unknown;
         y.defined = true;
         y.access = entity_table[e].access;
+        if (hidden_by_enumerator)
+            y.set(&entity_details::hidden_type, hidden_by_enumerator);
         entity_table.add_declaration(en, current_declaration);
         /* [basic.scope.pdecl]/5: "The point of declaration for an
            enumerator is immediately after its enumerator-definition."
