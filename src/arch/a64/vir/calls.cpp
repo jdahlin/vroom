@@ -3,6 +3,19 @@
 #include "common/attributes.h"
 #include "lowering-internal.h"
 
+namespace
+{
+/* log2 of the bytes of a value of type ty in a v register */
+int a64_vir_float_size_log2(uint32_t ty)
+{
+    if (vir::type_is_vector(ty))
+        return 4;
+    if (ty == vir::VIR_TYPE_F64)
+        return 3;
+    return 2;
+}
+} // namespace
+
 VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               const vir::Insn *in)
 {
@@ -153,9 +166,9 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
     if (res == vir::VIR_REGISTER_NONE)
         return;
     if (a64_vir_register_is_float(res)) {
-        a64_record_emit_memory(
-            e, A64_OP_LDF, in->type == vir::VIR_TYPE_F64 ? 3 : 2, 0,
-            a64_vir_vector_register(res), R_FP, 16 + a[word].stack_offset);
+        a64_record_emit_memory(e, A64_OP_LDF, a64_vir_float_size_log2(in->type),
+                               0, a64_vir_vector_register(res), R_FP,
+                               16 + a[word].stack_offset);
     } else {
         a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[word].size), 0,
                                a64_vir_general_register(res), R_FP,

@@ -130,7 +130,9 @@ VPRIV uint32_t a64_vir_arguments_assign(
         }
         a64_vir_argument a = {vir::VIR_REGISTER_NONE, 8, 0};
 
-        if (!size || size > 8)
+        if (pc == vir::VIR_CLASS_V128)
+            size = 16;
+        else if (!size || size > 8)
             size = 8;
         if (in_registers) {
             if (pc == vir::VIR_CLASS_INT && ngr < 8)
@@ -142,6 +144,8 @@ VPRIV uint32_t a64_vir_arguments_assign(
             uint32_t al;
             if (darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED)) {
                 al = size;
+            } else if (size == 16) {
+                al = 16;
             } else {
                 al = 8;
             }
@@ -150,8 +154,8 @@ VPRIV uint32_t a64_vir_arguments_assign(
                                      ~(al - 1));
             a.stack_offset = s;
             uint8_t selected;
-            if (al == 8) {
-                selected = 8;
+            if (al == 8 || al == 16) {
+                selected = static_cast<uint8_t>(al);
             } else {
                 selected = static_cast<uint8_t>(size);
             }
@@ -184,9 +188,10 @@ uint8_t a64_vir_result_register(uint32_t w0, uint32_t j)
 
 static uint8_t a64_vir_return_register(uint32_t ty)
 {
-    return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64
-               ? VIR_REGISTER_MAKE(1, 0)
-               : VIR_REGISTER_MAKE(0, 0);
+    if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
+        vir::type_is_vector(ty))
+        return VIR_REGISTER_MAKE(1, 0);
+    return VIR_REGISTER_MAKE(0, 0);
 }
 
 constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
