@@ -325,6 +325,24 @@ at E2 (needs clang++ and qemu, which CI has).
   tables on origin/main too (E1 makes `-fexceptions` turn them on); no
   nounwind inference, so landing pads are kept for calls clang proves
   cannot throw.
+- VIR only (2026-12-03, on top of the removal of the direct emitter's
+  fallback, #948): every function of `src/test/eh/` compiles through VIR
+  on both targets.  The builder splits an invoke's normal edge when its
+  successor takes block parameters (it refused); a slot read in a block a
+  landing pad reaches is not promoted (E3's "promoted local written in a
+  try body and read in a handler": the pad would need a parameter); arm64
+  takes the selector's `proj 1` (the refusal guarded the invoke result's
+  move on the normal edge, which the split now gives a block) and an
+  invoke with a two-register result (its projections start the normal
+  block, as on x86-64; refused only with moves on that edge); a C++ empty
+  class by value is a register group of size 0 (x86-64's verifier
+  rejected lambdas passed to templates).  Test `cxx_try_values.cpp`.
+  vcc-eh 120/120 (with `-fvir-verify -fvir-check` too), cxx-run all but
+  `asm-class-operand` (not exceptions), vcc-ctests -O0..-O3 with verify
+  and check 2294/2294, vcc-cfi 1715/1715.  Not done: the E8 list above
+  (function-try-blocks, exception specifications, constructors that
+  throw), the LSDA byte for byte against clang's, keeping promoted values
+  in registers across a pad (a parameter per unwinding invoke).
 - E8 (2026-11-24): the C++ front end's exceptions, first part.  Analysis
   (`exception/try-block.cpp`, `expression/throw-expression.cpp`):
   `try_statement`, `handler` (the exception-declaration's variable declared
