@@ -81,6 +81,8 @@ struct virbuild_preir_slot {
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
     uint8_t is_pinned; /* -O0's named local: stays in memory as written */
+    uint8_t
+        written_early; /* a copy into it was retargeted (aggregate-copy.cpp): it is written before the walker handed out its range */
 };
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
