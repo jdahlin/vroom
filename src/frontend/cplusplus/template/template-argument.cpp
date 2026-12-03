@@ -1580,6 +1580,18 @@ analysis_result semantic_analysis::template_argument_for(
     if (to_kind == type_kind::enumeration) {
         /* [expr.const]/10's converted constant expression of an
            enumeration type: one of that type (no conversion) */
+        type_kind from_kind = type_table[m.type.unqualified()].kind;
+        /* no standard conversion gives an enumeration from an integer or
+           from another enumeration ([conv.integral]/1): no converted
+           constant expression, a substitution failure in deduction */
+        if (r == analysis_result::well_formed &&
+            m.type.unqualified() != to.unqualified() &&
+            (from_kind == type_kind::fundamental ||
+             from_kind == type_kind::enumeration))
+            return ill_formed(at,
+                              "an enumeration parameter's argument of another "
+                              "type is no converted constant expression",
+                              "temp.arg.nontype");
         if (m.type.unqualified() != to.unqualified())
             return not_supported_because(
                 at, "temp.arg.nontype",
@@ -1643,6 +1655,16 @@ analysis_result semantic_analysis::template_argument_for(
                                               cv_none);
         }
     }
+    /* [expr.const]/10: a converted constant expression of integral type
+       allows no conversion from a scoped enumeration ([conv.integral]/1
+       converts only an unscoped one): LLVM's read<uint16_t, E> against
+       read<value_type, size_t alignment> is a substitution failure */
+    if (type_table[m.type.unqualified()].kind == type_kind::enumeration &&
+        entity_table[type_table[m.type.unqualified()].entity].scoped)
+        return ill_formed(at,
+                          "a scoped enumeration value is no converted "
+                          "constant expression of an integral type",
+                          "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
         switch (type_table[m.type.unqualified()].kind) {

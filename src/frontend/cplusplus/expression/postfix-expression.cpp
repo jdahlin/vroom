@@ -2729,6 +2729,12 @@ analysis_result semantic_analysis::template_callee_parts(
             adl_template_found = true;
             return analysis_result::well_formed;
         }
+        /* [temp.variable]: a variable template's specialization called
+           (LLVM's CastTo<T>(x), a function object): an ordinary postfix
+           call of the template-id's value */
+        if (x.unknown_entity && !x.entity && !x.ambiguous &&
+            variable_template_of(x.unknown_entity))
+            return analysis_result::well_formed;
         /* a template-id of no function template analysis knows: what it
            was before */
         if (!written.empty() || !qualified) {

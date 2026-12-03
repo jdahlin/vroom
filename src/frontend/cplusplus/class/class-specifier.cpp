@@ -679,7 +679,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     entity_index hider = 0;
     if (c && entity_table[c].enclosing == scope &&
         (entity_table[c].kind == entity_kind::variable ||
-         entity_table[c].kind == entity_kind::function)) {
+         entity_table[c].kind == entity_kind::function ||
+         entity_table[c].kind == entity_kind::enumerator)) {
         hider = c;
         c = entity_table[c].details().hidden_type;
     }
