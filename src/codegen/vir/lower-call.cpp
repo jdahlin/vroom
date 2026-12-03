@@ -44,12 +44,19 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
          k == cc::AST_TYPE_UINT128 || codegen_type_is_bitint_big(c, t))) {
+        /* (an empty C record, of size 0: no register and no stack, as clang) */
+        if (!size) {
+            memset(a, 0, sizeof *a);
+            a->is_unnamed = unnamed;
+            a->is_record = true;
+            a->align = 8;
+            return;
+        }
         x64_abi_classify_named(e, t, a);
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t);
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
-            a->bool_lane_count || a->align > virbuild_align_limit(a) || !size ||
-            size > 1024) {
+            a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
