@@ -353,4 +353,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               uint8_t res);
 VPRIV void a64_vir_function_body_lower(a64_vir_context *L);
 
+/* inline-assembly.cpp */
+namespace codegen
+{
+VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
+                             const vir::Insn *in, uint8_t res);
+VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d);
+/* moves.cpp: a move between VIR register bytes of one class */
+VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src);
+} // namespace codegen
+
 #endif

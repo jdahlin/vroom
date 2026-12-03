@@ -109,9 +109,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         PUT(.opcode = A64_OP_ST, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
             .immediate = a64_frame_save_offset(csave, ncs - 1));
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(false, p, csave));
     if (ctor & 4)
@@ -120,9 +118,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     memcpy(in + n, e->records + rest,
            static_cast<size_t>(e->record_count - rest) * sizeof(a64_record));
     n += e->record_count - rest;
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(true, p, csave));
     for (int k = 0; k + 1 < ncs; k += 2)
@@ -552,11 +548,15 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             a64_frame_shape.is_stack_pointer_leaf =
                 !leaf && e->vir_lowering && !(fl & OPF_CALL) &&
                 !e->dynamic_frame && !bp && e->frame_alignment <= 16 &&
-                !e->outgoing_argument_bytes_max &&
-                !(u & ((1ull << 29) | (1ull << 30)));
+                !e->outgoing_argument_bytes_max && !(u & (1ull << 30)) &&
+                (!(u & (1ull << 29)) || e->saves_x29);
         }
     }
 
+    /* (-O0: an asm's fp clobber still needs the frame addressed from sp;
+       a64_vir_function_lower checked that nothing else needs x29) */
+    if (e->saves_x29 && e->unit->options->opt < 1)
+        a64_frame_shape.is_stack_pointer_leaf = true;
     A64_RECORD_PASS_BEGIN(e);
     a64_jump_tables_expand(e, s);
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_JUMP_TABLES_EXPAND);
@@ -580,6 +580,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     for (int r = 19; r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[ncs++] = r;
+    if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
+        if (!a64_frame_shape.is_stack_pointer_leaf)
+            codegen_fatal_report(e, c->syms[s].loc,
+                                 "internal: an asm clobbers fp in a function "
+                                 "with a frame record");
+        cs[ncs++] = 29;
+    }
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
     ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
@@ -593,6 +600,11 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     if (preserve == AST_PRESERVE_ALL)
         a64_frame_shape.vector_save_bytes = 32 * A64_PRESERVED_VECTOR_PAIRS;
+    else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
+        a64_frame_shape.vector_save_bytes = 32 * 4;
+        leaf = false;
+        a64_frame_shape.is_stack_pointer_leaf = false;
+    }
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
     if (static_cast<uint64_t>(e->frame_maximum) >
             (uint64_t)INT64_MAX - e->frame_alignment ||
@@ -806,9 +818,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                     b, "\tstr\tx%d, [%s, #%d]\n", cs[ncs - 1],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
-            for (int p = 0; a64_frame_shape.vector_save_bytes &&
-                            p < A64_PRESERVED_VECTOR_PAIRS;
-                 p++) {
+            for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++) {
                 common::vtext_format_append(b, "\tstp\tq%d, q%d, [x29, #%d]\n",
                                             8 + 2 * p, 9 + 2 * p,
                                             32 * p - static_cast<int>(csave));
@@ -890,9 +900,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         if (dj + 1 == e->debug_row_count)
             codegen_debug_row_append(e, b, s, dj);
     /* epilogue */
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         common::vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",
                                     8 + 2 * p, 9 + 2 * p,
                                     32 * p - static_cast<int>(csave));
@@ -1103,6 +1111,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
     e->callee_saved_used = 0;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     a64_eh_function_begin(e);
     e->case_count = 0;

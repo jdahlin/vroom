@@ -237,6 +237,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                 x->result = RAX;
             }
         }
+    } else if (i->op == vir::VIR_OP_ASM || i->op == vir::VIR_OP_ASMGOTO) {
+        codegen::vir_asm_fixed_get(f, i, x);
+    } else if (i->op == vir::VIR_OP_PROJ &&
+               f->insns[i->a].op == vir::VIR_OP_ASM) {
+        x->result = codegen::vir_asm_output_register(f, &f->insns[i->a], i->b);
     } else if (i->op == vir::VIR_OP_PROJ &&
                f->insns[i->a].op == vir::VIR_OP_LANDINGPAD) {
         if (i->b) {

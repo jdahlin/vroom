@@ -979,8 +979,21 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                                 CODEGEN_REFERENCE_INDEX(i->a));
         return;
     case vir::VIR_OP_PROJ:
+        if (L->function->insns[i->a].op == vir::VIR_OP_ASM &&
+            res != vir::VIR_REGISTER_NONE) { /* (in its fixed register) */
+            int from = x64_vir_register_number(codegen::vir_asm_output_register(
+                L->function, &L->function->insns[i->a], i->b));
+
+            if (d != from)
+                x64_mov(e, d, from);
+        }
+        return;
     case vir::VIR_OP_NOP:
     case vir::VIR_OP_BPARAM:
+        return;
+    case vir::VIR_OP_ASM:
+    case vir::VIR_OP_ASMGOTO:
+        codegen::x64_vir_asm_lower(L, b, i, p, n, res);
         return;
     case vir::VIR_OP_BARRIER:
         x64_record_emit(e, X64_OP_BARRIER);

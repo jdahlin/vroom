@@ -541,6 +541,19 @@ instruction's results, in order (`void` for none, one result directly for one,
 operand is a memory operand, C without the "may not return" part; otherwise P
 with respect to memory but never removed or duplicated.
 
+In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
+the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
+the words in codegen/vir/preir.h): a descriptor also holds the register it
+fixed the operand to and the operand's kind (register, vector register,
+memory, immediate, zero), immediates and zero are constant inputs that need
+no register, an in-out output is an input with its output's register, and
+the list ends with the integer and float registers the statement clobbers,
+its outputs' among them.  An asm goto's register outputs go through slots:
+the lowering stores them on every way out, and the asmgoto has no results.
+On x86-64 a register letter (a b c d S D) fixes its register; constraint
+alternatives, flag outputs (`=@cc`), the x87 stack and `A` stay with the
+direct emitter.
+
 8.7 Loops may run forever, and an infinite loop without effects is defined
 behaviour (it must not be removed).
 
@@ -1206,13 +1219,17 @@ reload. One is kept across an edge only into a block with one predecessor, or
 into a loop header when its next use is inside the loop. No other value is
 rematerialized in 1.0.
 
-15.10 **Inline assembly** (after X6). The operands' classes, fixed registers,
+15.10 **Inline assembly**. The operands' classes, fixed registers,
 tied outputs and the clobber mask are constraints as in 15.6 step 1. An
 operand that allows both a register and memory takes a register if its value
 is in one or one is free; else memory through the value's slot; else a
 register by eviction. An early-clobber output takes a register no input of
 the instruction holds. Operands that cannot be satisfied with every other
 value evicted are an error.
+The compiler's builder (arm64, x86-64) fixes every register operand itself (8.6), so the
+allocator sees an asm as a call with its own convention: fixed operands, a
+fixed result (per `proj`), the clobber mask; the alternatives above are for
+a builder that leaves the choice to the allocator.
 
 15.12 **Shrink-wrapping** (on request: `vir_aopt.shrink`; numbered after 15.11, which
 follows). The **save point** S is the block that dominates every block that

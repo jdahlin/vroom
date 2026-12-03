@@ -109,6 +109,14 @@ static void a64_vir_register_move(a64_vir_context *L, uint8_t dst, uint8_t src)
                              a64_vir_general_register(src));
 }
 
+namespace codegen
+{
+VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src)
+{
+    a64_vir_register_move(L, dst, src);
+}
+} // namespace codegen
+
 /* a vector register and its 16-byte spill slot: the slot's address in t, then ldr/str q */
 static void a64_vir_vector_slot_access(a64_vir_context *L, bool load, int v,
                                        uint32_t s, int t)
