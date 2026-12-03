@@ -611,6 +611,18 @@ bool c_lowering::constant_initializer(uint32_t n) const
         if (record(x.type).kind == type_kind::fundamental && x.a &&
             address_constant(x.a))
             return true;
+        /* a pointer converted to another pointer type ([conv.qual]) is
+           constant data when what it converts is (a constant integer
+           cast to a pointer, then to const) */
+        if (record(x.type).kind == type_kind::pointer && x.a &&
+            record(node(x.a).type).kind == type_kind::pointer &&
+            (static_cast<conversion_kind>(x.op) == conversion_kind::pointer ||
+             static_cast<conversion_kind>(x.op) ==
+                 conversion_kind::qualification_cast ||
+             static_cast<conversion_kind>(x.op) ==
+                 conversion_kind::pointer_cast) &&
+            constant_initializer(x.a))
+            return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == constness::constant &&
                (static_cast<conversion_kind>(x.op) !=
