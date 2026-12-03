@@ -908,6 +908,20 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                             conversion_function_result(found);
                         qualified_type target_unqual =
                             qualified_type::make(t1.unqualified(), cv_none);
+                        /* /5.4.4: an rvalue reference binds no lvalue of a
+                           reference-related type, which the one conversion
+                           function yields (llvm's Hex64, operator const
+                           uint64_t &, to DenseMap::operator[](KeyT &&)):
+                           not viable, [impl.clang] */
+                        bool related_lvalue = false;
+                        if (rvalue_reference &&
+                            value.category == value_category::lvalue) {
+                            bool related_ambiguous = false;
+                            related_lvalue = reference_related(
+                                t1, value.type, related_ambiguous);
+                        }
+                        if (related_lvalue)
+                            return of_form(sequence::form::bad);
                         sequence scs =
                             standard_conversion_sequence(value, target_unqual);
                         if (scs.kind == sequence::form::standard) {
