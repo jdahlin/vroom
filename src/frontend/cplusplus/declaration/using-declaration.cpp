@@ -617,6 +617,41 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         used(t, held);
         return analysis_result::well_formed;
     }
+    /* [namespace.udecl]/1, /3: a base's member class or alias template
+       named in a class is a synonym for it in the class (LLVM's
+       TrailingObjects: using ParentType::OverloadToken) */
+    if (found.unknown && !found.ambiguous && held && defining_class &&
+        !is_namespace(q.entity) &&
+        entity_table[q.entity].kind == entity_kind::class_type &&
+        !function_template_of(held) &&
+        (class_template_of(held) || alias_template_of(held))) {
+        bool amb = false;
+        if (base_step(defining_class, q.entity, amb)) {
+            if (name == entity_table[defining_class].name)
+                return ill_formed(n,
+                                  "a member shall not have the name of its "
+                                  "class",
+                                  "class.mem");
+            entity_index prior = entity_table.find(defining_class, name);
+            if (prior && prior != held)
+                return not_supported_because(
+                    n, "namespace.udecl",
+                    "a using of a member template name already bound "
+                    "otherwise");
+            if (!accessible(held, defining_class))
+                return ill_formed(
+                    n, "a using-declaration shall name an accessible member",
+                    "namespace.udecl");
+            if (!prior)
+                entity_table.bind(defining_class, name, held, true,
+                                  declaration_access);
+            if (entity_table[held].access != declaration_access)
+                using_accesses.append(
+                    {held, defining_class, declaration_access});
+            used(t, held);
+            return analysis_result::well_formed;
+        }
+    }
     bool class_base_template_using = false;
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(q.entity) &&

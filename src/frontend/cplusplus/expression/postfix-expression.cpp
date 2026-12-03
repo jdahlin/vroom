@@ -3253,6 +3253,17 @@ analysis_result semantic_analysis::template_call(
                 !(next == '_' || (next >= 'a' && next <= 'z') ||
                   (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9'));
         }
+        /* [over.oper]/1: allocation and deallocation functions are not
+           bound by /6 (LLVM's template operator new(size_t,
+           BumpPtrAllocatorImpl &) beside libc++'s ::operator new(n)) */
+        if (operator_name) {
+            uint32_t at = 8;
+            while (at < length && spelled[at] == ' ')
+                at++;
+            if ((length - at >= 3 && memcmp(spelled + at, "new", 3) == 0) ||
+                (length - at >= 6 && memcmp(spelled + at, "delete", 6) == 0))
+                operator_name = false;
+        }
         if (operator_name) {
             template_id = static_cast<bool>(written_at);
             /* [over.oper]/6: an operator function shall have a parameter of

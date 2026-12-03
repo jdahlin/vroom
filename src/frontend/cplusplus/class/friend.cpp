@@ -707,9 +707,13 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
                                    "declaration has an unqualified name",
                                    "class.friend");
     if (m.qualified_namespace && !m.qualifier) {
-        if (!m.has_id || m.operator_function || m.destructor ||
-            m.conversion_function || m.literal_operator || m.aligned ||
-            m.gnu_flags || function_cv || c_language ||
+        /* (an operator function names its operator as a plain function
+           its name: LLVM's friend raw_ostream &llvm::operator<<) */
+        if (!m.has_id ||
+            (m.operator_function &&
+             m.allocation != allocation_function::none) ||
+            m.destructor || m.conversion_function || m.literal_operator ||
+            m.aligned || m.gnu_flags || function_cv || c_language ||
             type_table[type.unqualified()].kind != type_kind::function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
