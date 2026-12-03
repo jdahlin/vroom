@@ -907,6 +907,9 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit(e, A64_OP_BRK)->immediate = 1;
         e->is_reachable = false;
         return;
+    case vir::VIR_OP_DEBUGTRAP:
+        a64_record_emit(e, A64_OP_BRK)->immediate = in->a & 0xffff;
+        return;
     /* exceptions (SPEC-vir.md 8.8): the call between two labels for the call-site table; the
        unwind edge carries no moves (the allocator keeps what a pad uses in callee-saved registers
        or slots, as across any call), the normal edge is a branch's */

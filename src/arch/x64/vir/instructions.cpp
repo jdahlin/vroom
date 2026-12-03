@@ -637,6 +637,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::VIR_OP_CRC32C64:
         x64_record_emit_three_registers(e, X64_OP_CRC32, 8, d, a, c);
         return;
+    case vir::VIR_OP_DEBUGTRAP:
+        codegen::x64_debugtrap(e, i->a);
+        return;
     case vir::VIR_OP_PREFETCH: {
         char text[64];
 

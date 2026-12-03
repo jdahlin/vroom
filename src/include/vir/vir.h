@@ -222,6 +222,8 @@ enum {
                 when __builtin_longjmp comes back (every register then lost) */
     VIR_OP_LONGJMP =
         104, /* __builtin_longjmp to the buffer at a (a terminator) */
+    VIR_OP_DEBUGTRAP =
+        105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256

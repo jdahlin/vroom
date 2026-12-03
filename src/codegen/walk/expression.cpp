@@ -4667,6 +4667,23 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
     case cc::CC_BUILTIN_TRAP:
         Target::op_trap(e);
         return codegen_value_constant(0);
+    case cc::CC_BUILTIN_DEBUGTRAP:
+    case cc::CC_BUILTIN_ARM_TRAP:
+        /* (VIR's: the direct emitters lower these themselves) */
+        if constexpr (Target::is_vir) {
+            uint32_t immediate = 0xf000;
+            if (x->aux == cc::CC_BUILTIN_ARM_TRAP) {
+                cc::Value cv = {0};
+                if (!cc::eval(c, arg[0], &cv) ||
+                    cv.kind != cc::CC_VALUE_INTEGER)
+                    break;
+                immediate = static_cast<uint32_t>(cv.i & 0xffff);
+            }
+            if (e->is_reachable)
+                Target::op_debugtrap(e, immediate);
+            return codegen_value_none();
+        }
+        break;
     case cc::CC_BUILTIN_SETJMP:
     case cc::CC_BUILTIN_LONGJMP: {
         codegen_value p = walk_value_emit_t<Target>(e, arg[0]);
@@ -5020,6 +5037,103 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
             v = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false, v,
                                codegen_value_constant(64 - bits));
         return v;
+    }
+    case cc::CC_BUILTIN_ADDC:
+    case cc::CC_BUILTIN_SUBC: {
+        /* (arm64 only: elsewhere the front end gives these a C body, builtin-body.cpp)
+           x +- y +- carry_in; *carry_out = the carry (borrow) of either step.  Up to 32 bits
+           in 64, the carry is bit `bits` of the exact result; 64 bits by two compares */
+        cc::ast_qualified_type ty = x->ty, tc = T(c, N(arg[3])->ty)->base,
+                               wide = codegen_type_primitive(
+                                   cc::AST_TYPE_UNSIGNED_LONG_LONG);
+        int bits = walk_type_size_t<Target>(c, ty) * 8;
+        bool add = x->aux == cc::CC_BUILTIN_ADDC;
+        int op;
+        if (add) {
+            op = lex::LEX_TOKEN_PLUS;
+        } else {
+            op = lex::LEX_TOKEN_MINUS;
+        }
+        codegen_value v[3];
+        for (int k = 0; k < 3; k++)
+            v[k] = walk_value_convert_t<Target>(
+                e,
+                walk_value_convert_t<Target>(
+                    e, walk_value_emit_t<Target>(e, arg[k]), N(arg[k])->ty, ty),
+                ty, wide);
+        codegen_lvalue l = walk_lvalue_from_value_t<Target>(
+            e, walk_value_emit_t<Target>(e, arg[3]), tc);
+        codegen_value sum, carry;
+        if (bits < 64) {
+            sum = Target::op_bin(e, op, 8, false,
+                                 Target::op_bin(e, op, 8, false, v[0], v[1]),
+                                 v[2]);
+            int rs = walk_value_to_register_t<Target>(e, &sum),
+                cp = Target::op_treg(e);
+            Target::op_mov(e, cp, rs);
+            carry = Target::op_bin(
+                e, lex::LEX_TOKEN_AMPERSAND, 8, false,
+                Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, false,
+                               walk_value_from_register_t<Target>(cp),
+                               codegen_value_constant(bits)),
+                codegen_value_constant(1));
+            sum = walk_value_from_register_t<Target>(rs);
+        } else {
+            int r[3];
+            for (int k = 0; k < 3; k++)
+                r[k] = walk_value_to_register_t<Target>(e, &v[k]);
+            /* s1 = a op b; c1 = add ? s1 < a : a < b */
+            int a2 = Target::op_treg(e), s1c = Target::op_treg(e);
+            Target::op_mov(e, a2, r[0]);
+            codegen_value s1 = Target::op_bin(
+                e, op, 8, false, walk_value_from_register_t<Target>(r[0]),
+                walk_value_from_register_t<Target>(r[1]));
+            int rs1 = walk_value_to_register_t<Target>(e, &s1);
+            Target::op_mov(e, s1c, rs1);
+            codegen_value c1;
+            if (add) {
+                c1 = Target::op_cmp(e, lex::LEX_TOKEN_LESS, 8, false,
+                                    walk_value_from_register_t<Target>(s1c),
+                                    walk_value_from_register_t<Target>(a2));
+            } else {
+                Target::op_tfree(e, s1c);
+                c1 = Target::op_cmp(e, lex::LEX_TOKEN_LESS, 8, false,
+                                    walk_value_from_register_t<Target>(a2),
+                                    walk_value_from_register_t<Target>(r[1]));
+            }
+            if (add)
+                Target::op_tfree(e, r[1]);
+            /* s2 = s1 op ci; c2 = add ? s2 < s1 : s1 < ci */
+            int s1d = Target::op_treg(e), cid = Target::op_treg(e);
+            Target::op_mov(e, s1d, rs1);
+            Target::op_mov(e, cid, r[2]);
+            sum = Target::op_bin(e, op, 8, false,
+                                 walk_value_from_register_t<Target>(rs1),
+                                 walk_value_from_register_t<Target>(r[2]));
+            int rs = walk_value_to_register_t<Target>(e, &sum), s2c;
+            codegen_value c2;
+            if (add) {
+                Target::op_tfree(e, cid);
+                s2c = Target::op_treg(e);
+                Target::op_mov(e, s2c, rs);
+                c2 = Target::op_cmp(e, lex::LEX_TOKEN_LESS, 8, false,
+                                    walk_value_from_register_t<Target>(s2c),
+                                    walk_value_from_register_t<Target>(s1d));
+            } else {
+                c2 = Target::op_cmp(e, lex::LEX_TOKEN_LESS, 8, false,
+                                    walk_value_from_register_t<Target>(s1d),
+                                    walk_value_from_register_t<Target>(cid));
+            }
+            carry = Target::op_bin(e, lex::LEX_TOKEN_PIPE, 4, false, c1, c2);
+            sum = walk_value_from_register_t<Target>(rs);
+        }
+        carry = walk_value_convert_t<Target>(
+            e, carry, codegen_type_primitive(cc::AST_TYPE_INT), tc);
+        int rc = walk_value_to_register_t<Target>(e, &carry);
+        Target::op_store(e, rc, &l, walk_type_size_t<Target>(c, tc));
+        Target::op_tfree(e, rc);
+        walk_lvalue_free_t<Target>(e, &l);
+        return walk_value_convert_t<Target>(e, sum, wide, ty);
     }
     case cc::CC_BUILTIN_ADD_OVERFLOW:
     case cc::CC_BUILTIN_SUB_OVERFLOW:

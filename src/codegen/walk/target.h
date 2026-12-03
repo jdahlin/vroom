@@ -77,6 +77,7 @@ struct x64_walk_target {
     static constexpr auto op_tail_return = &x64_tail_return;
     static constexpr auto op_tlsaddr = &x64_tlsaddr;
     static constexpr auto op_trap = &x64_trap;
+    static constexpr auto op_debugtrap = &codegen::x64_debugtrap;
     static constexpr auto op_va_arg = &x64_va_arg;
     static constexpr auto op_va_start = &x64_va_start;
     static constexpr auto op_vector_operation = &x64_vector_operation;
@@ -163,6 +164,7 @@ struct a64_walk_target {
     static constexpr auto op_tail_return = &a64w_tail_return;
     static constexpr auto op_tlsaddr = &a64w_tlsaddr;
     static constexpr auto op_trap = &a64w_trap;
+    static constexpr auto op_debugtrap = &codegen::a64w_debugtrap;
     static constexpr auto op_va_arg = &a64w_va_arg;
     static constexpr auto op_va_start = &a64w_va_start;
     static constexpr auto op_vector_operation = &a64w_vector_operation;
@@ -250,6 +252,7 @@ struct virbuild_walk_target {
     static constexpr auto op_tail_return = &virbuild_tail_return;
     static constexpr auto op_tlsaddr = &virbuild_tlsaddr;
     static constexpr auto op_trap = &virbuild_trap;
+    static constexpr auto op_debugtrap = &codegen::virbuild_debugtrap;
     static constexpr auto op_undecl = &virbuild_undecl;
     static constexpr auto op_va_arg = &virbuild_va_arg;
     static constexpr auto op_va_start = &virbuild_va_start;

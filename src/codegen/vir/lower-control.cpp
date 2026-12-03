@@ -789,6 +789,16 @@ VPRIV void virbuild_trap(codegen_context *e)
     virbuild_block_terminate(e, vir::VIR_OP_TRAP, 0, 0, 0, 0);
 }
 
+namespace codegen
+{
+VPRIV void virbuild_debugtrap(codegen_context *e, uint32_t immediate)
+{
+    virbuild_insn_append(e, vir::VIR_OP_DEBUGTRAP, vir::VIR_TYPE_VOID, 0,
+                         immediate, 0, 0);
+    virbuild_store_table_clear(e, true);
+}
+} // namespace codegen
+
 VPRIV void virbuild_prefetch(codegen_context *e, int r, int kind)
 {
     uint32_t address = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
