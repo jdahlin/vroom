@@ -195,78 +195,50 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
  * C++14's [except.spec]/9: "Whenever an exception of type E is thrown and the search for a handler
  * encounters the outermost block of a function with an exception specification that does not allow
  * E, then, if the function definition has a dynamic-exception-specification, the function
- * std::unexpected() is called": the body in a try block whose handler for each type allowed
- * rethrows it and whose catch (...) calls std::unexpected() in a try block of its own.
- * C++14's 15.5.2/2: "If the std::unexpected() function exits by throwing an exception, ... if
- * the exception-specification does not allow the exception, then ... std::terminate()" (allowed:
- * rethrown; the std::bad_exception replacement of /3 is not made).
+ * std::unexpected() is called": as clang, the body in a try block whose one handler is a filter of
+ * the types allowed (an LSDA filter: the search stops at the function only for a type it does not
+ * allow, so one it allows that nothing catches terminates before any unwinding, [except.handle]/9),
+ * entered with the exception the unwinder delivered and calling __cxa_call_unexpected with it.  The
+ * run-time library calls std::unexpected() and checks what it throws against the same filter: an
+ * exception allowed is thrown on, another is replaced by std::bad_exception when the specification
+ * allows that ([except.unexpected]/2-3 of C++14), else std::terminate().
  */
 uint32_t c_lowering::unexpected_filter(uint32_t block_node,
                                        const exception_specification &allowed,
                                        token_index at)
 {
     cc::ast_qualified_type vp = pointer_to(void_type);
-    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
-    /* the handlers: one rethrowing each type allowed, then catch (...) running otherwise */
-    auto filter = [&](uint32_t body, uint32_t otherwise) -> uint32_t {
-        uint32_t exception = c_local(c, vp);
-        owned_array<cc::ast_builder_catch> handlers;
-        for (uint32_t i = 0; i < allowed.type_count; i++) {
-            qualified_type t = qualified_type::make(
-                analysis.exception_type(allowed, i), cv_none);
-            /* ([except.handle]/3: a handler of T& matches as one of T) */
-            const struct type &r = record(t);
-            if (r.kind == type_kind::lvalue_reference ||
-                r.kind == type_kind::rvalue_reference)
-                t = r.operand;
-            cc::ast_builder_catch k = {};
-            k.type = typeinfo(t.unqualified(), at);
-            if (!k.type)
-                return 0;
-            uint32_t argument = c_variable(c, exception, vp);
-            uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch",
-                                          vp, &vp, &argument, 1);
-            uint32_t again = runtime_call(cxa_rethrow, "__cxa_rethrow",
-                                          void_type, nullptr, nullptr, 0);
-            if (!begun || !again)
-                return 0;
-            uint32_t end = c_local(c, byte);
-            cc::ast_builder_symbol_cleanup(
-                c, end, cc::ast_builder_end_catch_function(c));
-            uint32_t items[3] = {c_statement(c, begun), c_declare(c, end),
-                                 c_statement(c, again)};
-            k.body = block(items, 3);
-            handlers.append(k);
-        }
-        uint32_t argument = c_variable(c, exception, vp);
-        uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp,
-                                      &vp, &argument, 1);
-        if (!begun)
+    owned_array<uint32_t> types;
+    for (uint32_t i = 0; i < allowed.type_count; i++) {
+        qualified_type t =
+            qualified_type::make(analysis.exception_type(allowed, i), cv_none);
+        /* ([except.handle]/3: a type T& matches as one of T) */
+        const struct type &r = record(t);
+        if (r.kind == type_kind::lvalue_reference ||
+            r.kind == type_kind::rvalue_reference)
+            t = r.operand;
+        uint32_t info = typeinfo(t.unqualified(), at);
+        if (!info)
             return 0;
-        uint32_t end = c_local(c, byte);
-        cc::ast_builder_symbol_cleanup(c, end,
-                                       cc::ast_builder_end_catch_function(c));
-        cc::ast_builder_catch all = {};
-        uint32_t items[3] = {c_statement(c, begun), c_declare(c, end),
-                             otherwise};
-        all.body = block(items, 3);
-        handlers.append(all);
-        uint32_t guarded =
-            cc::ast_builder_try(c, body, exception, handlers.data(),
-                                static_cast<uint32_t>(handlers.size()));
-        return block(&guarded, 1);
-    };
-    uint32_t unexpected = runtime_call(unexpected_function, "_ZSt10unexpectedv",
-                                       void_type, nullptr, nullptr, 0);
-    uint32_t terminate = runtime_call(terminate_function, "_ZSt9terminatev",
-                                      void_type, nullptr, nullptr, 0);
-    if (!unexpected || !terminate)
-        return fail("a call of std::unexpected", at);
+        types.append(info);
+    }
+    uint32_t exception = c_local(c, vp);
+    uint32_t argument = c_variable(c, exception, vp);
+    uint32_t unexpected =
+        runtime_call(call_unexpected_function, "__cxa_call_unexpected",
+                     void_type, &vp, &argument, 1);
+    if (!unexpected)
+        return fail("a call of __cxa_call_unexpected", at);
+    cc::ast_builder_catch filter = {};
+    filter.type = cc::ast_builder_catch_filter(
+        c, types.data(), static_cast<uint32_t>(types.size()));
+    if (!filter.type)
+        return fail("a dynamic exception specification of over 64 types", at);
     uint32_t called = c_statement(c, unexpected);
-    uint32_t replaced = filter(block(&called, 1), c_statement(c, terminate));
-    if (!replaced)
-        return 0;
-    return filter(block_node, replaced);
+    filter.body = block(&called, 1);
+    uint32_t guarded =
+        cc::ast_builder_try(c, block_node, exception, &filter, 1);
+    return block(&guarded, 1);
 }
 
 /* [stmt.dcl]/3: "If the initialization exits by throwing an exception, the initialization is not

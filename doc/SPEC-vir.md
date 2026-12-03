@@ -593,7 +593,7 @@ personality routine in `personality` and may use:
 |---|---|---|---|---|---|
 | 90 | `invoke` | v:ptr callee | sig | @x | A terminator: a `call` (section 9's values and flags) with two successors.  `extra[c]` = n, the n values, then the normal block and the unwind block.  Text: `invoke CALLEE %sig (VALUES) -> bN unwind bM [FLAGS]` |
 | 91 | `resume` | v:ptr | - | - | A terminator: continue unwinding with the exception (`_Unwind_Resume`) |
-| 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all.  Text: `landingpad [cleanup] [catch @T \| catchall]...` |
+| 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all, or a filter: `LANDINGPAD_FILTER` (bit 31) with its type count, then each type's symbol + 1 (the clause count counts words; selector negative when the filter matched no type).  Text: `landingpad [cleanup] [catch @T \| catchall \| filter(@T...)]...` |
 | 93 | `ehtypeid` | @sym | - | - | `i32`: the selector a landing pad has when the clause catching `@sym` matched |
 
 - A **landing pad** is a block with `VB_LPAD` (text: `lpad` after the block

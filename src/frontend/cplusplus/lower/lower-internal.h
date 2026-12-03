@@ -541,7 +541,7 @@ class c_lowering
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
-    uint32_t unexpected_function = 0;
+    uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0;
     uint32_t exception_symbol = 0;

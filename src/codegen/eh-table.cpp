@@ -27,6 +27,34 @@ VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
     return l->type_count;
 }
 
+namespace codegen
+{
+/* a filter's list in the exception specification table: its action field, -(1 + offset) as one sleb128
+   byte */
+static uint32_t codegen_eh_filter(codegen_context *e, codegen_eh_lsda *l,
+                                  const codegen_eh_chain *k)
+{
+    uint8_t list[CODEGEN_EH_CHAIN_TYPES + 1];
+    uint32_t n = 0;
+
+    for (uint32_t i = 0; i < k->filter_count; i++)
+        list[n++] =
+            static_cast<uint8_t>(codegen_eh_type_index(e, l, k->filter[i]));
+    list[n++] = 0;
+    for (uint32_t o = 0; o + n <= l->spec_size; o++)
+        if (!memcmp(l->specs + o, list, n) && (o == 0 || !l->specs[o - 1]))
+            return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
+    if (l->spec_size + n > sizeof l->specs)
+        codegen_fatal_report(e, 0,
+                             "too many exception specifications in one "
+                             "function");
+    uint32_t o = l->spec_size;
+    memcpy(l->specs + o, list, n);
+    l->spec_size += n;
+    return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
+}
+} // namespace codegen
+
 VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
                                  uint32_t symbol)
 {
@@ -42,6 +70,18 @@ VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
     for (uint32_t i = 0; i < n && !k->closed; i++) {
         uint32_t t = h[2 * i];
 
+        if (t & AST_CATCH_FILTER) {
+            /* a filter: its types, the chain's last entry (the function's outermost scope) */
+            const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
+            if (k->count == CODEGEN_EH_CHAIN_TYPES ||
+                list[0] > CODEGEN_EH_CHAIN_TYPES)
+                return;
+            k->filter_count = list[0];
+            for (uint32_t j = 0; j < list[0]; j++)
+                k->filter[j] = codegen_symbol_canonical(c, list[1 + j]);
+            k->types[k->count++] = CODEGEN_EH_FILTER;
+            return; /* (not closed: a cleanup inside it still runs for a type it allows) */
+        }
         if (t)
             t = codegen_symbol_canonical(c, t);
         for (uint32_t j = 0; j < k->count && t; j++)
@@ -70,7 +110,10 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
         const codegen_eh_chain *o = &chain;
 
         if (o->count == k->count && o->cleanup == k->cleanup &&
-            !memcmp(o->types, k->types, k->count * sizeof k->types[0]))
+            !memcmp(o->types, k->types, k->count * sizeof k->types[0]) &&
+            o->filter_count == k->filter_count &&
+            !memcmp(o->filter, k->filter,
+                    k->filter_count * sizeof k->filter[0]))
             return o->offset + 1u;
     }
     if (l->chain_count == CODEGEN_EH_CHAINS)
@@ -83,7 +126,9 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     for (uint32_t i = 0; i < records; i++) {
         uint32_t f = 0;
 
-        if (i < k->count)
+        if (i < k->count && k->types[i] == CODEGEN_EH_FILTER)
+            f = codegen::codegen_eh_filter(e, l, k);
+        else if (i < k->count)
             f = codegen_eh_type_index(e, l, k->types[i]);
         l->actions[l->action_size++] =
             static_cast<uint8_t>(f); /* sleb128, below 64 */
@@ -100,7 +145,7 @@ VPRIV void codegen_eh_table_begin(common::tbuf *b, const codegen_eh_lsda *l,
                                   uint32_t id)
 {
     common::vtext_string_append(b, "\t.p2align\t2\n");
-    if (l->type_count)
+    if (l->type_count || l->spec_size)
         common::vtext_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t255\n\t.byte\t155\n\t.uleb128 "
@@ -119,7 +164,7 @@ VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
                                 const codegen_eh_lsda *l, uint32_t id)
 {
     common::vtext_format_append(b, ".Lvcccse%u:\n", id);
-    if (!l->type_count)
+    if (!l->type_count && !l->spec_size)
         return;
     for (auto action : common::vspan(l->actions, l->action_size))
         common::vtext_format_append(b, "\t.byte\t%u\n", action);
@@ -132,6 +177,9 @@ VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
             common::vtext_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
     }
     common::vtext_format_append(b, ".Lvccttb%u:\n", id);
+    /* the exception specifications follow the base */
+    for (auto spec : common::vspan(l->specs, l->spec_size))
+        common::vtext_format_append(b, "\t.byte\t%u\n", spec);
     /* the indirect cells: the type_info's address, a data relocation */
     for (uint32_t i = 1; i <= l->type_count; i++) {
         if (!l->types[i - 1])
@@ -169,6 +217,16 @@ VPRIV uint32_t codegen_eh_vir_action(codegen_context *e, codegen_eh_lsda *l,
 
             if (chain.count == CODEGEN_EH_CHAIN_TYPES)
                 break;
+            if (t & vir::LANDINGPAD_FILTER) {
+                /* a filter: its count, then its types' references + 1 */
+                uint32_t m = t & ~vir::LANDINGPAD_FILTER;
+                for (uint32_t j = 0;
+                     j < m && j < CODEGEN_EH_CHAIN_TYPES && c + 1 + j < n; j++)
+                    chain.filter[chain.filter_count++] =
+                        CODEGEN_REFERENCE_INDEX(f->extra[x->a + 3 + c + j] - 1);
+                chain.types[chain.count++] = CODEGEN_EH_FILTER;
+                break;
+            }
             if (!t)
                 chain.closed = true;
             else

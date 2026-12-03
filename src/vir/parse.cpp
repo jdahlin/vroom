@@ -1740,22 +1740,36 @@ static void parse_insn(vir::ParseState *p, uint32_t rty)
         }
         VIR_PARSE_VECTOR_PUSH(w, flags);
         VIR_PARSE_VECTOR_PUSH(w, 0);
+        /* in a filter(@T...): the index of its marker word (0: not in one) */
+        uint32_t marker = 0;
         for (;;) {
             vir::ParseToken *t = vir::parse_token_current(p);
+            uint32_t word = 0;
 
-            if (vir::parse_token_is_identifier(t, "catchall")) {
+            if (marker && vir::parse_token_is_punctuation(t, ')')) {
                 p->position++;
-                VIR_PARSE_VECTOR_PUSH(w, 0);
-            } else if (vir::parse_token_is_identifier(t, "catch")) {
-                p->position++;
-                VIR_PARSE_VECTOR_PUSH(
-                    w, vir::parse_symbol_reference(
+                marker = 0;
+                continue;
+            } else if (marker || vir::parse_token_is_identifier(t, "catch")) {
+                if (!marker)
+                    p->position++;
+                word = vir::parse_symbol_reference(
                            p, vir::parse_token_kind_expect(
                                   p, vir::VIR_PARSE_TOKEN_SYM,
                                   "the caught type's symbol (@name)")) +
-                           1);
-            } else
+                       1;
+                if (marker)
+                    w.v[marker]++;
+            } else if (vir::parse_token_is_identifier(t, "filter")) {
+                p->position++;
+                vir::parse_punctuation_expect(p, '(');
+                marker = static_cast<uint32_t>(w.n);
+                word = vir::LANDINGPAD_FILTER;
+            } else if (vir::parse_token_is_identifier(t, "catchall"))
+                p->position++;
+            else
                 break;
+            VIR_PARSE_VECTOR_PUSH(w, word);
             w.v[1]++;
         }
         in.a = vir::extra_add(&p->function, w.v, w.n);

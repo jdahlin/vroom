@@ -555,12 +555,20 @@ struct codegen_eh_chain {
         cleanup; /* a cleanup runs on the way (the chain ends in filter 0 unless it ends in catch (...)) */
     bool closed; /* a catch (...) was added: nothing outside it is reachable */
     uint16_t offset; /* in the action table, of the first record */
+    /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
+    uint32_t filter[CODEGEN_EH_CHAIN_TYPES], filter_count;
 };
+/* types[i] of a chain: the filter of the chain's filter[] */
+constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
 struct codegen_eh_lsda {
     uint32_t types[CODEGEN_EH_TYPES], type_count;
     codegen_eh_chain chains[CODEGEN_EH_CHAINS];
     uint32_t chain_count, action_size;
     uint8_t actions[CODEGEN_EH_CHAINS * (CODEGEN_EH_CHAIN_TYPES + 1) * 2];
+    /* the exception specification table (after the type table's base): per filter its types' indices
+       (uleb128, below 128), then 0; a filter value is -(1 + the offset of its list) */
+    uint8_t specs[64];
+    uint32_t spec_size;
 };
 struct codegen_context {
     codegen_unit *unit;

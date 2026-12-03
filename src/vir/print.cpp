@@ -620,7 +620,18 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         for (uint32_t i = 0; i < n; i++) {
             uint32_t t2 = f->extra[in->a + 2 + i];
 
-            if (t2) {
+            if (t2 & vir::LANDINGPAD_FILTER) {
+                uint32_t m = t2 & ~vir::LANDINGPAD_FILTER;
+
+                vir::print_append(p, " filter(");
+                for (uint32_t j = 0; j < m && i + 1 < n; j++) {
+                    if (j)
+                        vir::print_append(p, " ");
+                    i++;
+                    vir::print_symbol_append(p, f->extra[in->a + 2 + i] - 1, 0);
+                }
+                vir::print_append(p, ")");
+            } else if (t2) {
                 vir::print_append(p, " catch ");
                 vir::print_symbol_append(p, t2 - 1, 0);
             } else
