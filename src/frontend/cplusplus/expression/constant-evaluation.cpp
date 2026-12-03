@@ -1966,6 +1966,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (r.opaque || r.value.kind != constant_value_kind::pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
+            if (opaque_element_place(state, node, r.value, object))
+                return constness::constant;
             return pointed_place(state, r.value, object);
         }
         const entity &e = entity_table[x.entity_a()];
@@ -2070,8 +2072,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 o.entity = x.entity_a();
                 reference = static_cast<uint32_t>(state.objects.size());
                 append_object(state, o);
+                /* (another variable's initializer reads nothing of the
+                   object the expression reads: its members designated
+                   only are designated, designate_static_part) */
+                uint32_t outer_reading = state.reading;
+                state.reading = 0;
                 c = evaluate_initialization(state, e.type, e.definition, false,
                                             reference);
+                state.reading = outer_reading;
                 if (c != constness::constant)
                     return CONST_UNKNOWN;
                 pin_objects(state);
@@ -2080,6 +2088,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (r.opaque || r.value.kind != constant_value_kind::pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
+            if (opaque_element_place(state, node, r.value, object))
+                return constness::constant;
             return pointed_place(state, r.value, object);
         }
         if (x.a && e.kind == entity_kind::variable &&
@@ -2129,8 +2139,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                construction, [expr.const]/5.16) */
             state.objects[object].read_only = false;
             size_t elements = state.elements.size();
+            uint32_t outer_reading = state.reading;
+            state.reading = 0;
             c = evaluate_initialization(state, e.type, e.definition, false,
                                         object);
+            state.reading = outer_reading;
             state.objects[object].read_only = true;
             for (size_t i = elements; i < state.elements.size(); i++)
                 state.element_read_only[i] = 1;
@@ -6721,6 +6734,18 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         if (o.static_part && o.tree) {
             if (semantics[o.tree].type.unqualified() == t.unqualified())
                 return o.tree;
+            /* [conv.qual]: the same pointee type, more cv-qualified (the
+               designated member's address was made for the glvalue without
+               its cv-qualification) */
+            {
+                const struct type &held =
+                    type_table[semantics[o.tree].type.unqualified()];
+                if (held.kind == type_kind::pointer &&
+                    held.operand.unqualified() == pointee.unqualified())
+                    return expression_node(
+                        semantic_kind::conversion, m, at, o.tree, 0,
+                        static_cast<uint8_t>(conversion_kind::pointer));
+            }
             if (void_pointer)
                 return expression_node(
                     semantic_kind::conversion, m, at, o.tree, 0,
