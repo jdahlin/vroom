@@ -847,6 +847,13 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                                        found.rank == 2 &&
                                        found.base_from == fr.entity &&
                                        found.base_to == c1;
+                        /* /5.4.4 ([dcl.init.ref]/5.4.1): an rvalue
+                           reference binds no lvalue of a reference-related
+                           type, also one of greater cv-qualification (SDUse's
+                           operator const SDValue &() to insert(SDValue &&)) */
+                        if ((same_class || derived) && yields_lvalue &&
+                            rvalue_reference && (res.type.cv() & ~t1.cv()))
+                            return of_form(sequence::form::bad);
                         if ((same_class || derived) &&
                             !(res.type.cv() & ~t1.cv())) {
                             if (yields_lvalue && !rvalue_reference)
