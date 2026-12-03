@@ -579,6 +579,23 @@ bool semantic_analysis::trivially_constructed(qualified_type t,
     const struct type k = type_table[t.unqualified()];
     if (k.kind == type_kind::array)
         return trivially_constructed(k.operand, types, count, known);
+    /* [dcl.init.ref]/5: a reference to a class object bound directly to
+       an object of that class calls nothing (Z & from Z &, Z && from Z &&) */
+    if ((k.kind == type_kind::lvalue_reference ||
+         k.kind == type_kind::rvalue_reference) &&
+        count == 1) {
+        qualified_type referent = k.operand;
+        qualified_type object = types[0];
+        type_kind object_kind = type_table[object.unqualified()].kind;
+        if (object_kind == type_kind::lvalue_reference ||
+            object_kind == type_kind::rvalue_reference)
+            object = type_table[object.unqualified()].operand;
+        const struct type &r = type_table[referent.unqualified()];
+        const struct type &a = type_table[object.unqualified()];
+        if (r.kind == type_kind::class_type &&
+            a.kind == type_kind::class_type && a.entity == r.entity)
+            return true;
+    }
     if (k.kind == type_kind::class_type) {
         if (count == 0)
             return trivial_default_constructor(k.entity, known);

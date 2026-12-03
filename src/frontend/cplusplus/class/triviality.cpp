@@ -259,6 +259,14 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
     bool have_best = best != 0;
     bool best_rvalue = selected.rvalue_reference;
     uint8_t best_cv = selected.cv;
+    /* [over.ics.rank]/3.2.3: X(X&&) = default, no entity when trivial,
+       beats a copy constructor for an rvalue that is not const: the
+       selection below is the defaulted move constructor's, not the copy
+       constructor's (B(const B &); B(B &&) = default) */
+    if (have_best && rvalue && !source_const && !best_rvalue &&
+        x.defaulted_move_constructor) {
+        have_best = false;
+    }
     /* no user-declared copy or move constructor selected: X(const X&),
        defaulted or implicit ([class.copy.ctor]/6, /7) */
     if (have_best && !entity_table[best].implicit)
