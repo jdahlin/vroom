@@ -465,7 +465,7 @@ VPRIV uint32_t x64_vir_edge_target(x64_vir_context *L, uint32_t b, uint32_t k,
     if (g == VIR_BLOCK_NONE || !L->allocation->edge[g].count)
         return L->label[L->chase[target]];
     if (!L->edge_labels[g])
-        L->edge_labels[g] = walk_label_new(L->context);
+        L->edge_labels[g] = virbuild_walk_label_new(L->context);
     return L->edge_labels[g];
 }
 

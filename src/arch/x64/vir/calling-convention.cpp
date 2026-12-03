@@ -409,13 +409,13 @@ VPRIV void vir_variadic_save_area_store(x64_vir_context *L)
     codegen_context *e = L->context;
     x64_lowering_context *X = e->x64_context;
     int gp, fp, stack;
-    uint32_t skip = walk_label_new(e);
+    uint32_t skip = virbuild_walk_label_new(e);
     record *j;
 
     vir_named_arguments_count(L->function, &gp, &fp, &stack);
     X->general_register_arguments = gp, X->float_register_arguments = fp;
     X->stack_argument_bytes = stack;
-    X->variadic_save_slot = walk_slot_permanent(e, 48 + 128, 16);
+    X->variadic_save_slot = virbuild_walk_slot_permanent(e, 48 + 128, 16);
     for (int k = gp; k < 6; k++) {
         codegen_lvalue d = x64_fr(X->variadic_save_slot + 8 * k);
 

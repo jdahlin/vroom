@@ -578,11 +578,11 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (guarded) {
         /* the canary's slot first, above every local (as the walker's, statement.cpp) */
         e->walk_state->canary =
-            static_cast<int32_t>(walk_slot_temporary(e, 8, 8));
+            static_cast<int32_t>(virbuild_walk_slot_temporary(e, 8, 8));
         e->walk_state->stack_pointer_needed = true;
     }
     if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET) {
-        L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
+        L.result_pointer_slot = virbuild_walk_slot_temporary(e, 8, 8);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .offset = L.result_pointer_slot};
         int incoming = RDI;
@@ -594,17 +594,17 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (variadic && !ms)
         x64::vir_variadic_save_area_store(&L);
     L.uses_ymm = L.vector_size > 16;
-    codegen::virbuild_slots_place(e, f, L.slot, walk_slot_temporary);
+    codegen::virbuild_slots_place(e, f, L.slot, virbuild_walk_slot_temporary);
     virbuild_debug_locals_place(e, L.slot);
     /* spill slots, the largest first (no padding between them) */
     for (uint32_t want = 64; want >= 4; want >>= 1)
         for (uint32_t k = 0; k < V->allocation.spill_count; k++)
             if (V->allocation.slot_sizes[k] == want)
-                L.spill[k] =
-                    walk_slot_temporary(e, want, std::min<uint32_t>(want, 16));
+                L.spill[k] = virbuild_walk_slot_temporary(
+                    e, want, std::min<uint32_t>(want, 16));
     for (auto &entry : common::vspan(L.label, f->block_count))
-        entry = walk_label_new(e);
-    L.ret = walk_label_new(e);
+        entry = virbuild_walk_label_new(e);
+    L.ret = virbuild_walk_label_new(e);
     uint32_t *layout = V->lowering_layout = static_cast<uint32_t *>(
         common::vector_reserve(V->lowering_layout, &V->lowering_layout_capacity,
                                5 * f->block_count, sizeof(uint32_t)));

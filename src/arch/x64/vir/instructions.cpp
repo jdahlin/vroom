@@ -222,7 +222,7 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
             x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
     } else {
         int count = L->general_temporary;
-        uint32_t loop = walk_label_new(e);
+        uint32_t loop = virbuild_walk_label_new(e);
         record *j;
 
         x64_record_emit_move_immediate(e, count, level);
@@ -251,7 +251,8 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
 static void x64_vir_setjmp_lower(x64_vir_context *L, int a, int d)
 {
     codegen_context *e = L->context;
-    uint32_t resume = walk_label_new(e), done = walk_label_new(e);
+    uint32_t resume = virbuild_walk_label_new(e),
+             done = virbuild_walk_label_new(e);
     codegen_lvalue b0 = {.kind = CODEGEN_LVALUE_REGISTER,
                          .register_number = static_cast<uint8_t>(a)},
                    b1 = b0, b2 = b0;
@@ -1587,7 +1588,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         } else {
             tmp = L->general_temporary;
         }
-        uint32_t done = walk_label_new(e);
+        uint32_t done = virbuild_walk_label_new(e);
         x64_record_emit_three_registers(
             e, X64_OP_TEST, x64_vir_type_size(L->function->insns[i->a].type),
             X64_REGISTER_NONE, a, a);

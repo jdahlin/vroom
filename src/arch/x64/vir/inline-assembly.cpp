@@ -203,7 +203,7 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         trampolines = static_cast<uint32_t *>(
             __builtin_alloca((a->nlabel + 2) * sizeof(uint32_t)));
         for (uint32_t k = 0; k <= a->nlabel; k++)
-            trampolines[k] = walk_label_new(e);
+            trampolines[k] = virbuild_walk_label_new(e);
     }
     x64_asm_template_append(e, rb, a, e->current_location, op, nplus,
                             trampolines, serial);
