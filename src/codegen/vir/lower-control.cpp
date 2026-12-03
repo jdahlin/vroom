@@ -57,6 +57,17 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
 
 VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
 {
+    if (!CODEGEN_IS_X64(e->compile_context) &&
+        !CODEGEN_IS_DARWIN(e->compile_context) && model <= 2) {
+        /* arm64 ELF: tlsaddr, lowered as the direct emitter's sequences (x0, x1) */
+        int r = virbuild_treg(e);
+
+        virbuild_register_write(
+            e, r,
+            virbuild_insn_append(e, vir::VIR_OP_TLSADDR, vir::VIR_TYPE_PTR, 0,
+                                 ref, static_cast<uint32_t>(model), 0));
+        return r;
+    }
     if (!CODEGEN_IS_X64(e->compile_context) || model > 2 ||
         (model && CODEGEN_IS_WIN64(e->compile_context)))
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));

@@ -342,6 +342,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->result = a64_vir_return_register(in->type);
         return;
     }
+    case vir::
+        VIR_OP_TLSADDR: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
+        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->clobbered[0] = 3;
+        return;
     case vir::VIR_OP_RET:
         if (f->extra[in->c] == 1) {
             x->operand_count = 1;
@@ -455,6 +460,7 @@ static const uint8_t a64_vir_operand_fixes[256] = {
                                     A64_VIR_FIXES(I2P) A64_VIR_FIXES(P2I)
                                         A64_VIR_FIXES(TRUNC) A64_VIR_FIXES(EXT)
                                             A64_VIR_FIXES(SELECT)
+                                                A64_VIR_FIXES(TLSADDR)
 #undef A64_VIR_FIXES
 };
 

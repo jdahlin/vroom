@@ -785,6 +785,21 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 8);
         return;
     }
+    case vir::
+        VIR_OP_TLSADDR: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
+        static const uint8_t models[3] = {
+            A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR};
+        a64_record *t = a64_record_emit(e, A64_OP_TLV);
+
+        if (in->b == 2)
+            e->has_calls = true; /* (the TLSDESC call writes lr) */
+        t->reference = in->a;
+        t->condition = models[in->b];
+        codegen_reference_note(e, in->a);
+        if (rd != 0)
+            a64_record_emit_move(e, 1, rd, 0);
+        return;
+    }
     case vir::VIR_OP_STACKSAVE:
         a64_record_emit_move(e, 1, rd, SP);
         return;
