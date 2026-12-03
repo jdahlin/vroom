@@ -4987,6 +4987,7 @@ class semantic_analysis
     bool unary_trait(int which, qualified_type t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, qualified_type t, bool &answer);
+    bool incomplete_class_trait(int which, qualified_type t);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
     bool class_head_has_trivial_abi(SyntaxRef head) const;

@@ -465,6 +465,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     if (!compile_arguments(o, behavior, settings, request, prefix, prefix_lazy,
                            prefix_early))
         return 1;
+    behavior.pedantic_errors = settings.pedantic_errors;
     owned_buffer out, messages;
     int status = 0;
     if (request.has(dump_output::selftest)) {

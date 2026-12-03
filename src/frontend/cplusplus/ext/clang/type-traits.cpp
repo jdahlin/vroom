@@ -475,6 +475,54 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         if (!class_property_trait(which, t, answer))
             return false;
         break;
+    /* [basic.types.general]/9: scalar types, implicit-lifetime classes
+       ([class.prop]/9: an aggregate whose destructor is not
+       user-provided, or a class with a trivial eligible constructor and a
+       trivial, non-deleted destructor), arrays, and their cv versions */
+    case unary_trait_kind::is_implicit_lifetime: {
+        if (kind == type_kind::array) {
+            answer = true;
+            break;
+        }
+        if (kind != type_kind::class_type) {
+            answer = !is_void && !reference && kind != type_kind::function;
+            break;
+        }
+        auto ask = [&](unary_trait_kind k, bool &a) {
+            return class_property_trait(static_cast<int>(k), t, a);
+        };
+        bool aggregate = false, destructor = false;
+        if (!ask(unary_trait_kind::is_aggregate, aggregate) ||
+            !ask(unary_trait_kind::is_trivially_destructible, destructor))
+            return false;
+        if (aggregate) {
+            /* [dcl.fct.def.default]/5: user-provided is user-declared and
+               not defaulted or deleted on its first declaration */
+            entity_index c = type_table[t.unqualified()].entity;
+            entity_index d = entity_table[c].details().destructor;
+            answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
+                     declared_deleted(d);
+            break;
+        }
+        if (!destructor)
+            break;
+        /* any trivial constructor answers; an unknown one only when none
+           is known trivial */
+        bool trivial = false, unknown = false;
+        for (unary_trait_kind k :
+             {unary_trait_kind::has_trivial_constructor,
+              unary_trait_kind::has_trivial_copy,
+              unary_trait_kind::has_trivial_move_constructor}) {
+            bool a = false;
+            if (!ask(k, a))
+                unknown = true;
+            trivial = trivial || a;
+        }
+        if (!trivial && unknown)
+            return false;
+        answer = trivial;
+        break;
+    }
     /* [meta.unary.prop.query] rank: the number of dimensions */
     case unary_trait_kind::array_rank:
         value = 0;
@@ -596,6 +644,55 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
         return copy_constructible_from(
             t.entity, value.category, (value.type.cv() & cv_const) != 0, known);
     }
+    return true;
+}
+
+/* [ext:clang_type_traits] a trait of a class's properties (from
+   __is_abstract on in unary-traits.inc) needs the class complete, as
+   [meta.unary.prop]'s preconditions say; clang makes an incomplete one an
+   error, except where it answers without looking: __is_abstract,
+   __is_polymorphic and __is_empty of a union, those and __is_aggregate
+   and __is_final of an array, and the destructible traits of an array of
+   unknown bound */
+bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
+{
+    auto kind = static_cast<unary_trait_kind>(which);
+    if (which < static_cast<int>(unary_trait_kind::is_abstract) ||
+        kind == unary_trait_kind::is_complete_type)
+        return false;
+    bool looks_past_union = kind == unary_trait_kind::is_abstract ||
+                            kind == unary_trait_kind::is_polymorphic ||
+                            kind == unary_trait_kind::is_empty;
+    bool looks_past_array = looks_past_union ||
+                            kind == unary_trait_kind::is_implicit_lifetime ||
+                            kind == unary_trait_kind::is_aggregate ||
+                            kind == unary_trait_kind::is_final;
+    bool destructible = kind == unary_trait_kind::is_trivially_destructible ||
+                        kind == unary_trait_kind::is_destructible ||
+                        kind == unary_trait_kind::is_nothrow_destructible;
+    const struct type &outer = type_table[t.unqualified()];
+    if (outer.kind == type_kind::array) {
+        if (looks_past_array)
+            return false;
+        if (destructible && !outer.bound_known)
+            return false;
+    }
+    qualified_type e = t;
+    while (type_table[e.unqualified()].kind == type_kind::array)
+        e = type_table[e.unqualified()].operand;
+    const struct type &ek = type_table[e.unqualified()];
+    if (ek.kind != type_kind::class_type)
+        return false;
+    complete_for_trait(ek.entity);
+    const auto &c = entity_table[ek.entity];
+    if (c.defined || c.details().size)
+        return false;
+    if (c.union_ && looks_past_union)
+        return false;
+    /* (with -fms-extensions a class-head's sealed is not analysed yet: a
+       class defined with it would look incomplete) */
+    if (tokens.files.behavior.microsoft_extensions)
+        return false;
     return true;
 }
 
@@ -735,6 +832,9 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "a unary type trait of a dependent type");
+        if (incomplete_class_trait(which, t))
+            return ill_formed(n, "a type trait of an incomplete class",
+                              "ext.clang");
         int64_t value = 0;
         if (!unary_trait(which, t, value))
             return not_supported_because(

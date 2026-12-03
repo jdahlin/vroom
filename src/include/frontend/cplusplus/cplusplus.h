@@ -110,6 +110,10 @@ struct implementation_defined_behavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* -pedantic-errors: an extension clang only warns about otherwise is
+       an error (analysis refuses the construct, an rvalue reference
+       before C++11) */
+    bool pedantic_errors = false;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's

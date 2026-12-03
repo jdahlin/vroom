@@ -248,6 +248,42 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     if (!function_state.deducing)
         VTRY_SET(r, target_expression(operand, returns, m));
     const struct type &object = type_table[m.type.unqualified()];
+    /* [ext.clang] before C++11, where an rvalue reference is an extension,
+       clang's rvalue treatment of a returned name follows neither C++03
+       nor C++11 exactly: not analysed where a class involved takes an
+       rvalue (a move constructor, or a constructor template) */
+    if (movable && object.kind == type_kind::class_type &&
+        !tokens.files.behavior.has(language_feature::rvalue_references)) {
+        auto takes_rvalue = [&](entity_index c) {
+            owned_array<entity_index> classes;
+            subobject_classes(c, classes);
+            classes.append(c);
+            for (entity_index k : classes) {
+                if (entity_table[k].defaulted_move_constructor ||
+                    entity_table[k].details().constructor_templates)
+                    return true;
+                /* a constructor whose first parameter is an rvalue
+                   reference, the move constructor or another */
+                for (entity_index f =
+                         entity_table[k].details().first_constructor;
+                     f; f = entity_table[f].details().next_constructor) {
+                    auto p = type_table.parameters(
+                        entity_table[f].type.unqualified());
+                    if (p.size() && type_table[p[0].unqualified()].kind ==
+                                        type_kind::rvalue_reference)
+                        return true;
+                }
+            }
+            return false;
+        };
+        if (takes_rvalue(object.entity) ||
+            (result_kind == type_kind::class_type &&
+             takes_rvalue(type_table[returns.unqualified()].entity)))
+            return not_supported_because(
+                n, "ext.clang",
+                "an implicit move before C++11 of a class that takes an "
+                "rvalue");
+    }
     if (movable && reference_result) {
         /* [class.copy.elision]/3 (C++23, P2266R3): the name of an implicitly
            movable entity is an xvalue, whatever the result's type: a

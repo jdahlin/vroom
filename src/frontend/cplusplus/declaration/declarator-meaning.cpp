@@ -271,11 +271,14 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, false, type, m));
         } else if (c.is(punct::AMPERSAND_AMPERSAND)) {
-            if (!tokens.files.behavior.has(language_feature::rvalue_references))
-                /* [ext.clang] an rvalue reference before C++11, an
-                   extension (an error with -pedantic-errors) */
-                return not_supported_because(
-                    op, "ext.clang", "an rvalue reference before C++11");
+            /* [ext.clang] before C++11 an rvalue reference is an
+               extension clang accepts with a warning, an error with
+               -pedantic-errors: the same reference as in C++11 */
+            if (!tokens.files.behavior.has(
+                    language_feature::rvalue_references) &&
+                tokens.files.behavior.pedantic_errors)
+                return ill_formed(op, "an rvalue reference before C++11",
+                                  "ext.clang");
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, true, type, m));
         } else if (c.cv_qualifier_seq()) {
