@@ -194,9 +194,13 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
-        x->operand_count = static_cast<uint8_t>(
-            n +
-            1); /* below VIR_REGISTER_CONSTRAINT_MAX: x64_too_many_call_arguments */
+        /* (arguments past the constraint's operands are all on the stack:
+           x64_vir_function_lower checks it) */
+        if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
+            n = VIR_REGISTER_CONSTRAINT_MAX - 1;
+            x->flags |= vir::VIR_CONSTRAINT_FLAG_REST_MEMORY;
+        }
+        x->operand_count = static_cast<uint8_t>(n + 1);
         for (uint32_t k = 0; k < n; k++) {
             int stack;
             x->operands[k + 1] =
