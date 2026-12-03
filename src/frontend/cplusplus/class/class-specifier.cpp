@@ -1734,9 +1734,12 @@ bool semantic_analysis::is_aggregate(entity_index c) const
        (C++20); "no user-provided, explicit, or inherited constructors"
        before, where X() = default and = delete are not user-provided
        ([dcl.fct.def.default]/5) */
+    /* (the constructors declared = default are flags, not entities:
+       X(const X&) = default and X(X&&) = default are user-declared too) */
     if (b.has(
             language_feature::aggregates_without_user_declared_constructors) &&
-        x.defaulted_default_constructor)
+        (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
+         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor))
         return false;
     /* [dcl.init.aggr]/1.1 before C++20: "no ... explicit ...
        constructors" */

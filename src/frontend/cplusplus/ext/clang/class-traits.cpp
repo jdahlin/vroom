@@ -385,6 +385,270 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
 }
 
 /* the traits; known is false when the analysis cannot tell */
+/*
+ * [impl.clang] what clang's deprecated GNU traits (__has_trivial_*,
+ * __has_nothrow_*) read of a class's special member of one kind, as its
+ * CXXRecordDecl's bits say:
+ *   exists: the kind is user-declared, or declared implicitly ([class.
+ *     default.ctor]/1, [class.copy.ctor]/6 and /8, [class.copy.assign]/2
+ *     and /4);
+ *   trivial: none user-provided (defaulted or deleted on the first
+ *     declaration is not), no virtual function or base, and each base and
+ *     member of class type with that member trivial ([class.copy.ctor]/11,
+ *     [class.copy.assign]/9, [class.default.ctor]/3: no default member
+ *     initializer either);
+ *   nothrow: each declared one non-throwing, an implicit one when the
+ *     subobjects' are ([except.spec]/8).
+ * false (not known) for a constructor template, a defaulted one whose
+ * deletion is not followed, and the like.
+ */
+bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
+                                           GnuMemberFacts &facts)
+{
+    facts = {};
+    require_complete(c);
+    const entity &x = entity_table[c];
+    if (!x.details().size || x.details().constructor_templates ||
+        x.details().constructor_template)
+        return false;
+    /* the user-declared members of each kind */
+    bool declared[5] = {};
+    bool any_constructor = false;
+    bool user_provided = false, throwing = false, found = false;
+    bool all_deleted = true, defaulted_here = false;
+    auto note = [&](entity_index f, GnuMember k) {
+        declared[static_cast<int>(k)] = true;
+        if (k != kind)
+            return;
+        found = true;
+        if (!declared_deleted(f))
+            all_deleted = false;
+        if (!declared_defaulted(f) && !declared_deleted(f))
+            user_provided = true;
+        if (!declared_deleted(f) &&
+            !type_table[entity_table[f].type.unqualified()].non_throwing)
+            throwing = true;
+    };
+    for (entity_index f = x.details().first_constructor; f;
+         f = entity_table[f].details().next_constructor) {
+        if (entity_table[f].implicit)
+            continue;
+        any_constructor = true;
+        auto parameters =
+            type_table.parameters(entity_table[f].type.unqualified());
+        if (parameters.size() == trailing_default_arguments(f)) {
+            if (parameters.size())
+                /* a default constructor with default arguments */
+                return false;
+            note(f, GnuMember::default_constructor);
+            /* [impl.clang] X(...) = delete: its parameters are not the
+               implicit declaration's, so it is never trivial */
+            if (type_table[entity_table[f].type.unqualified()].variadic &&
+                kind == GnuMember::default_constructor)
+                user_provided = true;
+        } else if (copy_or_move_constructor(c, f)) {
+            if (type_table[parameters[0].unqualified()].kind ==
+                type_kind::rvalue_reference)
+                note(f, GnuMember::move_constructor);
+            else
+                note(f, GnuMember::copy_constructor);
+        }
+    }
+    /* the members declared = default on their first declaration, which
+       the class keeps as flags, not entities: user-declared, not
+       user-provided */
+    auto defaulted = [&](bool flag, GnuMember k) {
+        if (!flag)
+            return;
+        declared[static_cast<int>(k)] = true;
+        if (k == kind) {
+            found = true;
+            all_deleted = false;
+            defaulted_here = true;
+        }
+    };
+    defaulted(x.defaulted_default_constructor, GnuMember::default_constructor);
+    defaulted(x.defaulted_copy_constructor ||
+                  x.defaulted_nonconst_copy_constructor,
+              GnuMember::copy_constructor);
+    defaulted(x.defaulted_move_constructor, GnuMember::move_constructor);
+    defaulted(x.defaulted_copy_assignment, GnuMember::copy_assignment);
+    defaulted(x.defaulted_move_assignment, GnuMember::move_assignment);
+    if (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
+        x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor)
+        any_constructor = true;
+    for (entity_index f = entity_table.find(
+             c, operator_name(preprocessing_op_or_punc::EQUAL));
+         f; f = entity_table[f].details().next_overload) {
+        if (entity_table[f].kind != entity_kind::function)
+            return false;
+        if (entity_table[f].implicit)
+            continue;
+        auto parameters =
+            type_table.parameters(entity_table[f].type.unqualified());
+        if (parameters.size() != 1)
+            continue;
+        qualified_type p = parameters[0];
+        const struct type &pk = type_table[p.unqualified()];
+        bool reference = pk.kind == type_kind::lvalue_reference ||
+                         pk.kind == type_kind::rvalue_reference;
+        qualified_type of = p;
+        if (reference)
+            of = pk.operand;
+        if (of.unqualified() != x.type.unqualified())
+            continue;
+        if (pk.kind == type_kind::rvalue_reference)
+            note(f, GnuMember::move_assignment);
+        else
+            note(f, GnuMember::copy_assignment);
+    }
+    bool destructor_declared = x.details().destructor &&
+                               !entity_table[x.details().destructor].implicit;
+    auto user = [&](GnuMember k) { return declared[static_cast<int>(k)]; };
+    switch (kind) {
+    case GnuMember::default_constructor:
+        facts.exists = found || !any_constructor;
+        break;
+    case GnuMember::copy_constructor:
+    case GnuMember::copy_assignment:
+        facts.exists = true;
+        break;
+    case GnuMember::move_constructor:
+    case GnuMember::move_assignment:
+        facts.exists = found || (!user(GnuMember::copy_constructor) &&
+                                 !declares_copy_constructor(c) &&
+                                 !user(GnuMember::copy_assignment) &&
+                                 !user(GnuMember::move_constructor) &&
+                                 !user(GnuMember::move_assignment) &&
+                                 !destructor_declared);
+        break;
+    }
+    bool trivial = !user_provided && !x.details().virtual_base_count &&
+                   !polymorphic_class(c);
+    bool implicit_throws = false, subobject_missing = false;
+    /* the subobjects: bases, and members of class type (array elements) */
+    auto subobject = [&](qualified_type t) {
+        while (type_table[t.unqualified()].kind == type_kind::array)
+            t = type_table[t.unqualified()].operand;
+        const struct type &k = type_table[t.unqualified()];
+        if (k.kind != type_kind::class_type)
+            return true;
+        GnuMemberFacts inner;
+        GnuMember asked = kind;
+        /* a member without a move member is moved by its copy one */
+        if (!gnu_special_member(k.entity, asked, inner))
+            return false;
+        if (!inner.exists && (kind == GnuMember::move_constructor ||
+                              kind == GnuMember::move_assignment)) {
+            asked = GnuMember::copy_assignment;
+            if (kind == GnuMember::move_constructor)
+                asked = GnuMember::copy_constructor;
+            if (!gnu_special_member(k.entity, asked, inner))
+                return false;
+        }
+        /* none to call: the class's own is deleted ([class.default.ctor]/2,
+           [class.copy.ctor]/10) */
+        if (!inner.exists || inner.deleted)
+            subobject_missing = true;
+        if (!inner.trivial || !inner.exists)
+            trivial = false;
+        if (!inner.nothrow)
+            implicit_throws = true;
+        return true;
+    };
+    for (uint32_t i = 0; i < x.details().base_count; i++)
+        if (!subobject(
+                entity_table[class_bases[x.details().first_base + i]].type))
+            return false;
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+            m.base_subobject)
+            continue;
+        if (kind == GnuMember::default_constructor &&
+            m.details().default_initializer)
+            trivial = false;
+        if (!subobject(m.type))
+            return false;
+    }
+    facts.trivial = trivial;
+    /* deleted: every declared one; an implicit copy one beside a declared
+       move member ([class.copy.ctor]/6, [class.copy.assign]/2); an
+       implicit one a subobject cannot do */
+    if (defaulted_here)
+        facts.deleted = subobject_missing;
+    else if (found)
+        facts.deleted = all_deleted;
+    else if ((kind == GnuMember::copy_constructor ||
+              kind == GnuMember::copy_assignment) &&
+             (user(GnuMember::move_constructor) ||
+              user(GnuMember::move_assignment)))
+        facts.deleted = true;
+    else
+        facts.deleted = subobject_missing;
+    if (found && !defaulted_here)
+        facts.nothrow = !throwing;
+    else if (defaulted_here)
+        facts.nothrow = !throwing && !implicit_throws;
+    else
+        facts.nothrow = !implicit_throws;
+    return true;
+}
+
+/* a GNU trait of class c from gnu_special_member: __has_trivial_* is
+   the member existing (but for copy, which clang does not ask) and
+   trivial; __has_nothrow_* trivial so, or existing and non-throwing.
+   false when not known */
+bool semantic_analysis::gnu_member_trait(int which, entity_index c,
+                                         bool &answer)
+{
+    GnuMember kind = GnuMember::default_constructor;
+    bool nothrow = false, needs_existence = true;
+    switch (static_cast<unary_trait_kind>(which)) {
+    case unary_trait_kind::has_trivial_constructor:
+        break;
+    case unary_trait_kind::has_nothrow_constructor:
+        nothrow = true;
+        break;
+    case unary_trait_kind::has_trivial_copy:
+        kind = GnuMember::copy_constructor;
+        needs_existence = false;
+        break;
+    case unary_trait_kind::has_nothrow_copy:
+        kind = GnuMember::copy_constructor;
+        nothrow = true;
+        break;
+    case unary_trait_kind::has_trivial_assign:
+        kind = GnuMember::copy_assignment;
+        needs_existence = false;
+        break;
+    case unary_trait_kind::has_nothrow_assign:
+        kind = GnuMember::copy_assignment;
+        nothrow = true;
+        break;
+    case unary_trait_kind::has_trivial_move_constructor:
+        kind = GnuMember::move_constructor;
+        break;
+    case unary_trait_kind::has_trivial_move_assign:
+        kind = GnuMember::move_assignment;
+        break;
+    case unary_trait_kind::has_nothrow_move_assign:
+        kind = GnuMember::move_assignment;
+        nothrow = true;
+        break;
+    default:
+        return false;
+    }
+    GnuMemberFacts facts;
+    if (!gnu_special_member(c, kind, facts))
+        return false;
+    bool trivial = facts.trivial && (facts.exists || !needs_existence);
+    answer = trivial;
+    if (nothrow && !trivial)
+        answer = facts.exists && facts.nothrow;
+    return true;
+}
+
 /* the deprecated copy and assignment traits (__has_trivial_copy,
    __has_trivial_assign, __has_nothrow_copy, __has_nothrow_assign) */
 static bool copy_or_assign_trait(int which)
@@ -528,6 +792,20 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                 answer = false;
             return true;
         }
+        /* a const class: not copy-assignable (clang) */
+        if (const_qualified && assign_trait(which))
+            return true;
+        /* [impl.clang] a POD class answers true before its members are
+           asked */
+        bool pod = false;
+        if (class_property_trait(static_cast<int>(unary_trait_kind::is_pod), t,
+                                 pod) &&
+            pod) {
+            answer = true;
+            return true;
+        }
+        if (gnu_member_trait(which, c, answer))
+            return true;
         if (triviality_unknown(c))
             return false;
         /* a declared move constructor or assignment deletes the implicit
@@ -592,6 +870,20 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             answer = !(assign && const_qualified);
             return true;
         }
+        /* a const class: not copy-assignable (clang) */
+        if (const_qualified && assign_trait(which))
+            return true;
+        /* [impl.clang] a POD class answers true before its members are
+           asked */
+        bool pod = false;
+        if (class_property_trait(static_cast<int>(unary_trait_kind::is_pod), t,
+                                 pod) &&
+            pod) {
+            answer = true;
+            return true;
+        }
+        if (gnu_member_trait(which, c, answer))
+            return true;
         if (triviality_unknown(c))
             return false;
         const entity &x = entity_table[c];

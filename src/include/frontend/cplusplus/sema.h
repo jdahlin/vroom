@@ -4993,6 +4993,20 @@ class semantic_analysis
                                      expression_meaning &m);
     void member_declaring_fields(entity_index c,
                                  owned_array<entity_index> &out) const;
+    enum class GnuMember {
+        default_constructor,
+        copy_constructor,
+        move_constructor,
+        copy_assignment,
+        move_assignment
+    };
+    struct GnuMemberFacts {
+        bool exists = false, trivial = false, nothrow = false;
+        bool deleted = false;
+    };
+    bool gnu_special_member(entity_index c, GnuMember kind,
+                            GnuMemberFacts &facts);
+    bool gnu_member_trait(int which, entity_index c, bool &answer);
     bool incomplete_class_trait(int which, qualified_type t);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);

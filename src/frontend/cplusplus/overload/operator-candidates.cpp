@@ -1384,6 +1384,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
+            !(operands[1].type.cv() & cv_volatile) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {
@@ -1404,6 +1405,13 @@ analysis_result semantic_analysis::overloaded_operator(
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
                 !(operands[0].type.cv() & (cv_const | cv_volatile));
+            /* their parameters, const X& and X&&, bind no volatile X
+               ([dcl.init.ref]/5) */
+            if (operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                (operands[1].type.cv() & cv_volatile))
+                implicit_viable = false;
             /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
                better conversion sequence than list-initialization sequence
                L2 if L1 converts to std::initializer_list<X> for some X and

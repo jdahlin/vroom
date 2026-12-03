@@ -557,20 +557,19 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         }
         if (!destructor)
             break;
-        /* any trivial constructor answers; an unknown one only when none
-           is known trivial */
-        bool trivial = false, unknown = false;
-        for (unary_trait_kind k :
-             {unary_trait_kind::has_trivial_constructor,
-              unary_trait_kind::has_trivial_copy,
-              unary_trait_kind::has_trivial_move_constructor}) {
-            bool a = false;
-            if (!ask(k, a))
-                unknown = true;
-            trivial = trivial || a;
+        /* [class.prop]/9: a trivial eligible (not deleted) default, copy
+           or move constructor */
+        entity_index c = type_table[t.unqualified()].entity;
+        bool trivial = false;
+        for (GnuMember k :
+             {GnuMember::default_constructor, GnuMember::copy_constructor,
+              GnuMember::move_constructor}) {
+            GnuMemberFacts facts;
+            if (!gnu_special_member(c, k, facts))
+                return false;
+            if (facts.exists && !facts.deleted && facts.trivial)
+                trivial = true;
         }
-        if (!trivial && unknown)
-            return false;
         answer = trivial;
         break;
     }
