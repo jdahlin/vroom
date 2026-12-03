@@ -314,7 +314,7 @@ bool c_lowering::thunk_definitions(entity_index f, token_index at)
     const dynamic_class *d = analysis.dynamic_of(x.enclosing);
     if (!d)
         return true;
-    for (uint32_t g = 1; g < d->group_count; g++) {
+    for (uint32_t g = 0; g < d->group_count; g++) {
         /* a copy: thunk() and the definitions below do not touch the
            analysis, but keep no reference across them */
         const vtable_group group = analysis.vtable_groups[d->first_group + g];

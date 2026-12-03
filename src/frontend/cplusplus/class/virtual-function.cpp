@@ -547,6 +547,28 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
         return primary && ((primary_virtual && primary_class == v) ||
                            primary_chain_has(primary_class, v));
     };
+    /* [abi:class-types] III: a virtual base that is the primary base of
+       a non-virtual base's primary chain is allocated with that base (an
+       indirect primary base): it has no virtual table of its own in c's */
+    auto primary_of_nonvirtual_base = [&](entity_index v) {
+        for (uint32_t i = 0; i < x.details().base_count; i++) {
+            entity_index specifier = class_bases[x.details().first_base + i];
+            if (entity_table[specifier].virtual_base)
+                continue;
+            entity_index k =
+                type_table[entity_table[specifier].type.unqualified()].entity;
+            for (const dynamic_class *bd = dynamic_of(k);
+                 bd && bd->primary_base; bd = dynamic_of(k)) {
+                entity_index next = type_table[entity_table[bd->primary_base]
+                                                   .type.unqualified()]
+                                        .entity;
+                if (bd->primary_is_virtual && next == v)
+                    return true;
+                k = next;
+            }
+        }
+        return false;
+    };
     /* [abi:definitions]: a dynamic class "requires a virtual table pointer
        (because it or its bases have one or more virtual member functions
        or virtual base classes)" */
@@ -790,7 +812,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
     for (entity_index v : virtual_order) {
         const dynamic_class *vd = dynamic_of(v);
         /* the primary virtual base's table is the class's own */
-        if (vd && !allocated_with_primary(v))
+        if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
             secondary(virtual_base_of(c, v), v, vd, 0);
     }
     d.group_count = static_cast<uint32_t>(vtable_groups.size()) - d.first_group;

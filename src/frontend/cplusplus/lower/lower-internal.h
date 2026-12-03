@@ -464,6 +464,7 @@ class c_lowering
        needs none, its function is the virtual base's own) */
     entity_index virtual_slot_own(const vtable_group &g, uint32_t i) const;
     int64_t vcall_offset_offset(const vtable_group &g, uint32_t i) const;
+    entity_index primary_virtual_class(entity_index k) const;
     /* the offset of the subobject of class f in the table's class k (the
        table's coordinates); false if not found once */
     bool subobject_location(const table_spec &t, entity_index f,

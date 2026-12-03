@@ -53,8 +53,6 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
        refuses it too, but a key function alone never lays the record out) */
-    if (d->primary_is_virtual)
-        return fail("a class whose primary base is a virtual base", at);
     owned_buffer name;
     if (!itanium_vtable_name(analysis, tokens.pp, k, name.get()))
         return fail("a virtual table whose symbol is not mangled", at);
@@ -168,11 +166,53 @@ void c_lowering::group_offsets(const table_spec &t, uint32_t group,
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
     int64_t at = group_location(t, group);
     const dynamic_class *sd = analysis.dynamic_of(g.subobject_class);
+    /* [abi:vtable-components]: in the primary virtual table of a class
+       whose primary base chain ends in a virtual base A, A's own entries
+       (its vbase offsets, then its vcall offsets) are nearest the address
+       point, "the vcall and vbase offsets added by the derived class all
+       come before" them.  (A table of a virtual base whose own primary
+       base is virtual is not laid out: vcall_unknown) */
+    entity_index primary_virtual = primary_virtual_class(g.subobject_class);
+    if (primary_virtual && g.in_virtual_base) {
+        vcall_unknown = true;
+        primary_virtual = {};
+    }
+    uint32_t shared = 0;
+    if (primary_virtual)
+        shared = analysis.dynamic_of(primary_virtual)->vbase_entry_count;
+    auto primary_vcalls = [&]() {
+        owned_array<vcall_entry> entries;
+        vcall_functions(primary_virtual, entries);
+        const dynamic_class *vd = analysis.dynamic_of(primary_virtual);
+        for (const vcall_entry &e : entries) {
+            if (e.group) {
+                vcall_unknown = true;
+                out.append(0);
+                continue;
+            }
+            entity_index original =
+                analysis.vtable_slots[vd->first_slot + e.slot];
+            entity_index f = analysis.vtable_slots[g.first_slot + e.slot];
+            int64_t location = 0;
+            if (f == original) {
+                out.append(0);
+                continue;
+            }
+            if (!subobject_location(t, analysis.entity_table[f].enclosing,
+                                    location))
+                vcall_unknown = true;
+            out.append(location - at);
+        }
+    };
     for (uint32_t i = 0; i < sd->vbase_entry_count; i++) {
+        if (primary_virtual && i == shared)
+            primary_vcalls();
         entity_index v = analysis.vbase_entries[sd->first_vbase_entry + i];
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }
+    if (primary_virtual && shared >= sd->vbase_entry_count)
+        primary_vcalls();
     /* the primary table of a virtual base: in the layout's table, or the
        construction table of a virtual base */
     entity_index virtual_class = 0;
@@ -252,8 +292,49 @@ entity_index c_lowering::virtual_slot_own(const vtable_group &g,
     return 0;
 }
 
+/* the virtual base that ends k's primary base chain, whose virtual table
+   pointer the chain's classes share ([abi:class-types] I); 0 if none */
+entity_index c_lowering::primary_virtual_class(entity_index k) const
+{
+    for (;;) {
+        const dynamic_class *d = analysis.dynamic_of(k);
+        if (!d || !d->primary_base)
+            return entity_index{};
+        entity_index b =
+            record(analysis.entity_table[d->primary_base].type).entity;
+        if (d->primary_is_virtual)
+            return b;
+        k = b;
+    }
+}
+
 int64_t c_lowering::vcall_offset_offset(const vtable_group &g, uint32_t i) const
 {
+    if (!g.in_virtual_base) {
+        /* the primary table of a class whose primary chain ends in a
+           virtual base A: A's functions called through it find their
+           overriders by A's vcall offsets, after A's vbase offsets */
+        entity_index a = primary_virtual_class(g.subobject_class);
+        /* (the table of a secondary base is the derived class's own: A is
+           at a fixed place in it, a non-virtual adjustment is all that
+           clang's thunk makes) */
+        if (!a || g.offset)
+            return 0;
+        const dynamic_class *ad = analysis.dynamic_of(a);
+        if (i >= ad->slot_count)
+            return 0;
+        entity_index own = analysis.vtable_slots[ad->first_slot + i];
+        if (own == analysis.vtable_slots[g.first_slot + i])
+            return 0;
+        owned_array<vcall_entry> entries;
+        vcall_functions(a, entries);
+        for (uint32_t j = 0; j < entries.size(); j++)
+            if (entries[j].f == own ||
+                analysis.overrides_function(own, entries[j].f))
+                return -static_cast<int64_t>(analysis.pointer_size()) *
+                       (3 + static_cast<int64_t>(ad->vbase_entry_count) + j);
+        return 0;
+    }
     if (!g.in_virtual_base || g.offset_in_virtual)
         return 0;
     entity_index own = virtual_slot_own(g, i);
@@ -611,6 +692,15 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                 int variant = 2;
                 if (destructor)
                     variant = !deleting;
+                /* the function itself is used by its thunk: defined
+                   where it is, as when its slot is called directly */
+                uint32_t body = 0;
+                if (destructor)
+                    body = special_callee(f, at);
+                else
+                    body = symbol(f, at);
+                if (!body)
+                    return false;
                 target = thunk(f, adjustment, at, vcall, variant);
             } else if (deleting) {
                 target = deleting_symbols[f];
