@@ -302,6 +302,17 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (strcmp(s, "memory") && strcmp(s, "cc"))
             bad = true;
     }
+    /* -O0: the direct emitter's record clean-ups drop a branch a constant in
+       a local decides (the kernel's WARN_ON_ONCE(!IS_ENABLED(...)), whose
+       asm made such functions fall back: if_stmtexpr_const); VIR at -O0
+       keeps the dead call, so these stay with it until VIR folds that (but
+       not vector-register operands, which only VIR compiles) */
+    bool vector_operand = false;
+    for (uint32_t i = 0; i < nops; i++)
+        if (strpbrk(c->strs[a->ops[i].constraint - 1].s, "wxy"))
+            vector_operand = true;
+    if (!e->unit->options->opt && !vector_operand)
+        asm_fail(e, "-O0 (a constant local's dead branch)");
     if (bad)
         asm_fail(e,
                  "a clobber of x18, fp, lr, sp, d8-d15 or an unknown register");
