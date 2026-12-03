@@ -178,6 +178,32 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
     x64_vir_goto_emit(L, b, normal);
 }
 
+namespace
+{
+
+/* an asm barrier's instruction (vir::VirBarrierKind) */
+void x64_vir_barrier_text(x64_vir_context *L, uint32_t kind)
+{
+    switch (kind) {
+    case vir::VIR_BARRIER_INT3:
+        x64_vir_text_append(L, "\tint3\n");
+        break;
+    case vir::VIR_BARRIER_UD2:
+        x64_vir_text_append(L, "\tud2\n");
+        break;
+    case vir::VIR_BARRIER_PAUSE:
+        x64_vir_text_append(L, "\tpause\n");
+        break;
+    case vir::VIR_BARRIER_NOP:
+        x64_vir_text_append(L, "\tnop\n");
+        break;
+    default:
+        break;
+    }
+}
+
+} // namespace
+
 VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -825,6 +851,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     case vir::VIR_OP_BARRIER:
         x64_record_emit(e, X64_OP_BARRIER);
+        x64_vir_barrier_text(L, i->flags);
         return;
     case vir::VIR_OP_MEMCPY:
     case vir::VIR_OP_MEMSET:

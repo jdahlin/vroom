@@ -195,11 +195,11 @@ def main():
                     raise RuntimeError(f'{name}: wrong frame policy for {function}')
             # VIR reads stack arguments from %rsp and aligns calls with subq.
             vir = omit and '-fno-vir' not in flags
-            for function in ['fl_parameter', 'fl_stack', 'fl_call']:
+            for function in ['fl_parameter', 'fl_stack', 'fl_call', 'fl_raw']:
                 if vir and framed(body(text, function)):
                     raise RuntimeError(f'{name}: VIR kept a frame in {function}')
-            for function in ['fl_frame', 'fl_return', 'fl_raw', 'fl_aligned', 'fl_setjmp', 'fl_alloca',
-                             'fl_clobber', 'fl_interrupt'] + ([] if vir else ['fl_parameter', 'fl_stack', 'fl_call']):
+            for function in ['fl_frame', 'fl_return', 'fl_aligned', 'fl_setjmp', 'fl_alloca',
+                             'fl_clobber', 'fl_interrupt'] + ([] if vir else ['fl_parameter', 'fl_stack', 'fl_call', 'fl_raw']):
                 if not framed(body(text, function)):
                     raise RuntimeError(f'{name}: required frame omitted in {function}')
             if not args.no_run:

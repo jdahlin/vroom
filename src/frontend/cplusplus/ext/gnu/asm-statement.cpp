@@ -317,7 +317,9 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
                 outputs++;
         } else if (section == 3 && c.is_token() &&
                    !c.is(preprocessing_op_or_punc::COMMA) &&
-                   !c.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+                   !c.is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
+                   !c.is(preprocessing_op_or_punc::SEMICOLON)) {
+            /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
             labels.append(c.token().index());

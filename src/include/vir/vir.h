@@ -244,6 +244,17 @@ enum {
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
+/* VIR_OP_BARRIER's flags: what it holds besides ordering memory accesses */
+enum VirBarrierKind : uint16_t {
+    VIR_BARRIER_COMPILER = 0, /* nothing (an empty asm) */
+    VIR_BARRIER_INT3 = 1,     /* x86-64 int3 */
+    VIR_BARRIER_UD2 = 2,      /* x86-64 ud2, not a terminator */
+    VIR_BARRIER_PAUSE = 3,    /* x86-64 pause */
+    VIR_BARRIER_NOP = 4,      /* nop */
+};
+/* their names in VIR text, by kind ("" for VIR_BARRIER_COMPILER) */
+inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
+                                                     "nop"};
 #define VIR_INSN_FLAG_ALIGN_LOG2(fl) (((fl) >> 4) & 15)
 #define VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl)                                    \
     (((fl) >> 8) & 15) /* memcpy: the source's */
