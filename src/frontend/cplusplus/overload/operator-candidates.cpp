@@ -598,6 +598,14 @@ analysis_result semantic_analysis::overloaded_operator(
         type_table[operands[0].type.unqualified()].kind !=
             type_kind::class_type)
         return analysis_result::well_formed;
+    /* [over.call.object]/2-3: a call on an object whose class converts to
+       a function pointer has surrogate call functions besides its
+       operator()s: decided below, once the operator()s are known */
+    bool surrogates = converts &&
+                      op == preprocessing_op_or_punc::LEFT_PARENTHESIS &&
+                      !unary_prefix;
+    if (surrogates)
+        converts = false;
     if (converts && !logical && !unary_prefix && !incdec &&
         (operands.size() != 2 || (member_only && !subscript)))
         return not_supported_because(n, "over.built",
@@ -1068,6 +1076,52 @@ analysis_result semantic_analysis::overloaded_operator(
         r = collect(spaceship, true, false);
     if (r == analysis_result::well_formed && three_way)
         VTRY_SET(r, collect(spaceship, true, true));
+    /* [over.ics.rank]/3.2.6, /3.3: an operator() chosen among the members
+       whose every parameter is a reference binding its argument's own type
+       (Pn &&... of a forwarding call: LLVM's callable_detail::Callable)
+       is an exact match for each argument and binds the object without
+       the user-defined conversion a surrogate's first parameter needs: no
+       surrogate is as good.  Otherwise surrogates are not formed */
+    if (r == analysis_result::well_formed && surrogates) {
+        owned_array<expression_meaning> trial;
+        for (const expression_meaning &e : operands)
+            trial.append(e);
+        size_t chosen = 0;
+        bool none = false;
+        size_t unsupported_before = unsupported.size();
+        analysis_result t = analysis_result::well_formed;
+        {
+            diagnostics_suppressed_if hush(diagnostics, true);
+            if (!candidates.empty())
+                t = best_viable_function(n, candidates, none_value, trial,
+                                         chosen, none);
+        }
+        unsupported.resize(unsupported_before);
+        bool exact = t == analysis_result::well_formed && !none &&
+                     !candidates.empty() && candidates[chosen].member;
+        if (exact) {
+            checked_span<const qualified_type> ps =
+                type_table.parameters(candidates[chosen].type.unqualified());
+            if (ps.size() + 1 != operands.size())
+                exact = false;
+            for (size_t i = 0; exact && i < ps.size(); i++) {
+                const struct type &p = type_table[ps[i].unqualified()];
+                if (p.kind != type_kind::lvalue_reference &&
+                    p.kind != type_kind::rvalue_reference) {
+                    exact = false;
+                    break;
+                }
+                if (p.operand.unqualified() !=
+                    operands[i + 1].type.unqualified())
+                    exact = false;
+            }
+        }
+        if (!exact)
+            return not_supported_because(
+                n, "over.built",
+                "a class conversion for a member-only or non-binary built-in "
+                "operator");
+    }
     /* [over.match.oper]/3: with no operator function viable for a binary
        operator that modifies no operand, the built-in candidates are left
        (doctest's int == Expression_lhs): as with no function at all.  (Not
