@@ -55,8 +55,9 @@ walk_unsupported_fail(codegen_context *e, uint32_t n, const char *what)
 {
     cc::Context *c = e->compile_context;
 
-    codegen_fatal_report(
-        e, N(n)->loc, "x86-64: %s is not supported yet (PLAN-x86.md X3)", what);
+    codegen_fatal_report(e, N(n)->loc,
+                         "%s is not supported by the shared code generator yet",
+                         what);
 }
 
 /* what a node kind is called in a refusal (a statement kind reaching an
@@ -5565,7 +5566,8 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
 
     snprintf(b, sizeof b, "builtin %d", N(n)->aux);
     codegen_fatal_report(e, N(n)->loc,
-                         "x86-64: %s is not supported yet (PLAN-x86.md X3)", b);
+                         "%s is not supported by the shared code generator yet",
+                         b);
 }
 
 /* ---------------- expressions ---------------- */
