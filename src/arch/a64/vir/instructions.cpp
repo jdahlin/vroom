@@ -733,8 +733,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             uint8_t r = codegen::a64_vir_asm_output_register(
                 f, &f->insns[in->a], in->b);
 
-            if (res != vir::VIR_REGISTER_NONE && res != r)
-                a64_record_emit_move(e, 1, rd, a64_vir_general_register(r));
+            if (res != vir::VIR_REGISTER_NONE)
+                codegen::a64_vir_register_copy(L, res, r);
             return;
         }
         if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)

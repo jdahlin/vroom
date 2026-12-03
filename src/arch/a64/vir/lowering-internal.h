@@ -362,6 +362,8 @@ VPRIV void a64_vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
                                  vir::RegisterConstraint *x);
 VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                              const vir::Insn *in, uint8_t res);
+/* moves.cpp: a move between VIR register bytes of one class */
+VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src);
 } // namespace codegen
 
 #endif

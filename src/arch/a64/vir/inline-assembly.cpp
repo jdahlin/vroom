@@ -75,7 +75,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         uint32_t d = f->extra[in->b + 2 + k];
         a64_asm_operand *o = &op[vir_asm_descriptor_index(d)];
 
-        o->kind = A64_ASM_OPERAND_REGISTER;
+        o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
         o->register_number = static_cast<uint8_t>(
             VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
     }
@@ -88,7 +88,8 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         if (r != vir::VIR_REGISTER_NONE) {
             if (j >= L->operand_count || L->operand_registers[j] != r)
                 a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
-            masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
+            if (!VIR_REGISTER_CLASS(r))
+                masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
         }
         if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_OUTPUT_SLOT) {
             slot_outputs[nslot] = o->register_number;
@@ -97,7 +98,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
             continue;
         }
         if (d & VIR_ASM_INOUT) { /* (the output's register) */
-            o->kind = A64_ASM_OPERAND_REGISTER;
+            o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
             o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
             continue;
         }
@@ -189,9 +190,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     if (no == 1 && res != vir::VIR_REGISTER_NONE) {
         uint8_t r = a64_vir_asm_output_register(f, in, 0);
 
-        if (r != res)
-            a64_record_emit_move(e, 1, a64_vir_general_register(res),
-                                 a64_vir_general_register(r));
+        codegen::a64_vir_register_copy(L, res, r);
     }
 }
 
