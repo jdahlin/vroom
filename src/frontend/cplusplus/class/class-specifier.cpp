@@ -2168,7 +2168,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                an alias-declaration", a member-declaration ([class.mem]/1) */
             qualified_type type;
             uint32_t alignment = 0;
-            analysis_result r = alias_type(a, type, alignment);
+            analysis_result r = alias_type(a, type, alignment, true);
             if (r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
                    later use in the class finds that, not a name of an

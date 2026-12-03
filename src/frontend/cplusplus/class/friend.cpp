@@ -1267,6 +1267,25 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
     uint32_t name = tokens.identifier(m.id);
     entity_index scope = m.namespace_qualifier;
     lookup_result found = lookup_in_namespace(scope, name, lookup_filter::any);
+    /* [temp.over]/1: a name the namespace's function templates hold (LLVM's
+       llvm::operator<< beside its templates): the friend is the
+       namespace's non-template function of its type */
+    entity_index held = found.unknown_entity;
+    if (found.unknown && !found.ambiguous && held &&
+        entity_table[held].kind == entity_kind::none &&
+        entity_table[held].held_by_template &&
+        entity_table[held].enclosing == scope) {
+        owned_array<entity_index> functions;
+        inline_set_functions(held, functions);
+        for (entity_index f : functions)
+            if (entity_table[f].enclosing == scope &&
+                entity_table[f].type == type &&
+                !entity_table[f].c_language_linkage) {
+                entity_table.add_declaration(f, n);
+                befriend(c, f);
+                return analysis_result::well_formed;
+            }
+    }
     if (found.ambiguous || found.unknown)
         return not_supported_because(n, "dcl.meaning",
                                      "a qualified friend whose namespace "

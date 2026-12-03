@@ -290,6 +290,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:345 -std=c++20 -DCXX14 -DCXX2A
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:363 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:363 -std=c++14 -DCXX14 -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:363 -std=c++20 -DCXX14 -DCXX2A
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp:68 -std=c++11 -Werror=c++14-extensions -Werror=c++20-extensions
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p5.cpp:139 -std=c++14
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p5.cpp:33 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p5.cpp:33 -std=c++14

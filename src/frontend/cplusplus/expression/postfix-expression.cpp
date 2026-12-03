@@ -941,8 +941,9 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             }
             /* "If the initializer is a parenthesized single expression, the
                type conversion expression is equivalent to the corresponding
-               cast expression." */
-            VTRY(r, expression(written.list, m));
+               cast expression." ([over.over]/1: "an explicit type
+               conversion" is a target: LLVM's DerefFnTy(handler_helper)) */
+            VTRY(r, target_expression(written.list, to, m));
             return explicit_conversion(n, to, m);
         }
         if (braced) {

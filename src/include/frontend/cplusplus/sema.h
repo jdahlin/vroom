@@ -2899,9 +2899,11 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... the type its defining-type-id denotes */
+    /* ... the type its defining-type-id denotes; may_define: not the
+       declaration of a template, so it may define a class
+       ([dcl.typedef]/2) */
     analysis_result alias_type(SyntaxRef n, qualified_type &type,
-                               uint32_t &alignment);
+                               uint32_t &alignment, bool may_define = false);
     analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
                                            uint64_t asked, uint32_t inherited,
                                            uint32_t &alignment);

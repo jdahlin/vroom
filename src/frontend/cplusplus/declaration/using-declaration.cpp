@@ -126,6 +126,21 @@ node_index parser::using_declarator()
                type, as a call of it in a member's body needs */
             kind = name_kind::other;
             dependent = true;
+            /* a member template the class's bases declare (the qualifier
+               names one of them: LLVM's TrailingObjects, using
+               ParentType::OverloadToken with ParentType an alias of its
+               base) is a template-name, as its uses in a derived class
+               need ([temp.names]/3) */
+            if (names.kind_of(names.current()) == scope_kind::class_) {
+                scope_index in_base{};
+                bool base_dependent = false;
+                if (names.lookup_qualified(names.current(), name, in_base,
+                                           base_dependent) ==
+                    name_kind::template_name) {
+                    kind = name_kind::template_name;
+                    owned = in_base;
+                }
+            }
         }
         if (kind != name_kind::not_declared &&
             kind != name_kind::namespace_name)

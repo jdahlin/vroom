@@ -813,7 +813,8 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
  * alias-declaration has no attributes.
  */
 analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
-                                              uint32_t &alignment)
+                                              uint32_t &alignment,
+                                              bool may_define)
 {
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
        the attributes only those that change nothing vcc generates and
@@ -854,6 +855,13 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
        class-specifiers are looked for; an elaborated-type-specifier names
        the class or enumeration, [dcl.type.elab]) */
     for (SyntaxElement k : id[0].elements()) {
+        /* [dcl.typedef]/2: "The defining-type-specifier-seq of the
+           defining-type-id shall not define a class or enumeration if the
+           alias-declaration is the declaration of a template-declaration";
+           otherwise a class may be defined (LLVM's MCSymbol: using
+           NameEntryStorageTy = union { ... }) */
+        if (may_define && k.is(syntax_kind::class_specifier))
+            continue;
         if (k.is(syntax_kind::class_specifier, syntax_kind::enum_specifier))
             return not_supported_because(
                 n, "dcl.typedef", "a type defined or elaborated in this alias");
@@ -965,7 +973,7 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
                                      "an alias-declaration in a class here");
     qualified_type type;
     uint32_t alignment = 0;
-    VTRY(r, alias_type(n, type, alignment));
+    VTRY(r, alias_type(n, type, alignment, true));
     specified s;
     s.typedef_ = true;
     s.type = type;
