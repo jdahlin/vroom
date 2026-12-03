@@ -7263,7 +7263,7 @@ class semantic_analysis
         token_index horizon = 0, callee = 0;
         uint32_t function_cv = 0, instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
-        unsigned unevaluated = 0;
+        unsigned unevaluated = 0, unevaluated_operator = 0;
         /* (an instantiation inside a default argument records nothing
            for it: its uses are the specialization's) */
         unsigned default_argument_unevaluated = 0,

@@ -2472,6 +2472,7 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.class_instantiating = class_instantiating;
     c.variable_instantiating = variable_instantiating;
     c.unevaluated = unevaluated;
+    c.unevaluated_operator = unevaluated_operator;
     c.default_argument_unevaluated = default_argument_unevaluated;
     c.default_argument_substituting = default_argument_substituting;
     default_argument_unevaluated = 0;
@@ -2516,6 +2517,9 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     overloaded_callee = 0;
     declarations_claimable = false;
     unevaluated = 0;
+    /* [expr.prim.lambda.closure]/1: a lambda in the instantiated body is in
+       the function's own evaluated context, not the operand that asked */
+    unevaluated_operator = 0;
     instantiation_depth++;
 }
 
@@ -2546,6 +2550,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     class_instantiating = c.class_instantiating;
     variable_instantiating = c.variable_instantiating;
     unevaluated = c.unevaluated;
+    unevaluated_operator = c.unevaluated_operator;
     default_argument_unevaluated = c.default_argument_unevaluated;
     default_argument_substituting = c.default_argument_substituting;
     declaration_access = c.access;
