@@ -249,8 +249,6 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
         k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        ((k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16) &&
-         CODEGEN_IS_WIN64(c)) ||
         size > 8) {
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
