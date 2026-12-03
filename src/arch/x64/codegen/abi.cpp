@@ -650,6 +650,17 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
         const attrs *own =
             codegen_symbol_attributes(c, e->walk_state->function_symbol);
 
+        /* (Windows x64: VIR's lowering jumps when no copy is needed; a copy for a
+           by-reference argument would be in the frame the jump leaves, and clang's own
+           code for one reads freed stack) */
+        if (CODEGEN_IS_WIN64(c) && r && r->is_in_memory)
+            codegen_musttail_refuse(
+                e, "a result passed by reference (Windows x64)");
+        if (CODEGEN_IS_WIN64(c))
+            for (int k = 0; k < n; k++)
+                if (a[k].is_in_memory || a[k].is_sse_up)
+                    codegen_musttail_refuse(
+                        e, "an argument passed by reference (Windows x64)");
         if (e->msabi || e->x64_context->msfn)
             codegen_musttail_refuse(e, "the Microsoft calling convention");
         if (own && own->interrupt)
