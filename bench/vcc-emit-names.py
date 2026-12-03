@@ -100,8 +100,9 @@ int main(void) {
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--sanitize', action='store_true')
 args = parser.parse_args()
-subprocess.run(['make', '-C', str(Path(R) / 'src'), '-j', '6',
-                'OUT=' + BUILD, 'builtin-registrations'], check=True)
+import vccbuild  # noqa: E402
+if vccbuild.build(['builtin-registrations'], BUILD, 6):
+    raise SystemExit('vcc-emit-names: building the builtin tables failed')
 with tempfile.TemporaryDirectory(prefix='vcc-emit-names-') as tmp:
     source = Path(tmp) / 'test.c'
     binary = Path(tmp) / 'test'

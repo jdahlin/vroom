@@ -75,7 +75,7 @@ def missing():
         return why
     for t in (VPP, VCCD, f'{BUILD}/vlink', SHIM):
         if not os.access(t, os.X_OK):
-            return f'no {t} (make -C src vcc)'
+            return f'no {t} (bench/vccbuild.py vcc)'
     if not shutil.which(CL) and not os.path.exists(CL):
         return f'no clang ({CL}) for the reference side'
     return None

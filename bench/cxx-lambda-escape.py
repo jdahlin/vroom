@@ -95,7 +95,7 @@ def main():
                 generated = candidate
                 break
     if not generated:
-        print("cxx-lambda-escape: no generated headers (make -C src vcc, or --generated)")
+        print("cxx-lambda-escape: no generated headers (bench/vccbuild.py vcc, or --generated)")
         return 1
     paths = args.files
     if not paths:

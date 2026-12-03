@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vlink-pe-bad.py: corrupt COFF objects, archives and import records fail cleanly in vlink's PE linker.
 
-  bench/vlink-pe-bad.py [--bin-dir DIR] [-n N]     (default: the ASan+UBSan build, make -C src vcc-asan)
+  bench/vlink-pe-bad.py [--bin-dir DIR] [-n N]     (default: the ASan+UBSan build, bench/vccbuild.py vcc-asan)
 
 A good COFF x86-64 object (functions, data, BSS, a COMDAT with an associative
 .pdata/.xdata, relocations of several types, a weak external, a .drectve), a
@@ -101,7 +101,7 @@ def main():
     args = ap.parse_args()
     vlink = os.path.join(args.bin_dir, 'vlink')
     if not os.path.exists(vlink):
-        sys.exit(f'vlink-pe-bad: no {vlink} (make -C src vcc-asan)')
+        sys.exit(f'vlink-pe-bad: no {vlink} (bench/vccbuild.py vcc-asan)')
     env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0:abort_on_error=0', UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1')
     tmp = tempfile.mkdtemp(prefix='vlink-pe-bad-')
     open(f'{tmp}/x.c', 'w').write(SRC)

@@ -544,7 +544,7 @@ def main():
     if llvm_source:
         reader = args.clang_common_reader or args.clang_reader
         if not reader.is_file():
-            parser.error('Build clang-builtin-reader with make -C src clang-builtin-reader '
+            parser.error('Build clang-builtin-reader with bench/vccbuild.py clang-builtin-reader '
                          'or supply its path with --clang-reader.')
         tables = ('Builtins.td',) if args.clang_common_reader else CLANG_TABLES
         extracted = clang_candidates(llvm_source, reader, tables)

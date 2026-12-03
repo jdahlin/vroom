@@ -244,7 +244,7 @@ def main():
         else:
             pattern = a
     if not os.path.exists(ct.VPP):
-        sys.exit(f'cxx-c-suites: no {ct.VPP} (make -C src vcc)')
+        sys.exit(f'cxx-c-suites: no {ct.VPP} (bench/vccbuild.py vcc)')
     rt = ct.build_rt()
     skip = {('tcc', n) for n in ct.TCC_SKIP} | {('gcc', n) for n in ct.GCC_SKIP} | \
            {('inline', n) for n in ct.INLINE_SKIP} | set(CXX_SKIP)

@@ -24,7 +24,7 @@ first; most items only add a file to one of them.
 Existing gates that every change must keep green: `vcc-diff.py cmp`
 (pp parity), `vcc-sema.py run` + `layout` (878/879), `vcc-ctests.py`
 (1708/1708), `vcc-diag.py` (63/63), `vcc-sema.py warn` (879/879),
-`make -C src fuzz-regress`, kernel boot (`make -C src self-check` is gone:
+`bench/vccbuild.py fuzz-regress`, kernel boot (`make -C src self-check` is gone:
 vcc builds as C++ only since 2026-11-27, and vcc does not compile C++
 well enough to build itself; doc/PLAN-mangling.md M7).
 
@@ -84,7 +84,7 @@ well enough to build itself; doc/PLAN-mangling.md M7).
   csmith/yarpgen programs as a differential oracle under qemu), `fuzz-as`
   (assembler text), `fuzz-elf` (ld `parse_obj`/`add_archive`, objcopy
   `elf_open`, nm on raw bytes), `fuzz-ar`.  Each with `regress/<target>/`
-  replayed by `make -C src fuzz-regress`.
+  replayed by `bench/vccbuild.py fuzz-regress`.
 - [ ] **T10 random-program differential testing.**  `bench/vcc-csmith.py`:
   csmith / yarpgen programs (checksum output) built by clang -O0 and vcc,
   run under qemu, compare.  Minutes per run, reduce failures with creduce
@@ -1157,7 +1157,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   read_src, list grows; symlink/hard link/`a/../a` checked against clang -E -P;
   test/vcc/once.c, once_tri.c.)
   `pp.c:4189,5191,4479`.  Key on (dev, ino); unbounded set.
-  *Validate:* `src/test/fuzz/regress/pp/` style files + `make -C src fuzz-diff`
+  *Validate:* `src/test/fuzz/regress/pp/` style files + `bench/vccbuild.py fuzz-diff`
   extended with a directory fixture (symlink, hardlink, `a/../a/x.h`),
   compared with `clang -E -P`.
 - [x] **UTF-8 BOM not skipped** [P].  *Done:* read_file blanks a leading BOM

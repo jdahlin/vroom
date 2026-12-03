@@ -205,7 +205,7 @@ def table(name, jobs, res):
 
 def main():
     if not os.path.exists(VPP):
-        sys.exit(f'{VPP}: not built (make -C src -j 3 vcc OUT=DIR, then --bin-dir DIR)')
+        sys.exit(f'{VPP}: not built (bench/vccbuild.py --out DIR vcc, then --bin-dir DIR)')
     want = [s for s in SETS.split(',') if s] or list(ALL)
     unknown = [s for s in want if s not in ALL]
     if unknown:

@@ -1,16 +1,17 @@
-# vcc's own build (the toolchain in src/), the CMake port of src/Makefile.
-# It builds the same tools with the same flags into the same directory
-# (VCC_OUT: build/linux/src on Linux, build/src on macOS, a -asan/-tsan
-# suffix for the sanitizer variants), so the harnesses find them unchanged.
-# Every choice is a cache option set at configure time; nothing is read from
-# the environment.  The variants are CMakePresets.json's:
+# vcc's own build: the toolchain in src/, with CMake and Ninja.  The tools go
+# to VCC_OUT (build/linux/src on Linux, build/src on macOS, a -asan/-tsan
+# suffix for the sanitizer variants), where the harnesses find them; the
+# build tree holds CMake's files and the objects.  Every choice is a cache
+# option set at configure time; nothing is read from the environment.
 #
-#   cmake --preset vcc && cmake --build --preset vcc          # make vcc
-#   cmake --preset vcc-asan && cmake --build --preset vcc-asan
-#   cmake --build --preset vcc --target cplusplus-check       # make cplusplus-check
+#   bench/vccbuild.py [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
+#   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
-# The build tree (build/cmake/PRESET) holds CMake's own files and objects;
-# only the tools land in VCC_OUT.
+# Targets: vcc (every tool, the default), vref, vbuild, vccrt,
+# builtin-registrations, clang-builtin-reader-check, compile-commands,
+# cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.  (Phase 1's
+# vroomd and vroom-cc, contrib/phase1, are not built: their protocol.h is C++
+# since 2026-11-30 and vroom-cc.c no longer compiles.)
 cmake_minimum_required(VERSION 3.25)
 project(vcc LANGUAGES C CXX ASM)
 # vcc links with the C driver and no C++ library, as the Makefile does
@@ -354,6 +355,8 @@ set(LEX_OBJECT "")
 if(LEX_ASM)
   vcc_objects(lex_asm SOURCES ${LEX_ASM})
   set(LEX_OBJECT lex_asm)
+  # (compile_commands.json lists C and C++ only, as `make compile-commands` did)
+  set_target_properties(lex_asm PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 endif()
 vcc_objects(as_files SOURCES ${AS_FILES})
 vcc_objects(pp_files SOURCES ${PP_SRC})
@@ -422,17 +425,17 @@ vcc_objects(task_port SOURCES port/task.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port)
 # vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
 vcc_objects(shim SOURCES bin/vcc/shim.cpp)
-vcc_tool(vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
+vcc_tool(vcc-shim OUTPUT_NAME vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
 foreach(alias vld vas var vcc-nm vcc-objcopy)
-  add_custom_command(TARGET vcc POST_BUILD
+  add_custom_command(TARGET vcc-shim POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E create_symlink vcc "${OUT}/${alias}")
 endforeach()
 vcc_objects(vsh_shim NO_FAST SOURCES bin/vcc/shim.cpp FLAGS -DVSH)
 vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
-# make vcc = the default target
-add_custom_target(vcc-tools ALL DEPENDS vcc vsh vccd lextest vpp vlink vasm virtest viralloc task-test)
+# vcc: every tool, the default target
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd lextest vpp vlink vasm virtest viralloc task-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
@@ -467,7 +470,7 @@ endif()
 if(VCCRT_AR)
   list(APPEND vccrt_env "AR=${VCCRT_AR}")
 else()
-  list(APPEND vccrt_deps vcc vccd)
+  list(APPEND vccrt_deps vcc-shim vccd)
 endif()
 add_custom_target(vccrt
   COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
@@ -550,6 +553,11 @@ vcc_fuzzer(fuzz-lex test/fuzz/fuzz-lex.c test/fuzz/lexref.c)
 vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${pp_SRC} frontend/pp/dircache.cpp)
 vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${pp_SRC} frontend/pp/dircache.cpp)
 add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
+# compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
+# the fuzz targets', vbuild's or the offline reader's own, nor task-test's
+# second port/task.cpp
+set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild clang-builtin-reader task_port
+  PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 # (vcc exits with its arenas mapped: no LeakSanitizer, AGENTS.md "Sanitizers")
 set(fuzz_run ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0)
 add_custom_target(fuzz-regress

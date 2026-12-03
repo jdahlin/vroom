@@ -40,7 +40,7 @@ def vpp_path(bin_dir):
               '/source/vroom/build/linux/src']:
         if d and os.path.exists(os.path.join(d, 'vpp')):
             return os.path.join(d, 'vpp')
-    sys.exit('no vpp: make -C src -j 8 vcc, or --bin-dir')
+    sys.exit('no vpp: bench/vccbuild.py vcc, or --bin-dir')
 
 
 def lines(field):
