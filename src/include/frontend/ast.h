@@ -63,7 +63,9 @@ struct attrs { /* the attributes of one declaration */
     uint32_t x86_target; /* effective function target features are present */
     uint32_t aligned;    /* bytes; 0: none */
     uint32_t section, alias, asmname; /* string index + 1, 0: none */
-    uint32_t cleanup;                 /* sym */
+    uint32_t
+        comdat; /* string index + 1: the COMDAT group's signature when not the symbol's own name (C++'s C5/D5), 0: none */
+    uint32_t cleanup; /* sym */
     uint32_t catch_list,
         catch_count; /* a catch scope (try block): lists[catch_list] the exception variable, then catch_count (type symbol or 0, label) pairs; cleanup is then that variable (never called) */
     uint32_t mode;   /* 0, or the integer type kind from mode() */
