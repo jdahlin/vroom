@@ -58,6 +58,9 @@ enum {
 };
 using ast_preserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
+/* a catch scope's handler type that is a filter (attrs::catch_list) */
+constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
+
 struct attrs { /* the attributes of one declaration */
     x86_features x86_features;
     uint32_t x86_target; /* effective function target features are present */
@@ -67,7 +70,7 @@ struct attrs { /* the attributes of one declaration */
         comdat; /* string index + 1: the COMDAT group's signature when not the symbol's own name (C++'s C5/D5), 0: none */
     uint32_t cleanup; /* sym */
     uint32_t catch_list,
-        catch_count; /* a catch scope (try block): lists[catch_list] the exception variable, then catch_count (type symbol or 0, label) pairs; cleanup is then that variable (never called) */
+        catch_count; /* a catch scope (try block): lists[catch_list] the exception variable, then catch_count (type symbol or 0, label) pairs; cleanup is then that variable (never called).  A type with AST_CATCH_FILTER set is a filter (a dynamic exception specification): lists[type & ~AST_CATCH_FILTER] its type count, then the _ZTI symbols */
     uint32_t mode;   /* 0, or the integer type kind from mode() */
     uint32_t vecsize; /* vector_size(n) bytes, 0: none */
     uint32_t extvec;  /* ext_vector_type(n) elements, 0: none */

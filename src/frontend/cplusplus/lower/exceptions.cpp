@@ -101,6 +101,16 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
     uint32_t body = statement(n.a);
     if (!body)
         return 0;
+    return guarded_by_handlers(body, n, false);
+}
+
+/* [except.handle]/14: "The currently handled exception is rethrown if control reaches the end of a
+   handler of the function-try-block of a constructor or destructor" (rethrown) */
+uint32_t c_lowering::guarded_by_handlers(uint32_t body, const semantic_node &n,
+                                         bool rethrown)
+{
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
+        return fail("a try-block without exceptions", n.at);
     cc::ast_qualified_type vp = pointer_to(void_type);
     cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
     uint32_t exception = c_local(c, vp);
@@ -137,6 +147,13 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
                handler exits: its destruction follows the statement */
             out.append(inner);
             destroy(mark, out, h.at);
+            if (rethrown) {
+                uint32_t again = runtime_call(cxa_rethrow, "__cxa_rethrow",
+                                              void_type, nullptr, nullptr, 0);
+                if (!again)
+                    return 0;
+                out.append(c_statement(c, again));
+            }
         }
         live.resize(mark);
         exception_symbol = outer;
@@ -171,6 +188,56 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
     cc::ast_builder_catch all = {};
     all.body = block(handled, 2);
     uint32_t guarded = cc::ast_builder_try(c, block_node, exception, &all, 1);
+    return block(&guarded, 1);
+}
+
+/*
+ * C++14's [except.spec]/9: "Whenever an exception of type E is thrown and the search for a handler
+ * encounters the outermost block of a function with an exception specification that does not allow
+ * E, then, if the function definition has a dynamic-exception-specification, the function
+ * std::unexpected() is called": as clang, the body in a try block whose one handler is a filter of
+ * the types allowed (an LSDA filter: the search stops at the function only for a type it does not
+ * allow, so one it allows that nothing catches terminates before any unwinding, [except.handle]/9),
+ * entered with the exception the unwinder delivered and calling __cxa_call_unexpected with it.  The
+ * run-time library calls std::unexpected() and checks what it throws against the same filter: an
+ * exception allowed is thrown on, another is replaced by std::bad_exception when the specification
+ * allows that (C++14 15.5.2 except.unexpected, paragraphs 2-3), else std::terminate().
+ */
+uint32_t c_lowering::unexpected_filter(uint32_t block_node,
+                                       const exception_specification &allowed,
+                                       token_index at)
+{
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    owned_array<uint32_t> types;
+    for (uint32_t i = 0; i < allowed.type_count; i++) {
+        qualified_type t =
+            qualified_type::make(analysis.exception_type(allowed, i), cv_none);
+        /* ([except.handle]/3: a type T& matches as one of T) */
+        const struct type &r = record(t);
+        if (r.kind == type_kind::lvalue_reference ||
+            r.kind == type_kind::rvalue_reference)
+            t = r.operand;
+        uint32_t info = typeinfo(t.unqualified(), at);
+        if (!info)
+            return 0;
+        types.append(info);
+    }
+    uint32_t exception = c_local(c, vp);
+    uint32_t argument = c_variable(c, exception, vp);
+    uint32_t unexpected =
+        runtime_call(call_unexpected_function, "__cxa_call_unexpected",
+                     void_type, &vp, &argument, 1);
+    if (!unexpected)
+        return fail("a call of __cxa_call_unexpected", at);
+    cc::ast_builder_catch filter = {};
+    filter.type = cc::ast_builder_catch_filter(
+        c, types.data(), static_cast<uint32_t>(types.size()));
+    if (!filter.type)
+        return fail("a dynamic exception specification of over 64 types", at);
+    uint32_t called = c_statement(c, unexpected);
+    filter.body = block(&called, 1);
+    uint32_t guarded =
+        cc::ast_builder_try(c, block_node, exception, &filter, 1);
     return block(&guarded, 1);
 }
 
@@ -243,6 +310,7 @@ uint32_t c_lowering::unwind_function(entity_index destructor,
         cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
                                name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
     cc::ast_builder_toplevel(c, f);
+    unwind_function_nothrow(f, destructor);
     uint32_t g = c_local(c, vpp);
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t held = dereference(c_variable(c, g, vpp), vp);
@@ -336,6 +404,7 @@ uint32_t c_lowering::partial_unwind_function(entity_index destructor,
         cc::ast_builder_symbol(c, cc::AST_SYMBOL_FUNCTION, name.data(),
                                name.size(), ft, cc::AST_STORAGE_STATIC, 0, 0);
     cc::ast_builder_toplevel(c, f);
+    unwind_function_nothrow(f, destructor);
     uint32_t g = c_local(c, vpp);
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     auto member = [&](int index) {
@@ -567,6 +636,219 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
     return guarded;
 }
 
+/* the statements of a block of semantic statements (or the one statement) */
+static checked_span<const uint32_t>
+statements_of(const semantic_analysis &analysis, const uint32_t &single)
+{
+    const semantic_node &group = analysis.semantics[single];
+    if (group.kind == semantic_kind::block ||
+        group.kind == semantic_kind::declarations)
+        return checked_span<const uint32_t>(
+            analysis.semantics.items(group.first).data(), group.count);
+    return checked_span<const uint32_t>(&single, 1);
+}
+
+/* [except.ctor]/3: "If the initialization or destruction of an object other than by delegating constructor
+   is terminated by an exception, the destructor is invoked for each of the object's direct subobjects
+   and, for a complete object, virtual base class subobjects, whose initialization has completed and whose
+   destructor has not yet begun execution": a destructor's guard of each subobject the destructions
+   (the function_body's c, in the order of destruction) destroy, declared in out in the order of
+   construction (destruction_guards) */
+void c_lowering::guard_subobjects(uint32_t subobjects,
+                                  owned_array<uint32_t> &out)
+{
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
+        return;
+    checked_span<const uint32_t> items = statements_of(analysis, subobjects);
+    for (size_t i = 0; i < items.size(); i++)
+        destruction_guards.append(0);
+    for (size_t i = items.size(); i-- > 0;) {
+        const semantic_node &s = node(items[i]);
+        if (s.kind == semantic_kind::array_loop) {
+            /* a member array's elements (no virtual base) */
+            uint32_t array = destroyed_array(items[i]);
+            if (!array)
+                continue;
+            qualified_type object = node(array).type, element;
+            entity_index destructor = element_destructor(object, element);
+            if (!destructor)
+                continue;
+            uint32_t lvalue = expression(array);
+            if (!lvalue)
+                return;
+            destruction_guards[i] = guard_subobject(lvalue, object, destructor,
+                                                    node(array).at, out);
+            continue;
+        }
+        if (s.kind != semantic_kind::expression_statement || !s.a ||
+            (s.d == semantic_analysis::complete_object_only &&
+             structor_variant == 2) ||
+            (s.d != semantic_analysis::complete_object_only &&
+             structor_variant == 3))
+            continue;
+        const semantic_node &x = node(s.a);
+        if (x.kind != semantic_kind::destroy || !x.a)
+            continue;
+        qualified_type object = node(x.a).type, element;
+        entity_index destructor = element_destructor(object, element);
+        if (!destructor)
+            continue;
+        uint32_t lvalue = expression(x.a);
+        if (!lvalue)
+            return;
+        uint32_t vtt = 0;
+        if (entity_index b = base_subobject_of(x.a))
+            vtt = vtt_argument(b, x.at);
+        if (failure.what)
+            return;
+        if (vtt)
+            destruction_guards[i] =
+                guard_base_with_vtt(lvalue, object, destructor, vtt, x.at, out);
+        else
+            destruction_guards[i] =
+                guard_subobject(lvalue, object, destructor, x.at, out);
+    }
+}
+
+/* [class.dtor]/13: the destructions of a destructor's subobjects, each guard cleared as its
+   destruction begins */
+uint32_t c_lowering::subobject_destructions(uint32_t subobjects)
+{
+    if (destruction_guards.empty())
+        return statement(subobjects);
+    checked_span<const uint32_t> items = statements_of(analysis, subobjects);
+    owned_array<uint32_t> out;
+    for (size_t i = 0; i < items.size(); i++) {
+        bool guarded = i < destruction_guards.size() && destruction_guards[i];
+        if (guarded)
+            out.append(c_statement(c, guard_clear(destruction_guards[i])));
+        uint32_t lowered = 0;
+        if (guarded)
+            lowered = member_array_destruction(items[i]);
+        if (failure.what)
+            return 0;
+        if (!lowered)
+            lowered = statement(items[i]);
+        if (!lowered)
+            return 0;
+        out.append(lowered);
+    }
+    return block(out);
+}
+
+/* [except.ctor]/3 for a member array whose destruction has begun: "the destructor is invoked for each of
+   the object's direct subobjects ... whose initialization has completed and whose destructor has not yet
+   begun execution", an element of the array as much as the array ([intro.object]/2): its elements, last
+   first ([class.dtor]/13), each with a guard of the elements before it (a pair, the first element and
+   how many are left, as for an array part way through its initialization).  0: s is not the
+   destruction of an array */
+uint32_t c_lowering::destroyed_array(uint32_t s) const
+{
+    const semantic_node &d = node(s);
+    if (d.kind == semantic_kind::array_loop && d.a) {
+        /* an array_loop of the elements' destructions: destroy (a[i]) */
+        const semantic_node &each = node(d.a);
+        if (each.kind != semantic_kind::expression_statement || !each.a ||
+            node(each.a).kind != semantic_kind::destroy || !node(each.a).a)
+            return 0;
+        const semantic_node &element = node(node(each.a).a);
+        if (element.kind != semantic_kind::subscript || !element.a)
+            return 0;
+        uint32_t decayed = element.a;
+        if (node(decayed).kind != semantic_kind::conversion || !node(decayed).a)
+            return 0;
+        uint32_t array = node(decayed).a;
+        if (record(node(array).type).kind != type_kind::array)
+            return 0;
+        return array;
+    }
+    if (d.kind != semantic_kind::expression_statement || !d.a ||
+        node(d.a).kind != semantic_kind::destroy || !node(d.a).a)
+        return 0;
+    uint32_t array = node(d.a).a;
+    if (record(node(array).type).kind != type_kind::array)
+        return 0;
+    return array;
+}
+
+uint32_t c_lowering::member_array_destruction(uint32_t s)
+{
+    uint32_t array = destroyed_array(s);
+    if (!array)
+        return 0;
+    const semantic_node &x = node(array);
+    qualified_type element;
+    if (!element_destructor(x.type, element) || !element_count(x.type, element))
+        return 0;
+    uint32_t lvalue = expression(array);
+    if (!lvalue)
+        return 0;
+    return guarded_array_destruction(lvalue, x.type, x.at);
+}
+
+/* the unwind function f of a non-throwing destructor ([except.spec]/8) throws nothing either: its calls
+   in a landing pad need no terminate pad, as clang's of the destructor (nounwind) */
+void c_lowering::unwind_function_nothrow(uint32_t f, entity_index destructor)
+{
+    if (record(analysis.entity_table[destructor].type).non_throwing)
+        cc::ast_builder_symbol_flags_add(c, f, cc::AST_SYMBOL_FLAG_NOTHROW);
+}
+
+/* whether the destructor of object (of its elements, for an array) may throw ([except.spec]/8: a
+   destructor without a noexcept-specifier is non-throwing unless a subobject's is not) */
+bool c_lowering::destructor_may_throw(qualified_type object) const
+{
+    qualified_type element;
+    entity_index destructor = element_destructor(object, element);
+    if (!destructor)
+        return false;
+    return !record(analysis.entity_table[destructor].type).non_throwing;
+}
+
+/* [except.ctor]/2-3, [class.dtor]/13: the destruction of the array lvalue of type object, last element
+   first, each with a guard of the elements before it, so that an element's destructor that throws
+   leaves none of the others alive.  0: no guard here (then nothing was lowered: lvalue is unused) */
+uint32_t c_lowering::guarded_array_destruction(uint32_t lvalue,
+                                               qualified_type object,
+                                               token_index at)
+{
+    qualified_type element;
+    entity_index destructor = element_destructor(object, element);
+    uint64_t count = element_count(object, element);
+    if (!destructor || !count)
+        return 0;
+    owned_array<uint32_t> items;
+    partial_array partial = partial_array_cleanup(element, at, items);
+    if (!partial.guard)
+        return 0;
+    cc::ast_qualified_type t = type(object, at), et = type(element, at),
+                           ep = pointer_to(et);
+    cc::ast_qualified_type index_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+    uint32_t first = c_local(c, ep);
+    items.append(c_declare(c, first,
+                           cast(address_of(lvalue, pointer_to(t)), ep,
+                                cc::AST_CAST_POINTER_TO_POINTER)));
+    uint32_t i = c_local(c, index_type);
+    items.append(c_declare(c, i));
+    uint32_t one =
+        make(cc::AST_NODE_INDEX, et, c_variable(c, first, ep),
+             c_variable(c, i, index_type), 0, 0, cc::AST_NODE_FLAG_LVALUE);
+    uint32_t call = special_call(destructor, address_of(one, ep), {}, at);
+    if (!call)
+        return 0;
+    uint32_t body[2] = {
+        c_statement(c, partial_array_set(partial, c_variable(c, first, ep),
+                                         c_variable(c, i, index_type))),
+        c_statement(c, call)};
+    items.append(counted_loop(
+        i, index_type,
+        cc::ast_builder_integer(c, index_type, static_cast<int64_t>(count)),
+        true, block(body, 2)));
+    items.append(c_statement(c, guard_clear(partial.guard)));
+    return block(items);
+}
+
 /* [except.ctor]/1 for a temporary of a full-expression: its guard, declared before the
    full-expression (null: nothing to destroy while unwinding), set by guard_set once the
    temporary is constructed and cleared by guard_clear before the lowering destroys it
@@ -591,6 +873,116 @@ uint32_t c_lowering::guard_temporary(qualified_type object,
     return guard;
 }
 
+/* [expr.new]/28: "If a placement deallocation function is called, it is passed the same additional
+   arguments as were passed to the placement allocation function": the allocation call's arguments
+   after the size, each evaluated once into a record declared before the full-expression (a glvalue's
+   address, a class prvalue's temporary's address, another prvalue's value), the call and the deallocation then reading them there */
+bool c_lowering::placement_arguments_save(const semantic_node &n,
+                                          cc::ast_qualified_type t,
+                                          owned_array<uint32_t> &out)
+{
+    static const char *const names[] = {"p",   "a1",  "a2",  "a3", "a4",  "a5",
+                                        "a6",  "a7",  "a8",  "a9", "a10", "a11",
+                                        "a12", "a13", "a14", "a15"};
+    saved_arguments.clear();
+    saved_types.clear();
+    saved_addresses.clear();
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
+        !n.b || !temporaries_in_block || node(n.a).kind != semantic_kind::call)
+        return true;
+    checked_span<const uint32_t> passed =
+        analysis.semantics.items(node(n.a).first);
+    if (passed.size() <= 1)
+        return true;
+    if (passed.size() > sizeof names / sizeof names[0]) {
+        fail("a placement new-expression of over 15 placement arguments", n.at);
+        return false;
+    }
+    owned_array<uint32_t> values;
+    owned_array<cc::ast_qualified_type> fields;
+    owned_array<const char *> field_names;
+    owned_array<size_t> lengths;
+    owned_array<uint32_t> aligned;
+    owned_array<uint8_t> packed;
+    owned_array<int32_t> widths;
+    fields.append(t);
+    for (size_t i = 1; i < passed.size(); i++) {
+        uint32_t kept = analysis.placement_argument_saved(passed[i]);
+        bool address = is_glvalue(node(kept));
+        uint32_t v = 0;
+        if (address) {
+            v = object(kept);
+        } else if (passed_indirectly(node(kept).type)) {
+            /* [expr.new]/28 "the same additional arguments": a class prvalue passed by address
+               ([abi:calls]) is the temporary both calls see, destroyed at the end of the
+               full-expression ([class.temporary]/4), as clang */
+            v = temporary_object(kept);
+            address = true;
+        } else if (nontrivial_object(node(kept).type)) {
+            /* [impl.clang] trivial_abi: a class passed in registers whose copy or destruction is
+               not trivial is built once and its bits handed to both calls, each callee destroying
+               its parameter, as clang (the caller destroys nothing) */
+            v = class_argument(kept, node(kept).type, node(kept).at);
+        } else {
+            v = expression(kept);
+        }
+        if (!v)
+            return false;
+        cc::ast_qualified_type vt = type_of(v);
+        saved_types.append(vt);
+        if (address) {
+            v = address_of(v, pointer_to(vt));
+            vt = pointer_to(vt);
+        }
+        saved_addresses.append(static_cast<uint8_t>(address));
+        values.append(v);
+        fields.append(vt);
+    }
+    for (size_t i = 0; i < fields.size(); i++) {
+        field_names.append(names[i]);
+        lengths.append(strlen(names[i]));
+        aligned.append(0);
+        packed.append(0);
+        widths.append(-1);
+    }
+    saved_frame_type = cc::ast_builder_type_record(c, "", 0, false);
+    cc::ast_builder_type_record_complete(
+        c, saved_frame_type, fields.data(), field_names.data(), lengths.data(),
+        aligned.data(), packed.data(), widths.data(),
+        static_cast<uint32_t>(fields.size()));
+    saved_frame = c_local(c, saved_frame_type);
+    temporaries.append(c_declare(c, saved_frame));
+    for (size_t i = 0; i < values.size(); i++)
+        out.append(c_statement(
+            c, assign(fields[i + 1],
+                      cc::ast_builder_member(
+                          c, c_variable(c, saved_frame, saved_frame_type),
+                          static_cast<uint32_t>(i + 1), fields[i + 1]),
+                      values[i])));
+    for (size_t i = 1; i < passed.size(); i++)
+        saved_arguments.append(analysis.placement_argument_saved(passed[i]));
+    return true;
+}
+
+uint32_t c_lowering::saved_argument(size_t i)
+{
+    uint32_t frame = 0;
+    if (saved_frame_pointer)
+        frame = dereference(
+            c_variable(c, saved_frame_pointer, pointer_to(saved_frame_type)),
+            saved_frame_type);
+    else
+        frame = c_variable(c, saved_frame, saved_frame_type);
+    cc::ast_qualified_type vt = saved_types[i];
+    if (!saved_addresses[i])
+        return cc::ast_builder_member(c, frame, static_cast<uint32_t>(i + 1),
+                                      vt);
+    return dereference(cc::ast_builder_member(c, frame,
+                                              static_cast<uint32_t>(i + 1),
+                                              pointer_to(vt)),
+                       vt);
+}
+
 /* [expr.new]/25: "If any part of the object initialization described above terminates by throwing an
    exception, storage has been obtained for the object, and a suitable deallocation function can be
    found, the deallocation function is called to free the storage": the guard of the pointer in symbol
@@ -601,8 +993,18 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
                                       cc::ast_qualified_type t,
                                       owned_array<uint32_t> &out)
 {
-    if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
-        !temporaries_in_block)
+    return deallocation_guard(n.first, n.d && n.value, symbol, t, out);
+}
+
+/* the guard of allocation_guard for the deallocation call node deallocation; cookie: the storage
+   starts with an array cookie, the elements' count */
+uint32_t c_lowering::deallocation_guard(uint32_t deallocation, bool cookie,
+                                        uint32_t symbol,
+                                        cc::ast_qualified_type t,
+                                        owned_array<uint32_t> &out)
+{
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function ||
+        !deallocation || !temporaries_in_block)
         return 0;
     cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
     cc::ast_qualified_type ft =
@@ -620,11 +1022,36 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     cc::ast_builder_symbol_flags_add(c, g, cc::AST_SYMBOL_FLAG_PARAMETER);
     uint32_t p = c_local(c, t);
     owned_array<uint32_t> items;
-    items.append(c_declare(c, p,
-                           cast(dereference(c_variable(c, g, vpp), vp), t,
-                                cc::AST_CAST_POINTER_TO_POINTER)));
+    uint32_t frame_pointer = 0;
+    if (!saved_arguments.empty()) {
+        /* the guard points to the record of the saved arguments */
+        cc::ast_qualified_type fp = pointer_to(saved_frame_type);
+        frame_pointer = c_local(c, fp);
+        items.append(c_declare(c, frame_pointer,
+                               cast(dereference(c_variable(c, g, vpp), vp), fp,
+                                    cc::AST_CAST_POINTER_TO_POINTER)));
+        /* (null: the guard was cleared) */
+        items.append(c_declare(
+            c, p,
+            cast(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
+                 t, cc::AST_CAST_INTEGER_TO_POINTER)));
+        items.append(if_statement(
+            truth(c_variable(c, frame_pointer, fp)),
+            c_statement(c,
+                        assign(t, c_variable(c, p, t),
+                               cc::ast_builder_member(
+                                   c,
+                                   dereference(c_variable(c, frame_pointer, fp),
+                                               saved_frame_type),
+                                   0, t))),
+            0));
+    } else
+        items.append(c_declare(c, p,
+                               cast(dereference(c_variable(c, g, vpp), vp), t,
+                                    cc::AST_CAST_POINTER_TO_POINTER)));
     uint32_t count = count_symbol;
-    if (n.d && n.value) {
+    if (cookie) {
         /* [abi:array-cookies]: the elements' count, "stored immediately
            before the first element", here at the start of the storage */
         cc::ast_qualified_type size =
@@ -643,7 +1070,9 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     uint32_t call = 0;
     {
         allocation bound(*this, p, t, count);
-        call = expression(n.first);
+        saved_frame_pointer = frame_pointer;
+        call = expression(deallocation);
+        saved_frame_pointer = 0;
     }
     if (!call)
         return 0;
@@ -668,6 +1097,21 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
                   cast(cc::ast_builder_integer(
                            c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG), 0),
                        vp, cc::AST_CAST_INTEGER_TO_POINTER)));
+    if (!saved_arguments.empty()) {
+        out.append(c_statement(
+            c,
+            assign(t,
+                   cc::ast_builder_member(
+                       c, c_variable(c, saved_frame, saved_frame_type), 0, t),
+                   c_variable(c, symbol, t))));
+        out.append(c_statement(
+            c,
+            assign(vp, c_variable(c, guard, vp),
+                   cast(address_of(c_variable(c, saved_frame, saved_frame_type),
+                                   pointer_to(saved_frame_type)),
+                        vp, cc::AST_CAST_POINTER_TO_POINTER))));
+        return guard;
+    }
     out.append(c_statement(c, assign(vp, c_variable(c, guard, vp),
                                      cast(c_variable(c, symbol, t), vp,
                                           cc::AST_CAST_POINTER_TO_POINTER))));

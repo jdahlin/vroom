@@ -178,14 +178,40 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
             jump_region, static_cast<uint32_t>(jump_region_parents.size()));
         result = statement(n[1], body);
     }
-    owned_array<uint32_t> handlers;
+    uint32_t handled = 0;
+    owned_array<SyntaxElement> parts;
+    for (uint32_t i = 2; i < n.size(); i++)
+        parts.append(n[i]);
+    result = worse(result, handlers(n, {parts.data(), parts.size()}, handled));
+    semantics[handled].a = body;
+    built = handled;
+    return result;
+}
+
+/* [except.pre]/1: function-try-block: try ctor-initializer_opt compound-statement handler-seq: the
+   handlers of a function_body's d, in the scope of the parameters ([except.handle]/11) */
+analysis_result semantic_analysis::function_handlers(SyntaxElement handler_seq,
+                                                     uint32_t &built)
+{
+    SyntaxElement parts[1] = {handler_seq};
+    return handlers(handler_seq, {parts, 1}, built, current_scope);
+}
+
+/* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
+analysis_result
+semantic_analysis::handlers(SyntaxElement n,
+                            checked_span<const SyntaxElement> parts,
+                            uint32_t &built, entity_index conflicts)
+{
+    analysis_result result = analysis_result::well_formed;
+    owned_array<uint32_t> handled;
     owned_array<SyntaxElement> items;
-    for (uint32_t i = 2; i < n.size(); i++) {
-        if (n[i].is(syntax_kind::handler_seq)) {
-            for (auto h : n[i].elements())
+    for (SyntaxElement part : parts) {
+        if (part.is(syntax_kind::handler_seq)) {
+            for (auto h : part.elements())
                 items.append(h);
         } else {
-            items.append(n[i]);
+            items.append(part);
         }
     }
     for (size_t i = 0; i < items.size(); i++) {
@@ -199,11 +225,11 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
         jump_region_parents.append(jump_region);
         scoped_value<uint32_t> region(
             jump_region, static_cast<uint32_t>(jump_region_parents.size()));
-        result = worse(result, handler(Handler(items[i]), one));
-        handlers.append(one);
+        result = worse(result, handler(Handler(items[i]), one, conflicts));
+        handled.append(one);
     }
-    built = statement_node(semantic_kind::try_statement, n.first_token(), body);
-    semantics.set_list(built, {handlers.data(), handlers.size()});
+    built = statement_node(semantic_kind::try_statement, first_token(n));
+    semantics.set_list(built, {handled.data(), handled.size()});
     return result;
 }
 
@@ -216,7 +242,8 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
  * of type cv T or cv T&, is initialized from the exception object, of type
  * E, as follows" (copy-initialization from an lvalue of the object's type).
  */
-analysis_result semantic_analysis::handler(Handler n, uint32_t &built)
+analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
+                                           entity_index conflicts)
 {
     if (n.size() != 5 || !n[2].is(syntax_kind::exception_declaration) ||
         !n[4].is(syntax_kind::compound_statement))
@@ -224,7 +251,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built)
                                      "a handler of unexpected shape");
     SyntaxElement declaration = n[2];
     entity_index outer = current_scope;
-    open_scope(0, false);
+    open_scope(conflicts, false);
     analysis_result result = analysis_result::well_formed;
     entity_index variable = 0;
     uint32_t declared = 0;

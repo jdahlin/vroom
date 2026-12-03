@@ -120,6 +120,7 @@ arm64)
 	step abi          python3 bench/vcc-abi.py
 	# exceptions through vcc's C frames (doc/PLAN-vir-eh.md): hosted glibc, a target without clang++'s C++ run time is skipped
 	step eh           python3 bench/vcc-eh.py -j "$J" --target aarch64
+	step eh-lsda      python3 bench/vcc-eh.py -j "$J" --lsda --target aarch64
 	step atomic       python3 bench/vcc-atomic.py --bin-dir "$BUILD" --target aarch64-linux-gnu
 	step bitint-ops   python3 bench/vcc-bitint.py --target aarch64 --bin-dir "$BUILD" --output "$LOGS/bitint-ops" -j "$J"
 	step bitint-abi   python3 bench/vcc-bitint-abi.py --target aarch64 --bin-dir "$BUILD" --output "$LOGS/bitint-abi" -j "$J"
@@ -235,6 +236,7 @@ x86)
 	# (C++ differs in the front end only: a tenth of the builtins)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"
 	step x86-eh       python3 bench/vcc-eh.py -j "$J" --target x86_64
+	step x86-eh-lsda  python3 bench/vcc-eh.py -j "$J" --lsda --target x86_64
 	# (C++ calls clang x vcc natively: trivial_abi's convention)
 	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 cxx/trivial_abi
 	step interrupt python3 bench/vcc-interrupt.py

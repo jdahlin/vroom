@@ -4548,7 +4548,7 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
  * [dcl.fct.def.general]/1:
  *     function-body:
  *         ctor-initializer_opt compound-statement
- * A function-try-block, = default and = delete are not analysed yet.
+ *         function-try-block
  * [class.base.init]/1: "the ctor-initializer ... shall appear only in the
  * definition of a constructor" (else ill-formed: clang's "only
  * constructors take base initializers").
@@ -4557,7 +4557,7 @@ analysis_result
 semantic_analysis::special_member_body(FunctionDefinition definition,
                                        FunctionBody body)
 {
-    SyntaxElement init = body.ctor_initializer();
+    SyntaxElement init = body.any_ctor_initializer();
     scoped_value<entity_index> deferring(needs_deferred_by, needs_deferred_by);
     defer_needs_of_instantiated_body(last_declared);
     if (body.defaulted()) {
@@ -4581,7 +4581,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                           "a deleted definition of a function shall be the "
                           "first declaration of the function",
                           "dcl.fct.def.delete");
-    if (!body.compound_statement())
+    if (!body.any_compound_statement())
         return not_supported_because(definition, "dcl.fct.def.general",
                                      "a constructor or destructor definition "
                                      "without a compound-statement body");
@@ -4625,8 +4625,8 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
     }
     /* the body first: its ctor-initializer says whether the constructor
        delegates ([class.base.init]/6) */
-    analysis_result result =
-        analyse_function_body(definition, body.compound_statement(), init);
+    analysis_result result = analyse_function_body(
+        definition, body.any_compound_statement(), init, body.try_handlers());
     /* (the body may have grown the entity table) */
     const entity &g = entity_table[self];
     if (g.special == special_member::constructor && g.delegating) {
@@ -4709,8 +4709,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         function_specifiers_only(n[at - 1], constexpr_specified, none_value,
                                  none_value, inline_specified);
     auto body = n.function_definition().function_body();
-    if (n.size() != at + 2 || !body || body.function_try_block() ||
-        at_block_scope() || function_state.active)
+    if (n.size() != at + 2 || !body || at_block_scope() ||
+        function_state.active)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "an out-of-class special member definition of an unhandled form, "

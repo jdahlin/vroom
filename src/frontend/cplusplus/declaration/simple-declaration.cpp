@@ -1176,19 +1176,18 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "a function definition that declares no function");
-    /* function-body: compound-statement, = delete ; a ctor-initializer, a
-       function-try-block and = default are not analysed yet */
+    /* function-body: compound-statement, function-try-block, = delete ; a
+       ctor-initializer and = default are not analysed yet */
     auto body = definition.function_body();
     if (body.deleted())
         return deleted_definition(n, f);
     if (body.defaulted())
         return defaulted_assignment_definition(n, f);
-    if (!body.plain())
+    if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
     size_t unsupported_before = unsupported.size();
-    analysis_result result =
-        analyse_function_body(n, body.compound_statement());
+    analysis_result result = analyse_any_function_body(n, body);
     return defer_unsupported_body(n, f, unsupported_before, result);
 }
 
@@ -1468,7 +1467,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
     owned_array<SyntaxElement> items;
     for (uint32_t i = first + 1; i < declaration.size(); i++) {
         SyntaxElement c = declaration[i];
-        if (c.is(syntax_kind::function_body))
+        if (c.is(syntax_kind::function_body, syntax_kind::function_try_block))
             break;
         /* [dcl.decl]/4: a function template's trailing requires-clause,
            checked at deduction (template_constraints_satisfied); a member

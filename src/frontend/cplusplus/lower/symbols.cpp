@@ -667,6 +667,11 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         flags |= cc::AST_SYMBOL_FLAG_ALWAYS_INLINE;
     if (x.gnu_flags & gnu_noreturn)
         flags |= cc::AST_SYMBOL_FLAG_NORETURN;
+    /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
+       calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
+       nounwind */
+    if (x.kind == entity_kind::function && record(x.type).non_throwing)
+        flags |= cc::AST_SYMBOL_FLAG_NOTHROW;
     /* a weak definition may be replaced at link time, an inline one too:
        a call to it stays a call, as clang's */
     if (x.gnu_flags & gnu_weak)

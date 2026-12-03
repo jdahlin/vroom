@@ -257,6 +257,13 @@ struct ast_builder_catch {
    describes).  Returns the statement. */
 uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
                          const cc::ast_builder_catch *handlers, uint32_t count);
+/* A handler type that is a filter of the types (_ZTI symbols): the handler is entered, with a negative
+   selector, when an exception none of the types matches reaches it, and no handler outside it is
+   searched; one any type matches unwinds on (an LSDA filter, Itanium C++ ABI 2.5.3; a dynamic
+   exception specification, whose handler calls __cxa_call_unexpected).  The handler must be the last
+   of the outermost try of the function. */
+uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
+                                  uint32_t count);
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Context *c);
 /* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */

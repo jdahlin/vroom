@@ -640,7 +640,10 @@ struct exception_specification {
     exception_allowance allows = exception_allowance::implicit;
     /* a noexcept-specifier or dynamic-exception-specification written in
        the declarator ([except.spec]/2) */
-    bool written = false;
+    bool written : 1 = false;
+    /* allows == none from C++14's throw ( ): a violation calls std::unexpected() ([except.spec]/9
+       of C++14), where C++17's throw ( ) is noexcept and terminates */
+    bool unexpected_on_violation : 1 = false;
     /* allows == types: semantic_analysis::exception_types[first_type ..
        first_type + type_count) */
     uint16_t type_count = 0;
@@ -2040,7 +2043,8 @@ enum class semantic_kind : uint8_t {
        of asm goto, list[d .. d + value >> 8); value & 1: volatile, & 2:
        inline, & 4: goto, & 8: extended (a colon) */
     gnu_asm_statement,
-    /* [except.pre]: a: the compound-statement; the handlers (handler nodes) in list[first .. first + count) */
+    /* [except.pre]: a: the compound-statement (0: a function-try-block's, which is the function_body's
+       a); the handlers (handler nodes) in list[first .. first + count) */
     try_statement,
     /* [except.handle]: a: the declaration_statement of the exception-declaration's variable, initialized
        from the exception_object (0: catch (...) or an unnamed declaration), c: the compound-statement; computation: the
@@ -2064,7 +2068,9 @@ enum class semantic_kind : uint8_t {
        statements, run before a (0: none); c: a destructor's destruction
        of its members and bases ([class.dtor]/13), a block run after a
        (0: none); evaluation not_constant when the body's analysis was not
-       well-formed (a tree in part, which the evaluator does not run) */
+       well-formed (a tree in part, which the evaluator does not run);
+       d: a function-try-block's handlers ([except.pre]/1), a try_statement
+       whose a is 0 (0: none) */
     function_body,
 };
 
@@ -2782,6 +2788,12 @@ class semantic_analysis
        element type */
     entity_index element_destructor(qualified_type type,
                                     qualified_type &object) const;
+    /* the i-th type of a dynamic exception specification that allows types */
+    /* the node of a placement allocation call's argument node whose value or address is kept: a
+       reference parameter's object (the deallocation function binds its own reference) */
+    uint32_t placement_argument_saved(uint32_t node) const;
+    type_index exception_type(const exception_specification &allowed,
+                              uint32_t i) const;
     /* [dcl.init.aggr]/4: whether the member has an element in the
        initializer list of its class (not an unnamed bit-field) */
     bool initializer_member(entity_index member) const;
@@ -6870,6 +6882,9 @@ class semantic_analysis
         entity_index this_class = 0;
         /* the function whose body it is */
         entity_index function = 0;
+        /* in a handler of a constructor's function-try-block, where a
+           return statement is ill-formed ([except.handle]/13) */
+        bool constructor_handler = false;
     } function_state;
     /* the state of the enclosing function's analysis that a lambda's body
        changes, kept aside meanwhile (as class_definition does for a local
@@ -8514,10 +8529,21 @@ class semantic_analysis
     bool postpone_member_bodies = false;
     analysis_result analyse_function_body(SyntaxRef definition,
                                           SyntaxElement compound,
-                                          SyntaxElement ctor_initializer = {});
+                                          SyntaxElement ctor_initializer = {},
+                                          SyntaxElement handlers = {});
+    /* the function-body of either form: ctor-initializer_opt compound-statement or a
+       function-try-block ([except.pre]/1) */
+    analysis_result analyse_any_function_body(SyntaxRef definition,
+                                              FunctionBody body);
     analysis_result analyse_function_body_of(SyntaxRef definition,
                                              SyntaxElement compound,
-                                             SyntaxElement ctor_initializer);
+                                             SyntaxElement ctor_initializer,
+                                             SyntaxElement handlers);
+    /* [except.pre]/1, [except.handle]: a function-try-block's handlers, a try_statement whose a is 0 */
+    analysis_result function_handlers(SyntaxElement handlers, uint32_t &built);
+    analysis_result handlers(SyntaxElement n,
+                             checked_span<const SyntaxElement> parts,
+                             uint32_t &built, entity_index conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
     analysis_result
@@ -8548,7 +8574,10 @@ class semantic_analysis
     /* [except.pre]: a try-block, and one of its handlers */
     bool entry_label(SyntaxElement n, bool switched) const;
     analysis_result try_block(TryBlock n, uint32_t &built);
-    analysis_result handler(Handler n, uint32_t &built);
+    /* conflicts: a function-try-block's parameter scope, whose names the handler shall not
+       redeclare ([basic.scope.block]/2) */
+    analysis_result handler(Handler n, uint32_t &built,
+                            entity_index conflicts = {});
     /* [stmt.ranged]: the range-based for statement n, whose
        for-range-declaration is its child declaration */
     analysis_result range_based_for(SyntaxRef n, uint32_t declaration,
@@ -9205,10 +9234,12 @@ class semantic_analysis
                                              const declarator_meaning &m,
                                              qualified_type type,
                                              const char *subclause);
+    /* the matching deallocation function in matched (0: none) */
     analysis_result
     placement_deallocation(SyntaxRef n, entity_index allocation,
                            checked_span<const expression_meaning> placement,
-                           entity_index scope, bool array);
+                           entity_index scope, bool array,
+                           entity_index &matched);
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,

@@ -266,6 +266,9 @@ class c_lowering
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t unexpected_filter(uint32_t block_node,
+                               const exception_specification &allowed,
+                               token_index at);
     uint32_t terminate_function = 0;
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
@@ -281,6 +284,8 @@ class c_lowering
         bool direct = false;
         uint32_t first = 0, count = 0;
         uint32_t wrapper = 0, guarded = 0;
+        /* the C function the body is (0: none) */
+        uint32_t symbol = 0;
     };
     owned_array<ThrowRecord> throw_records;
     owned_array<entity_index> throw_record_callees;
@@ -538,6 +543,7 @@ class c_lowering
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
+    uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0;
     uint32_t exception_symbol = 0;
@@ -569,6 +575,22 @@ class c_lowering
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
+    /* a destructor's guards of its subobjects, by the index of their destruction in the
+       function_body's c (0: none), which subobject_destructions clears as each begins */
+    owned_array<uint32_t> destruction_guards;
+    void guard_subobjects(uint32_t subobjects, owned_array<uint32_t> &out);
+    uint32_t subobject_destructions(uint32_t subobjects);
+    /* the array statement s destroys (an array_loop of its elements' destructions, or one destroy), 0:
+       none */
+    uint32_t destroyed_array(uint32_t s) const;
+    uint32_t member_array_destruction(uint32_t s);
+    bool destructor_may_throw(qualified_type object) const;
+    void unwind_function_nothrow(uint32_t f, entity_index destructor);
+    uint32_t guarded_array_destruction(uint32_t lvalue, qualified_type object,
+                                       token_index at);
+    /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */
+    uint32_t guarded_by_handlers(uint32_t body, const semantic_node &n,
+                                 bool rethrown);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
                              token_index at, bool with_vtt = false);
     /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
@@ -599,6 +621,23 @@ class c_lowering
     uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
                               cc::ast_qualified_type t,
                               owned_array<uint32_t> &out);
+    uint32_t deallocation_guard(uint32_t deallocation, bool cookie,
+                                uint32_t symbol, cc::ast_qualified_type t,
+                                owned_array<uint32_t> &out);
+    /* [expr.new]/28: a placement new-expression's arguments kept for its deallocation function, in a
+       record of the frame (field 0 the allocated pointer, field 1 + i argument i: a glvalue's address,
+       another's value) that the guard points to; while saved_arguments is not empty, expression()
+       of one of them reads its field, through saved_frame_pointer (a local of the unwinding
+       function) when that is not 0 */
+    owned_array<uint32_t> saved_arguments;
+    owned_array<cc::ast_qualified_type> saved_types;
+    owned_array<uint8_t> saved_addresses;
+    uint32_t saved_frame = 0, saved_frame_pointer = 0;
+    cc::ast_qualified_type saved_frame_type = 0;
+    bool placement_arguments_save(const semantic_node &n,
+                                  cc::ast_qualified_type t,
+                                  owned_array<uint32_t> &out);
+    uint32_t saved_argument(size_t i);
     /* the declaration lowered now: the owner of what it makes live */
     entity_index declaring = 0;
     /* [stmt.dcl]/2 for a goto: per label of the function lowered, the

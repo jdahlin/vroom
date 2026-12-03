@@ -620,7 +620,7 @@ except/except.pre.1.cpp:5	pass
 except/except.pre.1.cpp:6	pass
 except/except.pre.1.cpp:8	pass
 except/except.pre.1.cpp:9	pass
-except/except.pre.3.cpp:0	refused
+except/except.pre.3.cpp:0	pass
 except/except.spec.2.cpp:0	pass
 except/except.spec.3.cpp:0	pass
 expr/basic.lval.1.cpp:0	pass

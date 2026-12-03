@@ -308,8 +308,10 @@ analysis_result semantic_analysis::member_definition_of_template(
         parts[static_cast<uint32_t>(unconstrained - 2)].is(
             syntax_kind::requires_clause))
         unconstrained--;
-    if (!variable && ((unconstrained != 3 && unconstrained != 2) ||
-                      !parts[parts.size() - 1].is(syntax_kind::function_body)))
+    if (!variable &&
+        ((unconstrained != 3 && unconstrained != 2) ||
+         !parts[parts.size() - 1].is(syntax_kind::function_body,
+                                     syntax_kind::function_try_block)))
         return not_supported_because(
             n, "temp.mem.func",
             "a member definition of a class template of an unhandled form");

@@ -37,6 +37,9 @@
 
 namespace vir
 {
+/* a landingpad clause word with this bit is a filter: the low bits its type count, the next words its
+   types' symbols + 1 (SPEC-vir.md 8.8); the clause count counts words */
+constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
 
 /* ---- 4: types ---- */
 enum {

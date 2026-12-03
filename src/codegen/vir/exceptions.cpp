@@ -92,20 +92,30 @@ VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e)
 static uint32_t virbuild_eh_landingpad(codegen_context *e,
                                        const codegen_eh_chain *k, bool selector)
 {
-    uint32_t clauses[2 + CODEGEN_EH_CHAIN_TYPES];
+    uint32_t clauses[2 + 2 * CODEGEN_EH_CHAIN_TYPES], n = 2;
 
     clauses[0] = k->cleanup;
-    clauses[1] = k->count;
     for (uint32_t i = 0; i < k->count; i++) {
-        if (k->types[i]) {
-            clauses[2 + i] =
+        if (k->types[i] == CODEGEN_EH_FILTER) {
+            clauses[n++] = vir::LANDINGPAD_FILTER | k->filter_count;
+            for (uint32_t j = 0; j < k->filter_count; j++) {
+                codegen_reference_note(
+                    e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+                                              k->filter[j]));
+                clauses[n++] = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+                                                      k->filter[j]) +
+                               1;
+            }
+        } else if (k->types[i]) {
+            clauses[n++] =
                 CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, k->types[i]) +
                 1;
         } else {
-            clauses[2 + i] = 0;
+            clauses[n++] = 0;
         }
     }
-    uint32_t list = virbuild_extra_append(e, clauses, 2 + k->count);
+    clauses[1] = n - 2;
+    uint32_t list = virbuild_extra_append(e, clauses, n);
     uint32_t lp = virbuild_insn_append(e, vir::VIR_OP_LANDINGPAD,
                                        vir::VIR_TYPE_MULTI, 0, list, 0, 0);
 
@@ -250,6 +260,25 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                     virbuild_jump(e, target);
                     all = true;
                     break;
+                }
+                if (h[2 * i] & AST_CATCH_FILTER) {
+                    /* a filter's selector is negative */
+                    uint32_t sel = virbuild_value_convert(
+                        e,
+                        virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
+                                               V->current_block,
+                                               vir::VIR_TYPE_I32),
+                        vir::VIR_TYPE_I32);
+                    uint32_t zero =
+                        virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0);
+                    uint32_t cond = virbuild_insn_append(
+                        e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                        virbuild_integer_condition_code(lex::LEX_TOKEN_LESS,
+                                                        true),
+                        sel, zero, 0);
+
+                    virbuild_branch_if(e, cond, target, true);
+                    continue;
                 }
                 uint32_t id = virbuild_insn_append(
                     e, vir::VIR_OP_EHTYPEID, vir::VIR_TYPE_I32, 0,

@@ -1245,6 +1245,19 @@ uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
                                 cc::ast_builder_list(c, block, m), m, 0, 0);
 }
 
+uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
+                                  uint32_t count)
+{
+    uint32_t items[1 + 64];
+
+    if (count > 64)
+        return 0;
+    items[0] = count;
+    for (uint32_t i = 0; i < count; i++)
+        items[1 + i] = types[i];
+    return AST_CATCH_FILTER | cc::ast_builder_list(c, items, 1 + count);
+}
+
 bool ast_builder_exceptions_enabled(cc::Context *c)
 {
     return c->o->eh != 0;

@@ -607,6 +607,9 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
     for (auto c : n.elements())
         if (c.is(preprocessing_op_or_punc::ELLIPSIS))
             value.allows = exception_allowance::all;
+    if (value.allows == exception_allowance::none &&
+        tokens.files.behavior.edition < standard_edition::cplusplus_17)
+        value.unexpected_on_violation = true;
     if (value.allows == exception_allowance::all || types.empty())
         return value;
     uint32_t *list = types.data();
@@ -632,6 +635,13 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
     }
     value.type_count = static_cast<uint16_t>(distinct);
     return value;
+}
+
+type_index
+semantic_analysis::exception_type(const exception_specification &allowed,
+                                  uint32_t i) const
+{
+    return type_index_in(exception_types[allowed.first_type + i]);
 }
 
 /*

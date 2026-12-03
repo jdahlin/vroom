@@ -326,8 +326,9 @@ analysis_result semantic_analysis::allocation_functions(
 analysis_result semantic_analysis::placement_deallocation(
     SyntaxRef n, entity_index allocation,
     checked_span<const expression_meaning> placement, entity_index scope,
-    bool array)
+    bool array, entity_index &matched)
 {
+    matched = entity_index();
     allocation_function kind = allocation_function::delete_;
     if (array)
         kind = allocation_function::delete_array;
@@ -425,6 +426,7 @@ analysis_result semantic_analysis::placement_deallocation(
             entity_index specialization;
             VTRY_SET(r, instantiate(n, ft.entity, &all[chosen_arguments],
                                     ft.parameter_count, specialization));
+            matched = specialization;
             return r;
         }
     }
@@ -435,7 +437,16 @@ analysis_result semantic_analysis::placement_deallocation(
                           "the placement deallocation function that matches "
                           "the allocation function is a deleted function",
                           "expr.new");
+    matched = found[0];
     return analysis_result::well_formed;
+}
+
+uint32_t semantic_analysis::placement_argument_saved(uint32_t node) const
+{
+    if (semantics[node].kind == semantic_kind::bind_reference &&
+        semantics[node].a)
+        return semantics[node].a;
+    return node;
 }
 
 analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
@@ -462,8 +473,7 @@ analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
  * initialization rules of [dcl.init] for direct-initialization."
  *
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
- * new-extended alignment (/18), the deallocation of an array or of a
- * placement form when the initialization throws (/25).
+ * new-extended alignment (/18).
  */
 analysis_result semantic_analysis::new_expression(NewExpression n,
                                                   expression_meaning &m)
@@ -910,11 +920,12 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         (!over_aligned &&
          type_table[entity_table[function].type.unqualified()].parameter_count >
              1);
+    entity_index placement_free;
     if (placement_form && !reserved)
         VTRY_SET(r, placement_deallocation(n, function,
                                            {placement_arguments.data(),
                                             placement_arguments.size()},
-                                           scope, array));
+                                           scope, array, placement_free));
     expression_meaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
     if (reserved) {
@@ -1188,6 +1199,51 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         }
         expression_meaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
+        semantics[m.node].first = release_call.node;
+    }
+    /* [expr.new]/27: "If the lookup finds a single matching deallocation function, that function will be
+       called": with the pointer and the placement arguments ([expr.new]/28: "it passes the value
+       returned from the allocation function call as the first argument ... If a placement deallocation
+       function is called, it is passed the same additional arguments as were passed to the placement
+       allocation function"): the allocation call's own arguments after the size, default arguments
+       included, whose values the lowering keeps before the call (a glvalue's address, a class prvalue's
+       temporary's address, another's value) */
+    const semantic_node &allocation_call = semantics[call.node];
+    bool releasable = value.node && placement_free && !over_aligned &&
+                      allocation_call.kind == semantic_kind::call;
+    /* (a copy: the analysis of the call below adds lists) */
+    owned_array<uint32_t> passed;
+    if (releasable) {
+        for (uint32_t k : semantics.items(allocation_call.first))
+            passed.append(k);
+        releasable = passed.size() == allocation_call.count &&
+                     passed.size() >= 1 &&
+                     type_table[entity_table[placement_free].type.unqualified()]
+                             .parameter_count == passed.size();
+    }
+    if (releasable) {
+        expression_meaning freed;
+        freed.type =
+            qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                     type.unqualified(), cv_none)),
+                                 cv_none);
+        freed.category = value_category::prvalue;
+        freed.evaluation = constness::not_constant;
+        freed.node = expression_node(semantic_kind::allocated, freed, at);
+        owned_array<expression_meaning> release;
+        release.append(freed);
+        for (size_t k = 1; k < passed.size(); k++) {
+            uint32_t kept = placement_argument_saved(passed[k]);
+            expression_meaning e;
+            e.type = semantics[kept].type;
+            e.category = semantics[kept].category;
+            e.evaluation = constness::not_constant;
+            e.node = kept;
+            release.append(e);
+        }
+        expression_meaning release_call;
+        VTRY_SET(r,
+                 call_function(n, at, placement_free, release, release_call));
         semantics[m.node].first = release_call.node;
     }
     return analysis_result::well_formed;
