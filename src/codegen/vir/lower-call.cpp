@@ -41,9 +41,15 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
+    /* (a vector of up to 8 bytes: its bytes in one INTEGER or SSE
+       eightbyte; one over 64 bytes: in memory) */
+    bool sysv_vector_bytes = codegen_type_is_vector(c, t) &&
+                             !codegen_type_is_bool_vector(c, t) &&
+                             (size <= 8 || size > 64);
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
-         k == cc::AST_TYPE_UINT128 || codegen_type_is_bitint_big(c, t))) {
+         k == cc::AST_TYPE_UINT128 || codegen_type_is_bitint_big(c, t) ||
+         sysv_vector_bytes)) {
         /* (an empty C record, of size 0: no register and no stack, as clang) */
         if (!size) {
             memset(a, 0, sizeof *a);
@@ -54,7 +60,8 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         }
         x64_abi_classify_named(e, t, a);
         a->is_unnamed = unnamed;
-        a->is_record = codegen_type_is_record(c, t);
+        a->is_record = codegen_type_is_record(c, t) || sysv_vector_bytes;
+        a->is_vector = false;
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
             a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
