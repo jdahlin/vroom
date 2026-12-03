@@ -381,12 +381,22 @@ entity_index semantic_analysis::dependent_value_entity(SyntaxElement written)
        parameter that has no structure above (I + 1) is equivalent to
        another of the same structure (expression_structure): one entity */
     if (entity_table[e].value || entity_table[e].details().expression ||
-        written.is_token() || !value_parameter_in(written))
+        written.is_token())
+        return e;
+    /* (... and one naming a type parameter alone, C::is_const: two
+       spellings of ref<C, C::is_const> are one type, as clang's canonical
+       types are, which mangling substitutes and deduction takes as one;
+       not marked as an expression of a non-type parameter, which a
+       partial specialization cannot deduce) */
+    bool of_value = value_parameter_in(written) != entity_index();
+    if (!of_value &&
+        !names_dependent_entity(first_token(written), written.end_token()))
         return e;
     uint32_t structure = expression_structure(written);
     if (entity_index d = expression_nodes[structure].dependent_value)
         return d;
-    entity_table[e].set(&entity_details::expression, structure);
+    if (of_value)
+        entity_table[e].set(&entity_details::expression, structure);
     expression_nodes[structure].dependent_value = e;
     dependent_values.append(e);
     return e;

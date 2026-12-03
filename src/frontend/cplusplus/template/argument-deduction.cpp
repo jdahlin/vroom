@@ -435,7 +435,11 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 /* [temp.over.link]/5: two declarations' expressions
                    naming parameters are equivalent when their structures
                    are (expression_structure): the same entity */
-                if (exact &&
+                /* (in partial ordering it deduces nothing and is not
+                   compared, [temp.deduct.partial]/5: libc++'s
+                   swap(__bit_reference<_Cp>, __bit_reference<_Dp>) of
+                   __bit_reference<_Cp, _Cp::__is_const>) */
+                if (exact && !ordering &&
                     entity_table[x.template_entity].details().expression &&
                     y.template_entity != x.template_entity)
                     return false;

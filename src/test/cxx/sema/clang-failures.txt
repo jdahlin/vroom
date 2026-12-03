@@ -457,6 +457,7 @@ verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p3.cpp -std=c++98 -Wno-c++11
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p1.cpp -std=c++1z: ill-formed for us, accepted by clang: line 8 (3 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.aggr/p7.cpp -Wno-uninitialized -std=c++1y: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp -std=c++20: ill-formed for us, accepted by clang: line 90 (4 declarations)
+verdict CXX/dcl.decl/dcl.init/dcl.init.ref/p5-cxx03-extra-copy.cpp -std=c++03 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 75 (1 declarations)
 verdict CXX/dcl.decl/dcl.meaning/dcl.fct/p6.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 33 (1 declarations)
 verdict CXX/dcl.decl/dcl.name/p1.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 13 (1 declarations)
 verdict CXX/drs/cwg14xx.cpp -std=c++20 -pedantic-errors: ill-formed for us, accepted by clang: line 535 (1 declarations)

@@ -154,8 +154,12 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                 if (!y.template_entity)
                     return true;
                 const entity &parameter = entity_table[y.template_entity];
+                /* [temp.deduct.type]/5.3: an expression naming parameters
+                   is a non-deduced context, which deduce_type skips
+                   (libc++'s swap(__bit_reference<_Cp>, ...) of
+                   __bit_reference<_Cp, _Cp::__is_const>) */
                 if (parameter.kind == entity_kind::dependent_value)
-                    return false;
+                    return true;
                 /* (a parameter of placeholder type is ordered by that type
                    too ([temp.deduct.partial]): nothing separates two plain
                    auto ones, and the caller refuses auto against another
