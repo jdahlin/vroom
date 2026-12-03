@@ -109,10 +109,23 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
     virbuild_register_write(e, r, addr);
     return r;
 }
+/* __builtin_frame_address, __builtin_return_address: frameaddr, retaddr (arm64) */
 VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
 {
-    (void)ret, (void)level;
-    virbuild_fail(e, VIRBUILD_FAILURE(frame_address));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(frame_address));
+    int r = virbuild_treg(e);
+    uint32_t op;
+    if (ret) {
+        op = vir::VIR_OP_RETADDR;
+    } else {
+        op = vir::VIR_OP_FRAMEADDR;
+    }
+
+    virbuild_register_write(
+        e, r, virbuild_insn_append(e, op, vir::VIR_TYPE_PTR, 0, level, 0, 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 /* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore
    (arm64; x86-64's lowering does not take them yet) */

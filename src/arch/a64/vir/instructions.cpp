@@ -581,6 +581,26 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
+    case vir::VIR_OP_FRAMEADDR:
+    case vir::
+        VIR_OP_RETADDR: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
+        a64_record_emit_move(e, 1, rd, R_FP);
+        if (in->a <= 4) {
+            for (uint32_t k = 0; k < in->a; k++)
+                a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 0);
+        } else {
+            uint32_t loop = a64_label_new(e);
+
+            a64_record_emit_move_immediate(e, 0, R_X16, in->a);
+            a64_label_define_forced(e, loop);
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 0);
+            a64_record_emit_immediate(e, A64_OP_SUBI, 0, R_X16, R_X16, 1);
+            a64_branch_compare_zero_emit(e, true, 0, R_X16, loop);
+        }
+        if (in->op == vir::VIR_OP_RETADDR)
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 8);
+        return;
+    }
     case vir::VIR_OP_STACKSAVE:
         a64_record_emit_move(e, 1, rd, SP);
         return;
