@@ -818,7 +818,8 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
        the arguments converted to the signature's types first */
     if (b->id == cc::CC_BUILTIN_X86_SIMD ||
         b->id == cc::CC_BUILTIN_X86_INSTRUCTION ||
-        b->id == cc::CC_BUILTIN_X86_STENCIL) {
+        b->id == cc::CC_BUILTIN_X86_STENCIL ||
+        b->id == cc::CC_BUILTIN_X86_PCMPSTR) {
         const cc::ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
         cc::IdList typed;
         cc::id_list_init(&typed);
@@ -832,6 +833,8 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
             return cc::builtin_x86_instruction_build(c, b, &typed, t, 0);
         if (b->id == cc::CC_BUILTIN_X86_STENCIL)
             return cc::builtin_x86_stencil_build(c, b, &typed, t, 0);
+        if (b->id == cc::CC_BUILTIN_X86_PCMPSTR)
+            return cc::builtin_x86_pcmpstr_build(c, b, &typed, t, 0);
         return cc::builtin_x86_simd_build(c, b, &typed, t, 0);
     }
     cc::IdList list;
