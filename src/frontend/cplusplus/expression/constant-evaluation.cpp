@@ -1156,6 +1156,15 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
                 through_pointer = true;
                 break;
             }
+        } else if (r.kind == semantic_kind::call &&
+                   r.category != value_category::prvalue) {
+            /* [expr.call]/14: a call of a function that returns a
+               reference is a glvalue designating the object the
+               function's result refers to, which the evaluation decides
+               ([expr.const]/13: it is not an automatic one, or the call
+               is no constant expression) */
+            through_pointer = true;
+            break;
         } else
             break;
         if (!root)
