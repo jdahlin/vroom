@@ -14,6 +14,7 @@ struct virbuild_promote_field {
     uint32_t slot;
     int64_t relative_offset;
     uint32_t size, type;
+    bool mixed; /* integer accesses of more than one width at its offset */
 };
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: VIRBUILD_PROMOTE_NO_CONVERSION
@@ -175,6 +176,67 @@ VPRIV bool virbuild_promote_store_is_dead(const virbuild_context *V, uint32_t q)
            x->slot_plus_one && V->slots[x->slot_plus_one - 1].is_promoted;
 }
 
+namespace
+{
+
+/* a mixed field's carrier: i64 when an access is 8 bytes, else i32; one
+   holding a pointer or a float, or overlapping another field, is not
+   promoted */
+void virbuild_promote_mixed_settle(virbuild_promote_field *fd, uint32_t nf,
+                                   const uint32_t *sf, const uint32_t *fnx,
+                                   uint8_t *bad)
+{
+    for (uint32_t k = 0; k < nf; k++) {
+        virbuild_promote_field *f = &fd[k];
+
+        if (!f->mixed || bad[f->slot])
+            continue;
+        if (f->type != vir::VIR_TYPE_VOID && f->type != vir::VIR_TYPE_I32 &&
+            f->type != vir::VIR_TYPE_I64) {
+            bad[f->slot] = 1;
+            continue;
+        }
+        if (f->size == 8)
+            f->type = vir::VIR_TYPE_I64;
+        else
+            f->type = vir::VIR_TYPE_I32;
+        for (uint32_t j = sf[f->slot] - 1; j != UINT32_MAX; j = fnx[j] - 1) {
+            const virbuild_promote_field *g = &fd[j];
+
+            if (j != k &&
+                g->relative_offset <
+                    f->relative_offset + static_cast<int64_t>(f->size) &&
+                f->relative_offset <
+                    g->relative_offset + static_cast<int64_t>(g->size))
+                bad[f->slot] = 1;
+        }
+    }
+}
+
+/* the value a load of a mixed i64 field narrower than 8 bytes converts:
+   the field truncated to i32 */
+uint32_t virbuild_promote_load_carrier(const virbuild_promote_field *f,
+                                       const vir::Insn *insn)
+{
+    if (f->mixed && f->type == vir::VIR_TYPE_I64 &&
+        VIR_INSN_FLAG_WIDTH_LOG2(insn->flags) < 3)
+        return vir::VIR_TYPE_I32;
+    return f->type;
+}
+
+/* p into i's block's list after i */
+void virbuild_promote_insert_after(virbuild_context *V, uint32_t i, uint32_t p)
+{
+    uint32_t b = V->insns[i].block;
+
+    V->insns[p].next = V->insns[i].next;
+    V->insns[i].next = p;
+    if (V->blocks[b].last_insn == i)
+        V->blocks[b].last_insn = p;
+}
+
+} // namespace
+
 /* a slot whose address does not escape, read and written only as fields (offset, size) that
  * do not overlap, becomes one variable per field: its loads read the value the field holds
  * (Braun, as the walker's locals), its stores go */
@@ -183,6 +245,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     virbuild_context *V = e->vir_builder;
     virbuild_promote_field *fd = nullptr;
     uint32_t nf = 0, cf = 0, *fof, *cur, *cst, np0 = V->insn_count, var0;
+    uint32_t *merge = nullptr;
     uint32_t *sf,
         *fnx = nullptr,
         cfnx = 0; /* a slot's fields: first + 1 per slot, next + 1 per field */
@@ -291,6 +354,15 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
 
             if (f->relative_offset == rel && f->size == size)
                 break;
+            /* std::optional<T>'s engaged byte, stored as a byte and copied
+               as a word: one field of the widest access, its narrower
+               stores merged in and narrower loads truncated */
+            if (f->relative_offset == rel && f->size <= 8 && size <= 8) {
+                f->mixed = true;
+                if (size > f->size)
+                    f->size = size;
+                break;
+            }
             if (f->relative_offset < rel + static_cast<int64_t>(size) &&
                 rel < f->relative_offset + static_cast<int64_t>(f->size))
                 bad[s] = 1; /* overlapping fields */
@@ -304,7 +376,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             fnx[nf] = sf[s];
             sf[s] = nf + 1;
             fd[nf++] = VCC_LITERAL(virbuild_promote_field, s, rel, size,
-                                   vir::VIR_TYPE_VOID);
+                                   vir::VIR_TYPE_VOID, false);
         }
         /* a vector field takes the type first stored; others are bitcast to and from it */
         if (size >= 16 && ty != vir::VIR_TYPE_VOID) {
@@ -320,6 +392,11 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                     (ty == vir::VIR_TYPE_PTR || ty == vir::VIR_TYPE_I64))
                     ty = vir::
                         VIR_TYPE_I64; /* a pointer and its integer (p++ as p2i, add, i2p) */
+                else if (fd[k].mixed &&
+                         (fd[k].type == vir::VIR_TYPE_I32 ||
+                          fd[k].type == vir::VIR_TYPE_I64) &&
+                         (ty == vir::VIR_TYPE_I32 || ty == vir::VIR_TYPE_I64))
+                    ty = vir::VIR_TYPE_I64; /* (settled by its size) */
                 else
                     bad[s] = 1; /* stores of different types */
             }
@@ -340,6 +417,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                   f->relative_offset + static_cast<int64_t>(f->size) <= hi))
                 bad[f->slot] = 1;
         }
+    virbuild_promote_mixed_settle(fd, nf, sf, fnx, bad);
     /* every load must take the field's stored type with one conversion at most */
     for (uint32_t i = 0; i < V->insn_count; i++) {
         virbuild_preir_insn *q = &V->insns[i];
@@ -369,8 +447,9 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                               (q->insn.flags & vir::VIR_INSN_FLAG_MS)
                           ? vir::VIR_TYPE_I32
                           : q->insn.type;
-        if (!virbuild_promote_load_conversion(f->type, q->insn.type,
-                                              q->insn.flags, &op))
+        if (!virbuild_promote_load_conversion(
+                virbuild_promote_load_carrier(f, &q->insn), q->insn.type,
+                q->insn.flags, &op))
             bad[q->slot_plus_one - 1] = 1;
     }
     {
@@ -408,6 +487,50 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         if (V->blocks[b].last_insn == i)
             V->blocks[b].last_insn = p;
         V->insns[i].insn.b = p;
+    }
+    /* a store narrower than its mixed field merges into the field's value:
+       (old & ~mask) | ext(v), old filled in by the walk below */
+    merge = static_cast<uint32_t *>(
+        calloc(static_cast<size_t>(np0) + 1, sizeof *merge));
+    if (!merge)
+        virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+    for (uint32_t i = 0; i < np0; i++) {
+        if (V->insns[i].insn.op != vir::VIR_OP_STORE || !fof[i] ||
+            bad[V->insns[i].slot_plus_one - 1] ||
+            virbuild_value_resolve(V, i) != i)
+            continue;
+        const virbuild_promote_field *f = &fd[fof[i] - 1];
+        uint32_t bytes = virbuild_access_bytes(V, &V->insns[i].insn);
+        if (!f->mixed || bytes >= f->size)
+            continue;
+        uint32_t b = V->insns[i].block, v = V->insns[i].insn.b, at = i,
+                 log2 = 0;
+        while ((1u << log2) < bytes)
+            log2++;
+        if (V->insns[v].insn.type == vir::VIR_TYPE_I64) {
+            uint32_t t = virbuild_preir_insn_add(
+                e, vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, v, 0, 0, b);
+            virbuild_promote_insert_after(V, at, t);
+            at = t;
+            v = t;
+        }
+        uint64_t mask = (uint64_t{1} << (8 * bytes)) - 1;
+        int64_t keep = static_cast<int64_t>(~mask);
+        if (f->type == vir::VIR_TYPE_I32)
+            keep = static_cast<int32_t>(static_cast<uint32_t>(~mask));
+        uint32_t x = virbuild_preir_insn_add(e, vir::VIR_OP_EXT, f->type, log2,
+                                             v, 0, 0, b);
+        virbuild_promote_insert_after(V, at, x);
+        uint32_t a = virbuild_preir_insn_add(
+            e, vir::VIR_OP_AND, f->type, 0,
+            virbuild_constant_integer(e, f->type, 0),
+            virbuild_constant_integer(e, f->type, keep), 0, b);
+        virbuild_promote_insert_after(V, x, a);
+        uint32_t o =
+            virbuild_preir_insn_add(e, vir::VIR_OP_OR, f->type, 0, a, x, 0, b);
+        virbuild_promote_insert_after(V, a, o);
+        V->insns[i].insn.b = o;
+        merge[i] = a;
     }
     /* the variables: VIRBUILD_LOCAL_VARIABLE_FIRST + nloc + earlier runs' + field */
     var0 = V->location_count + V->promoted_count;
@@ -457,7 +580,8 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     for (uint32_t oi = 0; oi < V->block_order_count; oi++) {
         uint32_t b = V->block_order[oi];
 
-        for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
+        for (uint32_t q = V->blocks[b].first_insn, prev = 0; q;
+             prev = q, q = V->insns[q].next) {
             virbuild_preir_insn *x = &V->insns[q];
             uint32_t k, var, v, op;
 
@@ -478,6 +602,17 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             k = fof[q] - 1;
             var = VIRBUILD_LOCAL_VARIABLE_FIRST + var0 + k;
             if (x->insn.op == vir::VIR_OP_STORE) {
+                if (merge[q]) {
+                    uint32_t old = cur[k];
+
+                    if (cst[k] != oi)
+                        old = virbuild_promote_variable_entry(
+                            e, var, b, fd[k].type,
+                            virbuild_variable_slot(e, b, var | 0x40000000u,
+                                                   false) != nullptr);
+                    V->insns[merge[q]].insn.a = old;
+                    x = &V->insns[q];
+                }
                 cur[k] = x->insn.b;
                 cst[k] = oi;
                 continue;
@@ -492,8 +627,21 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                 x = &V->insns
                          [q]; /* (virbuild_promote_variable_entry can grow V->p) */
             }
-            virbuild_promote_load_conversion(fd[k].type, x->insn.type,
-                                             x->insn.flags, &op);
+            if (virbuild_promote_load_carrier(&fd[k], &x->insn) != fd[k].type) {
+                uint32_t t = virbuild_preir_insn_add(
+                    e, vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, v, 0, 0, b);
+
+                V->insns[t].next = q;
+                if (prev)
+                    V->insns[prev].next = t;
+                else
+                    V->blocks[b].first_insn = t;
+                v = t;
+                x = &V->insns[q];
+            }
+            virbuild_promote_load_conversion(
+                virbuild_promote_load_carrier(&fd[k], &x->insn), x->insn.type,
+                x->insn.flags, &op);
             if (op == VIRBUILD_PROMOTE_NO_CONVERSION) {
                 V->forward[q] = v;
             } else {
@@ -512,6 +660,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     }
     virbuild_dominator_ssa_end(e);
     free(cur);
+    free(merge);
     for (const auto &entry : common::vspan(fd, nf))
         if (!bad[entry.slot])
             V->slots[entry.slot].is_promoted = 1, done = true;
