@@ -6,6 +6,7 @@
 #include "../walk/proto.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "preir.h"
+#include "common/softfloat.h"
 
 namespace codegen
 {
@@ -691,7 +692,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
         if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&
             strpbrk(c->strs[a->ops[i].constraint - 1].s, "in") &&
-            walk_parameter_constant_get(e, N(a->ops[i].expr)->a, &bound[i]))
+            virbuild_walk_parameter_constant_get(e, N(a->ops[i].expr)->a,
+                                                 &bound[i]))
             bound_mask |= 1ull << i;
     AsmPlan *plan =
         static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));

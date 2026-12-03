@@ -1089,7 +1089,7 @@ void virbuild_big_divide(codegen_context *e, uint32_t *x, uint32_t *y,
     }
     virbuild_big_store(e, base, 3 * n, virbuild_big_k(e, 64 * n));
     virbuild_big_store(e, base, 3 * n + 1, mask);
-    uint32_t loop = walk_label_new(e);
+    uint32_t loop = virbuild_walk_label_new(e);
     virbuild_label(e, loop);
     base = virbuild_big_slot_address(e, slot);
     uint32_t w[2 * VIRBUILD_BIG_WORDS_MAX], d[VIRBUILD_BIG_WORDS_MAX];
@@ -1415,7 +1415,8 @@ static int virbuild_divide_shift(codegen_context *e, int op,
     int64_t divisor;
 
     if (op != lex::LEX_TOKEN_SLASH || !a_vector || b_vector ||
-        codegen_type_is_float(c, element) || walk_type_is_signed(c, element) ||
+        codegen_type_is_float(c, element) ||
+        virbuild_walk_type_is_signed(c, element) ||
         !virbuild_register_constant(e, rb, &divisor) || divisor <= 0 ||
         (divisor & (divisor - 1)))
         return -1;
@@ -1721,7 +1722,7 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
         /* quadwords to floats or doubles: AVX512DQ's vcvt[u]qq2ps and pd, 8
            lanes at a time */
         bool to_float = codegen_type_size(c, te) == 4,
-             sign = walk_type_is_signed(c, fe);
+             sign = virbuild_walk_type_is_signed(c, fe);
         const char *mnemonic;
 
         if (to_float && sign)
@@ -1828,7 +1829,7 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
             source_type = virbuild_wide_type(e, 32);
         const char *extend = "pmovzxdq";
 
-        if (walk_type_is_signed(c, fe))
+        if (virbuild_walk_type_is_signed(c, fe))
             extend = "pmovsxdq";
         uint32_t code = x64_x86_operator_code(extend) | X64_X86_UNARY;
 
@@ -1855,7 +1856,7 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
 
     if (codegen_type_is_float(c, fe))
         integer = te;
-    if (!walk_type_is_signed(c, integer))
+    if (!virbuild_walk_type_is_signed(c, integer))
         return false;
     uint32_t type = vir::VIR_TYPE_I64X2;
 

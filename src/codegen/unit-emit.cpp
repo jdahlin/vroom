@@ -227,7 +227,6 @@ static void ecx_free(codegen_context *e, port::JobRegion *r)
 #ifdef VCC_WASM
     wasm_ecx_free(e);
 #endif
-    walk_context_free(e);
     virbuild_walk_context_free(e);
 }
 
@@ -669,15 +668,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
-    const char *items_2;
-    if (o->optimize.vir) {
-        items_2 = o->vir_aid.passes;
-    } else {
-        items_2 = nullptr;
-    }
-    virbuild_pass_switch_read(&E.vir_pass_switch, items_2);
-    if (o->optimize.vir && o->vir_aid.functions)
-        virbuild_function_list_read(&E, o->vir_aid.functions);
+    virbuild_pass_switch_read(&E.vir_pass_switch, o->vir_aid.passes);
     E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
     E.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     /* wasm64: objects from the text, through arch/wasm/as */
@@ -700,7 +691,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.float_facts[s] = CODEGEN_FLOAT_FACT_BAD;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
-    if (!WASM(c) && virbuild_is_enabled(o))
+    if (!WASM(c))
         E.once = codegen_function_once_flags(c);
     if (E.once)
         codegen_inline_sizes_init(

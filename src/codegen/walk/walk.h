@@ -313,19 +313,11 @@ enum {
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */
 #include "proto.h"
-#include "lowering.h"
 #ifndef VCC_CODEGEN_WALK_LOWERING_DECLARED
 #define VCC_CODEGEN_WALK_LOWERING_DECLARED
 #define WALK_LOWER_PREFIX virbuild_
 #include "lowering.h"
 #undef WALK_LOWER_PREFIX
-#define WALK_LOWER_PREFIX a64w_
-#define WALK_LOWER_NO_UNDECL
-#include "lowering.h"
-#undef WALK_LOWER_NO_UNDECL
-#undef WALK_LOWER_PREFIX
 #undef WALK_LOWER
-#define WALK_LOWER(name) x64_##name
 #endif
 #include "target.h"
-VPRIV void a64w_walk_function_emit(codegen_context *e, uint32_t s);

@@ -16,18 +16,6 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-static bool em_tail_word(cc::Context *c, cc::ast_qualified_type t)
-{
-    uint64_t size = codegen_type_size(c, t);
-
-    return !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) &&
-           !(T(c, t)->flags &
-             (cc::AST_TYPE_FLAG_ATOMIC | cc::AST_TYPE_FLAG_VLA)) &&
-           !codegen_type_is_bitint(c, t) &&
-           (codegen_type_is_pointer(c, t) || codegen_type_is_integer(c, t)) &&
-           (size == 4 || size == 8);
-}
-
 /* the caller's options and attributes allow sibling calls */
 VPRIV bool em_tail_caller_ok(codegen_context *e, uint32_t fn)
 {
@@ -225,88 +213,4 @@ VPRIV bool em_tail_site(const codegen_context *e, uint32_t call)
         if (tail_site == call)
             return true;
     return false;
-}
-
-/* The target must separately reject unsupported ABI/frame states. Capability
-   is deliberately absent for default WebAssembly, whose MVP has no tail call. */
-VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
-                             uint32_t maxargs, uint32_t *callee)
-{
-    cc::Context *c = e->compile_context;
-    const cc::sym *caller = &c->syms[fn];
-    const cc::ctype *ft = T(c, caller->ty);
-    const cc::node *body = N(caller->body), *ret, *call, *fdec, *name;
-    const cc::sym *target;
-    const cc::ctype *ct;
-    uint32_t s;
-
-    if (!em_tail_caller_ok(e, fn) || !expr || body->op != cc::AST_NODE_BLOCK ||
-        body->c != 1 || body->aux > maxargs ||
-        (ft->flags &
-         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)))
-        return false;
-    ret = N(c->lists[body->b]);
-    if (ret->op != cc::AST_NODE_RETURN || ret->a != expr ||
-        N(expr)->op != cc::AST_NODE_CALL ||
-        N(expr)->aux == cc::AST_CALL_MUSTTAIL)
-        return false;
-    call = N(expr);
-    if (call->c > maxargs ||
-        AST_QUALIFIED_TYPE_UNQUALIFIED(call->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(ft->base) ||
-        (KIND(c, ft->base) != cc::AST_TYPE_VOID && !em_tail_word(c, ft->base)))
-        return false;
-    /* Exactly the function-to-pointer decay, with no function-pointer casts. */
-    fdec = N(call->a);
-    if (fdec->op != cc::AST_NODE_CAST ||
-        fdec->aux != cc::AST_CAST_FUNCTION_DECAY ||
-        N(fdec->a)->op != cc::AST_NODE_VARIABLE)
-        return false;
-    name = N(fdec->a);
-    s = codegen_symbol_canonical(c, name->a);
-    target = &c->syms[s];
-    if ((target->flags &
-         (cc::AST_SYMBOL_FLAG_ALWAYS_INLINE | cc::AST_SYMBOL_FLAG_INLINE)) ||
-        !em_tail_target_ok(e, s))
-        return false;
-    ct = T(c, target->ty);
-    if (ct->kind != cc::AST_TYPE_FUNCTION ||
-        (ct->flags &
-         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)) ||
-        ct->n != call->c ||
-        AST_QUALIFIED_TYPE_UNQUALIFIED(ct->base) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(ft->base))
-        return false;
-    for (uint32_t i = 0; i < body->aux; i++) {
-        uint32_t p = c->lists[body->a + i];
-        const cc::sym *param = &c->syms[p];
-
-        /* No parameter's address, cleanup, volatile access or dynamic type may
-		   outlive this frame. There are no local declarations in this body. */
-        if (!em_tail_word(c, param->ty) ||
-            codegen_type_is_variably_modified(c, param->ty) ||
-            !em_local_eligible(e, p))
-            return false;
-    }
-    for (uint32_t i = 0; i < call->c; i++) {
-        const cc::node *a = N(c->lists[call->b + i]);
-        cc::ast_qualified_type pt = c->params[ct->aux + i];
-        bool formal = false;
-
-        if (!em_tail_word(c, pt) || AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
-                                        AST_QUALIFIED_TYPE_UNQUALIFIED(pt))
-            return false;
-        if (a->op == cc::AST_NODE_NUMBER ||
-            (a->op == cc::AST_NODE_UNARY && a->aux == lex::LEX_TOKEN_MINUS &&
-             N(a->a)->op == cc::AST_NODE_NUMBER))
-            continue;
-        if (a->op != cc::AST_NODE_VARIABLE)
-            return false;
-        for (uint32_t j = 0; j < body->aux; j++)
-            formal |= a->a == c->lists[body->a + j];
-        if (!formal)
-            return false;
-    }
-    *callee = s;
-    return true;
 }

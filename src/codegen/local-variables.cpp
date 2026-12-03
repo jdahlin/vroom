@@ -9,12 +9,6 @@
  */
 #include "codegen-internal.h"
 
-VPRIV codegen_binding *codegen_symbol_binding_get(codegen_context *e,
-                                                  uint32_t s)
-{
-    return &e->bindings[s];
-}
-
 VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
 {
     const cc::sym *y = &c->syms[s];

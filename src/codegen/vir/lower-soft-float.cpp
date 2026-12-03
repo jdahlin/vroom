@@ -12,10 +12,6 @@
 
 namespace codegen
 {
-VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
-                                    cc::ast_qualified_type rt,
-                                    const cc::ast_qualified_type *types,
-                                    const uint32_t *values, int n);
 } // namespace codegen
 
 namespace

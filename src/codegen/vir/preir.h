@@ -581,4 +581,20 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
 /* pipeline.c */
 VPRIV bool virbuild_function_emit(codegen_context *e);
 
+struct walk_argument;
+namespace codegen
+{
+/* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */
+VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
+VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
+                                    cc::ast_qualified_type rt,
+                                    const cc::ast_qualified_type *types,
+                                    const uint32_t *values, int n);
+/* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
+VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
+                                  cc::ast_qualified_type t);
+VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
+                               cc::ast_qualified_type t);
+} // namespace codegen
+
 #endif

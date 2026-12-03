@@ -4,11 +4,6 @@
 #include "../walk/proto.h"
 #include "preir.h"
 
-namespace codegen
-{
-VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
-} // namespace codegen
-
 /* sequentially consistent; a result is zero-extended (an i32 for 4 bytes or less) */
 VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
                           int rexp)
@@ -445,7 +440,8 @@ VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     bool al16 = size != 0 && !big && a64_abi_type_alignment(c, t) == 16;
     int64_t nreg = static_cast<int64_t>((size + 7) / 8);
-    uint32_t lstack = walk_label_new(e), ldone = walk_label_new(e);
+    uint32_t lstack = virbuild_walk_label_new(e),
+             ldone = virbuild_walk_label_new(e);
     int r = virbuild_treg(e), hn = 0, hb;
 
     if (codegen_type_is_bool_vector(c, t) &&
@@ -525,7 +521,8 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
                                cc::ast_qualified_type t)
 {
     walk_argument a;
-    uint32_t lstack = walk_label_new(e), ldone = walk_label_new(e);
+    uint32_t lstack = virbuild_walk_label_new(e),
+             ldone = virbuild_walk_label_new(e);
     int r = virbuild_treg(e), ng = 0, nf = 0;
 
     virbuild_classify(e, t, &a, true);

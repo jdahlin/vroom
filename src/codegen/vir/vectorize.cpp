@@ -2568,8 +2568,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
     /* the innermost loops: -fvectorize makes them vector loops, -fhoist-loop-constants makes
 	   their constants in front of them; neither with -mgeneral-regs-only (VIRBUILD_PASS_FLAG_VECTOR_GATE) */
     if ((!on->vectorize && !on->hoist_loop_constants) ||
-        e->unit->options->general_regs_only ||
-        !virbuild_is_enabled(e->unit->options))
+        e->unit->options->general_regs_only)
         return;
     hs = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n0) + 1) * sizeof *hs));

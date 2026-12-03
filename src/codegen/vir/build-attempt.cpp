@@ -1,16 +1,13 @@
 /*
  * A function through VIR (PLAN-vir.md): the VIR walker builds it
- * (codegen/vir/preir.h); what it cannot build is emitted as before (X8).
+ * (codegen/vir/preir.h) and a lowering emits it; what VIR cannot compile is an error
+ * (virbuild_function_compile).
  *
- * VIR is the default code generator: cc_options.optimize.vir (driver/optimization.cpp,
- * doc/OPTIMIZATION.md).  The developer's aids, cc_options.vir_aid:
- *   -fno-vir-lower         build VIR, then emit the function as before
+ * The developer's aids, cc_options.vir_aid (doc/OPTIMIZATION.md):
  *   -fvir-verify           run the verifier on it (failures to stderr)
  *   -fvir-dump             print it to stderr
  *   -fvir-report           one line per function to stderr: built, lowered, or why not
  *   -fvir-check            the allocation checker runs after the allocator
- *   -fvir-functions=FILE   only the functions named in FILE, one per line, are
- *                          lowered (bisecting)
  *   -fvir-stats            per TU, on stderr, how many functions went through VIR
  *                          and why the others did not (reasons: failure.h); see
  *                          virbuild_statistics_print
@@ -78,12 +75,11 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
 
 /*
  * -fvir-stats, after a TU's code is generated (stderr, parsed by bench/vir-failures.py):
- *   vcc vir: attempted=N lowered=N built=N fallback=N
+ *   vcc vir: attempted=N lowered=N failed=N
  *   vcc vir-failure: reason=NAME count=N example=FUNCTION detail=TEXT-TO-END-OF-LINE
  * attempted: functions the VIR builder was started on; lowered: emitted from
- * VIR; built: built but, with -fno-vir-lower, not lowered; fallback: the
- * direct emitter compiled them, one reason each.  Reasons are listed most
- * frequent first.
+ * VIR; failed: errors, one reason each.  Reasons are listed most frequent
+ * first.
  */
 VPRIV void virbuild_statistics_print(codegen_unit *E)
 {
@@ -100,11 +96,9 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
                 ord[j] = ord[j - 1], j--;
             ord[j] = k;
         }
-    fprintf(stderr,
-            "vcc vir: attempted=%llu lowered=%llu built=%llu fallback=%llu\n",
+    fprintf(stderr, "vcc vir: attempted=%llu lowered=%llu failed=%llu\n",
             (unsigned long long)E->vir_attempted,
             (unsigned long long)E->vir_lowered,
-            (unsigned long long)E->vir_built,
             static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
@@ -128,25 +122,25 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
     virbuild_pass_stats_print(E);
 }
 
-/* what virbuild_function_try does with a function */
+/* what virbuild_function_try does with a function besides compiling it */
 enum {
-    VIRBUILD_MODE_BUILD = 1,
     VIRBUILD_MODE_VERIFY = 2,
     VIRBUILD_MODE_DUMP = 4,
     VIRBUILD_MODE_REPORT = 8,
-    VIRBUILD_MODE_LOWER = 16,
 };
 
 static int virbuild_mode_get(const cc::Options *o)
 {
     const cc::VirAids *v = &o->vir_aid;
+    int m = 0;
 
-    if (!o->optimize.vir)
-        return 0;
-    return VIRBUILD_MODE_BUILD | (v->verify ? VIRBUILD_MODE_VERIFY : 0) |
-           (v->dump ? VIRBUILD_MODE_DUMP : 0) |
-           (v->report ? VIRBUILD_MODE_REPORT : 0) |
-           (v->build_only ? 0 : VIRBUILD_MODE_LOWER);
+    if (v->verify)
+        m |= VIRBUILD_MODE_VERIFY;
+    if (v->dump)
+        m |= VIRBUILD_MODE_DUMP;
+    if (v->report)
+        m |= VIRBUILD_MODE_REPORT;
+    return m;
 }
 
 static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
@@ -158,50 +152,6 @@ static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
 
-/* -fvir-functions=FILE, read once per TU (tu.c): the names between newlines; a file that cannot be
-   read fails the job */
-VPRIV void virbuild_function_list_read(codegen_unit *E, const char *path)
-{
-    FILE *fp = fopen(path, "r");
-    size_t n = 0, cap = 1 << 16, k;
-    char *list;
-
-    if (!fp)
-        common::job_fail_errno(path);
-    list = static_cast<char *>(malloc(cap + 2));
-    if (!list)
-        common::out_of_memory();
-    list[n++] = '\n';
-    while ((k = fread(list + n, 1, cap - n, fp)) > 0) {
-        n += k;
-        if (n == cap &&
-            !(list = static_cast<char *>(realloc(list, (cap *= 2) + 2))))
-            common::out_of_memory();
-    }
-    fclose(fp);
-    list[n++] = '\n';
-    list[n] = 0;
-    E->vir_function_list = list;
-}
-
-/* the function is named in -fvir-functions' file (or there is none) */
-static bool virbuild_function_is_listed(codegen_context *e, uint32_t s)
-{
-    char nm[130];
-
-    if (!e->unit->vir_function_list)
-        return true;
-    nm[0] = '\n';
-    virbuild_function_name_get(e, s, nm + 1, sizeof nm - 2);
-    strcat(nm, "\n");
-    return strstr(e->unit->vir_function_list, nm) != nullptr;
-}
-
-VPRIV bool virbuild_is_enabled(const cc::Options *o)
-{
-    return (virbuild_mode_get(o) & VIRBUILD_MODE_LOWER) != 0;
-}
-
 VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
@@ -211,8 +161,6 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     uint32_t npass;
     port::Perf t0 = {0, 0};
 
-    if (!m || WASM(e->compile_context))
-        return false;
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
     if (e->vir_builder)
@@ -306,10 +254,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             virbuild_failure_note(e, s, VIRBUILD_FAILURE(verifier_rejected),
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
-        if ((m & VIRBUILD_MODE_LOWER) && !nerr &&
-            !virbuild_function_is_listed(e, s))
-            m &= ~VIRBUILD_MODE_LOWER;
-        if ((m & VIRBUILD_MODE_LOWER) && !nerr) {
+        if (!nerr) {
             const char *why;
 
             bool ok;
@@ -349,8 +294,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             if (m & VIRBUILD_MODE_REPORT)
                 fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm, why,
                         V->failure_detail[0] ? ": " : "", V->failure_detail);
-        } else if (!nerr && e->unit->vir_statistics)
-            e->unit->vir_built++;
+        }
     }
     return false;
 }
