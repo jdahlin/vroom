@@ -48,6 +48,146 @@ static int a64_vir_integer_compare_flags(a64_vir_context *L,
                                                                          in)];
 }
 
+namespace codegen
+{
+/* axchg, axadd: the old value to res.  The loop builds it in x17; axadd's sum is in x16 and the
+   store's status in the result's register, which then must be none of the operands' */
+static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
+                                   uint8_t res)
+{
+    codegen_context *e = L->context;
+    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    int p = a64_vir_operand_general_register(L, 0, R_X16),
+        v = a64_vir_operand_general_register(L, 1, R_X17), rd;
+    bool add = in->op == vir::VIR_OP_AXADD;
+
+    if (res == vir::VIR_REGISTER_NONE) {
+        rd = ZR;
+    } else {
+        rd = a64_vir_general_register(res);
+    }
+    if (e->compile_context->o->lse) {
+        unsigned base;
+        if (add) {
+            base = 0x38e00000u; /* ldaddal */
+        } else {
+            base = 0x38e08000u; /* swpal */
+        }
+        a64_record_emit_word(
+            e, sz << 30 | base | static_cast<unsigned>(v) << 16 |
+                   static_cast<unsigned>(p) << 5 | static_cast<unsigned>(rd));
+        return;
+    }
+    /* (an operand in x16 or x17 is a constant or a reload: the loop needs both) */
+    if (p == R_X16 || p == R_X17 || v == R_X16 || v == R_X17 ||
+        (add && (rd == ZR || rd == p || rd == v))) {
+        snprintf(e->vir_builder->failure_detail,
+                 sizeof e->vir_builder->failure_detail,
+                 "%s without free registers for its loop",
+                 vir::opcode_table[in->op].name);
+        a64_vir_fail(L, VIRBUILD_FAILURE(unsupported_instruction));
+    }
+    uint32_t top = a64_label_new(e);
+    int stored = v, status = R_X16;
+
+    deflabel_loop(e, top, true);
+    a64_record_emit_word(e, sz << 30 | 0x085ffc00u |
+                                static_cast<unsigned>(p) << 5 |
+                                static_cast<unsigned>(R_X17)); /* ldaxr */
+    if (add) {
+        a64_record_emit_three_registers(e, A64_OP_ADD, sz == 3, R_X16, R_X17,
+                                        v);
+        stored = R_X16, status = rd;
+    }
+    a64_record_emit_word(e, sz << 30 | 0x0800fc00u |
+                                static_cast<unsigned>(status) << 16 |
+                                static_cast<unsigned>(p) << 5 |
+                                static_cast<unsigned>(stored)); /* stlxr */
+    a64_branch_compare_zero_emit(e, true, 0, status, top);
+    if (rd != ZR)
+        a64_record_emit_move(e, 1, rd, R_X17);
+}
+
+/* acas: the old value to res; the operands that are not in a register (a constant that is
+   not zero) share x17, at most one of them */
+static void a64_vir_compare_and_swap_lower(a64_vir_context *L,
+                                           const vir::Insn *in, uint8_t res)
+{
+    codegen_context *e = L->context;
+    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    int scratch = R_X17, r[3], t;
+    uint32_t outside = 0;
+
+    for (uint32_t k = 0; k < 3; k++)
+        if (L->operand_registers[k] == vir::VIR_REGISTER_NONE &&
+            !a64_vir_value_is_zero(L->function, L->operand_values[k]))
+            outside++;
+    if (res == vir::VIR_REGISTER_NONE) {
+        t = R_X17;
+        scratch = -1;
+    } else {
+        t = a64_vir_general_register(res);
+    }
+    if (outside > 1 || (outside && scratch < 0)) {
+        snprintf(e->vir_builder->failure_detail,
+                 sizeof e->vir_builder->failure_detail,
+                 "acas with %u operands outside registers", outside);
+        a64_vir_fail(L, VIRBUILD_FAILURE(unsupported_instruction));
+    }
+    for (uint32_t k = 0; k < 3; k++)
+        r[k] = a64_vir_operand_general_register(L, k, scratch);
+    if (e->compile_context->o->lse) {
+        /* casal x16, new, [p]: x16 the expected value in, the old one out */
+        a64_record_emit_move(e, 1, R_X16, r[1]);
+        a64_record_emit_word(e, sz << 30 | 0x08e0fc00u |
+                                    static_cast<unsigned>(R_X16) << 16 |
+                                    static_cast<unsigned>(r[0]) << 5 |
+                                    static_cast<unsigned>(r[2]));
+        a64_record_emit_move(e, 1, t, R_X16);
+        return;
+    }
+    /* the old value is built in x17 when no operand is there, else in the result's register,
+       which then must not be an operand's */
+    int result = t;
+    if (!outside)
+        t = R_X17;
+    for (uint32_t k = 0; k < 3; k++)
+        if (r[k] == t) {
+            snprintf(e->vir_builder->failure_detail,
+                     sizeof e->vir_builder->failure_detail,
+                     "acas whose result shares an operand's register");
+            a64_vir_fail(L, VIRBUILD_FAILURE(unsupported_instruction));
+        }
+    uint32_t top = a64_label_new(e), fail = a64_label_new(e);
+    unsigned compare;
+    if (sz < 2) { /* subs wzr, wt, wexpected, uxtb/uxth */
+        compare = 0x6b200000u | (sz << 13);
+    } else if (sz == 3) {
+        compare = 0xeb000000u;
+    } else {
+        compare = 0x6b000000u;
+    }
+
+    deflabel_loop(e, top, true);
+    a64_record_emit_word(e, sz << 30 | 0x085ffc00u |
+                                static_cast<unsigned>(r[0]) << 5 |
+                                static_cast<unsigned>(t)); /* ldaxr */
+    a64_record_emit_word(e, compare | static_cast<unsigned>(r[1]) << 16 |
+                                static_cast<unsigned>(t) << 5 | 31u);
+    a64_branch_condition_emit(e, A64_CONDITION_NE, fail);
+    a64_record_emit_word(e, sz << 30 | 0x0800fc00u |
+                                static_cast<unsigned>(R_X16) << 16 |
+                                static_cast<unsigned>(r[0]) << 5 |
+                                static_cast<unsigned>(r[2])); /* stlxr w16 */
+    a64_branch_compare_zero_emit(e, true, 0, R_X16, top);
+    a64_label_define_forced(e, fail);
+    a64_record_emit_word(e, 0xd503305fu); /* clrex */
+    if (result != t)
+        a64_record_emit_move(e, 1, result, t);
+}
+
+} // namespace codegen
+
 VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               uint8_t res)
 {
@@ -561,6 +701,15 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
+    case vir::
+        VIR_OP_AXCHG: /* swpal, ldaddal, or the ldaxr/stlxr loops (at_swp, at_ldop) */
+    case vir::VIR_OP_AXADD:
+        codegen::a64_vir_exchange_lower(L, in, res);
+        return;
+    case vir::
+        VIR_OP_ACAS: /* casal, or the ldaxr/stlxr loop (the direct emitter's at_cas) */
+        codegen::a64_vir_compare_and_swap_lower(L, in, res);
+        return;
     case vir::VIR_OP_AFENCE:
         a64_record_emit_word(e, 0xd5033bbfu); /* dmb ish */
         return;
