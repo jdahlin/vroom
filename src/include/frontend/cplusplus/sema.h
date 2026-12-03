@@ -2649,6 +2649,7 @@ class semantic_analysis
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
     constness literal_type(qualified_type t) const;
+    constness implicit_default_constexpr(entity_index c) const;
     constness literal_class(entity_index c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
