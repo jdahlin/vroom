@@ -1207,7 +1207,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         !is_namespace(c) && !address_of) {
         function_set set;
         if (scoped_function_set(c, t, set)) {
-            overload_qualifier q;
+            OverloadQualifier q;
             q.at = t;
             q.scope = c;
             overload_qualifiers.append(q);

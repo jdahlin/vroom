@@ -9700,11 +9700,11 @@ class semantic_analysis
        is no plain name (a specialization, S<int>::f) and the name is an
        overload set kept as its token (qualified_id): function_set_at finds
        the set there, the tokens before the name being no identifier */
-    struct overload_qualifier {
+    struct OverloadQualifier {
         token_index at;
         entity_index scope;
     };
-    owned_array<overload_qualifier> overload_qualifiers;
+    owned_array<OverloadQualifier> overload_qualifiers;
     entity_index overload_target_choice = 0;
     /* ---- [over.oper] operator functions (operator-function.cpp) ---- */
     /* the name of the operator function of op, as an identifier number

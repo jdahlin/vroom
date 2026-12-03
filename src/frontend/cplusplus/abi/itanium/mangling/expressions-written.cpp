@@ -308,8 +308,17 @@ bool itanium_mangler::fold_of_written(SyntaxElement fold)
         if (b.element != UINT32_MAX && b.element + 1 > count)
             count = b.element + 1;
     }
-    if (count < 2)
-        return false;
+    if (count < 2) {
+        /* [abi:expressions] a fold over a pack of the template itself, not
+           expanded: <expression> ::= fl|fr <operator-name> <expression>
+           (the pattern names the pack by its position, T_) */
+        if (right)
+            enc.write(terminal::fr_right_fold);
+        else
+            enc.write(terminal::fl_left_fold);
+        enc.write(code);
+        return expression_of_written(pattern);
+    }
     bool ok = true;
     if (right) {
         for (uint32_t k = 0; k < count && ok; k++) {
