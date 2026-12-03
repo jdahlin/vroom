@@ -1,32 +1,27 @@
-/* [basic.stc.auto]/1: x's block ends before d's begins, so the walker gives
-   d x's storage.  VIR's aggregate-copy then writes t's fields straight into
-   d, while x is still being read.  Over the colouring's slot limit (the PAD
-   blocks) every slot sits at its walker offset, so d must get storage of its
-   own or x is overwritten (V8's VisitNode<PROPAGATE>: 333 instead of 312). */
+/* [basic.stc.auto]/1: x's block ends before d's, so the walker gives d x's
+   storage, and aggregate-copy writes t's fields straight into d while x is
+   still read.  Past the slot colouring's limit (the P blocks) slots sit at
+   their walker offsets, so d needs storage of its own. */
 struct S { long a, b, c; };
-__attribute__((noinline)) S make(long v) { return S{v, v + 1, v + 2}; }
-__attribute__((noinline)) long check(S d) { return d.a * 100 + d.b * 10 + d.c; }
-__attribute__((noinline)) void keep(const void *) {}
-#define PAD1 { long p[1] = {0}; keep(p); }
-#define PAD8 PAD1 PAD1 PAD1 PAD1 PAD1 PAD1 PAD1 PAD1
-#define PAD64 PAD8 PAD8 PAD8 PAD8 PAD8 PAD8 PAD8 PAD8
-#define PAD512 PAD64 PAD64 PAD64 PAD64 PAD64 PAD64 PAD64 PAD64
-__attribute__((noinline)) long f(long v)
+__attribute__((noinline)) S make() { return S{1, 2, 3}; }
+__attribute__((noinline)) long get(S s) { return s.c; }
+__attribute__((noinline)) void keep(void *) {}
+#define P1 { int p; keep(&p); }
+#define P4 P1 P1 P1 P1
+#define P16 P4 P4 P4 P4
+#define P256 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16 P16
+int main()
 {
-    PAD512 PAD512 PAD64
-    long r;
+    P256 P256 P256 P256 P4
     S t;
     {
-        S x = make(v);
+        S x = make();
         t.a = x.c;
-        t.b = x.a;
-        t.c = x.b;
+        t.c = x.a;
     }
     {
         S d = t;
         S e = d;
-        r = check(e);
+        return get(e) != 1;
     }
-    return r;
 }
-int main() { return f(1) != 312; }
