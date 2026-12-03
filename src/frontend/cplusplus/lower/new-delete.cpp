@@ -291,12 +291,28 @@ uint32_t c_lowering::delete_array(const semantic_node &n)
                                        cc::AST_CAST_POINTER_TO_POINTER),
                                   size);
     body.append(c_statement(c, assign(size, variable(count, size), stored)));
+    /* [expr.delete]/7: the deallocation function is called whether or not an element's destructor
+       throws: with one that may, the storage's guard and the elements' (element_loop's partial
+       array) */
+    bool may_throw =
+        n.b && destructor_may_throw(element) && saved_arguments.empty();
+    uint32_t guard = 0;
+    if (may_throw) {
+        guard = deallocation_guard(n.c, n.d != 0, raw, bytes, body);
+        if (failure.what)
+            return 0;
+    }
     if (n.b) {
-        uint32_t loop = element_loop(p, object, size, count, true, n.b);
+        qualified_type built;
+        if (may_throw)
+            built = element;
+        uint32_t loop = element_loop(p, object, size, count, true, n.b, built);
         if (!loop)
             return 0;
         body.append(loop);
     }
+    if (guard)
+        body.append(c_statement(c, guard_clear(guard)));
     allocation bound(*this, raw, bytes, count);
     uint32_t deallocated = expression(n.c);
     if (!deallocated)
@@ -370,13 +386,26 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
         items.append(if_statement(truth(variable()), block(body, 1), 0));
         return statement_expression(void_type, block(items));
     }
+    /* [expr.delete]/7: freed when the destructor throws too */
+    owned_array<uint32_t> guarded;
+    uint32_t guard = 0;
+    if (n.b && destructor_may_throw(record(n.computation).operand) &&
+        saved_arguments.empty()) {
+        guard = deallocation_guard(n.c, false, symbol, t, guarded);
+        if (failure.what)
+            return 0;
+    }
     allocation bound(*this, symbol, t, count_symbol);
     if (n.b)
         destroyed = expression(n.b);
     deallocated = expression(n.c);
     if ((n.b && !destroyed) || !deallocated)
         return 0;
-    if (destroyed)
+    if (destroyed && guard) {
+        guarded.append(c_statement(c, destroyed));
+        guarded.append(c_statement(c, guard_clear(guard)));
+        body[count++] = block(guarded);
+    } else if (destroyed)
         body[count++] = c_statement(c, destroyed);
     body[count++] = c_statement(c, deallocated);
     items.append(if_statement(truth(variable()), block(body, count), 0));

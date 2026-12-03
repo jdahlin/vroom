@@ -9237,10 +9237,6 @@ class semantic_analysis
                            checked_span<const expression_meaning> placement,
                            entity_index scope, bool array,
                            entity_index &matched);
-    /* whether the lowering can keep the value of a placement allocation call's argument node for
-       the deallocation function while unwinding: a glvalue (its address) or a prvalue not of class
-       type (its value) */
-    bool placement_argument_savable(uint32_t node) const;
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,

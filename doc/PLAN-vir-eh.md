@@ -396,8 +396,9 @@ at E2 (needs clang++ and qemu, which CI has).
   initialization throws ([expr.new]/27, /28), with the allocation call's
   own arguments after the size (default arguments included), each
   evaluated once into a record of the frame (a glvalue's address, another's
-  value) that the allocation call reads and the guard points to (not
-  analysed: an argument that is a class prvalue).
+  value, a class prvalue's temporary's address: the one object both
+  calls are passed, destroyed at the end of the full-expression, as
+  clang) that the allocation call reads and the guard points to.
   Lowering: the member initializations, the body and a destructor's
   subobject destructions in a try whose handlers end in `__cxa_rethrow`
   for a constructor or destructor ([except.handle]/14); a destructor
@@ -405,7 +406,11 @@ at E2 (needs clang++ and qemu, which CI has).
   destruction begins ([except.ctor]/3: a destructor that throws destroys
   the members and bases), a member array's elements each with a guard of
   the elements before it, as an array part way through its initialization
-  ([intro.object]/2); a function with a dynamic exception specification
+  ([intro.object]/2), and so are a local array's, a temporary array's
+  and a `delete[]`'s elements when their destructor may throw
+  ([except.ctor]/2: the elements before the one whose destructor threw
+  are still destroyed), a `delete` or `delete[]` then still freeing the
+  storage ([expr.delete]/7); a function with a dynamic exception specification
   (C++14's `throw(T...)`) has its body in a try whose one handler is an
   LSDA filter of the types allowed, as clang (`ast_builder_catch_filter`,
   VIR's `landingpad ... filter(@T...)`, the exception specification table
@@ -418,10 +423,13 @@ at E2 (needs clang++ and qemu, which CI has).
   Tests: `src/test/eh/cxx_function_try.cpp`, `cxx_ctor_throw.cpp`,
   `cxx_noexcept_terminate.cpp`, `cxx_dynamic_spec.cpp`,
   `cxx_dynamic_spec_filter.cpp`, `cxx_placement_delete.cpp`,
-  `cxx_member_array_dtor.cpp` (vcc-eh 176/176, both targets, -O0..3),
+  `cxx_member_array_dtor.cpp`, `cxx_array_dtor.cpp`,
+  `cxx_placement_class_argument.cpp` (vcc-eh 192/192, both targets, -O0..3),
   `src/test/cxx/run/except.pre-function-try-block.cpp`,
   `class.base.init-aggregate-member-destructor.cpp` (found on the way: a
   member initialized by `a{1}` had its value destroyed as a temporary).
-  Not done: the remaining elements of a local array, a `delete[]` or a
-  temporary array whose element's destructor throws; a placement argument
-  that is a class prvalue.
+  Not done: a placement argument of a class passed in registers whose copy
+  or destruction is not trivial (`trivial_abi`) is an error; a static
+  array's elements when one's destructor throws at exit (terminates
+  anyway, [except.terminate]/1); an array new-expression of a placement
+  form (not analysed, [expr.new]/25).

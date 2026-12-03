@@ -775,19 +775,43 @@ uint32_t c_lowering::member_array_destruction(uint32_t s)
     if (!array)
         return 0;
     const semantic_node &x = node(array);
-    qualified_type object = x.type, element;
+    qualified_type element;
+    if (!element_destructor(x.type, element) || !element_count(x.type, element))
+        return 0;
+    uint32_t lvalue = expression(array);
+    if (!lvalue)
+        return 0;
+    return guarded_array_destruction(lvalue, x.type, x.at);
+}
+
+/* whether the destructor of object (of its elements, for an array) may throw ([except.spec]/8: a
+   destructor without a noexcept-specifier is non-throwing unless a subobject's is not) */
+bool c_lowering::destructor_may_throw(qualified_type object) const
+{
+    qualified_type element;
+    entity_index destructor = element_destructor(object, element);
+    if (!destructor)
+        return false;
+    return !record(analysis.entity_table[destructor].type).non_throwing;
+}
+
+/* [except.ctor]/2-3, [class.dtor]/13: the destruction of the array lvalue of type object, last element
+   first, each with a guard of the elements before it, so that an element's destructor that throws
+   leaves none of the others alive.  0: no guard here (then nothing was lowered: lvalue is unused) */
+uint32_t c_lowering::guarded_array_destruction(uint32_t lvalue,
+                                               qualified_type object,
+                                               token_index at)
+{
+    qualified_type element;
     entity_index destructor = element_destructor(object, element);
     uint64_t count = element_count(object, element);
     if (!destructor || !count)
         return 0;
     owned_array<uint32_t> items;
-    partial_array partial = partial_array_cleanup(element, x.at, items);
+    partial_array partial = partial_array_cleanup(element, at, items);
     if (!partial.guard)
         return 0;
-    uint32_t lvalue = expression(array);
-    if (!lvalue)
-        return 0;
-    cc::ast_qualified_type t = type(object, x.at), et = type(element, x.at),
+    cc::ast_qualified_type t = type(object, at), et = type(element, at),
                            ep = pointer_to(et);
     cc::ast_qualified_type index_type =
         cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
@@ -800,7 +824,7 @@ uint32_t c_lowering::member_array_destruction(uint32_t s)
     uint32_t one =
         make(cc::AST_NODE_INDEX, et, c_variable(c, first, ep),
              c_variable(c, i, index_type), 0, 0, cc::AST_NODE_FLAG_LVALUE);
-    uint32_t call = special_call(destructor, address_of(one, ep), {}, x.at);
+    uint32_t call = special_call(destructor, address_of(one, ep), {}, at);
     if (!call)
         return 0;
     uint32_t body[2] = {
@@ -842,7 +866,7 @@ uint32_t c_lowering::guard_temporary(qualified_type object,
 /* [expr.new]/28: "If a placement deallocation function is called, it is passed the same additional
    arguments as were passed to the placement allocation function": the allocation call's arguments
    after the size, each evaluated once into a record declared before the full-expression (a glvalue's
-   address, a prvalue's value), the call and the deallocation then reading them there */
+   address, a class prvalue's temporary's address, another prvalue's value), the call and the deallocation then reading them there */
 bool c_lowering::placement_arguments_save(const semantic_node &n,
                                           cc::ast_qualified_type t,
                                           owned_array<uint32_t> &out)
@@ -877,10 +901,22 @@ bool c_lowering::placement_arguments_save(const semantic_node &n,
         uint32_t kept = analysis.placement_argument_saved(passed[i]);
         bool address = is_glvalue(node(kept));
         uint32_t v = 0;
-        if (address)
+        if (address) {
             v = object(kept);
-        else
+        } else if (passed_indirectly(node(kept).type)) {
+            /* [expr.new]/28 "the same additional arguments": a class prvalue passed by address
+               ([abi:calls]) is the temporary both calls see, destroyed at the end of the
+               full-expression ([class.temporary]/4), as clang */
+            v = temporary_object(kept);
+            address = true;
+        } else if (nontrivial_object(node(kept).type)) {
+            fail("a placement argument of a class passed in registers whose "
+                 "copy or destruction is not trivial",
+                 node(kept).at);
+            return false;
+        } else {
             v = expression(kept);
+        }
         if (!v)
             return false;
         cc::ast_qualified_type vt = type_of(v);
@@ -948,8 +984,18 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
                                       cc::ast_qualified_type t,
                                       owned_array<uint32_t> &out)
 {
-    if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
-        !temporaries_in_block)
+    return deallocation_guard(n.first, n.d && n.value, symbol, t, out);
+}
+
+/* the guard of allocation_guard for the deallocation call node deallocation; cookie: the storage
+   starts with an array cookie, the elements' count */
+uint32_t c_lowering::deallocation_guard(uint32_t deallocation, bool cookie,
+                                        uint32_t symbol,
+                                        cc::ast_qualified_type t,
+                                        owned_array<uint32_t> &out)
+{
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function ||
+        !deallocation || !temporaries_in_block)
         return 0;
     cc::ast_qualified_type vp = pointer_to(void_type), vpp = pointer_to(vp);
     cc::ast_qualified_type ft =
@@ -996,7 +1042,7 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
                                cast(dereference(c_variable(c, g, vpp), vp), t,
                                     cc::AST_CAST_POINTER_TO_POINTER)));
     uint32_t count = count_symbol;
-    if (n.d && n.value) {
+    if (cookie) {
         /* [abi:array-cookies]: the elements' count, "stored immediately
            before the first element", here at the start of the storage */
         cc::ast_qualified_type size =
@@ -1016,7 +1062,7 @@ uint32_t c_lowering::allocation_guard(const semantic_node &n, uint32_t symbol,
     {
         allocation bound(*this, p, t, count);
         saved_frame_pointer = frame_pointer;
-        call = expression(n.first);
+        call = expression(deallocation);
         saved_frame_pointer = 0;
     }
     if (!call)

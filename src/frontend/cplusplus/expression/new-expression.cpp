@@ -441,13 +441,6 @@ analysis_result semantic_analysis::placement_deallocation(
     return analysis_result::well_formed;
 }
 
-bool semantic_analysis::placement_argument_savable(uint32_t node) const
-{
-    const semantic_node &x = semantics[node];
-    return x.category != value_category::prvalue ||
-           type_table[x.type.unqualified()].kind != type_kind::class_type;
-}
-
 uint32_t semantic_analysis::placement_argument_saved(uint32_t node) const
 {
     if (semantics[node].kind == semantic_kind::bind_reference &&
@@ -481,8 +474,7 @@ analysis_result semantic_analysis::deleted_default_construction(SyntaxRef n)
  *
  * Not analysed: a placeholder type (/2), an array with a new-initializer,
  * new-extended alignment (/18), the deallocation of an array of a placement
- * form, or of a placement form with a class prvalue argument, when the
- * initialization throws (/25).
+ * form when the initialization throws (/25).
  */
 analysis_result semantic_analysis::new_expression(NewExpression n,
                                                   expression_meaning &m)
@@ -1215,7 +1207,8 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        returned from the allocation function call as the first argument ... If a placement deallocation
        function is called, it is passed the same additional arguments as were passed to the placement
        allocation function"): the allocation call's own arguments after the size, default arguments
-       included, whose values the lowering keeps before the call (a glvalue's address, another's value) */
+       included, whose values the lowering keeps before the call (a glvalue's address, a class prvalue's
+       temporary's address, another's value) */
     const semantic_node &allocation_call = semantics[call.node];
     bool releasable = value.node && placement_free && !array && !over_aligned &&
                       allocation_call.kind == semantic_kind::call;
@@ -1229,9 +1222,6 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                      type_table[entity_table[placement_free].type.unqualified()]
                              .parameter_count == passed.size();
     }
-    for (size_t k = 1; releasable && k < passed.size(); k++)
-        if (!placement_argument_savable(placement_argument_saved(passed[k])))
-            releasable = false;
     if (releasable) {
         expression_meaning freed;
         freed.type =

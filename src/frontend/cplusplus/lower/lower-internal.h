@@ -582,6 +582,9 @@ class c_lowering
        none */
     uint32_t destroyed_array(uint32_t s) const;
     uint32_t member_array_destruction(uint32_t s);
+    bool destructor_may_throw(qualified_type object) const;
+    uint32_t guarded_array_destruction(uint32_t lvalue, qualified_type object,
+                                       token_index at);
     /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */
     uint32_t guarded_by_handlers(uint32_t body, const semantic_node &n,
                                  bool rethrown);
@@ -615,6 +618,9 @@ class c_lowering
     uint32_t allocation_guard(const semantic_node &n, uint32_t symbol,
                               cc::ast_qualified_type t,
                               owned_array<uint32_t> &out);
+    uint32_t deallocation_guard(uint32_t deallocation, bool cookie,
+                                uint32_t symbol, cc::ast_qualified_type t,
+                                owned_array<uint32_t> &out);
     /* [expr.new]/28: a placement new-expression's arguments kept for its deallocation function, in a
        record of the frame (field 0 the allocated pointer, field 1 + i argument i: a glvalue's address,
        another's value) that the guard points to; while saved_arguments is not empty, expression()
