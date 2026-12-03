@@ -337,11 +337,19 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                                     .operand == ret)
                             match = o;
                 } else {
-                    entity_index e =
-                        entity_table.find(m.qualifier, tokens.identifier(m.id));
+                    /* [over.oper]/1: an operator function is entered under
+                       its operator's name, the definition's tokens give it */
+                    uint32_t operator_id = 0;
+                    uint32_t lookup_id = tokens.identifier(m.id);
+                    if (m.operator_function) {
+                        operator_id = operator_name(m.implemented);
+                        lookup_id = operator_id;
+                    }
+                    entity_index e = entity_table.find(m.qualifier, lookup_id);
                     if (e && entity_table[e].kind == entity_kind::function &&
                         !entity_table[e].details().next_overload)
-                        define_waiting_members(m.qualifier, m.id, false);
+                        define_waiting_members(m.qualifier, m.id, false,
+                                               operator_id);
                     match = overload_of_type(e, type, cv);
                     match = most_constrained_of_type(e, match, type, cv);
                 }

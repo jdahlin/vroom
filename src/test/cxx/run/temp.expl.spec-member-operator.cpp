@@ -1,24 +1,60 @@
-/* [temp.expl.spec]/1.3: explicit specialization of a class template
-   specialization's member operator function */
-typedef unsigned int uint;
-struct L {
+// [temp.expl.spec]/7, [over.oper]/1: an explicit specialization of a member
+// operator function of a class template's specialization replaces the
+// template's definition, which is never instantiated for it.
+struct Node {
+    int v;
 };
-template <class T> struct removal {
-    uint max;
-    uint preprocess(uint p);
-    bool operator()(uint p);
-    int operator[](int i) const;
+
+template <class T> struct Box {
+    const T *p;
+    int operator*() const;
+    bool operator==(const Box &other) const;
+    struct Iter {
+        const T *p;
+        int operator*() const;
+    };
 };
-template <class T> uint removal<T>::preprocess(uint p) { return max + p; }
-template <> bool removal<L>::operator()(uint p)
+
+template <class T> int Box<T>::operator*() const
 {
-    uint v = this->preprocess(p);
-    return v == 3;
+    return p->no_such_member;
 }
-template <> int removal<L>::operator[](int i) const { return i * 2; }
-template uint removal<L>::preprocess(uint p);
+
+template <class T> bool Box<T>::operator==(const Box &other) const
+{
+    return p->no_such_member == other.p->no_such_member;
+}
+
+template <class T> int Box<T>::Iter::operator*() const
+{
+    return p->no_such_member;
+}
+
+template <> int Box<Node>::operator*() const
+{
+    return p->v;
+}
+
+template <> bool Box<Node>::operator==(const Box &other) const
+{
+    return p->v == other.p->v;
+}
+
+template <> int Box<Node>::Iter::operator*() const
+{
+    return p->v + 1;
+}
+
 int main()
 {
-    removal<L> r{1};
-    return !r(2) || r[4] != 8;
+    Node a{5}, b{5};
+    Box<Node> x{&a}, y{&b};
+    Box<Node>::Iter it{&a};
+    if (*x != 5)
+        return 1;
+    if (!(x == y))
+        return 2;
+    if (*it != 6)
+        return 3;
+    return 0;
 }
