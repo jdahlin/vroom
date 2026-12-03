@@ -1266,6 +1266,17 @@ itanium_mangler::postfix_of_written(SyntaxElement expression)
         if (resolved) {
             if (!expr_primary_external(resolved))
                 return written_form(false);
+        } else if (unresolved_name &&
+                   analysis.builtin_spelled(unresolved_name)) {
+            /* [lex.name]/3 a __builtin_ function is one declaration, no
+               overload set for argument-dependent lookup: clang's
+               <expr-primary> L _Z <source-name> E, as of a function it
+               resolved (L_Z16__builtin_invokeE) */
+            enc.write(terminal::L_expr_primary);
+            enc.write(terminal::underscore_Z_mangled_name);
+            if (!source_name(unresolved_name))
+                return written_form(false);
+            enc.write(terminal::E_end);
         } else if (unresolved_name) {
             /* [class.mfct.non-static]/2: a non-static member function
                named alone is (*this).name: dt de fpT <source-name> */

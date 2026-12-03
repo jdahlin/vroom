@@ -4080,10 +4080,6 @@ class semantic_analysis
        identifier) declares at its first use, 0 if it is not one */
     entity_index library_builtin(uint32_t name);
     entity_index allocation_builtin(uint32_t name);
-    /* [ext:gnu_library_builtins] whether the name is spelled __builtin_...:
-       [lex.name]/3 reserves it to the implementation, so a scope with
-       names analysis did not follow does not hide the builtin */
-    bool builtin_spelled(uint32_t name) const;
     bool builtin_letter_type(char letter, qualified_type &t);
     bool builtin_signature_next(const char *&s, qualified_type &t);
     entity_index compiler_builtin(uint32_t name, const char *spelling,
@@ -8902,6 +8898,10 @@ class semantic_analysis
     /* [abi:mangle.function-param]: the position plus one of function
        template t's parameter named by token i (0: none) */
     uint32_t function_parameter_position(entity_index t, token_index i) const;
+    /* [ext:gnu_library_builtins] whether the name is spelled __builtin_...:
+       [lex.name]/3 reserves it to the implementation, so a scope with
+       names analysis did not follow does not hide the builtin */
+    bool builtin_spelled(uint32_t name) const;
     const char *identifier_text(uint32_t id, size_t *length) const
     {
         return tokens.pp.identifier_spelling(id - 1, length);

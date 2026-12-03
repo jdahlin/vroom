@@ -143,8 +143,12 @@ analysis_result semantic_analysis::builtin_invoke(
         if (pointer.kind != type_kind::pointer ||
             type_table[pointer.operand.unqualified()].kind !=
                 type_kind::function) {
+            /* (an enumeration is no callable: its call is ill-formed,
+               a substitution failure in __invoke_of's SFINAE context, as
+               std::async(std::launch, F) tries async(F&&, Args&&...)) */
             if (fundamental_of(f.type) == fundamental_type::none &&
-                !is_pointer(f.type))
+                !is_pointer(f.type) &&
+                type_table[f.type.unqualified()].kind != type_kind::enumeration)
                 return not_supported_builtin(n, "ext.clang", called,
                                              "of a callable of this type");
             return ill_formed(n,
