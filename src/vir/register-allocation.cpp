@@ -2553,6 +2553,8 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             case vir::VIR_OP_VA_START:
             case vir::VIR_OP_FRAMEADDR:
             case vir::VIR_OP_RETADDR:
+            case vir::VIR_OP_SETJMP:
+            case vir::VIR_OP_LONGJMP:
             case vir::VIR_OP_ALLOCA:
             case vir::VIR_OP_STACKSAVE:
             case vir::VIR_OP_STACKRESTORE:

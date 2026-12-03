@@ -217,6 +217,11 @@ enum {
     VIR_OP_STACKSAVE = 101, /* the stack pointer, for a later stackrestore */
     VIR_OP_STACKRESTORE =
         102, /* the stack pointer back to a stacksave's: frees what alloca took since */
+    VIR_OP_SETJMP =
+        103, /* __builtin_setjmp: the frame, the resume address and sp to the buffer at a; 0, or 1
+                when __builtin_longjmp comes back (every register then lost) */
+    VIR_OP_LONGJMP =
+        104, /* __builtin_longjmp to the buffer at a (a terminator) */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256

@@ -216,6 +216,8 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
                     x.op == vir::VIR_OP_FRAMEADDR ||
                     x.op == vir::VIR_OP_RETADDR || x.op == vir::VIR_OP_VA_START)
                     return "asm or the frame's address";
+                if (x.op == vir::VIR_OP_SETJMP)
+                    return "a call that returns twice";
                 if (x.op == vir::VIR_OP_ALLOCA ||
                     x.op == vir::VIR_OP_STACKRESTORE)
                     return "memory below the frame (alloca)";

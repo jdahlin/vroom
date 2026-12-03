@@ -177,16 +177,32 @@ VPRIV void virbuild_spset(codegen_context *e, int r)
                          virbuild_register_read(e, r, vir::VIR_TYPE_PTR), 0, 0);
     virbuild_tfree(e, r);
 }
+/* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp (arm64) */
 VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 {
-    (void)rbuf;
-    virbuild_fail(e, VIRBUILD_FAILURE(setjmp));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(setjmp));
+    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+    int r;
+
+    virbuild_tfree(e, rbuf);
+    virbuild_store_table_clear(e, false);
+    r = virbuild_treg(e);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_SETJMP,
+                                                 vir::VIR_TYPE_I32, 0, p, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
-VPRIV __attribute__((noreturn)) void virbuild_longjmp(codegen_context *e,
-                                                      int rbuf)
+VPRIV void virbuild_longjmp(codegen_context *e, int rbuf)
 {
-    (void)rbuf;
-    virbuild_fail(e, VIRBUILD_FAILURE(longjmp));
+    if (CODEGEN_IS_X64(e->compile_context))
+        virbuild_fail(e, VIRBUILD_FAILURE(longjmp));
+    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+
+    virbuild_tfree(e, rbuf);
+    virbuild_block_terminate(e, vir::VIR_OP_LONGJMP, p, 0, 0, 0);
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */

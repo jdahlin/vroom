@@ -785,6 +785,43 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 8);
         return;
     }
+    case vir::VIR_OP_SETJMP: { /* buf: x29, the resume address, sp (as clang) */
+        int p = a64_vir_operand_general_register(L, 0, R_X16);
+        uint32_t resume = a64_label_new(e), done = a64_label_new(e);
+        a64_record *k;
+
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_FP, p, 0);
+        if (e->is_reachable) {
+            k = a64_record_emit(e, A64_OP_ADR);
+            k->rd = R_X17;
+            k->label = resume;
+        }
+        e->label_reference_counts[resume]++;
+        e->label_reference_counts[resume] |= CODEGEN_LABEL_EXTERNAL;
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X17, p, 8);
+        a64_record_emit_move(e, 1, R_X17, SP);
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X17, p, 16);
+        a64_record_emit_move_immediate(e, 0, 0, 0);
+        a64_jump_emit(e, done);
+        a64_label_define_forced(e, resume);
+        a64_record_emit_move_immediate(e, 0, 0, 1);
+        a64_label_define_forced(e, done);
+        return;
+    }
+    case vir::VIR_OP_LONGJMP: {
+        int p = a64_vir_operand_general_register(L, 0, R_X16);
+
+        a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X17, p, 8);
+        a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X16, p, 16);
+        if (p != R_X16)
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_FP, p, 0);
+        else
+            a64_vir_fail(L, VIRBUILD_FAILURE(longjmp));
+        a64_record_emit_move(e, 1, SP, R_X16);
+        a64_record_emit(e, A64_OP_BR)->rn = R_X17;
+        e->is_reachable = false;
+        return;
+    }
     case vir::
         VIR_OP_TLSADDR: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
         static const uint8_t models[3] = {

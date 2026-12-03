@@ -236,7 +236,10 @@ enum {
     /* a function's body: it calls setjmp (or a returns_twice function), so a
        block's locals keep their storage after the block (walk: a longjmp may
        come back into a block left since) */
-    CODEGEN_NODE_CALLS_SETJMP = 8
+    CODEGEN_NODE_CALLS_SETJMP = 8,
+    /* a function's body: it calls __builtin_setjmp, whose resume sees the locals as memory
+       holds them (GCC's): VIR keeps every local in its slot, unpromoted */
+    CODEGEN_NODE_BUILTIN_SETJMP = 16
 }; /* per node: statement contains a label or case */
 
 struct codegen_call_edge {

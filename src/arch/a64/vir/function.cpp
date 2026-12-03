@@ -578,6 +578,13 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
         codegen::a64_canary_store_emit(e);
     }
+    /* __builtin_setjmp: a longjmp back leaves x19-x28 and d8-d15 as the code between had them,
+       so the function keeps the caller's in its frame */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_SETJMP) {
+            V->allocation.callee[0] |= (1ull << 29) - (1ull << 19);
+            V->allocation.callee[1] |= 0xff00;
+        }
     /* alloca, VLAs: sp moves, so the frame is addressed from x29 (a64_function_finish) */
     for (uint32_t k = f->constant_count; k < f->insn_count; k++)
         if (f->insns[k].op == vir::VIR_OP_ALLOCA ||

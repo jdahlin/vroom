@@ -343,6 +343,13 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         return;
     }
     case vir::
+        VIR_OP_SETJMP: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
+        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
+        x->clobbered[1] =
+            A64_VIR_ALLOCATABLE_FLOAT | A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+        return;
+    case vir::
         VIR_OP_TLSADDR: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
         x->result = VIR_REGISTER_MAKE(0, 0);
         x->clobbered[0] = 3;
@@ -461,6 +468,7 @@ static const uint8_t a64_vir_operand_fixes[256] = {
                                         A64_VIR_FIXES(TRUNC) A64_VIR_FIXES(EXT)
                                             A64_VIR_FIXES(SELECT)
                                                 A64_VIR_FIXES(TLSADDR)
+                                                    A64_VIR_FIXES(SETJMP)
 #undef A64_VIR_FIXES
 };
 
