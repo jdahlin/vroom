@@ -665,16 +665,31 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             return true;
         if (is_class)
             return trivially_equality_comparable_class(c, answer);
-        /* an enumeration is, unless an operator== of its namespace may
-           take it: not followed */
+        /* an enumeration is, unless an operator== of its namespace takes
+           it: one whose parameter is the enumeration (or a reference to
+           it) makes it not; one that takes only other enumerations cannot
+           take it; a template, or one taking a class (a converting
+           constructor), is not followed */
         if (kind == type_kind::enumeration) {
             entity_index space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
-            if (entity_table.find(
-                    space,
-                    operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))
-                return false;
             answer = true;
+            for (entity_index o = entity_table.find(
+                     space,
+                     operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
+                 o; o = entity_table[o].details().next_overload) {
+                if (entity_table[o].kind != entity_kind::function)
+                    return false;
+                for (qualified_type parameter : type_table.parameters(
+                         entity_table[o].type.unqualified())) {
+                    qualified_type p = referenced_type(parameter);
+                    if (p.unqualified() == t.unqualified())
+                        answer = false;
+                    else if (type_table[p.unqualified()].kind !=
+                             type_kind::enumeration)
+                        return false;
+                }
+            }
             return true;
         }
         if (kind == type_kind::function ||
@@ -1074,8 +1089,8 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         if (record.kind == type_kind::lvalue_reference ||
             record.kind == type_kind::rvalue_reference)
             return true;
-        /* an enumeration as the trait of it alone: not followed when an
-           operator== may take it */
+        /* an enumeration as the trait of it alone (one with its own
+           operator== makes the class not) */
         if (record.kind == type_kind::enumeration) {
             bool enumeration = false;
             if (!class_property_trait(
@@ -1083,6 +1098,8 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
                         unary_trait_kind::is_trivially_equality_comparable),
                     t, enumeration))
                 return false;
+            if (!enumeration)
+                return true;
         }
         if (record.kind == type_kind::class_type) {
             bool member = false;
