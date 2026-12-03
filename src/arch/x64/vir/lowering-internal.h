@@ -165,6 +165,10 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res);
 namespace x64
 {
+/* the largest alignment of a stack argument of call signature sig (System V;
+   16 when none needs more) */
+VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
+                                            uint32_t sig);
 /* a variadic function (System V): the unnamed argument registers into the register save
    area at the entry, as x64_params; va_start's va_list */
 VPRIV void vir_variadic_save_area_store(x64_vir_context *L);

@@ -494,27 +494,6 @@ static uint32_t virbuild_call_vector_load(codegen_context *e, int64_t off,
     return v;
 }
 
-/* x86-64: a call passing a 32- or 64-byte vector past the eight vector
-   registers puts it on the stack aligned to its size, which needs the
-   caller's stack pointer aligned as much (not yet) */
-static void virbuild_vector_registers_check(codegen_context *e,
-                                            const walk_argument *a, int n)
-{
-    if (!CODEGEN_IS_X64(e->compile_context))
-        return;
-    int floating = 0;
-    bool vectors = false;
-    for (auto &argument : common::vspan(a, n)) {
-        vectors = vectors || (argument.is_vector && !argument.is_record &&
-                              argument.size > 16);
-        for (int j = 0; j < argument.eightbyte_count; j++)
-            floating += !argument.is_in_memory &&
-                        argument.classes[j] != WALK_ARGUMENT_INTEGER;
-    }
-    if (vectors && floating > 8)
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-}
-
 static uint32_t virbuild_call_signature_make(codegen_context *e,
                                              const walk_argument *a, int n,
                                              bool variadic,
@@ -680,14 +659,28 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         callee = virbuild_constant_make(e, vir::VIR_OP_SYMADDR,
                                         vir::VIR_TYPE_PTR, ref, 0, 0);
     }
-    virbuild_vector_registers_check(e, a, n);
-    if (variadic && virbuild_variadic_wide_vector(e, a, n))
-        virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
-    /* (a stack argument aligned to 32 or 64 bytes: the caller's stack
-       pointer would have to be aligned as much) */
-    for (auto &argument : common::vspan(a, n))
-        if (argument.is_in_memory && argument.align > 16)
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+    /* System V: a variadic call's named 32- or 64-byte vector is on the
+       stack, aligned to its size (as virbuild_params) */
+    walk_argument moved[32];
+    if (variadic && virbuild_variadic_wide_vector(e, a, n)) {
+        if (n > 32)
+            virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+        for (int k = 0; k < n; k++) {
+            moved[k] = a[k];
+            if (moved[k].is_vector && !moved[k].is_in_memory &&
+                moved[k].size > 16) {
+                moved[k].is_in_memory = true;
+                moved[k].eightbyte_count = 0;
+                moved[k].align = static_cast<uint32_t>(moved[k].size);
+            }
+        }
+        a = moved;
+    }
+    /* (Microsoft's convention: no stack argument aligned past 16) */
+    if (e->msabi || CODEGEN_IS_WIN64(c))
+        for (auto &argument : common::vspan(a, n))
+            if (argument.is_in_memory && argument.align > 16)
+                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;

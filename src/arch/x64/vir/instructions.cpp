@@ -927,7 +927,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         }
         if (L->ms && total < 32)
             total = 32; /* the shadow space */
-        total = (total + 15) & ~15;
+        int outgoing_align = static_cast<int>(
+            x64::vir_stack_argument_alignment(L->function, i->b));
+        if (L->ms)
+            outgoing_align = 16;
+        total = (total + outgoing_align - 1) & -outgoing_align;
         if (musttail && (total || L->ms)) /* the direct emitter says why */
             x64_vir_fail(L, VIRBUILD_FAILURE(musttail));
         /* a sibling call: nothing on the stack, and al free for the callee's

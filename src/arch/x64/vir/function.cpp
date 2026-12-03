@@ -249,6 +249,17 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     bool realigned = false;
     for (const auto &slot : common::vspan(f->slot, f->slot_count))
         realigned = realigned || slot.align > 16;
+    /* a call passing a stack argument aligned to 32 or 64 bytes: the frame
+       realigned as much, so is the outgoing area (clang) */
+    uint32_t outgoing_align = 16;
+    if (!ms)
+        for (const auto &insn : common::vspan(f->insns, f->insn_count))
+            if (insn.op == vir::VIR_OP_CALL || insn.op == vir::VIR_OP_INVOKE) {
+                uint32_t a = x64::vir_stack_argument_alignment(f, insn.b);
+                if (a > outgoing_align)
+                    outgoing_align = a;
+            }
+    realigned = realigned || outgoing_align > 16;
     if (realigned) {
         spframe = false;
         cs &= ~(UINT64_C(1) << R12);
@@ -492,7 +503,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         e->walk_state->temporary_slot_in_use_count =
             e->walk_state->temporary_slot_free_count = 0;
     e->walk_state->frame_offset = 0;
-    e->walk_state->frame_alignment = 16;
+    e->walk_state->frame_alignment = outgoing_align;
     e->walk_state->label_count = 0;
     e->walk_state->stack_pointer_needed = false;
     e->walk_state->canary = 0;
