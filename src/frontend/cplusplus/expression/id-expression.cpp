@@ -750,6 +750,11 @@ analysis_result semantic_analysis::id_expression(token_index t,
         !x86_64_target())
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
+    /* (an arm builtin on x86-64 too) */
+    if (!e && spelled_length > 14 && !memcmp(spelled, "__builtin_arm_", 14) &&
+        x86_64_target())
+        return ill_formed_at_token(t, "use of an undeclared identifier",
+                                   "basic.lookup.unqual");
     bool called = callee && !implementation_name;
     /* (a name that is no call's in an instantiation: [temp.res]/10 makes
        the template's definition ill-formed, which clang diagnoses there,

@@ -372,6 +372,10 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
     /* (an x86 builtin elsewhere: undeclared, as clang) */
     bool foreign = length > 15 && !memcmp(spelling, "__builtin_ia32_", 15) &&
                    !x86_64_target();
+    /* (an arm builtin on x86-64 too) */
+    if (length > 14 && !memcmp(spelling, "__builtin_arm_", 14) &&
+        x86_64_target())
+        foreign = true;
     const char *signature = cc::ast_builder_builtin_signature(spelling, length);
     uint16_t row = 0;
     const gnu_builtin *registered = gnu_builtin_find(spelling, length, &row);
