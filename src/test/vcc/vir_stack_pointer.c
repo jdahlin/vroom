@@ -50,8 +50,24 @@ __attribute__((noinline)) static long alloca_scope(int n)
 	return s;
 }
 
+/* an over-aligned local beside a VLA: sp realigned, the frame based on x28 */
+__attribute__((noinline)) static long overaligned_vla(int n)
+{
+	_Alignas(64) char a[64];
+	int v[n];
+	long s = (long)((unsigned long)a & 63);
+
+	for (int i = 0; i < n; i++)
+		v[i] = i;
+	memset(a, 3, sizeof a);
+	for (int i = 0; i < n; i++)
+		s += v[i] + a[i & 63] + many(1, 2, 3, 4, 5, 6, 7, 8, 9, i);
+	return s;
+}
+
 int main(void)
 {
+	printf("%ld\n", overaligned_vla(40));
 	printf("%ld\n", vla_loop(5));
 	printf("%ld\n", alloca_scope(33));
 	return 0;
