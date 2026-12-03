@@ -845,9 +845,6 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
     }
     for (int k = 0; k < n; k++) {
         walk_argument argument = a[k];
-        if (argument.is_in_memory && argument.align > 16 &&
-            !CODEGEN_IS_WIN64(c))
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         if (virbuild_argument_split(&argument))
             for (auto &piece_class : argument.classes)
                 piece_class = WALK_ARGUMENT_INTEGER; /* (its pointers) */
