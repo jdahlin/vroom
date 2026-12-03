@@ -63,6 +63,23 @@ bool itanium_mangler::value_expansion(SyntaxElement pattern,
     }
     bool found = false;
     count = 0;
+    /* [impl.clang] a call pattern whose pack an enclosing instantiation
+       bound (std::declval<P>()... in a member of fn<R(P...)>): one resolved
+       call per element (collect_written_calls), each an <expr-primary> */
+    if (pattern.is_node()) {
+        uint32_t node = SyntaxRef(pattern).index().index();
+        for (uint32_t i = 0; i < written_count; i++) {
+            const auto &b = analysis.written_bindings[written_first + i];
+            if (!b.identifier && b.specialization && b.cast == node &&
+                b.element != UINT32_MAX) {
+                found = true;
+                if (b.element + 1 > count)
+                    count = b.element + 1;
+            }
+        }
+        if (found)
+            return true;
+    }
     for (token_index t = first; t < end; t++) {
         uint32_t id = analysis.token_identifier(t);
         if (!id)

@@ -347,7 +347,8 @@ void semantic_analysis::collect_written_calls(
     }
     if (x.is(syntax_kind::postfix_expression) &&
         (x.size() == 3 || x.size() == 4) &&
-        (x[0].is(syntax_kind::qualified_id) || x[0].is_identifier()) &&
+        (x[0].is(syntax_kind::qualified_id) || x[0].is_identifier() ||
+         x[0].is(syntax_kind::simple_template_id)) &&
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
         !names_dependent_entity(x.first_token(), x.end_token())) {
         size_t unsupported_before = unsupported.size();

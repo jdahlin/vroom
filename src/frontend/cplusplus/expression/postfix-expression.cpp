@@ -1767,7 +1767,13 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
     while (within.is(syntax_kind::primary_expression) && within.size() == 3 &&
            within[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         within = within[1];
-    if (within.is(syntax_kind::qualified_id))
+    /* ((f<T>)(a): the template-id's function templates are the
+       candidates, their remaining arguments deduced from the call's,
+       googletest's (PrintSmartPointer<T>)(ptr, os, 0); the parentheses
+       keep argument-dependent lookup away, [basic.lookup.argdep]/1) */
+    bool parenthesized_template_id =
+        within != callee && within.is(syntax_kind::simple_template_id);
+    if (within.is(syntax_kind::qualified_id) || parenthesized_template_id)
         callee = within;
     if (builtin_addressof_call(n))
         return builtin_addressof(n, m);
@@ -1886,10 +1892,13 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         }
         adl_template_found = false;
         {
-            scoped_value<bool> adl_allowed(adl_template_calls, true);
+            scoped_value<bool> adl_allowed(adl_template_calls,
+                                           !parenthesized_template_id);
             VTRY_SET(r,
                      template_callee(callee, name, ft, specified, qualified));
         }
+        if (parenthesized_template_id)
+            qualified = true;
         if (ft || adl_template_found) {
             adl_template_found = false;
             owned_array<expression_meaning> early;

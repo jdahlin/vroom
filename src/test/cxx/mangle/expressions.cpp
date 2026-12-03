@@ -60,3 +60,25 @@ void use_qualified_callers()
 }
 // MANGLE: _ZN17qualified_callers6globalIiEEDTcvvclgssr16qualified_calleeE9printablefp_EERKT_
 // MANGLE: _ZN17qualified_callers8resolvedIiEEDTclL_ZN16qualified_callee6singleEiEfp_EERKT_
+
+/* [impl.clang] a call pattern expanding a pack the enclosing class
+   template's partial specialization bound: one resolved call per element,
+   L _Z <encoding> E (llvm's unique_function<R(P...)> constructor) */
+namespace bound_pack {
+template <class T> T &&make();
+template <bool, class T = void> struct only_if {};
+template <class T> struct only_if<true, T> {
+    using type = T;
+};
+template <class C, class... P>
+using callable = typename only_if<sizeof(make<C>()(make<P>()...)) != 0>::type;
+template <class T> struct fn;
+template <class R, class... P> struct fn<R(P...)> {
+    template <class C> fn(C, callable<C, P...> * = nullptr) {}
+};
+struct call {
+    int operator()(int, char) const { return 0; }
+};
+} // namespace bound_pack
+void use_bound_pack() { bound_pack::fn<int(int, char)> f{bound_pack::call()}; }
+// MANGLE: _ZN10bound_pack2fnIFiicEEC2INS_4callEEET_PNS_7only_ifIXneszclcl4makeIS5_EEclL_ZNS_4makeIiEEOS5_vEEclL_ZNS7_IcEES8_vEEELi0EEvE4typeE
