@@ -99,8 +99,8 @@ void virbuild_sysv_wide_classify(codegen_context *e, cc::ast_qualified_type t,
 }
 
 /* SysV: a record of vectors (AVX's "wide record") the function's registers
-   do not hold, in memory both ways as clang; one a ymm or zmm register holds
-   is the direct emitter's still */
+   do not hold, in memory both ways as clang (an unnamed one always, as
+   clang: va_arg reads it from the overflow area) */
 bool virbuild_wide_record_in_memory(codegen_context *e,
                                     cc::ast_qualified_type t)
 {
@@ -234,7 +234,8 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             }
         }
         if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
-            (a->is_wide_record && !virbuild_wide_record_in_memory(e, t)) ||
+            (a->is_wide_record && !(unnamed && a->is_in_memory) &&
+             !virbuild_wide_record_in_memory(e, t)) ||
             a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
