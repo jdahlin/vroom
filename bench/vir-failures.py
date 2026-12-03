@@ -51,6 +51,7 @@ SAMPLE = option('-n', 150, int)
 SETS = option('--sets', '', str)
 LEVEL = option('--level', '-O2', str)
 TOP = option('--top', 0, int)
+TARGET = option('--target', '', str)
 if TARGET == 'x86_64':
     TARGET = 'x86_64-linux-gnu'
 KEEPG = '--keep-g' in sys.argv
