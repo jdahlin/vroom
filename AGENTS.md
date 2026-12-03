@@ -55,8 +55,8 @@ relative to it); `TODO.md` stays at the top.
 - `REVIEW-vir-lowering.md`: review of the VIR builder, format and arm64
   lowering (2026-11-12): bugs fixed and open, compile-time and runtime
   findings, spec drift, decisions needed.
-- `OPTIMIZATION.md`: the levels and what goes into each: `-O0`, `-O1` (the
-  direct emitter), `-O2` (VIR), `-O3` (VIR with the loop vectorizer); the
+- `OPTIMIZATION.md`: the levels and what goes into each: `-O0`, `-O1`, `-O2`
+  (VIR's optimizations), `-O3` (with the loop vectorizer), all through VIR; the
   `-f` options of one optimization and the `-fvir-*` developer options.  No
   environment variable selects an optimization; a new one gets a row in
   `CC_OPTIMIZATIONS` (`include/frontend/c/cc.h`) and a line in that document.
@@ -392,8 +392,8 @@ bench/vir-test.py -j 6              # VIR: parser/printer round trip, verifier r
 bench/vir-exposure.py               # VIR: generated long, cyclic and multi-slot exposure checks (<1 s)
 bench/vir-test.py --mutate 3000 --bin-dir build/src-asan   # random mutants of those units: virtest never crashes (~1 min)
 bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
-bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline); -O1 for the direct emitter's inliner
-bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2, VIR; -O1 the direct emitter, -O3 the vectorizer); clang stays -O2
+bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline)
+bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O3 the vectorizer); clang stays -O2
 bench/vcc-ctests.py -j 6 -O3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
 bench/vcc-ctests.py -j 6 --cpu cortex-a53   # vcc's binaries on a CPU without LSE (atomics as LL/SC)
 VCC_LDCMP=1 bench/vcc-ctests.py -j 6 --no-cache  # also link with vlink: loaded image byte-identical to lld's (VCC_LD=vlink: run vlink's)
@@ -465,7 +465,7 @@ build/src/viralloc --sweep F.vir     # VIR register allocation (vir/register-all
 bench/vir-alloc.py [--bless]        # src/test/vir-alloc: expected dumps and sweeps (<1 s); `random -n N`: generated functions (~1 s/unit)
 bench/vir-alloc.py mutate|time      # the checker catches corrupted allocations; ns per VIR instruction (budget 200 for now, target 60: SPEC 22.1)
 bench/vir-failures.py [-n N]        # why VIR gives up on functions (-fvir-stats; reasons: codegen/vir/failure.h; --level -O3): suites, kernel, PostgreSQL, SQLite, most frequent first (~1 min)
-bench/record-passes.py -j 3 [-n 200]  # arm64 record clean-ups: records each pass changes, -O1 (direct emitter) vs -O2 (VIR) (VCC_REC_STATS=1); suites, kernel sample, SQLite (~1 min)
+bench/record-passes.py -j 3 [-n 200]  # arm64 record clean-ups after VIR's lowering: records each pass changes at -O1 and -O2 (VCC_REC_STATS=1); suites, kernel sample, SQLite (~1 min)
 bench/vir-passes.py -j 3 [-n 200]   # VIR builder: runs, changed, instructions and share of the build per pass (-fvir-passes=time: codegen/vir/pass-table.cpp; -NAME, only=, verify); --bisect PAT leaves passes out one by one
 bench/vcc-bflayout.py               # generated bit-field records, layouts checked by clang, Linux + Apple + x86-64 + Windows (MS layout, ms_struct/gcc_struct) (~2 s)
 bench/vcc-ldconst.py [--target T]   # generated long double literals and folds, bits vs clang (~2 s; T x86_64-linux-gnu / x86_64-w64-mingw32: x87)
@@ -492,7 +492,7 @@ bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang
 bench/vcc-win64.py -j 6 [--own] [--vir] [--seh]   # ... and vcc's side, by default vcc only: vpp -c, vcc's driver links (vlink + libvccrt.a built by vcc + the CRT), PATH empty on vcc's side, no foreign input in the map (doc/PLAN-win64.md; ~40 s, <2 s cached)
 bench/vcc-win64.py -j 6 --clang-as|--obj|--objcmp   # vpp -S + clang -c + lld; vpp -c + lld; --objcmp: vpp -c = vasm(-S) = clang -c(-S) byte for byte
 vpp --target=x86_64-w64-mingw32 --sysroot=S -v x.c -o x.exe   # compile and link with vlink + libvccrt.a; -v prints the link line (WIN5/WIN8)
-bench/vcc-win64.py -j 6 --vir --seh # ... through VIR (without --vir: -fno-vir); --seh: every object's .pdata/.xdata against its prologs, canonical epilogues
+bench/vcc-win64.py -j 6 --seh       # --seh: every object's .pdata/.xdata against its prologs, canonical epilogues
 bench/vcc-win64.py -j 6 --suite win64   # src/test/win64: Windows' convention rules, TLS, dllimport, ctors; stack walk, unwinding longjmp, VEH unwinding out of vcc frames
 bench/vcc-abi.py --target win64 [--vir]  # src/test/abi clang/vcc x caller/callee for x86_64-w64-mingw32 under Wine (~3 min); msabi_calls also natively (--target x86_64)
 VROOM_WORK=DIR bench/vcc-abi-generated.py --target x86_64-w64-mingw32 --count 100   # generated GCC/LLVM ABI cases under Wine (DIR/testsuites: fetch-testsuites.sh gcc llvm)
@@ -554,9 +554,9 @@ that passed is not linked or run again; `--no-cache` runs all) and
 `vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
 `NOCACHE=1` rechecks all).  The batch modes share caches across TUs as vccd
 does, so before a commit also run the per-process `cmp` and `run`.  The C
-suites run at `-O2` (VIR); a change to code generation also runs them at
-`-O1` (the direct emitter, which is also VIR's fallback per function) and
-`-O3`, as CI does.
+suites run at `-O2`; a change to code generation also runs them at `-O0`,
+`-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
+cannot compile is an error (there is no fallback).
 PostgreSQL (`work/postgres`, `bench/pg/`) is the second test project: a
 native macOS build where vcc compiles every C file (`bench/pg/cc`) and clang
 links; the reference is Homebrew clang, and both builds must pass the same

@@ -16,8 +16,7 @@ same way.  By default vcc's side is vcc's own toolchain (--own, below);
 --clang-as uses `vpp -S`, assembled by clang and linked by lld; --obj
 uses the direct `vpp -c` path, and --objcmp compares both with clang's
 assembler.  --ref-only builds and runs clang's side only (WIN0).  --vir:
-vcc's side through VIR (-O2's code generator, falling back per
-function to the direct emitter); without it vcc compiles with -fno-vir.  --seh: also check every vcc object's
+accepted, no effect (VIR is vcc's only code generator).  --seh: also check every vcc object's
 unwind data (seh_check below: each function's epilogue decoded as the
 Windows unwinder does, llvm-readobj --unwind against the bytes).
 --vasm-ref checks vcc's assembler and COFF writer alone (WIN4/WIN5): clang -S of each
@@ -206,8 +205,8 @@ OBJDUMP = hostenv.llvm('llvm-objdump')
 READOBJ = hostenv.llvm('llvm-readobj')
 DWARFDUMP = hostenv.llvm('llvm-dwarfdump')
 def vir_flags():
-    """vcc's code generator at -O2: the direct emitter (-fno-vir), VIR with --vir"""
-    return [] if os.environ.get('VCC_WIN64_VIR') == '1' else ['-fno-vir']
+    """vcc's flags for its code generator: none (VIR is the only one)"""
+    return []
 
 
 DEBUG = any(f.startswith('-g') and f != '-g0' for f in BASE)	# VCC_CFLAGS=-g...: the linked image's DWARF is verified

@@ -62,8 +62,6 @@ def main():
                 types = w[1].split()
             sources.append((source, stop, m[1].split(), types))
     emitters = [[]]
-    if platform.machine() == 'x86_64':
-        emitters.append(['-fno-vir'])
     with tempfile.TemporaryDirectory() as tmp:
         for source, stop, names, types in sources:
             name = os.path.basename(source)

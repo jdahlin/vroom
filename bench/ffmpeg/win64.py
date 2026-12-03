@@ -18,7 +18,7 @@ fallbacks of the DSP code run, as bench/ffmpeg/linux-x86.sh's noasm tree);
 --disable-autodetect: no external library; Win32 threads on, so the frame and
 slice threads of the codecs run; no Windows resources (vlink has no .rsrc).
 The tools: clang's tree has clang + lld + compiler-rt and llvm-ar/llvm-nm;
-vcc's (`vcc` direct emitter by -fno-vir, `vir` VIR) has vpp as --cc and --ld (vcc's
+vcc's (`vcc` and `vir`, both VIR now) has vpp as --cc and --ld (vcc's
 driver links with vlink and libvccrt.a), var as --ar against a private vccd,
 vnm as --nm, `true` as ranlib and strip, PATH emptied of foreign tools
 (bench/win64proj.py), and ffmpeg.exe's link map checked.
