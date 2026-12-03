@@ -2154,6 +2154,12 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
     if (e->unit->symbol_flags[s] & CODEGEN_SYMBOL_NO_INLINE)
         return false;
     if constexpr (Target::is_vir) {
+        /* VIR names each address-taken label once per function: no copies */
+        if (e->vir_try &&
+            (e->unit->node_flags[y->body] & CODEGEN_NODE_LABEL_ADDRESS))
+            return false;
+    }
+    if constexpr (Target::is_vir) {
         if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
             return false; /* (calls setjmp: prepass.c) */
     }

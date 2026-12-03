@@ -239,7 +239,10 @@ enum {
     CODEGEN_NODE_CALLS_SETJMP = 8,
     /* a function's body: it calls __builtin_setjmp, whose resume sees the locals as memory
        holds them (GCC's): VIR keeps every local in its slot, unpromoted */
-    CODEGEN_NODE_BUILTIN_SETJMP = 16
+    CODEGEN_NODE_BUILTIN_SETJMP = 16,
+    /* a function's body: it takes a label's address (&&l), which names one place in the
+       function (LLVM inlines no function with a blockaddress) */
+    CODEGEN_NODE_LABEL_ADDRESS = 32
 }; /* per node: statement contains a label or case */
 
 struct codegen_call_edge {
