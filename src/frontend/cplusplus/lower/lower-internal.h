@@ -578,6 +578,10 @@ class c_lowering
     owned_array<uint32_t> destruction_guards;
     void guard_subobjects(uint32_t subobjects, owned_array<uint32_t> &out);
     uint32_t subobject_destructions(uint32_t subobjects);
+    /* the array statement s destroys (an array_loop of its elements' destructions, or one destroy), 0:
+       none */
+    uint32_t destroyed_array(uint32_t s) const;
+    uint32_t member_array_destruction(uint32_t s);
     /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */
     uint32_t guarded_by_handlers(uint32_t body, const semantic_node &n,
                                  bool rethrown);

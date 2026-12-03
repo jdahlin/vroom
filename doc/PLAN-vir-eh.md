@@ -393,25 +393,35 @@ at E2 (needs clang++ and qemu, which CI has).
   ([except.handle]/13), before C++20 a constexpr one clang's
   `-Wc++20-extensions`.  A new-expression of a placement form frees the
   storage with the matching placement deallocation function when the
-  initialization throws ([expr.new]/27, /28), if each placement argument
-  is a constant or names a variable of static storage duration (the
-  unwinding code evaluates it again) and none is a default argument.
+  initialization throws ([expr.new]/27, /28), with the allocation call's
+  own arguments after the size (default arguments included), each
+  evaluated once into a record of the frame (a glvalue's address, another's
+  value) that the allocation call reads and the guard points to (not
+  analysed: an argument that is a class prvalue).
   Lowering: the member initializations, the body and a destructor's
   subobject destructions in a try whose handlers end in `__cxa_rethrow`
   for a constructor or destructor ([except.handle]/14); a destructor
   guards its subobjects as a constructor does, clearing each guard as its
   destruction begins ([except.ctor]/3: a destructor that throws destroys
-  the members and bases); a function with a dynamic exception
-  specification (C++14's `throw(T...)`) has its body in a try whose
-  handlers rethrow the types allowed and call `std::unexpected()` for any
-  other, itself in a try that rethrows an allowed type and calls
-  `std::terminate` otherwise (`throw()` and `noexcept` terminate as
-  before).  Tests: `src/test/eh/cxx_function_try.cpp`,
-  `cxx_ctor_throw.cpp`, `cxx_noexcept_terminate.cpp`,
-  `cxx_dynamic_spec.cpp` (vcc-eh 152/152, both targets, -O0..3),
-  `src/test/cxx/run/except.pre-function-try-block.cpp`.  Not done: a
-  dynamic specification as an LSDA filter (the catch and rethrow makes
-  the search find a handler where clang's phase 1 would terminate first),
-  `std::bad_exception` replacing a disallowed exception, a placement
-  deallocation with arguments evaluated only once, a member array's
-  elements in a destructor that throws (the array is not guarded).
+  the members and bases), a member array's elements each with a guard of
+  the elements before it, as an array part way through its initialization
+  ([intro.object]/2); a function with a dynamic exception specification
+  (C++14's `throw(T...)`) has its body in a try whose one handler is an
+  LSDA filter of the types allowed, as clang (`ast_builder_catch_filter`,
+  VIR's `landingpad ... filter(@T...)`, the exception specification table
+  after the type table's base): the search stops there only for a type the
+  specification does not allow, so an allowed exception nothing catches
+  terminates before any unwinding ([except.handle]/9); the pad's handler,
+  entered on a negative selector, calls `__cxa_call_unexpected`, which runs
+  std::unexpected() and substitutes `std::bad_exception` when the
+  specification lists it (`throw()` and `noexcept` terminate as before).
+  Tests: `src/test/eh/cxx_function_try.cpp`, `cxx_ctor_throw.cpp`,
+  `cxx_noexcept_terminate.cpp`, `cxx_dynamic_spec.cpp`,
+  `cxx_dynamic_spec_filter.cpp`, `cxx_placement_delete.cpp`,
+  `cxx_member_array_dtor.cpp` (vcc-eh 176/176, both targets, -O0..3),
+  `src/test/cxx/run/except.pre-function-try-block.cpp`,
+  `class.base.init-aggregate-member-destructor.cpp` (found on the way: a
+  member initialized by `a{1}` had its value destroyed as a temporary).
+  Not done: the remaining elements of a local array, a `delete[]` or a
+  temporary array whose element's destructor throws; a placement argument
+  that is a class prvalue.

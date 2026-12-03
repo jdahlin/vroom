@@ -662,6 +662,22 @@ void c_lowering::guard_subobjects(uint32_t subobjects,
         destruction_guards.append(0);
     for (size_t i = items.size(); i-- > 0;) {
         const semantic_node &s = node(items[i]);
+        if (s.kind == semantic_kind::array_loop) {
+            /* a member array's elements (no virtual base) */
+            uint32_t array = destroyed_array(items[i]);
+            if (!array)
+                continue;
+            qualified_type object = node(array).type, element;
+            entity_index destructor = element_destructor(object, element);
+            if (!destructor)
+                continue;
+            uint32_t lvalue = expression(array);
+            if (!lvalue)
+                return;
+            destruction_guards[i] = guard_subobject(lvalue, object, destructor,
+                                                    node(array).at, out);
+            continue;
+        }
         if (s.kind != semantic_kind::expression_statement || !s.a ||
             (s.d == semantic_analysis::complete_object_only &&
              structor_variant == 2) ||
@@ -701,14 +717,102 @@ uint32_t c_lowering::subobject_destructions(uint32_t subobjects)
     checked_span<const uint32_t> items = statements_of(analysis, subobjects);
     owned_array<uint32_t> out;
     for (size_t i = 0; i < items.size(); i++) {
-        if (i < destruction_guards.size() && destruction_guards[i])
+        bool guarded = i < destruction_guards.size() && destruction_guards[i];
+        if (guarded)
             out.append(c_statement(c, guard_clear(destruction_guards[i])));
-        uint32_t lowered = statement(items[i]);
+        uint32_t lowered = 0;
+        if (guarded)
+            lowered = member_array_destruction(items[i]);
+        if (failure.what)
+            return 0;
+        if (!lowered)
+            lowered = statement(items[i]);
         if (!lowered)
             return 0;
         out.append(lowered);
     }
     return block(out);
+}
+
+/* [except.ctor]/3 for a member array whose destruction has begun: "the destructor is invoked for each of
+   the object's direct subobjects ... whose initialization has completed and whose destructor has not yet
+   begun execution", an element of the array as much as the array ([intro.object]/2): its elements, last
+   first ([class.dtor]/13), each with a guard of the elements before it (a pair, the first element and
+   how many are left, as for an array part way through its initialization).  0: s is not the
+   destruction of an array */
+uint32_t c_lowering::destroyed_array(uint32_t s) const
+{
+    const semantic_node &d = node(s);
+    if (d.kind == semantic_kind::array_loop && d.a) {
+        /* an array_loop of the elements' destructions: destroy (a[i]) */
+        const semantic_node &each = node(d.a);
+        if (each.kind != semantic_kind::expression_statement || !each.a ||
+            node(each.a).kind != semantic_kind::destroy || !node(each.a).a)
+            return 0;
+        const semantic_node &element = node(node(each.a).a);
+        if (element.kind != semantic_kind::subscript || !element.a)
+            return 0;
+        uint32_t decayed = element.a;
+        if (node(decayed).kind != semantic_kind::conversion || !node(decayed).a)
+            return 0;
+        uint32_t array = node(decayed).a;
+        if (record(node(array).type).kind != type_kind::array)
+            return 0;
+        return array;
+    }
+    if (d.kind != semantic_kind::expression_statement || !d.a ||
+        node(d.a).kind != semantic_kind::destroy || !node(d.a).a)
+        return 0;
+    uint32_t array = node(d.a).a;
+    if (record(node(array).type).kind != type_kind::array)
+        return 0;
+    return array;
+}
+
+uint32_t c_lowering::member_array_destruction(uint32_t s)
+{
+    uint32_t array = destroyed_array(s);
+    if (!array)
+        return 0;
+    const semantic_node &x = node(array);
+    qualified_type object = x.type, element;
+    entity_index destructor = element_destructor(object, element);
+    uint64_t count = element_count(object, element);
+    if (!destructor || !count)
+        return 0;
+    owned_array<uint32_t> items;
+    partial_array partial = partial_array_cleanup(element, x.at, items);
+    if (!partial.guard)
+        return 0;
+    uint32_t lvalue = expression(array);
+    if (!lvalue)
+        return 0;
+    cc::ast_qualified_type t = type(object, x.at), et = type(element, x.at),
+                           ep = pointer_to(et);
+    cc::ast_qualified_type index_type =
+        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+    uint32_t first = c_local(c, ep);
+    items.append(c_declare(c, first,
+                           cast(address_of(lvalue, pointer_to(t)), ep,
+                                cc::AST_CAST_POINTER_TO_POINTER)));
+    uint32_t i = c_local(c, index_type);
+    items.append(c_declare(c, i));
+    uint32_t one =
+        make(cc::AST_NODE_INDEX, et, c_variable(c, first, ep),
+             c_variable(c, i, index_type), 0, 0, cc::AST_NODE_FLAG_LVALUE);
+    uint32_t call = special_call(destructor, address_of(one, ep), {}, x.at);
+    if (!call)
+        return 0;
+    uint32_t body[2] = {
+        c_statement(c, partial_array_set(partial, c_variable(c, first, ep),
+                                         c_variable(c, i, index_type))),
+        c_statement(c, call)};
+    items.append(counted_loop(
+        i, index_type,
+        cc::ast_builder_integer(c, index_type, static_cast<int64_t>(count)),
+        true, block(body, 2)));
+    items.append(c_statement(c, guard_clear(partial.guard)));
+    return block(items);
 }
 
 /* [except.ctor]/1 for a temporary of a full-expression: its guard, declared before the
