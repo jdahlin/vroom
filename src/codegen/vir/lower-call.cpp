@@ -184,10 +184,8 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             a->align = 8;
             return;
         }
-        /* (a homogeneous aggregate aligned to 32 or 64 bytes: its members in
-           v registers all the same, 16-aligned on the stack as clang) */
-        if ((!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) ||
-            (!hfa_member && codegen_type_alignment(c, t) > 16)) {
+        /* (a homogeneous aggregate of other members: not yet) */
+        if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "a64 record sz=%llu al=%u hfa=%d",
@@ -202,6 +200,12 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->align = 8;
         if (al > 8)
             a->align = 16;
+        /* (aligned to 32 or 64 and not a homogeneous aggregate: over 16
+           bytes, by reference to a copy aligned as the type, as clang; a
+           homogeneous aggregate keeps its members' alignment on the stack,
+           its home is aligned by virbuild_params) */
+        if (codegen_type_alignment(c, t) > 16 && !hfa_member)
+            a->align = codegen_type_alignment(c, t);
         if (hfa_member) {
             a->size = size;
             a->piece_bytes = static_cast<uint8_t>(hfa_member);
@@ -1290,8 +1294,6 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             continue;
         }
         if (a[k].is_in_memory) {
-            if (a[k].align > 16 && !CODEGEN_IS_X64(c))
-                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             next += 1;
         } else {
             next += a[k].eightbyte_count;
@@ -1321,6 +1323,18 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             continue;
         }
         if (virbuild_walk_type_is_in_memory(e, ty) || a[k].is_in_memory) {
+            /* (the home of a parameter aligned past its ABI alignment: as
+               the type) */
+            if (!a[k].is_in_memory &&
+                codegen_symbol_alignment(c, sym) > a[k].align) {
+                int64_t rel;
+                uint32_t home_slot =
+                    virbuild_slot_find(e, a[k].slot, a[k].size, &rel);
+                if (V->slots[home_slot].align <
+                    codegen_symbol_alignment(c, sym))
+                    V->slots[home_slot].align =
+                        codegen_symbol_alignment(c, sym);
+            }
             codegen_lvalue at = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = a[k].slot};
             if (!a[k].is_in_memory && pc != vir::VIR_CLASS_INT) {
