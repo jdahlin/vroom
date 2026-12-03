@@ -428,6 +428,34 @@ analysis_result semantic_analysis::select_for_target(
         }
         if (failed)
             continue;
+        /* [temp.deduct.type]/1: deduction makes P, after substitution, A; a
+           return type in a non-deduced context ([temp.deduct.type]/5.1:
+           typename HT<String>::MaybeType) is compared only once substituted,
+           so the specialization's type must be the target's ([over.over]/2:
+           V8's Object::ToString as a Maybe<DirectHandle<String>>(*)(...)
+           selects nothing) */
+        bool return_type_compared = !placeholder_return;
+        if (return_type_compared) {
+            entity_index specialization{};
+            size_t unsupported_before = unsupported.size();
+            analysis_result inst = analysis_result::well_formed;
+            {
+                diagnostics_suppressed_if hush(diagnostics, true);
+                inst = instantiate(
+                    at, function_templates[t].entity, arguments.data(),
+                    static_cast<uint32_t>(arguments.size()), specialization);
+            }
+            unsupported.resize(unsupported_before);
+            if (inst == analysis_result::ill_formed)
+                continue;
+            if (inst == analysis_result::well_formed &&
+                specialization != entity_index{} &&
+                entity_table[specialization].type.unqualified() !=
+                    target.unqualified() &&
+                entity_table[specialization].type.unqualified() !=
+                    ft.unqualified())
+                continue;
+        }
         if (placeholder_return) {
             /* [temp.deduct.funcaddr]/2: the return type is found by
                instantiating; a specialization of another type, or one that

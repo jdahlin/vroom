@@ -8161,6 +8161,7 @@ class semantic_analysis
     bool deduce_bound(entity_index parameter, uint64_t bound,
                       owned_array<template_argument> &deduced,
                       owned_array<bool> &set);
+    entity_index pack_pattern_parameter(qualified_type pattern) const;
     bool deduce_type(qualified_type p, qualified_type a,
                      owned_array<template_argument> &deduced,
                      owned_array<bool> &set, bool exact = false);
