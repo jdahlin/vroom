@@ -730,6 +730,29 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::VIR_OP_SETJMP:
         codegen::x64_vir_setjmp_lower(L, a, d);
         return;
+    case vir::VIR_OP_VA_START: {
+        /* System V: the register save area's va_list; Windows x64: the word after the named ones (the prologue stored the register words) */
+        const vir::Function *f = L->function;
+        if (!L->ms) {
+            if (!e->x64_context->variadic_save_slot)
+                x64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
+            x64::vir_va_start_lower(L, a);
+            return;
+        }
+        uint32_t named = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET)
+            named++;
+        codegen_lvalue first = {.kind = CODEGEN_LVALUE_FRAME,
+                                .align = 8,
+                                .offset = 16 + 8 * static_cast<int64_t>(named)};
+        codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(a)};
+        x64_record_emit_memory(e, X64_OP_LEA, 8, L->general_temporary, &first,
+                               false);
+        x64_record_emit_memory(e, X64_OP_ST, 8, L->general_temporary, &ap,
+                               false);
+        return;
+    }
     case vir::VIR_OP_PREFETCH: {
         char text[64];
 
@@ -945,11 +968,6 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::VIR_OP_BARRIER:
         x64_record_emit(e, X64_OP_BARRIER);
         x64_vir_barrier_text(L, i->flags);
-        return;
-    case vir::VIR_OP_VA_START:
-        if (L->ms || !e->x64_context->variadic_save_slot)
-            x64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
-        x64::vir_va_start_lower(L, a);
         return;
     case vir::VIR_OP_MEMCPY:
     case vir::VIR_OP_MEMSET:

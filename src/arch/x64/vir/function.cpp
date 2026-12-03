@@ -544,6 +544,15 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
         }
     }
+    if (ms && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
+        /* the register words to the caller's shadow space, where va_arg reads every argument
+           (a float's too: a variadic call passes it in both registers) */
+        for (int p = 0; p < 4; p++) {
+            codegen_lvalue home = {
+                .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = 16 + 8 * p};
+            x64_record_emit_memory(e, X64_OP_ST, 8, x64w_argreg(p), &home,
+                                   false);
+        }
     if (guarded) {
         /* the canary's slot first, above every local (as the walker's, statement.cpp) */
         e->walk_state->canary =

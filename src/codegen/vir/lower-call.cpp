@@ -499,6 +499,14 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         if (argument.is_in_memory && argument.align > 16 &&
             !CODEGEN_IS_WIN64(c))
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        /* (Windows x64: LLVM reads a vector argument of 4 or 8 bytes as 16, from a 16-aligned
+           copy: not yet) */
+        if (argument.is_sse_up && argument.size < 16) {
+            snprintf(V->failure_detail, sizeof V->failure_detail,
+                     "win64 short vector argument sz=%llu",
+                     static_cast<unsigned long long>(argument.size));
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
         argument.is_in_memory = virbuild_argument_by_reference(&argument);
         virbuild_call_group_pack(
             &argument, &V->extra[o + 3 + static_cast<uint32_t>(2 * k)], false);
@@ -842,7 +850,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     const cc::node *body = N(c->syms[e->walk_state->function_symbol].body);
 
     bool sret = r && r->is_in_memory;
-    if (variadic && CODEGEN_IS_X64(c) && (e->msabi || CODEGEN_IS_WIN64(c)))
+    if (variadic && CODEGEN_IS_X64(c) && e->msabi && !CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     if (variadic && virbuild_variadic_wide_vector(e, a, n))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
