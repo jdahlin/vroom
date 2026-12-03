@@ -944,8 +944,10 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "setjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "_setjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp")))
+             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp"))) {
             codegen_prepass_frame_exposed(P);
+            P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_CALLS_SETJMP;
+        }
         if (callee && codegen_symbol_attributes(c, callee)->error_fn)
             P->E->symbol_flags[P->fn] |= CODEGEN_SYMBOL_MUST_FOLD;
         /* VIR: a function calling setjmp is not inlined (as LLVM): the caller's promoted

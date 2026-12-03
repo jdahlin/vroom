@@ -357,7 +357,10 @@ VPRIV codegen_value gen_block(codegen_context *e, uint32_t n, bool want)
         run_cleanups(e, cmark);
         e->cleanup_count = cmark;
     }
-    e->frame_offset = mark;
+    /* a function that calls setjmp keeps a block's storage after the block: a longjmp may
+       come back into a block left since (as the walker, walk_block_locals_free_t) */
+    if (!e->frame_keeps_blocks)
+        e->frame_offset = mark;
     e->compound_literal_top = cl_top;
     return v;
 }

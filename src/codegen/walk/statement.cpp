@@ -43,6 +43,9 @@ template <class Target> walk_state *walk_state_get_t(codegen_context *e)
         /* sized for this TU (gen-tagged: never cleared); one TU per ecx */
         W->symbol_generations = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+        W->symbol_freed_generations =
+            static_cast<uint32_t *>(codegen_memory_reserve(
+                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
         W->symbol_offsets = static_cast<int64_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nsym) + 64) * sizeof(int64_t)));
         W->label_generations = static_cast<uint32_t *>(codegen_memory_reserve(
@@ -104,6 +107,8 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
     if (W->symbol_generations) {
         munmap(W->symbol_generations,
                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+        munmap(W->symbol_freed_generations,
+               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
         munmap(W->symbol_offsets,
                (static_cast<size_t>(c->nsym) + 64) * sizeof(int64_t));
         munmap(W->label_generations,
@@ -148,31 +153,22 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
     e->walk_state = nullptr;
 }
 
-/* a temporary frame slot: a free one of the same size and alignment, else new */
+/* a temporary frame slot: from the free ranges when one fits, else new */
 template <class Target>
 int64_t walk_slot_temporary_t(codegen_context *e, uint64_t size, uint32_t align)
 {
     walk_state *W = e->walk_state;
+    int64_t o;
 
     if (!W->statement_depth || size > UINT32_MAX)
         return walk_slot_permanent_t<Target>(e, size, align);
     if (align < 1)
         align = 1;
-    for (uint32_t i = W->temporary_slot_free_count; i-- > 0;)
-        if (W->temporary_slots_free[i].size == size &&
-            W->temporary_slots_free[i].align == align) {
-            walk_temporary_slot t = W->temporary_slots_free[i];
-
-            W->temporary_slots_free[i] =
-                W->temporary_slots_free[--W->temporary_slot_free_count];
-            if (W->temporary_slot_in_use_count < WALK_TEMPORARY_SLOT_MAX)
-                W->temporary_slots_in_use[W->temporary_slot_in_use_count++] = t;
-            Target::op_slot(e, t.offset, size, align, WALK_SLOT_TEMPORARY);
-            return t.offset;
-        }
-    int64_t o =
-        walk_slot_permanent_kind_t<Target>(e, size, align, WALK_SLOT_TEMPORARY);
-
+    if (codegen::walk_slot_free_take(W, size, align, &o))
+        Target::op_slot(e, o, size, align, WALK_SLOT_TEMPORARY);
+    else
+        o = walk_slot_permanent_kind_t<Target>(e, size, align,
+                                               WALK_SLOT_TEMPORARY);
     if (W->temporary_slot_in_use_count < WALK_TEMPORARY_SLOT_MAX)
         W->temporary_slots_in_use[W->temporary_slot_in_use_count++] =
             VCC_LITERAL(struct walk_temporary_slot, o, (uint32_t)size, align);
@@ -1404,6 +1400,50 @@ static void walk_constant_if_emit_t(codegen_context *e, const cc::node *x,
     walk_label_place_t<Target>(e, join);
 }
 
+namespace codegen
+{
+/* A block's end: its locals are dead, their storage free for the objects
+   of later blocks (whose scopes are disjoint from this one's).  VIR's slots
+   rely on it too: a newer slot owns a range (SPEC-vir.md 6.8).  Not in an
+   inline copy (its locals go back when the copy ends), nor in a function
+   that calls setjmp (a longjmp may come back into a block left since).  The
+   bindings stay: an exception's landing pad, emitted after the body, finds a
+   cleanup variable's offset, and storage it shares is dead whenever the
+   variable is live. */
+template <class Target>
+static void walk_block_locals_free_t(codegen_context *e, const cc::node *x)
+{
+    cc::Context *c = e->compile_context;
+    walk_state *W = e->walk_state;
+
+    if (W->inline_local_depth ||
+        (e->unit->node_flags[c->syms[W->function_symbol].body] &
+         CODEGEN_NODE_CALLS_SETJMP))
+        return;
+    for (uint32_t i = 0; i < x->c; i++) {
+        const cc::node *d = N(c->lists[x->b + i]);
+        uint32_t s = d->a;
+
+        if (d->op != cc::AST_NODE_DECLARATION ||
+            c->syms[s].kind != cc::AST_SYMBOL_VARIABLE ||
+            c->syms[s].sc == cc::AST_STORAGE_TYPEDEF ||
+            c->syms[s].sc == cc::AST_STORAGE_STATIC ||
+            c->syms[s].sc == cc::AST_STORAGE_EXTERN ||
+            (T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
+            W->symbol_generations[s] != W->generation ||
+            W->symbol_freed_generations[s] == W->generation)
+            continue;
+        uint64_t size = codegen_type_size(c, c->syms[s].ty);
+
+        if (!size)
+            size = 1;
+        W->symbol_freed_generations[s] = W->generation;
+        codegen::walk_slot_free_give(W, W->symbol_offsets[s], size);
+    }
+}
+
+} // namespace codegen
+
 template <class Target>
 void walk_statement_emit_t(codegen_context *e, uint32_t n)
 {
@@ -1417,11 +1457,12 @@ void walk_statement_emit_t(codegen_context *e, uint32_t n)
     codegen_debug_statement_leave(e, scope);
     W->statement_depth--;
     /* the statement's temporaries are free for the next ones */
-    while (W->temporary_slot_in_use_count > mark &&
-           W->temporary_slot_free_count < WALK_TEMPORARY_SLOT_MAX)
-        W->temporary_slots_free[W->temporary_slot_free_count++] =
+    while (W->temporary_slot_in_use_count > mark) {
+        walk_temporary_slot t =
             W->temporary_slots_in_use[--W->temporary_slot_in_use_count];
-    W->temporary_slot_in_use_count = mark;
+
+        codegen::walk_slot_free_give(W, t.offset, t.size);
+    }
 }
 
 template <class Target>
@@ -1494,6 +1535,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             Target::op_load(e, r, &l, 8, false);
             Target::op_spset(e, r);
         }
+        codegen::walk_block_locals_free_t<Target>(e, x);
         return;
     }
     case cc::AST_NODE_EXPRESSION:
@@ -2277,10 +2319,7 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
         walk_local_slot_entry l = W->local_slots[--W->local_slot_count];
 
         W->symbol_generations[l.symbol] = 0;
-        if (W->temporary_slot_free_count < WALK_TEMPORARY_SLOT_MAX)
-            W->temporary_slots_free[W->temporary_slot_free_count++] =
-                VCC_LITERAL(struct walk_temporary_slot, l.offset, l.size,
-                            l.align);
+        codegen::walk_slot_free_give(W, l.offset, l.size);
     }
     W->inline_call = I.outer;
     W->instance = inst0;
