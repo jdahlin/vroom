@@ -990,8 +990,10 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
             /* [conv]: no standard conversion makes an array of anything
                but an array (const char (&)[N] from an unsigned long: V8's
                TraceRingBuffer overload in heap.cc) */
-            if (x.kind == type_kind::array && y.kind != type_kind::array &&
-                y.kind != type_kind::none)
+            /* (nor does one from an array of another type: [dcl.init.general]
+               copy-initializes no array from an array; llvm's
+               ArrayRef<uint16_t[3]>(const T &) from uint16_t[2][3]) */
+            if (x.kind == type_kind::array && y.kind != type_kind::none)
                 return of_form(sequence::form::bad);
             /* /5.4.2: "the initializer expression is implicitly converted
                to a prvalue of type "cv1 T1".  The temporary materialization
