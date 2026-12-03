@@ -1382,9 +1382,14 @@ semantic_analysis::record_template_member(const template_member_definition &m)
         bool special = name && tokens.identifier(name) ==
                                    entity_table[y.specialization].name;
         analysis_result one;
-        if (special ||
-            entity_table[y.specialization].details().explicitly_instantiated !=
-                instantiation_kind::none)
+        /* [temp.explicit]/10: an explicit instantiation declaration
+           instantiates nothing: its members wait for use, or for the
+           explicit instantiation definition, as an implicit
+           specialization's (their classes may be incomplete here) */
+        instantiation_kind explicit_kind =
+            entity_table[y.specialization].details().explicitly_instantiated;
+        if (special || explicit_kind == instantiation_kind::definition ||
+            explicit_kind == instantiation_kind::specialization)
             one = define_template_member(member, k - 1, false);
         else
             one = defer_or_define_member(member, k - 1, false);
