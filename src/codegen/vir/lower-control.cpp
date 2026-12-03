@@ -70,8 +70,11 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
                                  ref, static_cast<uint32_t>(model), 0));
         return r;
     }
-    if (!CODEGEN_IS_X64(e->compile_context) || model > 2 ||
-        (model && CODEGEN_IS_WIN64(e->compile_context)))
+    /* Windows has one model (_tls_index and the TEB's array), as the direct
+       emitter: an extern or exported variable is reached the same way. */
+    if (CODEGEN_IS_WIN64(e->compile_context))
+        model = 0;
+    if (!CODEGEN_IS_X64(e->compile_context) || model > 2)
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
     int r = virbuild_treg(e);
     uint32_t addr;

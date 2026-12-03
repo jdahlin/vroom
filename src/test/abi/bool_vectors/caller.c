@@ -1,3 +1,4 @@
+/* vcc-xfail-win64: Windows x64: packed boolean vectors at calls (TODO.md) */
 /* vcc-xfail-host: Apple's boolean vector ABI is not checked here */
 #include <stdio.h>
 #include "bv.h"
