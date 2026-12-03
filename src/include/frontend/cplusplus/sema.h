@@ -8107,12 +8107,24 @@ class semantic_analysis
     };
     owned_array<template_member_definition> template_member_definitions;
     /* the enum-key and enum-base of the enum-head whose name is the token
-       name, as text */
-    void enum_head_text(token_index name, owned_buffer &out) const;
-    /* whether class_definition declares an enumeration of the enum-key and
-       enum-base the definition naming it at the token name writes */
-    bool declares_member_enum(SyntaxRef class_definition,
-                              token_index name) const;
+       name, as written */
+    struct WrittenEnumHead {
+        bool scoped = false;
+        /* the enum-base's tokens as text, empty without one */
+        owned_buffer base;
+        /* ... the type they name when they are simple-type-specifier
+           keywords alone ([dcl.type.simple]): int for a scoped
+           enumeration without an enum-base ([dcl.enum]/5) */
+        fundamental_type keyword_base = fundamental_type::none;
+    };
+    void written_enum_head(token_index name, WrittenEnumHead &out) const;
+    /* [dcl.enum]/3, [temp.mem.enum]/1: how the enum-head of the definition
+       naming a member enumeration at the token name compares with the one
+       class_definition declares (unknown: no declaration found, or
+       enum-bases spelled differently that name a dependent type) */
+    enum class EnumHeadMatch : uint8_t { same, different, unknown };
+    EnumHeadMatch member_enum_head_match(SyntaxRef class_definition,
+                                         token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
     void record_renamed_parameters(const template_member_definition &o,
