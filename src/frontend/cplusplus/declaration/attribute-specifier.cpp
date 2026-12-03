@@ -49,7 +49,18 @@ struct standard_attribute {
     const char *token;
     standard_arguments arguments;
     const char *subclause;
+    /* what its subclause says it may appertain to (other: a parameter,
+       typedef-name, namespace, enumerator, label) */
+    AttributeSubjects subjects;
 };
+
+/* [dcl.attr.deprecated]/2, [dcl.attr.unused]/2: "a class, a typedef-name,
+   a variable, a non-static data member, a function, ..., an enumeration,
+   an enumerator" */
+constexpr AttributeSubjects declared_entities =
+    AttributeSubject::class_ | AttributeSubject::variable |
+    AttributeSubject::data_member | AttributeSubject::function |
+    AttributeSubject::enumeration | AttributeSubject::other;
 
 /*
  * "It shall appear at most once in each attribute-list", which each of
@@ -57,15 +68,25 @@ struct standard_attribute {
  * it, and implementations apply that to every edition.
  */
 constexpr standard_attribute standard_attributes[] = {
-    {"carries_dependency", standard_arguments::none, "dcl.attr.depend"},
-    {"deprecated", standard_arguments::string_literal, "dcl.attr.deprecated"},
-    {"fallthrough", standard_arguments::none, "dcl.attr.fallthrough"},
-    {"likely", standard_arguments::none, "dcl.attr.likelihood"},
-    {"unlikely", standard_arguments::none, "dcl.attr.likelihood"},
-    {"maybe_unused", standard_arguments::none, "dcl.attr.unused"},
-    {"nodiscard", standard_arguments::string_literal, "dcl.attr.nodiscard"},
-    {"noreturn", standard_arguments::none, "dcl.attr.noreturn"},
-    {"no_unique_address", standard_arguments::none, "dcl.attr.nouniqueaddr"},
+    {"carries_dependency", standard_arguments::none, "dcl.attr.depend",
+     AttributeSubject::function | AttributeSubject::other},
+    {"deprecated", standard_arguments::string_literal, "dcl.attr.deprecated",
+     declared_entities},
+    {"fallthrough", standard_arguments::none, "dcl.attr.fallthrough",
+     AttributeSubject::statement},
+    {"likely", standard_arguments::none, "dcl.attr.likelihood",
+     AttributeSubject::statement | AttributeSubject::other},
+    {"unlikely", standard_arguments::none, "dcl.attr.likelihood",
+     AttributeSubject::statement | AttributeSubject::other},
+    {"maybe_unused", standard_arguments::none, "dcl.attr.unused",
+     declared_entities},
+    {"nodiscard", standard_arguments::string_literal, "dcl.attr.nodiscard",
+     AttributeSubject::function | AttributeSubject::class_ |
+         AttributeSubject::enumeration},
+    {"noreturn", standard_arguments::none, "dcl.attr.noreturn",
+     AttributeSubject::function},
+    {"no_unique_address", standard_arguments::none, "dcl.attr.nouniqueaddr",
+     AttributeSubject::data_member},
 };
 
 const standard_attribute *find_standard_attribute(const char *s, size_t n)
@@ -1055,84 +1076,152 @@ bool semantic_analysis::has_visibility_attribute(SyntaxElement c) const
     return false;
 }
 
-analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c)
+namespace
 {
-    /* [impl.clang] what clang reads for diagnostics only: the values an
-       enumeration may hold (enum_extensibility, flag_enum); internal_linkage,
-       which clang ignores on an enumeration */
-    static const char *const for_diagnostics[] = {"enum_extensibility",
-                                                  "flag_enum",
-                                                  "internal_linkage",
-                                                  "deprecated",
-                                                  "maybe_unused",
-                                                  "nodiscard",
-                                                  "unused"};
-    bool all_for_diagnostics = true;
-    owned_array<SyntaxElement> work;
-    work.append(c);
+
+/* the diagnostic of an attribute that cannot appertain to subject */
+const char *does_not_apply(AttributeSubject subject)
+{
+    switch (subject) {
+    case AttributeSubject::variable:
+        return "this attribute does not apply to a variable";
+    case AttributeSubject::function:
+        return "this attribute does not apply to a function";
+    case AttributeSubject::class_:
+        return "this attribute does not apply to a class";
+    case AttributeSubject::enumeration:
+        return "this attribute does not apply to an enumeration";
+    case AttributeSubject::data_member:
+        return "this attribute does not apply to a data member";
+    case AttributeSubject::statement:
+        return "this attribute does not apply to a statement";
+    case AttributeSubject::other:
+        break;
+    }
+    return "this attribute does not apply here";
+}
+
+} // namespace
+
+void semantic_analysis::attribute_uses(SyntaxElement c,
+                                       owned_array<AttributeUse> &out) const
+{
+    /* each element, and whether it is within GCC's syntax (__attribute__,
+       [[gnu::...]] lists), where a name without a namespace is GCC's */
+    struct Pending {
+        SyntaxElement e;
+        bool gnu;
+    };
+    owned_array<Pending> work;
+    work.append({c, c.is(syntax_kind::gnu_attribute_specifier)});
     while (!work.empty()) {
-        SyntaxElement e = work.back();
+        Pending p = work.back();
         work.resize(work.size() - 1);
-        SyntaxElement name_token = e;
-        /* [dcl.align]/1 (CWG2354): an alignment-specifier appertains to a
-           variable, a data member or a class, not to an enumeration */
-        if (e.is(syntax_kind::alignment_specifier))
-            return ill_formed(e.index(),
-                              "an alignment-specifier shall not be applied "
-                              "to an enumeration",
-                              "dcl.align");
-        if (e.is_node()) {
-            if (e.is(syntax_kind::attribute, syntax_kind::gnu_attribute)) {
-                if (!e.size())
-                    return not_supported_because(
-                        c.index(), "dcl.enum",
-                        "an attribute of an enumeration that is not followed");
-                name_token = e[0];
-                /* attribute-scoped-token: attribute-namespace :: name */
-                if (e[0].is(syntax_kind::attribute_scoped_token) &&
-                    e[0].size() == 3)
-                    name_token = e[0][2];
-                if (!name_token.is_token())
-                    return not_supported_because(
-                        c.index(), "dcl.enum",
-                        "an attribute of an enumeration that is not followed");
-            } else if (e.is(syntax_kind::attribute_using_prefix)) {
-                continue;
-            } else {
+        SyntaxElement e = p.e;
+        AttributeUse use;
+        use.at = e.index();
+        /* [dcl.align]/1: "An alignment-specifier may be applied to a
+           variable or to a class data member" (and to a class, [dcl.align]/1
+           of C++23 by CWG2354; not to an enumeration) */
+        if (e.is(syntax_kind::alignment_specifier)) {
+            use.rule.known = true;
+            use.rule.subclause = "dcl.align";
+            use.rule.subjects = AttributeSubject::variable |
+                                AttributeSubject::data_member |
+                                AttributeSubject::class_;
+            use.rule.flag = gnu_aligned;
+            out.append(use);
+            continue;
+        }
+        if (e.is_node() &&
+            !e.is(syntax_kind::attribute, syntax_kind::gnu_attribute)) {
+            bool gnu = p.gnu || e.is(syntax_kind::gnu_attribute_specifier);
+            if (!e.is(syntax_kind::attribute_using_prefix))
                 for (auto child : e.elements())
-                    work.append(child);
+                    work.append({child, gnu});
+            continue;
+        }
+        /* an attribute: its attribute-token, attribute-namespace :: name
+           or name */
+        SyntaxElement name_token = e;
+        token_index ns;
+        if (e.is_node()) {
+            name_token = e[0];
+            if (name_token.is(syntax_kind::attribute_scoped_token) &&
+                name_token.size() == 3) {
+                ns = name_token[0].token();
+                name_token = name_token[2];
+            }
+            if (!name_token.is_token()) {
+                out.append(use);
                 continue;
             }
-        }
-        if (tokens[name_token.token()].kind != token_kind::identifier)
+        } else if (tokens[e.token()].kind != token_kind::identifier ||
+                   is_operator(tokens[e.token() + 1],
+                               preprocessing_op_or_punc::COLON_COLON)) {
+            /* punctuation, __attribute__, an attribute-namespace */
             continue;
+        }
         owned_buffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
         const char *name;
         size_t length;
         attribute_name(spelling, &name, &length);
-        if (name_is(name, length, "attribute"))
-            continue;
-        /* [dcl.attr.fallthrough]/1: "may be applied to a null statement" */
-        if (name_is(name, length, "fallthrough"))
-            return ill_formed(c.index(),
-                              "the fallthrough attribute shall appertain to "
-                              "a null statement",
-                              "dcl.attr.fallthrough");
-        /* [ext:gnu_attributes] section: of a function or a variable */
-        if (name_is(name, length, "section"))
-            return ill_formed(c.index(),
-                              "the section attribute only applies to "
-                              "functions and variables",
-                              "ext.gnu");
-        if (!one_of(name, length, for_diagnostics))
-            all_for_diagnostics = false;
+        /* GCC's __attribute__ and [[gnu::NAME]], clang's [[clang::NAME]] */
+        bool standard_syntax = !p.gnu && !e.is(syntax_kind::gnu_attribute);
+        owned_buffer ns_spelling;
+        if (ns)
+            tokens.spelling(ns, ns_spelling.get());
+        if (standard_syntax && !ns) {
+            if (const standard_attribute *a =
+                    find_standard_attribute(name, length)) {
+                use.rule.known = true;
+                use.rule.subclause = a->subclause;
+                use.rule.subjects = a->subjects;
+            }
+        } else if (!ns ||
+                   name_is(ns_spelling.data(), ns_spelling.size(), "gnu") ||
+                   name_is(ns_spelling.data(), ns_spelling.size(), "clang")) {
+            use.rule = gnu_attribute_rule_named(name, length);
+            if (!use.rule.known &&
+                (attribute_without_effect("gnu", 3, name, length) ||
+                 attribute_without_effect("clang", 5, name, length))) {
+                use.rule.known = true;
+                use.rule.subjects = AttributeSubjects::any();
+            }
+        }
+        out.append(use);
     }
-    if (all_for_diagnostics || class_head_attributes_without_effect(c))
-        return analysis_result::well_formed;
-    return not_supported_because(
-        c.index(), "dcl.enum",
-        "an attribute of an enumeration that is not followed");
+}
+
+analysis_result semantic_analysis::attributes_appertain(
+    SyntaxElement c, AttributeSubject subject, uint64_t &flags)
+{
+    owned_array<AttributeUse> uses;
+    attribute_uses(c, uses);
+    for (const AttributeUse &use : uses) {
+        if (!use.rule.known)
+            return not_supported_because(use.at, "dcl.attr.grammar",
+                                         "an attribute analysis has no rule "
+                                         "for here");
+        if (!use.rule.subjects.has(subject))
+            return ill_formed(use.at, does_not_apply(subject),
+                              use.rule.subclause);
+        flags |= use.rule.flag;
+    }
+    return analysis_result::well_formed;
+}
+
+analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c)
+{
+    uint64_t flags = 0;
+    VTRY(r, attributes_appertain(c, AttributeSubject::enumeration, flags));
+    /* packed, aligned, visibility: the enumeration's layout or symbols */
+    if (flags)
+        return not_supported_because(
+            c.index(), "dcl.enum",
+            "a layout or symbol attribute of an enumeration");
+    return analysis_result::well_formed;
 }
 
 bool semantic_analysis::class_head_attributes_without_effect(

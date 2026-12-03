@@ -787,6 +787,61 @@ struct decl_specifier_facts {
 
 /* what an attribute-specifier-seq holds that the rules on its context
    check */
+/* [dcl.attr.grammar]/5: "Each attribute-specifier-seq is said to
+   appertain to some entity or statement": what each attribute may appertain
+   to, one bit each */
+enum class AttributeSubject : uint16_t {
+    variable = 1,
+    function = 2,
+    class_ = 4,
+    enumeration = 8,
+    data_member = 16,
+    statement = 32,
+    other = 64,
+};
+/* a set of them */
+class AttributeSubjects
+{
+  public:
+    constexpr AttributeSubjects() = default;
+    constexpr AttributeSubjects(AttributeSubject s)
+        : bits(static_cast<uint16_t>(s))
+    {
+    }
+    static constexpr AttributeSubjects any()
+    {
+        AttributeSubjects all;
+        all.bits = 0xffff;
+        return all;
+    }
+    constexpr AttributeSubjects operator|(AttributeSubjects o) const
+    {
+        AttributeSubjects u;
+        u.bits = static_cast<uint16_t>(bits | o.bits);
+        return u;
+    }
+    constexpr bool has(AttributeSubject s) const
+    {
+        return (bits & static_cast<uint16_t>(s)) != 0;
+    }
+
+  private:
+    uint16_t bits = 0;
+};
+constexpr AttributeSubjects operator|(AttributeSubject a, AttributeSubject b)
+{
+    return AttributeSubjects(a) | AttributeSubjects(b);
+}
+
+/* what analysis knows of an attribute by its name: whether it has a rule,
+   what it may appertain to, the subclause saying so, and the GNU flag that
+   records it (0: changes nothing vcc generates) */
+struct AttributeRule {
+    bool known = false;
+    AttributeSubjects subjects;
+    const char *subclause = "ext.gnu";
+    uint64_t flag = 0;
+};
 struct attribute_facts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */
     bool likely = false, unlikely = false;

@@ -365,6 +365,8 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
 struct gnu_attribute_rule {
     const char *name;
     uint64_t flag;
+    /* what it may appertain to (any: not checked yet) */
+    AttributeSubjects subjects = AttributeSubjects::any();
 };
 
 static const gnu_attribute_rule gnu_attribute_rules[] = {
@@ -405,12 +407,19 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     /* "section ("section-name"): Normally, the compiler places the code it
        generates in the text section.  Sometimes, however, you need
        additional sections" (its argument is taken below) */
-    {"section", gnu_section},
+    {"section", gnu_section,
+     AttributeSubject::function | AttributeSubject::variable},
     /* "packed: The packed attribute specifies that a structure member
        should have the smallest possible alignment—one bit for a bit-field
        and one byte otherwise, unless a larger value is specified with the
        aligned attribute." (ignored elsewhere, clang's warning) */
-    {"packed", gnu_packed},
+    {"packed", gnu_packed,
+     AttributeSubject::class_ | AttributeSubject::enumeration |
+         AttributeSubject::data_member},
+    /* clang: "enum_extensibility: ... whether an enum is open or closed",
+       flag_enum: "the enumerators are flags": read for diagnostics only */
+    {"enum_extensibility", 0, AttributeSubject::enumeration},
+    {"flag_enum", 0, AttributeSubject::enumeration},
     /* "visibility (visibility_type)": "default" only, the visibility
        vcc's symbols have; clang's type_visibility the same for a type's
        vague linkage (libc++'s namespace std) */
@@ -659,6 +668,17 @@ static const gnu_attribute_rule *gnu_attribute_rule_of(const char *name,
             !memcmp(r.name, name, length))
             return &r;
     return nullptr;
+}
+
+VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
+{
+    AttributeRule r;
+    if (const gnu_attribute_rule *rule = gnu_attribute_rule_of(name, length)) {
+        r.known = true;
+        r.subjects = rule->subjects;
+        r.flag = rule->flag;
+    }
+    return r;
 }
 
 /* whether the token ahead is the attribute-namespace gnu or __gnu__ */

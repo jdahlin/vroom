@@ -695,6 +695,13 @@ struct enable_if_condition {
    evaluator cannot tell */
 enum class condition_answer : uint8_t { holds, fails, unknown };
 
+/* an attribute of an attribute-specifier-seq, alignment-specifier or GNU
+   attribute specifier, and analysis's rule for it */
+struct AttributeUse {
+    SyntaxRef at;
+    AttributeRule rule;
+};
+
 /*
  * [dcl.enum]: what an enumeration's declarations determine.  Its
  * enum-specifier (enum-specifier.cpp) works a record out and publishes it
@@ -4134,10 +4141,17 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
-    /* [dcl.enum]/1: an attribute-specifier-seq, alignment-specifier or GNU
-       attribute specifier c in an enum-head: well-formed when nothing
-       generated depends on it, ill-formed when it cannot appertain to an
-       enumeration, unsupported otherwise */
+    /* the attributes of an attribute-specifier-seq, alignment-specifier
+       or GNU attribute specifier c, each with its rule */
+    void attribute_uses(SyntaxElement c, owned_array<AttributeUse> &out) const;
+    /* [dcl.attr.grammar]/5: each attribute of c may appertain to subject
+       (ill-formed if not, under the rule's subclause) and analysis knows
+       it (unsupported if not); the GNU flags they record go into flags */
+    analysis_result attributes_appertain(SyntaxElement c,
+                                         AttributeSubject subject,
+                                         uint64_t &flags);
+    /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
+       generated depends on (a layout or symbol attribute is refused) */
     analysis_result enum_head_attributes(SyntaxElement c);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
