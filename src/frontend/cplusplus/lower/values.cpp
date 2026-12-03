@@ -129,8 +129,10 @@ uint32_t c_lowering::object(uint32_t n)
    is read in each operand, and an assignment's value is the one stored */
 bool c_lowering::folded_read(const semantic_node &x) const
 {
+    /* (not x.evaluation: a glvalue naming an automatic variable is no
+       constant expression, its read is [expr.const]/5.8) */
     return x.kind == semantic_kind::entity &&
-           x.evaluation == constness::constant &&
+           !(analysis.entity_table[x.entity_a()].type.cv() & cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == entity_kind::variable &&
            analysis.entity_table[x.entity_a()].usable == constness::constant &&
            /* (a class object or a vector has no scalar value to fold: its
@@ -155,6 +157,7 @@ uint32_t c_lowering::read(uint32_t n)
     if (folded_read(x)) {
         semantic_node value = x;
         value.value = analysis.entity_table[x.entity_a()].value;
+        value.evaluation = constness::constant;
         return constant(value);
     }
     if (x.kind == semantic_kind::entity) {
@@ -472,6 +475,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                 semantic_node value = object;
                 value.value = analysis.entity_table[object.entity_a()].value;
                 value.type = n.type;
+                value.evaluation = constness::constant;
                 return constant(value);
             }
             return cast(read(n.a), t, cc::AST_CAST_NOP);

@@ -607,6 +607,8 @@ struct codegen_context {
         *relocations; /* sub: ref subtracted (0: none); sz 4 or 8 (0: 8) */
     uint32_t relocation_count;
     uint64_t relocation_end; /* end of the highest relocated word */
+    uint32_t
+        data_object; /* the symbol of the data object being emitted (names it when a node has no location) */
     /* bindings */
     codegen_binding *bindings; /* per sym */
     codegen_label *label_map;  /* per label */

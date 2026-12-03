@@ -71,6 +71,17 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
 {
     cc::Context *c = e->compile_context;
     const cc::node *x;
+    /* A node the front end made without a place (the C++ lowering keeps
+       places for -g only) reports at the top of the file: name the object. */
+    auto not_constant = [&]() __attribute__((noreturn)) {
+        if (x->loc)
+            codegen_fatal_report(
+                e, x->loc,
+                "initializer element is not a compile-time constant");
+        codegen_fatal_report(
+            e, 0, "initializer element of '%s' is not a compile-time constant",
+            common::intern_ents[c->syms[e->data_object].name].s);
+    };
     cc::Value cv;
 
     if (!init)
@@ -86,9 +97,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 len = static_cast<unsigned>(size - pos);
             }
             if (!cc::bit_cast_object_read(c, init, pos, len, bytes, known))
-                codegen_fatal_report(
-                    e, x->loc,
-                    "initializer element is not a compile-time constant");
+                not_constant();
             for (unsigned i = 0; i < len; i++)
                 codegen_data_store(e, off + pos + i, bytes[i] & known[i], 1);
             pos += len;
@@ -100,9 +109,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
     if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AST_NODE_CAST &&
         x->aux == cc::AST_CAST_SPLAT) {
         if (!cc::eval(c, x->a, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
-            codegen_fatal_report(
-                e, x->loc,
-                "initializer element is not a compile-time constant");
+            not_constant();
         for (uint64_t k = 0; k < T(c, ty)->n; k++)
             if (cv.i)
                 codegen_data_bits_or(e, off + k / 8,
@@ -122,9 +129,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 for (uint32_t i = 0; i < x->c; i++) {
                     if (!cc::eval(c, v[3 * i + 2], &cv) ||
                         cv.kind != cc::CC_VALUE_INTEGER)
-                        codegen_fatal_report(e, x->loc,
-                                             "initializer element is not a "
-                                             "compile-time constant");
+                        not_constant();
                     for (uint64_t k = v[3 * i]; k <= v[3 * i + 1]; k++) {
                         uint64_t at = off + k / 8;
                         unsigned m = 1u << (k % 8);
@@ -166,9 +171,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     if (!cc::eval(c, v[i], &cv) ||
                         (cv.kind != cc::CC_VALUE_INTEGER &&
                          cv.kind != cc::CC_VALUE_BITINT))
-                        codegen_fatal_report(e, x->loc,
-                                             "initializer element is not a "
-                                             "compile-time constant");
+                        not_constant();
                     /* The per-bit loop truncates to the field width. Keep the
 					   full constant so shifts through bit 127 remain defined. */
                     bits = static_cast<u128>(cv.i);
@@ -248,12 +251,10 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             codegen_data_initializer_store(e, off, ty, c->syms[N(m)->a].body);
             return;
         }
-        codegen_fatal_report(
-            e, x->loc, "initializer element is not a compile-time constant");
+        not_constant();
     }
     if (!cc::eval(c, init, &cv))
-        codegen_fatal_report(
-            e, x->loc, "initializer element is not a compile-time constant");
+        not_constant();
     {
         int n = static_cast<int>(codegen_type_size(c, ty));
 
@@ -419,9 +420,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             }
             return;
         default:
-            codegen_fatal_report(
-                e, x->loc,
-                "initializer element is not a compile-time constant");
+            not_constant();
         }
     }
 }
@@ -618,6 +617,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
     e->data.n = 0;
     e->relocation_count = 0, e->relocation_end = 0;
     e->is_reachable = true;
+    e->data_object = s;
     if (y->body)
         codegen_data_initializer_store(e, 0, y->ty, y->body);
     if (e->data.n > size)
