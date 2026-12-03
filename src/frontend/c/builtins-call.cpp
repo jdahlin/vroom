@@ -510,6 +510,15 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
+    /* (clang's err_ms_va_start_used_in_sysv_function: the Microsoft
+       va_list starts only in a function of Microsoft's convention) */
+    if (b->id == cc::CC_BUILTIN_VA_START && CC_X86_64(c) && c->fn &&
+        !strcmp(b->name, "__builtin_ms_va_start") &&
+        cc::func_abi(c, c->syms[c->fn].ty) != cc::CC_FNABI_MS) {
+        cc::report_error(
+            c, loc, "'__builtin_ms_va_start' used in System V ABI function");
+        return cc::node_error_new(c, loc);
+    }
     {
         cc::ast_qualified_type ft = cc::builtin_type(c, b);
         const cc::ctype *f = AST_TYPE(c, ft);
