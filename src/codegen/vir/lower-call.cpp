@@ -43,7 +43,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
 
     /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
        to the caller's copy (a result through a hidden pointer), as the direct emitter's
-       x64w_classify.  A vector of 16 bytes and __int128 go by reference too, and come back in
+       x64w_classify.  A vector and __int128 go by reference too, and come back in
        xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
         k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
@@ -51,12 +51,28 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
          !codegen_type_is_bitint(c, t));
     if (CODEGEN_IS_WIN64(c) &&
-        (win64_wide ||
-         (codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
-          T(c, t)->n > 1 && (size == 16 || size == 32 || size == 64)))) {
+        (win64_wide || (codegen_type_is_vector(c, t) &&
+                        !codegen_type_is_bool_vector(c, t) && T(c, t)->n > 1 &&
+                        (size == 4 || size == 8 || size == 16 || size == 32 ||
+                         size == 64)))) {
         x64w_classify(e, t, a, unnamed);
         if (a->is_sse_up && !a->is_in_memory)
             a->is_vector = true; /* (its class: V128, in xmm0 as a result) */
+        if (a->is_sse_up && size < 16) {
+            /* a vector of 4 or 8 bytes: by reference, returned in xmm0's low bytes (a float's
+               or a double's class) */
+            a->is_vector = false;
+            a->align = 8;
+        }
+        if (a->is_sse_up && a->is_in_memory) {
+            /* a vector of 32 or 64 bytes: by reference, returned in xmm0 and on, 16 bytes each
+               (LLVM without AVX) */
+            a->is_in_memory = a->is_vector = false;
+            a->piece_bytes = 16;
+            a->eightbyte_count = static_cast<uint8_t>(size / 16);
+            for (auto &piece_class : a->classes)
+                piece_class = WALK_ARGUMENT_SSE;
+        }
         return;
     }
     if (CODEGEN_IS_WIN64(c) &&
@@ -438,7 +454,7 @@ static void virbuild_vector_registers_check(codegen_context *e,
         vectors = vectors || (argument.is_vector && !argument.is_record) ||
                   argument.piece_bytes == 16;
         for (int j = 0; j < argument.eightbyte_count; j++)
-            floating += !argument.is_in_memory &&
+            floating += !virbuild_argument_by_reference(&argument) &&
                         argument.classes[j] != WALK_ARGUMENT_INTEGER;
     }
     if (vectors && floating > 8)
@@ -473,13 +489,6 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
             r.size <= 4) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
                      "a64 vector result sz=%llu",
-                     static_cast<unsigned long long>(r.size));
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-        }
-        /* (Windows x64: a vector of 32 or 64 bytes comes back in xmm0 and on: not yet) */
-        if (r.is_in_memory && r.is_sse_up) {
-            snprintf(V->failure_detail, sizeof V->failure_detail,
-                     "win64 vector result sz=%llu",
                      static_cast<unsigned long long>(r.size));
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         }
@@ -657,7 +666,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
     o = V->extra_count;
     uint32_t count = sret, word = 0;
     for (auto &argument : common::vspan(a, n)) {
-        if (argument.is_in_memory) {
+        if (virbuild_argument_by_reference(&argument)) {
             count += 1;
         } else {
             count += argument.eightbyte_count;
@@ -873,7 +882,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         if (a[k].classes[0] == WALK_ARGUMENT_SSE)
             pc = virbuild_piece_class(&a[k], 0);
         uint32_t v = next;
-        if (a[k].is_in_memory) {
+        if (virbuild_argument_by_reference(&a[k])) {
             if (a[k].align > 16 && !CODEGEN_IS_WIN64(c))
                 virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             next += 1;
