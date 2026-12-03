@@ -1119,7 +1119,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
  * itself is not told, but for a constructor template whose own parameter
  * stands for the class's first, which has no default.
  */
-bool semantic_analysis::copy_candidate_wins(template_ref ct)
+bool semantic_analysis::copy_candidate_wins(template_ref ct,
+                                            entity_index argument_class)
 {
     entity_index primary = function_templates[ct].entity;
     template_parameter_parts form;
@@ -1172,8 +1173,38 @@ bool semantic_analysis::copy_candidate_wins(template_ref ct)
         }
         if (k->kind == type_kind::pointer || k->kind == type_kind::array)
             continue;
-        if (k->kind != type_kind::template_parameter ||
-            (lvalue && p.cv() != cv_const))
+        /* a guide whose parameter is a specialization of another class
+           template cannot take an object that is not one (or derived from
+           one): no candidate beside the copy candidate */
+        if (k->kind == type_kind::dependent && k->entity) {
+            uint32_t i = entity_table[k->entity].instantiation.number();
+            if (i) {
+                entity_index other =
+                    instantiations[instantiation_ref::from_number(i)]
+                        .template_entity;
+                /* (the argument's class and its bases, by a worklist) */
+                bool among = false;
+                owned_array<entity_index> work;
+                work.append(argument_class);
+                while (!work.empty() && !among) {
+                    entity_index w = work.back();
+                    work.resize(work.size() - 1);
+                    const entity &wc = entity_table[w];
+                    if (wc.instantiation &&
+                        instantiations[wc.instantiation].template_entity ==
+                            other)
+                        among = true;
+                    for (uint32_t b = 0; b < wc.details().base_count; b++)
+                        work.append(class_bases[wc.details().first_base + b]);
+                }
+                if (other != primary && !among)
+                    continue;
+            }
+        }
+        /* (T & as T, const T &: the copy candidate's by-value parameter
+           is the more specialized, [temp.func.order], whatever the
+           argument's constness) */
+        if (k->kind != type_kind::template_parameter)
             return false;
     }
     return true;
@@ -1469,7 +1500,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                     n, "over.match.class.deduct",
                     "class template argument deduction from a specialization "
                     "of itself that is not a parameter");
-            if (copy_candidate_wins(ct)) {
+            if (copy_candidate_wins(ct, argument.entity)) {
                 expressions.resize(expressions_before);
                 name_uses.resize(uses_before);
                 c = argument.entity;
