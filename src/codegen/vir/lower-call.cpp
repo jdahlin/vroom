@@ -484,6 +484,21 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
         return;
     }
+    /* AAPCS64: a _BitInt of over 16 bytes by reference to the caller's
+       copy, a result through x8, as a composite of over 16 bytes (B.4; clang,
+       as SysV's in memory above) */
+    if (!CODEGEN_IS_X64(c) && codegen_type_is_bitint_big(c, t) && size > 16) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->align = 8; /* (the copy aligned as the type, as a record's) */
+        if (codegen_type_alignment(c, t) > 8)
+            a->align = 16;
+        if (codegen_type_alignment(c, t) > 16)
+            a->align = codegen_type_alignment(c, t);
+        a->is_unnamed = unnamed;
+        a->is_in_memory = true;
+        return;
+    }
     /* AAPCS64: an __int128 in an even-numbered pair of x registers, or
        16-aligned on the stack (C.8-C.9); a result in x0:x1.  The pieces are
        those of x86-64's SysV classification, two INTEGER eightbytes. */
