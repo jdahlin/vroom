@@ -1179,7 +1179,7 @@ void semantic_analysis::complete_member_class(entity_index c)
 {
     if (!c || entity_table[c].defined)
         return;
-    if (define_deferred_member_class(c))
+    if (define_deferred_member_class(c, true))
         return;
     entity_index outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != entity_kind::class_type ||

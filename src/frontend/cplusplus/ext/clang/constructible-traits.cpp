@@ -438,7 +438,11 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
     entity_index c = 0;
     if (is_class) {
         c = k.entity;
-        require_complete(c);
+        /* [meta.unary.prop]/1: a member class deferred while an argument
+           of its specialization is being defined (CRTP: llvm's
+           PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
+           defined here */
+        complete_for_trait(c);
         /* [temp.inst]/2: one that waits for the class being defined is
            required complete here (libc++'s allocator of a container's
            element) */
