@@ -697,7 +697,14 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             scope = defining_class;
         entity_index prior = entity_table.find(scope, name);
         if (!prior) {
-            entity_table.bind(scope, name, held, true);
+            /* [namespace.udecl]/19: the base's member function templates
+               are members of this class with the using-declaration's
+               access (LLVM's ilist_detail::NodeAccess, whose protected
+               static templates a derived class makes public) */
+            if (class_base_template_using)
+                entity_table.bind(scope, name, held, true, declaration_access);
+            else
+                entity_table.bind(scope, name, held, true);
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior].kind == entity_kind::function &&
                    entity_table[prior].enclosing == scope &&

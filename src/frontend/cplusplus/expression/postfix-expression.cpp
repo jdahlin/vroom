@@ -1971,8 +1971,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             optional<const owned_array<SyntaxElement> &> as_written;
             if (written_at)
                 as_written = written;
+            /* [class.access.base]/5: named in the class the callee's
+               nested-name-specifier names (a using-declaration there
+               gave the member its access) */
             return member_template_call(n, held, implied, arguments, early,
-                                        as_written, written_at, m);
+                                        as_written, written_at, m, named_in);
         }
         adl_template_found = false;
         {
