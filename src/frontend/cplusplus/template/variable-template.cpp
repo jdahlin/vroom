@@ -68,6 +68,15 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     uint32_t saved_cv = function_cv;
     current_scope = scope;
     scoped_value<entity_index> member_scope(template_member_scope, scope);
+    /* [class.access]/6, /7: the decl-specifier-seq and the qualified
+       declarator-id of a member's definition outside its class (A::B<T>::m,
+       with a private B) have the access of the class (the plain names
+       before the first template-id) */
+    entity_index declarator_context = declarator_access_class(declaration);
+    if (!declarator_context)
+        declarator_context = access_class;
+    scoped_value<entity_index> declarator_access(access_class,
+                                                 declarator_context);
     specified s;
     declarator_meaning m;
     /* [dcl.spec.auto]/4: a placeholder in a variable template's

@@ -89,6 +89,14 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
         !q[1].is_identifier())
         return 0;
     auto nested = q[0];
+    /* ([temp.mem.class]/1: a member of a member class template of a class,
+       A::S<T>::m) */
+    if (nested.size() == 4 && nested[0].is_identifier() &&
+        nested[2].is(syntax_kind::simple_template_id)) {
+        if (name)
+            name.value() = q[1].token();
+        return nested[2].index();
+    }
     if (nested.size() != 2 || !nested[0].is(syntax_kind::simple_template_id))
         return 0;
     if (name)
@@ -357,9 +365,13 @@ analysis_result semantic_analysis::member_definition_of_template(
     lookup_result x;
     entity_index named = 0;
     entity_index owner_cls = 0;
-    if (!class_member && (!variable || enum_nested)) {
+    if (!class_member) {
         SyntaxRef nested = enum_nested;
-        if (!enum_nested)
+        if (!enum_nested && variable)
+            nested = DeclaratorParts::of_declaration(definition)
+                         .id.qualified_id()
+                         .nested_name_specifier();
+        else if (!enum_nested)
             nested = out_of_class_nested(definition);
         if (nested && nested.size() == 4 && nested[0].is_identifier() &&
             nested[2].is(syntax_kind::simple_template_id)) {

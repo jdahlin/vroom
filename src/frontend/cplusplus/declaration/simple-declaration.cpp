@@ -1247,7 +1247,8 @@ semantic_analysis::declarator_access_class(SyntaxRef declaration) const
 }
 
 /* the class a nested-name-specifier of plain names nominates, as
-   declarator_access_class (a qualified class-head-name's too), or 0 */
+   declarator_access_class (a qualified class-head-name's too), or 0; with
+   a template-id among the names, the class of the plain names before it */
 entity_index
 semantic_analysis::qualifier_class(NestedNameSpecifier nested) const
 {
@@ -1256,8 +1257,10 @@ semantic_analysis::qualifier_class(NestedNameSpecifier nested) const
     if (nested.global())
         qualified = true;
     for (auto part : nested.parts()) {
+        /* a template-id (A::B<T>::m) or a decltype ends the plain prefix:
+           the names after it are checked as in the last class found */
         if (!part.name.is_identifier() || !part.scoped)
-            return 0;
+            break;
         uint32_t name = tokens.identifier(part.name.token());
         lookup_result r;
         if (qualified)
