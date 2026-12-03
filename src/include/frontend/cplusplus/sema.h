@@ -640,7 +640,10 @@ struct exception_specification {
     exception_allowance allows = exception_allowance::implicit;
     /* a noexcept-specifier or dynamic-exception-specification written in
        the declarator ([except.spec]/2) */
-    bool written = false;
+    bool written : 1 = false;
+    /* allows == none from C++14's throw ( ): a violation calls std::unexpected() ([except.spec]/9
+       of C++14), where C++17's throw ( ) is noexcept and terminates */
+    bool unexpected_on_violation : 1 = false;
     /* allows == types: semantic_analysis::exception_types[first_type ..
        first_type + type_count) */
     uint16_t type_count = 0;

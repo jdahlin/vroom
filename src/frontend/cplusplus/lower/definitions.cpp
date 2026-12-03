@@ -189,13 +189,15 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         throw_record_callees.append(callee);
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) &&
-        x.exceptions.allows == exception_allowance::types) {
+        (x.exceptions.allows == exception_allowance::types ||
+         x.exceptions.unexpected_on_violation)) {
         block_node = unexpected_filter(block_node, x.exceptions, body.at);
         if (!block_node)
             return false;
     }
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
-        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing) {
+        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing &&
+        !x.exceptions.unexpected_on_violation) {
         made.guarded = block_node;
         block_node = terminating_body(block_node, body.at);
         made.wrapper = block_node;

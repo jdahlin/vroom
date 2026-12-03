@@ -1,7 +1,8 @@
 // eh-std: -std=c++14
 // C++14's [except.spec]/9: an exception a dynamic-exception-specification does not allow calls
 // std::unexpected(), whose handler may throw one it allows ([except.unexpected]/2); one it allows
-// (a derived class of a type listed, a pointer) passes through; throw() terminates.
+// (a derived class of a type listed, a pointer) passes through; throw() calls std::unexpected()
+// too, whose handler throwing an int it does not allow terminates (clang: an empty LSDA filter).
 namespace std {
 using unexpected_handler = void (*)();
 unexpected_handler set_unexpected(unexpected_handler) noexcept;
@@ -31,7 +32,12 @@ void allowed(int k) throw(int, Base, const char *)
     throw 4.0;
 }
 void none() throw() { throw 5; }
-static void done() { _Exit(0); }
+static void done()
+{
+    if (unexpected_calls == 2)
+        _Exit(0);
+    _Exit(1);
+}
 int main()
 {
     std::set_unexpected(replace);
