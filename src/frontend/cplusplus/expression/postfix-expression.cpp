@@ -1454,6 +1454,14 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                StringLiteral x = Name;) */
             if (lone_argument)
                 made = true;
+            /* (an object of a specialization, in a function that is no
+               template's: the class is the argument's whatever names it, a
+               variable, a member, a call's result) */
+            if (!made && function_state.active &&
+                !entity_table[function_state.function].instantiation &&
+                !instantiation_depth &&
+                !depends_on_template_parameter(arguments[0].type))
+                made = true;
             if (!made &&
                 (!named ||
                  !entity_table[entity_table[named].enclosing].parameter_scope))
