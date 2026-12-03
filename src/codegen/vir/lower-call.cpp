@@ -146,8 +146,31 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* SysV: a wider vector (no register of its width) is an argument in
+       memory, a result in xmm0 and on, 16 bytes each (clang's split), or one
+       too wide for four through the hidden pointer.  (Results in ymm or zmm
+       pieces: not yet) */
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
+        codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
+        size > 16) {
+        x64_classify(e, t, a, unnamed);
+        if (a->is_in_memory &&
+            (!a->is_sse_up || a->split_register_bytes == 16)) {
+            a->is_record = true;
+            a->is_vector = false;
+            a->is_sse_up = false;
+            if (a->align > virbuild_align_limit(a))
+                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            return;
+        }
+        snprintf(
+            e->vir_builder->failure_detail,
+            sizeof e->vir_builder->failure_detail, "vector sz=%llu split=%d",
+            static_cast<unsigned long long>(size), a->split_register_bytes);
+        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+    }
     /* SysV: x87 long double in memory (X87, X87UP: an argument's class is
-       MEMORY), a result in st(0) (virbuild_x87_result) */
+       MEMORY), a result in st(0) (virbuild_register_result) */
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         k == cc::AST_TYPE_LONG_DOUBLE && size == 16) {
         memset(a, 0, sizeof *a);
@@ -626,11 +649,27 @@ static uint32_t virbuild_group_unnamed(const walk_argument *a)
     return 0;
 }
 
-/* SysV: an x87 long double result (or a record of one, a complex long
-   double) in st(0) (and st(1)): VIR's v128 pieces of 16 bytes each, which
-   the lowering moves to and from the x87 stack (VIR_GROUP_X87) */
-void virbuild_x87_result(walk_argument *r)
+/* SysV: a result classified in memory that comes back in registers: an x87
+   long double (or a record of one, a complex long double) in st(0) (and
+   st(1)), or a vector split into xmm registers */
+bool virbuild_result_in_registers(const walk_argument *r)
 {
+    return r->is_x87 || (r->is_in_memory && r->split_register_bytes == 16);
+}
+
+/* ... as VIR's v128 pieces of 16 bytes each (an x87 value's the lowering
+   moves to and from the x87 stack: VIR_GROUP_X87) */
+void virbuild_register_result(walk_argument *r)
+{
+    /* (a vector over 16 bytes split into xmm registers: as many v128 pieces) */
+    if (r->is_in_memory && r->split_register_bytes == 16 && !r->is_x87) {
+        r->is_in_memory = false;
+        r->piece_bytes = 16;
+        r->eightbyte_count = static_cast<uint8_t>(r->size / 16);
+        for (auto &piece_class : r->classes)
+            piece_class = WALK_ARGUMENT_SSE;
+        return;
+    }
     if (!r->is_x87)
         return;
     r->is_in_memory = false;
@@ -838,7 +877,7 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         walk_argument r;
 
         virbuild_classify(e, rt, &r, false);
-        virbuild_x87_result(&r);
+        virbuild_register_result(&r);
         uint32_t lanes, es, stride;
         int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
         if (bool_kind == 1) { /* (d0) */
@@ -1025,9 +1064,9 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         r = &indirect;
     }
     walk_argument x87;
-    if (r && r->is_x87) {
+    if (r && virbuild_result_in_registers(r)) {
         x87 = *r;
-        virbuild_x87_result(&x87);
+        virbuild_register_result(&x87);
         r = &x87;
     }
     bool sret = r && r->is_in_memory;
@@ -1365,10 +1404,10 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         rr->slot = virbuild_walk_slot_temporary(e, 8, 8);
         r = rr;
     }
-    if (r && r->is_x87) {
+    if (r && virbuild_result_in_registers(r)) {
         walk_argument *rr = &e->walk_state->return_record;
         *rr = *r;
-        virbuild_x87_result(rr);
+        virbuild_register_result(rr);
         r = rr;
     }
     bool sret = r && r->is_in_memory;
