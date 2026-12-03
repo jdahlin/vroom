@@ -694,9 +694,24 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         scope = entity_table[previous_declaration].enclosing;
     }
     entity_index e = 0;
+    entity_index hider{};
     bool is_fixed = fixed != fundamental_type::none;
     if (name) {
         entity_index prior = entity_table.find(scope, name);
+        /* [basic.scope.hiding]/2: "If a class name or enumeration name and
+           a variable, data member, function, or enumerator are declared in
+           the same declarative region (in any order) with the same name,
+           the class or enumeration name is hidden wherever the variable,
+           data member, function, or enumerator name is visible": the
+           one that hides the enumeration defined here (LLVM's IHexRecord
+           has the member Type and enum Type) */
+        if (prior && entity_table[prior].enclosing == scope &&
+            (entity_table[prior].kind == entity_kind::variable ||
+             entity_table[prior].kind == entity_kind::function ||
+             entity_table[prior].kind == entity_kind::enumerator)) {
+            hider = prior;
+            prior = entity_table[prior].details().hidden_type;
+        }
         if (prior && entity_table[prior].kind == entity_kind::enumeration &&
             (opaque || !entity_table[prior].defined)) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
@@ -787,7 +802,9 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         x.type = qualified_type::make(
             type_table.of_entity(type_kind::enumeration, e), cv_none);
         entity_table.add_declaration(e, current_declaration);
-        if (name)
+        if (hider)
+            entity_table[hider].set(&entity_details::hidden_type, e);
+        else if (name)
             entity_table.bind(scope, name, e);
     }
     type = entity_table[e].type.unqualified();
