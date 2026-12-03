@@ -109,6 +109,15 @@ static unsigned nested_component_length(parser &p, bool qualified, bool known,
     return end;
 }
 
+bool parser::ends_expression_at(unsigned ahead)
+{
+    return at(preprocessing_op_or_punc::COMMA, ahead) ||
+           at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, ahead) ||
+           at(preprocessing_op_or_punc::RIGHT_BRACKET, ahead) ||
+           at(preprocessing_op_or_punc::RIGHT_BRACE, ahead) ||
+           at(preprocessing_op_or_punc::SEMICOLON, ahead);
+}
+
 bool parser::same_template_id(token_index a, token_index b, uint32_t length)
 {
     if (b + length > position)
@@ -446,8 +455,18 @@ node_index parser::id_expression(bool member)
                                        name, qualifier != 0, known, scope))) {
                 bool maybe_var =
                     member && names.declared_as_member_variable_template(name);
+                /* [temp.names]/3: a member function template named without
+                   a call (g.f<3>, as an argument or an initializer) is
+                   followed by a token that ends the expression, which no
+                   comparison a < b > ... can be */
+                bool ends_expression = false;
+                if (member && !maybe_var &&
+                    names.declared_as_member_template(name)) {
+                    unsigned after = angle_group_end(0);
+                    ends_expression = after && ends_expression_at(after);
+                }
                 if (angle_group_follows_call() ||
-                    (maybe_var && angle_group_end(0))) {
+                    (maybe_var && angle_group_end(0)) || ends_expression) {
                     /* a member's name, a name of a class the parser does not
                        know and one a known class does not declare (a partial
                        specialization may) may be a template's: the tokens are a template-id
@@ -462,7 +481,8 @@ node_index parser::id_expression(bool member)
                         (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
                          at(preprocessing_op_or_punc::COLON_COLON) ||
                          (maybe_var &&
-                          peek().kind == token_kind::operator_or_punctuator))) {
+                          peek().kind == token_kind::operator_or_punctuator) ||
+                         (ends_expression && ends_expression_at(0)))) {
                         attempt.commit();
                         unknown_name = false;
                     }
@@ -1363,6 +1383,22 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
                           "a qualified name shall name a member of the class "
                           "its nested-name-specifier nominates",
                           "class.qual");
+    entity_index e = 0;
+    VTRY_SET(r, member_template_specialization(n, id, t, group, e));
+    return class_member_value(n, t, e, m);
+}
+
+/*
+ * [temp.arg.explicit]/4 with [over.over]/2: the one specialization the
+ * template-id id (at the name's token t) names among the member function
+ * templates group, every template argument explicit and none dependent,
+ * in e; n is the expression it is part of (C::f<A>, a.f<A>).
+ */
+analysis_result semantic_analysis::member_template_specialization(
+    SyntaxRef n, SyntaxElement id, token_index t,
+    owned_array<template_ref> &group, entity_index &e)
+{
+    analysis_result r = analysis_result::well_formed;
     /* [temp.arg.explicit]/3, [over.over]/2: of several templates, those
        the written arguments do not fit (a non-type argument of another
        type: V8Console::call<&V8Console::memoryGetterCallback>, overloaded
@@ -1473,11 +1509,10 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
         specified.resize(fixed);
         specified.append(rest);
     }
-    entity_index e = 0;
     VTRY_SET(r, instantiate(n, function_templates[ft].entity, specified.data(),
                             static_cast<uint32_t>(specified.size()), e));
     used(t, e);
-    return class_member_value(n, t, e, m);
+    return analysis_result::well_formed;
 }
 
 entity_index semantic_analysis::using_naming_class(token_index t) const

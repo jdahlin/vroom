@@ -4509,6 +4509,10 @@ class semantic_analysis
     /* [expr.prim.id.qual] */
     analysis_result qualified_id(QualifiedId n, expression_meaning &m);
     analysis_result qualified_template_id(SyntaxRef n, expression_meaning &m);
+    analysis_result
+    member_template_specialization(SyntaxRef n, SyntaxElement id, token_index t,
+                                   owned_array<template_ref> &group,
+                                   entity_index &e);
     /* [namespace.udecl]: the qualified-ids naming a member through a
        member using-declaration, by token, and their naming class, whose
        access the declaration gives */

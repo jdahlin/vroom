@@ -1516,6 +1516,8 @@ class parser
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
+    /* the token ahead is a , ) ] } or ; (no operand continues after it) */
+    bool ends_expression_at(unsigned ahead);
     /* whether the name after . or -> may be a template's, for a '<' after it */
     bool member_name_may_be_template(uint32_t name, bool qualified, bool known,
                                      scope_index scope);

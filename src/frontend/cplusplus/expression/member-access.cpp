@@ -846,6 +846,24 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             }
             return analysis_result::well_formed;
         }
+        /* [temp.arg.explicit]/4: g.f<A>, a template-id of a member
+           function template naming a static member function without a
+           call (every template argument written) */
+        SyntaxElement written_id = member_template_id(n);
+        if (name != callee && member_templates_of(e) &&
+            written_id.is(syntax_kind::simple_template_id,
+                          syntax_kind::template_id)) {
+            owned_array<template_ref> group;
+            function_template_overloads(member_templates_of(e), group);
+            entity_index specialization = {};
+            VTRY(sr, member_template_specialization(n, written_id, name, group,
+                                                    specialization));
+            if (entity_table[specialization].nonstatic_member)
+                return not_supported_because(
+                    n, "expr.ref",
+                    "a non-static member function template-id without a call");
+            return member_access(name, specialization, m);
+        }
         return not_supported_because(n, "over",
                                      "a member name that lookup does not find");
     }
