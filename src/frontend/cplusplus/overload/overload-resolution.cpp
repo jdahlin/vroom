@@ -636,10 +636,16 @@ analysis_result semantic_analysis::best_viable_function(
                         analysis_result r = analysis_result::ill_formed;
                         bool rolled_back = true;
                         if (elements.kind != sequence::form::bad) {
+                            /* [over.best.ics]/1, [basic.def.odr]/4: forming
+                               the sequence odr-uses no constructor (the
+                               one a candidate not chosen would call is not
+                               instantiated: its body may be ill-formed) */
                             substituting++;
+                            unevaluated++;
                             r = list_initialization(
                                 written_arguments.value()[k], list_target,
                                 false, value);
+                            unevaluated--;
                             substituting--;
                             rolled_back = undo_substitution(mark);
                         }
