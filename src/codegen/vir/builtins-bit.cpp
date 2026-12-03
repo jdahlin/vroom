@@ -81,6 +81,22 @@ static uint32_t virbuild_bswap(codegen_context *e, uint32_t ty, uint32_t x)
     return virbuild_insn_append(e, vir::VIR_OP_BSWAP, ty, 0, x, 0, 0);
 }
 
+namespace codegen
+{
+/* ffs: 0 for 0, else one more than the trailing zeros */
+static uint32_t virbuild_find_first_set(codegen_context *e, uint32_t ty,
+                                        uint32_t x)
+{
+    uint32_t zero = virbuild_constant_integer(e, ty, 0);
+    uint32_t nz = virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                                       1, x, zero, 0);
+    uint32_t t = virbuild_insn_append(e, vir::VIR_OP_CTZ, ty, 0, x, 0, 0);
+    t = virbuild_insn_append(e, vir::VIR_OP_ADD, ty, 0, t,
+                             virbuild_constant_integer(e, ty, 1), 0);
+    return virbuild_insn_append(e, vir::VIR_OP_SELECT, ty, 0, nz, t, zero);
+}
+} // namespace codegen
+
 VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
                                    codegen_value a)
 {
@@ -105,6 +121,9 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
         {cc::CC_BUILTIN_PARITY, virbuild_population_parity},
         {cc::CC_BUILTIN_PARITYL, virbuild_population_parity},
         {cc::CC_BUILTIN_PARITYLL, virbuild_population_parity},
+        {cc::CC_BUILTIN_FFS, codegen::virbuild_find_first_set},
+        {cc::CC_BUILTIN_FFSL, codegen::virbuild_find_first_set},
+        {cc::CC_BUILTIN_FFSLL, codegen::virbuild_find_first_set},
     };
     lower_bit_builtin lower = nullptr;
     for (auto binding : bindings) {
