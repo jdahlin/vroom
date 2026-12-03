@@ -1380,6 +1380,12 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
             sa.closure_reuse = saved;
         }
     } reuse_scope(*this);
+    /* [expr.prim.lambda.closure]/1: a lambda-expression of a declaration's
+       initializer outside a function body, which the overload resolution of
+       the initialization analyses again (a trial per candidate), is one
+       closure type: kept for the declaration */
+    if (!function_state.active && !closure_reuse && !instantiation_depth)
+        closure_reuse = entity_index{declaration.index().index() | 0x80000000u};
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         template_ref ct = 0;
         if (specifiers[0].is_identifier()) {
