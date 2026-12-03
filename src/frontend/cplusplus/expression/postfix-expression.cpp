@@ -2663,6 +2663,13 @@ analysis_result semantic_analysis::member_callee(
             name_uses.resize(uses_before);
             return analysis_result::well_formed;
         }
+        /* [class.copy.assign]/2: C::operator=(x) names the implicit copy
+           and move assignment operators too, which are candidates beside
+           the class's operator= templates */
+        if (tokens.identifier(name) ==
+            operator_name(preprocessing_op_or_punc::EQUAL)) {
+            VTRY(declared, named_assignment_operators(scope.entity, callee));
+        }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              lookup_filter::any);
         named_in = scope.entity;
