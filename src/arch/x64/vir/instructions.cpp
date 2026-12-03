@@ -238,6 +238,11 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
     if (i->op == vir::VIR_OP_RETADDR) {
         l.offset = 8;
         x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
+    } else if (!level && L->ms) {
+        /* Windows: the establisher frame (rbp less the save area, as clang's
+           llvm.frameaddress), which MinGW's setjmp hands UCRT's unwinding longjmp */
+        x64_record_emit_three_registers(e, X64_OP_FRAMEADDR, 8, d,
+                                        X64_REGISTER_NONE, X64_REGISTER_NONE);
     }
 }
 
@@ -714,6 +719,18 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64_OP_ANDI, 8, d, d,
                                         X64_REGISTER_NONE)
             ->immediate = -16;
+        if (L->ms) {
+            /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
+               page, rax the size (it keeps every register; rax's value waits in the
+               scratch register) */
+            if (d != RAX) {
+                x64_mov(e, L->general_temporary, RAX);
+                x64_mov(e, RAX, d);
+            }
+            x64_record_emit(e, X64_OP_PROBE);
+            if (d != RAX)
+                x64_mov(e, RAX, L->general_temporary);
+        }
         x64_record_emit_three_registers(e, X64_OP_SUB, 8, RSP, RSP, d);
         x64_mov(e, d, RSP);
         return;
@@ -730,6 +747,29 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     case vir::VIR_OP_SETJMP:
         codegen::x64_vir_setjmp_lower(L, a, d);
         return;
+    case vir::VIR_OP_VA_START: {
+        /* System V: the register save area's va_list; Windows x64: the word after the named ones (the prologue stored the register words) */
+        const vir::Function *f = L->function;
+        if (!L->ms) {
+            if (!e->x64_context->variadic_save_slot)
+                x64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
+            x64::vir_va_start_lower(L, a);
+            return;
+        }
+        uint32_t named = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET)
+            named++;
+        codegen_lvalue first = {.kind = CODEGEN_LVALUE_FRAME,
+                                .align = 8,
+                                .offset = 16 + 8 * static_cast<int64_t>(named)};
+        codegen_lvalue ap = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(a)};
+        x64_record_emit_memory(e, X64_OP_LEA, 8, L->general_temporary, &first,
+                               false);
+        x64_record_emit_memory(e, X64_OP_ST, 8, L->general_temporary, &ap,
+                               false);
+        return;
+    }
     case vir::VIR_OP_PREFETCH: {
         char text[64];
 
@@ -946,11 +986,6 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit(e, X64_OP_BARRIER);
         x64_vir_barrier_text(L, i->flags);
         return;
-    case vir::VIR_OP_VA_START:
-        if (L->ms || !e->x64_context->variadic_save_slot)
-            x64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
-        x64::vir_va_start_lower(L, a);
-        return;
     case vir::VIR_OP_MEMCPY:
     case vir::VIR_OP_MEMSET:
         if (x64_vir_memory_block_is_small(L->function, i)) {
@@ -1003,7 +1038,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 x64_vir_argument_register(L->function, i->b, k, &off, L->ms);
             if (r == vir::VIR_REGISTER_NONE) {
                 uint32_t bytes =
-                    x64_vir_stack_object_size(L->function, i->b, k);
+                    x64_vir_stack_object_size(L->function, i->b, k, L->ms);
                 int word_bytes = 8;
                 if (bytes)
                     word_bytes = static_cast<int>(bytes);
@@ -1048,7 +1083,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 continue;
             uint32_t value = L->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
-            uint32_t bytes = x64_vir_stack_object_size(L->function, i->b, k);
+            uint32_t bytes =
+                x64_vir_stack_object_size(L->function, i->b, k, L->ms);
             if (bytes) {
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
@@ -1176,8 +1212,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                       &stack,
                                       L->ms) == vir::VIR_REGISTER_NONE) {
             codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME, .offset = stack};
-            bool mem = x64_vir_stack_object_size(
-                           L->function, L->function->signature, word) != 0;
+            bool mem =
+                x64_vir_stack_object_size(L->function, L->function->signature,
+                                          word, L->ms) != 0;
             int selected_3;
             if (mem) {
                 selected_3 = X64_OP_LEA;
