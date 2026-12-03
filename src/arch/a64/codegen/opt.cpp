@@ -2051,8 +2051,11 @@ static bool fconst(codegen_context *e, uint32_t k)
                 continue;
             int64_t v = i->size ? in[d].immediate
                                 : static_cast<int64_t>(
-                                      static_cast<int32_t>(in[d].immediate)),
-                    u = v < 0 ? -v : v;
+                                      static_cast<int32_t>(in[d].immediate));
+            /* (|v| through uint64_t: INT64_MIN stays itself, refused below) */
+            int64_t u = v;
+            if (v < 0)
+                u = static_cast<int64_t>(0 - static_cast<uint64_t>(v));
             static const uint8_t to[] = {
                 [A64_OP_ADD] = A64_OP_ADDI,   [A64_OP_SUB] = A64_OP_SUBI,
                 [A64_OP_ADDS] = A64_OP_ADDSI, [A64_OP_SUBS] = A64_OP_SUBSI,
