@@ -309,6 +309,10 @@ wasm)
 	step wasm64       python3 bench/vcc-wasm.py -j "$J"
 	;;
 win64)
+	# switched off since 2026-12-03: VIR, the only code generator, has no
+	# Windows long double yet (src/codegen/vir/lower-soft-float.cpp)
+	skip win64 "Windows is switched off"
+	exit 0
 	# Windows x64 (doc/PLAN-win64.md WIN9): x86-64 Linux with Wine and the
 	# llvm-mingw sysroot (ci/setup-debian.sh win64).  Clang and lld are the
 	# oracle only.  The programs that pass are exported with a manifest for

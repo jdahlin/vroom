@@ -21,7 +21,11 @@ on:
 permissions:
   contents: read
 jobs:
+  # Windows is switched off since 2026-12-03: VIR, now the only code
+  # generator, has no Windows long double yet.  Remove the `if: false` lines
+  # to bring the jobs back.
   wine:
+    if: false
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 45
@@ -71,7 +75,7 @@ jobs:
           if-no-files-found: error
   native:
     needs: wine
-    if: ${{ !cancelled() }}
+    if: false
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
