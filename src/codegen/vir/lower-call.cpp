@@ -301,6 +301,9 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         /* (of binary128 members, or of 16-byte vectors: as many q registers) */
         if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 16)
             hfa_member = 16;
+        /* (of 8-byte vectors: as many d registers, their bits as doubles') */
+        if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 8)
+            hfa_member = 8;
         /* (an empty C record, of size 0: no register and no stack, as clang) */
         if (!size) {
             memset(a, 0, sizeof *a);
