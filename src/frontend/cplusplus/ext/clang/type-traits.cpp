@@ -576,9 +576,19 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
                     return false;
         }
     }
+    /* [stmt.return]/3: the returned object's destructor is potentially
+       invoked: a deleted or (in that unrelated context) non-public one
+       makes the return ill-formed */
+    if (t.kind == type_kind::class_type) {
+        entity_index d = entity_table[t.entity].details().destructor;
+        if (d && (entity_table[d].deleted || entity_table[d].access))
+            return false;
+    }
+    /* [dcl.init]/17.6.2: an object of the class or of a class derived from
+       it is copied by the class's constructors */
     if (!s.function && t.kind == type_kind::class_type &&
         type_table[value.type.unqualified()].kind == type_kind::class_type &&
-        type_table[value.type.unqualified()].entity == t.entity) {
+        same_or_derived_class(value, t.entity)) {
         /* [dcl.init]/17.6.2: copy-initialization from the class's own type
            considers all its constructors, [temp.mem]/1: the specializations
            of its constructor templates too, which a template taking the
