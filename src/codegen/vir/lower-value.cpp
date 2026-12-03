@@ -803,8 +803,23 @@ VPRIV codegen_value virbuild_wconst(codegen_context *e, i128 v)
 VPRIV codegen_value virbuild_wbitint(codegen_context *e, codegen_value v,
                                      unsigned bits, bool sgn)
 {
-    (void)v, (void)bits, (void)sgn;
-    virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+    /* a _BitInt(65..127) in its 16-byte object: the high word extended
+       from bit bits - 64, as x64_wbitint */
+    if (bits >= 128)
+        return v;
+    if (bits <= 64)
+        virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+    virbuild_wide_target_check(e);
+    uint32_t w[2];
+    virbuild_wide_unpack(e, v, w);
+    uint32_t k = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 128 - bits);
+    uint32_t hi = virbuild_insn_append(e, vir::VIR_OP_SHL, vir::VIR_TYPE_I64, 0,
+                                       w[1], k, 0);
+    uint32_t op = vir::VIR_OP_LSHR;
+    if (sgn)
+        op = vir::VIR_OP_ASHR;
+    hi = virbuild_insn_append(e, op, vir::VIR_TYPE_I64, 0, hi, k, 0);
+    return virbuild_wide_pack(e, w[0], hi);
 }
 VPRIV codegen_value virbuild_bigconst(codegen_context *e,
                                       cc::ast_qualified_type t,
