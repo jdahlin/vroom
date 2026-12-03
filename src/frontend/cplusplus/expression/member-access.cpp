@@ -353,7 +353,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         address.evaluation = constness::not_constant;
         address.node =
             expression_node(semantic_kind::address, address, at, m.node);
-        for (entity_index fn = e; fn;
+        /* (an overload set's: the call deduces the function it chooses) */
+        for (entity_index fn = e; fn && !x.details().next_overload;
              fn = entity_table[fn].details().next_overload)
             if (contains_placeholder(
                     type_table[entity_table[fn].type.unqualified()].operand))

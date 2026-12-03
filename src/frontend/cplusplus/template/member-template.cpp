@@ -737,13 +737,9 @@ analysis_result semantic_analysis::member_template_call(
     if (!written && entity_table[held].kind == entity_kind::function) {
         owned_array<entity_index> functions;
         overload_set(held, functions);
-        /* [dcl.spec.auto]/12: their return types, deduced from their
-           bodies */
-        for (entity_index fn : functions)
-            if (entity_table[fn].kind == entity_kind::function &&
-                contains_placeholder(
-                    type_table[entity_table[fn].type.unqualified()].operand))
-                deduce_member_body_now(fn);
+        /* [dcl.spec.auto]/12: the return type of the function chosen is
+           deduced from its body, below; a candidate's body is not
+           instantiated by the call that does not choose it */
         function_candidates(functions, object.has_value(), candidates,
                             first_arguments);
     }
@@ -804,6 +800,11 @@ analysis_result semantic_analysis::member_template_call(
         VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
                                 ft.parameter_count, f));
     }
+    /* [dcl.spec.auto]/12: its return type is needed by the call */
+    if (entity_table[f].kind == entity_kind::function &&
+        contains_placeholder(
+            type_table[entity_table[f].type.unqualified()].operand))
+        deduce_member_body_now(f);
     if (!entity_table[f].nonstatic_member) {
         entity_index callee;
         if (explicit_object_pending && entity_table[f].explicit_object)

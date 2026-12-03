@@ -248,6 +248,12 @@ semantic_analysis::resolve_call(SyntaxRef n,
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
     entity_index c = set[chosen];
+    /* [dcl.spec.auto]/12: the return type of the function chosen is
+       deduced from its body: the candidates' were not */
+    if (entity_table[c].kind == entity_kind::function &&
+        contains_placeholder(
+            type_table[entity_table[c].type.unqualified()].operand))
+        deduce_member_body_now(c);
     if (entity_table[c].nonstatic_member && !object)
         /* a non-static member function chosen for a call without an object
            ([class.mfct.non-static]/3, ill-formed): not analysed */
