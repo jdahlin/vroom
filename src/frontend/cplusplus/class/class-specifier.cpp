@@ -2168,7 +2168,22 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                an alias-declaration", a member-declaration ([class.mem]/1) */
             qualified_type type;
             uint32_t alignment = 0;
-            VTRY(r, alias_type(a, type, alignment));
+            analysis_result r = alias_type(a, type, alignment);
+            if (r != analysis_result::well_formed) {
+                /* a member alias not analysed still declares its name: a
+                   later use in the class finds that, not a name of an
+                   enclosing class or its bases (LLVM's
+                   SDNode::use_iterator::value_type before value_type *) */
+                uint32_t name = tokens.identifier(a.first_token() + 1);
+                if (r == analysis_result::unsupported && name &&
+                    !entity_table.find(c, name)) {
+                    entity_index held =
+                        entity_table.make(entity_kind::none, name, c);
+                    entity_table.bind(c, name, held);
+                    note_held(held);
+                }
+                return r;
+            }
             specified s;
             s.typedef_ = true;
             s.type = type;
@@ -3410,15 +3425,18 @@ analysis_result semantic_analysis::member_declarator(
             VTRY(checked, literal_operator_declaration(declaration, e));
         }
         if (has_defaults) {
+            /* [basic.stc.dynamic.allocation]/1: "The first parameter
+               shall not have an associated default argument"; a later one
+               may (LLVM's yaml::Node::operator new(size_t,
+               BumpPtrAllocator &, size_t Alignment = 16)) */
             if (entity_table[e].details().allocation !=
-                allocation_function::none)
-                /* [basic.stc.dynamic.allocation]/1: "The first parameter
-                   shall not have an associated default argument"; which
-                   parameter has one is known once the defaults are
-                   analysed, after the class */
-                return not_supported_because(
-                    declaration, "basic.stc.dynamic.allocation",
-                    "a default argument on an allocation function");
+                    allocation_function::none &&
+                !parameters.empty() && parameters[0].default_argument)
+                return ill_formed(declaration,
+                                  "the first parameter of an allocation "
+                                  "function shall not have a default "
+                                  "argument",
+                                  "basic.stc.dynamic.allocation");
             if (entity_table[e].operator_function &&
                 entity_table[e].details().allocation ==
                     allocation_function::none &&

@@ -901,7 +901,16 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         }
     }
     bool reserved = reserved_placement(function) && !array;
-    if (placement && !reserved)
+    /* [expr.new]/28: the deallocation function is matched against the
+       allocation function selected, not the arguments written: one whose
+       later parameters all have default arguments is a placement form too
+       (clang) */
+    bool placement_form =
+        placement ||
+        (!over_aligned &&
+         type_table[entity_table[function].type.unqualified()].parameter_count >
+             1);
+    if (placement_form && !reserved)
         VTRY_SET(r, placement_deallocation(n, function,
                                            {placement_arguments.data(),
                                             placement_arguments.size()},
@@ -1130,7 +1139,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        unwinding) */
     /* an array's: only where its elements' initialization may throw; its
        size is not known to the unwinding code, so only an unsized one */
-    if (value.node && !placement && !over_aligned && (!array || c)) {
+    if (value.node && !placement_form && !over_aligned && (!array || c)) {
         entity_index deallocation = 0;
         bool sized = false;
         /* (an array's cookie, if any, selects between the two forms as for

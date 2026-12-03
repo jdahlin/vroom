@@ -616,6 +616,9 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        return_typestate (an argument count and kind to check),
        pass_object_size */
     {"optnone", 0},
+    /* clang's minsize: optimize the function for size (LLVM's
+       LLVM_ATTRIBUTE_MINSIZE), a hint with no effect on meaning */
+    {"minsize", 0},
     {"consumable", 0},
     {"callable_when", 0},
     {"param_typestate", 0},
