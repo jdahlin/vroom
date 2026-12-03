@@ -529,6 +529,11 @@ name_kind declared_names::lookup_qualified(scope_index in, uint32_t name,
     }
     if (!d)
         d = find(in, name, 0, concrete);
+    /* a nested class read in its enclosing class's first pass has its
+       members rolled back (class_body: names_only) and kept only in its
+       snapshot: once its '}' is passed they are the class's members */
+    if (!d && scopes[in].complete && !encloses_current(in))
+        d = find(scopes[in].complete, name, 0, concrete);
     if (d) {
         found = d->kind;
         /* [temp.dep]/1: outside a template nothing depends on a template
