@@ -464,6 +464,19 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     return false;
                 }
             }
+            /* (an explicitly specified unscoped enumerator for a parameter
+               of the enumeration that names an integral parameter of the
+               template: substituted first, it is the promoted value
+               ([temp.deduct]/2, [conv.prom]/4): LLVM's PointerSumType
+               LookupOverload<N>) */
+            if (set[k] && deduced[k].kind == template_argument::kind_t::value &&
+                y.kind == template_argument::kind_t::value &&
+                deduced[k].value == y.value && is_integral(y.type) &&
+                type_table[deduced[k].type.unqualified()].kind ==
+                    type_kind::enumeration &&
+                !entity_table[type_table[deduced[k].type.unqualified()].entity]
+                     .scoped)
+                continue;
             if (set[k] && !(deduced[k] == y))
                 return false;
             deduced[k] = y;

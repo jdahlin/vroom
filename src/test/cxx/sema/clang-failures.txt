@@ -674,3 +674,4 @@ verdict SemaTemplate/typename-specifier.cpp -std=c++98 -Wno-unused -fms-compatib
 verdict SemaTemplate/typename-specifier.cpp -std=c++98 -Wno-unused: ill-formed for us, accepted by clang: line 244 (1 declarations)
 verdict SemaTemplate/typename-specifier.cpp -std=gnu++17 -Wno-unused -fms-compatibility -DMSVC: ill-formed for us, accepted by clang: line 244 (1 declarations)
 verdict SemaTemplate/typename-specifier.cpp -std=gnu++17 -Wno-unused: ill-formed for us, accepted by clang: line 244 (1 declarations)
+verdict SemaTemplate/typo-dependent-name.cpp -std=c++14: ill-formed for us, accepted by clang: line 48 (1 declarations)

@@ -139,6 +139,11 @@ node_index parser::using_declarator()
                     name_kind::template_name) {
                     kind = name_kind::template_name;
                     owned = in_base;
+                } else if (names.declared_only_as_member_type_template(name)) {
+                    /* (a base the parser does not resolve, a partial
+                       specialization's: every member template of the name
+                       read is a class or alias template) */
+                    kind = name_kind::template_name;
                 }
             }
         }

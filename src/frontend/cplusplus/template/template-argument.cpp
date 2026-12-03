@@ -1304,12 +1304,22 @@ analysis_result semantic_analysis::template_argument_for(
                std::size_t one's argument) is made and checked for
                narrowing with the instantiation's value */
             qualified_type from = entity_table[named].type;
+            /* [conv.prom]/4: an unscoped enumeration's value promotes to an
+               integral type, as a converted constant expression may
+               ([expr.const]/10): such a parameter (TagT N with TagT an
+               enumeration, LLVM's PointerSumType) is as an integral one */
+            bool integral_from = is_integral(from);
+            if (type_table[from.unqualified()].kind == type_kind::enumeration &&
+                !entity_table[type_table[from.unqualified()].entity].scoped &&
+                is_integral(to) &&
+                fundamental_of(to) != fundamental_type::bool_)
+                integral_from = true;
             /* (not in a function parameter's type or a specialization's
                arguments, which deduction matches against: [temp.deduct.type]
                /17's types shall not differ there, which it does not
                check) */
             deferred = deferred ||
-                       (is_integral(from) && is_integral(to) &&
+                       (integral_from && is_integral(to) &&
                         fundamental_of(to) != fundamental_type::bool_ &&
                         !parameter_specifiers && !declaring_specializations);
             /* (a class parameter's argument is converted from another
@@ -1323,10 +1333,9 @@ analysis_result semantic_analysis::template_argument_for(
                the deduction, which fails then); cv-qualifiers of the
                parameter's type are ignored ([temp.param]/6) */
             bool matched_elsewhere =
-                is_integral(to) &&
-                (type_table[from.unqualified()].kind ==
-                     type_kind::template_parameter ||
-                 (parameter_specifiers && is_integral(from)));
+                is_integral(to) && (type_table[from.unqualified()].kind ==
+                                        type_kind::template_parameter ||
+                                    (parameter_specifiers && integral_from));
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
@@ -1337,7 +1346,11 @@ analysis_result semantic_analysis::template_argument_for(
                 out.kind = template_argument::kind_t::value;
                 out.type = to;
                 /* (what the deduction compares with the argument's type) */
-                if (matched_elsewhere)
+                /* (an unscoped enumeration's: the integral parameter's
+                   type it promotes to) */
+                if (matched_elsewhere &&
+                    (is_integral(from) || type_table[from.unqualified()].kind ==
+                                              type_kind::template_parameter))
                     out.type = entity_table[named].type;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
