@@ -1055,7 +1055,18 @@ analysis_result semantic_analysis::captured_this(token_index t,
                                        "in a member function or a default "
                                        "member initializer",
                                        "expr.prim.this");
-        if (unevaluated || l.sealed)
+        /* [expr.prim.lambda.capture]/7: a use of this that is no odr-use
+           (an unevaluated operand, or the trial of a conversion sequence)
+           captures nothing: only its type matters */
+        if (unevaluated) {
+            m = expression_meaning();
+            m.category = value_category::prvalue;
+            m.type = l.enclosing_this;
+            m.evaluation = constness::not_constant;
+            m.node = expression_node(semantic_kind::constant, m, t, 0);
+            return analysis_result::well_formed;
+        }
+        if (l.sealed)
             return not_supported_because(
                 current_declaration, "expr.prim.lambda.capture",
                 "a use of this in an unevaluated or already analysed lambda");
