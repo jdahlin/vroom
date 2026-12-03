@@ -385,6 +385,24 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
 }
 
 /* the traits; known is false when the analysis cannot tell */
+/* the deprecated copy and assignment traits (__has_trivial_copy,
+   __has_trivial_assign, __has_nothrow_copy, __has_nothrow_assign) */
+static bool copy_or_assign_trait(int which)
+{
+    auto w = static_cast<unary_trait_kind>(which);
+    return w == unary_trait_kind::has_trivial_copy ||
+           w == unary_trait_kind::has_trivial_assign ||
+           w == unary_trait_kind::has_nothrow_copy ||
+           w == unary_trait_kind::has_nothrow_assign;
+}
+
+static bool assign_trait(int which)
+{
+    auto w = static_cast<unary_trait_kind>(which);
+    return w == unary_trait_kind::has_trivial_assign ||
+           w == unary_trait_kind::has_nothrow_assign;
+}
+
 bool semantic_analysis::class_property_trait(int which, qualified_type t,
                                              bool &answer)
 {
@@ -431,8 +449,6 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     }
     /* a POD: trivial and standard-layout ([class.prop]); a scalar is */
     case unary_trait_kind::is_pod: {
-        if (unbounded)
-            return false;
         bool trivial = false, layout = false;
         if (is_class &&
             clang_template_default_constructor_of(entity_table[c])) {
@@ -470,6 +486,8 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     }
     /* [basic.types]/10 (literal_type), "unknown" is not answered */
     case unary_trait_kind::is_literal: {
+        if (kind == type_kind::function)
+            return true;
         constness literal = literal_type(t);
         if (literal == constness::unknown)
             return false;
@@ -483,11 +501,25 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case unary_trait_kind::has_trivial_constructor:
     case unary_trait_kind::has_trivial_copy:
     case unary_trait_kind::has_trivial_assign: {
-        if (unbounded || kind == type_kind::function ||
-            kind == type_kind::lvalue_reference ||
-            kind == type_kind::rvalue_reference ||
+        /* [ext:clang_type_traits] void, a function: false; a reference:
+           a trivial copy, nothing else; T[] as T */
+        if (kind == type_kind::function ||
             fundamental_of(t) == fundamental_type::void_)
-            return false;
+            return true;
+        if (kind == type_kind::lvalue_reference ||
+            kind == type_kind::rvalue_reference) {
+            answer = static_cast<unary_trait_kind>(which) ==
+                     unary_trait_kind::has_trivial_copy;
+            return true;
+        }
+        /* [impl.clang] an array's copy and assignment are answered by
+           whether it is a POD type, not by its element's members */
+        if (array && copy_or_assign_trait(which)) {
+            if (const_qualified && assign_trait(which))
+                return true;
+            return class_property_trait(
+                static_cast<int>(unary_trait_kind::is_pod), t, answer);
+        }
         if (!is_class) {
             answer = true;
             if (static_cast<unary_trait_kind>(which) ==
@@ -538,12 +570,24 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case unary_trait_kind::has_nothrow_constructor:
     case unary_trait_kind::has_nothrow_move_assign: {
         unary_trait_kind w = static_cast<unary_trait_kind>(which);
-        if (unbounded || kind == type_kind::function ||
-            kind == type_kind::lvalue_reference ||
-            kind == type_kind::rvalue_reference ||
+        /* (as above: __has_nothrow_copy of a reference is true) */
+        if (kind == type_kind::function ||
             fundamental_of(t) == fundamental_type::void_)
-            return false;
+            return true;
+        if (kind == type_kind::lvalue_reference ||
+            kind == type_kind::rvalue_reference) {
+            answer = w == unary_trait_kind::has_nothrow_copy;
+            return true;
+        }
         bool assign = w == unary_trait_kind::has_nothrow_assign;
+        /* [impl.clang] an array's copy and assignment are answered by
+           whether it is a POD type, not by its element's members */
+        if (array && copy_or_assign_trait(which)) {
+            if (const_qualified && assign_trait(which))
+                return true;
+            return class_property_trait(
+                static_cast<int>(unary_trait_kind::is_pod), t, answer);
+        }
         if (!is_class) {
             answer = !(assign && const_qualified);
             return true;
@@ -594,8 +638,6 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         return answer;
     }
     case unary_trait_kind::has_unique_object_representations:
-        if (unbounded)
-            return false;
         if (kind == type_kind::lvalue_reference ||
             kind == type_kind::rvalue_reference) {
             answer = false;

@@ -302,6 +302,39 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
     const struct type *record = &type_table[t.unqualified()];
     type_kind kind = record->kind;
     fundamental_type f = fundamental_of(t);
+    /* [ext:clang_type_traits] the class-property traits of _Atomic(T)
+       and _Complex T, as clang answers them: an atomic type is
+       destructible and literal and nothing else; a complex type is as a
+       scalar, but an aggregate, and without unique object
+       representations */
+    if ((kind == type_kind::atomic || kind == type_kind::complex) &&
+        which >= static_cast<int>(unary_trait_kind::is_abstract) &&
+        which != static_cast<int>(unary_trait_kind::is_complete_type) &&
+        which != static_cast<int>(unary_trait_kind::is_implicit_lifetime)) {
+        auto w = static_cast<unary_trait_kind>(which);
+        bool scalar_like = w == unary_trait_kind::is_trivially_destructible ||
+                           w == unary_trait_kind::is_destructible ||
+                           w == unary_trait_kind::is_nothrow_destructible ||
+                           w == unary_trait_kind::is_literal;
+        bool complex_false =
+            w == unary_trait_kind::is_abstract ||
+            w == unary_trait_kind::is_polymorphic ||
+            w == unary_trait_kind::is_empty ||
+            w == unary_trait_kind::is_final ||
+            w == unary_trait_kind::has_virtual_destructor ||
+            w == unary_trait_kind::has_unique_object_representations;
+        bool known = scalar_like || complex_false ||
+                     w == unary_trait_kind::is_aggregate ||
+                     (w >= unary_trait_kind::is_trivial &&
+                      w <= unary_trait_kind::has_nothrow_move_assign);
+        if (!known)
+            return false;
+        if (kind == type_kind::atomic)
+            value = scalar_like;
+        else
+            value = !complex_false;
+        return true;
+    }
     if (kind == type_kind::atomic || kind == type_kind::complex ||
         kind == type_kind::none || kind == type_kind::placeholder ||
         kind == type_kind::pack_expansion ||
