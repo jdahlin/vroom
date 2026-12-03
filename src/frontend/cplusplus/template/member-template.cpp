@@ -913,7 +913,10 @@ analysis_result semantic_analysis::bound_member_call(
     entity_index named_in = object_class;
     if (through)
         named_in = through;
-    if (!accessible(f, named_in))
+    /* [class.protected]: a protected member named through a base class
+       (I::f, naming class I) is used on an object of the using class's
+       type: the object's class is the one the access is checked for */
+    if (!accessible(f, named_in) && !(through && accessible(f, object_class)))
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
         return ill_formed(n,
