@@ -3532,7 +3532,6 @@ SemaCXX/std-compare-cxx2a.cpp:45 -pedantic -Wsign-compare -std=c++2a
 SemaCXX/std-compare-cxx2a.cpp:59 -pedantic -Wsign-compare -std=c++2a
 SemaCXX/std-compare-cxx2a.cpp:77 -pedantic -Wsign-compare -std=c++2a -DTEST_TRIVIAL=1
 SemaCXX/struct-class-redecl.cpp:10 -std=gnu++17 -Wmismatched-tags
-SemaCXX/template-ambiguous-overload.cpp:15 -std=gnu++17
 SemaCXX/template-specialization.cpp:10 -std=gnu++17
 SemaCXX/template-specialization.cpp:18 -std=gnu++17
 SemaCXX/thread-specifier.cpp:25 -std=c++23

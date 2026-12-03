@@ -2885,6 +2885,27 @@ analysis_result semantic_analysis::template_callee_parts(
         owned_array<template_ref> group;
         function_template_overloads(function_templates[function_template].name,
                                     group);
+        /* [namespace.udir]/6: and those of the namespaces a using-directive
+           nominates (LLVM's static encodeCrel<Is64>(ArrayRef) beside
+           ELF::encodeCrel<Is64, RelocsTy, F> under using namespace
+           llvm::ELF): each takes the explicit arguments */
+        if (!qualified && group.size() == 1) {
+            owned_array<entity_index> declared;
+            size_t uses_before = name_uses.size();
+            {
+                scoped_value<owned_array<entity_index> *> collecting(
+                    collected_names, &declared);
+                lookup_unqualified(tokens.identifier(name), lookup_filter::any);
+            }
+            name_uses.resize(uses_before);
+            for (entity_index held : declared) {
+                owned_array<template_ref> extra;
+                function_template_overloads(held, extra);
+                for (template_ref g : extra)
+                    if (g != group[0])
+                        group.append(g);
+            }
+        }
         if (group.size() > 1) {
             overloaded_written.clear();
             overloaded_written_expansion.clear();
