@@ -637,7 +637,8 @@ namespace cc
 {
 /* __builtin_arm_rsr64("REG"): an asm body of mrs, as clang's
    llvm.read_register; the register named by a string literal of letters,
-   digits and '_' (s1_0_c0_c0_0 forms too).  0 when the argument is not one. */
+   digits and '_' (s1_0_c0_c0_0 forms too); anything else an error, as
+   clang's. */
 uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
                             cc::ast_qualified_type result, uint32_t loc)
 {
@@ -645,17 +646,20 @@ uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
     while (AST_NODE(m)->op == cc::AST_NODE_CAST ||
            AST_NODE(m)->op == cc::AST_NODE_ADDRESS)
         m = AST_NODE(m)->a;
-    if (AST_NODE(m)->op != cc::AST_NODE_STRING)
-        return 0;
+    if (AST_NODE(m)->op != cc::AST_NODE_STRING) {
+        cc::report_error(c, loc, "expression is not a string literal");
+        return cc::node_error_new(c, loc);
+    }
     const cstr *name = &c->strs[AST_NODE(m)->a];
-    if (name->esz != 1 || name->n < 2 || name->n > 64)
-        return 0;
-    for (size_t i = 0; i + 1 < name->n; i++) {
+    bool ok = name->esz == 1 && name->n >= 2 && name->n <= 64;
+    for (size_t i = 0; ok && i + 1 < name->n; i++) {
         char ch = name->s[i];
-        bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                  (ch >= '0' && ch <= '9') || ch == '_';
-        if (!ok)
-            return 0;
+        ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+             (ch >= '0' && ch <= '9') || ch == '_';
+    }
+    if (!ok) {
+        cc::report_error(c, loc, "invalid special register for builtin");
+        return cc::node_error_new(c, loc);
     }
     char text[160];
     snprintf(text, sizeof text,

@@ -63,11 +63,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
                                      cc::ast_qualified_type ty, uint32_t loc,
                                      const cc::IdList *args)
 {
-    if (id == cc::CC_BUILTIN_ARM_RSR && args->n == 1) {
-        uint32_t body = cc::arm_rsr_body_build(c, args->v[0], ty, loc);
-        if (body)
-            return body;
-    }
+    if (id == cc::CC_BUILTIN_ARM_RSR && args->n == 1)
+        return cc::arm_rsr_body_build(c, args->v[0], ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
 	   unknown. Read the sibling count at the query, not at declaration.
 	   Restrict this lowering to a stable base so no operand effects are lost. */
