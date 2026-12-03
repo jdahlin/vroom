@@ -3412,10 +3412,16 @@ analysis_result semantic_analysis::template_call(
             lookup_unqualified(tokens.identifier(name), lookup_filter::any);
         }
         name_uses.resize(uses_before);
-        for (entity_index d : declared)
+        for (entity_index d : declared) {
             if (entity_table[d].kind == entity_kind::function &&
                 is_namespace(entity_table[d].enclosing))
                 others.append(d);
+            /* a namespace that declares templates of the name has them
+               under a held name: the functions beside them too
+               (LLVM's llvm::unwrap and llvm::object::unwrap) */
+            else if (entity_table[d].held_by_template)
+                inline_set_functions(d, functions);
+        }
     }
     /* [basic.lookup.argdep]/3: the non-template functions argument-dependent
        lookup found are candidates too, every overload of each */
