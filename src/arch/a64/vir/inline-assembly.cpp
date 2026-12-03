@@ -172,6 +172,13 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     for (uint32_t k = 0; k < nsve; k++)
         if (sve[k] & VIR_ASM_SVE_READ)
             codegen::a64_vir_sve_access(rb, "ldr", sve[k]);
+    /* fp clobbered where the frame record must stay: x29 pushed around the
+       text (its operands are in registers, none addressed from sp) */
+    bool keep_fp = L->fp_kept_on_stack && (masks[1] >> 29 & 1);
+    if (keep_fp && go)
+        a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+    if (keep_fp)
+        common::vtext_string_append(rb, "str\tx29, [sp, #-16]!\n\t");
     /* __int128 register operands: their pair loaded before, stored after */
     for (uint32_t k = 0; k < npairs; k++)
         if (pairs[k] & VIR_ASM_SVE_READ)
@@ -180,6 +187,8 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     for (uint32_t k = 0; k < npairs; k++)
         if (pairs[k] & VIR_ASM_INOUT)
             codegen::a64_vir_pair_access(rb, "\n\tstp", pairs[k]);
+    if (keep_fp)
+        common::vtext_string_append(rb, "\n\tldr\tx29, [sp], #16");
     for (uint32_t k = 0; k < nsve; k++)
         if (sve[k] & VIR_ASM_INOUT)
             codegen::a64_vir_sve_access(rb, "\n\tstr", sve[k]);

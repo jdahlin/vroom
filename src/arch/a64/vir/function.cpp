@@ -607,10 +607,14 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
        callee-saved registers, addressed from sp; else the function falls
        back */
     bool clobbers_fp = asm_clobbers[0] >> 29 & 1;
-    if (clobbers_fp)
-        for (const auto &in : common::vspan(f->insns, f->insn_count))
-            if (vir::op_is_call(in.op))
-                a64_vir_fail(&L, VIRBUILD_FAILURE(inline_assembly));
+    /* (a function that calls has a frame record: the asm keeps x29 on the
+       stack around its text, so the record stays valid) */
+    L.fp_kept_on_stack = false;
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (clobbers_fp && vir::op_is_call(in.op))
+            L.fp_kept_on_stack = true;
+    if (L.fp_kept_on_stack)
+        clobbers_fp = false;
     for (int r = 8; r < 16; r++)
         if (V->allocation.callee[1] >> r & 1)
             L.callee_saved_float_offsets[r - 8] =

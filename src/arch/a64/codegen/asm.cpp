@@ -575,7 +575,14 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
     }
     /* the template */
     start = rb->n;
+    /* fp clobbered: x29 pushed around the text, so the frame record stays
+       valid (the epilogue restores sp from it) */
+    bool keep_fp = (clobs >> 29 & 1) && !a->nlabel;
+    if (keep_fp)
+        common::vtext_string_append(rb, "str\tx29, [sp, #-16]!\n\t");
     a64_asm_template_append(e, rb, a, x->loc, op, tramp);
+    if (keep_fp)
+        common::vtext_string_append(rb, "\n\tldr\tx29, [sp], #16");
     {
         a64_record *i = a64_record_emit(e, A64_OP_RAW);
 

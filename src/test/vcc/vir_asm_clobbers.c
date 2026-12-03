@@ -44,6 +44,22 @@ __attribute__((noinline)) int clobber_fp(int x)
     return x + 2;
 }
 
+/* fp clobbered in a function with a frame record (it calls, it has an
+   array): x29 kept on the stack around the text */
+__attribute__((noinline)) void fill(long *p)
+{
+    p[3] = 40;
+}
+
+__attribute__((noinline)) long clobber_fp_call(long x)
+{
+    long b[4] = {x};
+
+    fill(b);
+    __asm__ volatile("mov x29, #0" ::: "fp");
+    return b[0] + b[3];
+}
+
 __attribute__((noinline)) int clobber_x18(int x)
 {
     __asm__ volatile("" ::: "x18");
@@ -102,7 +118,7 @@ int main(void)
 
     fail |= keep_d8(1.5) != 3.0 || d8_after_call() != 0x3ff8000000000000;
     fail |= clobber_lr(1) != 2;
-    fail |= clobber_fp(1) != 3;
+    fail |= clobber_fp(1) != 3 || clobber_fp_call(2) != 42;
     fail |= clobber_x18(1) != 4;
     fail |= goto_double(2.0, 0) != 5.0 || goto_double(2.0, 1) != 104.0;
     fail |= goto_vector(&a, 0, &r) != 0 || r[0] != 2 || r[3] != 8;
