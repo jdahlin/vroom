@@ -56,7 +56,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
             "form than name : width");
     }
     SyntaxElement width_expression = d[k + 1];
-    /* [dcl.stc]/10: mutable applies to a bit-field as to any non-static
+    /* [dcl.stc]/8: mutable applies to a bit-field as to any non-static
        data member (LLVM's mutable bool IsSplatSet : 1) */
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
         s.constexpr_ || s.aligned || (s.gnu_flags & ~gnu_default_visibility))
