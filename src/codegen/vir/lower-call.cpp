@@ -14,6 +14,18 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
 /* The largest alignment VIR passes: 64 for a record in memory, else 16. */
 namespace
 {
+/* System V: a variadic function takes a named 32- or 64-byte vector in memory, not in a
+   ymm or zmm register (clang); VIR's signatures pass it in the register */
+static bool virbuild_variadic_wide_vector(codegen_context *e,
+                                          const walk_argument *a, int n)
+{
+    if (!CODEGEN_IS_X64(e->compile_context))
+        return false;
+    for (const auto &argument : common::vspan(a, n))
+        if (argument.is_vector && !argument.is_in_memory && argument.size > 16)
+            return true;
+    return false;
+}
 static uint32_t virbuild_align_limit(const walk_argument *a)
 {
     if (a->is_in_memory)
@@ -503,6 +515,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                         vir::VIR_TYPE_PTR, ref, 0, 0);
     }
     virbuild_vector_registers_check(e, a, n);
+    if (variadic && virbuild_variadic_wide_vector(e, a, n))
+        virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
@@ -672,7 +686,9 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     const cc::node *body = N(c->syms[e->walk_state->function_symbol].body);
 
     bool sret = r && r->is_in_memory;
-    if (variadic && CODEGEN_IS_X64(c))
+    if (variadic && CODEGEN_IS_X64(c) && (e->msabi || CODEGEN_IS_WIN64(c)))
+        virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+    if (variadic && virbuild_variadic_wide_vector(e, a, n))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     if (CODEGEN_IS_X64(c) && e->msabi != CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(x64_calling_convention));

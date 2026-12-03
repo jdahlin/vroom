@@ -163,5 +163,12 @@ VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
 VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res);
+namespace x64
+{
+/* a variadic function (System V): the unnamed argument registers into the register save
+   area at the entry, as x64_params; va_start's va_list */
+VPRIV void vir_variadic_save_area_store(x64_vir_context *L);
+VPRIV void vir_va_start_lower(x64_vir_context *L, int ap);
+} // namespace x64
 
 #endif

@@ -307,3 +307,95 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         break;
     }
 }
+
+namespace x64
+{
+/* the named arguments of the function's signature: general and vector registers taken, and
+   the end of the named stack arguments (as x64_vir_argument_register counts them) */
+static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
+                                      int *stack)
+{
+    uint32_t sig = f->signature;
+    uint32_t ni = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VIR_GROUP_SRET,
+             nf = 0;
+    int off = 16;
+
+    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
+        uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
+        uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), g = 0;
+        for (uint32_t j = 0; j < pieces; j++)
+            g += VIR_GROUP_CLASS(w0, j) == vir::VIR_CLASS_INT;
+        if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM || ni + g > 6 ||
+            nf + pieces - g > 8) {
+            int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
+            off = (off + align - 1) & -align;
+            off += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
+        } else {
+            ni += g;
+            nf += pieces - g;
+        }
+    }
+    *gp = static_cast<int>(ni);
+    *fp = static_cast<int>(nf);
+    *stack = off - 16;
+}
+
+/* rdi..r9 past the named ones, then xmm0-xmm7 past them when al says vector registers
+   were used (as x64_params) */
+VPRIV void vir_variadic_save_area_store(x64_vir_context *L)
+{
+    codegen_context *e = L->context;
+    x64_lowering_context *X = e->x64_context;
+    int gp, fp, stack;
+    uint32_t skip = walk_label_new(e);
+    record *j;
+
+    vir_named_arguments_count(L->function, &gp, &fp, &stack);
+    X->general_register_arguments = gp, X->float_register_arguments = fp;
+    X->stack_argument_bytes = stack;
+    X->variadic_save_slot = walk_slot_permanent(e, 48 + 128, 16);
+    for (int k = gp; k < 6; k++) {
+        codegen_lvalue d = x64_fr(X->variadic_save_slot + 8 * k);
+
+        x64_record_emit_memory(e, X64_OP_ST, 8, x64_argument_register(k), &d,
+                               false);
+    }
+    x64_record_emit_three_registers(e, X64_OP_TEST, 1, X64_REGISTER_NONE, RAX,
+                                    X64_REGISTER_NONE);
+    j = x64_record_emit(e, X64_OP_JCC);
+    j->condition = X64_CONDITION_E;
+    j->label = skip;
+    for (int k = fp; k < 8; k++) {
+        codegen_lvalue d = x64_fr(X->variadic_save_slot + 48 + 16 * k);
+
+        x64_record_emit_memory(e, X64_OP_ST, 16, XMM0 + k, &d, false);
+    }
+    x64_label(e, skip);
+}
+
+/* the va_list at ap: gp_offset, fp_offset, overflow_arg_area, reg_save_area (as x64_va_start) */
+VPRIV void vir_va_start_lower(x64_vir_context *L, int ap)
+{
+    codegen_context *e = L->context;
+    x64_lowering_context *X = e->x64_context;
+    int t = L->general_temporary;
+    auto field = [&](int64_t offset) {
+        return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                           .register_number = static_cast<uint8_t>(ap),
+                           .offset = offset);
+    };
+    codegen_lvalue gpo = field(0), fpo = field(4), ov = field(8),
+                   rs = field(16);
+    codegen_lvalue sa = x64_fr(X->variadic_save_slot),
+                   oa = x64_fr(16 + X->stack_argument_bytes);
+
+    x64_record_emit_move_immediate(e, t, 8 * X->general_register_arguments);
+    x64_record_emit_memory(e, X64_OP_ST, 4, t, &gpo, false);
+    x64_record_emit_move_immediate(e, t, 48 + 16 * X->float_register_arguments);
+    x64_record_emit_memory(e, X64_OP_ST, 4, t, &fpo, false);
+    x64_record_emit_memory(e, X64_OP_LEA, 8, t, &oa, false);
+    x64_record_emit_memory(e, X64_OP_ST, 8, t, &ov, false);
+    x64_record_emit_memory(e, X64_OP_LEA, 8, t, &sa, false);
+    x64_record_emit_memory(e, X64_OP_ST, 8, t, &rs, false);
+}
+} // namespace x64

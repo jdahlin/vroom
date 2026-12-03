@@ -1,5 +1,6 @@
 /* va_start, va_arg, va_copy and va_end built through VIR (AAPCS64's va_list:
- * the general and FP/SIMD register save areas, then __stack): ints, doubles,
+ * the general and FP/SIMD register save areas, then __stack; System V's on
+ * x86-64: gp_offset, fp_offset, then overflow_arg_area): ints, doubles,
  * floats promoted, small and large records, HFAs, 16-aligned
  * values, and enough arguments to go past the save areas onto the stack. */
 #include <stdarg.h>

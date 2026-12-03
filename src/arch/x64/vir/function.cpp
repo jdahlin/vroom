@@ -234,8 +234,12 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
        The printer stores and checks it relative to rbp, so the frame keeps its pointer. */
     bool guarded = e->unit->options->sprot && e->walk_state->canary &&
                    e->walk_state->stack_pointer_needed;
+    /* (a variadic function's va_start: the incoming stack arguments from rbp) */
+    bool variadic =
+        (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &
+         cc::AST_TYPE_FLAG_VARIADIC) != 0;
     bool spframe = e->unit->options->omit_frame_pointer && !guarded &&
-                   !e->unit->cleanups_disabled && !ms &&
+                   !variadic && !e->unit->cleanups_disabled && !ms &&
                    !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
@@ -527,6 +531,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                              .offset = L.result_pointer_slot};
         x64_record_emit_memory(e, X64_OP_ST, 8, RDI, &at, false);
     }
+    e->x64_context->variadic_save_slot = 0;
+    if (variadic && !ms)
+        x64::vir_variadic_save_area_store(&L);
     L.uses_ymm = L.vector_size > 16;
     codegen::virbuild_slots_place(e, f, L.slot, walk_slot_temporary);
     virbuild_debug_locals_place(e, L.slot);

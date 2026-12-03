@@ -46,8 +46,8 @@
       "VIR: an invoke or landing pad the lowering does not take")              \
     X(longjmp, "VIR: longjmp")                                                 \
     X(inline_assembly, "VIR: inline asm")                                      \
-    X(variadic_start, "VIR: va_start (AAPCS64's register save areas)")         \
-    X(variadic_argument, "VIR: va_arg (AAPCS64's register save areas)")        \
+    X(variadic_start, "VIR: va_start (Microsoft's va_list)")                   \
+    X(variadic_argument, "VIR: va_arg (Microsoft's, a packed boolean vector)") \
     X(record_result, "VIR: a record result")                                   \
     X(computed_goto, "VIR: computed goto")                                     \
     X(label_address, "VIR: an address-taken label")                            \
@@ -56,7 +56,7 @@
     X(record_argument, "VIR: a record argument")                               \
     X(record_parameter, "VIR: a record parameter")                             \
     X(variadic_function,                                                       \
-      "VIR: a variadic function (AAPCS64's register save areas)")              \
+      "VIR: a variadic function (Microsoft's, a named wide vector)")           \
     X(parameters, "VIR: parameters")                                           \
     X(joined_conditions, "VIR: joined conditions")                             \
     X(use_before_definition, "VIR: a value used before its definition")        \
