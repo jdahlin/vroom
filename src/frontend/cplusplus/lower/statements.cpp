@@ -343,7 +343,14 @@ uint32_t c_lowering::constant_reference_referent(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.kind != entity_kind::variable || !is_reference(x.type) ||
-        !x.constexpr_ || x.usable != constness::constant || !x.definition)
+        !x.definition)
+        return 0;
+    /* [basic.start.static]/3: a reference of static storage duration, bound
+       to an object of static storage duration, is read as that object by
+       another static initializer, as clang folds it (a reference is never
+       rebound); the bound object is checked below */
+    if ((!x.constexpr_ || x.usable != constness::constant) &&
+        (x.automatic || x.c11_thread_local || x.nonstatic_member))
         return 0;
     const semantic_node &d = node(x.definition);
     if (d.kind != semantic_kind::bind_reference || !d.a ||
@@ -361,7 +368,7 @@ bool c_lowering::static_lvalue(uint32_t n) const
     case semantic_kind::entity: {
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
-            return false;
+            return constant_reference_referent(x.entity_a()) != 0;
         /* (a thread's object has no address the linker resolves) */
         return e.kind == entity_kind::function ||
                (e.kind == entity_kind::variable && !e.automatic &&
