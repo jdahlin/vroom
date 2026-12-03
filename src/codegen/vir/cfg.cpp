@@ -270,9 +270,15 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 live += V->forward[p] == p;
             if (!live)
                 continue;
-            /* (an invoke's targets take no parameters, 8.8, and its edges are not split) */
-            if (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE)
+            /* (an invoke's targets take no parameters, 8.8: its normal edge gets a block of its own, as any
+               other's; a landing pad cannot) */
+            if (V->insns[V->blocks[b].terminator].insn.op ==
+                    vir::VIR_OP_INVOKE &&
+                k != 0) {
+                snprintf(V->failure_detail, sizeof V->failure_detail,
+                         "a landing pad would take a block parameter");
                 virbuild_fail(e, VIRBUILD_FAILURE(exceptions));
+            }
             /* one edge block per (b, t): t's predecessor b becomes it */
             for (uint32_t j = 0; j < V->blocks[t].predecessor_count; j++)
                 if (V->predecessors[V->blocks[t].predecessor_first + j] == b) {
