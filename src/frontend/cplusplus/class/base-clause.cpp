@@ -972,7 +972,12 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
            set analysis does not compare (a class's binding to another
            class's member) */
         bool designated = e != nodes[i].of && d.enclosing != nodes[i].of;
-        if (designated || d.kind == entity_kind::none ||
+        /* (a member function template the class declares, held by its
+           name, is a declaration of its own: LLVM's PassManagerInternal.h
+           Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
+        bool own_template = d.kind == entity_kind::none && !designated &&
+                            member_function_template_of(e);
+        if (designated || (d.kind == entity_kind::none && !own_template) ||
             d.kind == entity_kind::typedef_name ||
             (d.kind == entity_kind::class_type && d.instantiation))
             unsure = true;
