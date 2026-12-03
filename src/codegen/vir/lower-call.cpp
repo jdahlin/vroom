@@ -63,6 +63,13 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_unnamed = unnamed;
         a->is_record = codegen_type_is_record(c, t) || sysv_vector_bytes;
         a->is_vector = false;
+        /* (SSE+SSEUP: a record of one __float128 or 16-byte vector, its
+           16 bytes in one xmm register, as AAPCS64's q pieces) */
+        if (a->is_sse_up && !a->is_in_memory && a->eightbyte_count == 1 &&
+            size == 16 && !unnamed) {
+            a->is_sse_up = false;
+            a->piece_bytes = 16;
+        }
         if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
             a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
@@ -93,9 +100,10 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     }
     /* AAPCS64: IEEE binary128 (long double on Linux, __float128) in one q
        register, as a 16-byte vector (C.3-C.4): its value is a 16-byte object
-       (SPEC-vir.md 7.6) */
-    if (!CODEGEN_IS_X64(c) && size == 16 &&
-        (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128)) {
+       (SPEC-vir.md 7.6).  SysV's __float128 is SSE+SSEUP: one xmm register */
+    if (((!CODEGEN_IS_X64(c) && k == cc::AST_TYPE_LONG_DOUBLE) ||
+         (k == cc::AST_TYPE_FLOAT128 && !CODEGEN_IS_WIN64(c) && !e->msabi)) &&
+        size == 16) {
         memset(a, 0, sizeof *a);
         a->size = 16;
         a->is_unnamed = unnamed;
