@@ -567,7 +567,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::VIR_OP_BARRIER:
         return;
     case vir::VIR_OP_ASM:
-        codegen::a64_vir_asm_lower(L, i, in, res);
+    case vir::VIR_OP_ASMGOTO:
+        codegen::a64_vir_asm_lower(L, b, in, res);
         return;
     case vir::VIR_OP_CALL:
         a64_vir_call_lower(L, b, i, in);

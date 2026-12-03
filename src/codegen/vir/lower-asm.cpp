@@ -113,6 +113,40 @@ bool asm_immediate_fits(const char *cs, const codegen_value *v)
     return false;
 }
 
+/*
+ * asm goto: the block ends in an asmgoto whose targets are a block per label
+ * that only jumps to it (8.6: a target has the asmgoto's block as its only
+ * predecessor), then the fallthrough block; values has room for the
+ * successors after the input values (preir.h)
+ */
+void asm_goto_terminate(codegen_context *e, uint32_t index,
+                        const uint32_t *words, uint32_t nw, uint32_t *values,
+                        uint32_t nv)
+{
+    virbuild_context *V = e->vir_builder;
+    const ast_asm_statement *a = &e->compile_context->asms[index];
+    uint32_t from = V->current_block, fall = virbuild_block_new(e);
+
+    values[nv++] = 1 + a->nlabel;
+    values[nv++] = fall;
+    for (uint32_t k = 0; k < a->nlabel; k++)
+        values[nv++] = virbuild_block_new(e);
+    uint32_t b = virbuild_extra_append(e, words, nw);
+    uint32_t vs = virbuild_extra_append(e, values, nv);
+    V->blocks[from].terminator = virbuild_preir_insn_add(
+        e, vir::VIR_OP_ASMGOTO, vir::VIR_TYPE_VOID, 0, index, b, vs, from);
+    virbuild_store_table_clear(e, true);
+    for (uint32_t k = 0; k < a->nlabel; k++) {
+        V->current_block = V->extra[vs + nv - a->nlabel + k];
+        V->store_count = 0;
+        virbuild_branch_emit(
+            e, virbuild_label_block(
+                   e, virbuild_walk_user_label_find(e, a->labels[k])));
+    }
+    V->current_block = fall;
+    V->store_count = 0;
+}
+
 } // namespace
 
 /* asm statement a with operands as a VIR asm (arm64), true; false when it is
@@ -125,8 +159,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     uint32_t clobbered_integer = 0, clobbered_float = 0;
     bool bad = false;
 
-    if (CODEGEN_IS_X64(c) || WASM(c) || a->nlabel || a->go || nops > 24 ||
-        !a->tmpl)
+    if (CODEGEN_IS_X64(c) || WASM(c) || a->nlabel > 16 || nops > 24 || !a->tmpl)
         return false;
     for (uint32_t clobber : a->clobbers_range()) {
         const char *s = c->strs[clobber - 1].s;
@@ -326,8 +359,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     nin += a->nin;
     uint32_t *words = static_cast<uint32_t *>(
         __builtin_alloca((4 + nreg + nin) * sizeof(uint32_t)));
-    uint32_t *values =
-        static_cast<uint32_t *>(__builtin_alloca((1 + nin) * sizeof(uint32_t)));
+    uint32_t *values = static_cast<uint32_t *>(
+        __builtin_alloca((3 + nin + a->nlabel) * sizeof(uint32_t)));
     uint32_t nw = 0, nv = 0;
     words[nw++] = nreg;
     words[nw++] = nin;
@@ -356,6 +389,12 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                 type = plan[i].type;
     } else if (nreg > 1) {
         type = vir::VIR_TYPE_MULTI;
+    }
+    if (a->nlabel) {
+        if (nreg) /* (asm goto with register outputs: not yet) */
+            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+        asm_goto_terminate(e, index, words, nw, values, nv);
+        return true;
     }
     uint32_t b = virbuild_extra_append(e, words, nw);
     uint32_t vs = virbuild_extra_append(e, values, nv);

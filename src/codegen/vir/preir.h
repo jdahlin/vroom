@@ -236,7 +236,9 @@ namespace codegen
  * list ends with two words: the integer and the float registers it
  * clobbers, its outputs' among them.  In the pre-IR the descriptors are at
  * extra[b] (nout, nin, the descriptors, the two words) and the input values
- * at extra[c] (nin, the values), as a call's; to-vir.cpp joins them.
+ * at extra[c] (nin, the values), as a call's; to-vir.cpp joins them.  An
+ * asmgoto's successors follow its values there: their count, the
+ * fallthrough block, a block per label.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
 inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
@@ -282,7 +284,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index);
         if (x_->insn.op == vir::VIR_OP_CALL ||                                 \
             x_->insn.op == vir::VIR_OP_RET ||                                  \
             x_->insn.op == vir::VIR_OP_INVOKE ||                               \
-            x_->insn.op == vir::VIR_OP_ASM)                                    \
+            x_->insn.op == vir::VIR_OP_ASM ||                                  \
+            x_->insn.op == vir::VIR_OP_ASMGOTO)                                \
             for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
                 uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
                 BODY_;                                                         \

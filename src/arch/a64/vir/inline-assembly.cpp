@@ -36,7 +36,9 @@ VPRIV void a64_vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
         x->result = a64_vir_asm_output_register(f, in, 0);
 }
 
-VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t i,
+/* an asm or asmgoto (block b's terminator: its labels the successors', the
+   fallthrough a branch, as an invoke's normal edge) */
+VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                              const vir::Insn *in, uint8_t res)
 {
     codegen_context *e = L->context;
@@ -50,7 +52,17 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t i,
     uint64_t masks[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
                          f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
 
-    (void)i;
+    uint32_t *labels = static_cast<uint32_t *>(
+        __builtin_alloca((a->nlabel + 1) * sizeof(uint32_t)));
+    bool go = in->op == vir::VIR_OP_ASMGOTO;
+
+    if (go && f->extra[in->c] != a->nlabel)
+        a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+    for (uint32_t k = 0; go && k < a->nlabel; k++) {
+        labels[k] =
+            a64_vir_successor_label(L, b, 1 + k, f->extra[in->c + 2 + k]);
+        e->label_reference_counts[labels[k]] |= CODEGEN_LABEL_EXTERNAL;
+    }
     memset(op, 0, (nops + 1) * sizeof(a64_asm_operand));
     for (uint32_t k = 0; k < nops; k++) {
         op[k].type = N(a->ops[k].expr)->ty;
@@ -100,10 +112,11 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t i,
     }
     common::tbuf *rb = &e->raw;
     size_t start = rb->n;
-    a64_asm_template_append(e, rb, a, e->current_location, op, nullptr);
+    a64_asm_template_append(e, rb, a, e->current_location, op, labels);
     /* extended asm reads and writes only its operands and clobbers: the
-       registers after the text, as a64_asm_emit's; basic asm stays unknown */
-    bool basic = nops == 0 && a->nclob == 0;
+       registers after the text, as a64_asm_emit's; basic asm and asm goto
+       (its labels need what is live there) stay unknown */
+    bool basic = (nops == 0 && a->nclob == 0) || go;
     uint32_t length = static_cast<uint32_t>(rb->n - start);
     if (!basic)
         common::vtext_append(rb, reinterpret_cast<const char *>(masks),
@@ -116,6 +129,19 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t i,
         rec->condition = A64_RAW_HAS_REGISTER_MASKS;
     L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
     L->carry_value = VIR_BLOCK_NONE;
+    if (go) {
+        uint32_t fall = f->extra[in->c + 1];
+
+        for (uint32_t k = 0; k < a->nlabel; k++) {
+            a64_label_edge_add(e, labels[k]);
+            e->label_reference_counts[labels[k]]++;
+        }
+        if (a64_vir_edge_is_plain(L, b, 0))
+            a64_vir_goto_emit(L, b, a64_vir_block_chase(L, fall));
+        else
+            a64_jump_emit(e, a64_vir_successor_label(L, b, 0, fall));
+        return;
+    }
     if (no == 1 && res != vir::VIR_REGISTER_NONE) {
         uint8_t r = a64_vir_asm_output_register(f, in, 0);
 

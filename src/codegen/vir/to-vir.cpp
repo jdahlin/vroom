@@ -72,7 +72,9 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         VIR_OP_LANDINGPAD: /* flags, clause count, clauses (no symbols from the builder yet) */
         w[0] = vir::extra_add(f, &V->extra[in.a], 2 + V->extra[in.a + 1]);
         break;
-    case vir::VIR_OP_ASM: { /* (preir.h: the descriptors and values joined) */
+    case vir::VIR_OP_ASM:
+    case vir::
+        VIR_OP_ASMGOTO: { /* (preir.h: the descriptors and values joined) */
         uint32_t no = V->extra[in.b], ni = V->extra[in.b + 1];
         uint32_t o = vir::extra_add(f, &V->extra[in.b], 2 + no);
 
@@ -86,6 +88,17 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         vir::extra_add(f, &V->extra[in.b + 2 + no + ni], 2);
         w[1] = o;
         w[2] = 0;
+        if (in.op == vir::VIR_OP_ASMGOTO) { /* n, the fallthrough, the labels */
+            uint32_t s = in.c + 1 + ni, n = V->extra[s];
+
+            w[2] = vir::extra_add(f, &n, 1);
+            f->extra[w[2]] = n - 1;
+            for (uint32_t k = 0; k < n; k++) {
+                uint32_t t = virbuild_to_vir_block(V, V->extra[s + 1 + k]);
+
+                vir::extra_add(f, &t, 1);
+            }
+        }
         break;
     }
     case vir::VIR_OP_RET: {
