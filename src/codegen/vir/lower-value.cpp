@@ -50,6 +50,13 @@ VPRIV uint32_t virbuild_value_convert_in_block(codegen_context *e, uint32_t b,
     case vir::VIR_TYPE_F32 * 8 + vir::VIR_TYPE_I32:
     case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_I64:
         return I(vir::VIR_OP_BITCAST, to, 0, v);
+    case vir::VIR_TYPE_PTR * 8 +
+        vir::VIR_TYPE_F64: /* (a pointer in a 64-bit vector) */
+        return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                 I(vir::VIR_OP_P2I, vir::VIR_TYPE_I64, 0, v));
+    case vir::VIR_TYPE_F64 * 8 + vir::VIR_TYPE_PTR:
+        return I(vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0,
+                 I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_I64, 0, v));
     case vir::VIR_TYPE_I64 * 8 + vir::VIR_TYPE_F32:
         return I(vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
                  I(vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, v));

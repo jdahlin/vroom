@@ -2542,7 +2542,8 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
             bool byref = Target::op_byref(e, p);
             codegen_debug_local_add(e, p, pa[i].slot, !Target::is_vir, byref);
         }
-        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
+        /* (a parameter in a lowering's variable, VIR's: op_params narrowed it) */
+        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) && pa[i].slot &&
             KIND(c, c->syms[p].ty) == cc::AST_TYPE_FLOAT) {
             /* the double narrowed to the float the parameter is, in place */
             codegen_lvalue l = {
