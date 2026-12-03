@@ -113,15 +113,42 @@ void parser::add_argument_bases(scope_index derived, token_index first,
 {
     token_index end = position;
     bool arguments = false;
+    /* [basic.lookup.qual]: a qualified name (AA::PointerInfo::State) is
+       followed through its nested-name-specifier, and what it names is
+       searched as an unqualified one is */
+    scope_index qualifier = {};
+    bool qualified = false;
     for (position = first; position < end; position++) {
-        if (at(preprocessing_op_or_punc::LESS))
+        if (at(preprocessing_op_or_punc::LESS)) {
             arguments = true;
-        if (!arguments || !at_identifier() ||
-            at(preprocessing_op_or_punc::COLON_COLON, 1))
+            qualified = false;
+        }
+        if (!arguments)
             continue;
+        if (at(preprocessing_op_or_punc::COLON_COLON) && !qualified)
+            qualifier = {};
+        if (!at_identifier()) {
+            if (!at(preprocessing_op_or_punc::COLON_COLON))
+                qualified = false;
+            continue;
+        }
+        bool nested = at(preprocessing_op_or_punc::COLON_COLON, 1);
         scope_index found = 0;
-        name_kind kind =
-            names.lookup_unqualified(tokens.identifier(position), found);
+        name_kind kind = name_kind::not_declared;
+        if (!qualified)
+            kind = names.lookup_unqualified(tokens.identifier(position), found);
+        else if (qualifier)
+            kind = names.lookup_qualified(qualifier,
+                                          tokens.identifier(position), found);
+        if (nested) {
+            /* (the next component is looked up in this one's scope) */
+            qualified = true;
+            qualifier = found;
+            if (kind == name_kind::not_declared)
+                qualifier = {};
+            continue;
+        }
+        qualified = false;
         if ((kind == name_kind::type_name ||
              kind == name_kind::template_name) &&
             found && names.kind_of(found) == scope_kind::class_)
