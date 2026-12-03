@@ -512,6 +512,13 @@ bool c_lowering::needs_run_time(uint32_t n) const
            its destructor registered when the program starts */
         if (!is_glvalue(node(x.a)))
             return true;
+        /* [basic.start.dynamic]: a reference variable whose object is not
+           known statically (it is bound by a call) is read when the
+           initialization runs */
+        if (node(x.a).kind == semantic_kind::entity &&
+            is_reference(analysis.entity_table[node(x.a).entity_a()].type) &&
+            !static_lvalue(x.a))
+            return true;
         break;
     case semantic_kind::conversion:
         if (static_cast<conversion_kind>(x.op) ==
