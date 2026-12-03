@@ -1288,6 +1288,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                         .register_number =
                             static_cast<uint8_t>(x64_vir_register_number(r)),
                         .offset = pos};
+                    if (r == vir::VIR_REGISTER_NONE) {
+                        /* (a slot's address, left in memory: the slot) */
+                        const vir::Insn *slot = &L->function->insns[value];
+                        src = {.kind = CODEGEN_LVALUE_FRAME,
+                               .offset = L->slot[slot->a] +
+                                         x64_vir_constant_bits(slot) + pos};
+                    }
                     codegen_lvalue dst = {
                         .kind = CODEGEN_LVALUE_REGISTER,
                         .register_number = RSP,

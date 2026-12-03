@@ -219,8 +219,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             int stack;
             x->operands[k + 1] =
                 x64_vir_argument_register(f, i->b, k, &stack, ms);
+            /* (a record copied to the stack from a slot: the copy reads
+               the slot itself) */
             if (x->operands[k + 1] == vir::VIR_REGISTER_NONE &&
-                !x64_vir_stack_object_size(f, i->b, k, ms))
+                (!x64_vir_stack_object_size(f, i->b, k, ms) ||
+                 f->insns[f->extra[i->c + 1 + k]].op == vir::VIR_OP_SLOTADDR))
                 x->mem |= 1u << (k + 1);
         }
         const vir::Insn *callee = &f->insns[i->a];
