@@ -1140,6 +1140,11 @@ bool semantic_analysis::copy_candidate_wins(template_ref ct,
         qualified_type p =
             type_table.parameters(entity_table[g.entity].type.unqualified())[0];
         const struct type *k = &type_table[p.unqualified()];
+        /* a pack of one (tuple(T...) given one argument) is its element */
+        if (k->kind == type_kind::pack_expansion) {
+            p = k->operand;
+            k = &type_table[p.unqualified()];
+        }
         bool lvalue = k->kind == type_kind::lvalue_reference;
         bool reference = lvalue || k->kind == type_kind::rvalue_reference;
         if (reference) {
