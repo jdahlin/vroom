@@ -6486,6 +6486,7 @@ class semantic_analysis
         entity_index m,
         const owned_array<designated_initialization> &designated) const;
     bool variant_initialized(entity_index m) const;
+    bool default_initializer_names_later_member(entity_index c) const;
     analysis_result anonymous_member_initializers(
         token_index at, entity_index anonymous,
         const owned_array<designated_initialization> &designated,
@@ -8444,6 +8445,10 @@ class semantic_analysis
     struct deferred_body {
         entity_index c;
         SyntaxRef body;
+        /* the class's implicit definitions (body: its class-specifier),
+           whose default member initializers are a complete-class context
+           of the enclosing class too ([class.mem]/6) */
+        bool implicit = false;
     };
     owned_array<deferred_body> nested_bodies;
     /* [temp.inst]/4: class template member bodies that wait until another
