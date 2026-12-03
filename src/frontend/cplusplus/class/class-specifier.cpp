@@ -3911,10 +3911,15 @@ analysis_result semantic_analysis::instantiated_member_body(
        definition it wanted failed quietly): a use of the member is
        refused, never a call of a function without code */
     bool failed = used && r == analysis_result::ill_formed;
-    if (r == analysis_result::ill_formed && last_declared && !used)
+    /* [temp.inst]/4: not used, so no program's error and no refusal of this
+       declaration: only a use of the member is (the record kept below) */
+    bool ill_formed_unused = false;
+    if (r == analysis_result::ill_formed && last_declared && !used) {
         r = not_supported_because(
             n, "temp.inst",
             "a member body that is ill-formed for these template arguments");
+        ill_formed_unused = true;
+    }
     if (r == analysis_result::ill_formed)
         entity_table[last_declared].defined = false;
     if (r == analysis_result::unsupported && last_declared) {
@@ -3929,6 +3934,8 @@ analysis_result semantic_analysis::instantiated_member_body(
                 static_cast<uint32_t>(body_failures.size()));
             if (failure)
                 failure.value() = static_cast<uint32_t>(body_failures.size());
+            if (ill_formed_unused)
+                unsupported.resize(unsupported_before);
         }
     }
     if (failed)
