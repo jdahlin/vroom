@@ -460,6 +460,10 @@ if(NOT VCC_REFACTOR)
 endif()
 
 # ---- vccrt: libvccrt.a for x86_64-w64-mingw32 (runtime/build.sh) ----
+# Windows is switched off (VCC_WIN64=OFF) since 2026-12-03: VIR, the only code
+# generator, has no Windows long double yet, so the library does not compile.
+option(VCC_WIN64 "build the Windows x64 run-time library (vccrt)" OFF)
+if(VCC_WIN64)
 set(vccrt_env "")
 set(vccrt_deps vpp)
 if(VCCRT_CC)
@@ -473,6 +477,11 @@ endif()
 add_custom_target(vccrt
   COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
   DEPENDS ${vccrt_deps} WORKING_DIRECTORY "${SRC}" USES_TERMINAL VERBATIM)
+else()
+add_custom_target(vccrt
+  COMMAND ${CMAKE_COMMAND} -E echo "vccrt: Windows is switched off (-DVCC_WIN64=ON to build it)"
+  VERBATIM)
+endif()
 
 # ---- compile_commands.json for vref and editors, at the Makefile's place ----
 add_custom_target(compile-commands
