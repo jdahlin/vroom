@@ -148,6 +148,10 @@ WIN64_SKIP = {
     # set: UCRT's heap leaves it differently from run to run (seen 2026-11-14:
     # the reference printed 17742, the same image later nothing)
     'gcc/941014-2': 'reads uninitialized malloc memory: output depends on the heap',
+    # clang's caller passes a 4- or 8-byte vector argument of a variadic call by reference to a
+    # 16-byte copy, and its own va_arg reads the word as the value: clang's program prints
+    # garbage (vec_sum); vcc's sides agree with each other
+    'vcc/vir_va_arg_wide': "clang's va_arg of a short vector does not match its own calls",
 }
 # Why clang's own build does not run on Windows: each test whose reference is
 # excluded only for this target (it passes for x86_64-linux-gnu) has its
