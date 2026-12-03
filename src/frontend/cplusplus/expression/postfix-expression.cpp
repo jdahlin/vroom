@@ -2370,18 +2370,36 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                                 false, operand_syntax, operands, handled, m);
         if (r != analysis_result::well_formed || handled)
             return r;
+        /* [over.call.object]/2-3: the surrogate call function of the one
+           conversion to a pointer to function: the call is of the converted
+           object */
+        bool surrogate_converted = false;
+        qualified_type surrogate =
+            sole_surrogate_target(type_table[f.type.unqualified()].entity);
+        if (surrogate.unqualified() &&
+            arguments.size() + 1 == operands.size()) {
+            bool converted = false;
+            VTRY_SET(
+                r, conversion_function_call(n, f, surrogate, false, converted));
+            if (r != analysis_result::well_formed)
+                return r;
+            surrogate_converted = converted;
+        }
         /* [over.call.object]/2: if the class has no viable operator() and no
            conversion functions (no surrogate call functions), calling it is
            ill-formed in a substitution context */
-        if (substituting &&
-            !converts_to_callable(type_table[f.type.unqualified()].entity))
+        if (!surrogate_converted) {
+            if (substituting &&
+                !converts_to_callable(type_table[f.type.unqualified()].entity))
+                return ill_formed(n,
+                                  "called object type is not a function or "
+                                  "function pointer",
+                                  "over.call.object");
             return ill_formed(n,
-                              "called object type is not a function or "
-                              "function pointer",
+                              "no operator() or surrogate call function takes "
+                              "these arguments",
                               "over.call.object");
-        return ill_formed(
-            n, "no operator() or surrogate call function takes these arguments",
-            "over.call.object");
+        }
     }
     qualified_type function_type = f.type;
     /* [expr.call]/2: "For a call to a non-static member function, the

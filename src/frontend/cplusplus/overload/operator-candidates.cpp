@@ -194,6 +194,31 @@ bool semantic_analysis::class_operands_convert_to(
     return false;
 }
 
+/* [over.call.object]/2-3: the pointer to function type of the one surrogate
+   call function of class c, when it has no other (a single non-explicit
+   conversion function, no template, yielding a prvalue pointer to
+   function); empty otherwise */
+qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
+{
+    owned_array<entity_index> fns, templates;
+    if (!visible_conversion_functions(c, fns, templates) || !templates.empty())
+        return qualified_type();
+    qualified_type found;
+    for (entity_index f : fns) {
+        if (entity_table[f].explicit_)
+            continue;
+        expression_meaning result = conversion_function_result(f);
+        const struct type &t = type_table[result.type.unqualified()];
+        if (t.kind != type_kind::pointer ||
+            type_table[t.operand.unqualified()].kind != type_kind::function)
+            return qualified_type();
+        if (found.unqualified())
+            return qualified_type();
+        found = qualified_type::make(result.type.unqualified(), cv_none);
+    }
+    return found;
+}
+
 /* [over.call.object]/2: only a non-explicit conversion to a function
    pointer or function reference supplies a surrogate call candidate.  A
    conversion template or a class whose members are unknown may supply one. */
@@ -1161,6 +1186,14 @@ analysis_result semantic_analysis::overloaded_operator(
                     exact = false;
             }
         }
+        /* [over.call.object]/2: with no operator() and one conversion to a
+           pointer to function, the surrogate call function is the only
+           candidate: the caller converts the object and calls the result */
+        if (!exact && candidates.empty() &&
+            sole_surrogate_target(
+                type_table[operands[0].type.unqualified()].entity)
+                .unqualified())
+            return analysis_result::well_formed;
         if (!exact)
             return not_supported_because(
                 n, "over.built",

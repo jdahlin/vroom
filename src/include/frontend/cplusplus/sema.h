@@ -9413,6 +9413,7 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    qualified_type sole_surrogate_target(entity_index c);
     bool
     class_operands_convert_to(const owned_array<expression_meaning> &arguments,
                               qualified_type to);
