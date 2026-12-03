@@ -468,7 +468,9 @@ enum {
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
-#define VIR_GROUP_CLASS(w0, i) (((w0) >> (8 + 4 * (i))) & 15)
+/* (pieces 4 to 7 have piece 3's class) */
+#define VIR_GROUP_CLASS(w0, i)                                                 \
+    (((w0) >> (8 + 4 * ((i) - ((i) > 3) * ((i) - 3)))) & 15)
 #define VIR_GROUP_FLAGS(w0) ((w0) >> 24)
 #define VIR_GROUP_SIZE(w1) ((w1) & 0x0fffffffu)
 #define VIR_GROUP_ALIGN_LOG2(w1) ((w1) >> 28)
@@ -480,7 +482,8 @@ enum {
     ((uint32_t)(ngroups) | ((uint32_t)(variadic) << 16))
 #define VIR_SIGNATURE_GROUP_COUNT(w) ((w) & 0xffffu)
 #define VIR_SIGNATURE_IS_VARIADIC(w) (((w) >> 16) & 1)
-/* word 0 of a group: kind, n pieces, classes c[0..3], flags */
+/* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
+   that of pieces 4 to 7), flags */
 #define VIR_GROUP_WORD0(kind, n, c0, c1, c2, c3, fl)                           \
     ((uint32_t)(kind) | ((uint32_t)(n) << 4) | ((uint32_t)(c0) << 8) |         \
      ((uint32_t)(c1) << 12) | ((uint32_t)(c2) << 16) |                         \

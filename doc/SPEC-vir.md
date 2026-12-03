@@ -577,13 +577,14 @@ and is opaque to passes. Layout at its extra offset:
 argument groups. A group is two words:
 
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits
-  each (8-23), flags (24-31: bit 0 unnamed/variadic argument);
+  each (8-23; pieces 4 to 7 have the class of piece 3), flags (24-31: bit 0
+  unnamed/variadic argument);
 - word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
 |---|---|---|
 | `VG_NONE` | Nothing passed (void result, empty record) | None |
-| `VG_REG` | `n` pieces in registers (1-4) | One value per piece |
+| `VG_REG` | `n` pieces in registers (1-8; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6) | One value per piece |
 | `VG_MEM` | By value in the argument area, `size` bytes | One `ptr`: the bytes to copy (call) or their address (param) |
 | `VG_SRET` | Result returned in memory the caller provides | One `ptr`: the result object; the result group only |
 
@@ -1304,7 +1305,7 @@ requires that `virtest` never crashes.
 | Blocks | 2^24 |
 | Block parameters | 65,535 per block |
 | Slots | 2^24; size below 2^40 |
-| Signature groups | 65,535; pieces per group 4; memory group size below 2^28 |
+| Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |
 

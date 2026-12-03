@@ -327,10 +327,9 @@ namespace codegen
 {
 /* AAPCS64 and Apple's (clang, as LLVM legalizes them): a packed boolean
    vector result of 2, 4 or 8 lanes is in d0, each lane a 0 or 1 widened to
-   8 / n bytes (kind 1); one of 3 lanes in x0-x2, a lane each (kind 2); one
-   of 16 lanes in q0, a byte each (kind 4); one of more than 8 lanes
-   otherwise its packed bytes through x8 (kind 3); else 0 (5 to 7 lanes, in
-   x0-x6: more pieces than a VIR group has) */
+   8 / n bytes (kind 1); one of 3, 5, 6 or 7 lanes in x0 up, a lane each
+   (kind 2); one of 16 lanes in q0, a byte each (kind 4); one of more than 8
+   lanes otherwise its packed bytes through x8 (kind 3) */
 VPRIV int virbuild_bool_vector_result(codegen_context *e,
                                       cc::ast_qualified_type t, uint32_t *n)
 {
@@ -340,7 +339,7 @@ VPRIV int virbuild_bool_vector_result(codegen_context *e,
     *n = T(c, t)->n;
     if (*n == 2 || *n == 4 || *n == 8)
         return 1;
-    if (*n == 3)
+    if (*n == 3 || (*n >= 5 && *n <= 7))
         return 2;
     if (*n == 16)
         return 4;
@@ -494,6 +493,8 @@ VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j)
 
 static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
 {
+    if (piece > 3) /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
+        piece = 3;
     if (a->classes[piece] == WALK_ARGUMENT_INTEGER)
         return vir::VIR_CLASS_INT;
     if (a->piece_bytes == 16)
@@ -1015,7 +1016,10 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             V->extra[o + 1 + word++] = x;
         }
     }
-    bool multi = r && r->eightbyte_count >= 2;
+    uint32_t result_lane_count = 0;
+    bool multi = r && (r->eightbyte_count >= 2 ||
+                       (!sret && codegen::virbuild_bool_vector_result(
+                                     e, rt, &result_lane_count) == 2));
     uint32_t result_type = vir::VIR_TYPE_VOID;
 
     if (multi)
@@ -1098,7 +1102,7 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         return codegen_value_constant(0);
     }
     if (r && !sret && r->eightbyte_count) {
-        uint32_t values[4] = {v};
+        uint32_t values[8] = {v};
         for (int j = 0; multi && j < r->eightbyte_count; j++)
             values[j] = virbuild_insn_append(
                 e, vir::VIR_OP_PROJ,
@@ -1567,7 +1571,7 @@ VPRIV void virbuild_finish(codegen_context *e, uint32_t s)
                  rty = VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG
                            ? virbuild_pass_class_type(VIR_GROUP_CLASS(w0, 0))
                            : vir::VIR_TYPE_VOID;
-        uint32_t n = VIR_GROUP_PIECE_COUNT(w0), values[4];
+        uint32_t n = VIR_GROUP_PIECE_COUNT(w0), values[8];
         if (rty == vir::VIR_TYPE_I64 && V->result_type == vir::VIR_TYPE_PTR)
             rty = vir::VIR_TYPE_PTR;
         for (uint32_t j = 0; j < n; j++) {

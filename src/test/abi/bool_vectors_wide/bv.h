@@ -8,5 +8,5 @@
  B##N flip##N(B##N, int); \
  unsigned sum##N(int, B##N, int); \
  B##N make##N(unsigned);
-DECL(9) DECL(16) DECL(17) DECL(32) DECL(40) DECL(63) DECL(64) DECL(100)
+DECL(5) DECL(6) DECL(7) DECL(9) DECL(16) DECL(17) DECL(32) DECL(40) DECL(63) DECL(64) DECL(100)
 DECL(128)

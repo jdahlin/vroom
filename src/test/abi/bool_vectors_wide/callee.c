@@ -15,4 +15,4 @@
   for (int i = 0; i < N; i++) v[i] = (x >> (i % 29)) & 1; \
   return v; \
  }
-DEF(9) DEF(16) DEF(17) DEF(32) DEF(40) DEF(63) DEF(64) DEF(100) DEF(128)
+DEF(5) DEF(6) DEF(7) DEF(9) DEF(16) DEF(17) DEF(32) DEF(40) DEF(63) DEF(64) DEF(100) DEF(128)

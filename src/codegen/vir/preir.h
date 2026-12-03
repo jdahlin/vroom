@@ -198,15 +198,16 @@ struct virbuild_context {
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \
-    256 /* a landing pad's exception, to its _Unwind_Resume */
+    263 /* a landing pad's exception, to its _Unwind_Resume */
 inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
-    192;                                              /* float names 192..254 */
-inline constexpr auto VIRBUILD_RESULT_VARIABLE = 255; /* the result variable */
-inline constexpr auto VIRBUILD_JUMP_VARIABLE = 257;
+    192; /* float names 192..254 */
+inline constexpr auto VIRBUILD_RESULT_VARIABLE =
+    255; /* the result variables: 255 + piece, 8 pieces */
+inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
 #define VIRBUILD_SELECTOR_VARIABLE                                             \
-    258 /* a landing pad's selector, for its catch scopes' dispatch */
+    265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
-    259 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+    266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \

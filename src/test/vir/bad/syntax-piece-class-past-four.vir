@@ -1,0 +1,6 @@
+; pieces 4 to 7 share piece 3's class
+vir 1
+target arm64-linux
+sig %s = (int:int:int:int:f64) -> int
+; ---
+bad/syntax-piece-class-past-four.vir:4:27: pieces 4 to 7 have the class of piece 3

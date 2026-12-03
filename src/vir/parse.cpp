@@ -750,7 +750,7 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         return VIR_GROUP_WORD0(vir::VIR_GROUP_MEM, 0, 0, 0, 0, 0, 0);
     }
     {
-        uint32_t cl[4] = {0, 0, 0, 0}, n = 0;
+        uint32_t cl[8] = {0, 0, 0, 0, 0, 0, 0, 0}, n = 0;
 
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);
@@ -774,8 +774,11 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             if (!c)
                 VIR_PARSE_ERROR(
                     p, pt, "expected a group (none, int, f32, f64, mem, sret)");
-            if (n == 4)
-                VIR_PARSE_ERROR(p, pt, "at most 4 pieces in a group");
+            if (n == 8)
+                VIR_PARSE_ERROR(p, pt, "at most 8 pieces in a group");
+            if (n > 3 && c != cl[3])
+                VIR_PARSE_ERROR(p, pt,
+                                "pieces 4 to 7 have the class of piece 3");
             cl[n++] = c;
             p->position++;
             if (!vir::parse_punctuation_accept(p, ':'))

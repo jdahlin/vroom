@@ -15,7 +15,7 @@
   if (w[i] != (v[i] ^ (i == 7 % N))) return N + 200; \
  }
 int main(void) {
- CHECK(9) CHECK(16) CHECK(17) CHECK(32) CHECK(40) CHECK(63) CHECK(64)
+ CHECK(5) CHECK(6) CHECK(7) CHECK(9) CHECK(16) CHECK(17) CHECK(32) CHECK(40) CHECK(63) CHECK(64)
  CHECK(100) CHECK(128)
  printf("ok\n");
  return 0;
