@@ -243,6 +243,49 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
     }
 }
 
+/*
+ * [over.match.class.deduct]/1.1: a guide's parameter types may name the
+ * member types of the primary template (value_type): the primary's
+ * alias-declarations and typedefs, analysed in the guide's scope.
+ */
+void semantic_analysis::bind_guide_member_types(SyntaxRef definition,
+                                                entity_index scope)
+{
+    for (SyntaxElement m :
+         definition.class_specifier().member_specification().elements()) {
+        if (AliasDeclaration ad = m.alias_declaration()) {
+            size_t u = unsupported.size();
+            (void)alias_declaration(ad);
+            unsupported.resize(u);
+        } else if (m.is(syntax_kind::member_declaration) && m.size() >= 2 &&
+                   m[0].is(syntax_kind::decl_specifier_seq) &&
+                   syntax_parser.keyword_of(tokens[m[0].first_token()]) ==
+                       standard_keyword::typedef_) {
+            /* typedef T name; the declarator alone, or in a list of one */
+            SyntaxElement declared_name = m[1];
+            if (declared_name.is(syntax_kind::member_declarator_list) &&
+                declared_name.size() == 1)
+                declared_name = declared_name[0];
+            if (!declared_name.is_token() ||
+                tokens[declared_name.token()].kind != token_kind::identifier)
+                continue;
+            size_t u = unsupported.size();
+            specified ds;
+            if (decl_specifier_seq(m[0].index(), ds, false) ==
+                    analysis_result::well_formed &&
+                ds.typedef_ && ds.type.unqualified()) {
+                uint32_t td_name = tokens.identifier(declared_name.token());
+                entity_index td = entity_table.make(entity_kind::typedef_name,
+                                                    td_name, scope);
+                entity_table[td].type = ds.type;
+                entity_table[td].defined = true;
+                entity_table.bind(scope, td_name, td);
+            }
+            unsupported.resize(u);
+        }
+    }
+}
+
 analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
                                                          SyntaxElement mem)
 {
@@ -325,39 +368,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     defining_class = 0;
     function_cv = 0;
     function_parameters.clear();
-    for (SyntaxElement m :
-         c.definition.class_specifier().member_specification().elements()) {
-        if (AliasDeclaration ad = m.alias_declaration()) {
-            size_t u = unsupported.size();
-            (void)alias_declaration(ad);
-            unsupported.resize(u);
-        } else if (m.is(syntax_kind::member_declaration) && m.size() >= 2 &&
-                   m[0].is(syntax_kind::decl_specifier_seq) &&
-                   syntax_parser.keyword_of(tokens[m[0].first_token()]) ==
-                       standard_keyword::typedef_) {
-            /* typedef T name; the declarator alone, or in a list of one */
-            SyntaxElement declared_name = m[1];
-            if (declared_name.is(syntax_kind::member_declarator_list) &&
-                declared_name.size() == 1)
-                declared_name = declared_name[0];
-            if (!declared_name.is_token() ||
-                tokens[declared_name.token()].kind != token_kind::identifier)
-                continue;
-            size_t u = unsupported.size();
-            specified ds;
-            if (decl_specifier_seq(m[0].index(), ds, false) ==
-                    analysis_result::well_formed &&
-                ds.typedef_ && ds.type.unqualified()) {
-                uint32_t td_name = tokens.identifier(declared_name.token());
-                entity_index td = entity_table.make(entity_kind::typedef_name,
-                                                    td_name, scope);
-                entity_table[td].type = ds.type;
-                entity_table[td].defined = true;
-                entity_table.bind(scope, td_name, td);
-            }
-            unsupported.resize(u);
-        }
-    }
+    bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters().index(), type));
     if (index != function_templates.size()) {
         index = static_cast<uint32_t>(function_templates.size());
@@ -415,6 +426,9 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
         !instantiations[instantiation_ref::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
         current_scope = c;
+    else if (!from_primary)
+        bind_guide_member_types(function_templates[ft.guide_of].definition,
+                                current_scope);
     /* [over.match.class.deduct]/1: a guide has its constructor's template
        parameters, parameter types and class, not its exception
        specification, which may name members of the class */

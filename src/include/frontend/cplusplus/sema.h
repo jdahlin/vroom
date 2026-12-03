@@ -5439,6 +5439,7 @@ class semantic_analysis
                         uint64_t gnu_flags) const;
     bool same_exceptions(exception_specification a,
                          exception_specification b) const;
+    void bind_guide_member_types(SyntaxRef definition, entity_index scope);
     analysis_result parameter_scope_noexcept(SyntaxRef n, bool member,
                                              bool &non_throwing);
     /* the noexcept-specifier of the member function declarator analysed last
