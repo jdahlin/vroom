@@ -939,7 +939,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                              const uint32_t *atd, uint32_t nargs);
 CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::diag_record *d,
                                    uint32_t id);
-CC_PRIVATE void asm_label_parse(cc::Context *c, attrs *a);
+CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, attrs *a);
+CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s);
 CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
                                            uint32_t str, uint32_t loc);
 /* declspec.c */

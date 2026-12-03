@@ -315,6 +315,13 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (f->insns[in->a].op == vir::VIR_OP_CALL)
             x->result =
                 a64_vir_result_register(f->extra[f->insns[in->a].b + 1], in->b);
+        else if (f->insns[in->a].op == vir::VIR_OP_ASM)
+            x->result =
+                codegen::vir_asm_output_register(f, &f->insns[in->a], in->b);
+        return;
+    case vir::VIR_OP_ASM:
+    case vir::VIR_OP_ASMGOTO:
+        codegen::vir_asm_fixed_get(f, in, x);
         return;
     case vir::
         VIR_OP_LANDINGPAD: /* (the unwinder leaves only the callee-saved registers) */
@@ -467,11 +474,12 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
    a constant table, since every lowering thread hands it to the allocator */
 static const uint8_t a64_vir_operand_fixes[256] = {
 #define A64_VIR_FIXES(op) [vir::VIR_OP_##op] = 1,
-    A64_VIR_FIXES(PARAM) A64_VIR_FIXES(CALL) A64_VIR_FIXES(
-        INVOKE) A64_VIR_FIXES(LANDINGPAD) A64_VIR_FIXES(PROJ) A64_VIR_FIXES(RET)
-        A64_VIR_FIXES(MEMCPY) A64_VIR_FIXES(MEMSET) A64_VIR_FIXES(
-            LOAD) A64_VIR_FIXES(STORE) A64_VIR_FIXES(ADD) A64_VIR_FIXES(SUB)
-            A64_VIR_FIXES(AND) A64_VIR_FIXES(OR) A64_VIR_FIXES(XOR)
+    A64_VIR_FIXES(PARAM) A64_VIR_FIXES(ASM) A64_VIR_FIXES(
+        ASMGOTO) A64_VIR_FIXES(CALL) A64_VIR_FIXES(INVOKE)
+        A64_VIR_FIXES(LANDINGPAD) A64_VIR_FIXES(PROJ) A64_VIR_FIXES(
+            RET) A64_VIR_FIXES(MEMCPY) A64_VIR_FIXES(MEMSET) A64_VIR_FIXES(LOAD)
+            A64_VIR_FIXES(STORE) A64_VIR_FIXES(ADD) A64_VIR_FIXES(
+                SUB) A64_VIR_FIXES(AND) A64_VIR_FIXES(OR) A64_VIR_FIXES(XOR)
                 A64_VIR_FIXES(ICMP) A64_VIR_FIXES(PTRADD) A64_VIR_FIXES(SHL)
                     A64_VIR_FIXES(LSHR) A64_VIR_FIXES(ASHR) A64_VIR_FIXES(MUL)
                         A64_VIR_FIXES(I2P) A64_VIR_FIXES(P2I)
