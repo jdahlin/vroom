@@ -184,15 +184,35 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
                      k->kind == type_kind::rvalue_reference;
     bool is_void = k->kind == type_kind::fundamental &&
                    k->fundamental == fundamental_type::void_;
+    /* [basic.type.qualifier]/3: "An array type whose elements are
+       cv-qualified is also considered to have the same cv-qualifications
+       as its elements": removing them from the array removes them from its
+       elements (std::remove_const_t<const char[2]> is char[2]) */
+    auto strip = [&](auto &self, qualified_type q,
+                     uint32_t removed) -> qualified_type {
+        const struct type &a = type_table[q.unqualified()];
+        if (a.kind == type_kind::array && !a.entity && !a.variable_bound) {
+            qualified_type element = self(self, a.operand, removed);
+            if (element == a.operand)
+                return q;
+            if (a.bound_known)
+                return qualified_type::make(
+                    type_table.array_of(element, a.bound), q.cv() & ~removed);
+            return qualified_type::make(
+                type_table.array_of_unknown_bound_of(element),
+                q.cv() & ~removed);
+        }
+        return qualified_type::make(q.unqualified(), q.cv() & ~removed);
+    };
     switch (which) {
     case transformation::remove_cv:
-        type = qualified_type::make(t.unqualified(), cv_none);
+        type = strip(strip, t, cv_const | cv_volatile);
         break;
     case transformation::remove_const:
-        type = qualified_type::make(t.unqualified(), t.cv() & ~cv_const);
+        type = strip(strip, t, cv_const);
         break;
     case transformation::remove_volatile:
-        type = qualified_type::make(t.unqualified(), t.cv() & ~cv_volatile);
+        type = strip(strip, t, cv_volatile);
         break;
     case transformation::remove_reference:
     case transformation::remove_cvref:
@@ -200,7 +220,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         if (reference)
             type = k->operand;
         if (which == transformation::remove_cvref)
-            type = qualified_type::make(type.unqualified(), cv_none);
+            type = strip(strip, type, cv_const | cv_volatile);
         break;
     case transformation::remove_pointer:
         type = t;
