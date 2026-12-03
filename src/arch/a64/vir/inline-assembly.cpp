@@ -26,7 +26,9 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     uint32_t *labels = static_cast<uint32_t *>(
         __builtin_alloca((a->nlabel + 1) * sizeof(uint32_t)));
     bool go = in->op == vir::VIR_OP_ASMGOTO;
-    uint8_t slot_outputs[24], slot_registers[24];
+    uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
+        slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
+    char slot_prefixes[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
@@ -64,6 +66,17 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         }
         if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_OUTPUT_SLOT) {
             slot_outputs[nslot] = o->register_number;
+            /* (a vector output's: its size's register name) */
+            slot_prefixes[nslot] = 'x';
+            if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
+                uint64_t size = codegen_type_size(c, o->type);
+
+                slot_prefixes[nslot] = 'q';
+                if (size == 4)
+                    slot_prefixes[nslot] = 's';
+                else if (size == 8)
+                    slot_prefixes[nslot] = 'd';
+            }
             slot_registers[nslot++] =
                 static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
             continue;
@@ -113,7 +126,12 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         }
         for (uint32_t s = 0; s < nslot; s++) {
             common::vtext_string_append(rb, "\n\tstr\t");
-            a64_register_name_append(rb, slot_outputs[s], 1);
+            if (slot_prefixes[s] == 'x') {
+                a64_register_name_append(rb, slot_outputs[s], 1);
+            } else {
+                common::vtext_char_append(rb, slot_prefixes[s]);
+                common::vtext_unsigned_append(rb, slot_outputs[s]);
+            }
             common::vtext_string_append(rb, ", [");
             a64_register_name_append(rb, slot_registers[s], 1);
             common::vtext_char_append(rb, ']');

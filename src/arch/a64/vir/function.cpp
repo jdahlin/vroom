@@ -589,6 +589,19 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         for (uint32_t k = 0; k < V->allocation.spill_count; k++)
             if (V->allocation.slot_sizes[k] == want)
                 L.spill_offsets[k] = a64_frame_slot_allocate(e, want, want);
+    /* an asm's clobbers of d8-d15 (lower-asm.cpp): saved as the registers the
+       allocator gave out are, which the unwinder cannot describe yet */
+    uint64_t asm_clobbers[2] = {0, 0}; /* (integer, float) */
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (in.op == vir::VIR_OP_ASM || in.op == vir::VIR_OP_ASMGOTO) {
+            uint32_t at = in.b + 2 + f->extra[in.b] + 2 * f->extra[in.b + 1];
+
+            asm_clobbers[0] |= f->extra[at];
+            asm_clobbers[1] |= f->extra[at + 1];
+        }
+    if ((asm_clobbers[1] & 0xff00u) && e->unit->options->cfi)
+        a64_vir_fail(&L, VIRBUILD_FAILURE(inline_assembly));
+    V->allocation.callee[1] |= asm_clobbers[1] & 0xff00u;
     for (int r = 8; r < 16; r++)
         if (V->allocation.callee[1] >> r & 1)
             L.callee_saved_float_offsets[r - 8] =

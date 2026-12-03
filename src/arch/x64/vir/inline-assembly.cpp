@@ -75,7 +75,8 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     uint32_t *labels = static_cast<uint32_t *>(
         __builtin_alloca((a->nlabel + 1) * sizeof(uint32_t)));
     bool go = in->op == vir::VIR_OP_ASMGOTO;
-    uint8_t slot_outputs[24], slot_registers[24];
+    uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
+        slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
