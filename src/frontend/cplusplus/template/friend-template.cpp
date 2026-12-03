@@ -100,6 +100,17 @@ analysis_result semantic_analysis::friend_class_template(entity_index c,
             n, "temp.friend",
             "a friend class template not named by a single identifier");
     uint32_t name = tokens.identifier(elaborated[1].token());
+    /* [namespace.memdef]/3: the lookup for an earlier declaration considers
+       the enclosing classes, up to the innermost enclosing namespace: a
+       member class template of c or of a class around it is the friend */
+    for (entity_index k = c; entity_table[k].kind == entity_kind::class_type;
+         k = entity_table[k].enclosing)
+        if (entity_index member = entity_table.find(k, name))
+            if (class_template_of(member)) {
+                befriend_template(
+                    c, function_templates[class_template_of(member)].entity);
+                return analysis_result::well_formed;
+            }
     entity_index space = enclosing_namespace(c);
     if (entity_table[space].unknown_names ||
         tokens.files.behavior.microsoft_extensions)
