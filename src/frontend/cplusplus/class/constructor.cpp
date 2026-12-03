@@ -3255,8 +3255,13 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         const entity sub = entity_table[k];
         /* X() = default beside other constructors may be no entity
            (trivial_defaulted_default_constructor) */
+        /* ([class.default.ctor]/1: a constructor template is a
+           user-declared constructor: no implicit default one beside it,
+           even where the implicit copy constructor, deleted, is no entity) */
         bool default_ok = (!sub.details().first_constructor ||
                            trivial_defaulted_default_constructor(k)) &&
+                          !sub.details().constructor_templates &&
+                          !sub.details().constructor_template &&
                           !sub.implicit_default_deleted,
              copy_ok = copy_copies_bytes(k), copy_usable = false,
              move_usable = false, move_seen = false;
