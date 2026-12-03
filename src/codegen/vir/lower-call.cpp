@@ -28,9 +28,85 @@ static bool virbuild_variadic_wide_vector(codegen_context *e,
 }
 static uint32_t virbuild_align_limit(const walk_argument *a)
 {
-    if (a->is_in_memory)
-        return 65536; /* (a frame slot's limit) */
+    if (a->is_in_memory || a->piece_bytes >= 32)
+        return 65536; /* (a frame slot's limit; a ymm or zmm piece's record as aligned) */
     return 16;
+}
+} // namespace
+
+namespace
+{
+/* the widest vector register the function has (System V passes a vector in
+   one: zmm with AVX-512F alone, which a move needs, not BW) */
+x86_features virbuild_function_features(codegen_context *e)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    return cc::x86_features_get(e->compile_context, fn);
+}
+
+uint64_t virbuild_register_bytes(codegen_context *e)
+{
+    x86_features features = virbuild_function_features(e);
+    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+        return 64;
+    if (x86_feature_has(features, X86_FEATURE_AVX))
+        return 32;
+    return 16;
+}
+
+/* System V's classes of a vector or a record of vectors over 16 bytes
+   [x86-64 psABI 3.2.3], by the function's widest vector register (as clang):
+   a named one that register holds is SSE and SSEUPs, in one register
+   (is_sse_up, not in memory); another is MEMORY, and a vector result of it
+   comes back in up to four registers of that width (split_register_bytes),
+   else through the hidden pointer.  Without SSE2 such a result is in memory
+   too. */
+void virbuild_sysv_wide_classify(codegen_context *e, cc::ast_qualified_type t,
+                                 walk_argument *a, bool unnamed)
+{
+    cc::Context *c = e->compile_context;
+    x64_abi_classify_named(e, t, a);
+    a->is_unnamed = unnamed;
+    uint64_t width = virbuild_register_bytes(e);
+    int element = KIND(c, T(c, t)->base);
+    bool wide_vector = codegen_type_is_vector(c, t) &&
+                       !codegen_type_is_bool_vector(c, t) && a->size > 16 &&
+                       element != cc::AST_TYPE_INT128 &&
+                       element != cc::AST_TYPE_UINT128;
+    if (!unnamed && (wide_vector || a->is_wide_record) &&
+        (a->size == 32 || a->size == 64) && a->size <= width) {
+        a->is_in_memory = false;
+        a->is_sse_up = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = WALK_ARGUMENT_SSE;
+        a->align = static_cast<uint32_t>(a->size);
+    } else if (wide_vector) {
+        uint64_t split = 0;
+        if (a->size >= 32 && a->size / width <= 4)
+            split = width;
+        if (a->size >= 32 && a->size < width)
+            split = a->size;
+        a->is_sse_up = split != 0;
+        a->split_register_bytes = static_cast<uint8_t>(split);
+    }
+    if (a->is_in_memory && a->is_sse_up &&
+        !x86_feature_has(virbuild_function_features(e), X86_FEATURE_SSE2)) {
+        a->is_sse_up = false;
+        a->split_register_bytes = 0;
+    }
+}
+
+/* SysV: a record of vectors (AVX's "wide record") the function's registers
+   do not hold, in memory both ways as clang; one a ymm or zmm register holds
+   is the direct emitter's still */
+bool virbuild_wide_record_in_memory(codegen_context *e,
+                                    cc::ast_qualified_type t)
+{
+    walk_argument full;
+    virbuild_sysv_wide_classify(e, t, &full, false);
+    return full.is_in_memory && !full.is_sse_up;
 }
 } // namespace
 
@@ -47,6 +123,13 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
        not say: not yet) */
     bool sysv_vector_bytes = codegen_type_is_vector(c, t) &&
                              !codegen_type_is_bool_vector(c, t) && size <= 8;
+    /* (a packed boolean vector as clang passes it: of up to 64 lanes its
+       bits as an integer of their size, or 33 to 64 of them as a double;
+       past 128 lanes in memory both ways.  65 to 128 lanes, one argument
+       per lane: not yet) */
+    if (!CODEGEN_IS_WIN64(c) && codegen_type_is_bool_vector(c, t) &&
+        (size <= 8 || T(c, t)->n > 128))
+        sysv_vector_bytes = true;
     /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
        to the caller's copy (a result through a hidden pointer), as the direct emitter's
        x64w_classify.  A vector and __int128 go by reference too, and come back in
@@ -133,23 +216,26 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             a->is_sse_up = false;
             a->piece_bytes = 16;
         }
-        /* (a record of one 32- or 64-byte vector: in a ymm or zmm register
-           where the function has them, as the vector; else in memory) */
-        walk_argument wide;
-        if (a->is_wide_record)
-            x64_classify(e, t, &wide, unnamed);
-        if (a->is_wide_record && !wide.is_in_memory) {
-            memset(a, 0, sizeof *a);
-            a->size = size;
-            a->align = static_cast<uint32_t>(size);
-            a->is_vector = true;
-            a->eightbyte_count = 1;
-            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
-            return;
+        /* (a record of one __m256 or __m512, or of vectors filling one, in
+           a ymm or zmm register: one piece of its size) */
+        if (a->is_wide_record && !unnamed) {
+            walk_argument full;
+            virbuild_sysv_wide_classify(e, t, &full, false);
+            if (!full.is_in_memory && full.is_sse_up &&
+                (size == 32 || size == 64)) {
+                a->is_in_memory = false;
+                a->is_sse_up = false;
+                a->is_wide_record = false;
+                a->piece_bytes = static_cast<uint8_t>(size);
+                a->eightbyte_count = 1;
+                a->align = full.align;
+                for (auto &piece_class : a->classes)
+                    piece_class = WALK_ARGUMENT_SSE;
+            }
         }
         if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
-            (a->is_wide_record && !a->is_in_memory) || a->bool_lane_count ||
-            a->align > virbuild_align_limit(a)) {
+            (a->is_wide_record && !virbuild_wide_record_in_memory(e, t)) ||
+            a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
@@ -169,7 +255,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         (size == 16 || /* (one __int128 lane too: in xmm, as clang) */
          (codegen_type_size(c, T(c, t)->base) <= 8 &&
           (size == 32 || size == 64) && !unnamed &&
-          virbuild_wide_type(e, size)))) {
+          virbuild_register_bytes(e) >= size))) {
         memset(a, 0, sizeof *a);
         a->size = size;
         a->is_unnamed = unnamed;
@@ -186,19 +272,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
         size > 16) {
-        x64_classify(e, t, a, unnamed);
-        /* (in one ymm or zmm register, where the function has them: AVX,
-           AVX-512F) */
-        if (!a->is_in_memory && a->is_sse_up && !a->split_register_bytes) {
-            memset(a, 0, sizeof *a);
-            a->size = size;
-            a->is_unnamed = unnamed;
-            a->align = static_cast<uint32_t>(size);
-            a->is_vector = true;
-            a->eightbyte_count = 1;
-            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
-            return;
-        }
+        virbuild_sysv_wide_classify(e, t, a, unnamed);
         if (a->is_in_memory) {
             a->is_record = true;
             a->is_vector = false;
@@ -1742,11 +1816,14 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                 for (int j = 0; j < a[k].eightbyte_count; j++) {
                     uint32_t piece =
                         virbuild_piece_class(&a[k], static_cast<unsigned>(j));
-                    if (piece == vir::VIR_CLASS_V128) {
+                    if (piece == vir::VIR_CLASS_V128 ||
+                        piece == vir::VIR_CLASS_V256 ||
+                        piece == vir::VIR_CLASS_V512) {
                         at.offset =
                             base + codegen::virbuild_piece_offset(&a[k], j);
                         virbuild_vector_store(e, v + static_cast<uint32_t>(j),
-                                              vir::VIR_TYPE_I64X2, &at);
+                                              virbuild_pass_class_type(piece),
+                                              &at);
                         continue;
                     }
                     if (a[k].piece_bytes == 2) {

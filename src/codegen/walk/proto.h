@@ -35,10 +35,6 @@ VPRIV bool walk_type_is_signed(cc::Context *c, cc::ast_qualified_type t);
 /* arch/x64/codegen/abi-win64.cpp: an argument by the Microsoft x64 convention */
 VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed);
-/* arch/x64/codegen/abi.cpp: an argument by the System V convention, with the
-   function's vector registers (ymm, zmm) */
-VPRIV void x64_classify(codegen_context *e, cc::ast_qualified_type t,
-                        walk_argument *a, bool unnamed);
 VPRIV void virbuild_walk_array_elements_clear(codegen_context *e, uint32_t s);
 VPRIV void virbuild_walk_call_slot_argument(codegen_context *e, uint32_t fn,
                                             int64_t slot);
