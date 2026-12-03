@@ -159,10 +159,101 @@ VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const ast_asm_statement *a)
     return true;
 }
 
+namespace
+{
+
+/* the operand-free x86-64 instructions an asm statement may hold as VIR
+   barriers (VIR_OP_BARRIER's flags: SPEC-vir.md's barrier kinds) */
+struct AsmBarrierKind {
+    const char *text;
+    uint16_t kind;
+};
+constexpr AsmBarrierKind asm_barrier_kinds[] = {
+    {"int3", vir::VIR_BARRIER_INT3},
+    {"ud2", vir::VIR_BARRIER_UD2},
+    {"pause", vir::VIR_BARRIER_PAUSE},
+    {"nop", vir::VIR_BARRIER_NOP},
+};
+
+/* t without leading and trailing blanks and one trailing ';' */
+bool asm_template_equals(const char *t, const char *want)
+{
+    size_t n = strlen(want);
+
+    while (*t == ' ' || *t == '\t' || *t == '\n')
+        t++;
+    if (strncmp(t, want, n))
+        return false;
+    t += n;
+    while (*t == ' ' || *t == '\t' || *t == '\n' || *t == ';')
+        t++;
+    return !*t;
+}
+
+/* an asm without outputs, labels or clobbers but memory and cc: its
+   template empty (inputs evaluated, PartitionAlloc's
+   asm volatile("" : : "r"(p) : "memory")) or one of asm_barrier_kinds
+   (PA_IMMEDIATE_CRASH's int3; ud2) */
+bool virbuild_asm_barrier(codegen_context *e, const ast_asm_statement *a)
+{
+    cc::Context *c = e->compile_context;
+    bool memory = false;
+    uint16_t kind = vir::VIR_BARRIER_COMPILER;
+
+    if (a->go || a->nout || a->nlabel || !a->tmpl)
+        return false;
+    for (uint32_t clobber : a->clobbers_range()) {
+        const char *s = c->strs[clobber - 1].s;
+
+        if (!strcmp(s, "memory"))
+            memory = true;
+        else if (strcmp(s, "cc"))
+            return false;
+    }
+    const char *t = c->strs[a->tmpl - 1].s;
+    if (!asm_template_equals(t, "")) {
+        bool known = false;
+
+        if (!CODEGEN_IS_X64(c) || a->nin)
+            return false;
+        for (const AsmBarrierKind &k : asm_barrier_kinds)
+            if (asm_template_equals(t, k.text)) {
+                kind = k.kind;
+                known = true;
+            }
+        if (!known)
+            return false;
+    }
+    for (uint32_t i = 0; i < a->nin; i++) {
+        const char *constraint = c->strs[a->ops[i].constraint - 1].s;
+
+        for (const char *q = constraint; *q; q++)
+            if (*q == 'm' || *q == 'o' || *q == 'V' || *q == 'p' ||
+                (*q >= '0' && *q <= '9'))
+                return false; /* (memory or tied operands: not values) */
+    }
+    for (uint32_t i = 0; i < a->nin; i++) {
+        codegen_value v = virbuild_walk_value_emit(e, a->ops[i].expr);
+
+        if (v.kind == CODEGEN_VALUE_REGISTER)
+            virbuild_tfree(e, v.register_number);
+    }
+    if (kind == vir::VIR_BARRIER_COMPILER && !memory)
+        return true;
+    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::VIR_TYPE_VOID, kind, 0, 0,
+                         0);
+    virbuild_store_table_clear(e, true);
+    return true;
+}
+
+} // namespace
+
 VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const ast_asm_statement *a = &c->asms[N(n)->a];
+    if (virbuild_asm_barrier(e, a))
+        return;
     if (!virbuild_asm_is_crc32q(c, a))
         virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
     uint32_t out = a->ops[0].expr;

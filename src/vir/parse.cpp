@@ -1391,6 +1391,22 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             }
             continue;
         }
+        if (in->op == vir::VIR_OP_BARRIER) {
+            bool kind = false;
+
+            for (uint32_t k = 1; k < sizeof vir::barrier_kind_names /
+                                         sizeof *vir::barrier_kind_names;
+                 k++)
+                if (vir::parse_token_is_identifier(
+                        t, vir::barrier_kind_names[k])) {
+                    in->flags = static_cast<uint16_t>(k);
+                    kind = true;
+                }
+            if (kind) {
+                p->position++;
+                continue;
+            }
+        }
         if (vir::parse_token_is_identifier(t, "tag")) {
             uint32_t v;
 

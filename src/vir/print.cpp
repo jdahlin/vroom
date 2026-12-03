@@ -420,6 +420,14 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (op == vir::VIR_OP_CALL && (fl & vir::VIR_INSN_FLAG_CALL_MUSTTAIL))
             vir::print_append(p, " musttail");
         break;
+    case vir::VIR_OP_BARRIER:
+        if (fl < sizeof vir::barrier_kind_names /
+                     sizeof *vir::barrier_kind_names &&
+            *vir::barrier_kind_names[fl]) {
+            vir::print_append(p, " ");
+            vir::print_append(p, vir::barrier_kind_names[fl]);
+        }
+        break;
     case vir::VIR_OP_BRIF:
         if (fl & vir::VIR_INSN_FLAG_LIKELY)
             vir::print_append(p, " likely");
@@ -790,6 +798,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
     }
     case vir::VIR_FORM_NONE:
         vir::print_append(p, oi->name);
+        vir::print_flags_append(p, in);
         return;
     default:
         break;
