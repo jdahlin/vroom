@@ -63,6 +63,22 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         {
             int sz = a64_size_log2(a[k].size), rs;
 
+            uint32_t value = L->operand_values[1 + k];
+            if (r == vir::VIR_REGISTER_NONE && a[k].size == 16 &&
+                !a64_vir_value_is_constant(f, value) &&
+                L->allocation->slot[value] != VIR_BLOCK_NONE) {
+                /* a spilled vector: its 16 bytes, a word at a time */
+                int64_t from = L->spill_offsets[L->allocation->slot[value]];
+                for (int32_t w = 0; w < 16; w += 8) {
+                    a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X16,
+                                           A64_REGISTER_FRAME, from + w);
+                    a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X16, SP,
+                                           a[k].stack_offset + w);
+                }
+                continue;
+            }
+            if (r == vir::VIR_REGISTER_NONE && a[k].size == 16)
+                a64_vir_fail(L, VIRBUILD_FAILURE(operand_without_location));
             if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
                 a[k].size == 16) {
                 a64_vir_q_access(e, false, a64_vir_vector_register(r), SP,

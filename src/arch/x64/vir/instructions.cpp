@@ -911,7 +911,17 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             if (r == vir::VIR_REGISTER_NONE) {
                 uint32_t bytes =
                     x64_vir_stack_object_size(L->function, i->b, k);
-                total = off - 16 + (bytes ? static_cast<int>(bytes) : 8);
+                int word_bytes = 8;
+                if (bytes)
+                    word_bytes = static_cast<int>(bytes);
+                else if (vir::type_is_vector(
+                             L->function
+                                 ->insns[L->function->extra[i->c + 1 + k]]
+                                 .type))
+                    word_bytes = static_cast<int>(vir::type_size(
+                        L->function->insns[L->function->extra[i->c + 1 + k]]
+                            .type));
+                total = off - 16 + word_bytes;
             } else if (VIR_REGISTER_CLASS(r))
                 nf++;
         }
@@ -993,9 +1003,12 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
                                  .register_number = RSP,
                                  .offset = off - 16};
-            x64_record_emit_memory(
-                e, X64_OP_ST, x64_vir_type_size(L->function->insns[value].type),
-                x64_vir_register_number(r), &at, false);
+            uint32_t value_type = L->function->insns[value].type;
+            int width = x64_vir_type_size(value_type);
+            if (vir::type_is_vector(value_type))
+                width = static_cast<int>(vir::type_size(value_type));
+            x64_record_emit_memory(e, X64_OP_ST, width,
+                                   x64_vir_register_number(r), &at, false);
         }
         bool indirect = p[0] != vir::VIR_REGISTER_NONE;
         if (indirect)
@@ -1074,7 +1087,10 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             } else {
                 selected_3 = X64_OP_LD;
             }
-            x64_record_emit_memory(e, selected_3, sz, d, &at, false);
+            int width = sz;
+            if (!mem && vir::type_is_vector(i->type))
+                width = static_cast<int>(vir::type_size(i->type));
+            x64_record_emit_memory(e, selected_3, width, d, &at, false);
         }
         return;
     }

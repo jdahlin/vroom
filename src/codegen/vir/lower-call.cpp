@@ -494,8 +494,9 @@ static uint32_t virbuild_call_vector_load(codegen_context *e, int64_t off,
     return v;
 }
 
-/* x86-64: a vector past the eight vector registers would be on the stack,
-   which its lowering does not do for one yet (arm64's does: str/ldr q) */
+/* x86-64: a call passing a 32- or 64-byte vector past the eight vector
+   registers puts it on the stack aligned to its size, which needs the
+   caller's stack pointer aligned as much (not yet) */
 static void virbuild_vector_registers_check(codegen_context *e,
                                             const walk_argument *a, int n)
 {
@@ -504,8 +505,8 @@ static void virbuild_vector_registers_check(codegen_context *e,
     int floating = 0;
     bool vectors = false;
     for (auto &argument : common::vspan(a, n)) {
-        vectors = vectors || (argument.is_vector && !argument.is_record) ||
-                  argument.piece_bytes == 16;
+        vectors = vectors || (argument.is_vector && !argument.is_record &&
+                              argument.size > 16);
         for (int j = 0; j < argument.eightbyte_count; j++)
             floating += !argument.is_in_memory &&
                         argument.classes[j] != WALK_ARGUMENT_INTEGER;
@@ -882,7 +883,6 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     bool sret = r && r->is_in_memory;
     if (variadic && CODEGEN_IS_X64(c) && (e->msabi || CODEGEN_IS_WIN64(c)))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
-    virbuild_vector_registers_check(e, a, n);
     /* System V: a variadic function's named 32- or 64-byte vector is on
        the stack, aligned to its size (clang) */
     if (variadic && virbuild_variadic_wide_vector(e, a, n))
