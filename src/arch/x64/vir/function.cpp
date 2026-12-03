@@ -383,7 +383,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     uint64_t framesz =
         static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : common::vspan(f->slot, f->slot_count)) {
-        if (slot.align > 128 || (ms && slot.align > 16) ||
+        if (slot.align > 65536 || (ms && slot.align > 16) ||
             slot.size > INT32_MAX / 4) {
             *why = VIRBUILD_FAILURE(x64_slot_size);
             return false;
