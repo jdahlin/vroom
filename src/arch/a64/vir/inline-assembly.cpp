@@ -152,9 +152,12 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
        (its labels need what is live there) stay unknown */
     bool basic = (nops == 0 && a->nclob == 0) || go;
     uint32_t length = static_cast<uint32_t>(rb->n - start);
-    if (!basic)
-        common::vtext_append(rb, reinterpret_cast<const char *>(masks),
-                             sizeof(masks));
+    if (!basic) {
+        char bytes[sizeof masks];
+
+        memcpy(bytes, masks, sizeof masks);
+        common::vtext_append(rb, bytes, sizeof bytes);
+    }
     a64_record *rec = a64_record_emit(e, A64_OP_RAW);
     rec->offset = static_cast<int32_t>(start);
     rec->reference = length;
