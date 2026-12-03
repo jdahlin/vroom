@@ -336,7 +336,12 @@ bool itanium_mangler::template_template_arg(entity_index t, uint32_t parameter)
     const entities &table = analysis.entity_table;
     entity_index scope = table[t].enclosing;
     if (scope && !is_std(scope)) {
-        if (table[scope].kind != entity_kind::namespace_entity)
+        /* a member template of a class (a class template
+           specialization's alias template: LLVM's
+           WrapperFunction<Sig>::ResultSerializer), clang's
+           N <prefix of the class> <unqualified-name> E as well */
+        if (table[scope].kind != entity_kind::namespace_entity &&
+            table[scope].kind != entity_kind::class_type)
             return false;
         enc.write(terminal::N_nested_name);
         if (!prefix(scope) || !unqualified_name(t))
