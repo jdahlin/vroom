@@ -21,7 +21,8 @@ Each TU of compile_commands.json is compiled by vpp with clang's arguments
 precompiled header included as a header); the summary groups the failing TUs by their
 first error, as bench/v8/run.py does.
 
-  bench/llvm/run.py [-j N] [--timeout S] [--force] [--failing] [-v] [PAT]
+  bench/llvm/run.py [-j N] [--timeout S] [--force] [--failing] [--sample N]
+                    [-v] [PAT]
 
 Results are cached in build/llvm/cache.json (key: command line, source and
 vpp size and mtime); a change to a header alone needs --force.
@@ -119,6 +120,8 @@ def main():
     ap.add_argument('--failing', action='store_true',
                     help='only the TUs that did not compile in the last run '
                     '(their results are refreshed; the others keep theirs)')
+    ap.add_argument('--sample', type=int, default=0,
+                    help='only every Nth TU (a quick look at the groups)')
     ap.add_argument('--bin-dir', default=os.path.join(R, 'build/linux/src'))
     a = ap.parse_args()
     vpp = os.path.abspath(os.path.join(a.bin_dir, 'vpp'))
@@ -129,8 +132,10 @@ def main():
             cache = json.load(f)
     st = os.stat(vpp)
     todo, results = [], {}
-    for src, _, args in commands():
+    for number, (src, _, args) in enumerate(commands()):
         if a.pattern not in src:
+            continue
+        if a.sample and number % a.sample:
             continue
         if a.failing and cache.get(src, {}).get('result', {}).get(
                 'state') == 'ok':

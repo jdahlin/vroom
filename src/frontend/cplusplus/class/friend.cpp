@@ -749,14 +749,40 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         return constrained_friend_function(c, n, m, type, s, requires_clause,
                                            bodies);
     entity_index space = enclosing_namespace(c);
+    /* [namespace.udecl]/14 conflicts a function declaration only with a
+       using-declaration's non-template function of the same parameter-type-
+       list: where using-declarations add function templates to a name the
+       function templates of the namespace hold (LLVM's using
+       BitmaskEnumDetail::operator<< beside Error's friend operator<<), the
+       friend is the namespace's function as without them, unless a function
+       of another namespace with its parameters is among the name's */
+    bool using_bound = entity_table.bound_by_using(space, name);
+    entity_index prior = entity_table.find(space, name);
+    bool templates_held = prior &&
+                          entity_table[prior].kind == entity_kind::none &&
+                          entity_table[prior].held_by_template;
+    bool conflicting = false;
+    if (using_bound && templates_held) {
+        owned_array<entity_index> functions;
+        inline_set_functions(prior, functions);
+        for (entity_index f : functions)
+            if (entity_table[f].enclosing != space &&
+                same_parameters(type_table, entity_table[f].type.unqualified(),
+                                type.unqualified()))
+                conflicting = true;
+    }
     if (entity_table[space].unknown_names ||
-        entity_table.bound_by_using(space, name))
+        (using_bound && (!templates_held || conflicting)))
         return not_supported_because(
             n, "class.friend",
             "a friend function in a namespace with unknown names or the name "
             "bound by a using-declaration");
     entity_index befriended = 0;
-    if (entity_index prior = entity_table.find(space, name)) {
+    /* (templates of another namespace alone: none of the namespace's own
+       functions to redeclare) */
+    if (using_bound && entity_table[prior].enclosing != space)
+        prior = entity_index();
+    if (prior) {
         if (entity_table[prior].kind == entity_kind::none &&
             entity_table[prior].held_by_template &&
             entity_table[prior].enclosing == space) {

@@ -285,12 +285,156 @@ analysis_result semantic_analysis::allocation_functions(
         }
     }
     lookup_result found = lookup_in_namespace(0, name, lookup_filter::any);
+    /* [basic.stc.dynamic.allocation]/1, [temp.over]/1: global allocation
+       function templates (LLVM's operator new(size_t,
+       BumpPtrAllocatorImpl<...> &)) beside the functions of the name: the
+       functions are the set, the templates' specializations deduced from
+       the arguments candidates too; a lookup that takes no templates (a
+       deallocation's) has the functions alone */
+    if (found.unknown && !found.ambiguous &&
+        function_template_of(found.unknown_entity)) {
+        inline_set_functions(found.unknown_entity, set);
+        if (templates)
+            templates.value() = found.unknown_entity;
+        if (set.empty() && !templates)
+            return not_supported_because(
+                n, "basic.stc.dynamic",
+                "only global allocation function templates of the name");
+        return analysis_result::well_formed;
+    }
     if (found.ambiguous || found.unknown || !found.entity ||
         entity_table[found.entity].kind != entity_kind::function)
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
     overload_set(found.entity, set);
+    return analysis_result::well_formed;
+}
+
+/*
+ * [expr.new]/28: "A declaration of a placement deallocation function
+ * matches the declaration of a placement allocation function if it has the
+ * same number of parameters and, after parameter transformations
+ * ([dcl.fct]), all parameter types except the first are identical.  If the
+ * lookup finds a single matching deallocation function, that function will
+ * be called; otherwise, no deallocation function will be called."  The
+ * function found is odr-used ([basic.def.odr]/8), so a deleted one makes
+ * the new-expression ill-formed ([dcl.fct.def.delete]/2).  A function
+ * template's specialization matches when deduced from the placement
+ * arguments with the allocation's parameter types.
+ */
+analysis_result semantic_analysis::placement_deallocation(
+    SyntaxRef n, entity_index allocation,
+    checked_span<const expression_meaning> placement, entity_index scope,
+    bool array)
+{
+    allocation_function kind = allocation_function::delete_;
+    if (array)
+        kind = allocation_function::delete_array;
+    owned_array<entity_index> set;
+    bool in_class = false;
+    entity_index templates;
+    VTRY(r,
+         allocation_functions(n, kind, scope, set, in_class, true, templates));
+    type_index wanted = entity_table[allocation].type.unqualified();
+    auto matches = [&](qualified_type t) {
+        const struct type &f = type_table[t.unqualified()];
+        const struct type &a = type_table[wanted];
+        if (f.kind != type_kind::function || f.variadic != a.variadic ||
+            f.parameter_count != a.parameter_count)
+            return false;
+        checked_span<const qualified_type> fp =
+            type_table.parameters(t.unqualified());
+        checked_span<const qualified_type> ap = type_table.parameters(wanted);
+        for (uint32_t i = 1; i < f.parameter_count; i++)
+            if (!(fp[i] == ap[i]))
+                return false;
+        return true;
+    };
+    owned_array<entity_index> found;
+    for (entity_index f : set)
+        if (matches(entity_table[f].type))
+            found.append(f);
+    bool deleted_template = false;
+    template_ref chosen_template;
+    uint32_t chosen_arguments = 0;
+    if (templates) {
+        owned_array<expression_meaning> arguments;
+        expression_meaning pointer;
+        pointer.type = qualified_type::make(
+            type_table.pointer_to(qualified_type::make(
+                type_table.fundamental(fundamental_type::void_), cv_none)),
+            cv_none);
+        pointer.category = value_category::prvalue;
+        pointer.evaluation = constness::not_constant;
+        pointer.node =
+            expression_node(semantic_kind::zero, pointer, n.first_token());
+        arguments.append(pointer);
+        /* deduced against the allocation function's parameter types
+           (clang: operator delete(void *, T, T) for operator new(size_t,
+           double, double) called with new (0, 0)), not the placement
+           arguments' */
+        checked_span<const qualified_type> allocation_parameters =
+            type_table.parameters(wanted);
+        for (uint32_t i = 1; i < allocation_parameters.size(); i++) {
+            expression_meaning e;
+            e.type = allocation_parameters[i];
+            e.category = value_category::lvalue;
+            /* ([expr.type]/1: an expression of reference type is of the
+               type referred to) */
+            const struct type &t = type_table[e.type.unqualified()];
+            if (t.kind == type_kind::lvalue_reference ||
+                t.kind == type_kind::rvalue_reference)
+                e.type = t.operand;
+            if (t.kind == type_kind::rvalue_reference)
+                e.category = value_category::xvalue;
+            e.evaluation = constness::not_constant;
+            e.node = expression_node(semantic_kind::zero, e, n.first_token());
+            arguments.append(e);
+        }
+        owned_array<overload_candidate> candidates;
+        owned_array<uint32_t> first_arguments;
+        owned_array<template_argument> all;
+        if (in_class)
+            VTRY_SET(r, member_template_candidates(
+                            n, templates, false,
+                            {arguments.data(), arguments.size()}, candidates,
+                            first_arguments, all));
+        else {
+            owned_array<template_ref> group;
+            function_template_overloads(templates, group);
+            VTRY_SET(r, template_candidates(
+                            n, group, {arguments.data(), arguments.size()},
+                            candidates, first_arguments, all));
+        }
+        for (size_t i = 0; i < candidates.size(); i++) {
+            const overload_candidate &k = candidates[i];
+            if (!k.template_index || !matches(k.type))
+                continue;
+            found.append(k.function);
+            chosen_template = k.template_index;
+            chosen_arguments = first_arguments[i];
+            const function_template &ft = function_templates[k.template_index];
+            if (ft.definition && deleted_body(ft.definition.back()))
+                deleted_template = true;
+        }
+        if (found.size() == 1 && chosen_template && !deleted_template) {
+            /* [temp.inst]/4: the specialization odr-used is instantiated,
+               and an error in its definition is the program's */
+            const function_template ft = function_templates[chosen_template];
+            entity_index specialization;
+            VTRY_SET(r, instantiate(n, ft.entity, &all[chosen_arguments],
+                                    ft.parameter_count, specialization));
+            return r;
+        }
+    }
+    if (found.size() != 1)
+        return analysis_result::well_formed;
+    if (entity_table[found[0]].deleted || deleted_template)
+        return ill_formed(n,
+                          "the placement deallocation function that matches "
+                          "the allocation function is a deleted function",
+                          "expr.new");
     return analysis_result::well_formed;
 }
 
@@ -668,11 +812,18 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         /* [expr.new]/21, [temp.over]/1: the specializations of the class's
            allocation function templates deduced from the arguments,
            [static] candidates without an object */
-        if (templates)
+        if (templates && in_class)
             VTRY_SET(r, member_template_candidates(
                             n, templates, false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
+        else if (templates) {
+            owned_array<template_ref> group;
+            function_template_overloads(templates, group);
+            VTRY_SET(r, template_candidates(
+                            n, group, {arguments.data(), arguments.size()},
+                            candidates, first_arguments, all));
+        }
         none_viable = false;
         VTRY_SET(r, best_viable_function(n, candidates, none_value, arguments,
                                          chosen, none_viable));
@@ -749,9 +900,14 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 }
         }
     }
+    bool reserved = reserved_placement(function) && !array;
+    if (placement && !reserved)
+        VTRY_SET(r, placement_deallocation(n, function,
+                                           {placement_arguments.data(),
+                                            placement_arguments.size()},
+                                           scope, array));
     expression_meaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
-    bool reserved = reserved_placement(function) && !array;
     if (reserved) {
         /* [new.delete.placement]/1-/3: the reserved non-allocating form
            "Returns: ptr" and "Intentionally performs no other action",

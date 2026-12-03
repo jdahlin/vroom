@@ -198,7 +198,19 @@ entity_index semantic_analysis::allocation_builtin(uint32_t name)
         return 0;
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    return entity_table.find(0, allocation_function_name(kind));
+    entity_index found = entity_table.find(0, allocation_function_name(kind));
+    /* a name a global allocation function template holds (LLVM's
+       operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
+       the replaceable ones among them, are template_name_functions' */
+    if (found && entity_table[found].kind == entity_kind::none &&
+        entity_table[found].held_by_template) {
+        owned_array<entity_index> functions;
+        inline_set_functions(found, functions);
+        if (functions.empty())
+            return entity_index();
+        return functions[0];
+    }
+    return found;
 }
 
 /* the operator new and operator delete tokens of the translation unit:

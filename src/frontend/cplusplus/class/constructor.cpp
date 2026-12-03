@@ -3561,8 +3561,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     }
     /* [class.copy.ctor]/10.1: a union with a variant member that has a
        non-trivial copy/move constructor has its implicit copy/move
-       constructor defined as deleted */
-    if (entity_table[c].union_) {
+       constructor defined as deleted; a union that declares its own
+       copy or move constructor (LLVM's APFloat::Storage) has neither
+       implicit one ([class.copy.ctor]/6, /8) */
+    if (entity_table[c].union_ &&
+        (!declares_copy || x.defaulted_copy_constructor ||
+         x.defaulted_move_constructor)) {
         for (entity_index k : classes) {
             /* the copy constructor's own triviality ([class.copy.ctor]/11),
                not the other special members': a variant member with a

@@ -9192,6 +9192,15 @@ class semantic_analysis
         optional<owned_array<template_argument> &> all = {},
         optional<const owned_array<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
+    qualified_type throwing_function_pointer(qualified_type a);
+    analysis_result allocation_template_form(SyntaxRef n,
+                                             const declarator_meaning &m,
+                                             qualified_type type,
+                                             const char *subclause);
+    analysis_result
+    placement_deallocation(SyntaxRef n, entity_index allocation,
+                           checked_span<const expression_meaning> placement,
+                           entity_index scope, bool array);
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,
