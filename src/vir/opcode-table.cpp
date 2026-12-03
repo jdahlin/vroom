@@ -46,8 +46,9 @@ const vir::OpcodeInfo opcode_table[256] = {
           vir::VIR_TYPE_MASK_I64X2 | vir::VIR_TYPE_MASK_WIDE,
       IMM, IMM, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_PROJ, "proj", vir::VIR_FORM_STD,
-      vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_I64X2, MULTI, IMM, NONE, 0,
-      vir::VIR_EFFECT_P),
+      vir::VIR_TYPE_MASK_ANY | vir::VIR_TYPE_MASK_I64X2 |
+          vir::VIR_TYPE_MASK_WIDE,
+      MULTI, IMM, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_ADD, "add", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_I16X8,
       T, T, NONE, VIR_OPCODE_TABLE_ARITHMETIC_FLAGS,

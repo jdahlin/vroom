@@ -366,9 +366,10 @@ def fpcheck(t):
         return t, 'fail', 'fp', bad[0]
     return t, 'pass', 'clean', ''
 
-def init(nocache):
-    global NOCACHE
+def init(nocache, vflags):
+    global NOCACHE, VFLAGS
     NOCACHE = nocache
+    VFLAGS = vflags	# (workers need not be forks of this process)
 
 if __name__ == '__main__':
     av = [part for arg in sys.argv[1:]
@@ -399,7 +400,7 @@ if __name__ == '__main__':
         sys.exit('no tests matched the requested suite/pattern')
     t0 = time.time()
     rt_obj()
-    with Pool(j, initializer=init, initargs=(nocache,)) as pool:
+    with Pool(j, initializer=init, initargs=(nocache, VFLAGS)) as pool:
         res = pool.map(fpcheck if fpmode else objcmp if ocmode else vlink1 if vlmode else one, ts, chunksize=1)
     by = defaultdict(Counter)
     whys = defaultdict(Counter)

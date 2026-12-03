@@ -786,10 +786,16 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
     } else {
         for (int j = 0; j < r->eightbyte_count; j++) {
             uint32_t ty;
-            if (r->piece_bytes ==
-                16) { /* a q register's (binary128, a vector) */
+            if (r->piece_bytes >= 16) {
+                /* a q register's (binary128, a vector), or a ymm or zmm
+                   register's (a split x86-64 vector) */
+                uint32_t piece_type = vir::VIR_TYPE_I64X2;
+                if (r->piece_bytes == 32)
+                    piece_type = vir::VIR_TYPE_I64X4;
+                else if (r->piece_bytes == 64)
+                    piece_type = vir::VIR_TYPE_I64X8;
                 uint32_t v = virbuild_vector_load(
-                    e, vir::VIR_TYPE_I64X2, 8, raddr,
+                    e, piece_type, 8, raddr,
                     static_cast<int>(codegen::virbuild_piece_offset(r, j)));
                 virbuild_variable_write(
                     e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
