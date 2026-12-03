@@ -2004,6 +2004,8 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
             return false;
         if (y->flags & cc::AST_SYMBOL_FLAG_NOINLINE)
             return false;
+        if (codegen::inline_frame_too_large(e->unit, c, s))
+            return false;
         /* VIR inlines an external function of this unit too, as clang, unless
 		 * it is weak; the direct emitter only static and inline ones */
         bool external = !(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
