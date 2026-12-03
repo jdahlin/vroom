@@ -29,7 +29,7 @@ static bool virbuild_variadic_wide_vector(codegen_context *e,
 static uint32_t virbuild_align_limit(const walk_argument *a)
 {
     if (a->is_in_memory)
-        return 64;
+        return 65536; /* (a frame slot's limit) */
     return 16;
 }
 } // namespace
@@ -42,10 +42,11 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     int k = KIND(c, t);
 
     /* (a vector of up to 8 bytes: its bytes in one INTEGER or SSE
-       eightbyte; one over 64 bytes: in memory) */
+       eightbyte.  One over 64 bytes is an argument in memory but a result
+       in as many ymm or zmm registers as it fills, which VIR's groups do
+       not say: not yet) */
     bool sysv_vector_bytes = codegen_type_is_vector(c, t) &&
-                             !codegen_type_is_bool_vector(c, t) &&
-                             (size <= 8 || size > 64);
+                             !codegen_type_is_bool_vector(c, t) && size <= 8;
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
          k == cc::AST_TYPE_UINT128 || codegen_type_is_bitint_big(c, t) ||
