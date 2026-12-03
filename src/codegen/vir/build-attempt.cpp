@@ -245,7 +245,8 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
-                              VIRBUILD_FAILURE_emitter_error, nullptr);
+                              VIRBUILD_FAILURE_emitter_error,
+                              e->vir_builder->failure_detail);
         const char *separator = "";
 
         if (e->vir_builder->failure_detail[0])

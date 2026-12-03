@@ -1544,6 +1544,7 @@ VPRIV void virbuild_begin(codegen_context *e, uint32_t s)
     virbuild_context *V = virbuild_context_get(e);
 
     (void)s;
+    V->failure_detail[0] = 0; /* (a detail is the failing function's) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     V->indirect_count = 0;
     V->insn_count = 1; /* (0 is no instruction) */
