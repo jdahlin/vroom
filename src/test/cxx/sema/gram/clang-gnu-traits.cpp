@@ -18,3 +18,6 @@ struct Variadic{ Variadic(...) = delete; };
 static_assert(!__has_trivial_constructor(Variadic));
 struct TNT{ TNT &operator=(const TNT &) = default; TNT &operator=(TNT &); };
 static_assert(!__has_trivial_assign(TNT) && !__is_assignable(TNT, volatile TNT &));
+struct Fwd{ Fwd &operator=(const Fwd &) = default; template<typename U> Fwd &operator=(U &&); };
+struct UseFwd{ Fwd f; };
+static_assert(__is_trivially_assignable(UseFwd, const UseFwd &) && !__is_trivially_assignable(UseFwd, UseFwd &&));

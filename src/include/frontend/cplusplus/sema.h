@@ -9842,6 +9842,7 @@ class semantic_analysis
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
     bool subobject_assigned_by_defaults(entity_index c);
+    bool subobject_moved_by_template(entity_index c);
     bool copied_bitwise(entity_index c);
     bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */

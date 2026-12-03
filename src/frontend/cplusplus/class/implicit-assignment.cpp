@@ -483,6 +483,64 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
     return false;
 }
 
+/* [over.match.best]/2.4, [over.ics.rank]/3.2.3: whether a subobject of
+   class c is move-assigned by an operator= member template: an xvalue of
+   its class binds a template's U&& better than a const K&, unless the
+   class declares a move assignment operator (an exact non-template) */
+bool semantic_analysis::subobject_moved_by_template(entity_index c)
+{
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
+    for (entity_index k : classes) {
+        if (entity_table[k].kind != entity_kind::class_type)
+            continue;
+        if (subobject_moved_by_template(k))
+            return true;
+        lookup_result found = lookup_qualified(k, name, lookup_filter::any);
+        entity_index held;
+        if (found.unknown && found.unknown_entity &&
+            member_function_template_of(found.unknown_entity))
+            held = found.unknown_entity;
+        else if (found.entity)
+            held = member_templates_of(found.entity);
+        if (!held || entity_table[k].defaulted_move_assignment)
+            continue;
+        /* only template<class U> operator=(U&&): viable for any xvalue
+           (one taking U& binds none; more parameters may be SFINAE) */
+        owned_array<template_ref> group;
+        function_template_overloads(held, group);
+        bool forwarding = false;
+        for (template_ref g : group) {
+            const function_template &t = function_templates[g];
+            if (t.parameter_count != 1)
+                continue;
+            const struct type &ft =
+                type_table[entity_table[t.entity].type.unqualified()];
+            if (ft.kind != type_kind::function || ft.parameter_count != 1)
+                continue;
+            qualified_type p = type_table.parameters(
+                entity_table[t.entity].type.unqualified())[0];
+            const struct type &r = type_table[p.unqualified()];
+            if (r.kind == type_kind::rvalue_reference && !r.operand.cv() &&
+                type_table[r.operand.unqualified()].kind ==
+                    type_kind::template_parameter)
+                forwarding = true;
+        }
+        if (!forwarding)
+            continue;
+        bool declares_move = false;
+        for (entity_index o = found.entity; o;
+             o = entity_table[o].details().next_overload)
+            if (entity_table[o].kind == entity_kind::function &&
+                move_assignment_operator(o, k))
+                declares_move = true;
+        if (!declares_move)
+            return true;
+    }
+    return false;
+}
+
 /* an implicitly-declared copy assignment operator X& operator=(const X&)
    or move assignment operator X& operator=(X&&) of class c, public and
    inline, deleted or to be defined at the class's end */
@@ -521,7 +579,8 @@ void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
     f.defined = true;
     f.implicit = true;
     f.deleted = deleted;
-    f.trivial_assignment = !assignment_not_trivial(c);
+    f.trivial_assignment =
+        !assignment_not_trivial(c) && !(move && subobject_moved_by_template(c));
     /* [dcl.fct.def.default]/2: one explicitly defaulted has the access
        of its declaration */
     if (move)

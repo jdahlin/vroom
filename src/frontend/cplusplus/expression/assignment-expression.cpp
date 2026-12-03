@@ -433,6 +433,16 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
                           "over.match");
+    /* [class.copy.assign]/12, [over.ics.rank]/3.2.3: the implicit move
+       assignment moves each subobject from an xvalue, which a subobject
+       class's operator= template taking U&& binds better than its
+       defaulted copy: an operator function, not followed */
+    if (right.category != value_category::lvalue &&
+        !(right.type.cv() & cv_const) && subobject_moved_by_template(c))
+        return not_supported_because(
+            n, "class.copy.assign",
+            "an implicit move assignment whose subobject is moved by an "
+            "operator= template");
     /* [class.copy.assign]/7.2: a const non-static data member of a class
        (or of a subobject's class) defines the implicit operator deleted */
     /* [over.ics.rank]/3.2.3: an rvalue is assigned by a defaulted move
