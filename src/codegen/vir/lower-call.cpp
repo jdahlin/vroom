@@ -385,25 +385,6 @@ static uint32_t virbuild_call_vector_load(codegen_context *e, int64_t off,
     return v;
 }
 
-/* A vector past the eight vector registers would be on the stack, which the
-   lowering does not do for one yet: of a call and of a function's own
-   parameters */
-static void virbuild_vector_registers_check(codegen_context *e,
-                                            const walk_argument *a, int n)
-{
-    int floating = 0;
-    bool vectors = false;
-    for (auto &argument : common::vspan(a, n)) {
-        vectors = vectors || (argument.is_vector && !argument.is_record) ||
-                  argument.piece_bytes == 16;
-        for (int j = 0; j < argument.eightbyte_count; j++)
-            floating += !argument.is_in_memory &&
-                        argument.classes[j] != WALK_ARGUMENT_INTEGER;
-    }
-    if (vectors && floating > 8)
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
-}
-
 static uint32_t virbuild_call_signature_make(codegen_context *e,
                                              const walk_argument *a, int n,
                                              bool variadic,
@@ -569,7 +550,6 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         callee = virbuild_constant_make(e, vir::VIR_OP_SYMADDR,
                                         vir::VIR_TYPE_PTR, ref, 0, 0);
     }
-    virbuild_vector_registers_check(e, a, n);
     if (variadic && virbuild_variadic_wide_vector(e, a, n))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
@@ -765,7 +745,6 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     if (CODEGEN_IS_X64(c) && e->msabi != CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(x64_calling_convention));
-    virbuild_vector_registers_check(e, a, n);
     uint32_t pv0 =
         V->insn_count; /* the params first (SPEC 15.2: the allocator reads them from the ABI registers) */
 

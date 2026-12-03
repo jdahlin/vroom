@@ -6,6 +6,18 @@
 namespace
 {
 /* log2 of the bytes of a value of type ty in a v register */
+/* str or ldr q v, [base, #offset], the address through x16 */
+void a64_vir_q_access(codegen_context *e, bool load, int v, int base,
+                      int64_t offset)
+{
+    a64_record_emit_immediate(e, A64_OP_ADDI, 1, R_X16, base, offset);
+    uint32_t op = 0x3d800000u;
+    if (load)
+        op = 0x3dc00000u;
+    a64_record_emit_word(e, op | static_cast<unsigned>(R_X16) << 5 |
+                                static_cast<unsigned>(v));
+}
+
 int a64_vir_float_size_log2(uint32_t ty)
 {
     if (vir::type_is_vector(ty))
@@ -51,6 +63,12 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         {
             int sz = a64_size_log2(a[k].size), rs;
 
+            if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
+                a[k].size == 16) {
+                a64_vir_q_access(e, false, a64_vir_vector_register(r), SP,
+                                 a[k].stack_offset);
+                continue;
+            }
             if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
                 sz >= 2) {
                 a64_record_emit_memory(e, A64_OP_STF, sz, 0,
@@ -165,7 +183,10 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
     }
     if (res == vir::VIR_REGISTER_NONE)
         return;
-    if (a64_vir_register_is_float(res)) {
+    if (a64_vir_register_is_float(res) && vir::type_is_vector(in->type)) {
+        a64_vir_q_access(e, true, a64_vir_vector_register(res), R_FP,
+                         16 + a[word].stack_offset);
+    } else if (a64_vir_register_is_float(res)) {
         a64_record_emit_memory(e, A64_OP_LDF, a64_vir_float_size_log2(in->type),
                                0, a64_vir_vector_register(res), R_FP,
                                16 + a[word].stack_offset);

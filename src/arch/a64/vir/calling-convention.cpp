@@ -136,6 +136,8 @@ VPRIV uint32_t a64_vir_arguments_assign(
                 uint32_t piece = 8;
                 if (pc == vir::VIR_CLASS_F32)
                     piece = 4;
+                else if (pc == vir::VIR_CLASS_V128)
+                    piece = 16;
                 if (in_registers && nfr + n <= 8) {
                     for (uint32_t j = 0; j < n; j++)
                         put(a64_vir_argument{VIR_REGISTER_MAKE(1, nfr++),
@@ -147,7 +149,7 @@ VPRIV uint32_t a64_vir_arguments_assign(
                 bool exact = darwin && in_registers;
                 if (exact)
                     al = piece;
-                else if (VIR_GROUP_ALIGN_LOG2(w1) >= 4)
+                else if (VIR_GROUP_ALIGN_LOG2(w1) >= 4 || piece == 16)
                     al = 16;
                 s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
                                          ~(al - 1));
