@@ -935,10 +935,14 @@ analysis_result semantic_analysis::befriend_function(
 {
     if (defines) {
         /* [basic.def.odr]/1: one definition */
-        if (entity_table[f].defined)
-            return not_supported_because(
-                n, "basic.def.odr",
-                "a friend definition of an already defined function");
+        /* [temp.inst]/1 with [basic.def.odr]/1: the same definition
+           instantiated in another specialization of its class template
+           (a signature that does not depend on the specialization) */
+        if (entity_table[f].defined || defined_again_by_friend(f, n, c))
+            return ill_formed(n,
+                              "redefinition of a function defined in a "
+                              "friend declaration",
+                              "basic.def.odr");
         /* /7: "implicitly an inline function" (no modules: every function
            is attached to the global module) */
         entity_table[f].inline_ = true;
@@ -1350,6 +1354,21 @@ entity_index semantic_analysis::lexical_parent(entity_index s) const
                 return friend_definitions[i - 1].granting;
     }
     return entity_table[s].enclosing;
+}
+
+bool semantic_analysis::defined_again_by_friend(entity_index f, SyntaxRef n,
+                                                entity_index c) const
+{
+    friends_by_function.update(
+        friend_definitions,
+        [](const friend_definition &d) { return d.function; });
+    for (uint32_t i = friends_by_function.first(f); i;
+         i = friends_by_function.after(i)) {
+        const friend_definition &d = friend_definitions[i - 1];
+        if (d.function == f && d.definition == n && d.granting != c)
+            return true;
+    }
+    return false;
 }
 
 bool semantic_analysis::defined_by_friend(entity_index f) const

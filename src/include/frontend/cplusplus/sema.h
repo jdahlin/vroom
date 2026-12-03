@@ -3620,6 +3620,10 @@ class semantic_analysis
     };
     owned_array<friend_definition> friend_definitions;
     entity_index friend_defined_by(SyntaxRef n, entity_index c) const;
+    /* f is already defined by the friend definition n of another class
+       than c (the one class template's, instantiated twice) */
+    bool defined_again_by_friend(entity_index f, SyntaxRef n,
+                                 entity_index c) const;
     /* the scope unqualified lookup goes to after s: its enclosing one, or
        for a friend function defined in a class, the class
        ([basic.lookup.unqual]/1) */
