@@ -823,7 +823,12 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
                   "function of a template";
         else if (entity_table[c].details().destructor)
             why = "an aggregate prvalue with a destructor";
-        else if (!result_destructible(to))
+        /* (a function returning a reference makes no result object:
+           llvm's Value, whose destructor is protected, through gtest's
+           ConvertibleTo<const T &>) */
+        else if (conversion_function_result(f).category ==
+                     value_category::prvalue &&
+                 !result_destructible(to))
             why = "an aggregate prvalue, a result whose destructor is "
                   "inaccessible or deleted";
         else if (entity_table[f].instantiation) {
