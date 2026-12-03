@@ -32,6 +32,9 @@ VPRIV int codegen_symbol_visibility(cc::Context *c, uint32_t s)
     if (!c->o->default_visibility || CODEGEN_IS_DARWIN(c) ||
         CODEGEN_IS_WIN64(c) || WASM(c))
         return obj::STV_DEFAULT;
+    /* (an alias is defined here) */
+    if (a && a->alias)
+        return c->o->default_visibility;
     if (!(y->flags &
           (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)) ||
         (y->kind == cc::AST_SYMBOL_FUNCTION && !y->body))

@@ -307,11 +307,23 @@ namespace codegen
 {
 VPRIV void virbuild_function_compile(codegen_context *e, uint32_t s)
 {
+    e->vir_local_variable_max = 0;
     if (virbuild_function_try(e, s))
         return;
     const char *why = e->vir_failure_reason;
     if (why == VIRBUILD_FAILURE(emitter_error))
         return; /* the walker reported it */
+    /* a function past a limit of VIR (a block's parameters, an instruction's
+       operands for the allocator) built again with most of its locals in
+       their slots */
+    e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
+    bool built = virbuild_function_try(e, s);
+    e->vir_local_variable_max = 0;
+    if (built)
+        return;
+    why = e->vir_failure_reason;
+    if (why == VIRBUILD_FAILURE(emitter_error))
+        return;
     if (!why)
         why = VIRBUILD_FAILURE(build_failed);
     const char *detail = "";

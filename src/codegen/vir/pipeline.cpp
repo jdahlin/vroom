@@ -84,15 +84,10 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             return false;
         if (V->blocks[b].is_landing_pad) {
             /* (a pad takes no parameters: 8.8; values reach it through slots) */
-            uint32_t live = 0;
-
-            for (uint32_t p = V->blocks[b].first_parameter; p;
-                 p = V->insns[p].next)
-                live += V->forward[p] == p;
-            if (live) {
-                snprintf(V->failure_detail, sizeof V->failure_detail,
-                         "a landing pad takes a block parameter");
+            if (V->blocks[b].first_parameter) {
                 V->failure_reason = VIRBUILD_FAILURE(exceptions);
+                snprintf(V->failure_detail, sizeof V->failure_detail,
+                         "a landing pad takes parameters");
                 return false;
             }
             f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;

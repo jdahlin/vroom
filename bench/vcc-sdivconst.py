@@ -67,6 +67,18 @@ static void divisor(int64_t d, unsigned bits)
         if (multiple<maximum) check(multiple+1,d,&r);
     }
 }
+/* the walker's register budget as a target reports it: the free ones of
+ * an eight-register pool (x86-64's direct emitter, now deleted, had this
+ * pool; the check is the walker's, so any target's count will do) */
+struct pool_target {
+    static int op_nfree(codegen_context *e)
+    {
+        const int regs[]={RAX,RCX,RDX,RSI,RDI,R8,R9,R10};
+        int n=0;
+        for (unsigned j=0;j<8;j++) n += !(e->x64_context->temporaries_in_use & (1u<<regs[j]));
+        return n;
+    }
+};
 static void pressure(void)
 {
     codegen_unit emit={0}; x64_lowering_context x={0}; codegen_context e={.unit=&emit,.x64_context=&x};
@@ -80,7 +92,7 @@ static void pressure(void)
             em_sdivconst_recipe r={.add=add,.remainder=rem};
             codegen_value a={.kind=materialize ? CODEGEN_VALUE_ADDRESS : CODEGEN_VALUE_REGISTER};
             unsigned needed=materialize+1+(add||rem);
-            assert(walker_divide_signed_constant_check<x64_walk_target>(&e,a,&r)==(count>=needed));
+            assert(walker_divide_signed_constant_check<pool_target>(&e,a,&r)==(count>=needed));
             assert(a64_sdivconst_ok(&e,a,&r)==(count>=needed));
         }
     }

@@ -107,6 +107,11 @@ ITANIUM_TERMINAL(CI2_base_inheriting_constructor, "CI2")
 ITANIUM_TERMINAL(D0_deleting_destructor, "D0")
 ITANIUM_TERMINAL(D1_complete_destructor, "D1")
 ITANIUM_TERMINAL(D2_base_destructor, "D2")
+/* [impl.clang] the COMDAT group of a complete object variant made an
+   alias of the base object one (ELF): C5, CI5, D5 */
+ITANIUM_TERMINAL(C5_comdat_constructor, "C5")
+ITANIUM_TERMINAL(CI5_comdat_inheriting_constructor, "CI5")
+ITANIUM_TERMINAL(D5_comdat_destructor, "D5")
 /*
  * [abi:mangling-special-guards]:
  *

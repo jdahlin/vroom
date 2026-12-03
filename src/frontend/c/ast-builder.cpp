@@ -475,6 +475,20 @@ void ast_builder_symbol_debug_owner(cc::Context *c, uint32_t s,
         ast_builder_attributes(c, s)->debug_owner = function;
 }
 
+void ast_builder_symbol_alias(cc::Context *c, uint32_t s, const char *name,
+                              size_t length)
+{
+    ast_builder_attributes(c, s)->alias =
+        ast_builder_attribute_string(c, name, length);
+}
+
+void ast_builder_symbol_comdat(cc::Context *c, uint32_t s, const char *name,
+                               size_t length)
+{
+    ast_builder_attributes(c, s)->comdat =
+        ast_builder_attribute_string(c, name, length);
+}
+
 void ast_builder_symbol_section(cc::Context *c, uint32_t s, const char *name,
                                 size_t length)
 {
