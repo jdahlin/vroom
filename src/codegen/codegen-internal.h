@@ -634,6 +634,9 @@ struct codegen_context {
     uint32_t next_instance;
     /* frame */
     int64_t frame_offset, frame_maximum;
+    /* arm64's direct emitter: the function calls setjmp, so a block's storage is not reused
+       after the block (a longjmp may come back into it) */
+    bool frame_keeps_blocks;
     uint32_t
         frame_alignment; /* largest slot alignment; over 16 the prologue realigns sp */
     /* VLA sizes, evaluated where their declaration is reached (walk/statement.c vla_fix) */

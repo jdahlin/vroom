@@ -1087,6 +1087,8 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     int ngrn = 0, nsaa = 0;
 
     codegen_function_prepass_request(e, s);
+    e->frame_keeps_blocks =
+        (e->unit->node_flags[y->body] & CODEGEN_NODE_CALLS_SETJMP) != 0;
     e->record_count = 0;
     e->debug_row_count = 0;
     codegen_debug_function_begin(e);
