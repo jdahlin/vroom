@@ -672,7 +672,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     const cc::node *body = N(c->syms[e->walk_state->function_symbol].body);
 
     bool sret = r && r->is_in_memory;
-    if (variadic && !CODEGEN_IS_DARWIN(c))
+    if (variadic && CODEGEN_IS_X64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
     if (CODEGEN_IS_X64(c) && e->msabi != CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(x64_calling_convention));

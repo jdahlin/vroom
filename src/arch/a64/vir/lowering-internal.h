@@ -279,11 +279,18 @@ namespace a64
 /* the operand words of a call of signature w; parameter in's word */
 VPRIV uint32_t vir_signature_word_count(const uint32_t *w);
 VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in);
+/* a variadic function (AAPCS64, not Apple's): the unnamed x and q registers into their
+   save areas, first thing in the body; the va_list fields va_start writes */
+VPRIV void vir_variadic_save_areas_store(a64_vir_context *L);
+VPRIV void vir_va_list_initialise(codegen_context *e, int base, int64_t offset,
+                                  int t);
 } // namespace a64
 VPRIV
 uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                                   common::vspan_range<a64_vir_argument> out,
-                                  int32_t *stk);
+                                  int32_t *stk,
+                                  uint32_t *named_general = nullptr,
+                                  uint32_t *named_float = nullptr);
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,

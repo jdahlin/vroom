@@ -558,8 +558,22 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             t = R_X16;
         }
 
-        if (!CODEGEN_IS_DARWIN(e->compile_context))
-            a64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
+        if (!CODEGEN_IS_DARWIN(e->compile_context)) {
+            if (l.kind == CODEGEN_LVALUE_SYMBOL) {
+                a64_reference_address_emit(e, R_X17, l.reference, l.offset);
+                l = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                                .register_number = R_X17);
+                t = R_X16;
+            }
+            int lb;
+            if (l.kind == CODEGEN_LVALUE_FRAME) {
+                lb = A64_REGISTER_FRAME;
+            } else {
+                lb = static_cast<int>(l.register_number);
+            }
+            a64::vir_va_list_initialise(e, lb, l.offset, t);
+            return;
+        }
         a64_vir_arguments_assign(true, &f->extra[f->signature],
                                  common::vspan(&none, 0), &stk);
         if (l.kind == CODEGEN_LVALUE_SYMBOL) {
