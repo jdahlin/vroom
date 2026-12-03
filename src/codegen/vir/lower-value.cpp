@@ -3132,10 +3132,20 @@ VPRIV codegen_value virbuild_fsqrt(codegen_context *e, cc::ast_qualified_type t,
                        .register_number = (uint8_t)r);
 }
 
+/* pow(x, 0.25) under -ffast-math: sqrt(sqrt(x)), a double */
 VPRIV codegen_value virbuild_root4(codegen_context *e, codegen_value a)
 {
-    (void)a;
-    virbuild_fail(e, VIRBUILD_FAILURE(root4));
+    uint32_t x = virbuild_walker_value_get(e, &a, vir::VIR_TYPE_F64);
+    int r = virbuild_float_result_register(e, &a, nullptr);
+
+    x = virbuild_insn_append(e, vir::VIR_OP_FSQRT, vir::VIR_TYPE_F64, 0, x, 0,
+                             0);
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_FSQRT,
+                                                 vir::VIR_TYPE_F64, 0, x, 0,
+                                                 0));
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
 }
 VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
 {
