@@ -1513,9 +1513,13 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 optional<const owned_array<SyntaxElement> &> lists;
                 if (any_braced)
                     lists = clauses;
+                /* ([over.best.ics]/4 limits the constructors of a copy-
+                   initialization, not the guides: an argument converts by a
+                   user-defined conversion to a parameter of the guide's
+                   non-deduced type, ArrayRef(p, packed_size)) */
                 VTRY(best,
                      best_viable_function(n, candidates, none_value, arguments,
-                                          chosen, none_value, false, lists));
+                                          chosen, none_value, true, lists));
                 chosen_ok = true;
             }
         }
