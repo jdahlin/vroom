@@ -421,7 +421,8 @@ int asm_register_variable(codegen_context *e, uint32_t en)
     return r;
 }
 
-/* the next free general register for an operand: x0-x15; on x86-64 the
+/* the next free general register for an operand: x0-x15, then x19-x28
+   (callee-saved: the asm clobbers it); on x86-64 the
    caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
 uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 {
@@ -436,8 +437,8 @@ uint8_t asm_register_take(codegen_context *e, uint32_t *used)
             }
         asm_fail(e, "out of general registers");
     }
-    for (int r = 0; r < 16; r++)
-        if (!(*used >> r & 1)) {
+    for (int r = 0; r < 29; r++)
+        if ((r < 16 || r > 18) && !(*used >> r & 1)) {
             *used |= 1u << r;
             return static_cast<uint8_t>(r);
         }
@@ -1003,6 +1004,9 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             values[nv++] = o->slot_address;
         }
     }
+    /* (an operand in x19-x28: the prologue saves it, as a clobber's) */
+    if (!x64)
+        clobbered_integer |= used & 0x1ff80000u;
     words[nw++] = clobbered_integer;
     words[nw++] = clobbered_float;
     uint32_t type = vir::VIR_TYPE_VOID;
