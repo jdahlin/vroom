@@ -44,10 +44,10 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
        to the caller's copy (a result through a hidden pointer), as the direct emitter's
        x64w_classify.  A vector and __int128 go by reference too, and come back in
-       xmm0 (is_sse_up); long double and a large _BitInt by reference both ways.  (__float128:
-       not yet, its helper calls are System V's) */
+       xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
-        k == cc::AST_TYPE_LONG_DOUBLE || codegen_type_is_bitint_big(c, t) ||
+        k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
+        codegen_type_is_bitint_big(c, t) ||
         ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
          !codegen_type_is_bitint(c, t));
     if (CODEGEN_IS_WIN64(c) &&
@@ -575,6 +575,16 @@ VPRIV codegen_value virbuild_wide_helper_call(
                        .register_number = (uint8_t)r);
 }
 
+/* Pass a pointer to the walker's private, padded argument or result object. */
+static uint32_t virbuild_call_slot_pointer(codegen_context *e, int64_t offset)
+{
+    codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME, .offset = offset};
+    int q = virbuild_laddr(e, &at);
+    uint32_t ptr = virbuild_register_read(e, q, vir::VIR_TYPE_PTR);
+    virbuild_tfree(e, q);
+    return ptr;
+}
+
 /* A soft-float runtime helper's call (__addtf3, __truncsfbf2, ...): argument
    k of type types[k] is the one value values[k] of its class's type (a
    binary128 one an i64x2, a half one an f32); the call's value, of the
@@ -594,29 +604,48 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
     for (int k = 0; k < n; k++)
         virbuild_classify(e, types[k], &args[k], false);
     uint32_t sig = virbuild_call_signature_make(e, args, n, false, rt, &rpc);
-    uint32_t count = static_cast<uint32_t>(n);
+    uint32_t words[3], count = 0;
+    /* Windows x64: a binary128 argument by reference to a copy, a binary128 result through a
+       hidden pointer to a 16-byte object (as compiler-rt's helpers for MinGW) */
+    walk_argument result;
+    codegen_lvalue result_object = {.kind = CODEGEN_LVALUE_FRAME, .align = 16};
+    virbuild_classify(e, rt, &result, false);
+    bool sret = result.is_in_memory;
+    if (sret) {
+        result_object.offset = virbuild_walk_slot_temporary(e, 16, 16);
+        words[count++] = virbuild_call_slot_pointer(e, result_object.offset);
+    }
+    for (int k = 0; k < n; k++) {
+        if (!virbuild_argument_by_reference(&args[k])) {
+            words[count++] = values[k];
+            continue;
+        }
+        codegen_lvalue copy = {.kind = CODEGEN_LVALUE_FRAME,
+                               .align = 16,
+                               .offset =
+                                   virbuild_walk_slot_temporary(e, 16, 16)};
+        virbuild_vector_store(e, values[k], vir::VIR_TYPE_I64X2, &copy);
+        words[count++] = virbuild_call_slot_pointer(e, copy.offset);
+    }
     uint32_t operands = virbuild_extra_append(e, &count, 1);
-    virbuild_extra_append(e, values, count);
+    virbuild_extra_append(e, words, count);
     uint32_t fn =
         virbuild_constant_make(e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
                                CODEGEN_FIXED_REFERENCE(helper), 0, 0);
-    uint32_t call =
-        virbuild_insn_append(e, vir::VIR_OP_CALL, virbuild_pass_class_type(rpc),
-                             0, fn, sig, operands);
+    uint32_t call_type = vir::VIR_TYPE_VOID;
+    if (!sret)
+        call_type = virbuild_pass_class_type(rpc);
+    uint32_t call = virbuild_insn_append(e, vir::VIR_OP_CALL, call_type, 0, fn,
+                                         sig, operands);
     virbuild_store_table_clear(e, true);
+    if (sret) {
+        int q = virbuild_laddr(e, &result_object);
+        call = virbuild_vector_load(e, vir::VIR_TYPE_I64X2, 8, q, 0);
+        virbuild_tfree(e, q);
+    }
     return call;
 }
 } // namespace codegen
-
-/* Pass a pointer to the walker's private, padded argument or result object. */
-static uint32_t virbuild_call_slot_pointer(codegen_context *e, int64_t offset)
-{
-    codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME, .offset = offset};
-    int q = virbuild_laddr(e, &at);
-    uint32_t ptr = virbuild_register_read(e, q, vir::VIR_TYPE_PTR);
-    virbuild_tfree(e, q);
-    return ptr;
-}
 
 VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                                   codegen_value *fn, const walk_argument *a,

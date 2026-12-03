@@ -442,6 +442,10 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 
+    /* (x86-64's long double is x87's: no VIR type yet) */
+    if (CODEGEN_IS_X64(c) &&
+        (fk == cc::AST_TYPE_LONG_DOUBLE || tk == cc::AST_TYPE_LONG_DOUBLE))
+        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == ts && fs != SOFT_NONE && fs != SOFT_QUAD)
         return v;
     if (fs == SOFT_QUAD && ts == SOFT_QUAD)
