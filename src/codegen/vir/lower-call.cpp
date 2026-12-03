@@ -1050,13 +1050,16 @@ VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
     walk_argument result;
     codegen_lvalue result_object = {.kind = CODEGEN_LVALUE_FRAME, .align = 16};
     virbuild_classify(e, rt, &result, false);
-    bool sret = result.is_in_memory;
+    /* (System V: an x87 argument is already its object's address, an x87
+       result in st(0)) */
+    bool win64 = CODEGEN_IS_WIN64(e->compile_context);
+    bool sret = win64 && result.is_in_memory;
     if (sret) {
         result_object.offset = virbuild_walk_slot_temporary(e, 16, 16);
         words[count++] = virbuild_call_slot_pointer(e, result_object.offset);
     }
     for (int k = 0; k < n; k++) {
-        if (!virbuild_argument_by_reference(&args[k])) {
+        if (!win64 || !virbuild_argument_by_reference(&args[k])) {
             words[count++] = values[k];
             continue;
         }
