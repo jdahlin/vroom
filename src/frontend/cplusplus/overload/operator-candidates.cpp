@@ -181,8 +181,17 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
             return true;
     for (entity_index f = own_conversion_functions(c); f;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].conversion_function)
+        if (!entity_table[f].conversion_function) {
+            /* [impl.clang] a conversion function template makes no
+               surrogate call function ([over.call.object]/2 lists the
+               conversion functions of the form operator
+               conversion-type-id (), clang takes no template: gmock's
+               DoDefaultAction, whose operator Action<F>() is one, is not
+               callable in std::function's constraint) */
+            if (member_function_template_of(f))
+                continue;
             return true;
+        }
         if (entity_table[f].explicit_)
             continue;
         expression_meaning value = conversion_function_result(f);
