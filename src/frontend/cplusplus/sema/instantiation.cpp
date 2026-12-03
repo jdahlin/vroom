@@ -2466,6 +2466,14 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.explicit_instantiating = explicit_instantiating;
     explicit_instantiating = false;
     c.require_complete = require_complete_class;
+    /* a lambda in the instantiated definition is not the member's
+       (lambda_expression_analysed) */
+    c.initialized_member = initialized_member;
+    initialized_member = entity_index();
+    /* the skip is the defined member's body's: not one this instantiates
+       (a member's = default definition has none of its own) */
+    c.skip_unneeded_member_body = skip_unneeded_member_body;
+    skip_unneeded_member_body = false;
     require_complete_class = 0;
     c.dependent_errors = dependent_errors;
     c.independent_errors = independent_errors;
@@ -2496,6 +2504,8 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     argument_named = c.argument_named;
     explicit_instantiating = c.explicit_instantiating;
     require_complete_class = c.require_complete;
+    initialized_member = c.initialized_member;
+    skip_unneeded_member_body = c.skip_unneeded_member_body;
     current_scope = c.scope;
     defining_class = c.defining_class;
     explicit_declaration_names = c.explicit_declaration_names;

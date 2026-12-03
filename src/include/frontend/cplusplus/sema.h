@@ -7270,6 +7270,9 @@ class semantic_analysis
         bool explicit_instantiating = false;
         /* the use's require_complete_class: not the instantiated body's */
         uint32_t require_complete = 0;
+        /* the data member whose default initializer is analysed */
+        entity_index initialized_member;
+        bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
     };
     void enter_instantiation(instantiation_context &c, entity_index scope,
