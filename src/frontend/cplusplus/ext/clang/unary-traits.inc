@@ -61,3 +61,4 @@ UNARY_TRAIT(is_trivially_equality_comparable,
             "__is_trivially_equality_comparable")
 UNARY_TRAIT(is_complete_type, "__is_complete_type")
 UNARY_TRAIT(is_implicit_lifetime, "__builtin_is_implicit_lifetime")
+UNARY_TRAIT(is_bitwise_cloneable, "__is_bitwise_cloneable")

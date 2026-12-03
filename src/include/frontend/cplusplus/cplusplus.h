@@ -114,6 +114,10 @@ struct implementation_defined_behavior {
        an error (analysis refuses the construct, an rvalue reference
        before C++11) */
     bool pedantic_errors = false;
+    /* -fsanitize-address-field-padding=N, N > 0: AddressSanitizer may put
+       poisoned padding between a class's members (clang's
+       mayInsertExtraPadding), which analysis does not lay out */
+    bool address_field_padding = false;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's

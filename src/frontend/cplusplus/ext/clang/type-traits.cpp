@@ -302,6 +302,21 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
     const struct type *record = &type_table[t.unqualified()];
     type_kind kind = record->kind;
     fundamental_type f = fundamental_of(t);
+    /* [ext:clang_type_traits] __is_bitwise_cloneable: whether an object
+       may be copied by its bytes (clang's isBitwiseCloneableType): every
+       complete type but void, a dynamic class included; unless
+       AddressSanitizer may pad a class's members (not followed) */
+    if (which == static_cast<int>(unary_trait_kind::is_bitwise_cloneable)) {
+        qualified_type e = t;
+        while (type_table[e.unqualified()].kind == type_kind::array)
+            e = type_table[e.unqualified()].operand;
+        if (type_table[e.unqualified()].kind == type_kind::class_type &&
+            tokens.files.behavior.address_field_padding)
+            return false;
+        value =
+            !(kind == type_kind::fundamental && f == fundamental_type::void_);
+        return true;
+    }
     /* [ext:clang_type_traits] the class-property traits of _Atomic(T)
        and _Complex T, as clang answers them: an atomic type is
        destructible and literal and nothing else; a complex type is as a
@@ -512,6 +527,9 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        ([class.prop]/9: an aggregate whose destructor is not
        user-provided, or a class with a trivial eligible constructor and a
        trivial, non-deleted destructor), arrays, and their cv versions */
+    /* (answered above) */
+    case unary_trait_kind::is_bitwise_cloneable:
+        return false;
     case unary_trait_kind::is_implicit_lifetime: {
         if (kind == type_kind::array) {
             answer = true;
@@ -918,6 +936,34 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         if (lvalue_trait)
             answer = operand.category == value_category::lvalue;
         m = integer_constant(fundamental_type::bool_, answer, n.first_token());
+        return analysis_result::well_formed;
+    }
+    /* [ext:clang_type_traits] __can_pass_in_regs(T): of an unqualified
+       complete class type, whether it is passed in registers ([abi:calls]:
+       not non-trivial for the purposes of calls); anything else is
+       ill-formed */
+    if (spelled(name, written.size(), "__can_pass_in_regs")) {
+        if (n.size() != 4 || !n[2].is(syntax_kind::type_id))
+            return ill_formed(n, "the trait takes one type", "ext.clang");
+        qualified_type t;
+        VTRY(r, type_id(n[2], t));
+        if (depends_on_template_parameter(t))
+            return not_supported_because(
+                n, "temp.dep.constexpr",
+                "__can_pass_in_regs of a dependent type");
+        const struct type &k = type_table[t.unqualified()];
+        if (k.kind != type_kind::class_type || t.cv())
+            return ill_formed(n,
+                              "__can_pass_in_regs of a type that is not an "
+                              "unqualified class type",
+                              "ext.clang");
+        complete_for_trait(k.entity);
+        if (!entity_table[k.entity].defined &&
+            !entity_table[k.entity].details().size)
+            return ill_formed(n, "a type trait of an incomplete class",
+                              "ext.clang");
+        m = integer_constant(fundamental_type::bool_,
+                             passes_in_registers(k.entity), n.first_token());
         return analysis_result::well_formed;
     }
     /* ( type-id ): a trait of the type's category */
