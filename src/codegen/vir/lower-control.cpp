@@ -91,7 +91,13 @@ VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 }
 VPRIV int virbuild_spget(codegen_context *e)
 {
-    virbuild_fail(e, VIRBUILD_FAILURE(stack_pointer));
+    int r = virbuild_treg(e);
+
+    virbuild_register_write(e, r,
+                            virbuild_insn_append(e, vir::VIR_OP_STACKADDR,
+                                                 vir::VIR_TYPE_PTR, 0, 0, 0,
+                                                 0));
+    return r;
 }
 VPRIV __attribute__((noreturn)) void virbuild_spset(codegen_context *e, int r)
 {

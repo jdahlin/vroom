@@ -2537,6 +2537,7 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             case vir::VIR_OP_VA_START:
             case vir::VIR_OP_FRAMEADDR:
             case vir::VIR_OP_RETADDR:
+            case vir::VIR_OP_STACKADDR:
             case vir::VIR_OP_TLSADDR:
                 need = true;
                 break;

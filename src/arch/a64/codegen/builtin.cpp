@@ -1366,6 +1366,12 @@ VPRIV codegen_value gen_builtin(codegen_context *e, uint32_t n)
                                e->function_instance->return_slot);
         return codegen_value_register(r);
     }
+    case cc::CC_BUILTIN_STACK_ADDRESS: {
+        int r = treg(e);
+
+        a64_record_emit_move(e, 1, r, SP);
+        return codegen_value_register(r);
+    }
     case cc::CC_BUILTIN_RETURN_ADDRESS:
     case cc::CC_BUILTIN_FRAME_ADDRESS: {
         codegen_value depth = gen(e, arg[0]);

@@ -543,6 +543,9 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     case vir::VIR_OP_BARRIER:
         return;
+    case vir::VIR_OP_STACKADDR:
+        a64_record_emit_move(e, 1, rd, SP);
+        return;
     case vir::VIR_OP_CALL:
         a64_vir_call_lower(L, b, i, in);
         return;

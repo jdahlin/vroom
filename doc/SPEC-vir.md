@@ -361,6 +361,7 @@ other than to equal values, must clear its UB flags (R2).
 | 69 | `barrier` | void | - | - | - | R,W | Reads and writes all exposed memory; no code |
 | 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)` |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
+| 98 | `stackaddr` | ptr | - | - | - | R | `__builtin_stack_address()`: the stack pointer |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the eight bytes of `b`, least significant first. Zero-extended result, no initial or final complement. |
 
@@ -1166,7 +1167,7 @@ value evicted are an error.
 15.12 **Shrink-wrapping** (on request: `vir_aopt.shrink`; numbered after 15.11, which
 follows). The **save point** S is the block that dominates every block that
 needs the frame (a call the target does not report as needing none, `memcpy`,
-`memset`, inline assembly, `va_start`, `frameaddr`, `retaddr`, `tlsaddr`, an
+`memset`, inline assembly, `va_start`, `frameaddr`, `retaddr`, `stackaddr`, `tlsaddr`, an
 operand that is a slot's address, a `VB_ADDR` block), is in no loop, and
 dominates every block reachable from it, blocks that only return (through lone
 `br`s) excepted. There is none when that is the entry block. In the blocks S

@@ -216,6 +216,8 @@ const vir::OpcodeInfo opcode_table[256] = {
       NONE, NONE, NONE, 0, vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
     R(vir::VIR_OP_FRAMEADDR, "frameaddr", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_PTR, IMM, NONE, NONE, 0, vir::VIR_EFFECT_R),
+    R(vir::VIR_OP_STACKADDR, "stackaddr", vir::VIR_FORM_STD,
+      vir::VIR_TYPE_MASK_PTR, NONE, NONE, NONE, 0, vir::VIR_EFFECT_R),
     R(vir::VIR_OP_RETADDR, "retaddr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_PTR,
       IMM, NONE, NONE, 0, vir::VIR_EFFECT_R),
     R(vir::VIR_OP_VSPLAT, "vsplat", vir::VIR_FORM_STD,

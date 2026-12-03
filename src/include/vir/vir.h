@@ -209,6 +209,7 @@ enum {
     VIR_OP_X86_DOT = 95,  /* vpdpbusd: a plus the byte products of b and c */
     VIR_OP_X86_GATHER =
         97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+    VIR_OP_STACKADDR = 98, /* the stack pointer after the prologue */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256

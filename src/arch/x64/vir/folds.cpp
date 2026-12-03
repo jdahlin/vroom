@@ -41,6 +41,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     switch (i->op) {
     case vir::VIR_OP_BSWAP:
     case vir::VIR_OP_CRC32C64:
+    case vir::VIR_OP_STACKADDR:
     case vir::VIR_OP_X86:
     case vir::VIR_OP_X86_GATHER:
         return true;
