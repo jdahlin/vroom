@@ -2069,7 +2069,6 @@ CXX/temp/temp.spec/temp.expl.spec/p16.cpp:55 -std=gnu++17 -pedantic-errors
 CXX/temp/temp.spec/temp.expl.spec/p17.cpp:12 -std=gnu++17
 CXX/temp/temp.spec/temp.expl.spec/p17.cpp:22 -std=gnu++17
 CXX/temp/temp.spec/temp.expl.spec/p17.cpp:23 -std=gnu++17
-CXX/temp/temp.spec/temp.expl.spec/p17.cpp:32 -std=gnu++17
 CXX/temp/temp.spec/temp.expl.spec/p17.cpp:49 -std=gnu++17
 CXX/temp/temp.spec/temp.expl.spec/p2-0x.cpp:49 -std=c++11 -Wno-c++1y-extensions
 CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp:163 -std=c++20

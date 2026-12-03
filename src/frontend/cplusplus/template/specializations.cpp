@@ -456,6 +456,16 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             uint32_t record = 0;
             if (v)
                 record = entity_table[ns.entity].instantiation.number();
+            /* [temp.expl.spec]/5: the members of an explicitly specialized
+               class are defined without template<> (clang: "extraneous
+               'template<>'") */
+            if (v && is_explicit_specialization(ns.entity) &&
+                entity_table[v].kind == entity_kind::variable)
+                return ill_formed(
+                    n,
+                    "extraneous 'template<>' in the definition of a member "
+                    "of an explicitly specialized class",
+                    "temp.expl.spec");
             if (record &&
                 instantiations[instantiation_ref::from_number(record)]
                         .specialization == ns.entity &&
