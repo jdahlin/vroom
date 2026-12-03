@@ -1290,14 +1290,21 @@ analysis_result semantic_analysis::template_parameter_scope(
 }
 
 /* whether a template-parameter without a default follows one with a
-   default ([temp.param]/14) */
+   default ([temp.param]/14: "each subsequent template-parameter shall
+   either have a default template-argument supplied or be a template
+   parameter pack"; LLVM's all_types_equal<T = void, Ts...>) */
 bool semantic_analysis::default_missing_after_one(
     const owned_array<SyntaxRef> &parameters) const
 {
-    for (size_t i = 1; i < parameters.size(); i++)
-        if (template_parameter_has_default(parameters[i - 1]) &&
-            !template_parameter_has_default(parameters[i]))
+    bool defaulted = false;
+    for (SyntaxRef p : parameters) {
+        template_parameter_parts x;
+        bool pack = template_parameter_form(p, x) && x.pack;
+        if (template_parameter_has_default(p))
+            defaulted = true;
+        else if (defaulted && !pack)
             return true;
+    }
     return false;
 }
 
@@ -1653,7 +1660,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
         entity_table[named].enclosing &&
         entity_table[entity_table[named].enclosing].kind ==
             entity_kind::class_type &&
-        !accessible(named))
+        !accessible(named, scope))
         return ill_formed_at_token(template_name.token(),
                                    "a private or protected member's name can "
                                    "be used only by members and friends of "

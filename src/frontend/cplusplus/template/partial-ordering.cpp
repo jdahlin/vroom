@@ -1272,12 +1272,20 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                         unknown = true;
                 }
             } else if (a.kind == template_argument::kind_t::type &&
-                       !orderable(a.type, false)) {
+                       !orderable(a.type, false) &&
+                       !dependent_member_type(a.type)) {
                 unknown = true;
             }
         }
     if (unknown)
         return false;
+    /* [temp.deduct.type]/5.1: a typename-specifier's qualified-id
+       (enable_if_t<C<T>::value>) is a non-deduced context: it deduces
+       nothing, and the other's argument is not compared with it; its
+       parameters must be deduced elsewhere (llvm's CastInfo<To, From,
+       enable_if_t<!is_simple_type<From>::value>> against a specialization
+       for one From) */
+    bool non_deduced = false;
     owned_array<template_argument> d;
     owned_array<bool> set;
     for (uint32_t i = 0; i < tt.parameter_count; i++) {
@@ -1295,6 +1303,16 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
             continue;
         }
         if (x.kind == template_argument::kind_t::type) {
+            if (dependent_member_type(x.type)) {
+                /* (two of them, whose conditions differ, are not told
+                   apart by this: not ordered) */
+                if (dependent_member_type(y.type)) {
+                    unknown = true;
+                    return false;
+                }
+                non_deduced = true;
+                continue;
+            }
             if (!deduce_type(x.type, y.type, d, set, true))
                 return false;
             continue;
@@ -1318,7 +1336,21 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
         d[x.value] = y;
         set[x.value] = true;
     }
+    if (non_deduced)
+        for (uint32_t i = 0; i < tt.parameter_count; i++)
+            if (!set[i]) {
+                unknown = true;
+                return false;
+            }
     return true;
+}
+
+/* a typename-specifier's type: T::type, enable_if_t<C>'s */
+bool semantic_analysis::dependent_member_type(qualified_type t) const
+{
+    const struct type &r = type_table[t.unqualified()];
+    return r.kind == type_kind::dependent &&
+           entity_table[r.entity].kind == entity_kind::dependent_member;
 }
 
 } // namespace cplusplus

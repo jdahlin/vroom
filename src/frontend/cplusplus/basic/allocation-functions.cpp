@@ -198,7 +198,19 @@ entity_index semantic_analysis::allocation_builtin(uint32_t name)
         return 0;
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    return entity_table.find(0, allocation_function_name(kind));
+    entity_index found = entity_table.find(0, allocation_function_name(kind));
+    /* a name a global allocation function template holds (LLVM's
+       operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
+       the replaceable ones among them, are template_name_functions' */
+    if (found && entity_table[found].kind == entity_kind::none &&
+        entity_table[found].held_by_template) {
+        owned_array<entity_index> functions;
+        inline_set_functions(found, functions);
+        if (functions.empty())
+            return entity_index();
+        return functions[0];
+    }
+    return found;
 }
 
 /* the operator new and operator delete tokens of the translation unit:
@@ -305,11 +317,19 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
                               "the first parameter of an allocation function "
                               "shall have type std::size_t",
                               subclause);
-        if (x.details().default_arguments || x.unknown_defaults)
-            /* the first parameter's default argument is ill-formed, the
-               others' are not analysed */
+        /* /1: "The first parameter shall not have an associated default
+           argument"; a later one may (LLVM's operator new(size_t,
+           MCContext &, size_t Alignment = 8)); default_arguments counts the
+           last parameters that have one */
+        if (x.unknown_defaults)
             return not_supported_because(
                 n, subclause, "an allocation function with default arguments");
+        if (x.details().default_arguments >= function.parameter_count &&
+            x.details().default_arguments)
+            return ill_formed(n,
+                              "the first parameter of an allocation function "
+                              "shall not have a default argument",
+                              subclause);
         allocation_declarations_analysed++;
         return analysis_result::well_formed;
     }

@@ -519,7 +519,18 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
         [&](NamespaceAliasDefinition a) {
             return namespace_alias_definition(a);
         },
-        [&](UsingDeclaration u) { return using_declaration(u); },
+        [&](UsingDeclaration u) {
+            /* [namespace.udecl]/8: in the body of a function defined in a
+               class (a friend's: LLVM's CachedHashString swap with using
+               std::swap) a block-scope using-declaration, not a member's */
+            if (!defining_class || !at_block_scope())
+                return using_declaration(u);
+            entity_index saved = defining_class;
+            defining_class = entity_index();
+            analysis_result r = using_declaration(u);
+            defining_class = saved;
+            return r;
+        },
         [&](UsingEnumDeclaration u) {
             return using_enum_declaration(u, current_scope);
         },

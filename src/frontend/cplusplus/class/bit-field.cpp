@@ -56,9 +56,10 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
             "form than name : width");
     }
     SyntaxElement width_expression = d[k + 1];
-    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.mutable_ ||
-        s.inline_ || s.constexpr_ || s.aligned ||
-        (s.gnu_flags & ~gnu_default_visibility))
+    /* [dcl.stc]/8: mutable applies to a bit-field as to any non-static
+       data member (LLVM's mutable bool IsSplatSet : 1) */
+    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
+        s.constexpr_ || s.aligned || (s.gnu_flags & ~gnu_default_visibility))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field with no type or with a specifier such as static, "
@@ -138,6 +139,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     entity_table[e].defined = true;
     entity_table[e].field = entity_table[c].member_count;
     entity_table[e].bit_field = true;
+    entity_table[e].mutable_member = s.mutable_;
     entity_table[e].set(&entity_details::bit_width,
                         static_cast<uint16_t>(width));
     if (default_init)

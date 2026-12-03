@@ -2899,9 +2899,11 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... the type its defining-type-id denotes */
+    /* ... the type its defining-type-id denotes; may_define: not the
+       declaration of a template, so it may define a class
+       ([dcl.typedef]/2) */
     analysis_result alias_type(SyntaxRef n, qualified_type &type,
-                               uint32_t &alignment);
+                               uint32_t &alignment, bool may_define = false);
     analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
                                            uint64_t asked, uint32_t inherited,
                                            uint32_t &alignment);
@@ -5406,7 +5408,7 @@ class semantic_analysis
                                              bool &non_throwing);
     /* the noexcept-specifier of the member function declarator analysed last
        that waits for its class's closing } ([class.mem]/6), or 0 */
-    SyntaxRef deferred_noexcept = 0;
+    SyntaxRef deferred_noexcept;
     /* implicit_guide_type's declarator: no exception specification */
     bool forming_guide_type = false;
     struct pending_noexcept {
@@ -6484,6 +6486,7 @@ class semantic_analysis
         entity_index m,
         const owned_array<designated_initialization> &designated) const;
     bool variant_initialized(entity_index m) const;
+    bool default_initializer_names_later_member(entity_index c) const;
     analysis_result anonymous_member_initializers(
         token_index at, entity_index anonymous,
         const owned_array<designated_initialization> &designated,
@@ -8284,6 +8287,7 @@ class semantic_analysis
                                  bool g_object = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
+    bool dependent_member_type(qualified_type t) const;
     bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
                                        ordering_deduction &found);
     owned_array<template_argument> template_arguments;
@@ -8442,6 +8446,10 @@ class semantic_analysis
     struct deferred_body {
         entity_index c;
         SyntaxRef body;
+        /* the class's implicit definitions (body: its class-specifier),
+           whose default member initializers are a complete-class context
+           of the enclosing class too ([class.mem]/6) */
+        bool implicit = false;
     };
     owned_array<deferred_body> nested_bodies;
     /* [temp.inst]/4: class template member bodies that wait until another
@@ -9192,6 +9200,15 @@ class semantic_analysis
         optional<owned_array<template_argument> &> all = {},
         optional<const owned_array<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
+    qualified_type throwing_function_pointer(qualified_type a);
+    analysis_result allocation_template_form(SyntaxRef n,
+                                             const declarator_meaning &m,
+                                             qualified_type type,
+                                             const char *subclause);
+    analysis_result
+    placement_deallocation(SyntaxRef n, entity_index allocation,
+                           checked_span<const expression_meaning> placement,
+                           entity_index scope, bool array);
     analysis_result template_candidates(
         SyntaxRef n, const owned_array<template_ref> &group,
         checked_span<const expression_meaning> meanings,

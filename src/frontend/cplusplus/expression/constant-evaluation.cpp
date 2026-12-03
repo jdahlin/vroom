@@ -37,6 +37,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
+#include <math.h>
 
 namespace cplusplus
 {
@@ -4303,6 +4304,21 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k == conversion_kind::null_member_pointer) {
             v = constant_value();
             v.kind = constant_value_kind::member_pointer;
+            return constness::constant;
+        }
+        /* [conv.mem]/2, [expr.static.cast]/12: a pointer to a member
+           function of a base as one of the derived class (or back) points
+           to the same member; a null one stays null.  (A data member's
+           would need its subobject's path: not followed) */
+        if (k == conversion_kind::member_pointer_to_derived ||
+            k == conversion_kind::member_pointer_to_base) {
+            c = evaluate_node(state, x.a, v);
+            if (c != constness::constant)
+                return c;
+            if (v.kind != constant_value_kind::member_pointer ||
+                (v.designator &&
+                 entity_table[v.designator].kind != entity_kind::function))
+                return CONST_UNKNOWN;
             return constness::constant;
         }
         if (k == conversion_kind::member_pointer_qualification) {

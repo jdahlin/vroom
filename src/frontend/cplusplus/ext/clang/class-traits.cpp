@@ -978,7 +978,16 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
     answer = false;
     require_complete(c);
     const entity &x = entity_table[c];
-    if (!x.details().size || x.details().lambda)
+    if (!x.details().size)
+        return false;
+    /* [impl.clang] no defaulted operator==: not trivially equality
+       comparable, whatever else compares it (a closure type has none; an
+       operator== at namespace scope that is not defaulted: LLVM's
+       iterators beside libc++'s std::equal); a defaulted friend sets
+       defaulted_equality_* too */
+    if (!x.defaulted_equality_by_reference && !x.defaulted_equality_by_value)
+        return true;
+    if (x.details().lambda)
         return false;
     /* a namespace-scope operator== that takes the class (one defaulted
        outside it, or one overload resolution would prefer) is not

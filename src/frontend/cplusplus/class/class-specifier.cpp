@@ -264,6 +264,40 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
     return bind_anonymous_members(c, n, u);
 }
 
+/* whether a default member initializer of class c names, unqualified, a
+   name lookup does not find yet: one an enclosing class declares later
+   ([class.mem]/6) */
+bool semantic_analysis::default_initializer_names_later_member(
+    entity_index c) const
+{
+    const entity &x = entity_table[c];
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        SyntaxRef init = entity_table[class_members[x.first_member + i]]
+                             .details()
+                             .default_initializer;
+        if (!init)
+            continue;
+        for (token_index t = init.first_token(); t < init.end_token(); t++) {
+            if (tokens[t].kind != token_kind::identifier)
+                continue;
+            if (t > init.first_token()) {
+                const token &before = tokens[t - 1];
+                if (before.kind == token_kind::operator_or_punctuator &&
+                    (is_operator(before, preprocessing_op_or_punc::DOT) ||
+                     is_operator(before, preprocessing_op_or_punc::ARROW) ||
+                     is_operator(before,
+                                 preprocessing_op_or_punc::COLON_COLON)))
+                    continue;
+            }
+            lookup_result found =
+                lookup_unqualified(tokens.identifier(t), lookup_filter::any);
+            if (!found.entity && !found.unknown && !found.ambiguous)
+                return true;
+        }
+    }
+    return false;
+}
+
 /* whether member m has a default member initializer, or is an anonymous
    union's (or struct's) object holding a member that has one */
 bool semantic_analysis::variant_initialized(entity_index m) const
@@ -679,7 +713,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     entity_index hider = 0;
     if (c && entity_table[c].enclosing == scope &&
         (entity_table[c].kind == entity_kind::variable ||
-         entity_table[c].kind == entity_kind::function)) {
+         entity_table[c].kind == entity_kind::function ||
+         entity_table[c].kind == entity_kind::enumerator)) {
         hider = c;
         c = entity_table[c].details().hidden_type;
     }
@@ -1184,10 +1219,12 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             postponed_bodies.append(postponed_body{
                 c, body, postponed_scope, postponed_declaration, body_fn});
         }
-        for (size_t i = nested_start; i < nested_bodies.size(); i++)
-            postponed_bodies.append(
-                postponed_body{nested_bodies[i].c, nested_bodies[i].body,
-                               postponed_scope, postponed_declaration});
+        for (size_t i = nested_start; i < nested_bodies.size(); i++) {
+            postponed_body b{nested_bodies[i].c, nested_bodies[i].body,
+                             postponed_scope, postponed_declaration};
+            b.implicit = nested_bodies[i].implicit;
+            postponed_bodies.append(b);
+        }
         nested_bodies.resize(nested_start);
     } else {
         size_t nested_end = nested_bodies.size();
@@ -1206,6 +1243,15 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         size_t next_nested = nested_start;
         auto nested_body = [&](size_t i) {
             deferred_body nested = nested_bodies[i];
+            if (nested.implicit) {
+                analysis_result implicit =
+                    implicit_definitions(nested.c, nested.body);
+                if (result == analysis_result::well_formed ||
+                    implicit != analysis_result::well_formed)
+                    result = worse(result, implicit);
+                current_declaration = outer_declaration;
+                return;
+            }
             /* [temp.inst]/4: a nested class's members' too */
             /* (where an argument was incomplete: an explicit instantiation
                takes the others' verdicts here) */
@@ -1256,6 +1302,23 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             b.declaration = postponed_declaration;
             b.implicit = true;
             postponed_bodies.append(b);
+        } else if (outer &&
+                   entity_table[outer].kind == entity_kind::class_type &&
+                   !entity_table[c].instantiation &&
+                   !entity_table[outer].instantiation && entity_table[c].name &&
+                   default_initializer_names_later_member(c)) {
+            /* [class.mem]/6: a default member initializer of a nested
+               class is a complete-class context of the enclosing class:
+               the constructors that use it are defined at its closing }
+               (llvm's RegisterBankInfo::InstructionMapping, whose ID =
+               InvalidMappingID names a later member of the enclosing
+               class).  Only when one names what lookup does not find yet:
+               other analyses ask for the constructors before (not an
+               anonymous class, whose union members' names lookup does not
+               see here, nor a specialization's) */
+            deferred_body d{c, n};
+            d.implicit = true;
+            nested_bodies.append(d);
         } else {
             analysis_result implicit = implicit_definitions(c, n);
             if (result == analysis_result::well_formed ||
@@ -2167,7 +2230,22 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                an alias-declaration", a member-declaration ([class.mem]/1) */
             qualified_type type;
             uint32_t alignment = 0;
-            VTRY(r, alias_type(a, type, alignment));
+            analysis_result r = alias_type(a, type, alignment, true);
+            if (r != analysis_result::well_formed) {
+                /* a member alias not analysed still declares its name: a
+                   later use in the class finds that, not a name of an
+                   enclosing class or its bases (LLVM's
+                   SDNode::use_iterator::value_type before value_type *) */
+                uint32_t name = tokens.identifier(a.first_token() + 1);
+                if (r == analysis_result::unsupported && name &&
+                    !entity_table.find(c, name)) {
+                    entity_index held =
+                        entity_table.make(entity_kind::none, name, c);
+                    entity_table.bind(c, name, held);
+                    note_held(held);
+                }
+                return r;
+            }
             specified s;
             s.typedef_ = true;
             s.type = type;
@@ -3320,7 +3398,7 @@ analysis_result semantic_analysis::member_declarator(
             p.function = e;
             p.specifier = deferred_noexcept;
             pending_noexcepts.append(p);
-            deferred_noexcept = 0;
+            deferred_noexcept = SyntaxRef();
         }
         entity_table[e].placeholder_return = placeholder_return;
         SyntaxRef requires_clause = trailing_requires_clause(declaration, d);
@@ -3409,15 +3487,18 @@ analysis_result semantic_analysis::member_declarator(
             VTRY(checked, literal_operator_declaration(declaration, e));
         }
         if (has_defaults) {
+            /* [basic.stc.dynamic.allocation]/1: "The first parameter
+               shall not have an associated default argument"; a later one
+               may (LLVM's yaml::Node::operator new(size_t,
+               BumpPtrAllocator &, size_t Alignment = 16)) */
             if (entity_table[e].details().allocation !=
-                allocation_function::none)
-                /* [basic.stc.dynamic.allocation]/1: "The first parameter
-                   shall not have an associated default argument"; which
-                   parameter has one is known once the defaults are
-                   analysed, after the class */
-                return not_supported_because(
-                    declaration, "basic.stc.dynamic.allocation",
-                    "a default argument on an allocation function");
+                    allocation_function::none &&
+                !parameters.empty() && parameters[0].default_argument)
+                return ill_formed(declaration,
+                                  "the first parameter of an allocation "
+                                  "function shall not have a default "
+                                  "argument",
+                                  "basic.stc.dynamic.allocation");
             if (entity_table[e].operator_function &&
                 entity_table[e].details().allocation ==
                     allocation_function::none &&

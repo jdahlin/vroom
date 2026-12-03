@@ -10,6 +10,29 @@
 namespace cplusplus
 {
 
+/* a pointer to a noexcept function as the pointer to the same function
+   type without it ([conv.fctptr]/1); none (bits 0) for any other type */
+qualified_type semantic_analysis::throwing_function_pointer(qualified_type a)
+{
+    const struct type pointer = type_table[a.unqualified()];
+    if (pointer.kind != type_kind::pointer)
+        return qualified_type();
+    const struct type f = type_table[pointer.operand.unqualified()];
+    if (f.kind != type_kind::function || !f.non_throwing)
+        return qualified_type();
+    checked_span<const qualified_type> parameters =
+        type_table.parameters(pointer.operand.unqualified());
+    owned_array<qualified_type> copied;
+    for (qualified_type t : parameters)
+        copied.append(t);
+    type_index plain =
+        type_table.function(f.operand, {copied.data(), copied.size()},
+                            f.variadic, false, f.function_cv, f.function_ref);
+    return qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                    plain, pointer.operand.cv())),
+                                a.cv());
+}
+
 qualified_type semantic_analysis::remove_cv(qualified_type t, uint32_t cv)
 {
     const struct type record = type_table[t.unqualified()];
@@ -441,6 +464,19 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     return false;
                 }
             }
+            /* (an explicitly specified unscoped enumerator for a parameter
+               of the enumeration that names an integral parameter of the
+               template: substituted first, it is the promoted value
+               ([temp.deduct]/2, [conv.prom]/4): LLVM's PointerSumType
+               LookupOverload<N>) */
+            if (set[k] && deduced[k].kind == template_argument::kind_t::value &&
+                y.kind == template_argument::kind_t::value &&
+                deduced[k].value == y.value && is_integral(y.type) &&
+                type_table[deduced[k].type.unqualified()].kind ==
+                    type_kind::enumeration &&
+                !entity_table[type_table[deduced[k].type.unqualified()].entity]
+                     .scoped)
+                continue;
             if (set[k] && !(deduced[k] == y))
                 return false;
             deduced[k] = y;
@@ -1483,6 +1519,15 @@ analysis_result semantic_analysis::deduce_from_call(
             copy_deduction(before, before_set, values, set);
             if (qualified_argument(p, a).bits &&
                 deduce_type(p, qualified_argument(p, a), values, set))
+                continue;
+            copy_deduction(before, before_set, values, set);
+            /* [temp.deduct.call]/4.2: "The transformed A can be another
+               pointer or pointer-to-member type that can be converted to
+               the deduced A via a function pointer conversion"
+               ([conv.fctptr]): a pointer to a noexcept function (glibc's
+               strtof) against N (*)(const char *, char **) */
+            qualified_type throwing = throwing_function_pointer(a);
+            if (throwing.bits && deduce_type(p, throwing, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
             int base = deduce_from_base(p, a, values, set);

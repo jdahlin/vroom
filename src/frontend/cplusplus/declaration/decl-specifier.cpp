@@ -1109,14 +1109,32 @@ node_index parser::elaborated_or_class_specifier(decl_specifier_facts &facts)
             names.declare(name, declared_kind(name_kind::type_name), region);
         } else if (name && known && !template_id) {
             names.define_class(scope, name, region);
-            names.declare_in(scope, name, declared_kind(name_kind::type_name),
-                             region);
+            /* a member class declared in its class before (class
+               const_iterator;) keeps its kind: a template-head before
+               C<T>::X is the enclosing class template's ([temp.mem]/1:
+               LLVM's IntervalMap<...>::const_iterator) */
+            scope_index declared_region{};
+            bool declared_dependent = false;
+            name_kind kind = declared_kind(name_kind::type_name);
+            if (kind == name_kind::template_name &&
+                names.kind_of(scope) == scope_kind::class_ &&
+                names.lookup_qualified(scope, name, declared_region,
+                                       declared_dependent) ==
+                    name_kind::type_name)
+                kind = name_kind::type_name;
+            names.declare_in(scope, name, kind, region);
         }
         if (at(preprocessing_op_or_punc::COLON)) {
             /* [basic.lookup.unqual]/7: after a qualified class-head-name,
                the nominated class's or namespace's names are found */
             if (qualifier && known && !names.within_template())
                 names.reenter(scope);
+            /* (in a template: from the class's own region, which the
+               nominated class encloses, so the template's parameters stay
+               found: LLVM's IntervalMap<...>::iterator : public
+               const_iterator) */
+            else if (qualifier && known)
+                names.reenter(region);
             base_clause(region);
             names.reenter(outer);
             if (failed())

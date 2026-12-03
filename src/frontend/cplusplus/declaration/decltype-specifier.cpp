@@ -347,7 +347,8 @@ void semantic_analysis::collect_written_calls(
     }
     if (x.is(syntax_kind::postfix_expression) &&
         (x.size() == 3 || x.size() == 4) &&
-        (x[0].is(syntax_kind::qualified_id) || x[0].is_identifier()) &&
+        (x[0].is(syntax_kind::qualified_id) || x[0].is_identifier() ||
+         x[0].is(syntax_kind::simple_template_id)) &&
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
         !names_dependent_entity(x.first_token(), x.end_token())) {
         size_t unsupported_before = unsupported.size();
@@ -1081,11 +1082,24 @@ type_index semantic_analysis::dependent_written_type(
             same =
                 same_token_spelling(n.first_token() + i, y.first_token() + i);
         same = same && entity_table[e].member_count == bindings.size();
+        /* a binding's node (cast) is the other declaration's own: the
+           same node is the one at the same tokens of the operand */
+        auto same_node = [&](uint32_t x, uint32_t z) {
+            if (!x || !z)
+                return x == z;
+            SyntaxRef a = SyntaxRef(node_index(x)),
+                      b = SyntaxRef(node_index(z));
+            return a.first_token() - y.first_token() ==
+                       b.first_token() - n.first_token() &&
+                   a.end_token() - y.first_token() ==
+                       b.end_token() - n.first_token() &&
+                   a.kind() == b.kind();
+        };
         for (uint32_t i = 0; same && i < bindings.size(); i++) {
             const written_binding &a =
                 written_bindings[entity_table[e].first_member + i];
             same = a.identifier == bindings[i].identifier &&
-                   a.cast == bindings[i].cast &&
+                   same_node(a.cast, bindings[i].cast) &&
                    a.pack_position == bindings[i].pack_position &&
                    a.element == bindings[i].element &&
                    a.specialization == bindings[i].specialization &&
