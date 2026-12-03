@@ -520,8 +520,12 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
     member_template_declarator(
         2 * !is_namespace(entity_table[template_entity].enclosing));
     /* (defined outside its class, [temp.mem]/1: its qualified declarator-id
-       is at the scope of the template-parameters' names) */
-    if (ft.definition != ft.declarator)
+       is at the scope of the template-parameters' names; so is a function
+       template's defined by a namespace-qualified declarator-id) */
+    if (ft.definition != ft.declarator ||
+        (is_namespace(entity_table[template_entity].enclosing) &&
+         ft.definition.is(syntax_kind::function_definition) &&
+         out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
     analysis_result r = analysis_result::well_formed;
     if (entity_table[template_entity].special == special_member::constructor) {

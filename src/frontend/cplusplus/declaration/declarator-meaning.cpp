@@ -1434,8 +1434,19 @@ analysis_result semantic_analysis::declarator_qualifier(SyntaxRef nested,
 {
     nominated_scope scope;
     VTRY(r, nested_name_specifier(nested, scope));
-    if (at_block_scope() || function_state.active ||
-        (defining_class && !friend_declarator)) {
+    /* ([temp.fct]/1: a function template's parameters make a scope of
+       their own at namespace scope, which a namespace-qualified
+       declarator-id there is in: template<class T> void N::f(T) {})
+       */
+    bool template_head_at_namespace =
+        is_namespace(scope.entity) &&
+        (substituting_function_declarator || instantiating ||
+         (!function_state.active && !defining_class &&
+          entity_table[current_scope].template_scope &&
+          is_namespace(entity_table[current_scope].enclosing)));
+    if (!template_head_at_namespace &&
+        (at_block_scope() || function_state.active ||
+         (defining_class && !friend_declarator))) {
         /* (clang warns of a class's own name as extra qualification, and
            a template's parameters make a scope that is_block_scope takes
            for a block's: neither is judged) */
@@ -1765,7 +1776,15 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
             current_scope = scope_before;
-        else
+        else if (entity_table[scope_before].template_scope &&
+                 is_namespace(entity_table[scope_before].enclosing)) {
+            /* [basic.lookup.qual]/3: what follows a function template's
+               namespace-qualified declarator-id is looked up in that
+               namespace, behind the template-parameters: their scope
+               is the namespace's inner one */
+            entity_table[scope_before].enclosing = m.namespace_qualifier;
+            current_scope = scope_before;
+        } else
             current_scope = m.namespace_qualifier;
     } else if (auto u = id.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */

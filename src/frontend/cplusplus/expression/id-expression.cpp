@@ -561,7 +561,10 @@ node_index parser::declarator_id(declarator_facts &facts)
     if (qualifier && known &&
         (names.kind_of(scope) == scope_kind::class_ ||
          (names.kind_of(scope) == scope_kind::namespace_ &&
-          names.kind_of(names.current()) == scope_kind::namespace_))) {
+          (names.kind_of(names.current()) == scope_kind::namespace_ ||
+           (names.kind_of(names.current()) == scope_kind::template_parameter &&
+            names.kind_of(names.nearest_namespace_or_block()) ==
+                scope_kind::namespace_))))) {
         facts.has_member_of = true;
         facts.member_of = scope;
     }

@@ -224,7 +224,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
-    if (!m.has_id || m.qualifier || m.qualified_namespace ||
+    if (!m.has_id || m.qualifier ||
         (m.allocation != allocation_function::none && outer) || function_cv ||
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(
@@ -374,6 +374,17 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         }
     }
     uint32_t name = tokens.identifier(m.id);
+    /* [namespace.memdef]/2, [dcl.meaning]/1: a namespace-qualified
+       declarator-id defines a template of that namespace declared before,
+       from an enclosing namespace */
+    if (m.qualified_namespace) {
+        if (!defines || !namespace_encloses(outer, m.namespace_qualifier))
+            return not_supported_because(
+                n, "namespace.memdef",
+                "a qualified function template declaration that is no "
+                "definition in an enclosing namespace");
+        outer = m.namespace_qualifier;
+    }
     /* another declaration of a template declared before
        ([temp.over.link]/6: equivalent template-heads and function types),
        the first's record */
@@ -411,6 +422,10 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         if (same)
             earlier = g;
     }
+    if (m.qualified_namespace && !earlier)
+        return not_supported_because(
+            n, "dcl.meaning",
+            "a qualified definition of no function template declared before");
     if (prior && earlier) {
         const function_template f = function_templates[earlier];
         const entity old = entity_table[f.entity];
