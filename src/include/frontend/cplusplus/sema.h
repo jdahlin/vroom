@@ -8530,6 +8530,8 @@ class semantic_analysis
     bool member_definition_wanted(const postponed_body &b);
     int definition_parameter_count(SyntaxRef definition) const;
     token_index member_definition_name(const template_member_definition &o);
+    entity_index member_definition_owner(const template_member_definition &o,
+                                         entity_index specialization);
     uint32_t member_definition_lookup_id(const template_member_definition &o,
                                          token_index name);
     void define_waiting_members(entity_index scope, token_index name,

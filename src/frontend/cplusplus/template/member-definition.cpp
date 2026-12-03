@@ -928,6 +928,25 @@ void semantic_analysis::record_renamed_parameters(
                                        of.first_parameter, of.parameter_count});
 }
 
+/* [class.mfct]/1: the class whose member the definition o defines, for the
+   specialization of the class template: the specialization itself, or for
+   a member of a member class, X<T>::Y::f, Y of the specialization (0 when
+   the specialization has no such class) */
+entity_index
+semantic_analysis::member_definition_owner(const template_member_definition &o,
+                                           entity_index specialization)
+{
+    SyntaxRef qualifier = out_of_class_nested(o.definition);
+    if (!qualifier || qualifier.size() != 4 || o.inner ||
+        !qualifier[2].is_identifier())
+        return specialization;
+    entity_index owner = entity_table.find(
+        specialization, tokens.identifier(qualifier[2].token()));
+    if (!owner || entity_table[owner].kind != entity_kind::class_type)
+        return entity_index{};
+    return owner;
+}
+
 analysis_result semantic_analysis::define_template_member(uint32_t member,
                                                           uint32_t index,
                                                           bool recorded)
@@ -976,9 +995,10 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     if (!o.inner && o.definition.is(syntax_kind::function_definition) &&
         x.specialization) {
         token_index function_name = member_definition_name(o);
-        if (function_name) {
-            entity_index mf = entity_table.find(
-                x.specialization, tokens.identifier(function_name));
+        entity_index home = member_definition_owner(o, x.specialization);
+        if (function_name && home) {
+            entity_index mf =
+                entity_table.find(home, tokens.identifier(function_name));
             if (mf && entity_table[mf].kind == entity_kind::function &&
                 !entity_table[mf].details().next_overload &&
                 entity_table[mf].defined &&

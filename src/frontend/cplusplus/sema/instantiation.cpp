@@ -1602,8 +1602,13 @@ void semantic_analysis::define_waiting_members(entity_index scope,
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const postponed_body b = postponed_bodies[i];
-        if (!b.c || !b.member_definition ||
-            instantiations.at_index(b.instantiation).specialization != scope)
+        if (!b.c || !b.member_definition)
+            continue;
+        /* (a member of a member class, X<T>::Y::f, is Y's) */
+        if (member_definition_owner(
+                template_member_definitions[b.member_definition - 1],
+                instantiations.at_index(b.instantiation).specialization) !=
+            scope)
             continue;
         token_index n = member_definition_name(
             template_member_definitions[b.member_definition - 1]);
