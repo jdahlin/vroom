@@ -9693,6 +9693,15 @@ class semantic_analysis
     /* ... the token of that name and the function chosen, which
        named_entity takes it for (0 elsewhere) */
     token_index overload_target_token = 0;
+    /* the class a qualified name's nested-name-specifier nominated when it
+       is no plain name (a specialization, S<int>::f) and the name is an
+       overload set kept as its token (qualified_id): function_set_at finds
+       the set there, the tokens before the name being no identifier */
+    struct overload_qualifier {
+        token_index at;
+        entity_index scope;
+    };
+    owned_array<overload_qualifier> overload_qualifiers;
     entity_index overload_target_choice = 0;
     /* ---- [over.oper] operator functions (operator-function.cpp) ---- */
     /* the name of the operator function of op, as an identifier number

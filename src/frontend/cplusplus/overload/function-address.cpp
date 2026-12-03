@@ -68,6 +68,10 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
     /* (the name of N::f, the one qualified form named_function_set takes:
        an argument's overload set is kept as its name's token) */
     if (is_scope_operator_before(at)) {
+        for (size_t i = overload_qualifiers.size(); i-- > 0;)
+            if (overload_qualifiers[i].at == at)
+                return scoped_function_set(overload_qualifiers[i].scope, at,
+                                           out);
         /* (A::B::f: the names before it, outermost first) */
         token_index names[8];
         size_t count = 0;
@@ -708,7 +712,16 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
             if (handled)
                 return r;
         }
-        return expression(e, m);
+        /* a qualified name no plain-name chain finds (S<int>::f): analysed
+           as it is, it is an overload set of its token (qualified_id) */
+        size_t expressions_before = expressions.size();
+        size_t uses_before = name_uses.size();
+        VTRY(analysed, expression(e, m));
+        if (!m.overload_name || !function_set_at(m.overload_name, set))
+            return analysed;
+        expressions.resize(expressions_before);
+        name_uses.resize(uses_before);
+        m = expression_meaning();
     }
     /* whether &f or f fits the target (&f initializes no reference) is
        the initialization's rules, of the function chosen */

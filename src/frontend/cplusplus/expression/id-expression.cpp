@@ -1192,6 +1192,30 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
                                    "be chosen from those found in the "
                                    "namespaces",
                                    "namespace.qual");
+    /* [over.over]/1: the name of a class's member function templates or
+       overloaded functions, with no call: an overload set kept as its
+       name's token, whose target type chooses (a specialization's
+       S<int>::f, which no plain-name qualifier chain finds) */
+    /* (not the operand of &, a pointer to member's: [expr.unary.op]/4) */
+    token_index first = first_token(n);
+    bool address_of =
+        first.index() &&
+        tokens[first - 1].kind == token_kind::operator_or_punctuator &&
+        preprocessing_op_or_punc_primary(tokens[first - 1].op_or_punc) ==
+            preprocessing_op_or_punc::AMPERSAND;
+    if (found.unknown && !found.entity && t && t != overloaded_callee &&
+        !is_namespace(c) && !address_of) {
+        function_set set;
+        if (scoped_function_set(c, t, set)) {
+            overload_qualifier q;
+            q.at = t;
+            q.scope = c;
+            overload_qualifiers.append(q);
+            m = expression_meaning();
+            m.overload_name = t;
+            return analysis_result::well_formed;
+        }
+    }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
