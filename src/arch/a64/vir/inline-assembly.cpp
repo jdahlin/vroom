@@ -7,35 +7,6 @@
 namespace codegen
 {
 
-/* the fixed register of output k of asm instruction in */
-VPRIV uint8_t a64_vir_asm_output_register(const vir::Function *f,
-                                          const vir::Insn *in, uint32_t k)
-{
-    return vir_asm_descriptor_register(f->extra[in->b + 2 + k]);
-}
-
-/* the asm's fixed operands and clobbers (a64_vir_fixed_registers_get) */
-VPRIV void a64_vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
-                                 vir::RegisterConstraint *x)
-{
-    uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
-    uint32_t clobbers = in->b + 2 + no + 2 * ni;
-
-    x->operand_count = static_cast<uint8_t>(ni);
-    for (uint32_t j = 0; j < ni; j++) {
-        uint8_t r =
-            vir_asm_descriptor_register(f->extra[in->b + 2 + no + 2 * j]);
-
-        x->operands[j] = r;
-        if (r == vir::VIR_REGISTER_NONE)
-            x->mem |= 1u << j; /* (an immediate or zero: in the text) */
-    }
-    x->clobbered[0] = f->extra[clobbers];
-    x->clobbered[1] = f->extra[clobbers + 1];
-    if (no == 1)
-        x->result = a64_vir_asm_output_register(f, in, 0);
-}
-
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
 VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
@@ -188,7 +159,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         return;
     }
     if (no == 1 && res != vir::VIR_REGISTER_NONE) {
-        uint8_t r = a64_vir_asm_output_register(f, in, 0);
+        uint8_t r = vir_asm_output_register(f, in, 0);
 
         codegen::a64_vir_register_copy(L, res, r);
     }

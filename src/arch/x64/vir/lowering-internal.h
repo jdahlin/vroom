@@ -170,5 +170,12 @@ namespace x64
 VPRIV void vir_variadic_save_area_store(x64_vir_context *L);
 VPRIV void vir_va_start_lower(x64_vir_context *L, int ap);
 } // namespace x64
+/* inline-assembly.cpp */
+namespace codegen
+{
+VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
+                             const vir::Insn *in, const uint8_t *p, uint32_t n,
+                             uint8_t res);
+} // namespace codegen
 
 #endif

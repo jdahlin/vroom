@@ -259,6 +259,12 @@ inline uint32_t vir_asm_descriptor_kind(uint32_t d)
 }
 /* lower-asm.cpp */
 VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index);
+/* the fixed register of output k of asm instruction in */
+VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
+                                      const vir::Insn *in, uint32_t k);
+/* the asm's fixed operands and clobbers, for a lowering's fixed-register hook */
+VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                             vir::RegisterConstraint *x);
 } // namespace codegen
 
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */

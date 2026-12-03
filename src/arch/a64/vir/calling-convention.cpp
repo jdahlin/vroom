@@ -311,12 +311,12 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->result =
                 a64_vir_result_register(f->extra[f->insns[in->a].b + 1], in->b);
         else if (f->insns[in->a].op == vir::VIR_OP_ASM)
-            x->result = codegen::a64_vir_asm_output_register(
+            x->result = codegen::vir_asm_output_register(
                 f, &f->insns[in->a], in->b);
         return;
     case vir::VIR_OP_ASM:
     case vir::VIR_OP_ASMGOTO:
-        codegen::a64_vir_asm_fixed_get(f, in, x);
+        codegen::vir_asm_fixed_get(f, in, x);
         return;
     case vir::
         VIR_OP_LANDINGPAD: /* (the unwinder leaves only the callee-saved registers) */

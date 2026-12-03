@@ -1,9 +1,10 @@
-/* The walker's lowering interface for inline assembly with operands (arm64):
-   an asm instruction whose operands the builder fixes to registers
-   (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
+/* The walker's lowering interface for inline assembly with operands (arm64
+   and x86-64): an asm instruction whose operands the builder fixes to
+   registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
+#include "../../arch/x64/codegen/x64-internal.h"
 #include "preir.h"
 
 namespace codegen
@@ -36,6 +37,37 @@ struct AsmPlan {
     int lane; /* vector outputs and inputs: the lane's bytes (0: a scalar) */
     bool low; /* ... v0-v7 only ("x", "y") */
 };
+
+/* the target's constraint letters: a general register, memory, a vector
+   register, an immediate */
+struct AsmLetters {
+    const char *reg, *mem, *vector, *immediate;
+};
+
+AsmLetters asm_letters(bool x64)
+{
+    if (x64)
+        return {"rqRQgabcdSD", "mogV", "xv", "inIJKLMNOeZsg"};
+    return {"rpg", "mQog", "wxy", "iInJKLMNsg"};
+}
+
+/* x86-64: the register a constraint letter fixes (a b c d S D), -1 none */
+int asm_fixed_letter(bool x64, const char *cs)
+{
+    static const struct {
+        char letter;
+        uint8_t reg;
+    } fixed[] = {{'a', RAX}, {'b', RBX}, {'c', RCX},
+                 {'d', RDX}, {'S', RSI}, {'D', RDI}};
+
+    if (!x64)
+        return -1;
+    for (const char *p = cs; *p; p++)
+        for (const auto &f : fixed)
+            if (*p == f.letter)
+                return f.reg;
+    return -1;
+}
 
 /* an output whose value is the instruction's result (or a proj's) */
 bool asm_is_result(const AsmPlan *o)
@@ -88,6 +120,33 @@ int asm_clobber_float(const char *s, bool *bad)
         return r;
     }
     return -1;
+}
+
+/* an x86-64 clobber: into *integer or *vector, *bad when it names one the
+   function cannot give up (rsp, rbp) or no register the builder knows */
+void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
+                     bool *bad)
+{
+    static const char *const ignored[] = {"memory", "cc", "flags", "dirflag",
+                                          "fpsr"};
+    int r = x64_asm_register_lookup(s);
+
+    if (r >= XMM0) {
+        *vector |= 1u << (r - XMM0);
+        return;
+    }
+    if (r == RSP || r == RBP) {
+        *bad = true;
+        return;
+    }
+    if (r >= 0) {
+        *integer |= 1u << r;
+        return;
+    }
+    for (const char *name : ignored)
+        if (!strcmp(s, name))
+            return;
+    *bad = true;
 }
 
 /* the VIR type of an integer or pointer operand of type t, VIR_TYPE_VOID if
@@ -163,6 +222,14 @@ uint32_t asm_vector_value(codegen_context *e, uint32_t en, uint32_t vt,
    v0-v7 only, for "x" and "y"); a VIR register byte */
 uint8_t asm_vector_register_take(codegen_context *e, uint32_t *used, bool low)
 {
+    if (CODEGEN_IS_X64(e->compile_context)) { /* xmm0-xmm13 */
+        for (uint8_t r = 0; r < 14; r++)
+            if (!(*used >> r & 1)) {
+                *used |= 1u << r;
+                return VIR_REGISTER_MAKE(1, r);
+            }
+        asm_fail(e, "out of vector registers");
+    }
     static const uint8_t order[] = {16, 17, 18, 19, 20, 21, 22, 23,
                                     24, 25, 26, 27, 28, 29, 30, 0,
                                     1,  2,  3,  4,  5,  6,  7};
@@ -183,15 +250,37 @@ int asm_register_variable(codegen_context *e, uint32_t en)
     if (N(en)->op != cc::AST_NODE_VARIABLE ||
         !codegen_symbol_is_local_variable(c, N(en)->a))
         return -1;
+    if (CODEGEN_IS_X64(c)) {
+        const attrs *at = codegen_symbol_attributes(c, N(en)->a);
+
+        if (c->syms[N(en)->a].sc != cc::AST_STORAGE_REGISTER || !at->asmname)
+            return -1;
+        int r = x64_asm_register_lookup(c->strs[at->asmname - 1].s);
+        if (r < 0 || r == RSP || r == RBP || r >= XMM0)
+            asm_fail(e, "a register variable not in a general register");
+        return r;
+    }
     int r = regvar_reg(c, N(en)->a);
     if (r > 30)
         asm_fail(e, "a register variable not in x0-x30");
     return r;
 }
 
-/* the next free general register for an operand, from x0-x15 */
+/* the next free general register for an operand: x0-x15; on x86-64 the
+   caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
 uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 {
+    static const uint8_t x64_order[] = {RAX, RCX, RDX, RSI, RDI, R8,
+                                        R9,  RBX, R13, R14, R15};
+
+    if (CODEGEN_IS_X64(e->compile_context)) {
+        for (uint8_t r : x64_order)
+            if (!(*used >> r & 1)) {
+                *used |= 1u << r;
+                return r;
+            }
+        asm_fail(e, "out of general registers");
+    }
     for (int r = 0; r < 16; r++)
         if (!(*used >> r & 1)) {
             *used |= 1u << r;
@@ -201,16 +290,22 @@ uint8_t asm_register_take(codegen_context *e, uint32_t *used)
 }
 
 /* an input value that fits an immediate constraint cs: v as a constant */
-bool asm_immediate_fits(const char *cs, const codegen_value *v)
+bool asm_immediate_fits(bool x64, const char *cs, const codegen_value *v)
 {
+    const char *letters = asm_letters(x64).immediate;
+
     for (const char *p = cs; *p; p++) {
-        if (!strchr("iInJKLMNsg", *p))
+        if (!strchr(letters, *p))
             continue;
         if (v->kind == CODEGEN_VALUE_ADDRESS) {
             if (*p == 'i' || *p == 's' || *p == 'g')
                 return true;
-        } else if (*p == 'g' ||
-                   codegen_constraint_immediate_fits(*p, v->integer)) {
+        } else if (*p == 'g') {
+            return true;
+        } else if (x64) {
+            if (*p != 's' && x64_asm_immediate_check(*p, v->integer))
+                return true;
+        } else if (codegen_constraint_immediate_fits(*p, v->integer)) {
             return true;
         }
     }
@@ -274,20 +369,32 @@ void asm_goto_terminate(codegen_context *e, uint32_t index,
 
 } // namespace
 
-/* asm statement a with operands as a VIR asm (arm64), true; false when it is
-   not one this handles (the function then falls back) */
+/* asm statement a with operands as a VIR asm (arm64, x86-64), true; false
+   when it is not one this handles (the function then falls back) */
 VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
 {
     cc::Context *c = e->compile_context;
     const ast_asm_statement *a = &c->asms[index];
     uint32_t nops = a->nout + a->nin, used = 0, fixed_used = 0;
     uint32_t clobbered_integer = 0, clobbered_float = 0;
-    bool bad = false;
+    bool bad = false, x64 = CODEGEN_IS_X64(c);
+    AsmLetters letters = asm_letters(x64);
 
-    if (CODEGEN_IS_X64(c) || WASM(c) || a->nlabel > 16 || nops > 24 || !a->tmpl)
+    if (WASM(c) || a->nlabel > 16 || nops > 24 || !a->tmpl)
         return false;
+    if (x64) {
+        /* (alternatives, flag outputs, the x87 stack, rdx:rax: the direct
+           emitter's) */
+        for (uint32_t i = 0; i < nops; i++)
+            if (strpbrk(c->strs[a->ops[i].constraint - 1].s, ",@tufAYy"))
+                asm_fail(e, "an x86-64 constraint VIR does not take");
+    }
     for (uint32_t clobber : a->clobbers_range()) {
         const char *s = c->strs[clobber - 1].s;
+        if (x64) {
+            asm_clobber_x64(s, &clobbered_integer, &clobbered_float, &bad);
+            continue;
+        }
         int r = asm_clobber_integer(s, &bad);
 
         if (r >= 0) {
@@ -308,16 +415,31 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     used = clobbered_integer;
     uint32_t used_float =
         clobbered_float | 0xff00u; /* (v8-v15: callee-saved) */
+    if (x64) {
+        /* (the stack and frame pointers, r10 and r11 the lowering's, r12 the
+           base of a realigned frame; xmm14 and xmm15 the lowering's) */
+        used |=
+            (1u << RSP) | (1u << RBP) | (1u << R10) | (1u << R11) | (1u << R12);
+        used_float = clobbered_float | 0xc000u;
+    }
     AsmPlan *plan =
         static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
-    /* the register variables' registers first, so no other operand takes one */
+    /* the register variables' and fixed letters' registers first, so no
+       other operand takes one */
+    uint32_t fixed_outputs = 0, fixed_inputs = 0;
     for (uint32_t i = 0; i < nops; i++) {
         int r = asm_register_variable(e, a->ops[i].expr);
 
+        if (r < 0)
+            r = asm_fixed_letter(x64, c->strs[a->ops[i].constraint - 1].s);
         if (r >= 0) {
-            if (clobbered_integer >> r & 1)
-                asm_fail(e, "a clobbered register variable's register");
+            uint32_t *mine = &fixed_inputs;
+            if (i < a->nout)
+                mine = &fixed_outputs;
+            if ((clobbered_integer >> r & 1) || (*mine >> r & 1))
+                asm_fail(e, "a register two operands or a clobber fix");
+            *mine |= 1u << r;
             fixed_used |= 1u << r;
         }
     }
@@ -327,8 +449,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         const char *cs = c->strs[a->ops[i].constraint - 1].s;
         uint32_t en = a->ops[i].expr;
         AsmPlan *o = &plan[i];
-        bool mem_ok = strpbrk(cs, "mQog") != nullptr,
-             reg_ok = strpbrk(cs, "rg") != nullptr;
+        bool mem_ok = strpbrk(cs, letters.mem) != nullptr,
+             reg_ok = strpbrk(cs, letters.reg) != nullptr;
 
         o->ast_type = N(en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
@@ -342,12 +464,14 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             virbuild_tfree(e, r);
             continue;
         }
-        if (strpbrk(cs, "wxy") && !reg_ok) {
+        if (strpbrk(cs, letters.vector) && !reg_ok) {
             o->type = asm_vector_type(e, o->ast_type, &o->lane);
+            if (x64 && o->lane == 8)
+                o->type = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (o->type == vir::VIR_TYPE_VOID || a->nlabel)
                 asm_fail(e, "a vector output of this type, or of asm goto");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
-            o->low = strpbrk(cs, "xy") != nullptr;
+            o->low = !x64 && strpbrk(cs, "xy") != nullptr;
             o->reg = vir::VIR_REGISTER_NONE;
             o->lvalue = virbuild_walk_lvalue_emit(e, en);
             o->has_lvalue = true;
@@ -379,6 +503,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         o->lvalue = virbuild_walk_lvalue_emit(e, en);
         o->has_lvalue = true;
         int r = asm_register_variable(e, en);
+        if (r < 0)
+            r = asm_fixed_letter(x64, cs);
         if (r >= 0)
             o->reg = static_cast<uint8_t>(r);
         else
@@ -397,11 +523,12 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         const char *cs = c->strs[a->ops[i].constraint - 1].s;
         uint32_t en = a->ops[i].expr;
         AsmPlan *o = &plan[i];
-        bool reg_ok = strpbrk(cs, "rpg") != nullptr,
-             mem_ok = strpbrk(cs, "mQog") != nullptr;
+        bool reg_ok = strpbrk(cs, letters.reg) != nullptr,
+             mem_ok = strpbrk(cs, letters.mem) != nullptr;
         int tied = -1;
 
-        if (strstr(cs, "Um")) { /* Ump, Umq: a memory operand (for ldp, stp) */
+        if (!x64 &&
+            strstr(cs, "Um")) { /* Ump, Umq: a memory operand (for ldp, stp) */
             reg_ok = false;
             mem_ok = true;
         }
@@ -420,13 +547,15 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             o->inout = true;
             continue;
         }
-        if (strpbrk(cs, "wxy") && !reg_ok) {
+        if (strpbrk(cs, letters.vector) && !reg_ok) {
             uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
 
+            if (x64 && o->lane == 8)
+                vt = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (vt == vir::VIR_TYPE_VOID)
                 asm_fail(e, "a vector input of this type");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
-            o->low = strpbrk(cs, "xy") != nullptr;
+            o->low = !x64 && strpbrk(cs, "xy") != nullptr;
             o->reg = vir::VIR_REGISTER_NONE;
             o->value = asm_vector_value(e, en, vt, o->lane);
             continue;
@@ -463,7 +592,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                     c, static_cast<i128>(bits), o->ast_type));
             }
         }
-        if (v.kind == CODEGEN_VALUE_CONSTANT && v.integer == 0 &&
+        if (!x64 && v.kind == CODEGEN_VALUE_CONSTANT && v.integer == 0 &&
             strchr(cs, 'Z')) {
             o->kind = A64_ASM_OPERAND_ZERO;
             o->value = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
@@ -472,7 +601,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
         if ((v.kind == CODEGEN_VALUE_CONSTANT ||
              v.kind == CODEGEN_VALUE_ADDRESS) &&
-            asm_immediate_fits(cs, &v)) {
+            asm_immediate_fits(x64, cs, &v)) {
             o->kind = A64_ASM_OPERAND_IMMEDIATE;
             uint32_t ty = vir::VIR_TYPE_I64;
             if (v.kind == CODEGEN_VALUE_ADDRESS)
@@ -491,6 +620,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (v.kind == CODEGEN_VALUE_REGISTER)
             virbuild_tfree(e, v.register_number);
         int r = asm_register_variable(e, en);
+        if (r < 0)
+            r = asm_fixed_letter(x64, cs);
         if (r >= 0)
             o->reg = static_cast<uint8_t>(r);
         else
@@ -637,6 +768,35 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             virbuild_tfree(e, o->lvalue.register_number);
     }
     return true;
+}
+
+/* the fixed register of output k of asm instruction in */
+VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
+                                      const vir::Insn *in, uint32_t k)
+{
+    return vir_asm_descriptor_register(f->extra[in->b + 2 + k]);
+}
+
+/* the asm's fixed operands and clobbers (the lowerings' fixed-register hooks) */
+VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                             vir::RegisterConstraint *x)
+{
+    uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
+    uint32_t clobbers = in->b + 2 + no + 2 * ni;
+
+    x->operand_count = static_cast<uint8_t>(ni);
+    for (uint32_t j = 0; j < ni; j++) {
+        uint8_t r =
+            vir_asm_descriptor_register(f->extra[in->b + 2 + no + 2 * j]);
+
+        x->operands[j] = r;
+        if (r == vir::VIR_REGISTER_NONE)
+            x->mem |= 1u << j; /* (an immediate or zero: in the text) */
+    }
+    x->clobbered[0] = f->extra[clobbers];
+    x->clobbered[1] = f->extra[clobbers + 1];
+    if (no == 1)
+        x->result = vir_asm_output_register(f, in, 0);
 }
 
 } // namespace codegen
