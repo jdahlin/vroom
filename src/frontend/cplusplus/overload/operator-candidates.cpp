@@ -815,8 +815,17 @@ analysis_result semantic_analysis::overloaded_operator(
             }
         } else if (found.entity) {
             const entity &x = entity_table[found.entity];
+            /* (a block-scope using-declaration of the namespace's
+               operator, which keeps argument-dependent lookup
+               ([basic.lookup.argdep]/3: only a block-scope function
+               declaration suppresses it): gtest's Message::operator<< with
+               using ::operator<<) */
+            bool block_using =
+                !is_namespace(found.found_in) &&
+                entity_table[found.found_in].kind != entity_kind::class_type &&
+                entity_table.bound_by_using(found.found_in, name);
             if (x.kind != entity_kind::function || !is_namespace(x.enclosing) ||
-                !is_namespace(found.found_in))
+                (!is_namespace(found.found_in) && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "

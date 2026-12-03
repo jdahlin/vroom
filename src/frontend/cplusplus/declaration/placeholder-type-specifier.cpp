@@ -280,6 +280,15 @@ analysis_result semantic_analysis::placeholder_declaration(
                return type that uses a placeholder type shall also use that
                placeholder, not a deduced type": a function of the same
                parameters ([over.load]/3: the same function) */
+            /* (another parameter-type-list: an overload, not a
+               redeclaration: LLVM's m_Value(Value *&) beside auto
+               m_Value()) */
+            if (kind == entity_kind::function &&
+                !same_parameters(type_table, entity_table[f].type.unqualified(),
+                                 type.unqualified()) &&
+                !depends_on_template_parameter(type) &&
+                !depends_on_template_parameter(entity_table[f].type))
+                continue;
             if (kind == entity_kind::function &&
                 same_parameters(type_table, entity_table[f].type.unqualified(),
                                 type.unqualified()))
