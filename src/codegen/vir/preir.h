@@ -400,6 +400,12 @@ VPRIV void virbuild_vector_dot(codegen_context *e, uint32_t vt, const int *r,
 VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes);
 namespace codegen
 {
+VPRIV void virbuild_wide_unpack(codegen_context *e, codegen_value v,
+                                uint32_t words[2]);
+VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
+                                               codegen_value v,
+                                               cc::ast_qualified_type from,
+                                               cc::ast_qualified_type to);
 VPRIV bool virbuild_small_vector_result(codegen_context *e,
                                         cc::ast_qualified_type t, uint32_t *n,
                                         uint32_t *es, uint32_t *stride);

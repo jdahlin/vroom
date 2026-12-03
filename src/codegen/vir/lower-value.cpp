@@ -764,8 +764,10 @@ VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
                        .register_number = (uint8_t)(virbuild_laddr(e, &at)));
 }
 
-static void virbuild_wide_unpack(codegen_context *e, codegen_value v,
-                                 uint32_t words[2])
+namespace codegen
+{
+VPRIV void virbuild_wide_unpack(codegen_context *e, codegen_value v,
+                                uint32_t words[2])
 {
     for (int k = 0; k < 2; k++) {
         if (v.kind == CODEGEN_VALUE_CONSTANT) {
@@ -787,6 +789,8 @@ static void virbuild_wide_unpack(codegen_context *e, codegen_value v,
     if (v.kind == CODEGEN_VALUE_REGISTER)
         virbuild_tfree(e, v.register_number);
 }
+} // namespace codegen
+using codegen::virbuild_wide_unpack;
 
 VPRIV codegen_value virbuild_wconst(codegen_context *e, i128 v)
 {
@@ -2902,6 +2906,12 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
         (tw && (KIND(c, from) == cc::AST_TYPE_FLOAT ||
                 KIND(c, from) == cc::AST_TYPE_DOUBLE)))
         return virbuild_wide_float_convert(e, v, from, to, tw);
+    int other = KIND(c, from);
+    if (fw)
+        other = KIND(c, to);
+    if (!CODEGEN_IS_X64(c) && (fw || tw) &&
+        (other == cc::AST_TYPE_LONG_DOUBLE || other == cc::AST_TYPE_FLOAT128))
+        return codegen::virbuild_quad_wide_convert(e, v, from, to);
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to) ||
         (!fw && !tw))
         virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
