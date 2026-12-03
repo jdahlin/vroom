@@ -28,9 +28,36 @@ static bool virbuild_variadic_wide_vector(codegen_context *e,
 }
 static uint32_t virbuild_align_limit(const walk_argument *a)
 {
-    if (a->is_in_memory)
-        return 65536; /* (a frame slot's limit) */
+    if (a->is_in_memory || a->piece_bytes >= 32)
+        return 65536; /* (a frame slot's limit; a ymm or zmm piece's record as aligned) */
     return 16;
+}
+} // namespace
+
+namespace
+{
+/* the widest vector register the function has (System V passes a vector in
+   one: zmm with AVX-512F alone, which a move needs, not BW) */
+uint64_t virbuild_register_bytes(codegen_context *e)
+{
+    x86_features features = cc::x86_features_get(
+        e->compile_context, e->walk_state->function_symbol);
+    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+        return 64;
+    if (x86_feature_has(features, X86_FEATURE_AVX))
+        return 32;
+    return 16;
+}
+
+/* SysV: a record of vectors (AVX's "wide record") the function's registers
+   do not hold, in memory both ways as clang; one a ymm or zmm register holds
+   is the direct emitter's still */
+bool virbuild_wide_record_in_memory(codegen_context *e,
+                                    cc::ast_qualified_type t)
+{
+    walk_argument full;
+    x64_classify(e, t, &full, false);
+    return full.is_in_memory && !full.is_sse_up;
 }
 } // namespace
 
@@ -133,9 +160,26 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             a->is_sse_up = false;
             a->piece_bytes = 16;
         }
+        /* (a record of one __m256 or __m512, or of vectors filling one, in
+           a ymm or zmm register: one piece of its size) */
+        if (a->is_wide_record && !unnamed) {
+            walk_argument full;
+            x64_classify(e, t, &full, false);
+            if (!full.is_in_memory && full.is_sse_up &&
+                (size == 32 || size == 64)) {
+                a->is_in_memory = false;
+                a->is_sse_up = false;
+                a->is_wide_record = false;
+                a->piece_bytes = static_cast<uint8_t>(size);
+                a->eightbyte_count = 1;
+                a->align = full.align;
+                for (auto &piece_class : a->classes)
+                    piece_class = WALK_ARGUMENT_SSE;
+            }
+        }
         if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
-            a->is_wide_record || a->bool_lane_count ||
-            a->align > virbuild_align_limit(a)) {
+            (a->is_wide_record && !virbuild_wide_record_in_memory(e, t)) ||
+            a->bool_lane_count || a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
@@ -155,7 +199,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         (size == 16 || /* (one __int128 lane too: in xmm, as clang) */
          (codegen_type_size(c, T(c, t)->base) <= 8 &&
           (size == 32 || size == 64) && !unnamed &&
-          virbuild_wide_type(e, size)))) {
+          virbuild_register_bytes(e) >= size))) {
         memset(a, 0, sizeof *a);
         a->size = size;
         a->is_unnamed = unnamed;
@@ -1655,11 +1699,14 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                 for (int j = 0; j < a[k].eightbyte_count; j++) {
                     uint32_t piece =
                         virbuild_piece_class(&a[k], static_cast<unsigned>(j));
-                    if (piece == vir::VIR_CLASS_V128) {
+                    if (piece == vir::VIR_CLASS_V128 ||
+                        piece == vir::VIR_CLASS_V256 ||
+                        piece == vir::VIR_CLASS_V512) {
                         at.offset =
                             base + codegen::virbuild_piece_offset(&a[k], j);
                         virbuild_vector_store(e, v + static_cast<uint32_t>(j),
-                                              vir::VIR_TYPE_I64X2, &at);
+                                              virbuild_pass_class_type(piece),
+                                              &at);
                         continue;
                     }
                     if (j) {
