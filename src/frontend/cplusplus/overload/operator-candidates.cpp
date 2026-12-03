@@ -310,7 +310,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
    non-explicit conversion functions yield vectors or classes, none a type a
    built-in operator takes beside an arithmetic one; no conversion function
    template */
-bool semantic_analysis::converts_to_vectors_only(qualified_type object) const
+bool semantic_analysis::converts_to_vectors_only(qualified_type object)
 {
     const struct type &o = type_table[object.unqualified()];
     if (o.kind != type_kind::class_type)
@@ -334,7 +334,7 @@ bool semantic_analysis::converts_to_vectors_only(qualified_type object) const
 }
 
 bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
-                                                 qualified_type index) const
+                                                 qualified_type index)
 {
     const struct type &o = type_table[object.unqualified()];
     type_kind other = type_table[index.unqualified()].kind;

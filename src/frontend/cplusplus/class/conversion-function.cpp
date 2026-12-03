@@ -413,9 +413,12 @@ semantic_analysis::conversion_function_result(entity_index f) const
  */
 bool semantic_analysis::visible_conversion_functions(
     entity_index c, owned_array<entity_index> &out,
-    optional<owned_array<entity_index> &> templates) const
+    optional<owned_array<entity_index> &> templates)
 {
     size_t first = out.size();
+    size_t templates_first = 0;
+    if (templates)
+        templates_first = templates.value().size();
     for (entity_index f = own_conversion_functions(c); f;
          f = entity_table[f].details().next_overload) {
         /* [temp.mem]/1: a conversion function template, held under the
@@ -432,6 +435,14 @@ bool semantic_analysis::visible_conversion_functions(
         out.append(f);
     }
     size_t own_end = out.size();
+    size_t templates_own_end = templates_first;
+    if (templates)
+        templates_own_end = templates.value().size();
+    /* the class's own conversion function templates */
+    owned_array<template_ref> own_templates;
+    if (templates)
+        for (size_t k = templates_first; k < templates_own_end; k++)
+            function_template_overloads(templates.value()[k], own_templates);
     for (uint32_t i = 0; i < entity_table[c].details().base_count; i++) {
         entity_index b =
             type_table
@@ -442,8 +453,36 @@ bool semantic_analysis::visible_conversion_functions(
         if (entity_table[b].kind != entity_kind::class_type)
             return false;
         owned_array<entity_index> inherited;
+        size_t templates_before = 0;
+        if (templates)
+            templates_before = templates.value().size();
         if (!visible_conversion_functions(b, inherited, templates))
             return false;
+        /* [class.member.lookup]: a conversion function template of the
+           class hides a base's that converts to the same type: the same
+           signature once the template parameters are matched
+           ([temp.over.link]) */
+        if (templates && !own_templates.empty()) {
+            owned_array<entity_index> &all = templates.value();
+            size_t kept = templates_before;
+            for (size_t k = templates_before; k < all.size(); k++) {
+                owned_array<template_ref> group;
+                function_template_overloads(all[k], group);
+                bool hidden = false;
+                for (template_ref g : group)
+                    for (template_ref own : own_templates) {
+                        const function_template &o = function_templates[own];
+                        if (equivalent_template(
+                                function_templates[g], SyntaxRef(),
+                                o.first_parameter, o.parameter_count,
+                                entity_table[o.entity].type, true))
+                            hidden = true;
+                    }
+                if (!hidden)
+                    all[kept++] = all[k];
+            }
+            all.resize(kept);
+        }
         for (entity_index f : inherited) {
             /* the declared type: operator int and operator int& convert to
                different types, though both give an int */

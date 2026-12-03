@@ -9437,9 +9437,8 @@ class semantic_analysis
     entity_index
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
                                  uint32_t object);
-    bool converts_to_vectors_only(qualified_type object) const;
-    bool subscript_has_no_builtin(qualified_type object,
-                                  qualified_type index) const;
+    bool converts_to_vectors_only(qualified_type object);
+    bool subscript_has_no_builtin(qualified_type object, qualified_type index);
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */
     bool has_implicit_conversion_functions(entity_index c) const;
@@ -9480,7 +9479,7 @@ class semantic_analysis
        template, which analysis does not follow */
     bool visible_conversion_functions(
         entity_index c, owned_array<entity_index> &out,
-        optional<owned_array<entity_index> &> templates = {}) const;
+        optional<owned_array<entity_index> &> templates = {});
     /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
        copy-initialization's, whose explicit templates are no candidates
        and are not deduced) */
