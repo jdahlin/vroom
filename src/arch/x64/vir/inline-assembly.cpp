@@ -30,6 +30,10 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
         o->kind = X64_ASM_OPERAND_REGISTER;
         o->register_number = x64_vir_asm_register(r);
         return;
+    case A64_ASM_OPERAND_X87:
+        o->kind = X64_ASM_OPERAND_X87;
+        o->register_number = (d & VIR_ASM_X87_ST1) != 0;
+        return;
     case A64_ASM_OPERAND_MEMORY:
         o->kind = X64_ASM_OPERAND_MEMORY;
         o->lvalue = codegen_lvalue{.kind = CODEGEN_LVALUE_REGISTER,
@@ -55,6 +59,31 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
     }
 }
 
+/* an x87 load (fld) or store and pop (fstp) of descriptor d's operand */
+void x64_vir_x87_access(common::tbuf *rb, bool load, uint32_t d)
+{
+    static const char *const names[16] = {
+        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+        "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+    uint32_t size = vir_asm_x87_size(d);
+
+    common::vtext_string_append(rb, "\tfld");
+    if (!load) {
+        rb->n -= 3;
+        common::vtext_string_append(rb, "fstp");
+    }
+    if (size == 4)
+        common::vtext_char_append(rb, 's');
+    else if (size == 8)
+        common::vtext_char_append(rb, 'l');
+    else
+        common::vtext_char_append(rb, 't');
+    common::vtext_string_append(rb, "\t(%");
+    common::vtext_string_append(
+        rb, names[VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)) & 15]);
+    common::vtext_string_append(rb, ")\n");
+}
+
 } // namespace
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
@@ -78,6 +107,7 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
+    uint32_t x87[VIR_REGISTER_CONSTRAINT_MAX], nx87 = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -113,11 +143,21 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
             slot_registers[nslot++] = x64_vir_asm_register(r);
             continue;
         }
+        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_X87)
+            x87[nx87++] = d;
         x64_vir_asm_operand_set(L, o, d, v);
     }
     common::tbuf *rb = &e->raw;
     size_t start = rb->n;
     uint32_t serial = e->asm_statement_count++;
+    /* the x87 stack: what is read, st(1) first (x64_asm's rules) */
+    for (int st = 1; st >= 0; st--)
+        for (uint32_t k = 0; k < nx87; k++)
+            if ((x87[k] & VIR_ASM_SVE_READ) &&
+                ((x87[k] & VIR_ASM_X87_ST1) != 0) == (st == 1)) {
+                x64_vir_x87_access(rb, true, x87[k]);
+                break;
+            }
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
     uint32_t *trampolines = labels;
@@ -129,6 +169,40 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     }
     x64_asm_template_append(e, rb, a, e->current_location, op, nplus,
                             trampolines, serial);
+    /* the x87 stack after the template: its outputs from st(0) up, then the
+       inputs it did not pop (one in st(1) is popped when the asm clobbers
+       st(1), as GCC's rules) */
+    if (nx87) {
+        bool read[2] = {false, false}, out[2] = {false, false}, popped = false;
+        int depth;
+
+        for (uint32_t k = 0; k < nx87; k++) {
+            int st = (x87[k] & VIR_ASM_X87_ST1) != 0;
+            if (x87[k] & VIR_ASM_INOUT)
+                out[st] = true;
+            else
+                read[st] = true;
+        }
+        for (uint32_t clobber : a->clobbers_range())
+            if (!strcmp(c->strs[clobber - 1].s, "st(1)"))
+                popped = true;
+        depth = (read[0] || out[0]) + (read[1] || out[1]);
+        if (read[1] && !out[1] && popped)
+            depth--;
+        common::vtext_char_append(rb, '\n');
+        for (int st = 0; st < 2 && depth > 0; st++, depth--) {
+            bool stored = false;
+            for (uint32_t k = 0; k < nx87 && !stored; k++)
+                if ((x87[k] & VIR_ASM_INOUT) &&
+                    ((x87[k] & VIR_ASM_X87_ST1) != 0) == (st == 1)) {
+                    x64_vir_x87_access(rb, false, x87[k]);
+                    stored = true;
+                }
+            if (!stored)
+                common::vtext_string_append(rb, "\tfstp\t%st(0)\n");
+        }
+        rb->n--; /* (the last newline) */
+    }
     /* flag outputs ("=@cc<cond>"): the condition into the output's register */
     for (uint32_t k = 0; k < a->nout; k++) {
         const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");

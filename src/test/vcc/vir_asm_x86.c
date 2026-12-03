@@ -1,7 +1,7 @@
 /* x86-64 inline asm through VIR: register, fixed-register, memory and
    immediate operands, "+", "=&", matching constraints, register variables,
    clobbers, modifiers, %[name], xmm operands, asm goto with outputs,
-   constraint alternatives and flag outputs
+   constraint alternatives, flag outputs, x87 ("t", "u") and "A"
    (an x86-64 test: other targets return 0 at once) */
 #include <stdio.h>
 
@@ -125,6 +125,39 @@ __attribute__((noinline)) int flag(unsigned a, unsigned b)
     return below;
 }
 
+__attribute__((noinline)) double x87_root(double d)
+{
+    double r;
+    __asm__("fsqrt" : "=t"(r) : "0"(d));
+    return r;
+}
+
+__attribute__((noinline)) float x87_inout(float f)
+{
+    __asm__("fsqrt" : "+t"(f));
+    return f;
+}
+
+__attribute__((noinline)) double x87_atan(double y, double x)
+{
+    double r;
+    __asm__("fpatan" : "=t"(r) : "0"(x), "u"(y) : "st(1)");
+    return r;
+}
+
+__attribute__((noinline)) double x87_pair(double a, double b)
+{
+    double s, t;
+    __asm__("fxch" : "=t"(s), "=u"(t) : "0"(a), "1"(b));
+    return s * 10 + t;
+}
+
+__attribute__((noinline)) unsigned long rax_a(unsigned long x)
+{
+    __asm__("addq $1, %0" : "+A"(x));
+    return x;
+}
+
 int main(void)
 {
     int m = 10;
@@ -145,6 +178,9 @@ int main(void)
     fail |= zero(0) != 0 || zero(3) != 1;
     fail |= goto_out(4) != 105 || goto_out(1) != 4;
     fail |= alternatives(5) != 7;
+    fail |= x87_root(25.0) != 5.0 || x87_inout(9.0f) != 3.0f;
+    fail |= x87_atan(0.0, 1.0) != 0.0 || x87_pair(1.0, 2.0) != 21.0;
+    fail |= rax_a(41) != 42;
     fail |= flag(1, 2) != 1 || flag(3, 2) != 0;
     printf("%d\n", fail);
     return fail;

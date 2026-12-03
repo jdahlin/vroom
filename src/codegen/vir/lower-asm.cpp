@@ -48,7 +48,7 @@ struct AsmLetters {
 AsmLetters asm_letters(bool x64)
 {
     if (x64)
-        return {"rqRQgabcdSD", "mogV", "xv", "inIJKLMNOeZsg"};
+        return {"rqRQgabcdSDA", "mogV", "xv", "inIJKLMNOeZsg"};
     return {"rpg", "mQog", "wxy", "iInJKLMNsg"};
 }
 
@@ -58,8 +58,9 @@ int asm_fixed_letter(bool x64, const char *cs)
     static const struct {
         char letter;
         uint8_t reg;
-    } fixed[] = {{'a', RAX}, {'b', RBX}, {'c', RCX},
-                 {'d', RDX}, {'S', RSI}, {'D', RDI}};
+    } fixed[] = {
+        {'a', RAX}, {'b', RBX}, {'c', RCX}, {'d', RDX},
+        {'S', RSI}, {'D', RDI}, {'A', RAX}}; /* ("A": rax for 8 bytes or less, as clang) */
 
     if (!x64)
         return -1;
@@ -84,6 +85,62 @@ void asm_sve_plan(codegen_context *e, AsmPlan *o, uint32_t address, bool read,
         o->bits |= VIR_ASM_SVE_READ;
     if (written)
         o->bits |= VIR_ASM_INOUT;
+}
+
+/* x86-64: an x87 operand ("t", "u") at address, in st(1) when st1 */
+void asm_x87_plan(codegen_context *e, AsmPlan *o, uint32_t address, bool st1,
+                  bool read, bool written)
+{
+    uint64_t size = codegen_type_size(e->compile_context, o->ast_type);
+
+    o->kind = A64_ASM_OPERAND_X87;
+    o->value = address;
+    o->reg = vir::VIR_REGISTER_NONE;
+    if (size > 8)
+        size = 10;
+    o->bits |= static_cast<uint32_t>(size) << 27;
+    if (st1)
+        o->bits |= VIR_ASM_X87_ST1;
+    if (read)
+        o->bits |= VIR_ASM_SVE_READ;
+    if (written)
+        o->bits |= VIR_ASM_INOUT;
+}
+
+/* an expression the builder can take the address of */
+bool asm_is_lvalue(cc::Context *c, uint32_t en)
+{
+    return N(en)->op == cc::AST_NODE_VARIABLE ||
+           N(en)->op == cc::AST_NODE_INDEX ||
+           N(en)->op == cc::AST_NODE_MEMBER ||
+           N(en)->op == cc::AST_NODE_DEREFERENCE;
+}
+
+/* x86-64: the address of an x87 input's value: an lvalue's own, else a
+   float's or double's stored to a slot */
+uint32_t asm_x87_address(codegen_context *e, uint32_t en)
+{
+    cc::Context *c = e->compile_context;
+    cc::ast_qualified_type t = N(en)->ty;
+    codegen_lvalue l;
+
+    if (codegen_type_size(c, t) > 8) {
+        if (!asm_is_lvalue(c, en))
+            asm_fail(e, "an x87 input of a long double value");
+        l = virbuild_walk_lvalue_emit(e, en);
+    } else {
+        codegen_value v = virbuild_walk_value_emit(e, en);
+        int r = virbuild_walk_value_to_register(e, &v);
+        l = {.kind = CODEGEN_LVALUE_FRAME,
+             .align = 8,
+             .offset = virbuild_walk_slot_permanent(e, 8, 8)};
+        virbuild_walk_lvalue_store_register(e, &l, t, r);
+        virbuild_tfree(e, r);
+    }
+    int r = virbuild_laddr(e, &l);
+    uint32_t x = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+    virbuild_tfree(e, r);
+    return x;
 }
 
 /* an output whose value is the instruction's result (or a proj's) */
@@ -242,6 +299,8 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
     for (const char *name : ignored)
         if (!strcmp(s, name))
             return;
+    if (!strncmp(s, "st", 2)) /* (the x87 stack: x64_vir_asm_lower reads it) */
+        return;
     *bad = true;
 }
 
@@ -500,7 +559,9 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                                static_cast<char *>(__builtin_alloca(room + 1)));
         /* (the x87 stack, rdx:rax: the direct emitter's) */
         for (uint32_t i = 0; i < nops; i++)
-            if (strpbrk(cons[i], "tufAYy"))
+            if (strpbrk(cons[i], "fYy") ||
+                (strchr(cons[i], 'A') &&
+                 codegen_type_size(c, N(a->ops[i].expr)->ty) > 8))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
     }
     for (uint32_t clobber : a->clobbers_range()) {
@@ -569,6 +630,32 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         o->ast_type = N(en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
         o->early = strchr(cs, '&') != nullptr;
+        if (x64 && strpbrk(cs, "tu")) {
+            /* (a float or double through a slot, stored to its lvalue after) */
+            codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
+            if (codegen_type_size(c, o->ast_type) <= 8) {
+                o->lvalue = l;
+                o->has_lvalue = true;
+                o->slot = virbuild_walk_slot_permanent(e, 8, 8);
+                l = {.kind = CODEGEN_LVALUE_FRAME,
+                     .align = 8,
+                     .offset = o->slot};
+                if (o->inout) {
+                    codegen_lvalue l2 = o->lvalue;
+                    codegen_value v =
+                        virbuild_walk_lvalue_reload(e, &l2, o->ast_type);
+                    int vr = virbuild_walk_value_to_register(e, &v);
+                    virbuild_walk_lvalue_store_register(e, &l, o->ast_type, vr);
+                    virbuild_tfree(e, vr);
+                }
+            }
+            int r = virbuild_laddr(e, &l);
+
+            asm_x87_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+                         strchr(cs, 'u') != nullptr, o->inout, true);
+            virbuild_tfree(e, r);
+            continue;
+        }
         if (!x64 && codegen_type_is_sve(c, o->ast_type)) {
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
             int r = virbuild_laddr(e, &l);
@@ -667,6 +754,15 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         for (const char *p = cs; *p; p++)
             if (*p >= '0' && *p <= '9')
                 tied = atoi(p);
+        if (x64 && (strpbrk(cs, "tu") ||
+                    (tied >= 0 && static_cast<uint32_t>(tied) < a->nout &&
+                     plan[tied].kind == A64_ASM_OPERAND_X87))) {
+            bool st1 = strchr(cs, 'u') != nullptr;
+            if (tied >= 0)
+                st1 = (plan[tied].bits & VIR_ASM_X87_ST1) != 0;
+            asm_x87_plan(e, o, asm_x87_address(e, en), st1, true, false);
+            continue;
+        }
         if (!x64 && tied < 0 && codegen_type_is_sve(c, o->ast_type)) {
             codegen_value v = virbuild_walk_value_emit(e, en); /* its address */
             int r = virbuild_walk_value_to_register(e, &v);
@@ -787,6 +883,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue; /* (a tied input: its output's) */
         if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
             o->reg = asm_vector_register_take(e, &used_float, o->low);
+            continue;
+        }
+        if (o->kind == A64_ASM_OPERAND_X87) {
+            o->reg = asm_register_take(e, &used);
             continue;
         }
         if (o->kind == A64_ASM_OPERAND_SVE) {
@@ -946,6 +1046,21 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (!asm_is_result(o))
             continue;
         asm_output_store(e, o, results[k++]);
+        if (o->lvalue.kind == CODEGEN_LVALUE_REGISTER)
+            virbuild_tfree(e, o->lvalue.register_number);
+    }
+    /* x87 outputs that went through a slot, into their lvalues */
+    for (uint32_t i = 0; i < a->nout; i++) {
+        AsmPlan *o = &plan[i];
+
+        if (o->kind != A64_ASM_OPERAND_X87 || !o->has_lvalue)
+            continue;
+        codegen_lvalue at = {
+            .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = o->slot};
+        codegen_value v = virbuild_walk_lvalue_reload(e, &at, o->ast_type);
+        int r = virbuild_walk_value_to_register(e, &v);
+        virbuild_walk_lvalue_store_register(e, &o->lvalue, o->ast_type, r);
+        virbuild_tfree(e, r);
         if (o->lvalue.kind == CODEGEN_LVALUE_REGISTER)
             virbuild_tfree(e, o->lvalue.register_number);
     }
