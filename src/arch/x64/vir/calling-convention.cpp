@@ -55,7 +55,8 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         }
         if (memory || ni + gp > 6 || nf + pieces - gp > 8) {
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = (off + align - 1) & -align;
+            off = ((off - 16 + align - 1) & -align) +
+                  16; /* (from the area's start) */
             if (g < words) {
                 *stack = static_cast<int>(off + 8 * static_cast<int>(g));
                 return vir::VIR_REGISTER_NONE;
@@ -328,7 +329,7 @@ static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
         if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM || ni + g > 6 ||
             nf + pieces - g > 8) {
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = (off + align - 1) & -align;
+            off = ((off - 16 + align - 1) & -align) + 16;
             off += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
         } else {
             ni += g;

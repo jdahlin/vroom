@@ -494,6 +494,26 @@ static uint32_t virbuild_call_vector_load(codegen_context *e, int64_t off,
     return v;
 }
 
+/* x86-64: a vector past the eight vector registers would be on the stack,
+   which its lowering does not do for one yet (arm64's does: str/ldr q) */
+static void virbuild_vector_registers_check(codegen_context *e,
+                                            const walk_argument *a, int n)
+{
+    if (!CODEGEN_IS_X64(e->compile_context))
+        return;
+    int floating = 0;
+    bool vectors = false;
+    for (auto &argument : common::vspan(a, n)) {
+        vectors = vectors || (argument.is_vector && !argument.is_record) ||
+                  argument.piece_bytes == 16;
+        for (int j = 0; j < argument.eightbyte_count; j++)
+            floating += !argument.is_in_memory &&
+                        argument.classes[j] != WALK_ARGUMENT_INTEGER;
+    }
+    if (vectors && floating > 8)
+        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+}
+
 static uint32_t virbuild_call_signature_make(codegen_context *e,
                                              const walk_argument *a, int n,
                                              bool variadic,
@@ -530,8 +550,6 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         *rpc = virbuild_call_group_pack(&r, &V->extra[o + 1], true);
     }
     for (int k = 0; k < n; k++) {
-        if (a[k].is_in_memory && a[k].align > 16)
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
         virbuild_call_group_pack(
             &a[k], &V->extra[o + 3 + static_cast<uint32_t>(2 * k)], false);
     }
@@ -661,8 +679,14 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         callee = virbuild_constant_make(e, vir::VIR_OP_SYMADDR,
                                         vir::VIR_TYPE_PTR, ref, 0, 0);
     }
+    virbuild_vector_registers_check(e, a, n);
     if (variadic && virbuild_variadic_wide_vector(e, a, n))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+    /* (a stack argument aligned to 32 or 64 bytes: the caller's stack
+       pointer would have to be aligned as much) */
+    for (auto &argument : common::vspan(a, n))
+        if (argument.is_in_memory && argument.align > 16)
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
@@ -858,8 +882,17 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
     bool sret = r && r->is_in_memory;
     if (variadic && CODEGEN_IS_X64(c) && (e->msabi || CODEGEN_IS_WIN64(c)))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+    virbuild_vector_registers_check(e, a, n);
+    /* System V: a variadic function's named 32- or 64-byte vector is on
+       the stack, aligned to its size (clang) */
     if (variadic && virbuild_variadic_wide_vector(e, a, n))
-        virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+        for (auto &argument : common::vspan(a, n))
+            if (argument.is_vector && !argument.is_in_memory &&
+                argument.size > 16) {
+                argument.is_in_memory = true;
+                argument.eightbyte_count = 0;
+                argument.align = static_cast<uint32_t>(argument.size);
+            }
     if (CODEGEN_IS_X64(c) && e->msabi != CODEGEN_IS_WIN64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(x64_calling_convention));
     uint32_t pv0 =
@@ -896,7 +929,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
             pc = virbuild_piece_class(&a[k], 0);
         uint32_t v = next;
         if (a[k].is_in_memory) {
-            if (a[k].align > 16)
+            if (a[k].align > 16 && !CODEGEN_IS_X64(c))
                 virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             next += 1;
         } else {
@@ -926,7 +959,7 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                 &at);
             continue;
         }
-        if (virbuild_walk_type_is_in_memory(e, ty)) {
+        if (virbuild_walk_type_is_in_memory(e, ty) || a[k].is_in_memory) {
             codegen_lvalue at = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = a[k].slot};
             if (!a[k].is_in_memory && pc != vir::VIR_CLASS_INT) {
