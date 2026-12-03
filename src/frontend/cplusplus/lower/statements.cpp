@@ -336,6 +336,22 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
    storage duration ([basic.stc.static]) at an address known before the
    program runs: a variable's, a function, a string literal, or a part of
    one at a constant place */
+/* the glvalue a constexpr reference variable e is bound to, when it is an
+   object of static storage duration (an address the linker resolves); 0
+   otherwise */
+uint32_t c_lowering::constant_reference_referent(entity_index e) const
+{
+    const entity &x = analysis.entity_table[e];
+    if (x.kind != entity_kind::variable || !is_reference(x.type) ||
+        !x.constexpr_ || x.usable != constness::constant || !x.definition)
+        return 0;
+    const semantic_node &d = node(x.definition);
+    if (d.kind != semantic_kind::bind_reference || !d.a ||
+        !is_glvalue(node(d.a)) || !static_lvalue(d.a))
+        return 0;
+    return d.a;
+}
+
 bool c_lowering::static_lvalue(uint32_t n) const
 {
     const semantic_node &x = node(n);

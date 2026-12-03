@@ -224,6 +224,9 @@ constexpr uint32_t unknown_bound_base = UINT32_MAX - 1;
 /* the elements of an array object the evaluation does not hold: places
    above any element of the evaluation, one range per object */
 constexpr uint32_t opaque_array_base = 0x40000000u;
+/* designate_static_part's key for an element of such an array, apart from
+   the member and base entities that key the other parts */
+constexpr uint32_t opaque_element_key = 0xe0000000u;
 constexpr uint64_t opaque_array_limit = 0x10000000u;
 
 /* a read of an indeterminate value ([basic.indet]/2) or of a volatile
@@ -2210,6 +2213,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         }
         if (p.kind != constant_value_kind::pointer)
             return CONST_UNKNOWN;
+        if (opaque_element_place(state, node, p, object))
+            return constness::constant;
         return pointed_place(state, p, object);
     }
     /* [expr.call]/14: a call of a function that returns a reference is a
@@ -2480,6 +2485,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         c = evaluate_subscript_pointer(state, node, moved);
         if (c != constness::constant)
             return c;
+        if (opaque_element_place(state, node, moved, object))
+            return constness::constant;
         return pointed_place(state, moved, object);
     }
     case semantic_kind::assignment: {
@@ -3078,6 +3085,35 @@ bool semantic_analysis::designate_static_part(constant_evaluation &state,
     return true;
 }
 
+/* [expr.const]/13: an element of an array of static storage duration whose
+   elements the evaluation does not hold (opaque_array_base: llvm's
+   X86MCRegisterClassStorage.Classes[0] of an extern object), designated
+   only: an object of its own stands for it, the tree of its address (the
+   pointer p, the glvalue node's object) for lowering */
+bool semantic_analysis::opaque_element_place(constant_evaluation &state,
+                                             uint32_t node,
+                                             const constant_value &p,
+                                             uint32_t &object)
+{
+    if (p.kind != constant_value_kind::pointer || !p.count ||
+        p.base < opaque_array_base || p.base >= unknown_bound_base ||
+        !p.extent || p.offset >= p.extent)
+        return false;
+    uint32_t whole = p.base - opaque_array_base;
+    if (whole >= state.objects.size() || state.objects[whole].frame)
+        return false;
+    qualified_type element_pointer =
+        qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                 semantics[node].type.unqualified(), cv_none)),
+                             cv_none);
+    uint32_t address =
+        pointer_tree(state, element_pointer, p, semantics[node].at);
+    if (!address)
+        return false;
+    entity_index key(opaque_element_key + static_cast<uint32_t>(p.offset));
+    return designate_static_part(state, whole, object, address, key);
+}
+
 /* whether place is the object evaluate_variable initializes (object 0), a
    variable of static storage duration that an address constant can name */
 bool semantic_analysis::initialized_static_object(
@@ -3646,10 +3682,18 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
         /* a declared array of unknown bound (`extern int a[];`): its first
            element's address ([conv.array]/1) */
         const entity_index owner = state.objects[array].entity;
-        if (owner && entity_table[owner].kind == entity_kind::variable &&
-            !entity_table[owner].automatic) {
-            const struct type &t =
-                type_table[entity_table[owner].type.unqualified()];
+        /* ... or an array member of such a variable, designated only
+           ([expr.const]/13: llvm's `constexpr const TargetRegisterClass &R
+           = X86MCRegisterClassStorage.Classes[0]` of an extern object) */
+        bool static_member = state.objects[array].static_part &&
+                             semantics[node].type.unqualified();
+        if (static_member ||
+            (owner && entity_table[owner].kind == entity_kind::variable &&
+             !entity_table[owner].automatic)) {
+            qualified_type array_type = semantics[node].type;
+            if (!static_member)
+                array_type = entity_table[owner].type;
+            const struct type &t = type_table[array_type.unqualified()];
             if (t.kind == type_kind::array && !t.bound_known) {
                 v = constant_value();
                 v.kind = constant_value_kind::pointer;
@@ -6711,6 +6755,36 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     }
     /* an element of the array a variable is or a string literal makes */
     index = static_cast<uint32_t>(v.offset);
+    /* ... of an array whose elements the evaluation does not hold: a
+       declared or non-constexpr variable, or a designated array member of
+       one (the tree of its address), [expr.const]/13 */
+    if (v.base >= opaque_array_base && v.base < unknown_bound_base) {
+        const constant_evaluation::object &o =
+            state.objects[v.base - opaque_array_base];
+        qualified_type array_type;
+        if (o.frame)
+            return 0;
+        if (o.static_part && o.tree) {
+            const struct type &held =
+                type_table[semantics[o.tree].type.unqualified()];
+            if (held.kind != type_kind::pointer)
+                return 0;
+            array_type = held.operand;
+            expression_meaning lm;
+            lm.type = array_type;
+            lm.category = value_category::lvalue;
+            base_node =
+                expression_node(semantic_kind::indirection, lm, at, o.tree);
+        } else if (o.entity) {
+            base_node = entity_object(o.entity, array_type);
+        }
+        if (!base_node ||
+            type_table[array_type.unqualified()].kind != type_kind::array ||
+            type_table[array_type.unqualified()].operand.unqualified() !=
+                pointee.unqualified())
+            return 0;
+        return array_element_pointer(m, base_node, index, at);
+    }
     for (size_t i = 0; i < state.objects.size(); i++) {
         const constant_evaluation::object &o = state.objects[i];
         if (o.frame || o.value.kind != constant_value_kind::array ||

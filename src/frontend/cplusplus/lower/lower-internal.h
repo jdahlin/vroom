@@ -1181,6 +1181,7 @@ class c_lowering
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;
     bool static_lvalue(uint32_t n) const;
+    uint32_t constant_reference_referent(entity_index e) const;
 };
 
 /* the C token of an operator, and whether it is a comparison

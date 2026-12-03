@@ -73,6 +73,11 @@ uint32_t c_lowering::expression(uint32_t index)
     case semantic_kind::entity: {
         entity_index e = n.entity_a();
         const entity &x = analysis.entity_table[e];
+        /* [basic.def.odr]/4: a reference usable in constant expressions
+           is not odr-used: its name is the object its initializer binds,
+           of static storage duration (clang emits no definition) */
+        if (uint32_t referent = constant_reference_referent(e))
+            return object(referent);
         uint32_t s = symbol(e, n.at);
         if (!s)
             return 0;

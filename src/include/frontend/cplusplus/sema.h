@@ -5648,6 +5648,8 @@ class semantic_analysis
                                             entity_index c_entity);
     void assign_value(constant_evaluation &state, uint32_t place,
                       const constant_value &v);
+    bool opaque_element_place(constant_evaluation &state, uint32_t node,
+                              const constant_value &p, uint32_t &object);
     bool designate_static_part(constant_evaluation &state, uint32_t whole,
                                uint32_t &part, uint32_t tree, entity_index key);
     constness base_subobject_place(constant_evaluation &state, uint32_t place,
