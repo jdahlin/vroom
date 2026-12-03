@@ -8073,9 +8073,9 @@ class semantic_analysis
        operator function, its operator keyword's token) */
     SyntaxRef out_of_class_member(SyntaxRef definition,
                                   optional<token_index &> name = {}) const;
-    SyntaxRef
-    out_of_class_variable_member(SyntaxRef declaration,
-                                 optional<token_index &> name = {}) const;
+    SyntaxRef out_of_class_variable_member(SyntaxRef declaration,
+                                           optional<token_index &> name = {},
+                                           bool class_named = false) const;
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   optional<token_index &> name = {}) const;
     entity_index explicit_specialization_nominated(TemplateDeclaration t,

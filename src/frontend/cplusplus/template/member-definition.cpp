@@ -51,7 +51,7 @@ SyntaxRef semantic_analysis::out_of_class_member_class_function(
    S<T>::m;: [temp.static]/1, a definition, [basic.def]/2), else 0; and the
    member's name */
 SyntaxRef semantic_analysis::out_of_class_variable_member(
-    SyntaxRef declaration, optional<token_index &> name) const
+    SyntaxRef declaration, optional<token_index &> name, bool class_named) const
 {
     if (!declaration.is(syntax_kind::simple_declaration))
         return 0;
@@ -105,10 +105,17 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
             name.value() = q[1].token();
         return nested[0].index();
     }
-    if (nested.size() != 2 || !nested[0].is(syntax_kind::simple_template_id))
+    /* ([temp.expl.spec]/1: an explicit specialization names the
+       specialization by any class name, an alias's too: C::m) */
+    bool named = class_named && nested.size() == 2 && nested[0].is_identifier();
+    if (nested.size() != 2 ||
+        !(nested[0].is(syntax_kind::simple_template_id) || named))
         return 0;
     if (name)
         name.value() = q[1].token();
+    /* (an identifier has no node of its own: the nested-name-specifier) */
+    if (named)
+        return nested.index();
     return nested[0].index();
 }
 
