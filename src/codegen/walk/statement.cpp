@@ -519,6 +519,43 @@ template <class Target> static uint32_t walk_eh_call_node_t(codegen_context *e)
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];
 }
 
+/*
+ * VIR at -O0: a local stored where declared (debug info sees it) whose every
+ * write stores its initializer's constant reads as that constant, so a branch
+ * it decides folds as the direct emitter's record clean-ups fold it (the
+ * kernel's WARN_ON_ONCE(!IS_ENABLED(...)): the dead call must not link).
+ */
+namespace codegen
+{
+template <class Target>
+static void walk_constant_local_bind_t(codegen_context *e, uint32_t s,
+                                       uint32_t init)
+{
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
+    uint8_t f = e->unit->symbol_flags[s];
+    cc::Value cv;
+
+    if ((f & (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) ||
+        !codegen_type_is_integer(c, y->ty) ||
+        walk_type_is_wide_t<Target>(c, y->ty) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
+        (y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        y->sc == cc::AST_STORAGE_REGISTER ||
+        codegen_symbol_attributes(c, s)->cleanup ||
+        codegen_expression_has_side_effects(c, init) ||
+        !cc::eval(c, init, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+        return;
+    cv.i = codegen_integer_truncate(c, cv.i, y->ty);
+    if ((f & CODEGEN_SYMBOL_CONSTANT_WRITTEN) &&
+        e->unit->constant_written_values[s] != cv.i)
+        return;
+    e->walk_state->constant_generations[s] = e->walk_state->generation;
+    e->walk_state->constant_values[s] = codegen_value_constant(cv.i);
+}
+} // namespace codegen
+
 template <class Target>
 static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
 {
@@ -742,6 +779,10 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                 Target::op_undecl(e, &l, codegen_type_size(c, y->ty));
         }
         walk_initializer_emit_t<Target>(e, &l, y->ty, x->b);
+        if constexpr (Target::is_vir) {
+            if (!e->unit->options->opt && x->b)
+                codegen::walk_constant_local_bind_t<Target>(e, s, x->b);
+        }
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
         walk_state *W = e->walk_state;
