@@ -1003,7 +1003,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 x64_vir_argument_register(L->function, i->b, k, &off, L->ms);
             if (r == vir::VIR_REGISTER_NONE) {
                 uint32_t bytes =
-                    x64_vir_stack_object_size(L->function, i->b, k);
+                    x64_vir_stack_object_size(L->function, i->b, k, L->ms);
                 total = off - 16 + (bytes ? static_cast<int>(bytes) : 8);
             } else if (VIR_REGISTER_CLASS(r))
                 nf++;
@@ -1034,7 +1034,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 continue;
             uint32_t value = L->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
-            uint32_t bytes = x64_vir_stack_object_size(L->function, i->b, k);
+            uint32_t bytes =
+                x64_vir_stack_object_size(L->function, i->b, k, L->ms);
             if (bytes) {
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
@@ -1159,8 +1160,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                       &stack,
                                       L->ms) == vir::VIR_REGISTER_NONE) {
             codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME, .offset = stack};
-            bool mem = x64_vir_stack_object_size(
-                           L->function, L->function->signature, word) != 0;
+            bool mem =
+                x64_vir_stack_object_size(L->function, L->function->signature,
+                                          word, L->ms) != 0;
             int selected_3;
             if (mem) {
                 selected_3 = X64_OP_LEA;

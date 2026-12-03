@@ -556,7 +556,10 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .offset = L.result_pointer_slot};
-        x64_record_emit_memory(e, X64_OP_ST, 8, RDI, &at, false);
+        int incoming = RDI;
+        if (ms)
+            incoming = RCX;
+        x64_record_emit_memory(e, X64_OP_ST, 8, incoming, &at, false);
     }
     e->x64_context->variadic_save_slot = 0;
     if (variadic && !ms)
@@ -592,8 +595,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         /* a parameter in memory is an address in the incoming arguments */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
             if (f->insns[i].op == vir::VIR_OP_PARAM &&
-                x64_vir_stack_object_size(f, f->signature,
-                                          x64_vir_param_word(f, &f->insns[i])))
+                x64_vir_stack_object_size(
+                    f, f->signature, x64_vir_param_word(f, &f->insns[i]), ms))
                 frame_address[i] = 1;
         L.ret32 = KIND(e->compile_context, ft->base) != cc::AST_TYPE_VOID &&
                   codegen_type_is_integer(e->compile_context, ft->base) &&

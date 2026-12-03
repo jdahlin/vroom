@@ -41,6 +41,22 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
+    /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
+       to the caller's copy (a result through a hidden pointer), as the direct emitter's
+       x64w_classify.  (A vector, __int128 in xmm0, long double: not yet.) */
+    if (CODEGEN_IS_WIN64(c) &&
+        (codegen_type_is_record(c, t) || codegen_type_is_array(c, t))) {
+        x64w_classify(e, t, a, unnamed);
+        a->is_record = true;
+        if (a->is_sse_up || a->is_x87 || !size || a->align > 16) {
+            snprintf(e->vir_builder->failure_detail,
+                     sizeof e->vir_builder->failure_detail,
+                     "win64 record sz=%llu al=%u",
+                     static_cast<unsigned long long>(size), a->align);
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
+        return;
+    }
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         (codegen_type_is_record(c, t) || k == cc::AST_TYPE_INT128 ||
          k == cc::AST_TYPE_UINT128)) {
