@@ -1404,7 +1404,16 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
     if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
         /* [dcl.init]/17.7: by a conversion function */
         bool converted = false;
+        constness object = m.evaluation;
+        bool object_glvalue = m.category != value_category::prvalue;
         VTRY_SET(r, conversion_function_call(at, m, type, direct, converted));
+        /* [expr.const]/5: the call on a glvalue that is no constant
+           expression is none either (libc++'s variant narrowing check of
+           std::declval<R>() with R's operator unsigned); a class prvalue's
+           (Alt()) may be one */
+        if (converted && m.evaluation == constness::unknown &&
+            object == constness::not_constant && object_glvalue)
+            m.evaluation = constness::not_constant;
     }
     if (target.kind == type_kind::fundamental &&
         target.fundamental == fundamental_type::void_)

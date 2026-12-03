@@ -317,11 +317,19 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
                               "the first parameter of an allocation function "
                               "shall have type std::size_t",
                               subclause);
-        if (x.details().default_arguments || x.unknown_defaults)
-            /* the first parameter's default argument is ill-formed, the
-               others' are not analysed */
+        /* /1: "The first parameter shall not have an associated default
+           argument"; a later one may (LLVM's operator new(size_t,
+           MCContext &, size_t Alignment = 8)); default_arguments counts the
+           last parameters that have one */
+        if (x.unknown_defaults)
             return not_supported_because(
                 n, subclause, "an allocation function with default arguments");
+        if (x.details().default_arguments >= function.parameter_count &&
+            x.details().default_arguments)
+            return ill_formed(n,
+                              "the first parameter of an allocation function "
+                              "shall not have a default argument",
+                              subclause);
         allocation_declarations_analysed++;
         return analysis_result::well_formed;
     }
