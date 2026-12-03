@@ -1245,6 +1245,8 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         virbuild_register_result(&x87);
         r = &x87;
     }
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi)
+        x64_abi_features_check(e, ref, a, n, variadic, rt);
     bool sret = r && r->is_in_memory;
     bool musttail = e->musttail;
     e->sibling = false; /* VIR finds its sibling calls itself */
