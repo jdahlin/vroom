@@ -854,7 +854,8 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     }
     switch (i->op) {
     case vir::VIR_OP_CRC32C64:
-        x64_record_emit_three_registers(e, X64_OP_CRC32, 8, d, a, c);
+        x64_record_emit_three_registers(
+            e, X64_OP_CRC32, 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags), d, a, c);
         return;
     case vir::VIR_OP_X87:
         x64_vir_x87_lower(L, i, d, a, c);

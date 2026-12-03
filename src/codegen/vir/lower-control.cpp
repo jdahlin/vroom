@@ -324,7 +324,7 @@ VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
     int r = virbuild_result_register_pick(e, &acc, &word);
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_CRC32C64,
-                                                 vir::VIR_TYPE_I64, 0, seed,
+                                                 vir::VIR_TYPE_I64, 3, seed,
                                                  data, 0));
     virbuild_walk_lvalue_store_register(e, &dest, N(out)->ty, r);
     virbuild_tfree(e, r);

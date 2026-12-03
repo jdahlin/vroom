@@ -385,7 +385,7 @@ other than to equal values, must clear its UB flags (R2).
 | 102 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
 | 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
-| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the eight bytes of `b`, least significant first. Zero-extended result, no initial or final complement. |
+| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is

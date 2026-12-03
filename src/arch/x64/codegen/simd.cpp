@@ -1243,6 +1243,14 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
     return false;
 }
 
+namespace codegen
+{
+VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code)
+{
+    return x64_x86_operator_find(mnemonic, code);
+}
+} // namespace codegen
+
 /* every lane of a vector of type vt shifted by the constant count */
 VPRIV bool x64_x86_shift_code(codegen_context *e, int op,
                               cc::ast_qualified_type vt, int64_t count,

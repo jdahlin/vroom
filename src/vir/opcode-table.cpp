@@ -85,7 +85,7 @@ const vir::OpcodeInfo opcode_table[256] = {
     R(vir::VIR_OP_ASHR, "ashr", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I, T, T,
       NONE, vir::VIR_INSN_FLAG_EXACT, vir::VIR_EFFECT_P | vir::VIR_EFFECT_UF),
     R(vir::VIR_OP_CRC32C64, "crc32c64", vir::VIR_FORM_STD,
-      vir::VIR_TYPE_MASK_I64, I64, I64, NONE, 0, vir::VIR_EFFECT_P),
+      vir::VIR_TYPE_MASK_I64, I64, I64, NONE, 3, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_UMULHI, "umulhi", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I64,
       I64, I64, NONE, 0, vir::VIR_EFFECT_P),
     R(vir::VIR_OP_SMULHI, "smulhi", vir::VIR_FORM_STD, vir::VIR_TYPE_MASK_I64,

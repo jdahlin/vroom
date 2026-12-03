@@ -3670,9 +3670,70 @@ VPRIV codegen_value virbuild_root4(codegen_context *e, codegen_value a)
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
+/* the builtins the direct emitter gives fixed registers (x64_pcmpstr):
+   crc32 (crc32c64 of 1, 2, 4 or 8 bytes) and pblendvb (a byte's sign as a
+   mask: pcmpgtb against zero, then vbitsel); SSE4.2's string comparisons
+   stay the direct emitter's */
 VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
 {
-    (void)n;
+    cc::Context *c = e->compile_context;
+    const cc::node *x = N(n);
+    const uint32_t *arg = &c->lists[x->b];
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    x86_features features = cc::x86_features_get(c, fn);
+
+    if (x->aux == cc::CC_BUILTIN_X86_CRC32 &&
+        x86_feature_has(features, X86_FEATURE_CRC32)) {
+        int size = virbuild_walk_type_size(c, N(arg[1])->ty);
+        codegen_value crc = virbuild_walk_value_emit(e, arg[0]);
+        uint32_t seed = virbuild_walker_value_get(e, &crc, vir::VIR_TYPE_I64);
+        if (crc.kind == CODEGEN_VALUE_REGISTER)
+            virbuild_tfree(e, crc.register_number);
+        codegen_value data = virbuild_walk_value_emit(e, arg[1]);
+        uint32_t bytes = virbuild_walker_value_get(e, &data, vir::VIR_TYPE_I64);
+        if (data.kind == CODEGEN_VALUE_REGISTER)
+            virbuild_tfree(e, data.register_number);
+        int r = virbuild_treg(e);
+        virbuild_register_write(
+            e, r,
+            virbuild_insn_append(e, vir::VIR_OP_CRC32C64, vir::VIR_TYPE_I64,
+                                 static_cast<uint32_t>(__builtin_ctz(
+                                     static_cast<unsigned>(size))),
+                                 seed, bytes, 0));
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                           .register_number = static_cast<uint8_t>(r));
+    }
+    uint32_t greater;
+    if (x->aux == cc::CC_BUILTIN_X86_BLENDVB &&
+        x86_feature_has(features, X86_FEATURE_SSE41) &&
+        codegen::x64_x86_operator_code("pcmpgtb", &greater)) {
+        int r[3];
+        uint32_t v[3];
+        for (int i = 0; i < 3; i++) {
+            codegen_value value = virbuild_walk_value_emit(e, arg[i]);
+            r[i] = virbuild_walk_value_to_register(e, &value);
+        }
+        for (int i = 0; i < 3; i++) {
+            v[i] = virbuild_vector_load(e, vir::VIR_TYPE_I64X2, 8, r[i], 0);
+            virbuild_tfree(e, r[i]);
+        }
+        uint32_t zero = virbuild_insn_append(
+            e, vir::VIR_OP_VSPLAT, vir::VIR_TYPE_I64X2, 0,
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0), 0, 0);
+        uint32_t mask = virbuild_insn_append(
+            e, vir::VIR_OP_X86, vir::VIR_TYPE_I64X2, 0, zero, v[2], greater);
+        uint32_t blended = virbuild_insn_append(
+            e, vir::VIR_OP_VBITSEL, vir::VIR_TYPE_I64X2, 0, mask, v[1], v[0]);
+        codegen_lvalue d = {.kind = CODEGEN_LVALUE_FRAME,
+                            .align = 16,
+                            .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+        virbuild_vector_store(e, blended, vir::VIR_TYPE_I64X2, &d);
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                           .register_number =
+                               static_cast<uint8_t>(virbuild_laddr(e, &d)));
+    }
     virbuild_fail(e, VIRBUILD_FAILURE(string_compare));
 }
 
