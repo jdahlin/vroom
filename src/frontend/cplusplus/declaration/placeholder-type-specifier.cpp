@@ -662,11 +662,9 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     VTRY(gathered, list_clauses(braced, clauses, packs, designations));
     if (designations.any || clauses.empty())
         return analysis_result::well_formed;
-    for (uint32_t x : packs)
-        if (x != no_expansion)
-            return analysis_result::well_formed;
     qualified_type element;
-    for (SyntaxElement c : clauses) {
+    for (size_t i = 0; i < clauses.size(); i++) {
+        SyntaxElement c = clauses[i];
         if (c.is(syntax_kind::braced_init_list))
             return analysis_result::well_formed;
         /* (for its type alone: the list is analysed again as it
@@ -674,7 +672,9 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
         expression_meaning m;
         substitution_mark mark = mark_substitution();
         unevaluated++;
-        analysis_result r = expression(c, m);
+        /* (an element of a pack expansion: its pattern for that element,
+           [temp.variadic]/7) */
+        analysis_result r = expansion_expression(c, packs[i], m);
         unevaluated--;
         undo_substitution(mark);
         if (r != analysis_result::well_formed)

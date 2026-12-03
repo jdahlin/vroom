@@ -1620,6 +1620,25 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                        "namespaces whose declarations do not "
                                        "declare the same entity is ill-formed",
                                        "namespace.udir");
+        /* (an instantiation's lookup stops at the template's definition,
+           where this elaborated-type-specifier, finding no class, declared
+           one in target: a class of the name declared in target since is
+           that one, redeclared (LLVM's `size_t (*)(class IO &, T &)` in a
+           class template before class IO)) */
+        if (found.unknown && found.declared_late && instantiation_depth) {
+            token_index horizon = lookup_horizon;
+            lookup_result all;
+            {
+                scoped_value<token_index> unbounded(lookup_horizon,
+                                                    token_index());
+                all = lookup_unqualified(name, lookup_filter::types);
+            }
+            if (all.entity && !all.unknown && !all.ambiguous &&
+                entity_table[all.entity].kind == entity_kind::class_type &&
+                declarable && entity_table[all.entity].enclosing == target &&
+                declaring_token(all.entity) >= horizon)
+                found = all;
+        }
         if (found.unknown)
             return not_supported_because(
                 n, "basic.lookup.elab",
