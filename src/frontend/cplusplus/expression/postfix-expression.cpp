@@ -1419,6 +1419,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         arguments.append(e);
     }
     implicit_deduction_guides(ct);
+    entity_index own_specialization{};
     /* [over.match.class.deduct]/1.2, [over.match.best]: a lone argument of
        the template's own specialization selects the copy deduction
        candidate, which deduces its class, unless a guide could be as
@@ -1460,15 +1461,16 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                     n, "over.match.class.deduct",
                     "class template argument deduction from a specialization "
                     "of itself that is not a parameter");
-            if (!copy_candidate_wins(ct))
-                return not_supported_because(
-                    n, "over.match.class.deduct",
-                    "class template argument deduction from a "
-                    "specialization of itself, beside such a guide");
-            expressions.resize(expressions_before);
-            name_uses.resize(uses_before);
-            c = argument.entity;
-            return analysis_result::well_formed;
+            if (copy_candidate_wins(ct)) {
+                expressions.resize(expressions_before);
+                name_uses.resize(uses_before);
+                c = argument.entity;
+                return analysis_result::well_formed;
+            }
+            /* a guide that could be as specialized as the copy deduction
+               candidate: the guides decide below, and the copy candidate
+               gives the argument's own class */
+            own_specialization = argument.entity;
         }
     }
     owned_array<template_ref> group;
@@ -1583,10 +1585,23 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                 return not_supported_because(
                     n, "over.match.class.deduct",
                     "a deduction guide whose return type is not a class");
+            /* [over.match.best]/2: the copy deduction candidate deduces the
+               argument's class; a guide that deduces another one may lose to
+               it or to an implicit guide: not told */
+            if (own_specialization && returned.entity != own_specialization)
+                return not_supported_because(
+                    n, "over.match.class.deduct",
+                    "class template argument deduction from a "
+                    "specialization of itself, beside such a guide");
             c = returned.entity;
             return analysis_result::well_formed;
         }
     }
+    if (own_specialization)
+        return not_supported_because(
+            n, "over.match.class.deduct",
+            "class template argument deduction from a "
+            "specialization of itself, beside such a guide");
     /* [over.match.class.deduct]/1.1: implicit deduction guides synthesized
        from the primary class template's non-template constructors */
     const function_template ct_rec = function_templates[ct];
