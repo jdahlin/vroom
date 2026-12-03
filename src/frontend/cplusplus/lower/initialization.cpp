@@ -755,6 +755,13 @@ void c_lowering::find_named_return(uint32_t statement, entity_index &found,
     }
     if (n.kind == semantic_kind::declaration_statement)
         return;
+    /* [except.pre]: the handlers are the list, the try block is a */
+    if (n.kind == semantic_kind::try_statement) {
+        checked_span<const uint32_t> handlers =
+            analysis.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            find_named_return(handlers[i], found, mixed);
+    }
     find_named_return(n.a, found, mixed);
     find_named_return(n.b, found, mixed);
     find_named_return(n.c, found, mixed);
