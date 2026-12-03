@@ -4991,6 +4991,8 @@ class semantic_analysis
     analysis_result
     clang_synthesizes_from_spaceship(SyntaxRef n, preprocessing_op_or_punc op,
                                      expression_meaning &m);
+    void member_declaring_fields(entity_index c,
+                                 owned_array<entity_index> &out) const;
     bool incomplete_class_trait(int which, qualified_type t);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);

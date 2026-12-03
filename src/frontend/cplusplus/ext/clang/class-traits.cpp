@@ -1303,6 +1303,29 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     return true;
 }
 
+/* the non-static data members of the class of standard-layout class c's
+   hierarchy that declares them (none for one that declares none) */
+void semantic_analysis::member_declaring_fields(
+    entity_index c, owned_array<entity_index> &out) const
+{
+    const entity &x = entity_table[c];
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+            !m.base_subobject)
+            out.append(class_members[x.first_member + i]);
+    }
+    if (out.size())
+        return;
+    for (uint32_t i = 0; i < x.details().base_count && !out.size(); i++) {
+        const struct type &b =
+            type_table[entity_table[class_bases[x.details().first_base + i]]
+                           .type.unqualified()];
+        if (b.kind == type_kind::class_type)
+            member_declaring_fields(b.entity, out);
+    }
+}
+
 /*
  * [basic.types]/11 and [class.mem]/26: whether a and b are
  * layout-compatible types, cv-qualification ignored: the same type; two
@@ -1310,9 +1333,10 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
  * layout-compatible elements and the same bound; two standard-layout
  * non-union classes, without base classes, whose members are in order
  * layout-compatible, with the same bit-field widths, offsets and no
- * [[no_unique_address]] (clang, CWG 2759).  known is false for what is not
- * followed: an
- * incomplete class, a union, a class with bases.
+ * [[no_unique_address]] (clang, CWG 2759); two unions whose members match
+ * in some order; the members of the class of each hierarchy that declares
+ * them.  known is false for
+ * what is not followed: an incomplete class, a virtual base.
  */
 bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
                                           bool &known)
@@ -1364,24 +1388,45 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
     }
     if (!layout_p || !layout_q)
         return false;
-    if (p.union_ || p.details().base_count || q.details().base_count ||
-        p.details().virtual_base_count || q.details().virtual_base_count) {
+    if (p.details().virtual_base_count || q.details().virtual_base_count) {
         known = false;
         return false;
     }
+    /* [class.prop]/3: a standard-layout class declares all its non-static
+       data members in one class of its hierarchy: those are compared
+       (clang: an empty base, or members a base declares, as the class's
+       own) */
     owned_array<entity_index> first, second;
-    for (uint32_t i = 0; i < p.member_count; i++) {
-        const entity &m = entity_table[class_members[p.first_member + i]];
-        if (m.kind == entity_kind::variable && m.nonstatic_member)
-            first.append(class_members[p.first_member + i]);
-    }
-    for (uint32_t i = 0; i < q.member_count; i++) {
-        const entity &m = entity_table[class_members[q.first_member + i]];
-        if (m.kind == entity_kind::variable && m.nonstatic_member)
-            second.append(class_members[q.first_member + i]);
-    }
+    member_declaring_fields(c, first);
+    member_declaring_fields(d, second);
     if (first.size() != second.size())
         return false;
+    /* [class.mem]/26 for unions: each member matched with a distinct
+       layout-compatible one of the other, in any order (clang's
+       isLayoutCompatibleUnion: the members' alignment is not compared) */
+    if (p.union_) {
+        owned_array<bool> taken;
+        for (uint32_t j = 0; j < second.size(); j++)
+            taken.append(false);
+        for (uint32_t i = 0; i < first.size(); i++) {
+            const entity &m = entity_table[first[i]];
+            bool matched = false;
+            for (uint32_t j = 0; j < second.size() && !matched; j++) {
+                const entity &n = entity_table[second[j]];
+                if (taken[j] || m.bit_field != n.bit_field ||
+                    m.details().bit_width != n.details().bit_width ||
+                    m.no_unique_address || n.no_unique_address)
+                    continue;
+                if (layout_compatible(m.type, n.type, known)) {
+                    taken[j] = true;
+                    matched = true;
+                }
+            }
+            if (!matched)
+                return false;
+        }
+        return true;
+    }
     for (uint32_t i = 0; i < first.size(); i++) {
         const entity &m = entity_table[first[i]];
         const entity &n = entity_table[second[i]];
