@@ -186,7 +186,8 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
                    k->fundamental == fundamental_type::void_;
     switch (which) {
     case transformation::remove_cv:
-        type = qualified_type::make(t.unqualified(), cv_none);
+        /* [impl.clang] __restrict is no cv-qualifier: kept */
+        type = qualified_type::make(t.unqualified(), t.cv() & cv_restrict);
         break;
     case transformation::remove_const:
         type = qualified_type::make(t.unqualified(), t.cv() & ~cv_const);
@@ -200,7 +201,8 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         if (reference)
             type = k->operand;
         if (which == transformation::remove_cvref)
-            type = qualified_type::make(type.unqualified(), cv_none);
+            type = qualified_type::make(type.unqualified(),
+                                        type.cv() & cv_restrict);
         break;
     case transformation::remove_pointer:
         type = t;

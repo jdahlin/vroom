@@ -1341,29 +1341,66 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
        operator== at namespace scope that is not defaulted: LLVM's
        iterators beside libc++'s std::equal); a defaulted friend sets
        defaulted_equality_* too */
-    if (!x.defaulted_equality_by_reference && !x.defaulted_equality_by_value)
+    /* [impl.clang] a captureless closure counts as compared, as a
+       subobject (the closure alone is not: its byte is padding) */
+    if (x.details().lambda) {
+        if (!empty_class(c))
+            return false;
+        answer = true;
         return true;
-    if (x.details().lambda)
-        return false;
-    /* a namespace-scope operator== that takes the class (one defaulted
-       outside it, or one overload resolution would prefer) is not
+    }
+    /* a namespace-scope operator== that takes the class: one defaulted
+       there ([class.compare.default]/1: a friend of it) counts as the
+       class's; any other (one overload resolution would prefer) is not
        followed */
+    bool by_reference = x.defaulted_equality_by_reference;
+    bool by_value = x.defaulted_equality_by_value;
+    bool other = false;
     for (entity_index o = entity_table.find(
              enclosing_namespace(c),
              operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
          o; o = entity_table[o].details().next_overload) {
         if (entity_table[o].kind != entity_kind::function)
             continue;
-        for (qualified_type parameter :
-             type_table.parameters(entity_table[o].type.unqualified()))
+        auto parameters =
+            type_table.parameters(entity_table[o].type.unqualified());
+        bool takes = false, reference = false;
+        for (qualified_type parameter : parameters)
             if (referenced_type(parameter).unqualified() ==
-                entity_table[c].type.unqualified())
-                return false;
+                entity_table[c].type.unqualified()) {
+                takes = true;
+                if (type_table[parameter.unqualified()].kind ==
+                    type_kind::lvalue_reference)
+                    reference = true;
+            }
+        if (!takes)
+            continue;
+        /* (defaulted on any declaration: a friend's, defaulted at
+           namespace scope) */
+        bool defaulted = false;
+        for (uint32_t d = entity_table[o].first_declaration; d;
+             d = entity_table.declaration(d).next) {
+            auto definition =
+                entity_table.declaration(d).node.function_definition();
+            if (definition && definition.function_body().defaulted())
+                defaulted = true;
+        }
+        if (!defaulted || declared_deleted(o) || parameters.size() != 2) {
+            other = true;
+            continue;
+        }
+        if (reference)
+            by_reference = true;
+        else
+            by_value = true;
     }
-    if (x.union_ ||
-        (!x.defaulted_equality_by_reference && !x.defaulted_equality_by_value))
+    if (!by_reference && !by_value)
         return true;
-    if (!x.defaulted_equality_by_reference) {
+    if (other)
+        return false;
+    if (x.union_)
+        return true;
+    if (!by_reference) {
         bool known = true;
         bool copyable = class_trivially_copyable(c, known);
         if (!known)
