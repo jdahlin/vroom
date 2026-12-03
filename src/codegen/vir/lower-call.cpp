@@ -64,6 +64,46 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* AAPCS64: a short vector of 8 or 16 bytes in one v register (C.3-C.4;
+       an argument of up to 4 bytes, clang's i32 in a general register); a larger one by reference, as a composite of
+       over 16 bytes (B.4), and a larger result through x8 */
+    if (!CODEGEN_IS_X64(c) && codegen_type_is_vector(c, t) &&
+        !codegen_type_is_bool_vector(c, t)) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->is_unnamed = unnamed;
+        a->align = 8;
+        if (size == 16) {
+            a->align = 16;
+            a->is_vector = true;
+            a->eightbyte_count = 1;
+            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+            return;
+        }
+        if (size == 8) {
+            a->is_record = true; /* (its bytes, as a double) */
+            a->piece_bytes = 8;
+            a->eightbyte_count = 1;
+            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+            return;
+        }
+        if (size <= 4) { /* (clang: as an i32, in a general register) */
+            a->is_record = true;
+            a->eightbyte_count = 1;
+            a->classes[0] = a->classes[1] = WALK_ARGUMENT_INTEGER;
+            return;
+        }
+        if (size > 16 && codegen_type_alignment(c, t) <= 16) {
+            a->is_in_memory = true;
+            a->is_record = true;
+            a->align = 16;
+            return;
+        }
+        snprintf(e->vir_builder->failure_detail,
+                 sizeof e->vir_builder->failure_detail, "a64 vector sz=%llu",
+                 static_cast<unsigned long long>(size));
+        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+    }
     /* AAPCS64 (and Apple's): a homogeneous aggregate of 1 to 4 floats or
        doubles in as many v registers (C.2-C.4); another record of up to 16
        bytes in one or two general registers (B.3, C.10-C.12); a larger one by
@@ -75,8 +115,15 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
 
         hfa_member = codegen::a64_abi_hfa_float_classify(c, t, &hfa_count);
         if (!size || (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) ||
-            codegen_type_alignment(c, t) > 16)
+            codegen_type_alignment(c, t) > 16) {
+            snprintf(e->vir_builder->failure_detail,
+                     sizeof e->vir_builder->failure_detail,
+                     "a64 record sz=%llu al=%u hfa=%d",
+                     static_cast<unsigned long long>(size),
+                     codegen_type_alignment(c, t),
+                     a64_abi_hfa_classify(c, t, &hfa_count));
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
         memset(a, 0, sizeof *a);
         a->is_unnamed = unnamed;
         a->is_record = true;
@@ -113,8 +160,12 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
         k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16 || size > 8)
+        k == cc::AST_TYPE_FLOAT16 || k == cc::AST_TYPE_BFLOAT16 || size > 8) {
+        snprintf(e->vir_builder->failure_detail,
+                 sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
+                 static_cast<unsigned long long>(size));
         virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+    }
     a->eightbyte_count = 1;
     a->classes[0] = a->classes[1] =
         codegen_type_is_float(c, t) ? WALK_ARGUMENT_SSE : WALK_ARGUMENT_INTEGER;
@@ -328,6 +379,15 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         walk_argument r;
 
         virbuild_classify(e, rt, &r, false);
+        /* (clang returns a vector of up to 4 bytes widened, a lane of 16
+         * bits per byte, in d0: not yet) */
+        if (!CODEGEN_IS_X64(c) && codegen_type_is_vector(c, rt) &&
+            r.size <= 4) {
+            snprintf(V->failure_detail, sizeof V->failure_detail,
+                     "a64 vector result sz=%llu",
+                     static_cast<unsigned long long>(r.size));
+            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        }
         *rpc = virbuild_call_group_pack(&r, &V->extra[o + 1], true);
     }
     for (int k = 0; k < n; k++) {
