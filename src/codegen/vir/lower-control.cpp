@@ -656,6 +656,13 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                                 e->vir_builder->current_block, v);
         e->vir_builder->result_type = vir::VIR_TYPE_F64;
         q = -1;
+    } else if (bool_kind == 4) {
+        uint32_t v = codegen::virbuild_bool_vector_result_pack16(e, raddr);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = vir::VIR_TYPE_I64X2;
+        q = -1;
     } else if (bool_kind == 2) {
         for (uint32_t i = 0; i < lanes; i++)
             virbuild_variable_write(

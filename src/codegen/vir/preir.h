@@ -410,6 +410,8 @@ VPRIV int virbuild_bool_vector_result(codegen_context *e,
                                       cc::ast_qualified_type t, uint32_t *n);
 VPRIV uint32_t virbuild_bool_lane_load(codegen_context *e, int raddr,
                                        uint32_t i);
+VPRIV uint32_t virbuild_bool_vector_result_pack16(codegen_context *e,
+                                                  int raddr);
 VPRIV uint32_t virbuild_bool_vector_result_pack(codegen_context *e, int raddr,
                                                 uint32_t n);
 VPRIV bool virbuild_small_vector_result(codegen_context *e,
