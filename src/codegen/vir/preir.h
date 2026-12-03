@@ -208,6 +208,14 @@ inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
     265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+/* the locals and promoted fields a function may have as variables: a block's
+   parameters (one per variable at most) stay under VIR_MAX_BPARAM; the rest
+   stay in their slots */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
+    VIR_MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
+/* ... in a function built again after a failure: few enough that no
+   instruction has more operands than the allocator takes (512) */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
@@ -245,6 +253,13 @@ inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
 /* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
    lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
 inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
+/* the limit of the function being built */
+inline uint32_t virbuild_local_variable_max(const codegen_context *e)
+{
+    if (e->vir_local_variable_max)
+        return e->vir_local_variable_max;
+    return VIRBUILD_LOCAL_VARIABLE_MAX;
+}
 /* an SVE operand (A64_ASM_OPERAND_SVE, its address in the register): its z
    or p register's number, VIR_ASM_SVE_PREDICATE for a p, and whether the
    lowering loads it before the template (VIR_ASM_SVE_READ) and stores it

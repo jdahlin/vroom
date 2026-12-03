@@ -735,7 +735,10 @@ struct codegen_context {
         *vir_builder; /* the VIR builder's state (codegen/vir/, PLAN-vir.md) */
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
-    const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
+    uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
+                                        builder makes variables (0: its limit,
+                                        VIRBUILD_LOCAL_VARIABLE_MAX) */
     char vir_failure_message
         [128]; /* a walker or emitter diagnostic's text, when that is why */
     bool

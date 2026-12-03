@@ -455,7 +455,21 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     }
     {
         uint32_t any = 0;
+        uint32_t room = 0;
 
+        /* (the variables past the limit: their slots stay) */
+        uint32_t limit = codegen::virbuild_local_variable_max(e);
+        if (V->location_count + V->promoted_count < limit)
+            room = limit - V->location_count - V->promoted_count;
+        for (const auto &entry : common::vspan(fd, nf)) {
+            if (bad[entry.slot])
+                continue;
+            if (!room) {
+                bad[entry.slot] = 1;
+                continue;
+            }
+            room--;
+        }
         for (const auto &entry : common::vspan(fd, nf))
             any += !bad[entry.slot];
         if (!any)
