@@ -205,6 +205,12 @@ class Tree:
                 continue
             else:
                 self.object(target)
+        # Rust libraries (rustc's in both builds) are named on the command
+        # line, not ninja inputs: the clang build's
+        for word in command:
+            if word.endswith('.rlib') and not os.path.exists(
+                    os.path.join(TREE, word)):
+                place(os.path.join(BUILD, word), os.path.join(TREE, word))
         response = os.path.join(TREE, program + '.rsp')
         with open(response, 'w') as f:
             f.write('\n'.join(inputs(program)))

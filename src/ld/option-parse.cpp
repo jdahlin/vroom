@@ -208,6 +208,12 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.no_dynlinker = true;
             continue;
         }
+        /* ld.lld's -O<level> (rustc links its build scripts with -Wl,-O1):
+           -O1, lld's default, merges identical mergeable strings, which
+           vlink always does; -O2's tail merging of them is not done */
+        if (LD_ARGUMENT_IS("-O0") || LD_ARGUMENT_IS("-O1") ||
+            LD_ARGUMENT_IS("-O2") || LD_ARGUMENT_IS("-O3"))
+            continue;
         if (LD_ARGUMENT_IS("--as-needed") || LD_ARGUMENT_IS("-as-needed")) {
             ctx->options.as_needed = true;
             continue;
