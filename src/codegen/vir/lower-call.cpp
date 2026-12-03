@@ -38,15 +38,64 @@ namespace
 {
 /* the widest vector register the function has (System V passes a vector in
    one: zmm with AVX-512F alone, which a move needs, not BW) */
+x86_features virbuild_function_features(codegen_context *e)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    return cc::x86_features_get(e->compile_context, fn);
+}
+
 uint64_t virbuild_register_bytes(codegen_context *e)
 {
-    x86_features features = cc::x86_features_get(
-        e->compile_context, e->walk_state->function_symbol);
+    x86_features features = virbuild_function_features(e);
     if (x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
     if (x86_feature_has(features, X86_FEATURE_AVX))
         return 32;
     return 16;
+}
+
+/* System V's classes of a vector or a record of vectors over 16 bytes
+   [x86-64 psABI 3.2.3], by the function's widest vector register (as clang):
+   a named one that register holds is SSE and SSEUPs, in one register
+   (is_sse_up, not in memory); another is MEMORY, and a vector result of it
+   comes back in up to four registers of that width (split_register_bytes),
+   else through the hidden pointer.  Without SSE2 such a result is in memory
+   too. */
+void virbuild_sysv_wide_classify(codegen_context *e, cc::ast_qualified_type t,
+                                 walk_argument *a, bool unnamed)
+{
+    cc::Context *c = e->compile_context;
+    x64_abi_classify_named(e, t, a);
+    a->is_unnamed = unnamed;
+    uint64_t width = virbuild_register_bytes(e);
+    int element = KIND(c, T(c, t)->base);
+    bool wide_vector = codegen_type_is_vector(c, t) &&
+                       !codegen_type_is_bool_vector(c, t) && a->size > 16 &&
+                       element != cc::AST_TYPE_INT128 &&
+                       element != cc::AST_TYPE_UINT128;
+    if (!unnamed && (wide_vector || a->is_wide_record) &&
+        (a->size == 32 || a->size == 64) && a->size <= width) {
+        a->is_in_memory = false;
+        a->is_sse_up = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = WALK_ARGUMENT_SSE;
+        a->align = static_cast<uint32_t>(a->size);
+    } else if (wide_vector) {
+        uint64_t split = 0;
+        if (a->size >= 32 && a->size / width <= 4)
+            split = width;
+        if (a->size >= 32 && a->size < width)
+            split = a->size;
+        a->is_sse_up = split != 0;
+        a->split_register_bytes = static_cast<uint8_t>(split);
+    }
+    if (a->is_in_memory && a->is_sse_up &&
+        !x86_feature_has(virbuild_function_features(e), X86_FEATURE_SSE2)) {
+        a->is_sse_up = false;
+        a->split_register_bytes = 0;
+    }
 }
 
 /* SysV: a record of vectors (AVX's "wide record") the function's registers
@@ -56,7 +105,7 @@ bool virbuild_wide_record_in_memory(codegen_context *e,
                                     cc::ast_qualified_type t)
 {
     walk_argument full;
-    x64_classify(e, t, &full, false);
+    virbuild_sysv_wide_classify(e, t, &full, false);
     return full.is_in_memory && !full.is_sse_up;
 }
 } // namespace
@@ -164,7 +213,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
            a ymm or zmm register: one piece of its size) */
         if (a->is_wide_record && !unnamed) {
             walk_argument full;
-            x64_classify(e, t, &full, false);
+            virbuild_sysv_wide_classify(e, t, &full, false);
             if (!full.is_in_memory && full.is_sse_up &&
                 (size == 32 || size == 64)) {
                 a->is_in_memory = false;
@@ -216,7 +265,7 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
         size > 16) {
-        x64_classify(e, t, a, unnamed);
+        virbuild_sysv_wide_classify(e, t, a, unnamed);
         if (a->is_in_memory) {
             a->is_record = true;
             a->is_vector = false;
