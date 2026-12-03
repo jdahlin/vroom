@@ -1475,10 +1475,19 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
         if (packs[i] != no_expansion)
             expanded = true;
     type_kind target = type_table[type.unqualified()].kind;
+    /* [dcl.init.list]/3.10: a reference to an aggregate or class binds a
+       temporary list-initialized as that type */
+    type_kind elements_of = target;
+    if (target == type_kind::lvalue_reference ||
+        target == type_kind::rvalue_reference)
+        elements_of =
+            type_table[type_table[type.unqualified()].operand.unqualified()]
+                .kind;
     /* ([ext:gnu_vector_size] a vector's elements as an array's) */
-    if (expanded && (designations.any || (target != type_kind::array &&
-                                          target != type_kind::class_type &&
-                                          !is_vector_kind(target))))
+    if (expanded &&
+        (designations.any || (elements_of != type_kind::array &&
+                              elements_of != type_kind::class_type &&
+                              !is_vector_kind(elements_of))))
         return not_supported_because(
             list, "temp.variadic",
             "a designated or scalar list with a pack expansion");
@@ -1893,7 +1902,10 @@ analysis_result semantic_analysis::reference_list_initialization(
     m.type = prvalue_type;
     m.category = value_category::prvalue;
     initialized_value made;
-    if (clauses.size() == 1 && !clauses[0].is(syntax_kind::braced_init_list)) {
+    /* (a clause that is one element of a pack expansion is analysed with
+       the pack's element, by the list-initialization of the prvalue) */
+    if (clauses.size() == 1 && !clause_packs &&
+        !clauses[0].is(syntax_kind::braced_init_list)) {
         expression_meaning e;
         VTRY(r, target_expression(clauses[0], type, e));
         bool ambiguous = false;
