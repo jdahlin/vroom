@@ -11,6 +11,14 @@ namespace codegen
 namespace
 {
 
+/* the function falls back: inline assembly, and what of it (-fvir-stats) */
+[[noreturn]] void asm_fail(codegen_context *e, const char *why)
+{
+    snprintf(e->vir_builder->failure_detail,
+             sizeof e->vir_builder->failure_detail, "%s", why);
+    virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+}
+
 /* an operand as the builder plans it */
 struct AsmPlan {
     uint32_t kind;   /* A64_ASM_OPERAND_* */
@@ -39,7 +47,7 @@ bool asm_is_result(const AsmPlan *o)
 /* result value v stored into output o's lvalue */
 void asm_output_store(codegen_context *e, const AsmPlan *o, uint32_t v)
 {
-    if (vir::type_is_vector(o->type)) {
+    if (o->lane) {
         virbuild_vector_store(e, v, o->type, &o->lvalue);
         return;
     }
@@ -101,7 +109,7 @@ uint32_t asm_integer_type(codegen_context *e, cc::ast_qualified_type t)
 
 /* the VIR type of a floating-point or 16-byte vector operand of type t in a
    vector register ("w", "x", "y"), VIR_TYPE_VOID if the builder does not
-   take it; *lane its lane's bytes */
+   take it; *lane its lane's bytes, 0 for a scalar (a vector is in memory) */
 uint32_t asm_vector_type(codegen_context *e, cc::ast_qualified_type t,
                          int *lane)
 {
@@ -112,6 +120,11 @@ uint32_t asm_vector_type(codegen_context *e, cc::ast_qualified_type t,
     if (codegen_type_is_sve(c, t))
         return vir::VIR_TYPE_VOID;
     if (codegen_type_is_vector(c, t)) {
+        if (size ==
+            8) { /* (its 64 bits as an f64: VIR has no 64-bit vectors) */
+            *lane = 8;
+            return vir::VIR_TYPE_F64;
+        }
         if (size != 16)
             return vir::VIR_TYPE_VOID;
         return virbuild_vector_type(e, t, lane);
@@ -133,7 +146,7 @@ uint32_t asm_vector_value(codegen_context *e, uint32_t en, uint32_t vt,
     codegen_value v = virbuild_walk_value_emit(e, en);
     uint32_t x;
 
-    if (vir::type_is_vector(vt)) {
+    if (lane) {
         int r = virbuild_walk_value_to_register(e, &v);
 
         x = virbuild_vector_load(e, vt, lane, r, 0);
@@ -158,7 +171,7 @@ uint8_t asm_vector_register_take(codegen_context *e, uint32_t *used, bool low)
             *used |= 1u << r;
             return VIR_REGISTER_MAKE(1, r);
         }
-    virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+    asm_fail(e, "out of vector registers");
 }
 
 /* the register a local register variable (register int x asm("x0")) is
@@ -172,7 +185,7 @@ int asm_register_variable(codegen_context *e, uint32_t en)
         return -1;
     int r = regvar_reg(c, N(en)->a);
     if (r > 30)
-        virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+        asm_fail(e, "a register variable not in x0-x30");
     return r;
 }
 
@@ -184,7 +197,7 @@ uint8_t asm_register_take(codegen_context *e, uint32_t *used)
             *used |= 1u << r;
             return static_cast<uint8_t>(r);
         }
-    virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+    asm_fail(e, "out of general registers");
 }
 
 /* an input value that fits an immediate constraint cs: v as a constant */
@@ -290,7 +303,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             bad = true;
     }
     if (bad)
-        return false;
+        asm_fail(e,
+                 "a clobber of x18, fp, lr, sp, d8-d15 or an unknown register");
     used = clobbered_integer;
     uint32_t used_float =
         clobbered_float | 0xff00u; /* (v8-v15: callee-saved) */
@@ -303,7 +317,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
 
         if (r >= 0) {
             if (clobbered_integer >> r & 1)
-                return false;
+                asm_fail(e, "a clobbered register variable's register");
             fixed_used |= 1u << r;
         }
     }
@@ -331,7 +345,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (strpbrk(cs, "wxy") && !reg_ok) {
             o->type = asm_vector_type(e, o->ast_type, &o->lane);
             if (o->type == vir::VIR_TYPE_VOID || a->nlabel)
-                virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+                asm_fail(e, "a vector output of this type, or of asm goto");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
             o->low = strpbrk(cs, "xy") != nullptr;
             o->reg = vir::VIR_REGISTER_NONE;
@@ -357,10 +371,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue;
         }
         if (!reg_ok)
-            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+            asm_fail(e, "an output in no register or memory");
         o->type = asm_integer_type(e, o->ast_type);
         if (o->type == vir::VIR_TYPE_VOID)
-            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+            asm_fail(e, "a register output of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
         o->lvalue = virbuild_walk_lvalue_emit(e, en);
         o->has_lvalue = true;
@@ -398,7 +412,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (tied >= 0) {
             if (static_cast<uint32_t>(tied) >= a->nout ||
                 !asm_is_result(&plan[tied]) || plan[tied].inout)
-                virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+                asm_fail(e, "a tied input of no register output");
             o->kind = plan[tied].kind;
             o->value =
                 asm_vector_value(e, en, plan[tied].type, plan[tied].lane);
@@ -410,7 +424,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
 
             if (vt == vir::VIR_TYPE_VOID)
-                virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+                asm_fail(e, "a vector input of this type");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
             o->low = strpbrk(cs, "xy") != nullptr;
             o->reg = vir::VIR_REGISTER_NONE;
@@ -468,10 +482,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue;
         }
         if (!reg_ok)
-            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+            asm_fail(e, "an input in no register, memory or immediate");
         uint32_t ty = asm_integer_type(e, o->ast_type);
         if (ty == vir::VIR_TYPE_VOID)
-            virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+            asm_fail(e, "a register input of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
         o->value = virbuild_walker_value_get(e, &v, ty);
         if (v.kind == CODEGEN_VALUE_REGISTER)

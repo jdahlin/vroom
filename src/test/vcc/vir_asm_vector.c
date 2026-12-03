@@ -9,6 +9,7 @@
 #if defined(__aarch64__)
 typedef float v4sf __attribute__((vector_size(16)));
 typedef int v4si __attribute__((vector_size(16)));
+typedef unsigned char v8qi __attribute__((vector_size(8)));
 
 NI double add_d(double a, double b)
 {
@@ -70,6 +71,18 @@ NI void vq(v4si *out, const int *p)
     __asm__("ldr %q0, [%1]" : "=w"(r) : "r"(p));
     *out = r;
 }
+NI void half(v8qi *p, const v8qi *q)
+{
+    v8qi a = *p, b = *q;
+    __asm__("add %0.8b, %0.8b, %1.8b" : "+w"(a) : "w"(b));
+    *p = a;
+}
+NI unsigned char half_min(const v8qi *q)
+{
+    v8qi r, b = *q;
+    __asm__("uminv %b0, %1.8b" : "=w"(r) : "w"(b));
+    return r[0];
+}
 NI double across(double a, double b)
 {
     double r;
@@ -112,6 +125,9 @@ int main(void)
     printf("%g %g %g %g %g\n", s[0], s[1], s[2], s[3], a[3]);
     printf("%d %d %d %d %d %d %d %d\n", t[0], t[1], t[2], t[3], q[0], q[1], q[2],
            q[3]);
+    v8qi h = {1, 2, 3, 4, 5, 6, 7, 8}, g = {10, 20, 30, 40, 50, 60, 70, 9};
+    half(&h, &g);
+    printf("%d %d %d %d\n", h[0], h[7], half_min(&g), half_min(&h));
     printf("%g %g %g %ld\n", across(1, 2), two_out(3, &hi), hi, mixed(9.75, 5));
 #endif
     return 0;
