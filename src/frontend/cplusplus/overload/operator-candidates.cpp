@@ -1881,8 +1881,31 @@ analysis_result semantic_analysis::overloaded_operator(
             bool class_operand =
                 type_table[arguments[ai].type.unqualified()].kind ==
                 type_kind::class_type;
+            /* [over.ics.rank]/4: a non-class operand the function takes by
+               a promotion is converted no worse than by any built-in
+               candidate, whose best parameter for it is its promoted type
+               (llvm's MCRegister == X86::SPL, operator==(unsigned) with
+               an enumeration of underlying type unsigned) */
+            bool no_worse = false;
+            if (seq.kind == conversion_sequence::form::standard &&
+                seq.rank != 0 && !class_operand) {
+                fundamental_type promoted = integral_promotion(arguments[ai]);
+                if (entity_index en = enumeration_of(arguments[ai].type))
+                    promoted =
+                        promotion_of(entity_table[en].details().underlying);
+                if (promoted != fundamental_type::none) {
+                    conversion_sequence builtin = implicit_conversion_sequence(
+                        arguments[ai],
+                        qualified_type::make(type_table.fundamental(promoted),
+                                             cv_none),
+                        false);
+                    no_worse =
+                        builtin.kind == conversion_sequence::form::standard &&
+                        seq.rank <= builtin.rank;
+                }
+            }
             if (seq.kind != conversion_sequence::form::standard ||
-                (seq.rank != 0 && !class_operand))
+                (seq.rank != 0 && !class_operand && !no_worse))
                 beats_builtin = false;
         }
         /* [impl.clang] the pointer types of the built-in subscript
