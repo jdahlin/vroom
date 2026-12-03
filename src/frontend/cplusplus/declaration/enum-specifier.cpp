@@ -622,9 +622,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         }
         /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
            generated ([[maybe_unused]], [[deprecated]]) */
-        if (c.is_node() && class_head_attributes_without_effect(c))
+        if (c.is(syntax_kind::attribute_specifier_seq,
+                 syntax_kind::attribute_specifier,
+                 syntax_kind::alignment_specifier,
+                 syntax_kind::gnu_attribute_specifier)) {
+            VTRY(r, enum_head_attributes(c));
             continue;
-        /* another attribute-specifier-seq, another enum-head-name */
+        }
+        /* another enum-head-name */
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
     }

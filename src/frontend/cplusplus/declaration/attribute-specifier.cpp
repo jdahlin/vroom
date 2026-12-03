@@ -1055,6 +1055,86 @@ bool semantic_analysis::has_visibility_attribute(SyntaxElement c) const
     return false;
 }
 
+analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c)
+{
+    /* [impl.clang] what clang reads for diagnostics only: the values an
+       enumeration may hold (enum_extensibility, flag_enum); internal_linkage,
+       which clang ignores on an enumeration */
+    static const char *const for_diagnostics[] = {"enum_extensibility",
+                                                  "flag_enum",
+                                                  "internal_linkage",
+                                                  "deprecated",
+                                                  "maybe_unused",
+                                                  "nodiscard",
+                                                  "unused"};
+    bool all_for_diagnostics = true;
+    owned_array<SyntaxElement> work;
+    work.append(c);
+    while (!work.empty()) {
+        SyntaxElement e = work.back();
+        work.resize(work.size() - 1);
+        SyntaxElement name_token = e;
+        /* [dcl.align]/1 (CWG2354): an alignment-specifier appertains to a
+           variable, a data member or a class, not to an enumeration */
+        if (e.is(syntax_kind::alignment_specifier))
+            return ill_formed(e.index(),
+                              "an alignment-specifier shall not be applied "
+                              "to an enumeration",
+                              "dcl.align");
+        if (e.is_node()) {
+            if (e.is(syntax_kind::attribute, syntax_kind::gnu_attribute)) {
+                if (!e.size())
+                    return not_supported_because(
+                        c.index(), "dcl.enum",
+                        "an attribute of an enumeration that is not followed");
+                name_token = e[0];
+                /* attribute-scoped-token: attribute-namespace :: name */
+                if (e[0].is(syntax_kind::attribute_scoped_token) &&
+                    e[0].size() == 3)
+                    name_token = e[0][2];
+                if (!name_token.is_token())
+                    return not_supported_because(
+                        c.index(), "dcl.enum",
+                        "an attribute of an enumeration that is not followed");
+            } else if (e.is(syntax_kind::attribute_using_prefix)) {
+                continue;
+            } else {
+                for (auto child : e.elements())
+                    work.append(child);
+                continue;
+            }
+        }
+        if (tokens[name_token.token()].kind != token_kind::identifier)
+            continue;
+        owned_buffer spelling;
+        tokens.spelling(name_token.token(), spelling.get());
+        const char *name;
+        size_t length;
+        attribute_name(spelling, &name, &length);
+        if (name_is(name, length, "attribute"))
+            continue;
+        /* [dcl.attr.fallthrough]/1: "may be applied to a null statement" */
+        if (name_is(name, length, "fallthrough"))
+            return ill_formed(c.index(),
+                              "the fallthrough attribute shall appertain to "
+                              "a null statement",
+                              "dcl.attr.fallthrough");
+        /* [ext:gnu_attributes] section: of a function or a variable */
+        if (name_is(name, length, "section"))
+            return ill_formed(c.index(),
+                              "the section attribute only applies to "
+                              "functions and variables",
+                              "ext.gnu");
+        if (!one_of(name, length, for_diagnostics))
+            all_for_diagnostics = false;
+    }
+    if (all_for_diagnostics || class_head_attributes_without_effect(c))
+        return analysis_result::well_formed;
+    return not_supported_because(
+        c.index(), "dcl.enum",
+        "an attribute of an enumeration that is not followed");
+}
+
 bool semantic_analysis::class_head_attributes_without_effect(
     SyntaxElement c) const
 {

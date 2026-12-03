@@ -4134,6 +4134,11 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    /* [dcl.enum]/1: an attribute-specifier-seq, alignment-specifier or GNU
+       attribute specifier c in an enum-head: well-formed when nothing
+       generated depends on it, ill-formed when it cannot appertain to an
+       enumeration, unsupported otherwise */
+    analysis_result enum_head_attributes(SyntaxElement c);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
     bool has_visibility_attribute(SyntaxElement c) const;
