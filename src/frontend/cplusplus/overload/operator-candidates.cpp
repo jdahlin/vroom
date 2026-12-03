@@ -849,6 +849,22 @@ analysis_result semantic_analysis::overloaded_operator(
                     "function");
             set.append(found.entity);
         }
+        /* [namespace.udir]/6: an operator function template of a nominated
+           namespace and functions of the scope the directive appears in
+           are one overload set: the lookup is unknown for the template, but
+           the functions it collected are candidates too */
+        if (!held_names.empty()) {
+            for (entity_index d : declared) {
+                if (entity_table[d].kind != entity_kind::function ||
+                    !is_namespace(entity_table[d].enclosing))
+                    continue;
+                bool present = false;
+                for (entity_index have : set)
+                    present = present || have == d;
+                if (!present)
+                    set.append(d);
+            }
+        }
         owned_array<qualified_type> types;
         for (const expression_meaning &e : operands) {
             /* [basic.lookup.argdep]/3: an overload set named with a
