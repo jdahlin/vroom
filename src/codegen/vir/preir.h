@@ -242,6 +242,9 @@ namespace codegen
  * fallthrough block, a block per label.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
+/* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
+   lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
+inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
 /* an SVE operand (A64_ASM_OPERAND_SVE, its address in the register): its z
    or p register's number, VIR_ASM_SVE_PREDICATE for a p, and whether the
    lowering loads it before the template (VIR_ASM_SVE_READ) and stores it
