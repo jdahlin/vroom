@@ -874,6 +874,16 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                     x.kind != type_kind::function &&
                     !conversion_may_yield_lvalue(c2, t1))
                     functions = false;
+                /* [dcl.init.ref]/5.2.1.2, /5.3.2, [over.best.ics]/4: a
+                   reference to a type that is no class binds no class a
+                   conversion function yields (that would take a second
+                   user-defined conversion): with every conversion function
+                   and template of c2 yielding a class, there is none
+                   (gmock's ElementsAreMatcher, whose operator Matcher<T>()
+                   is all it has, to const T (&)[N]) */
+                if (functions && !c1 && x.kind != type_kind::none &&
+                    conversion_functions_yield_classes(c2))
+                    functions = false;
                 /* [dcl.init.ref]/5.3.2 and /5.4: a const or rvalue
                    reference to a scalar binds a conversion function's
                    result, or what it converts to by a standard conversion

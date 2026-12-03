@@ -619,6 +619,23 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
    depend on its parameters, gmock's operator Matcher<Container>()): no
    deduction makes its result a pointer or a fundamental type, which a
    further standard conversion cannot reach either ([over.best.ics]/4) */
+/* every conversion function of class c and its bases, templates
+   included, yields a class (or a reference to one) */
+bool semantic_analysis::conversion_functions_yield_classes(entity_index c)
+{
+    owned_array<entity_index> functions, templates;
+    if (entity_table[c].kind != entity_kind::class_type ||
+        !entity_table[c].details().size)
+        return false;
+    (void)visible_conversion_functions(c, functions, templates);
+    for (entity_index f : functions) {
+        qualified_type t = conversion_function_result(f).type;
+        if (type_table[t.unqualified()].kind != type_kind::class_type)
+            return false;
+    }
+    return conversion_templates_yield_classes(c);
+}
+
 bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
 {
     owned_array<entity_index> functions, held;

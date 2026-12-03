@@ -7449,6 +7449,7 @@ class semantic_analysis
     /* the alias template the held name e is, plus one */
     template_ref alias_template_of(entity_index e) const;
     bool conversion_templates_yield_classes(entity_index c);
+    bool conversion_functions_yield_classes(entity_index c);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with
