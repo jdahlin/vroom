@@ -584,8 +584,12 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                               nominated.enclosing == reached[i];
                 reached.append(u.nominated);
                 inline_set.append(member);
-                if (nominated.unknown_names ||
-                    (!member && entity_table.find(u.nominated, name)))
+                /* (a nominated namespace that declares the name too is
+                   another scope's set, which lookup of a call gathers
+                   beside this one: [namespace.udir]/2, [over.match.funcs];
+                   LLVM's using namespace sampleprof beside its own
+                   operator<< templates) */
+                if (nominated.unknown_names)
                     own = false;
             }
         }
