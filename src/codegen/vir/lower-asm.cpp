@@ -144,13 +144,27 @@ bool asm_x87_free_place(codegen_context *e, const ast_asm_statement *a,
     return false;
 }
 
-/* x86-64: a 16-byte "A" operand, in rdx:rax (clang's) */
+/* a 16-byte operand in two general registers, through its address: on
+   x86-64 an "A" one in rdx:rax (clang's), on arm64 an __int128 "r" one in
+   two consecutive registers, %H the second (GCC's, as the direct emitter) */
 bool asm_is_pair(codegen_context *e, const char *cs, uint32_t en)
 {
     cc::Context *c = e->compile_context;
 
-    return CODEGEN_IS_X64(c) && strchr(cs, 'A') &&
-           codegen_type_size(c, N(en)->ty) > 8;
+    if (CODEGEN_IS_X64(c))
+        return strchr(cs, 'A') && codegen_type_size(c, N(en)->ty) > 8;
+    return strpbrk(cs, "rg") && codegen_type_is_wide(c, N(en)->ty);
+}
+
+/* arm64: two consecutive free general registers for a pair, the first */
+uint8_t asm_register_pair_take(codegen_context *e, uint32_t *used)
+{
+    for (int r = 0; r < 28; r += 2)
+        if ((r < 16 || r > 18) && !(*used >> r & 3)) {
+            *used |= 3u << r;
+            return static_cast<uint8_t>(r);
+        }
+    asm_fail(e, "out of general register pairs");
 }
 
 /* an expression the builder can take the address of */
@@ -695,8 +709,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             if (i < a->nout)
                 mine = &fixed_outputs;
             uint32_t bits = 1u << r;
-            if (asm_is_pair(e, cons[i], a->ops[i].expr))
+            if (x64 && asm_is_pair(e, cons[i], a->ops[i].expr))
                 bits |= 1u << RDX;
+            else if (asm_is_pair(e, cons[i], a->ops[i].expr))
+                asm_fail(e, "a register variable of 16 bytes");
             if ((clobbered_integer & bits) || (*mine & bits))
                 asm_fail(e, "a register two operands or a clobber fix");
             *mine |= bits;
@@ -717,7 +733,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         o->early = strchr(cs, '&') != nullptr;
         if (asm_is_pair(e, cs, en)) {
             if (a->nlabel)
-                asm_fail(e, "a 16-byte \"A\" output of asm goto");
+                asm_fail(e, "a 16-byte register output of asm goto");
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
             int r = virbuild_laddr(e, &l);
 
@@ -858,7 +874,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             (tied >= 0 && static_cast<uint32_t>(tied) < a->nout &&
              plan[tied].kind == A64_ASM_OPERAND_PAIR)) {
             if (!asm_is_lvalue(c, en))
-                asm_fail(e, "an \"A\" input of a 16-byte value");
+                asm_fail(e, "a 16-byte register input not an lvalue");
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
             int r = virbuild_laddr(e, &l);
 
@@ -1013,6 +1029,12 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
         if (o->kind == A64_ASM_OPERAND_X87 || o->kind == A64_ASM_OPERAND_PAIR) {
             o->reg = asm_register_take(e, &used);
+            if (o->kind == A64_ASM_OPERAND_PAIR && !x64) {
+                uint32_t low = asm_register_pair_take(e, &used);
+
+                o->bits |= low << 27;
+                clobbered_integer |= 3u << low;
+            }
             continue;
         }
         if (o->kind == A64_ASM_OPERAND_SVE) {
@@ -1130,7 +1152,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
     }
     /* (rdx:rax, which the lowering loads and stores around a pair) */
-    for (uint32_t i = 0; i < nops; i++)
+    for (uint32_t i = 0; x64 && i < nops; i++)
         if (plan[i].kind == A64_ASM_OPERAND_PAIR)
             clobbered_integer |= (1u << RAX) | (1u << RDX);
     /* (an operand in x19-x28: the prologue saves it, as a clobber's) */
