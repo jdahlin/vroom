@@ -222,7 +222,51 @@ static uint32_t asm_string_parse(cc::Context *c)
     return cc::attribute_string_parse(c, 0);
 }
 
-static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out)
+/* whether a constraint names a letter the target does not have (clang's
+   validateOutputConstraint and validateInputConstraint: x86-64's register
+   letters on arm64, arm64's "w" on x86-64); multi-letter forms ("Upa", "Yz",
+   "@cc", "{reg}", "[name]") are not read */
+static bool asm_constraint_is_foreign(cc::Context *c, const char *s, bool out)
+{
+    const char *bad = "tufAabcdDqRCGelv";
+    const char *bad_output = "EFsp";
+
+    if (PP_IS_WASM(c->o->target))
+        return false;
+    if (CC_X86_64(c)) {
+        bad = "w";
+        bad_output = "";
+    }
+    for (; *s; s++) {
+        if (*s == '@')
+            return false;
+        if (*s == '{' || *s == '[') {
+            char close = '}';
+
+            if (*s == '[')
+                close = ']';
+            while (s[1] && s[1] != close)
+                s++;
+            continue;
+        }
+        if (*s == 'U' && !CC_X86_64(c)) { /* (Upa, Upl, Ump, ...) */
+            for (int k = 0; k < 2 && s[1]; k++)
+                s++;
+            continue;
+        }
+        if (*s == 'Y' && CC_X86_64(c)) { /* (Yz, Yk, ...) */
+            if (s[1])
+                s++;
+            continue;
+        }
+        if (strchr(bad, *s) || (out && strchr(bad_output, *s)))
+            return true;
+    }
+    return false;
+}
+
+static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
+                               bool *invalid)
 {
     if (cc::token_is(c, lex::LEX_TOKEN_COLON) ||
         cc::token_is(c, lex::LEX_TOKEN_COLON_COLON) ||
@@ -237,7 +281,21 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out)
             cc::next(c);
             cc::token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
         }
+        uint32_t cons_loc = cc::tok(c)->loc;
+
         cons = cc::asm_string_parse(c);
+        if (cons && !*invalid &&
+            cc::asm_constraint_is_foreign(c, c->strs[cons - 1].s, out)) {
+            *invalid = true; /* (clang: one per statement) */
+            if (out)
+                cc::report_error(c, cons_loc,
+                                 "invalid output constraint '%s' in asm",
+                                 c->strs[cons - 1].s);
+            else
+                cc::report_error(c, cons_loc,
+                                 "invalid input constraint '%s' in asm",
+                                 c->strs[cons - 1].s);
+        }
         cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
         e = cc::expr(c);
         cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
@@ -283,6 +341,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                                       "extension used");
     cc::IdList outs, ins, clob, labs;
     int pending = 0;
+    bool invalid = false;
 
     memset(a, 0, sizeof(*a));
     cc::next(c);
@@ -308,10 +367,10 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     if (!toplevel && cc::asm_colons_parse(c, &pending)) {
         a->extended = 1;
         if (!pending)
-            cc::asm_operands_parse(c, &outs, true);
+            cc::asm_operands_parse(c, &outs, true, &invalid);
         if (cc::asm_colons_parse(c, &pending)) {
             if (!pending)
-                cc::asm_operands_parse(c, &ins, false);
+                cc::asm_operands_parse(c, &ins, false, &invalid);
             if (cc::asm_colons_parse(c, &pending)) {
                 if (!pending && !cc::token_is(c, lex::LEX_TOKEN_COLON) &&
                     !cc::token_is(c, lex::LEX_TOKEN_COLON_COLON) &&
