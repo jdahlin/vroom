@@ -1731,7 +1731,8 @@ enum {
     A64_ASM_OPERAND_VECTOR_REGISTER,
     /* VIR's asm goto: the address of the slot an output's register is
        stored to on every way out (codegen/vir/lower-asm.cpp) */
-    A64_ASM_OPERAND_OUTPUT_SLOT
+    A64_ASM_OPERAND_OUTPUT_SLOT,
+    A64_ASM_OPERAND_SVE /* VIR: an SVE value's address; z/p in the descriptor */
 };
 struct a64_asm_operand {
     uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;

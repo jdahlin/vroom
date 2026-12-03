@@ -36,6 +36,7 @@ struct AsmPlan {
     uint8_t slot_reg;
     int lane; /* vector outputs and inputs: the lane's bytes (0: a scalar) */
     bool low; /* ... v0-v7 only ("x", "y") */
+    uint32_t bits; /* more descriptor bits (an SVE operand's) */
 };
 
 /* the target's constraint letters: a general register, memory, a vector
@@ -67,6 +68,22 @@ int asm_fixed_letter(bool x64, const char *cs)
             if (*p == f.letter)
                 return f.reg;
     return -1;
+}
+
+/* an SVE operand (arm64): the address of the value of type t, in a z or p
+   register the lowering loads (read) and stores (written) */
+void asm_sve_plan(codegen_context *e, AsmPlan *o, uint32_t address, bool read,
+                  bool written)
+{
+    o->kind = A64_ASM_OPERAND_SVE;
+    o->value = address;
+    o->reg = vir::VIR_REGISTER_NONE;
+    if (codegen_type_is_sve_predicate(e->compile_context, o->ast_type))
+        o->bits |= VIR_ASM_SVE_PREDICATE;
+    if (read)
+        o->bits |= VIR_ASM_SVE_READ;
+    if (written)
+        o->bits |= VIR_ASM_INOUT;
 }
 
 /* an output whose value is the instruction's result (or a proj's) */
@@ -470,6 +487,15 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         o->ast_type = N(en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
         o->early = strchr(cs, '&') != nullptr;
+        if (!x64 && codegen_type_is_sve(c, o->ast_type)) {
+            codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
+            int r = virbuild_laddr(e, &l);
+
+            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+                         o->inout, true);
+            virbuild_tfree(e, r);
+            continue;
+        }
         if (mem_ok && !reg_ok) {
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
             int r = virbuild_laddr(e, &l);
@@ -551,6 +577,15 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         for (const char *p = cs; *p; p++)
             if (*p >= '0' && *p <= '9')
                 tied = atoi(p);
+        if (!x64 && tied < 0 && codegen_type_is_sve(c, o->ast_type)) {
+            codegen_value v = virbuild_walk_value_emit(e, en); /* its address */
+            int r = virbuild_walk_value_to_register(e, &v);
+
+            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+                         true, false);
+            virbuild_tfree(e, r);
+            continue;
+        }
         if (tied >= 0) {
             if (static_cast<uint32_t>(tied) >= a->nout ||
                 !asm_is_result(&plan[tied]) || plan[tied].inout)
@@ -642,6 +677,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         else
             o->reg = vir::VIR_REGISTER_NONE;
     }
+    uint32_t sve_predicates = 0; /* p0-p7: none of VIR's */
     /* registers: every operand its own, the register variables' as bound */
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
@@ -650,6 +686,21 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue; /* (a tied input: its output's) */
         if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
             o->reg = asm_vector_register_take(e, &used_float, o->low);
+            continue;
+        }
+        if (o->kind == A64_ASM_OPERAND_SVE) {
+            uint32_t n;
+            if (o->bits & VIR_ASM_SVE_PREDICATE) {
+                n = sve_predicates++;
+                if (n >= 8)
+                    asm_fail(e, "more than 8 SVE predicate operands");
+            } else {
+                n = VIR_REGISTER_NUMBER(
+                    asm_vector_register_take(e, &used_float, false));
+                clobbered_float |= 1u << n;
+            }
+            o->bits |= n << 27;
+            o->reg = asm_register_take(e, &used);
             continue;
         }
         if ((o->kind == A64_ASM_OPERAND_REGISTER ||
@@ -736,7 +787,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             words[nw++] = vir_asm_descriptor(i, plan[i].reg, plan[i].kind);
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
-        uint32_t d = vir_asm_descriptor(i, o->reg, o->kind);
+        uint32_t d = vir_asm_descriptor(i, o->reg, o->kind) | o->bits;
 
         if (i < a->nout && asm_is_result(o)) {
             if (!o->inout && !slots)

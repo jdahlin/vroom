@@ -241,6 +241,16 @@ namespace codegen
  * fallthrough block, a block per label.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
+/* an SVE operand (A64_ASM_OPERAND_SVE, its address in the register): its z
+   or p register's number, VIR_ASM_SVE_PREDICATE for a p, and whether the
+   lowering loads it before the template (VIR_ASM_SVE_READ) and stores it
+   after (VIR_ASM_INOUT) */
+inline constexpr uint32_t VIR_ASM_SVE_PREDICATE = 1u << 25;
+inline constexpr uint32_t VIR_ASM_SVE_READ = 1u << 26;
+inline uint32_t vir_asm_sve_number(uint32_t d)
+{
+    return d >> 27;
+}
 inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
 {
     return index | reg << 8 | kind << 16;

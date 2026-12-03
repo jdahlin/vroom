@@ -7,6 +7,24 @@
 namespace codegen
 {
 
+/* an SVE operand's load or store (descriptor d) as text */
+VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d)
+{
+    common::vtext_string_append(rb, op);
+    common::vtext_char_append(rb, '\t');
+    if (d & VIR_ASM_SVE_PREDICATE)
+        common::vtext_char_append(rb, 'p');
+    else
+        common::vtext_char_append(rb, 'z');
+    common::vtext_unsigned_append(rb, vir_asm_sve_number(d));
+    common::vtext_string_append(rb, ", [");
+    a64_register_name_append(
+        rb, VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)), 1);
+    common::vtext_char_append(rb, ']');
+    if (op[0] == 'l')
+        common::vtext_string_append(rb, "\n\t");
+}
+
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
 VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
@@ -30,6 +48,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     char slot_prefixes[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
+    uint32_t sve[VIR_REGISTER_CONSTRAINT_MAX], nsve = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -81,6 +100,12 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                 static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
             continue;
         }
+        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_SVE) {
+            o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
+            o->register_number = static_cast<uint8_t>(vir_asm_sve_number(d));
+            sve[nsve++] = d;
+            continue;
+        }
         if (d & VIR_ASM_INOUT) { /* (the output's register) */
             o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
             o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
@@ -117,7 +142,14 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         for (uint32_t k = 0; k <= a->nlabel; k++)
             trampolines[k] = a64_label_new(e);
     }
+    /* SVE operands: loaded before the template, stored after it */
+    for (uint32_t k = 0; k < nsve; k++)
+        if (sve[k] & VIR_ASM_SVE_READ)
+            codegen::a64_vir_sve_access(rb, "ldr", sve[k]);
     a64_asm_template_append(e, rb, a, e->current_location, op, trampolines);
+    for (uint32_t k = 0; k < nsve; k++)
+        if (sve[k] & VIR_ASM_INOUT)
+            codegen::a64_vir_sve_access(rb, "\n\tstr", sve[k]);
     for (uint32_t k = 0; nslot && k <= a->nlabel; k++) {
         if (k) {
             common::vtext_char_append(rb, '\n');
