@@ -524,11 +524,6 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
                             gnu_builtin_unsupported_row);
         return e;
     }
-    uint32_t library = 0;
-    if (symbol)
-        library = tokens.pp.identifier(symbol, strlen(symbol)) + 1;
-    else
-        library = tokens.pp.identifier(spelling + 10, length - 10) + 1;
     uint32_t flags = gnu_library_function;
     /* (C17 7.22.4.1, 7.22.4.4, 7.22.4.5, 7.22.4.7) */
     static const char *const noreturn_functions[] = {"abort", "exit", "_Exit",
@@ -536,14 +531,22 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
     for (const char *f : noreturn_functions)
         if (strlen(f) == length - 10 && !memcmp(f, spelling + 10, length - 10))
             flags |= gnu_noreturn;
+    /* (a row of the registry says how a constant expression folds it) */
+    uint16_t row = 0;
+    bool has_row = gnu_builtin_find(spelling, length, &row);
+    /* (interning a name may move the spellings: spelling is not read
+       after it) */
+    uint32_t library = 0;
+    if (symbol)
+        library = tokens.pp.identifier(symbol, strlen(symbol)) + 1;
+    else
+        library = tokens.pp.identifier(spelling + 10, length - 10) + 1;
     /* bound under its __builtin_ name: the program's own declaration of the
        library function is another */
     entity_index e = declare_builtin(name, library, types_of[0],
                                      {types_of.data() + 1, types_of.size() - 1},
                                      variadic, flags, true);
-    /* (a row of the registry says how a constant expression folds it) */
-    uint16_t row = 0;
-    if (gnu_builtin_find(spelling, length, &row))
+    if (has_row)
         entity_table[e].set(&entity_details::gnu_builtin_row, row);
     return e;
 }

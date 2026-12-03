@@ -858,9 +858,11 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
         /* [dcl.typedef]/2: "The defining-type-specifier-seq of the
            defining-type-id shall not define a class or enumeration if the
            alias-declaration is the declaration of a template-declaration";
-           otherwise a class may be defined (LLVM's MCSymbol: using
-           NameEntryStorageTy = union { ... }) */
-        if (may_define && k.is(syntax_kind::class_specifier))
+           otherwise a class or enumeration may be defined (LLVM's
+           MCSymbol: using NameEntryStorageTy = union { ... };
+           TargetSubtargetInfo: using AntiDepBreakMode = enum { ... }) */
+        if (may_define &&
+            k.is(syntax_kind::class_specifier, syntax_kind::enum_specifier))
             continue;
         if (k.is(syntax_kind::class_specifier, syntax_kind::enum_specifier))
             return not_supported_because(
@@ -877,8 +879,9 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
     VTRY(r, decl_specifier_seq(id[0], s, false));
     if (s.ext_vector.given())
         g.ext_vector = s.ext_vector;
-    if (!s.has_type || s.declares_enumeration || s.typedef_ || s.static_ ||
-        s.extern_ || s.inline_ || s.constexpr_ || s.gnu_flags || s.aligned)
+    if (!s.has_type || (s.declares_enumeration && !may_define) || s.typedef_ ||
+        s.static_ || s.extern_ || s.inline_ || s.constexpr_ || s.gnu_flags ||
+        s.aligned)
         return not_supported_because(n, "dcl.typedef",
                                      "these specifiers in this alias");
     type = s.type;

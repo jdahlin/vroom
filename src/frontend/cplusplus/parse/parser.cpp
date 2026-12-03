@@ -719,19 +719,44 @@ node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
 {
     token_index first = position;
     unsigned depth = 0;
+    /* [temp.names]/3: a '<' after a name lookup finds a template opens a
+       template-argument-list, whose ',' is no stop: the bracket depth at
+       each open one, innermost last */
+    owned_array<unsigned> angles;
     while (!at_end()) {
         const token &t = peek();
-        if (!depth) {
+        if (!depth && angles.empty()) {
             bool stop = is_closing_bracket(t);
             for (size_t i = 0; i < stop_count && !stop; i++)
                 stop = is_operator(t, stops[i]);
             if (stop)
                 break;
         }
-        if (closing_bracket(t) != preprocessing_op_or_punc::count)
+        if (is_operator(t, preprocessing_op_or_punc::LESS) &&
+            position > first &&
+            tokens[position - 1].kind == token_kind::identifier &&
+            (is_template_kind(
+                 names.lookup_unqualified(tokens.identifier(position - 1))) ||
+             names.declared_as_member_template(
+                 tokens.identifier(position - 1))))
+            angles.append(depth);
+        else if (!angles.empty() && angles.back() == depth &&
+                 is_operator(t, preprocessing_op_or_punc::GREATER))
+            angles.resize(angles.size() - 1);
+        else if (!angles.empty() && angles.back() == depth &&
+                 is_operator(t, preprocessing_op_or_punc::GREATER_GREATER)) {
+            angles.resize(angles.size() - 1);
+            if (!angles.empty() && angles.back() == depth)
+                angles.resize(angles.size() - 1);
+        } else if (closing_bracket(t) != preprocessing_op_or_punc::count)
             depth++;
-        else if (is_closing_bracket(t))
+        else if (is_closing_bracket(t)) {
+            if (!depth)
+                break;
             depth--;
+            while (!angles.empty() && angles.back() > depth)
+                angles.resize(angles.size() - 1);
+        }
         consume();
     }
     if (position == first)
