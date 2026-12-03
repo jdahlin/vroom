@@ -165,6 +165,35 @@ qualified_type semantic_analysis::scoped_enumeration_among(
     return qualified_type();
 }
 
+/* [over.built]: whether a class operand among arguments has a conversion
+   function whose result converts to type `to` by a standard conversion
+   sequence, or its conversion functions are not all known (analysis then
+   assumes it does): a built-in candidate with a parameter of type `to` may
+   be viable through it */
+bool semantic_analysis::class_operands_convert_to(
+    const owned_array<expression_meaning> &arguments, qualified_type to)
+{
+    for (const expression_meaning &a : arguments) {
+        const struct type &t = type_table[a.type.unqualified()];
+        if (t.kind != type_kind::class_type)
+            continue;
+        owned_array<entity_index> fns, templates;
+        if (!visible_conversion_functions(t.entity, fns, templates) ||
+            !templates.empty())
+            return true;
+        for (entity_index f : fns) {
+            if (entity_table[f].explicit_)
+                continue;
+            conversion_sequence seq = implicit_conversion_sequence(
+                conversion_function_result(f), to, false);
+            if (seq.kind == conversion_sequence::form::standard ||
+                seq.kind == conversion_sequence::form::unknown)
+                return true;
+        }
+    }
+    return false;
+}
+
 /* [over.call.object]/2: only a non-explicit conversion to a function
    pointer or function reference supplies a surrogate call candidate.  A
    conversion template or a class whose members are unknown may supply one. */
@@ -1983,6 +2012,20 @@ analysis_result semantic_analysis::overloaded_operator(
                         seq.rank <= builtin.rank;
                 }
             }
+            /* [over.ics.rank]/3.2, [over.built]/15: a pointer operand the
+               function takes by a pointer conversion (derived to base) is
+               converted no worse than by a built-in candidate unless one
+               takes the operand's own pointer type exactly, which needs
+               each class operand to convert to that type by a standard
+               conversion after its conversion function.  Otherwise the
+               function binds the class operand better (a standard sequence
+               for the built-in's user-defined one) and beats it (LLVM's
+               SCEVUse != const SCEVAddRecExpr *) */
+            if (!no_worse && seq.kind == conversion_sequence::form::standard &&
+                seq.rank != 0 && !class_operand &&
+                is_pointer(arguments[ai].type) &&
+                !class_operands_convert_to(arguments, arguments[ai].type))
+                no_worse = true;
             if (seq.kind != conversion_sequence::form::standard ||
                 (seq.rank != 0 && !class_operand && !no_worse))
                 beats_builtin = false;

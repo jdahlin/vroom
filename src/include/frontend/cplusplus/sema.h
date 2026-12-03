@@ -9409,6 +9409,9 @@ class semantic_analysis
     bool base_has_conversion_functions(entity_index c) const;
     bool converts_to_non_class(entity_index c, bool explicit_counts);
     bool converts_to_callable(entity_index c) const;
+    bool
+    class_operands_convert_to(const owned_array<expression_meaning> &arguments,
+                              qualified_type to);
     /* [over.built]: other's type, if it is a scoped enumeration that one
        of the conversion functions fns yields; 0 otherwise */
     qualified_type
