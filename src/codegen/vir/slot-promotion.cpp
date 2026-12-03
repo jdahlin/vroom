@@ -249,7 +249,8 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     uint32_t *sf,
         *fnx = nullptr,
         cfnx = 0; /* a slot's fields: first + 1 per slot, next + 1 per field */
-    uint8_t *bad;
+    uint8_t *bad, *pad_reached;
+    uint32_t *pad_work;
     bool done = false;
     int64_t rel;
     virbuild_promote_memset *ms = nullptr; /* the memsets of slots with 0 */
@@ -258,10 +259,13 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     if (!V->slot_count)
         return false;
     sf = static_cast<uint32_t *>(virbuild_pass_scratch_get(
-        e, (static_cast<uint64_t>(V->slot_count) + np0) * sizeof *sf +
-               V->slot_count));
+        e, (static_cast<uint64_t>(V->slot_count) + np0 + V->block_count) *
+                   sizeof *sf +
+               V->slot_count + V->block_count));
     fof = sf + V->slot_count;
-    bad = reinterpret_cast<uint8_t *>(fof + np0);
+    pad_work = fof + np0;
+    bad = reinterpret_cast<uint8_t *>(pad_work + V->block_count);
+    pad_reached = bad + V->slot_count;
     memset(sf, 0, static_cast<size_t>(V->slot_count) * sizeof *sf);
     for (uint32_t s = 0; s < V->slot_count; s++)
         /* (promoted by an earlier run: its stores are dead, its loads gone) */
@@ -296,6 +300,45 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             for (uint32_t k = 0; k < V->extra[q->insn.c]; k++)
                 virbuild_promote_escape_mark(V, bad,
                                              V->extra[q->insn.c + 1 + k]);
+    }
+    /* a landing pad takes no parameters (8.8): values reach it, and the blocks after it, through
+       slots, so a slot loaded in a block a pad reaches stays one */
+    if (V->eh_used) {
+        uint32_t nw = 0;
+
+        memset(pad_reached, 0, V->block_count);
+        for (uint32_t b = 0; b < V->block_count; b++)
+            if (V->blocks[b].is_landing_pad && V->blocks[b].is_reachable) {
+                pad_reached[b] = 1;
+                pad_work[nw++] = b;
+            }
+        while (nw) {
+            uint32_t b = pad_work[--nw];
+
+            if (!V->blocks[b].terminator)
+                continue;
+            for (uint32_t k = 0, n = virbuild_block_successor_count(V, b);
+                 k < n; k++) {
+                uint32_t t = *virbuild_block_successor_pointer(V, b, k);
+
+                if (t < V->block_count && !pad_reached[t]) {
+                    pad_reached[t] = 1;
+                    pad_work[nw++] = t;
+                }
+            }
+        }
+        for (uint32_t i = 0; i < np0; i++) {
+            const virbuild_preir_insn *q = &V->insns[i];
+            uint32_t a;
+
+            if (q->insn.op != vir::VIR_OP_LOAD ||
+                q->block == VIRBUILD_BLOCK_NONE || !pad_reached[q->block] ||
+                virbuild_value_resolve(V, i) != i)
+                continue;
+            a = virbuild_value_resolve(V, q->insn.a);
+            if (V->insns[a].insn.op == vir::VIR_OP_SLOTADDR)
+                bad[V->insns[a].insn.a] = 1;
+        }
     }
     /* the fields, and what rules a slot out */
     for (uint32_t i = 0; i < np0; i++) {
