@@ -2131,6 +2131,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                          type_table[e.type.unqualified()].entity));
                 o.outside = o.static_unusable;
                 append_object(state, o);
+                /* (named first inside an invocation, it outlives it: a
+                   reference to it may be the invocation's result,
+                   IEEEdouble() { return semIEEEdouble; }) */
+                if (state.frame)
+                    pin_objects(state);
                 return constness::constant;
             }
             append_object(state, o);
@@ -6451,7 +6456,32 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
     if (c == constness::constant &&
         has_indeterminate_member(state, state.objects[0].value))
         c = constness::not_constant;
-    if (c == constness::constant)
+    if (c == constness::constant &&
+        (variable_kind == type_kind::lvalue_reference ||
+         variable_kind == type_kind::rvalue_reference) &&
+        state.objects[0].value.kind == constant_value_kind::pointer &&
+        state.objects[0].value.count) {
+        /* [expr.const]/13: a reference bound to an object of static storage
+           duration: the binding to the object its address names */
+        qualified_type referent = type_table[t.unqualified()].operand;
+        qualified_type address_type =
+            qualified_type::make(type_table.pointer_to(referent), cv_none);
+        uint32_t address =
+            pointer_tree(state, address_type, state.objects[0].value, at);
+        if (address) {
+            expression_meaning lm;
+            lm.type = referent;
+            lm.category = value_category::lvalue;
+            uint32_t object =
+                expression_node(semantic_kind::indirection, lm, at, address);
+            expression_meaning bm;
+            bm.type = referent;
+            bm.category = value_category::lvalue;
+            value =
+                expression_node(semantic_kind::bind_reference, bm, at, object);
+            semantics[value].type = t;
+        }
+    } else if (c == constness::constant)
         value = value_tree(state, t, state.objects[0].value, at);
     /* a member of a static object designated, and no data for it: lowering
        would have none either */

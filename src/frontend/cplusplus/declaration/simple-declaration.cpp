@@ -2973,6 +2973,22 @@ analysis_result semantic_analysis::declare_with_initializer(
                    keep_wide_value(declared_entity, value.node)) {
             /* (a 128-bit value: the evaluator's, the initializer as
                written) */
+        } else if (!s.constexpr_ && !constinit_here &&
+                   (type_table[type.unqualified()].kind ==
+                        type_kind::lvalue_reference ||
+                    type_table[type.unqualified()].kind ==
+                        type_kind::rvalue_reference)) {
+            /* [expr.const]/13: a reference bound to the result of a
+               constexpr call that names an object of static storage
+               duration is initialized statically, as data */
+            uint32_t data = 0;
+            constness c =
+                evaluate_variable(type, value.node, semantics[value.node].at,
+                                  data, declared_entity);
+            if (c == constness::constant && data) {
+                value.evaluation = c;
+                value.node = data;
+            }
         } else {
             constant_value v;
             bool constant = false;
