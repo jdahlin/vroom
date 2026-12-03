@@ -94,6 +94,60 @@ With #929, `src/heap`'s 127 TUs rebuilt and d8 relinked (scratch copy):
 re-run this table, and look at what is left (`-fvir-stats` over the
 build: `bench/vir-failures.py`).
 
+## Rebuilt with main's vpp and #929 (2026-12-03)
+
+All of `out/vcc` recompiled (4193 objects; 8 Temporal TUs still clang's).
+Over 113 heap/parsing/regexp TUs, 12163 of 12207 functions go through VIR;
+the rest: inline asm (31, absl), record arguments (6), vectors (4),
+variadic (2), frame address (1).  Median of 3, quiet machine; the JIT-only
+subtests (0.96-1.00) show the noise is small now.
+
+| subtest | clang | vcc | vcc/clang |
+|---|---:|---:|---:|
+| Richards | 82077 | 81594 | 0.99 |
+| DeltaBlue | 253391 | 242408 | 0.96 |
+| Crypto | 93455 | 92917 | 0.99 |
+| RayTrace | 276830 | 269652 | 0.97 |
+| EarleyBoyer | 195318 | 178457 | 0.91 |
+| RegExp | 25690 | 16662 | 0.65 |
+| Splay | 18069 | 7174 | 0.40 |
+| SplayLatency | 9078 | 3467 | 0.38 |
+| NavierStokes | 88892 | 88892 | 1.00 |
+| PdfJS | 124800 | 58491 | 0.47 |
+| Mandreel | 105724 | 91750 | 0.87 |
+| MandreelLatency | 184637 | 94060 | 0.51 |
+| Gameboy | 187588 | 112254 | 0.60 |
+| CodeLoad | 81533 | 37571 | 0.46 |
+| Box2D | 203186 | 128214 | 0.63 |
+| zlib | 82306 | 68527 | 0.83 |
+| Typescript | 76123 | 39846 | 0.52 |
+| **Score** | 91042 | 61053 | **0.67** |
+
+Hotspots of VIR's code now (perf, Splay and CodeLoad):
+
+1. **Store-forwarding stalls on small aggregate copies.**  In
+   `Scavenger::ScavengeObject` (27% of Splay) 30% of the function's samples
+   sit on one pattern: a 16-byte struct built by four narrow stores
+   (`mov %rbx,-0x80(%rbp); mov %r14,-0x78; mov %ecx,-0x70; mov %eax,-0x6c`)
+   and copied at once with `movups -0x80(%rbp),%xmm14; movups
+   %xmm14,-0x20(%rbp)`.  A wide load over several narrower in-flight stores
+   cannot be forwarded and waits for them to retire.  clang keeps such a
+   struct in registers (SROA) or copies it piece by piece.  Fix: a copy of
+   a slot whose pieces were just stored as scalars copies the scalars (or
+   promote the struct), and never a 16-byte load straight after narrower
+   stores.
+2. **Missed inlining of the visitor**: `ScavengerObjectVisitorBase<Promoted>
+   ::VisitPointers` is 16% of Splay as its own function in vcc's d8; clang
+   inlines it into its callers.  Likewise `MarkingVisitorBase::VisitPointers`
+   (4%).
+3. **Spills around atomics**: before the `lock cmpxchg` that installs the
+   forwarding address, vcc reloads four values from the frame; clang has
+   them in registers.
+4. **Code size**: `Scavenger::Process` 70 KB (clang 19 KB),
+   `ConcurrentMarking::RunMajor` 78 KB (27 KB), `Scanner::Next` 19 KB (6 KB).
+5. **Allocator**: `PartitionRoot::FreeInUnknownRoot` is 6.3% of CodeLoad in
+   vcc's d8 against 1.5% in clang's.
+
 ## Hotspots (from the old out/vcc; see the correction above)
 
 ### GC: Splay, SplayLatency, PdfJS (the worst, ~4x)
