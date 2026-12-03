@@ -97,6 +97,14 @@ SyntaxRef semantic_analysis::out_of_class_variable_member(
             name.value() = q[1].token();
         return nested[2].index();
     }
+    /* ([temp.static]/1: a static data member of a member class of a class
+       template, X<T>::Y::m: the class template's id) */
+    if (nested.size() == 4 && nested[0].is(syntax_kind::simple_template_id) &&
+        nested[2].is_identifier()) {
+        if (name)
+            name.value() = q[1].token();
+        return nested[0].index();
+    }
     if (nested.size() != 2 || !nested[0].is(syntax_kind::simple_template_id))
         return 0;
     if (name)
@@ -1106,8 +1114,23 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
             /* [temp.static]/1: the specialization's static data member */
             token_index name = 0;
             out_of_class_variable_member(o.definition, name);
-            entity_index v =
-                entity_table.find(x.specialization, tokens.identifier(name));
+            /* (a member of a member class, X<T>::Y::m: Y's of the
+               specialization) */
+            entity_index holder = x.specialization;
+            SyntaxRef qualifier = DeclaratorParts::of_declaration(o.definition)
+                                      .id.qualified_id()
+                                      .nested_name_specifier();
+            if (qualifier && qualifier.size() == 4 &&
+                qualifier[2].is_identifier()) {
+                holder = entity_table.find(
+                    x.specialization, tokens.identifier(qualifier[2].token()));
+                if (!holder ||
+                    entity_table[holder].kind != entity_kind::class_type ||
+                    !entity_table[holder].defined)
+                    return member_definition_unsupported(
+                        o.declaration, recorded, refusals_before);
+            }
+            entity_index v = entity_table.find(holder, tokens.identifier(name));
             if (v && entity_table[v].kind == entity_kind::variable &&
                 (declared_by(v, o.definition) || declared_by(v, o.declaration)))
                 defined = v;
