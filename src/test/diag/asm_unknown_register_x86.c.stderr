@@ -1,0 +1,10 @@
+asm_unknown_register_x86.c:6:29: error: unknown register name 'x0' in asm
+    6 |     register long x __asm__("x0") = a;
+      |                             ^
+asm_unknown_register_x86.c:7:29: error: unknown register name 'r7' in asm
+    7 |     register long y __asm__("r7") = a;
+      |                             ^
+asm_unknown_register_x86.c:9:48: error: unknown register name 'sil' in asm
+    9 |     __asm__("" : "+r"(x), "+r"(y), "+r"(z) : : "sil", "st(1)", "r9d", "flags",
+      |                                                ^
+3 errors generated.

@@ -1003,6 +1003,7 @@ DFMT("unknown attribute '%s%.*s' ignored; did you mean '%s'?", warn_unknown_attr
 DFMT("unknown attribute 'gnu::musttail' ignored", vcc_unknown_attribute_gnu_musttail_ignored)
 DFMT("unknown embed preprocessor parameter '%s'", err_pp_unknown_parameter)
 DFMT("unknown escape sequence '\\%c'", ext_unknown_escape)
+DFMT("unknown register name '%s' in asm", err_asm_unknown_register_name)
 DFMT("unknown type name '%.*s'", err_unknown_typename)
 DFMT("unknown type name '%.*s'; did you mean '%s'?", err_unknown_typename_suggest)
 DFMT("unsupported '%s' in the 'target' attribute string; 'target' attribute ignored", warn_unsupported_target_attribute)

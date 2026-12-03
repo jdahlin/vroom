@@ -304,8 +304,8 @@ void asm_alternative_choose(codegen_context *e, const ast_asm_statement *a,
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
                      bool *bad)
 {
-    static const char *const ignored[] = {"memory", "cc", "flags", "dirflag",
-                                          "fpsr"};
+    static const char *const ignored[] = {"memory",  "cc",   "flags",
+                                          "dirflag", "fpsr", "unwind"};
     int r = x64_asm_register_lookup(s);
 
     if (r >= XMM0) {
@@ -606,8 +606,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             clobbered_float |= 1u << r;
             continue;
         }
-        if (strcmp(s, "memory") && strcmp(s, "cc"))
-            bad = true;
+        if (strcmp(s, "memory") && strcmp(s, "cc") && strcmp(s, "unwind"))
+            bad = true; /* ("unwind": C has no exception to unwind) */
     }
     if (bad)
         asm_fail(e,

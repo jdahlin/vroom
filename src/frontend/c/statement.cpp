@@ -222,6 +222,87 @@ static uint32_t asm_string_parse(cc::Context *c)
     return cc::attribute_string_parse(c, 0);
 }
 
+/* whether s is prefix then a decimal number in [0, limit] */
+static bool asm_register_numbered(const char *s, const char *prefix, int limit)
+{
+    size_t n = strlen(prefix);
+
+    if (strncmp(s, prefix, n) != 0 || !s[n])
+        return false;
+    int v = 0;
+    for (const char *p = s + n; *p; p++) {
+        if (*p < '0' || *p > '9' || v > limit)
+            return false;
+        v = v * 10 + (*p - '0');
+    }
+    return v <= limit;
+}
+
+/* whether the target has a register of this name, as clang's
+   isValidGCCRegisterName answers (a register variable's, a clobber's);
+   a number is an index, taken whatever it is */
+CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
+{
+    if (*s == '%' || *s == '#')
+        s++;
+    if (!*s)
+        return false;
+    if (strspn(s, "0123456789") == strlen(s))
+        return true;
+    if (PP_IS_WASM(c->o->target))
+        return true;
+    if (!CC_X86_64(c)) {
+        static const char *const names[] = {"sp", "wsp", "fp",
+                                            "lr", "za",  "zt0"};
+        static const struct {
+            const char *prefix;
+            int limit;
+        } numbered[] = {{"x", 31}, {"w", 31}, {"r", 30},  {"v", 31}, {"d", 31},
+                        {"s", 31}, {"z", 31}, {"pn", 15}, {"p", 15}};
+
+        for (const char *n : names)
+            if (!strcmp(s, n))
+                return true;
+        for (const auto &r : numbered)
+            if (asm_register_numbered(s, r.prefix, r.limit))
+                return true;
+        return false;
+    }
+    static const char *const names[] = {
+        "ax",  "bx",   "cx",    "dx",   "si",   "di",      "bp",   "sp",
+        "eax", "ebx",  "ecx",   "edx",  "esi",  "edi",     "ebp",  "esp",
+        "rax", "rbx",  "rcx",   "rdx",  "rsi",  "rdi",     "rbp",  "rsp",
+        "al",  "bl",   "cl",    "dl",   "ah",   "bh",      "ch",   "dh",
+        "st",  "argp", "flags", "fpsr", "fpcr", "dirflag", "frame"};
+    static const struct {
+        const char *prefix;
+        int limit;
+    } numbered[] = {{"xmm", 31}, {"ymm", 31}, {"zmm", 31}, {"mm", 7}, {"k", 7},
+                    {"cr", 8},   {"dr", 7},   {"tmm", 7},  {"bnd", 3}};
+
+    for (const char *n : names)
+        if (!strcmp(s, n))
+            return true;
+    for (const auto &r : numbered)
+        if (asm_register_numbered(s, r.prefix, r.limit))
+            return true;
+    if (!strncmp(s, "st(", 3) && s[3] >= '0' && s[3] <= '7' && s[4] == ')' &&
+        !s[5])
+        return true;
+    /* r8-r31, and their d, w and b parts */
+    if (s[0] != 'r')
+        return false;
+    char part[8] = {0};
+    size_t n = strlen(s);
+    if (n > 2 && n < sizeof part &&
+        (s[n - 1] == 'd' || s[n - 1] == 'w' || s[n - 1] == 'b')) {
+        memcpy(part, s, n - 1);
+        s = part;
+    }
+    return asm_register_numbered(s, "r", 31) && strcmp(s, "r0") != 0 &&
+           !(s[1] >= '0' && s[1] <= '7' && !s[2]);
+}
+
 /* whether a constraint names a letter the target does not have (clang's
    validateOutputConstraint and validateInputConstraint: x86-64's register
    letters on arm64, arm64's "w" on x86-64); multi-letter forms ("Upa", "Yz",
@@ -375,9 +456,22 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                 if (!pending && !cc::token_is(c, lex::LEX_TOKEN_COLON) &&
                     !cc::token_is(c, lex::LEX_TOKEN_COLON_COLON) &&
                     !cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
-                    do
-                        cc::id_list_append(c, &clob, cc::asm_string_parse(c));
-                    while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
+                    do {
+                        uint32_t clobber_loc = cc::tok(c)->loc,
+                                 clobber = cc::asm_string_parse(c);
+                        const char *name = "";
+
+                        if (clobber)
+                            name = c->strs[clobber - 1].s;
+                        if (clobber && strcmp(name, "memory") != 0 &&
+                            strcmp(name, "cc") != 0 &&
+                            strcmp(name, "unwind") != 0 &&
+                            !cc::asm_register_name_is_known(c, name))
+                            cc::report_error(
+                                c, clobber_loc,
+                                "unknown register name '%s' in asm", name);
+                        cc::id_list_append(c, &clob, clobber);
+                    } while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
                 }
                 if (cc::asm_colons_parse(c, &pending)) {
                     if (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
