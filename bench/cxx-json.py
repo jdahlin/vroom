@@ -372,10 +372,17 @@ def main():
         return 0
     os.makedirs(GENERATED, exist_ok=True)
     data = os.path.join(GENERATED, 'test_data.hpp')
-    if not os.path.exists(data):
+    want = ('#define TEST_DATA_DIRECTORY "%s"\n'
+            % os.path.join(R, 'work', 'cxx', 'json', 'json_test_data'))
+    old = None
+    if os.path.exists(data):
+        with open(data) as f:
+            old = f.read()
+    if old != want:
+        # (rewritten when stale: a header from an older layout of the
+        # test data made the data tests fail for both compilers)
         with open(data, 'w') as f:
-            f.write('#define TEST_DATA_DIRECTORY "%s"\n'
-                    % os.path.join(R, 'work', 'cxx', 'json', 'json_test_data'))
+            f.write(want)
     if a.run:
         return run_mode(a, vpp)
     cache = {}
