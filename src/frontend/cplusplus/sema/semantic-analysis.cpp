@@ -610,9 +610,67 @@ void semantic_analysis::analyse_declarations(const node_index *first,
         (void)declaration(entry);
 }
 
+void semantic_analysis::note_late_undeclared_call(
+    token_index at, uint32_t name, const owned_array<entity_index> &spaces)
+{
+    for (const LateUndeclaredCall &c : late_undeclared_calls)
+        if (c.at == at)
+            return;
+    LateUndeclaredCall c;
+    c.at = at;
+    c.name = name;
+    c.first_space = static_cast<uint32_t>(late_undeclared_spaces.size());
+    c.space_count = static_cast<uint32_t>(spaces.size());
+    for (entity_index s : spaces)
+        late_undeclared_spaces.append(s);
+    late_undeclared_calls.append(c);
+}
+
+/*
+ * [temp.dep.candidate]/1, [temp.res]/8: "If every valid specialization of
+ * a template ... would be ill-formed" and a dependent call's candidates:
+ * the declarations argument-dependent lookup finds from the point of
+ * instantiation (the end of the translation unit for what the notes
+ * recorded).  A name no associated namespace declares by then is
+ * undeclared: the template's definition and the declaration that
+ * instantiated it are ill-formed.
+ */
+void semantic_analysis::check_late_undeclared_calls()
+{
+    for (const LateUndeclaredCall &c : late_undeclared_calls) {
+        /* (a declaration kept as tokens may declare it) */
+        bool in_unparsed = false;
+        for (const analysed_declaration &d : declarations) {
+            if (d.result != analysis_result::not_parsed)
+                continue;
+            for (token_index i = d.node.first_token();
+                 i < d.node.end_token() && !in_unparsed; i++)
+                in_unparsed = tokens[i].kind == token_kind::identifier &&
+                              tokens.identifier(i) == c.name;
+        }
+        if (in_unparsed)
+            continue;
+        bool found = false;
+        for (uint32_t i = 0; i < c.space_count && !found; i++)
+            found = declared_in(late_undeclared_spaces[c.first_space + i],
+                                c.name, lookup_filter::any) != entity_index{};
+        if (found)
+            continue;
+        (void)ill_formed_at_token(c.at, "use of an undeclared identifier",
+                                  "basic.lookup.unqual");
+        for (analysed_declaration &d : declarations) {
+            bool contains =
+                d.node.first_token() <= c.at && c.at < d.node.end_token();
+            if (contains && d.result != analysis_result::ill_formed)
+                d.result = analysis_result::ill_formed;
+        }
+    }
+}
+
 void semantic_analysis::end_translation_unit()
 {
     instantiate_pending();
+    check_late_undeclared_calls();
 }
 
 void semantic_analysis::translation_unit()

@@ -2238,8 +2238,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                     return r;
                 looked_up = true;
             } else if (!substituting && !x.entity && set.empty() &&
-                       !x.unknown && !x.ambiguous &&
-                       !declaration_not_parsed_seen) {
+                       !x.unknown && !x.ambiguous) {
                 /* [basic.lookup.argdep]/2: arguments of no class,
                    enumeration or pointer to function type have no
                    associated namespace: nothing else is looked in */
@@ -2247,19 +2246,31 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                 size_t spelled_length = 0;
                 const char *spelled =
                     tokens.pp.identifier_spelling(name - 1, &spelled_length);
-                if (associated_namespaces(types, classes, spaces) &&
-                    classes.empty() && spaces.empty() &&
-                    !builtin_spelled(name) &&
-                    /* [lex.name]/3: an identifier with a double underscore
-                       is reserved to the implementation, which may declare
-                       it as a builtin at its use (__sync_fetch_and_add_4) */
-                    !(spelled_length >= 2 && spelled[0] == '_' &&
-                      spelled[1] == '_') &&
-                    !clang_has_builtin(tokens.files.behavior, spelled,
-                                       spelled_length))
+                bool associated = associated_namespaces(types, classes, spaces);
+                /* [lex.name]/3: an identifier with a double underscore is
+                   reserved to the implementation, which may declare it as
+                   a builtin at its use (__sync_fetch_and_add_4) */
+                bool implementation =
+                    builtin_spelled(name) ||
+                    (spelled_length >= 2 && spelled[0] == '_' &&
+                     spelled[1] == '_') ||
+                    clang_has_builtin(tokens.files.behavior, spelled,
+                                      spelled_length);
+                if (associated && classes.empty() && spaces.empty() &&
+                    !implementation && !declaration_not_parsed_seen)
                     return ill_formed_at_token(
                         t, "use of an undeclared identifier",
                         "basic.lookup.unqual");
+                /* [temp.dep.candidate]/1: the associated namespaces may
+                   still get a declaration of the name before the point of
+                   instantiation, the end of the translation unit */
+                bool sync_builtin =
+                    spelled_length > 7 && !memcmp(spelled, "__sync_", 7);
+                if (associated && instantiation_depth && !sync_builtin &&
+                    !builtin_spelled(name) &&
+                    !clang_has_builtin(tokens.files.behavior, spelled,
+                                       spelled_length))
+                    note_late_undeclared_call(t, name, spaces);
             } else if (substituting && !x.entity && set.empty() && !x.unknown &&
                        !x.ambiguous) {
                 /* [basic.lookup.argdep]: neither unqualified lookup nor

@@ -2422,6 +2422,21 @@ class semantic_analysis
     owned_array<token_index> file_asms;
     unsigned __int128 wide_variable_value(entity_index e) const;
     owned_array<analysed_declaration> declarations;
+    /* [temp.dep.candidate]/1: a call in an instantiated body whose name
+       neither unqualified lookup at the definition nor argument-dependent
+       lookup found so far; argument-dependent lookup is at the point of
+       instantiation, which for these is the end of the translation unit
+       (end_translation_unit checks the associated namespaces again) */
+    struct LateUndeclaredCall {
+        token_index at = {};
+        uint32_t name = 0;
+        uint32_t first_space = 0, space_count = 0;
+    };
+    owned_array<LateUndeclaredCall> late_undeclared_calls;
+    owned_array<entity_index> late_undeclared_spaces;
+    void check_late_undeclared_calls();
+    void note_late_undeclared_call(token_index at, uint32_t name,
+                                   const owned_array<entity_index> &spaces);
     owned_array<unsupported_construct> unsupported;
     /* the names held (note_held) by the declarations being analysed */
     owned_array<entity_index> held_pending;
