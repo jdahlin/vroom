@@ -1149,6 +1149,41 @@ analysis_result semantic_analysis::conditional_conversion(
     return analysis_result::well_formed;
 }
 
+/* the arithmetic type an operand of [expr.cond]/6 takes in the built-in
+   candidate: its own when arithmetic or an unscoped enumeration; for a
+   class, the one arithmetic type its implicit conversion functions yield
+   (false when none, several, or a conversion template) */
+bool semantic_analysis::arithmetic_conversion_of(const expression_meaning &e,
+                                                 qualified_type &to)
+{
+    const struct type &t = type_table[e.type.unqualified()];
+    if (t.kind != type_kind::class_type) {
+        to = e.type;
+        return arithmetic_or_enumeration(e.type);
+    }
+    owned_array<entity_index> functions, templates;
+    if (!visible_conversion_functions(t.entity, functions, templates) ||
+        templates.size())
+        return false;
+    qualified_type found;
+    for (entity_index f : functions) {
+        if (entity_table[f].explicit_)
+            continue;
+        expression_meaning result = conversion_function_result(f);
+        if (!is_arithmetic(result.type))
+            continue;
+        qualified_type plain =
+            qualified_type::make(result.type.unqualified(), cv_none);
+        if (found.unqualified() && found.unqualified() != plain.unqualified())
+            return false;
+        found = plain;
+    }
+    to = found;
+    if (found.unqualified())
+        return true;
+    return false;
+}
+
 /*
  * [expr.cond]/4 for operands of different types, one a class: "If exactly one
  * conversion sequence can be formed, that conversion is applied to the chosen
@@ -1211,6 +1246,31 @@ analysis_result semantic_analysis::conditional_class_operands(
                         e2 = candidate;
                     return analysis_result::well_formed;
                 }
+            }
+        }
+        /* [expr.cond]/6, [over.built]/27: the candidates
+           LR operator?:(bool, L, R) for promoted arithmetic types L and R;
+           a class operand whose one implicit conversion function (no
+           template) yields an arithmetic type converts to it, the other
+           operand is arithmetic or converts the same way, and /7.3's usual
+           arithmetic conversions follow (LLVM's ELF.h: two
+           packed_endian_specific_integral of different widths) */
+        if (conversions) {
+            qualified_type to2, to3;
+            bool one2 = arithmetic_conversion_of(e2, to2);
+            bool one3 = arithmetic_conversion_of(e3, to3);
+            if (one2 && one3) {
+                bool converted = true;
+                if (t2.kind == type_kind::class_type) {
+                    VTRY(cf, conversion_function_call(n, e2, to2, false,
+                                                      converted));
+                }
+                if (converted && t3.kind == type_kind::class_type) {
+                    VTRY(cf, conversion_function_call(n, e3, to3, false,
+                                                      converted));
+                }
+                if (converted)
+                    return analysis_result::well_formed;
             }
         }
         if (conversions)

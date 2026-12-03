@@ -9360,6 +9360,8 @@ class semantic_analysis
        inherited") */
     bool has_conversion_function_templates(entity_index c);
     bool has_conversion_functions(entity_index c) const;
+    bool arithmetic_conversion_of(const expression_meaning &e,
+                                  qualified_type &to);
     /* whether a conversion function of class c, or a specialization of one
        of its templates deduced for to, may yield an lvalue (true when not
        known) */
