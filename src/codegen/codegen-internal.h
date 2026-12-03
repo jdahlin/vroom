@@ -1721,6 +1721,27 @@ VPRIV void codegen_debug_row_add(
 VPRIV void codegen_debug_rows_remap(codegen_context *e, uint32_t *j, uint32_t k,
                                     uint32_t n); /* compaction, k ascending */
 /* asm.c */
+namespace codegen
+{
+enum {
+    A64_ASM_OPERAND_REGISTER,
+    A64_ASM_OPERAND_IMMEDIATE,
+    A64_ASM_OPERAND_MEMORY,
+    A64_ASM_OPERAND_ZERO,
+    A64_ASM_OPERAND_VECTOR_REGISTER
+};
+struct a64_asm_operand {
+    uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;
+    codegen_value value; /* A64_ASM_OPERAND_IMMEDIATE: the constant / address */
+    codegen_lvalue lvalue; /* outputs: where the result goes */
+    cc::ast_qualified_type type;
+    uint32_t name;
+};
+VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
+                                   const ast_asm_statement *a, uint32_t loc,
+                                   const a64_asm_operand *op,
+                                   const uint32_t *labels);
+} // namespace codegen
 VPRIV void a64_asm_emit(codegen_context *e, uint32_t n);
 /* func.c */
 VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start);
