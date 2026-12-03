@@ -90,7 +90,15 @@ static uint32_t virbuild_find_first_set(codegen_context *e, uint32_t ty,
     uint32_t zero = virbuild_constant_integer(e, ty, 0);
     uint32_t nz = virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
                                        1, x, zero, 0);
-    uint32_t t = virbuild_insn_append(e, vir::VIR_OP_CTZ, ty, 0, x, 0, 0);
+    /* (the top bit set: never zero, and the lowest set bit of a nonzero x unchanged) */
+    int64_t top = INT64_MIN;
+    if (ty == vir::VIR_TYPE_I32)
+        top = INT32_MIN;
+    uint32_t t = virbuild_insn_append(
+        e, vir::VIR_OP_CTZ, ty, vir::VIR_INSN_FLAG_NZ,
+        virbuild_insn_append(e, vir::VIR_OP_OR, ty, 0, x,
+                             virbuild_constant_integer(e, ty, top), 0),
+        0, 0);
     t = virbuild_insn_append(e, vir::VIR_OP_ADD, ty, 0, t,
                              virbuild_constant_integer(e, ty, 1), 0);
     return virbuild_insn_append(e, vir::VIR_OP_SELECT, ty, 0, nz, t, zero);
