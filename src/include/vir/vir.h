@@ -222,10 +222,15 @@ enum {
                 when __builtin_longjmp comes back (every register then lost) */
     VIR_OP_LONGJMP =
         104, /* __builtin_longjmp to the buffer at a (a terminator) */
+    VIR_OP_HINT =
+        107, /* arm64: the hint or barrier instruction word a (nop, yield, wfe, wfi, sev, sevl,
+                clrex, isb, dmb, dsb); memory as a barrier */
+    VIR_OP_FPCONTROL =
+        106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
     VIR_OP_DEBUGTRAP =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
     VIR_OP_X87 =
-        106, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
+        108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256

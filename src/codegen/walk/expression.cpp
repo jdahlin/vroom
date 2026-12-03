@@ -4672,6 +4672,40 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
     case cc::CC_BUILTIN_TRAP:
         Target::op_trap(e);
         return codegen_value_constant(0);
+    case cc::CC_BUILTIN_ARM_NOP:
+    case cc::CC_BUILTIN_ARM_YIELD:
+    case cc::CC_BUILTIN_ARM_WFE:
+    case cc::CC_BUILTIN_ARM_WFI:
+    case cc::CC_BUILTIN_ARM_SEV:
+    case cc::CC_BUILTIN_ARM_SEVL:
+    case cc::CC_BUILTIN_ARM_CLREX:
+    case cc::CC_BUILTIN_ARM_ISB:
+    case cc::CC_BUILTIN_ARM_DMB:
+    case cc::CC_BUILTIN_ARM_DSB:
+        /* (VIR's: the words of arm64's builtin.cpp; barriers take CRm, their operand) */
+        if constexpr (Target::is_vir) {
+            static const uint32_t words[] = {
+                0xd503201f, 0xd503203f, 0xd503205f, 0xd503207f, 0xd503209f,
+                0xd50320bf, 0xd5033f5f, 0xd50330df, 0xd50330bf, 0xd503309f};
+            static_assert(cc::CC_BUILTIN_ARM_DSB - cc::CC_BUILTIN_ARM_NOP == 9);
+            uint32_t word = words[x->aux - cc::CC_BUILTIN_ARM_NOP];
+            if (x->aux >= cc::CC_BUILTIN_ARM_ISB) {
+                cc::Value cv = {0};
+                if (!cc::eval(c, arg[0], &cv) ||
+                    cv.kind != cc::CC_VALUE_INTEGER)
+                    break;
+                word |= static_cast<uint32_t>(cv.i & 15) << 8;
+            }
+            if (e->is_reachable)
+                Target::op_hint(e, word);
+            return codegen_value_none();
+        }
+        break;
+    case cc::CC_BUILTIN_FLT_ROUNDS:
+        if constexpr (Target::is_vir) {
+            return Target::op_flt_rounds(e);
+        }
+        break;
     case cc::CC_BUILTIN_DEBUGTRAP:
     case cc::CC_BUILTIN_ARM_TRAP:
         /* (VIR's: the direct emitters lower these themselves) */

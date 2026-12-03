@@ -745,13 +745,8 @@ VPRIV bool virbuild_i128mem(void)
 {
     return true;
 }
-/* A SysV or AAPCS64 __int128 crosses the same two integer registers as a
- * pair of uint64_t (AAPCS64: an even-numbered pair). The walker represents both as the address of a 16-byte object. */
-static void virbuild_wide_target_check(codegen_context *e)
-{
-    if (CODEGEN_IS_WIN64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
-}
+/* The walker represents an __int128 as the address of a 16-byte object, its arithmetic two
+ * words (any target; a helper call: lower-call.cpp). */
 
 VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
                                        uint32_t hi)
@@ -801,7 +796,6 @@ using codegen::virbuild_wide_unpack;
 
 VPRIV codegen_value virbuild_wconst(codegen_context *e, i128 v)
 {
-    virbuild_wide_target_check(e);
     return virbuild_wide_pack(
         e,
         virbuild_constant_integer(
@@ -820,7 +814,6 @@ VPRIV codegen_value virbuild_wbitint(codegen_context *e, codegen_value v,
         return v;
     if (bits <= 64)
         virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
-    virbuild_wide_target_check(e);
     uint32_t w[2];
     virbuild_wide_unpack(e, v, w);
     uint32_t k = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 128 - bits);
@@ -3190,7 +3183,6 @@ VPRIV codegen_value virbuild_wbin(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
     uint32_t x[2], y[2], lo, hi;
-    virbuild_wide_target_check(e);
     virbuild_wide_unpack(e, a, x);
     if (op == lex::LEX_TOKEN_LESS_LESS ||
         op == lex::LEX_TOKEN_GREATER_GREATER) {
@@ -3362,7 +3354,6 @@ VPRIV codegen_value virbuild_wcmp(codegen_context *e, int op, bool sgn,
                                   codegen_value a, codegen_value b)
 {
     uint32_t x[2], y[2];
-    virbuild_wide_target_check(e);
     /* A switch reuses its selector after every comparison. */
     int q = virbuild_treg(e);
     virbuild_wide_unpack(e, a, x);
@@ -3441,7 +3432,6 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
                                   cc::ast_qualified_type to)
 {
     cc::Context *c = e->compile_context;
-    virbuild_wide_target_check(e);
     bool fw = KIND(c, from) == cc::AST_TYPE_INT128 ||
               KIND(c, from) == cc::AST_TYPE_UINT128;
     bool tw = KIND(c, to) == cc::AST_TYPE_INT128 ||

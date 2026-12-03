@@ -1,4 +1,5 @@
 /* vcc-noref: clang rejects __builtin_setjmp on arm64 */
+/* vcc-skip-vflags: -fno-vir (arm64's direct emitter has no __builtin_setjmp) */
 /* __builtin_setjmp/__builtin_longjmp on arm64 (VIR's setjmp and longjmp): the
    buffer holds x29, the resume address and sp; at the resume every register is
    lost, so values live across are kept in the frame, and the callee-saved

@@ -383,6 +383,8 @@ other than to equal values, must clear its UB flags (R2).
 | 100 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
 | 101 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
 | 102 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
+| 105 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
+| 104 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
 | 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
@@ -457,7 +459,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
-| 106 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
+| 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -496,7 +498,7 @@ shift into an `f32`'s high half and rounds through `__truncsfbf2` or
 7.6.3 x86-64's x87 `long double` (80 bits: 64 of significand with an
 explicit integer bit, 15 of exponent, the sign; MinGW-w64's too) is a 16-byte
 object in a slot, its value in bytes 0-9, as on the direct emitter.  Its
-arithmetic is the target instruction `x87` (#106) on objects' addresses: `a`
+arithmetic is the target instruction `x87` (#108) on objects' addresses: `a`
 the object it writes (or reads, for a result in a register), `b` the other
 operand, `c` what it does (`VIR_X87_*`, include/vir/vir.h): `add` `sub` `mul`
 `div` (`*a = *a op *b`; the builder copies the left operand to a new object
