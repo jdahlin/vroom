@@ -1945,6 +1945,10 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         if (held) {
             bool ambiguous = false;
             entity_index from = current_class();
+            /* [class.access.base]/5: only a qualified name has a naming
+               class of its own; an unqualified one is named where the
+               lookup found it, as before */
+            entity_index qualified_in = named_in;
             if (!named_in)
                 named_in = entity_table[held].enclosing;
             /* (*this) is the object where this class is, or is derived
@@ -1975,7 +1979,8 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                nested-name-specifier names (a using-declaration there
                gave the member its access) */
             return member_template_call(n, held, implied, arguments, early,
-                                        as_written, written_at, m, named_in);
+                                        as_written, written_at, m,
+                                        qualified_in);
         }
         adl_template_found = false;
         {
