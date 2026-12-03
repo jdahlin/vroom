@@ -943,8 +943,17 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         a64_vir_call_lower(L, b, i, in);
         a64_eh_call_end(e, site);
-        if (in->type == vir::VIR_TYPE_MULTI)
+        /* (a result in several registers: its projections at the normal block's start read them,
+           so that edge must not move anything first) */
+        if (in->type == vir::VIR_TYPE_MULTI &&
+            !a64_vir_edge_is_plain(L, b, 0)) {
+            snprintf(L->context->vir_builder->failure_detail,
+                     sizeof L->context->vir_builder->failure_detail,
+                     "moves on the normal edge of b%u, a result in several "
+                     "registers",
+                     b);
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
+        }
         if (res !=
             vir::
                 VIR_REGISTER_NONE) { /* the result from x0 or v0 (on the normal path only) */
@@ -972,7 +981,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         VIR_OP_LANDINGPAD: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
         return;
     case vir::VIR_OP_PROJ:
-        if (f->insns[in->a].op == vir::VIR_OP_CALL) {
+        if (f->insns[in->a].op == vir::VIR_OP_CALL ||
+            f->insns[in->a].op == vir::VIR_OP_INVOKE) {
             /* (the allocator put it in its result register: x0-x3 or v0-v3) */
             if (res != vir::VIR_REGISTER_NONE &&
                 !a64_vir_register_is_float(res) &&
@@ -991,15 +1001,6 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
-        /* a try block's selector: refused until an invoke's normal edge keeps its moves here (a value defined
-           by the invoke's result and live into a pad lost its move to the callee-saved register,
-           doc/PLAN-vir-eh.md E8); the direct emitter runs the function */
-        if (in->b == 1) {
-            snprintf(L->context->vir_builder->failure_detail,
-                     sizeof L->context->vir_builder->failure_detail,
-                     "a try block's selector");
-            a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
-        }
         /* (the allocator put it in x0, the exception, or x1, the selector) */
         if (res != vir::VIR_REGISTER_NONE && rd != static_cast<int>(in->b))
             a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));

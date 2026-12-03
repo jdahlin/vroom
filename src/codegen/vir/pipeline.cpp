@@ -86,6 +86,8 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             /* (a pad takes no parameters: 8.8; values reach it through slots) */
             if (V->blocks[b].first_parameter) {
                 V->failure_reason = VIRBUILD_FAILURE(exceptions);
+                snprintf(V->failure_detail, sizeof V->failure_detail,
+                         "a landing pad takes parameters");
                 return false;
             }
             f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;

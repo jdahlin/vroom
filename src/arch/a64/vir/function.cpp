@@ -422,13 +422,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             ao.shrink = true;
             ao.no_frame = a64_vir_thread_state_instance.needs_fallthrough;
         }
-        /* (an invoke's projections are in its normal block, not after it, as the allocator wants them) */
-        for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == vir::VIR_OP_INVOKE &&
-                f->insns[i].type == vir::VIR_TYPE_MULTI) {
-                *why = VIRBUILD_FAILURE(exceptions_lowering);
-                return false;
-            }
         if (!vir::alloc(f, &V->loops, &regs, &ao, &V->allocation)) {
             *why = VIRBUILD_FAILURE(allocation_failed);
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s",
