@@ -2305,9 +2305,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (!(whole & element_place) && state.objects[whole].opaque) {
             /* an inherited member function called on such an object
                (SkSpan's size()): the base class subobject nothing is read
-               through stands as the object (as base_subobject_place) */
-            if (state.member_call_object &&
-                entity_table[x.entity_b()].base_subobject) {
+               through stands as the object (as base_subobject_place); so
+               does a member of class type the member function is called
+               on (std::array's size() of a local's member,
+               static_assert(p.A.size() == p.B.size())): the call takes
+               its address, which it does not make the result */
+            if (state.member_call_object) {
                 object = whole;
                 return constness::constant;
             }
