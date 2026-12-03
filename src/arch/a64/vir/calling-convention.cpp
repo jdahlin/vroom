@@ -123,6 +123,9 @@ VPRIV uint32_t a64_vir_arguments_assign(
         bool in_registers =
             !(darwin && (VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED));
 
+        if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG &&
+            !VIR_GROUP_PIECE_COUNT(w0))
+            continue; /* (an empty record: nothing) */
         if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM) {
             pc = vir::VIR_CLASS_INT;
             size = 8;

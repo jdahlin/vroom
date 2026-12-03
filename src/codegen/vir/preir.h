@@ -398,6 +398,14 @@ VPRIV void virbuild_vector_half(codegen_context *e, int ra, int at,
 VPRIV void virbuild_vector_dot(codegen_context *e, uint32_t vt, const int *r,
                                const codegen_lvalue *d);
 VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes);
+namespace codegen
+{
+VPRIV bool virbuild_small_vector_result(codegen_context *e,
+                                        cc::ast_qualified_type t, uint32_t *n,
+                                        uint32_t *es, uint32_t *stride);
+VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
+                                                 cc::ast_qualified_type t);
+} // namespace codegen
 VPRIV void virbuild_vector_binary(codegen_context *e, uint32_t op,
                                   uint32_t code, uint32_t vt, int lane, int ra,
                                   int rb, const codegen_lvalue *d, int at = 0);

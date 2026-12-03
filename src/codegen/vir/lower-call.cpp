@@ -143,8 +143,18 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         /* (of binary128 members, or of 16-byte vectors: as many q registers) */
         if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 16)
             hfa_member = 16;
-        if (!size || (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) ||
-            codegen_type_alignment(c, t) > 16) {
+        /* (an empty C record, of size 0: no register and no stack, as clang) */
+        if (!size) {
+            memset(a, 0, sizeof *a);
+            a->is_unnamed = unnamed;
+            a->is_record = true;
+            a->align = 8;
+            return;
+        }
+        /* (a homogeneous aggregate aligned to 32 or 64 bytes: its members in
+           v registers all the same, 16-aligned on the stack as clang) */
+        if ((!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count)) ||
+            (!hfa_member && codegen_type_alignment(c, t) > 16)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "a64 record sz=%llu al=%u hfa=%d",
@@ -214,6 +224,105 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     a->classes[0] = a->classes[1] =
         codegen_type_is_float(c, t) ? WALK_ARGUMENT_SSE : WALK_ARGUMENT_INTEGER;
 }
+
+namespace codegen
+{
+/* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
+   legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
+   bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
+VPRIV bool virbuild_small_vector_result(codegen_context *e,
+                                        cc::ast_qualified_type t, uint32_t *n,
+                                        uint32_t *es, uint32_t *stride)
+{
+    cc::Context *c = e->compile_context;
+    if (CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, t) ||
+        codegen_type_is_bool_vector(c, t) || codegen_type_size(c, t) > 4)
+        return false;
+    uint32_t size = static_cast<uint32_t>(codegen_type_size(c, t));
+    *n = T(c, t)->n;
+    *es = size;
+    *stride = 0;
+    if (*n > 1) {
+        *es = size / *n;
+        *stride = 8 / *n;
+    }
+    return true;
+}
+
+/* the value of such a result at [raddr]: an f64 of its widened lanes, or
+   an f32 of its one lane's bits */
+VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
+                                                 cc::ast_qualified_type t)
+{
+    uint32_t n, es, stride;
+    virbuild_small_vector_result(e, t, &n, &es, &stride);
+    int q = virbuild_treg(e);
+    if (n <= 1) {
+        codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(raddr),
+                             .align = 1};
+        virbuild_load(e, q, &at, static_cast<int>(es), false);
+        uint32_t v = virbuild_insn_append(
+            e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
+            virbuild_register_read(e, q, vir::VIR_TYPE_I32), 0, 0);
+        virbuild_tfree(e, q);
+        return v;
+    }
+    uint32_t acc = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
+    for (uint32_t k = 0; k < n; k++) {
+        codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(raddr),
+                             .align = 1,
+                             .offset = static_cast<int64_t>(k * es)};
+        virbuild_load(e, q, &at, static_cast<int>(es), false);
+        uint32_t lane = virbuild_register_read(e, q, vir::VIR_TYPE_I64);
+        if (k)
+            lane = virbuild_insn_append(
+                e, vir::VIR_OP_SHL, vir::VIR_TYPE_I64, 0, lane,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64, 8 * stride * k),
+                0);
+        acc = virbuild_insn_append(e, vir::VIR_OP_OR, vir::VIR_TYPE_I64, 0, acc,
+                                   lane, 0);
+    }
+    virbuild_tfree(e, q);
+    return virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                                acc, 0, 0);
+}
+} // namespace codegen
+
+namespace
+{
+/* such a result of a call, v, into its slot at off */
+void virbuild_small_vector_result_store(codegen_context *e, uint32_t v,
+                                        cc::ast_qualified_type t, int64_t off)
+{
+    uint32_t n, es, stride;
+    codegen::virbuild_small_vector_result(e, t, &n, &es, &stride);
+    int q = virbuild_treg(e);
+    uint32_t ity = vir::VIR_TYPE_I64;
+    if (n <= 1)
+        ity = vir::VIR_TYPE_I32;
+    uint32_t bits =
+        virbuild_insn_append(e, vir::VIR_OP_BITCAST, ity, 0, v, 0, 0);
+    if (n <= 1)
+        bits = virbuild_insn_append(e, vir::VIR_OP_EXT, vir::VIR_TYPE_I64, 2,
+                                    bits, 0, 0);
+    for (uint32_t k = 0; k < n || (!k && n <= 1); k++) {
+        uint32_t lane = bits;
+        if (k)
+            lane = virbuild_insn_append(
+                e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, bits,
+                virbuild_constant_integer(e, vir::VIR_TYPE_I64, 8 * stride * k),
+                0);
+        virbuild_register_write(e, q, lane);
+        codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
+                             .align = 1,
+                             .offset = off + static_cast<int64_t>(k * es)};
+        virbuild_store(e, q, &at, static_cast<int>(es));
+    }
+    virbuild_tfree(e, q);
+}
+} // namespace
 
 /* where piece j of a is, from its start: an eightbyte, or a member of a
    homogeneous floating-point aggregate */
@@ -407,14 +516,16 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         walk_argument r;
 
         virbuild_classify(e, rt, &r, false);
-        /* (clang returns a vector of up to 4 bytes widened, a lane of 16
-         * bits per byte, in d0: not yet) */
-        if (!CODEGEN_IS_X64(c) && codegen_type_is_vector(c, rt) &&
-            r.size <= 4) {
-            snprintf(V->failure_detail, sizeof V->failure_detail,
-                     "a64 vector result sz=%llu",
-                     static_cast<unsigned long long>(r.size));
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        uint32_t lanes, es, stride;
+        if (codegen::virbuild_small_vector_result(e, rt, &lanes, &es,
+                                                  &stride)) {
+            /* (in d0, or s0 for one lane: see virbuild_small_vector_result) */
+            r.is_record = false;
+            r.classes[0] = WALK_ARGUMENT_SSE;
+            if (lanes > 1)
+                r.size = 8;
+            else
+                r.size = 4;
         }
         *rpc = virbuild_call_group_pack(&r, &V->extra[o + 1], true);
     }
@@ -646,6 +757,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
         virbuild_vector_store(
             e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
+        return codegen_value_constant(0);
+    }
+    uint32_t lanes, es, stride;
+    if (r && !sret &&
+        codegen::virbuild_small_vector_result(e, rt, &lanes, &es, &stride)) {
+        virbuild_small_vector_result_store(e, v, rt, r->slot);
         return codegen_value_constant(0);
     }
     if (r && !sret && r->eightbyte_count) {

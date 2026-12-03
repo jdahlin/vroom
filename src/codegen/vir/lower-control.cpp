@@ -646,7 +646,17 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
     codegen_lvalue at = {
         .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r->slot};
     int q;
-    if (!r->is_in_memory && r->is_vector && !r->is_record) {
+    uint32_t lanes, es, stride;
+    if (codegen::virbuild_small_vector_result(e, e->walk_state->return_type,
+                                              &lanes, &es, &stride)) {
+        uint32_t v = codegen::virbuild_small_vector_result_pack(
+            e, raddr, e->walk_state->return_type);
+        virbuild_variable_write(e,
+                                static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
+                                e->vir_builder->current_block, v);
+        e->vir_builder->result_type = virbuild_value_type(e, v);
+        q = -1;
+    } else if (!r->is_in_memory && r->is_vector && !r->is_record) {
         uint32_t ty = vir::VIR_TYPE_I64X2;
         if (r->size == 32)
             ty = vir::VIR_TYPE_I64X4;
