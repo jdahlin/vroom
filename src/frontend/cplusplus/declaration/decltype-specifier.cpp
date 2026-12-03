@@ -73,9 +73,13 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
             type = m.type;
             return true;
         }
-        /* an enumerator: a prvalue of its enumeration's type */
-        if (n.kind == semantic_kind::constant &&
-            m.category == value_category::prvalue) {
+        /* an enumerator, or a non-type template parameter of a non-class
+           type, whose argument replaced it ([temp.param]/6: a prvalue; a
+           function's or member's address, a null pointer, a constant):
+           the prvalue's type, which is the parameter's after any type
+           deduction ([dcl.type.decltype]/1.3), the other id-expressions
+           being lvalues */
+        if (m.category == value_category::prvalue) {
             type = m.type;
             return true;
         }
