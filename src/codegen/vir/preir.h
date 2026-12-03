@@ -586,6 +586,10 @@ namespace codegen
 {
 /* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */
 VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
+VPRIV uint32_t virbuild_half_piece_load(codegen_context *e,
+                                        const codegen_lvalue *at);
+VPRIV void virbuild_half_piece_store(codegen_context *e, uint32_t v,
+                                     const codegen_lvalue *at);
 VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
                                     cc::ast_qualified_type rt,
                                     const cc::ast_qualified_type *types,

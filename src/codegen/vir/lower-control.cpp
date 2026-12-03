@@ -801,6 +801,17 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                     e->vir_builder->current_block, v);
                 continue;
             }
+            if (r->piece_bytes == 2) {
+                at =
+                    VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                                .register_number = (uint8_t)(raddr),
+                                .offset = codegen::virbuild_piece_offset(r, j));
+                virbuild_variable_write(
+                    e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
+                    e->vir_builder->current_block,
+                    codegen::virbuild_half_piece_load(e, &at));
+                continue;
+            }
             if (r->classes[j] == WALK_ARGUMENT_INTEGER) {
                 ty = vir::VIR_TYPE_I64;
             } else if (r->size == 4 || r->piece_bytes == 4) {

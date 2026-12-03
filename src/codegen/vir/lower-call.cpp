@@ -304,6 +304,9 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         /* (of 8-byte vectors: as many d registers, their bits as doubles') */
         if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 8)
             hfa_member = 8;
+        /* (of halves, _Float16 or __bf16: as many h registers) */
+        if (!hfa_member && a64_abi_hfa_classify(c, t, &hfa_count) == 2)
+            hfa_member = 2;
         /* (an empty C record, of size 0: no register and no stack, as clang) */
         if (!size) {
             memset(a, 0, sizeof *a);
@@ -619,6 +622,32 @@ VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j)
         return static_cast<int64_t>(a->piece_bytes) * j;
     return 8 * static_cast<int64_t>(j);
 }
+
+/* a half member of a homogeneous aggregate (AAPCS64 C.2-C.4: an h register,
+   VIR's f32 piece with the half's bits in its low 16): loaded from and
+   stored to its 2 bytes through a general register */
+VPRIV uint32_t virbuild_half_piece_load(codegen_context *e,
+                                        const codegen_lvalue *at)
+{
+    int q = virbuild_treg(e);
+    virbuild_load(e, q, at, 2, false);
+    uint32_t bits = virbuild_register_read(e, q, vir::VIR_TYPE_I32);
+    virbuild_tfree(e, q);
+    return virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
+                                bits, 0, 0);
+}
+
+VPRIV void virbuild_half_piece_store(codegen_context *e, uint32_t v,
+                                     const codegen_lvalue *at)
+{
+    int q = virbuild_treg(e);
+    virbuild_register_write(e, q,
+                            virbuild_insn_append(e, vir::VIR_OP_BITCAST,
+                                                 vir::VIR_TYPE_I32, 0, v, 0,
+                                                 0));
+    virbuild_store(e, q, at, 2);
+    virbuild_tfree(e, q);
+}
 } // namespace codegen
 
 /* an argument passed as its address: in memory, or Windows x64's vector or __int128 (is_sse_up:
@@ -649,7 +678,7 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
         return vir::VIR_CLASS_V256;
     if (a->piece_bytes == 64)
         return vir::VIR_CLASS_V512;
-    if (a->piece_bytes == 4)
+    if (a->piece_bytes == 4 || a->piece_bytes == 2)
         return vir::VIR_CLASS_F32;
     if (a->piece_bytes == 8)
         return vir::VIR_CLASS_F64;
@@ -1272,9 +1301,15 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                 virbuild_tfree(e, rs);
                 virbuild_tfree(e, rd);
                 x = virbuild_call_slot_pointer(e, to.offset);
-            } else if (by_reference)
+            } else if (by_reference) {
                 x = virbuild_call_slot_pointer(e, argument.slot);
-            else if (vir::type_is_vector(ty))
+            } else if (argument.piece_bytes == 2) {
+                codegen_lvalue at = {
+                    .kind = CODEGEN_LVALUE_FRAME,
+                    .offset = argument.slot +
+                              codegen::virbuild_piece_offset(&argument, j)};
+                x = codegen::virbuild_half_piece_load(e, &at);
+            } else if (vir::type_is_vector(ty))
                 x = virbuild_call_vector_load(
                     e,
                     argument.slot +
@@ -1396,6 +1431,13 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
                     .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
                 virbuild_vector_store(e, values[j],
                                       virbuild_pass_class_type(pc), &at);
+                continue;
+            }
+            if (r->piece_bytes == 2) {
+                codegen_lvalue half_at = {
+                    .kind = CODEGEN_LVALUE_FRAME,
+                    .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
+                codegen::virbuild_half_piece_store(e, values[j], &half_at);
                 continue;
             }
             if (pc == vir::VIR_CLASS_INT) {
@@ -1665,6 +1707,13 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
                             base + codegen::virbuild_piece_offset(&a[k], j);
                         virbuild_vector_store(e, v + static_cast<uint32_t>(j),
                                               vir::VIR_TYPE_I64X2, &at);
+                        continue;
+                    }
+                    if (a[k].piece_bytes == 2) {
+                        at.offset =
+                            base + codegen::virbuild_piece_offset(&a[k], j);
+                        codegen::virbuild_half_piece_store(
+                            e, v + static_cast<uint32_t>(j), &at);
                         continue;
                     }
                     if (j) {
