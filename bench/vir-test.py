@@ -172,7 +172,7 @@ def main():
         mutate_all(mut, seed, jobs)
     ts = tests(pat)
     if not os.path.exists(VIRTEST):
-        sys.exit(f'{VIRTEST} not built: make -C src vcc')
+        sys.exit(f'{VIRTEST} not built: bench/vccbuild.py vcc')
     if bless:
         if not pat:
             sys.exit('--bless needs a PATTERN (a part of the test path)')

@@ -5,7 +5,7 @@
 // command.  There is one mode: nothing selects it.
 //
 // A prototype in hosted C++20 with the standard library, built with the host
-// compiler (make -C src vbuild).
+// compiler (bench/vccbuild.py vbuild).
 #pragma once
 
 #include <cstdint>

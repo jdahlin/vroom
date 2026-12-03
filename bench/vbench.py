@@ -279,8 +279,12 @@ def cmd_check(bin, base, quick):
 
 def tree_dir(sha_):
     """the compiler's directory at a revision: src/, or ccs/ before doc/PLAN-tree.md T1"""
-    p = subprocess.run(['git', '-C', R, 'cat-file', '-e', f'{sha_}:src/Makefile'], capture_output=True)
+    p = subprocess.run(['git', '-C', R, 'cat-file', '-e', f'{sha_}:src'], capture_output=True)
     return 'src' if p.returncode == 0 else 'ccs'
+
+def base_out(d, top):
+    """where a revision's build puts vcc: the Makefile's OUT, build/<top>"""
+    return f'{d}/build/linux/{top}' if sys.platform.startswith('linux') else f'{d}/build/{top}'
 
 def cmd_mkbase(rev, quiet=False):
     if not rev:
@@ -301,12 +305,19 @@ def cmd_mkbase(rev, quiet=False):
                              if subprocess.run(['git', '-C', R, 'cat-file', '-e', f'{sha_}:{q}'], capture_output=True).returncode == 0]
             a = subprocess.run(['git', '-C', R, 'archive', sha_, *paths], capture_output=True, check=True).stdout
             subprocess.run(['tar', '-x', '-C', d], input=a, check=True)
-            p = subprocess.run(['make', '-C', f'{d}/{top}', '-j', '6', 'vcc'], capture_output=True, text=True)
-            if p.returncode: die(f'base build failed:\n{p.stdout[-1500:]}{p.stderr[-1500:]}')
+            if os.path.exists(f'{d}/{top}/CMakeLists.txt'):	# CMake since the Makefile went
+                import vccbuild
+                log = f'{d}/build.log'
+                with open(log, 'w') as f:
+                    rc = vccbuild.build(['vcc'], base_out(d, top), 6, src=f'{d}/{top}', stdout=f, stderr=subprocess.STDOUT)
+                if rc: die(f'base build failed:\n{open(log).read()[-3000:]}')
+            else:
+                p = subprocess.run(['make', '-C', f'{d}/{top}', '-j', '6', 'vcc'], capture_output=True, text=True)
+                if p.returncode: die(f'base build failed:\n{p.stdout[-1500:]}{p.stderr[-1500:]}')
             open(f'{d}/ok', 'w').close()
         finally: os.rmdir(f'{d}.lock')
-    top = tree_dir(sha_)	# the Makefile's OUT is build/<top>
-    out = f'{d}/build/linux/{top}' if sys.platform.startswith('linux') else f'{d}/build/{top}'
+    top = tree_dir(sha_)
+    out = base_out(d, top)
     if not quiet: print(out)
     return out
 

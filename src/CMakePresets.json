@@ -1,0 +1,44 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "vcc",
+      "displayName": "vcc tools (make vcc)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../build/cmake/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_ASM_COMPILER": "clang"
+      }
+    },
+    {
+      "name": "vcc-parts",
+      "inherits": "vcc",
+      "displayName": "file by file (make VCC_UNITY=), every file compiles alone",
+      "cacheVariables": {
+        "VCC_UNITY": "OFF",
+        "VCC_OUT": "${sourceDir}/../build/src-parts"
+      }
+    },
+    {
+      "name": "vcc-asan",
+      "inherits": "vcc",
+      "displayName": "ASan + UBSan (make vcc-asan)",
+      "cacheVariables": { "VCC_SANITIZE": "address" }
+    },
+    {
+      "name": "vcc-tsan",
+      "inherits": "vcc",
+      "displayName": "TSan (make vcc-tsan)",
+      "cacheVariables": { "VCC_SANITIZE": "thread" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "vcc", "configurePreset": "vcc" },
+    { "name": "vcc-parts", "configurePreset": "vcc-parts" },
+    { "name": "vcc-asan", "configurePreset": "vcc-asan" },
+    { "name": "vcc-tsan", "configurePreset": "vcc-tsan" }
+  ]
+}

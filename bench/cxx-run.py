@@ -265,7 +265,7 @@ def main():
         else:
             pattern = a
     if not os.path.exists(VPP):
-        sys.exit(f'cxx-run: no {VPP} (make -C src vcc)')
+        sys.exit(f'cxx-run: no {VPP} (bench/vccbuild.py vcc)')
     clang = subprocess.run([ct.CL, '--version'], capture_output=True, text=True).stdout
     ORACLE = ct.build_rt() + clang
     names = sorted([f[:-4] for f in os.listdir(TESTS)

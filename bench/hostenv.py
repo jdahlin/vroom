@@ -13,7 +13,7 @@
          host tools) or work/build-linux (Linux: clang, glibc host tools);
          override with $VCC_KTREE.  PPREF/ASREF: clang's reference outputs
          for that tree (work/ppref, work/asref; -linux suffix on Linux)
-  BUILD  where `make -C src` puts vcc: build/src on macOS, build/linux/src
+  BUILD  where bench/vccbuild.py puts vcc: build/src on macOS, build/linux/src
          on Linux (the tree may be shared with a Mac through a bind mount);
          override with $VCC_BUILD
 """

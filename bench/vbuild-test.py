@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vbuild-test.py: vbuild against ninja on a generated C++ project: after each
 change both rebuild the same outputs, agree on success and build a program with
-the same output.  Needs ninja, clang++ (the link, libc++), `make -C src vcc
+the same output.  Needs ninja, clang++ (the link, libc++), `bench/vccbuild.py vcc
 vbuild`.  Not in CI yet.
 
   bench/vbuild-test.py [--bin-dir DIR]
