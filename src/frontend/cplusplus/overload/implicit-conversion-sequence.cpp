@@ -619,6 +619,25 @@ semantic_analysis::class_sequence(const expression_meaning &a,
         if (c <= 0)
             alike.append(index);
     }
+    /* [over.match.copy]/1.1: a constructor of no parameters and an
+       ellipsis converts any argument too ([over.ics.ellipsis]/1: its
+       argument's sequence is an ellipsis conversion sequence, worse than
+       any standard one), so it is chosen when no other is (googletest's
+       Ignore(...)) */
+    if (best.kind == sequence::form::bad && !unknown)
+        for (size_t index = 0; index < constructors.size(); index++) {
+            entity_index k = constructors[index];
+            const struct type &f =
+                type_table[entity_table[k].type.unqualified()];
+            if (entity_table[k].explicit_ || f.parameter_count != 0 ||
+                !f.variadic)
+                continue;
+            best = of_form(sequence::form::standard);
+            best.function = k;
+            alike.clear();
+            alike.append(index);
+            break;
+        }
     /* [over.match.best]/2.4: of conversions alike, "F1 is not a function
        template specialization and F2 is a function template
        specialization" makes F1 better (json's basic_json(value_t) over

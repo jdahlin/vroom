@@ -1830,10 +1830,7 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
     bool static_member = false;
     if (x.enclosing &&
         entity_table[x.enclosing].kind == entity_kind::class_type)
-        /* (not one of a class template specialization whose definition
-           is not instantiated yet: [temp.inst]/4 the argument would need
-           it) */
-        static_member = !x.nonstatic_member && !x.member_body_deferred;
+        static_member = !x.nonstatic_member;
     /* [temp.arg.nontype]/2 (C++17): an object of static storage duration
        declared in a block (V8's static constexpr char replacement[] in a
        function, the argument of CopyEscapedRaw<replacement>) */
@@ -1853,6 +1850,13 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
             (!entity_table[owner].inline_ ||
              entity_table[owner].linkage_of_name == linkage::internal);
     }
+    /* [temp.inst]/4: the address names the member function of a class
+       template specialization whose definition is not instantiated yet:
+       the argument odr-uses it ([basic.def.odr]/5), so it is instantiated
+       with the translation unit's other needed members */
+    if (static_member && x.kind == entity_kind::function &&
+        x.member_body_deferred)
+        entity_table[e].member_definition_needed = true;
     if ((x.kind != entity_kind::variable && x.kind != entity_kind::function) ||
         (x.instantiation && x.kind != entity_kind::function) ||
         (x.details().next_overload && !selected) ||

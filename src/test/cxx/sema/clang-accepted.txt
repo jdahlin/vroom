@@ -4548,6 +4548,7 @@ SemaTemplate/stmt-expr.cpp:5 -std=gnu++17
 SemaTemplate/temp.cpp:14 -std=gnu++17
 SemaTemplate/temp_arg.cpp:24 -std=gnu++17
 SemaTemplate/temp_arg_nontype.cpp:193 -std=c++98 -Wconversion
+SemaTemplate/temp_arg_nontype.cpp:200 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:352 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:438 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:445 -std=c++98 -Wconversion
