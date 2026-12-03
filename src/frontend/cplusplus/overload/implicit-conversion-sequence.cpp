@@ -141,17 +141,19 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
            Conversions; a scoped enumeration converts implicitly to nothing
            ([dcl.enum]/10) */
         const entity &e = entity_table[f.entity];
-        if (e.details().underlying == fundamental_type::none)
+        if (e.enum_properties().underlying == fundamental_type::none)
             return of_form(sequence::form::unknown);
-        if (e.scoped || !arithmetic_type(tf))
+        if (e.enum_properties().scoped || !arithmetic_type(tf))
             return of_form(sequence::form::bad);
-        if (e.fixed_underlying && tf == e.details().underlying) {
+        if (e.enum_properties().fixed_underlying &&
+            tf == e.enum_properties().underlying) {
             s.rank = 1;
             s.to_underlying = true;
-        } else if (e.fixed_underlying &&
-                   tf == promotion_of(e.details().underlying)) {
+        } else if (e.enum_properties().fixed_underlying &&
+                   tf == promotion_of(e.enum_properties().underlying)) {
             s.rank = 1;
-        } else if (!e.fixed_underlying && tf == e.details().promoted) {
+        } else if (!e.enum_properties().fixed_underlying &&
+                   tf == e.enum_properties().promoted) {
             s.rank = 1;
         }
         return s;

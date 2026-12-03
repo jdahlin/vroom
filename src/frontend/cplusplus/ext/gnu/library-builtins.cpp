@@ -900,13 +900,13 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
         if (enumeration) {
             bool moves =
                 c11 && !spelled_with(spelling, length, "__c11_atomic_fetch_");
-            if (entity_table[enumeration].scoped && !moves)
+            if (entity_table[enumeration].enum_properties().scoped && !moves)
                 return ill_formed(n,
                                   "address argument to atomic operation must "
                                   "be a pointer to integer, pointer or "
                                   "supported floating point type",
                                   "ext.clang");
-            f = entity_table[enumeration].details().underlying;
+            f = entity_table[enumeration].enum_properties().underlying;
         }
         /* the generic forms take an object of any trivially copyable class
            type that is as large as an atomic one ([intro.object]) */

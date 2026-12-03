@@ -303,7 +303,7 @@ entity_index semantic_analysis::enumeration_of(qualified_type t) const
 {
     const struct type record = type_table[t.unqualified()];
     if (record.kind != type_kind::enumeration ||
-        entity_table[record.entity].details().underlying ==
+        entity_table[record.entity].enum_properties().underlying ==
             fundamental_type::none)
         return 0;
     return record.entity;
@@ -317,7 +317,8 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
     if (!e)
         return false;
     m.type = qualified_type::make(
-        type_table.fundamental(entity_table[e].details().underlying), cv_none);
+        type_table.fundamental(entity_table[e].enum_properties().underlying),
+        cv_none);
     m.zero_literal = false;
     converted(m, conversion_kind::integral);
     return true;
@@ -339,13 +340,13 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
 bool semantic_analysis::promote_enumeration(expression_meaning &m)
 {
     entity_index e = enumeration_of(m.type);
-    if (!e || entity_table[e].scoped)
+    if (!e || entity_table[e].enum_properties().scoped)
         return false;
     enumeration_as_underlying(m);
-    if (entity_table[e].fixed_underlying)
+    if (entity_table[e].enum_properties().fixed_underlying)
         promote(m);
     else
-        convert_arithmetic(m, entity_table[e].details().promoted);
+        convert_arithmetic(m, entity_table[e].enum_properties().promoted);
     return true;
 }
 
@@ -354,7 +355,7 @@ void semantic_analysis::enumeration_operands(expression_meaning &a,
                                              bool comparison)
 {
     entity_index x = enumeration_of(a.type), y = enumeration_of(b.type);
-    if (comparison && x && x == y && entity_table[x].scoped) {
+    if (comparison && x && x == y && entity_table[x].enum_properties().scoped) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);
         return;
@@ -922,7 +923,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
            can be converted to a prvalue of an integer type."; [conv.bool],
            [conv.fpint]/2 likewise.  A scoped one converts implicitly to
            nothing ([dcl.enum]/10) */
-        if (entity_table[e].scoped)
+        if (entity_table[e].enum_properties().scoped)
             return ill_formed(at, rule, "dcl.init");
         enumeration_as_underlying(m);
     }

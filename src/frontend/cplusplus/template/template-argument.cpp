@@ -1310,7 +1310,9 @@ analysis_result semantic_analysis::template_argument_for(
                enumeration, LLVM's PointerSumType) is as an integral one */
             bool integral_from = is_integral(from);
             if (type_table[from.unqualified()].kind == type_kind::enumeration &&
-                !entity_table[type_table[from.unqualified()].entity].scoped &&
+                !entity_table[type_table[from.unqualified()].entity]
+                     .enum_properties()
+                     .scoped &&
                 is_integral(to) &&
                 fundamental_of(to) != fundamental_type::bool_)
                 integral_from = true;
@@ -1659,10 +1661,11 @@ analysis_result semantic_analysis::template_argument_for(
     if (type_table[m.type.unqualified()].kind == type_kind::enumeration) {
         const entity &en =
             entity_table[type_table[m.type.unqualified()].entity];
-        if (!en.scoped && en.details().underlying != fundamental_type::none) {
-            fundamental_type promoted = en.details().promoted;
-            if (en.fixed_underlying)
-                promoted = promotion_of(en.details().underlying);
+        if (!en.enum_properties().scoped &&
+            en.enum_properties().underlying != fundamental_type::none) {
+            fundamental_type promoted = en.enum_properties().promoted;
+            if (en.enum_properties().fixed_underlying)
+                promoted = promotion_of(en.enum_properties().underlying);
             if (promoted != fundamental_type::none)
                 m.type = qualified_type::make(type_table.fundamental(promoted),
                                               cv_none);
@@ -1673,7 +1676,9 @@ analysis_result semantic_analysis::template_argument_for(
        converts only an unscoped one): LLVM's read<uint16_t, E> against
        read<value_type, size_t alignment> is a substitution failure */
     if (type_table[m.type.unqualified()].kind == type_kind::enumeration &&
-        entity_table[type_table[m.type.unqualified()].entity].scoped)
+        entity_table[type_table[m.type.unqualified()].entity]
+            .enum_properties()
+            .scoped)
         return ill_formed(at,
                           "a scoped enumeration value is no converted "
                           "constant expression of an integral type",

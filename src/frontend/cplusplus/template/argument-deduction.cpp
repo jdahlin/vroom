@@ -475,6 +475,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 type_table[deduced[k].type.unqualified()].kind ==
                     type_kind::enumeration &&
                 !entity_table[type_table[deduced[k].type.unqualified()].entity]
+                     .enum_properties()
                      .scoped)
                 continue;
             if (set[k] && !(deduced[k] == y))

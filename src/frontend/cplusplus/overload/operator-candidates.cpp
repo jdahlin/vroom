@@ -151,7 +151,8 @@ qualified_type semantic_analysis::scoped_enumeration_among(
     const owned_array<entity_index> &fns, qualified_type other)
 {
     const struct type &o = type_table[other.unqualified()];
-    if (o.kind != type_kind::enumeration || !entity_table[o.entity].scoped)
+    if (o.kind != type_kind::enumeration ||
+        !entity_table[o.entity].enum_properties().scoped)
         return qualified_type();
     const qualified_type wanted =
         qualified_type::make(other.unqualified(), cv_none);
@@ -960,7 +961,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         const type &t =
                             type_table[operand(k).type.unqualified()];
                         if (t.kind == type_kind::enumeration &&
-                            !entity_table[t.entity].scoped)
+                            !entity_table[t.entity].enum_properties().scoped)
                             return not_supported_because(
                                 n, "temp.dep.candidate",
                                 "an operator declared after the template in "
@@ -1891,8 +1892,8 @@ analysis_result semantic_analysis::overloaded_operator(
                 seq.rank != 0 && !class_operand) {
                 fundamental_type promoted = integral_promotion(arguments[ai]);
                 if (entity_index en = enumeration_of(arguments[ai].type))
-                    promoted =
-                        promotion_of(entity_table[en].details().underlying);
+                    promoted = promotion_of(
+                        entity_table[en].enum_properties().underlying);
                 if (promoted != fundamental_type::none) {
                     conversion_sequence builtin = implicit_conversion_sequence(
                         arguments[ai],
@@ -1938,7 +1939,7 @@ analysis_result semantic_analysis::overloaded_operator(
             const struct type &t = type_table[arguments[1].type.unqualified()];
             index = is_integral(arguments[1].type) ||
                     (t.kind == type_kind::enumeration &&
-                     !entity_table[t.entity].scoped);
+                     !entity_table[t.entity].enum_properties().scoped);
         }
         if (!beats_builtin && op == preprocessing_op_or_punc::LEFT_BRACKET &&
             win.member && ft.parameter_count == 1 && index) {
@@ -2071,7 +2072,7 @@ analysis_result semantic_analysis::overloaded_operator(
     for (const expression_meaning &operand : operands) {
         const struct type &t = type_table[operand.type.unqualified()];
         if (!is_comparison(op) && t.kind == type_kind::enumeration &&
-            entity_table[t.entity].scoped)
+            entity_table[t.entity].enum_properties().scoped)
             no_builtin = true;
     }
     if (!any_class && !no_builtin) {
@@ -2121,7 +2122,8 @@ analysis_result semantic_analysis::overloaded_operator(
         bool accepted_extension =
             !substituting &&
             (is_integral(result) ||
-             (result_enum && !entity_table[result_enum].scoped));
+             (result_enum &&
+              !entity_table[result_enum].enum_properties().scoped));
         if (fundamental_of(result) != fundamental_type::bool_ &&
             !accepted_extension)
             return ill_formed(n,

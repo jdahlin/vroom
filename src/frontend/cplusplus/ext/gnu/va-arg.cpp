@@ -70,7 +70,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
         return analysis_result::well_formed;
     }
     if (entity_index e = enumeration_of(t))
-        f = entity_table[e].details().underlying;
+        f = entity_table[e].enum_properties().underlying;
     kept = is_pointer(t) || record.kind == type_kind::pointer_to_member ||
            f == fundamental_type::double_ ||
            f == fundamental_type::long_double ||

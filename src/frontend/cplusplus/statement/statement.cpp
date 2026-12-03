@@ -1189,7 +1189,7 @@ analysis_result semantic_analysis::switch_condition(SyntaxRef at,
     VTRY(r, operand_value(at, m));
     switched_enumeration = qualified_type();
     entity_index switched = enumeration_of(m.type);
-    if (switched && entity_table[switched].scoped)
+    if (switched && entity_table[switched].enum_properties().scoped)
         switched_enumeration =
             qualified_type::make(m.type.unqualified(), cv_none);
     /* [stmt.switch]/2: "The condition shall be of integral type,
