@@ -664,7 +664,10 @@ analysis_result semantic_analysis::declare(
                     join = false;
         if (join)
             for (const template_name_function &x : template_name_functions)
+                /* (a function of this scope itself, declared before the
+                   using-declaration, is redeclared, not conflicted with) */
                 if (x.name == prior &&
+                    entity_table[x.function].enclosing != scope &&
                     same_parameters(type_table,
                                     entity_table[x.function].type.unqualified(),
                                     type.unqualified()))
