@@ -1145,7 +1145,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             /* ([temp.deduct.conv]/6's deductions of a pointer are not all
                made here) */
             if (!found && !several && !cannot_tell &&
-                !has_conversion_function_templates(fc.entity))
+                (!has_conversion_function_templates(fc.entity) ||
+                 conversion_templates_yield_classes(fc.entity)))
                 return ill_formed(at, rule, "dcl.init");
         }
         return not_supported_because(

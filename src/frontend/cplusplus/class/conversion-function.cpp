@@ -614,6 +614,49 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
            !templates.empty();
 }
 
+/* [temp.deduct.conv]/1: whether every conversion function template of
+   c returns a class (a specialization of a class template whose arguments
+   depend on its parameters, gmock's operator Matcher<Container>()): no
+   deduction makes its result a pointer or a fundamental type, which a
+   further standard conversion cannot reach either ([over.best.ics]/4) */
+bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
+{
+    owned_array<entity_index> functions, held;
+    if (!visible_conversion_functions(c, functions, held))
+        return false;
+    for (entity_index h : held) {
+        owned_array<template_ref> group;
+        function_template_overloads(h, group);
+        if (group.empty())
+            return false;
+        for (template_ref g : group) {
+            qualified_type ret =
+                type_table[entity_table[function_templates[g].entity]
+                               .type.unqualified()]
+                    .operand;
+            const struct type &rk = type_table[ret.unqualified()];
+            if (rk.kind == type_kind::lvalue_reference ||
+                rk.kind == type_kind::rvalue_reference)
+                ret = rk.operand;
+            const struct type &r = type_table[ret.unqualified()];
+            if (r.kind == type_kind::class_type)
+                continue;
+            if (r.kind != type_kind::dependent || !r.entity ||
+                entity_table[r.entity].kind !=
+                    entity_kind::template_specialization ||
+                !entity_table[r.entity].instantiation)
+                return false;
+            entity_index t =
+                instantiations[entity_table[r.entity].instantiation]
+                    .template_entity;
+            template_ref tr = entity_table[t].template_record;
+            if (!tr || !function_templates[tr].is_class)
+                return false;
+        }
+    }
+    return true;
+}
+
 /* whether a conversion function template held under the name is not
    declared explicit (an explicit(bool) may be either) */
 bool semantic_analysis::conversion_template_explicit(template_ref g)
