@@ -225,6 +225,40 @@ inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
 
+namespace codegen
+{
+/*
+ * An asm statement's operands in VIR (SPEC-vir.md 8.6; arm64): each output's
+ * and input's descriptor word holds its operand number in the template (bits
+ * 0-7), the register the builder fixed it to (8-15: a VIR register byte;
+ * VIR_REGISTER_NONE for an immediate), its kind (16-23: A64_ASM_OPERAND_*),
+ * and VIR_ASM_INOUT for the input that carries an in-out output's value.  The
+ * list ends with two words: the integer and the float registers it
+ * clobbers, its outputs' among them.  In the pre-IR the descriptors are at
+ * extra[b] (nout, nin, the descriptors, the two words) and the input values
+ * at extra[c] (nin, the values), as a call's; to-vir.cpp joins them.
+ */
+inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
+inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
+{
+    return index | reg << 8 | kind << 16;
+}
+inline uint32_t vir_asm_descriptor_index(uint32_t d)
+{
+    return d & 0xff;
+}
+inline uint8_t vir_asm_descriptor_register(uint32_t d)
+{
+    return static_cast<uint8_t>(d >> 8);
+}
+inline uint32_t vir_asm_descriptor_kind(uint32_t d)
+{
+    return d >> 16 & 0xff;
+}
+/* lower-asm.cpp */
+VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index);
+} // namespace codegen
+
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
     do {                                                                       \
@@ -247,7 +281,8 @@ inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
             }                                                                  \
         if (x_->insn.op == vir::VIR_OP_CALL ||                                 \
             x_->insn.op == vir::VIR_OP_RET ||                                  \
-            x_->insn.op == vir::VIR_OP_INVOKE)                                 \
+            x_->insn.op == vir::VIR_OP_INVOKE ||                               \
+            x_->insn.op == vir::VIR_OP_ASM)                                    \
             for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
                 uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
                 BODY_;                                                         \

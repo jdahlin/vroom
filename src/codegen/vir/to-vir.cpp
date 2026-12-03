@@ -72,6 +72,22 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         VIR_OP_LANDINGPAD: /* flags, clause count, clauses (no symbols from the builder yet) */
         w[0] = vir::extra_add(f, &V->extra[in.a], 2 + V->extra[in.a + 1]);
         break;
+    case vir::VIR_OP_ASM: { /* (preir.h: the descriptors and values joined) */
+        uint32_t no = V->extra[in.b], ni = V->extra[in.b + 1];
+        uint32_t o = vir::extra_add(f, &V->extra[in.b], 2 + no);
+
+        for (uint32_t k = 0; k < ni; k++) {
+            uint32_t pair[2] = {
+                V->extra[in.b + 2 + no + k],
+                virbuild_to_vir_value(e, V->extra[in.c + 1 + k])};
+
+            vir::extra_add(f, pair, 2);
+        }
+        vir::extra_add(f, &V->extra[in.b + 2 + no + ni], 2);
+        w[1] = o;
+        w[2] = 0;
+        break;
+    }
     case vir::VIR_OP_RET: {
         uint32_t n = V->extra[in.c],
                  o = vir::extra_add(f, &V->extra[in.c], 1 + n);

@@ -566,6 +566,9 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     case vir::VIR_OP_BARRIER:
         return;
+    case vir::VIR_OP_ASM:
+        codegen::a64_vir_asm_lower(L, i, in, res);
+        return;
     case vir::VIR_OP_CALL:
         a64_vir_call_lower(L, b, i, in);
         return;
@@ -722,6 +725,15 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 !a64_vir_register_is_float(res) &&
                 rd != static_cast<int>(in->b))
                 a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
+            return;
+        }
+        if (f->insns[in->a].op ==
+            vir::VIR_OP_ASM) { /* (in its fixed register) */
+            uint8_t r = codegen::a64_vir_asm_output_register(
+                f, &f->insns[in->a], in->b);
+
+            if (res != vir::VIR_REGISTER_NONE && res != r)
+                a64_record_emit_move(e, 1, rd, a64_vir_general_register(r));
             return;
         }
         if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)

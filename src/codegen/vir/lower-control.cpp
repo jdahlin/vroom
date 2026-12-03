@@ -259,6 +259,8 @@ VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
     const ast_asm_statement *a = &c->asms[N(n)->a];
     if (virbuild_asm_barrier(e, a))
         return;
+    if (codegen::virbuild_asm_operands(e, N(n)->a))
+        return;
     if (!virbuild_asm_is_crc32q(c, a))
         virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
     uint32_t out = a->ops[0].expr;

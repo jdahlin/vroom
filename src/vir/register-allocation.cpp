@@ -2,7 +2,8 @@
  * VIR register allocation (SPEC-vir.md 15.5-15.9): sweep 5 (backward:
  * liveness, next-use stack, live-in pool, lend, xcall, hints) and sweep 6
  * (forward: greedy assignment, farthest-next-use eviction, edge moves).
- * Inline assembly (15.10) is not handled: a function with asm operands fails.
+ * Inline assembly (15.10): the target fixes every register operand and result
+ * (arm64: the builder chose them); asmgoto with operands fails.
  *
  * Preconditions besides canonical form (checked; vir_alloc fails otherwise):
  * block 0's `param`s come first, and the `proj`s of a call follow it
@@ -2125,7 +2126,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
     uint8_t *byte = a->register_bytes;
 
     vir::alloc_fix_get(a, i, &fx);
-    if ((in->op == vir::VIR_OP_ASM || in->op == vir::VIR_OP_ASMGOTO) && n)
+    if (in->op == vir::VIR_OP_ASMGOTO && n)
         return vir::alloc_failure_set(
             a,
             "inline assembly with operands (15.10) at "

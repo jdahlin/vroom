@@ -353,4 +353,15 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               uint8_t res);
 VPRIV void a64_vir_function_body_lower(a64_vir_context *L);
 
+/* inline-assembly.cpp */
+namespace codegen
+{
+VPRIV uint8_t a64_vir_asm_output_register(const vir::Function *f,
+                                          const vir::Insn *in, uint32_t k);
+VPRIV void a64_vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                                 vir::RegisterConstraint *x);
+VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t i,
+                             const vir::Insn *in, uint8_t res);
+} // namespace codegen
+
 #endif
