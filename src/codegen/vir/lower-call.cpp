@@ -265,6 +265,22 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
         return;
     }
+    /* SysV: a packed boolean vector of 65 to 128 lanes is one integer
+       argument per lane (LLVM legalizes <N x i1> so: a general register,
+       then an 8-byte stack slot each), a result through the hidden pointer
+       (virbuild_lanes_expand) */
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
+        codegen_type_is_bool_vector(c, t) && T(c, t)->n > 64 &&
+        T(c, t)->n <= 128) {
+        memset(a, 0, sizeof *a);
+        a->size = size;
+        a->is_unnamed = unnamed;
+        a->align = 8;
+        a->is_record = true;
+        a->is_in_memory = true;
+        a->bool_lane_count = static_cast<uint8_t>(T(c, t)->n);
+        return;
+    }
     /* SysV: a wider vector (no register of its width) is an argument in
        memory, a result in up to four of the widest registers the function
        has (xmm, ymm or zmm: clang's split), or one too wide for four through
@@ -1612,8 +1628,6 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
         cc::ast_qualified_type ty = c->syms[sym].ty;
         if (a[k].bool_lane_count) {
-            if (variadic)
-                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
             for (unsigned i = 0; i < a[k].bool_lane_count; i++)
                 virbuild_insn_append(e, vir::VIR_OP_PARAM, vir::VIR_TYPE_I64, 0,
                                      group++, 0, 0);
@@ -1644,10 +1658,11 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         uint32_t v = next;
         if (a[k].bool_lane_count) {
             next += a[k].bool_lane_count;
-            for (uint32_t b = 0; b < a[k].bool_lane_count / 8u; b++) {
+            for (uint32_t b = 0; b < (a[k].bool_lane_count + 7u) / 8u; b++) {
                 uint32_t acc =
                     virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
-                for (uint32_t i = 0; i < 8; i++) {
+                for (uint32_t i = 0; i < 8 && 8 * b + i < a[k].bool_lane_count;
+                     i++) {
                     uint32_t bit = virbuild_insn_append(
                         e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, v + 8 * b + i,
                         virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1), 0);
