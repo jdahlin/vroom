@@ -729,6 +729,53 @@ bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
     return true;
 }
 
+/* [ext:clang_type_traits] __builtin_lt_synthesizes_from_spaceship(T, U)
+   (and le, gt, ge): whether declval<T>() < declval<U>(), as an unevaluated
+   operand, chooses a candidate rewritten from an operator<=>
+   ([over.match.oper]/3.4, /8); false where it is ill-formed or no
+   operator function is chosen (the built-in operators) */
+analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
+    SyntaxRef n, preprocessing_op_or_punc op, expression_meaning &m)
+{
+    qualified_type t, u;
+    VTRY(r, type_id(n[2], t));
+    VTRY_SET(r, type_id(n[4], u));
+    if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
+        return not_supported_because(
+            n, "temp.dep.constexpr",
+            "a synthesizes-from-spaceship trait of a dependent type");
+    expression_meaning left = declval_meaning(t);
+    expression_meaning right = declval_meaning(u);
+    left.node = expression_node(semantic_kind::constant, left, n.first_token());
+    right.node =
+        expression_node(semantic_kind::constant, right, n.first_token());
+    bool value = false;
+    if (fundamental_of(left.type) != fundamental_type::void_ &&
+        fundamental_of(right.type) != fundamental_type::void_) {
+        expression_meaning result;
+        bool handled = false;
+        substitution_mark mark = mark_substitution();
+        substituting++;
+        unevaluated++;
+        operator_from_three_way = false;
+        r = binary_operator_function(n, n.first_token(), op, SyntaxElement{},
+                                     left, SyntaxElement{}, right, handled,
+                                     result);
+        unevaluated--;
+        substituting--;
+        if (r == analysis_result::ill_formed) {
+            if (!undo_substitution(mark))
+                return r;
+        } else if (r != analysis_result::well_formed) {
+            return r;
+        } else {
+            value = handled && operator_from_three_way;
+        }
+    }
+    m = integer_constant(fundamental_type::bool_, value, n.first_token());
+    return analysis_result::well_formed;
+}
+
 /* [ext:clang_type_traits] clang-type-trait-expression: a prvalue of type
    bool, a constant.  The traits analysis answers so far:
      __is_convertible(From, To) (and __is_convertible_to): [meta.rel]
@@ -753,6 +800,28 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
     bool nothrow_convertible =
         spelled(name, written.size(), "__is_nothrow_convertible");
     convertible = convertible || nothrow_convertible;
+    struct SpaceshipTrait {
+        const char *name;
+        preprocessing_op_or_punc op;
+    };
+    static constexpr SpaceshipTrait spaceship_traits[] = {
+        {"__builtin_lt_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::LESS},
+        {"__builtin_le_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::LESS_EQUAL},
+        {"__builtin_gt_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::GREATER},
+        {"__builtin_ge_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::GREATER_EQUAL},
+    };
+    for (const SpaceshipTrait &trait : spaceship_traits) {
+        if (!spelled(name, written.size(), trait.name))
+            continue;
+        if (n.size() == 6 && n[2].is(syntax_kind::type_id) &&
+            n[4].is(syntax_kind::type_id))
+            return clang_synthesizes_from_spaceship(n, trait.op, m);
+        return ill_formed(n, "the trait takes two types", "ext.clang");
+    }
     if (spelled(name, written.size(), "__is_constructible"))
         return clang_constructible_trait(n, false, false, m);
     if (spelled(name, written.size(), "__is_nothrow_constructible"))

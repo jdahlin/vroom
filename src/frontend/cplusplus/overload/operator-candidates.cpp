@@ -2103,6 +2103,10 @@ analysis_result semantic_analysis::overloaded_operator(
     bool from_three_way =
         c.rewritten &&
         x.details().implemented == preprocessing_op_or_punc::SPACESHIP;
+    /* (the outermost operator's: the rewritten (x <=> y) @ 0 resolves an
+       operator of its own) */
+    if (overloaded_operator_depth == 1)
+        operator_from_three_way = from_three_way;
     if (from_three_way && !any_class)
         /* an enumeration's built-in candidates against a rewritten one */
         return not_supported_because(

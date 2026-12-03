@@ -4988,6 +4988,9 @@ class semantic_analysis
     bool unary_trait(int which, qualified_type t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, qualified_type t, bool &answer);
+    analysis_result
+    clang_synthesizes_from_spaceship(SyntaxRef n, preprocessing_op_or_punc op,
+                                     expression_meaning &m);
     bool incomplete_class_trait(int which, qualified_type t);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
@@ -7261,6 +7264,10 @@ class semantic_analysis
        (a default template argument whose expression uses the operator:
        [temp.deduct]/7, [implimits] bounds it) */
     unsigned overloaded_operator_depth = 0;
+    /* the last overloaded operator chose a candidate rewritten from an
+       operator<=> ([over.match.oper]/8): clang's
+       __builtin_*_synthesizes_from_spaceship */
+    bool operator_from_three_way = false;
     /* the state enter_instantiation saves and leave_instantiation puts
        back */
     struct instantiation_context {
