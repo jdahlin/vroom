@@ -1,6 +1,6 @@
 /* vcc-skip-vflags: -fno-vir (the direct emitter has no floating-point asm operands) */
 /* arm64 asm through VIR: clobbers of x18, lr and d8-d15 (the frame
-   saves what the caller keeps; d8-d15 only without unwind tables), vector outputs of asm goto, and 30 operands
+   saves what the caller keeps), vector outputs of asm goto, and 30 operands
    (an arm64 test: other targets return 0 at once) */
 #include <stdio.h>
 
@@ -11,6 +11,24 @@ __attribute__((noinline)) double keep_d8(double x)
 {
     __asm__ volatile("fmov d8, xzr\n\tfmov d9, xzr" ::: "d8", "v9");
     return x * 2;
+}
+
+/* d8 across a call of keep_d8, in the bits of an integer (this function's
+   own d8 saved for its asm's clobber) */
+__attribute__((noinline)) long d8_after_call(void)
+{
+    long r;
+    __asm__ volatile("fmov d8, #1.5\n\tfmov d0, #1.0\n\tbl keep_d8\n\t"
+                     "fmov %0, d8"
+                     : "=r"(r)
+                     :
+                     : "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+                       "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+                       "x17", "lr", "v0", "v1", "v2", "v3", "v4", "v5", "v6",
+                       "v7", "d8", "v16", "v17", "v18", "v19", "v20", "v21",
+                       "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29",
+                       "v30", "v31", "memory", "cc");
+    return r;
 }
 
 __attribute__((noinline)) int clobber_lr(int x)
@@ -75,7 +93,7 @@ int main(void)
     int fail = 0;
     v4si a = {1, 2, 3, 4}, r;
 
-    fail |= keep_d8(1.5) != 3.0;
+    fail |= keep_d8(1.5) != 3.0 || d8_after_call() != 0x3ff8000000000000;
     fail |= clobber_lr(1) != 2;
     fail |= clobber_x18(1) != 4;
     fail |= goto_double(2.0, 0) != 5.0 || goto_double(2.0, 1) != 104.0;

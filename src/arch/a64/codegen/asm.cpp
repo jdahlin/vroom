@@ -286,6 +286,10 @@ VPRIV void a64_asm_emit(codegen_context *e, uint32_t n)
 
         if (r >= 0)
             clobs |= 1u << r;
+        const char *cl = c->strs[clobber - 1].s;
+        if (cl[0] && strchr("vqdshb", cl[0]) && atoi(cl + 1) >= 8 &&
+            atoi(cl + 1) <= 15 && cl[1] >= '0' && cl[1] <= '9')
+            e->saves_d8_d15 = true; /* (the prologue saves q8-q15) */
     }
     e->callee_saved_used |=
         clobs &

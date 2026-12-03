@@ -679,6 +679,8 @@ struct codegen_context {
     uint8_t local_register_numbers[CODEGEN_LOCAL_REGISTER_MAX];
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
+    bool
+        saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */
     bool is_reachable;
     int dry_run_depth; /* inside dry(): code is generated and thrown away, no references */
