@@ -51,7 +51,7 @@ static int a64_vir_integer_compare_flags(a64_vir_context *L,
 namespace codegen
 {
 /* axchg, axadd: the old value to res.  The loop builds it in x17; axadd's sum is in x16 and the
-   store's status in the result's register, which then must be none of the operands' */
+   store's status in the result's register (x17 without one), which then must be none of the operands' */
 static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
                                    uint8_t res)
 {
@@ -80,7 +80,7 @@ static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
     }
     /* (an operand in x16 or x17 is a constant or a reload: the loop needs both) */
     if (p == R_X16 || p == R_X17 || v == R_X16 || v == R_X17 ||
-        (add && (rd == ZR || rd == p || rd == v))) {
+        (add && rd != ZR && (rd == p || rd == v))) {
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail,
                  "%s without free registers for its loop",
@@ -97,7 +97,13 @@ static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
     if (add) {
         a64_record_emit_three_registers(e, A64_OP_ADD, sz == 3, R_X16, R_X17,
                                         v);
-        stored = R_X16, status = rd;
+        stored = R_X16;
+        /* (the old value is dead once the sum is made: without a result, x17 takes the status) */
+        if (rd == ZR) {
+            status = R_X17;
+        } else {
+            status = rd;
+        }
     }
     a64_record_emit_word(e, sz << 30 | 0x0800fc00u |
                                 static_cast<unsigned>(status) << 16 |
