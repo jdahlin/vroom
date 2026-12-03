@@ -3362,6 +3362,15 @@ VPRIV codegen_value virbuild_fbits(codegen_context *e, codegen_value v,
                                    int size)
 {
     uint32_t selected;
+    if (size == 2) { /* a half: its bits already (SPEC-vir.md 7.6) */
+        uint32_t bits = virbuild_walker_value_get(e, &v, vir::VIR_TYPE_I32);
+        if (v.kind == CODEGEN_VALUE_REGISTER)
+            virbuild_tfree(e, v.register_number);
+        int q = virbuild_treg(e);
+        virbuild_register_write(e, q, bits);
+        return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                           .register_number = static_cast<uint8_t>(q));
+    }
     if (size == 4) {
         selected = vir::VIR_TYPE_F32;
     } else {

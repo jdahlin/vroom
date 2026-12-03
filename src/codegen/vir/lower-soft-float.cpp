@@ -5,6 +5,7 @@
  * zero), whose arithmetic is float's: converted, computed, rounded back, as
  * clang does without FEAT_FP16. */
 #include "common/literal.h"
+#include "common/softfloat.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -96,6 +97,27 @@ codegen_value quad_object(codegen_context *e, uint32_t x)
                          .offset = virbuild_walk_slot_temporary(e, 16, 16)};
 
     virbuild_vector_store(e, x, vir::VIR_TYPE_I64X2, &at);
+    return register_value(virbuild_laddr(e, &at));
+}
+
+/* the binary128 constant q in a new 16-byte object: its address (a constant
+   conversion folded, as the direct emitter and clang) */
+codegen_value quad_constant(codegen_context *e, u128 q)
+{
+    codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
+                         .align = 16,
+                         .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+
+    for (int half = 0; half < 2; half++) {
+        codegen_value w = codegen_value_constant(static_cast<i128>(
+            static_cast<int64_t>(static_cast<uint64_t>(q >> (64 * half)))));
+        int r = virbuild_toreg(e, &w);
+        codegen_lvalue part = at;
+
+        part.offset += 8 * half;
+        virbuild_store(e, r, &part, 8);
+        virbuild_tfree(e, r);
+    }
     return register_value(virbuild_laddr(e, &at));
 }
 
@@ -480,6 +502,32 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
             helper = CODEGEN_LIBRARY_EXTENDSFTF2, ty = vir::VIR_TYPE_F32;
         uint32_t x = virbuild_walker_value_get(e, &v, ty);
         value_free(e, &v);
+        bool negated = false;
+        uint32_t known = x;
+        /* (-1.0: the negation of a constant) */
+        if (e->vir_builder->insns[x].insn.op == vir::VIR_OP_FNEG &&
+            e->vir_builder->insns[x].insn.type == ty)
+            known = e->vir_builder->insns[x].insn.a, negated = true;
+        const virbuild_preir_insn &k = e->vir_builder->insns[known];
+        if (k.insn.op == vir::VIR_OP_FCONST && k.block == VIRBUILD_BLOCK_NONE &&
+            k.insn.type == ty) {
+            double d;
+            if (ty == vir::VIR_TYPE_F32) {
+                float f;
+                uint32_t fb = k.insn.b;
+                memcpy(&f, &fb, 4);
+                d = f;
+            } else {
+                uint64_t bits = k.insn.b | static_cast<uint64_t>(k.insn.c)
+                                               << 32;
+                memcpy(&d, &bits, 8);
+            }
+            /* (a NaN keeps its conversion: its payload) */
+            if (negated)
+                d = -d;
+            if (!__builtin_isnan(d))
+                return quad_constant(e, common::softfloat_of_double(d));
+        }
         return quad_object(e, quad_call(e, helper, quad_type(), from, x));
     }
     /* binary128 and halves */
@@ -565,6 +613,23 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
     { /* an integer to binary128 */
         int size = virbuild_walk_type_size(c, from);
         bool sgn = virbuild_walk_type_is_signed(c, from);
+        if (v.kind == CODEGEN_VALUE_CONSTANT && size <= 8) {
+            i128 k = v.integer;
+            if (size < 8) {
+                int shift = 128 - 8 * size;
+                if (sgn)
+                    k = static_cast<i128>(static_cast<u128>(k) << shift) >>
+                        shift;
+                else
+                    k = static_cast<i128>((static_cast<u128>(k) << shift) >>
+                                          shift);
+            } else if (sgn) {
+                k = static_cast<int64_t>(k);
+            } else {
+                k = static_cast<i128>(static_cast<uint64_t>(k));
+            }
+            return quad_constant(e, common::softfloat_of_integer(k, sgn));
+        }
         int r = virbuild_toreg(e, &v);
         int helper;
         cc::ast_qualified_type at;

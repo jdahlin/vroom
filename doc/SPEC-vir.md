@@ -349,6 +349,8 @@ other than to equal values, must clear its UB flags (R2).
 | 42 | `fsqrt` | f32 f64 | v:T | - | - | P/F | IEEE square root |
 | 43 | `fext` | f64 | v:f32 | - | - | P/F | Exact widening |
 | 44 | `ftrunc` | f32 | v:f64 | - | - | P/F | Rounded narrowing |
+| 98 | `hext` | f32/f64 | v:i32 | - | - | P/F | A half's bits (low 16) widened exactly (7.6) |
+| 99 | `htrunc` | i32 | v:f32/f64 | - | - | P/F | Rounded to a half, its bits zero-extended (7.6) |
 | 45 | `s2f` | f32 f64 | v:i32 or i64 | - | - | P/F | Signed integer to float, rounded |
 | 46 | `u2f` | f32 f64 | v:i32 or i64 | - | - | P/F | Unsigned integer to float, rounded |
 | 47 | `f2s` | i32 i64 | v:f32 or f64 | - | - | U | Truncation toward zero; NaN or a result out of range is immediate UB |
@@ -458,6 +460,31 @@ preserve the lane's bits, including NaN payloads and signed zeros.
 slot is 16 bytes (15.2), and no v register keeps a vector across a call. A
 target may still report float registers as callee-saved (arm64's v8-v15, low
 halves only) for a function in which no vector is live across a call.
+
+### 7.6 Floating types without a VIR type
+
+Draft (2026-12-03).  VIR has `f32` and `f64` only; the C types beyond them are
+lowered by the builder (`codegen/vir/lower-soft-float.cpp`) onto existing types:
+
+7.6.1 IEEE binary128 (`long double` on arm64 Linux, `__float128`) is a 16-byte
+object in a slot, as a record.  By value it is an `i64x2` in class `v128` (one
+q register, AAPCS64 C.3-C.4); a homogeneous aggregate of binary128 members (or
+of 16-byte vectors) is up to four `v128` pieces.  Its arithmetic, comparisons
+and conversions are calls of the runtime's helpers (`__addtf3`, `__lttf2`,
+`__extenddftf2`, `__fixtfdi`, ...), negation and `fabs` a change of the sign
+bit, conversion to `_Bool` a test of the bits but the sign.  x86-64's x87
+`long double` is not covered.
+
+7.6.2 A half (`_Float16`, `__bf16`) is an `i32` holding its bits in the low 16,
+the upper 16 zero.  By value it is the low 16 bits of an `f32` in class `f32`
+(an h register on arm64, the low lane of an xmm register on x86-64): `bitcast`
+at the call boundary, masked on entry.  Its arithmetic is `f32`'s: each operand
+widened, one `f32` operation, the result rounded back, as clang without
+FEAT_FP16.  `hext` widens a `_Float16` exactly to `f32` or `f64`, `htrunc`
+rounds an `f32` or `f64` to one (arm64: `fcvt`); x86-64 calls
+`__extendhfsf2`/`__truncsfhf2`/`__truncdfhf2` instead.  A `__bf16` widens by a
+shift into an `f32`'s high half and rounds through `__truncsfbf2` or
+`__truncdfbf2`.  Integer conversions go through `f32`.
 
 ## 8. Control flow
 
