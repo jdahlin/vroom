@@ -1827,6 +1827,12 @@ VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const ast_asm_statement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
 VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
                                        uint32_t s);
+namespace codegen
+{
+/* bytes of a callee's own locals: a larger frame stays a call */
+inline constexpr uint64_t inline_frame_max = 16384;
+VPRIV bool inline_frame_too_large(codegen_unit *E, cc::Context *c, uint32_t s);
+} // namespace codegen
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
 VPRIV int codegen_u32_compare(const void *a, const void *b);
 /* tu.c */

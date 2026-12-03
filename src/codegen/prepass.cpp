@@ -417,6 +417,35 @@ VPRIV bool codegen_inline_has_constant_argument(const codegen_unit *E,
     return false;
 }
 
+/* s's automatic locals take more than inline_frame_max bytes: each
+   caller that inlined it would carry that storage for its whole frame (V8's
+   BuildAdaptor: a 128 KiB buffer).  clang inlines such a callee when its cost
+   allows; gcc bounds the frame's growth (large-stack-frame); vcc keeps the
+   call. */
+VPRIV bool codegen::inline_frame_too_large(codegen_unit *E, cc::Context *c,
+                                           uint32_t s)
+{
+    uint64_t bytes = 0;
+
+    codegen_function_walk_ensure(E, c, s);
+    uint32_t lo = E->function_local_span[2 * s],
+             hi = E->function_local_span[2 * s + 1];
+    for (uint32_t l = lo; l <= hi && l < c->nsym; l++) {
+        const cc::sym *y = &c->syms[l];
+
+        if (E->local_owner[l] != s || y->kind != cc::AST_SYMBOL_VARIABLE ||
+            y->sc == cc::AST_STORAGE_STATIC ||
+            y->sc == cc::AST_STORAGE_EXTERN ||
+            y->sc == cc::AST_STORAGE_TYPEDEF ||
+            codegen_type_is_variably_modified(c, y->ty))
+            continue;
+        bytes += codegen_type_size(c, y->ty);
+        if (bytes > codegen::inline_frame_max)
+            return true;
+    }
+    return false;
+}
+
 /* VIR could inline a call to s, its size aside (walk_call_can_inline's other rules, conservatively) */
 VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
                                        uint32_t s)
@@ -435,6 +464,8 @@ VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
         return false;
     if (y->flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)
         return true;
+    if (codegen::inline_frame_too_large(E, c, s))
+        return false;
     /* an external function too, as clang: this unit's definition is the one
      * called unless it is weak */
     return !(y->flags &
