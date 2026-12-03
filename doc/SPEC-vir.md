@@ -44,12 +44,27 @@ macOS. All are little-endian with 64-bit pointers; VIR 1.0 assumes both.
 
 1.3 Not in 1.0 (a function that needs one of these is not built as VIR and
 takes the ordinary path): calls to `returns_twice` functions, `setjmp`,
-`alloca` and VLAs, `__int128`/`_BitInt` values wider than 64 bits, x87
+`alloca` and VLAs, `_BitInt` values wider than 64 bits, `__int128` on Windows x64, x87
 `long double` and binary128 as values, C vector types (VIR's own vectors,
 section 7.5, are made by the loop vectorizer only), `_Float16`, tail calls,
 `naked` functions, interrupt calling conventions, and (until the step that
 splits the target's asm handling, X6) inline assembly other than an empty
 barrier.
+
+1.3.1 `__int128` (x86-64 SysV and arm64): VIR has no 128-bit type.  The
+builder splits each value into two `i64` halves (`virbuild_wide_*` in
+`codegen/vir/lower-value.cpp`): `add`/`sub` with the carry or borrow as an
+`icmp` of the low halves, `*` as `mul` + `umulhi` + the two cross products,
+shifts by a constant as shift/or of the halves, by a variable count with
+`select`s on `count < 64` and `count & 63 != 0`, compares from the halves;
+`/`, `%` and conversions to and from `float`/`double` call the runtime's
+helpers (`__divti3`, `__udivti3`, `__modti3`, `__umodti3`, `__floattidf`,
+`__fixdfti`, ...).  As an argument or result it is two INTEGER pieces of a
+16-aligned group: SysV's two registers or memory, AAPCS64's even-numbered
+pair of x registers (C.8-C.9) or a 16-aligned stack slot, a result in
+`rax:rdx` / `x0:x1`; the calls are a `call` of type `multi` with two
+`proj`s.  Both lowerings see only `i64`s.  Not yet: Windows x64 (by
+reference), with `long double` (its helpers).
 
 1.4 Non-goals of 1.0: an on-disk binary form, a stable C API for outside
 users, cross-function optimization, loop transformations.

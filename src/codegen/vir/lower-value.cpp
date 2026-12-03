@@ -738,12 +738,11 @@ VPRIV bool virbuild_i128mem(void)
 {
     return true;
 }
-/* A SysV __int128 crosses the same two integer registers as a pair of
- * uint64_t. The walker represents both as the address of a 16-byte object. */
+/* A SysV or AAPCS64 __int128 crosses the same two integer registers as a
+ * pair of uint64_t (AAPCS64: an even-numbered pair). The walker represents both as the address of a 16-byte object. */
 static void virbuild_wide_target_check(codegen_context *e)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) ||
-        CODEGEN_IS_WIN64(e->compile_context))
+    if (CODEGEN_IS_WIN64(e->compile_context))
         virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
 }
 
