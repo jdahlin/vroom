@@ -721,6 +721,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
         if (fundamental_of(m.type) == fundamental_type::none &&
             object.kind != type_kind::pointer &&
             object.kind != type_kind::array &&
+            object.kind != type_kind::function &&
             object.kind != type_kind::enumeration)
             return not_supported_because(
                 n, "expr.ref",
