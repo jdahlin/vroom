@@ -773,6 +773,44 @@ template <> struct SyntaxExtra<FunctionBody> : SyntaxExtraBase {
     {
         return compound_statement() && size() == 1;
     }
+    /* [except.pre]/1: function-try-block: try ctor-initializer_opt compound-statement handler-seq: its
+       compound-statement ({} for another form), ctor-initializer ({} if none) and handler-seq (one
+       handler alone is the node itself) */
+    SyntaxElement try_compound_statement() const
+    {
+        if (!is(syntax_kind::function_try_block) || size() < 3 || size() > 4 ||
+            !(*this)[size() - 2].is(syntax_kind::compound_statement))
+            return {};
+        return (*this)[size() - 2];
+    }
+    SyntaxElement try_ctor_initializer() const
+    {
+        if (!try_compound_statement() || size() != 4 ||
+            !(*this)[1].is(syntax_kind::ctor_initializer))
+            return {};
+        return (*this)[1];
+    }
+    SyntaxElement try_handlers() const
+    {
+        if (!try_compound_statement() ||
+            !back().is(syntax_kind::handler_seq, syntax_kind::handler))
+            return {};
+        return back();
+    }
+    /* the compound-statement of either form with a ctor-initializer_opt ({} for = default, = delete or
+       an unparsed body) */
+    SyntaxElement any_compound_statement() const
+    {
+        if (try_handlers())
+            return try_compound_statement();
+        return compound_statement();
+    }
+    SyntaxElement any_ctor_initializer() const
+    {
+        if (try_handlers())
+            return try_ctor_initializer();
+        return ctor_initializer();
+    }
 };
 
 /*

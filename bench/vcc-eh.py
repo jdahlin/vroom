@@ -3,7 +3,8 @@
 
   bench/vcc-eh.py [-j N] [-v] [-O LEVELS] [--target aarch64|x86_64] [PAT]
 
-Every src/test/eh/NAME.c is a test (cxx_NAME.cpp: a C++ program built whole by vcc and by clang++): built by vcc (`vpp -c -fexceptions`) and,
+Every src/test/eh/NAME.c is a test (cxx_NAME.cpp: a C++ program built whole by vcc and by clang++, -std=c++20
+or what a line `// eh-std: -std=...` says): built by vcc (`vpp -c -fexceptions`) and,
 as the reference, by clang; NAME.cpp next to it, when there is one, is built
 by clang++ (the C++ half: throws, catches, main).  Linked by clang++ against
 glibc and libstdc++ and run: natively on an x86-64 host, under qemu-aarch64
@@ -141,8 +142,13 @@ def run_cxx(job, wd, src):
     """a C++ test (cxx_NAME.cpp): the whole program compiled by vcc's C++ front end and by clang++, each linked
     and run; exit 0 is a pass"""
     name, (tname, triple, inc, link, run), level = job
-    for side, cc in (('clang', [CXX, f'--target={triple}', f'-O{level}', '-std=c++20']),
-                     ('vcc', [VPP, f'--target={triple}', f'-O{level}', '-x', 'c++', '-std=c++20'])):
+    std = '-std=c++20'
+    with open(src) as f:
+        for line in f:
+            if line.startswith('// eh-std:'):
+                std = line.split(':', 1)[1].strip()
+    for side, cc in (('clang', [CXX, f'--target={triple}', f'-O{level}', std]),
+                     ('vcc', [VPP, f'--target={triple}', f'-O{level}', '-x', 'c++', std])):
         rc, err = sh(cc + ['-fexceptions', '-c', src, '-o', f'{wd}/{side}.o'])
         if rc:
             kind = 'broken' if side == 'clang' else 'fail'

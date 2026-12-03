@@ -135,6 +135,13 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
 {
     if (function_state.returns_argument_dependent)
         argument_named = true;
+    /* [except.handle]/13: "If a return statement appears in a handler of the function-try-block of a
+       constructor, the program is ill-formed" */
+    if (function_state.constructor_handler)
+        return ill_formed(n,
+                          "a return statement shall not appear in a handler "
+                          "of the function-try-block of a constructor",
+                          "except.handle");
     qualified_type returns = function_state.returns;
     bool returns_void = fundamental_of(returns) == fundamental_type::void_;
     /* [stmt.if]/2, [dcl.spec.auto]: a discarded return statement neither

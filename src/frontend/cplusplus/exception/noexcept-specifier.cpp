@@ -634,6 +634,13 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
     return value;
 }
 
+type_index
+semantic_analysis::exception_type(const exception_specification &allowed,
+                                  uint32_t i) const
+{
+    return type_index_in(exception_types[allowed.first_type + i]);
+}
+
 /*
  * [except.spec]/1: a function declared without an exception-specification
  * has its implicit one: /8 a destructor's and /12 a deallocation function's

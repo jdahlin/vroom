@@ -584,7 +584,8 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         auto body = n.function_definition().function_body();
         if ((count != 3 && !requires_clause) ||
             !tail[0].is(syntax_kind::decl_specifier_seq) ||
-            !body.is(syntax_kind::function_body))
+            !body.is(syntax_kind::function_body,
+                     syntax_kind::function_try_block))
             return not_supported_because(
                 n, "class.friend",
                 "a friend function definition of an unhandled form");
@@ -1517,7 +1518,7 @@ analysis_result semantic_analysis::friend_function_body(
             if (r == analysis_result::well_formed)
                 r = implicit_friend_equality(c, definition, body, f);
         } else {
-            r = analyse_function_body(definition, body.compound_statement());
+            r = analyse_any_function_body(definition, body);
         }
     }
     current_scope = scope;

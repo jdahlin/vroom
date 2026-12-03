@@ -125,7 +125,14 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         r.symbol = body.c;
         live.append(r);
     }
-    owned_array<uint32_t> initializations;
+    owned_array<uint32_t> initializations, ending;
+    destruction_guards.clear();
+    if (body.c) {
+        /* (in the scope the destructions are in) */
+        guard_subobjects(body.c, ending);
+        if (failure.what)
+            return false;
+    }
     if (body.b) {
         member_initializations(body.b, initializations);
         if (failure.what)
@@ -144,8 +151,24 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     }
     if (body.c) {
         /* [class.dtor]/13: after the body, the members and bases */
-        uint32_t items2[2] = {block_node, statement(body.c)};
-        block_node = block(items2, 2);
+        ending.append(block_node);
+        ending.append(subobject_destructions(body.c));
+        block_node = block(ending);
+    }
+    destruction_guards.clear();
+    if (body.d && !failure.what) {
+        /* [except.pre]/1: a function-try-block's handlers around the member initializations, the body and
+           a destructor's destruction of the subobjects; [except.handle]/11: in the parameters' scope.
+           [except.ctor]/3: the subobjects constructed are destroyed while unwinding, before the handler
+           is entered (their guards are inside the try) */
+        live.resize(parameter_objects);
+        block_node =
+            guarded_by_handlers(block_node, node(body.d),
+                                x.special == special_member::constructor ||
+                                    x.special == special_member::destructor);
+        if (!block_node)
+            return false;
+        block_node = block(&block_node, 1);
     }
     if (parameter_objects || !opening.empty()) {
         live.resize(parameter_objects);
@@ -164,6 +187,13 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     made.count = static_cast<uint32_t>(throwing_callees.size());
     for (entity_index callee : throwing_callees)
         throw_record_callees.append(callee);
+    if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
+        cc::ast_builder_exceptions_enabled(c) &&
+        x.exceptions.allows == exception_allowance::types) {
+        block_node = unexpected_filter(block_node, x.exceptions, body.at);
+        if (!block_node)
+            return false;
+    }
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing) {
         made.guarded = block_node;

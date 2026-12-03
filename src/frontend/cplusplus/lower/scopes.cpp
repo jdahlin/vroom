@@ -16,7 +16,7 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
     for (size_t i = live.size(); i-- > mark;) {
         const scope_record &r = live[i];
         if (r.kind == scope_record::subobjects) {
-            uint32_t destructions2 = statement(r.symbol);
+            uint32_t destructions2 = subobject_destructions(r.symbol);
             if (destructions2)
                 out.append(destructions2);
             continue;

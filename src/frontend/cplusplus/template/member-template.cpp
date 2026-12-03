@@ -123,7 +123,8 @@ analysis_result semantic_analysis::member_function_template(
         (tail.size() != 2 + specifiers + trailing ||
          (!specifiers && !constructor && !conversion) ||
          tail[specifiers].is_token() ||
-         !tail[specifiers + 1 + trailing].is(syntax_kind::function_body)))
+         !tail[specifiers + 1 + trailing].is(syntax_kind::function_body,
+                                             syntax_kind::function_try_block)))
         return not_supported_because(
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;

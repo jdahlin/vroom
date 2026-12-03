@@ -2471,12 +2471,10 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
         bool constrained = node.size() == body_at + 2 &&
                            node[body_at].is(syntax_kind::requires_clause) &&
                            node[body_at].size() == 2;
-        if ((!constrained && node.size() != body_at + 1) || !body ||
-            body.function_try_block())
-            return not_supported_because(
-                node, "dcl.fct.def.general",
-                "a special member definition with a function-try-block or "
-                "unhandled parts");
+        if ((!constrained && node.size() != body_at + 1) || !body)
+            return not_supported_because(node, "dcl.fct.def.general",
+                                         "a special member definition with "
+                                         "unhandled parts");
         bool satisfied = true;
         if (constrained) {
             if (!templated_class(c))
@@ -2731,12 +2729,10 @@ analysis_result semantic_analysis::member_declarators(
         bool constrained = n.size() == body_at + 2 &&
                            n[body_at].is(syntax_kind::requires_clause) &&
                            n[body_at].size() == 2;
-        if ((!constrained && n.size() != body_at + 1) || !body ||
-            body.function_try_block())
-            return not_supported_because(
-                n, "dcl.fct.def.general",
-                "a member function definition with a function-try-block or "
-                "unhandled parts");
+        if ((!constrained && n.size() != body_at + 1) || !body)
+            return not_supported_because(n, "dcl.fct.def.general",
+                                         "a member function definition with "
+                                         "unhandled parts");
         bool satisfied = true;
         if (constrained) {
             if (!templated_class(c))
@@ -2770,8 +2766,8 @@ analysis_result semantic_analysis::member_declarators(
             return analysis_result::well_formed;
         }
         /* = delete: member_function_definition's deleted_definition */
-        if (!body.deleted() && !body.plain() && !compared &&
-            !(body.defaulted() && !satisfied))
+        if (!body.deleted() && !body.plain() && !body.try_handlers() &&
+            !compared && !(body.defaulted() && !satisfied))
             /* a ctor-initializer, a function-try-block, = default */
             return not_supported_because(
                 n, "dcl.fct.def.general",
@@ -3933,7 +3929,7 @@ semantic_analysis::member_function_definition(entity_index c,
         auto body = definition.function_body();
         if (body.deleted())
             return deleted_definition(definition, f);
-        if (!body.plain())
+        if (!body.plain() && !body.try_handlers())
             return not_supported_because(
                 definition, "dcl.fct.def.general",
                 "a conversion function body that is neither plain nor deleted");
@@ -3941,8 +3937,7 @@ semantic_analysis::member_function_definition(entity_index c,
         function_empty_pack = 0;
         entity_index saved_class = defining_class;
         defining_class = c;
-        analysis_result r =
-            analyse_function_body(definition, body.compound_statement());
+        analysis_result r = analyse_any_function_body(definition, body);
         defining_class = saved_class;
         return r;
     }
@@ -4048,11 +4043,11 @@ semantic_analysis::member_function_definition(entity_index c,
         }
         return analysis_result::well_formed;
     }
-    if (!body.plain())
+    if (!body.plain() && !body.try_handlers())
         return not_supported_because(definition, "dcl.fct.def.general",
                                      "a member function body that is neither "
                                      "plain, deleted nor defaulted");
-    return analyse_function_body(definition, body.compound_statement());
+    return analyse_any_function_body(definition, body);
 }
 
 /*

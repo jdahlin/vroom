@@ -403,8 +403,18 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
 
 /* the function being defined, last_declared, holds the reason a refused
    body gives: a constant expression that calls it is refused for that */
+analysis_result
+semantic_analysis::analyse_any_function_body(SyntaxRef definition,
+                                             FunctionBody body)
+{
+    return analyse_function_body(definition, body.any_compound_statement(),
+                                 body.any_ctor_initializer(),
+                                 body.try_handlers());
+}
+
 analysis_result semantic_analysis::analyse_function_body(
-    SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init)
+    SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init,
+    SyntaxElement handlers)
 {
     entity_index f = last_declared;
     if (skip_unneeded_member_body) {
@@ -423,7 +433,7 @@ analysis_result semantic_analysis::analyse_function_body(
     scoped_value<entity_index> deferring(needs_deferred_by, needs_deferred_by);
     defer_needs_of_instantiated_body(f);
     analysis_result result =
-        analyse_function_body_of(definition, compound, ctor_init);
+        analyse_function_body_of(definition, compound, ctor_init, handlers);
     if (f) {
         analysis_result uses = resolve_not_odr_usable_uses(f);
         if (result == analysis_result::well_formed)
@@ -440,7 +450,8 @@ analysis_result semantic_analysis::analyse_function_body(
 }
 
 analysis_result semantic_analysis::analyse_function_body_of(
-    SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init)
+    SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init,
+    SyntaxElement handlers)
 {
     entity_index f = last_declared;
     /* [class.mem]/6, [class.base.init]/2: a member's body names the class's
@@ -473,6 +484,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
     function_state.case_values.clear();
     analysis_result result = analysis_result::well_formed;
     collect_labels(compound);
+    if (handlers)
+        collect_labels(handlers);
     /* [stmt.label]/1: "Labels shall not be redeclared within a function." */
     for (size_t i = 0; i < function_state.labels.size(); i++)
         for (size_t k = 0; k < i; k++)
@@ -592,8 +605,35 @@ analysis_result semantic_analysis::analyse_function_body_of(
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
                                                   parameter_entities, block));
-    else
+    else if (!handlers)
         result = worse(result, block_items(compound, block));
+    else {
+        /* [except.pre]/2: "A goto, break, return, or continue statement can be used to transfer control
+           out of a try block or handler" only: the compound-statement a region of its own, as a
+           try-block's */
+        jump_region_parents.append(jump_region);
+        scoped_value<uint32_t> region(
+            jump_region, static_cast<uint32_t>(jump_region_parents.size()));
+        result = worse(result, block_items(compound, block));
+    }
+    /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
+       into the handlers of a function-try-block" */
+    uint32_t handled = 0;
+    if (handlers) {
+        current_scope = parameters;
+        scoped_value<bool> in_handler(function_state.constructor_handler,
+                                      entity_table[f].special ==
+                                          special_member::constructor);
+        result = worse(result, function_handlers(handlers, handled));
+        /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
+           constructor shall not be a function-try-block; clang's extension */
+        if (entity_table[f].constexpr_ &&
+            tokens.files.behavior.edition < standard_edition::cplusplus_20)
+            result = worse(result,
+                           recoverable_extension_used(
+                               diagnostic_id::sema_constexpr_function_try_block,
+                               first_token(handlers)));
+    }
     result = finish_return_deduction(definition, result, returns);
     uint32_t destructions = 0;
     if (entity_table[f].special == special_member::destructor) {
@@ -624,7 +664,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
     /* the function's semantic tree: its outermost block and parameters */
     uint32_t body =
         statement_node(semantic_kind::function_body, first_token(compound),
-                       block, members, destructions);
+                       block, members, destructions, handled);
     if (!parameter_entities.empty()) {
         semantics.set_list(body,
                            {&parameter_entities[0], parameter_entities.size()});

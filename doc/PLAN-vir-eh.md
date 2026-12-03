@@ -381,3 +381,37 @@ at E2 (needs clang++ and qemu, which CI has).
   specifications, `std::uncaught_exceptions`-style bookkeeping, constructors
   that throw (members and bases destroyed), temporaries on unwind.
 
+- E8 (2026-12-03): function-try-blocks, exception specifications,
+  constructors and destructors that throw.  Analysis: a
+  function-try-block is a function body of any kind (free, member,
+  constructor with its ctor-initializer, destructor, friend, template);
+  its handlers are the `function_body`'s `d`, a `try_statement` without a
+  compound-statement, analysed in the parameters' scope
+  ([except.handle]/11), the names of the parameters not redeclared in a
+  handler ([basic.scope.block]/2), the body and each handler a jump region
+  ([except.pre]/2), a return in a constructor's handler ill-formed
+  ([except.handle]/13), before C++20 a constexpr one clang's
+  `-Wc++20-extensions`.  A new-expression of a placement form frees the
+  storage with the matching placement deallocation function when the
+  initialization throws ([expr.new]/27, /28), if each placement argument
+  is a constant or names a variable of static storage duration (the
+  unwinding code evaluates it again) and none is a default argument.
+  Lowering: the member initializations, the body and a destructor's
+  subobject destructions in a try whose handlers end in `__cxa_rethrow`
+  for a constructor or destructor ([except.handle]/14); a destructor
+  guards its subobjects as a constructor does, clearing each guard as its
+  destruction begins ([except.ctor]/3: a destructor that throws destroys
+  the members and bases); a function with a dynamic exception
+  specification (C++14's `throw(T...)`) has its body in a try whose
+  handlers rethrow the types allowed and call `std::unexpected()` for any
+  other, itself in a try that rethrows an allowed type and calls
+  `std::terminate` otherwise (`throw()` and `noexcept` terminate as
+  before).  Tests: `src/test/eh/cxx_function_try.cpp`,
+  `cxx_ctor_throw.cpp`, `cxx_noexcept_terminate.cpp`,
+  `cxx_dynamic_spec.cpp` (vcc-eh 152/152, both targets, -O0..3),
+  `src/test/cxx/run/except.pre-function-try-block.cpp`.  Not done: a
+  dynamic specification as an LSDA filter (the catch and rethrow makes
+  the search find a handler where clang's phase 1 would terminate first),
+  `std::bad_exception` replacing a disallowed exception, a placement
+  deallocation with arguments evaluated only once, a member array's
+  elements in a destructor that throws (the array is not guarded).

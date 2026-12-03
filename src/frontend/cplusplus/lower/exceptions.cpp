@@ -101,6 +101,16 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
     uint32_t body = statement(n.a);
     if (!body)
         return 0;
+    return guarded_by_handlers(body, n, false);
+}
+
+/* [except.handle]/14: "The currently handled exception is rethrown if control reaches the end of a
+   handler of the function-try-block of a constructor or destructor" (rethrown) */
+uint32_t c_lowering::guarded_by_handlers(uint32_t body, const semantic_node &n,
+                                         bool rethrown)
+{
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
+        return fail("a try-block without exceptions", n.at);
     cc::ast_qualified_type vp = pointer_to(void_type);
     cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
     uint32_t exception = c_local(c, vp);
@@ -137,6 +147,13 @@ uint32_t c_lowering::try_statement(const semantic_node &n)
                handler exits: its destruction follows the statement */
             out.append(inner);
             destroy(mark, out, h.at);
+            if (rethrown) {
+                uint32_t again = runtime_call(cxa_rethrow, "__cxa_rethrow",
+                                              void_type, nullptr, nullptr, 0);
+                if (!again)
+                    return 0;
+                out.append(c_statement(c, again));
+            }
         }
         live.resize(mark);
         exception_symbol = outer;
@@ -172,6 +189,84 @@ uint32_t c_lowering::terminating_body(uint32_t block_node, token_index at)
     all.body = block(handled, 2);
     uint32_t guarded = cc::ast_builder_try(c, block_node, exception, &all, 1);
     return block(&guarded, 1);
+}
+
+/*
+ * C++14's [except.spec]/9: "Whenever an exception of type E is thrown and the search for a handler
+ * encounters the outermost block of a function with an exception specification that does not allow
+ * E, then, if the function definition has a dynamic-exception-specification, the function
+ * std::unexpected() is called": the body in a try block whose handler for each type allowed
+ * rethrows it and whose catch (...) calls std::unexpected() in a try block of its own.
+ * C++14's 15.5.2/2: "If the std::unexpected() function exits by throwing an exception, ... if
+ * the exception-specification does not allow the exception, then ... std::terminate()" (allowed:
+ * rethrown; the std::bad_exception replacement of /3 is not made).
+ */
+uint32_t c_lowering::unexpected_filter(uint32_t block_node,
+                                       const exception_specification &allowed,
+                                       token_index at)
+{
+    cc::ast_qualified_type vp = pointer_to(void_type);
+    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    /* the handlers: one rethrowing each type allowed, then catch (...) running otherwise */
+    auto filter = [&](uint32_t body, uint32_t otherwise) -> uint32_t {
+        uint32_t exception = c_local(c, vp);
+        owned_array<cc::ast_builder_catch> handlers;
+        for (uint32_t i = 0; i < allowed.type_count; i++) {
+            qualified_type t = qualified_type::make(
+                analysis.exception_type(allowed, i), cv_none);
+            /* ([except.handle]/3: a handler of T& matches as one of T) */
+            const struct type &r = record(t);
+            if (r.kind == type_kind::lvalue_reference ||
+                r.kind == type_kind::rvalue_reference)
+                t = r.operand;
+            cc::ast_builder_catch k = {};
+            k.type = typeinfo(t.unqualified(), at);
+            if (!k.type)
+                return 0;
+            uint32_t argument = c_variable(c, exception, vp);
+            uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch",
+                                          vp, &vp, &argument, 1);
+            uint32_t again = runtime_call(cxa_rethrow, "__cxa_rethrow",
+                                          void_type, nullptr, nullptr, 0);
+            if (!begun || !again)
+                return 0;
+            uint32_t end = c_local(c, byte);
+            cc::ast_builder_symbol_cleanup(
+                c, end, cc::ast_builder_end_catch_function(c));
+            uint32_t items[3] = {c_statement(c, begun), c_declare(c, end),
+                                 c_statement(c, again)};
+            k.body = block(items, 3);
+            handlers.append(k);
+        }
+        uint32_t argument = c_variable(c, exception, vp);
+        uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp,
+                                      &vp, &argument, 1);
+        if (!begun)
+            return 0;
+        uint32_t end = c_local(c, byte);
+        cc::ast_builder_symbol_cleanup(c, end,
+                                       cc::ast_builder_end_catch_function(c));
+        cc::ast_builder_catch all = {};
+        uint32_t items[3] = {c_statement(c, begun), c_declare(c, end),
+                             otherwise};
+        all.body = block(items, 3);
+        handlers.append(all);
+        uint32_t guarded =
+            cc::ast_builder_try(c, body, exception, handlers.data(),
+                                static_cast<uint32_t>(handlers.size()));
+        return block(&guarded, 1);
+    };
+    uint32_t unexpected = runtime_call(unexpected_function, "_ZSt10unexpectedv",
+                                       void_type, nullptr, nullptr, 0);
+    uint32_t terminate = runtime_call(terminate_function, "_ZSt9terminatev",
+                                      void_type, nullptr, nullptr, 0);
+    if (!unexpected || !terminate)
+        return fail("a call of std::unexpected", at);
+    uint32_t called = c_statement(c, unexpected);
+    uint32_t replaced = filter(block(&called, 1), c_statement(c, terminate));
+    if (!replaced)
+        return 0;
+    return filter(block_node, replaced);
 }
 
 /* [stmt.dcl]/3: "If the initialization exits by throwing an exception, the initialization is not
@@ -565,6 +660,83 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
         guarded++;
     }
     return guarded;
+}
+
+/* the statements of a block of semantic statements (or the one statement) */
+static checked_span<const uint32_t>
+statements_of(const semantic_analysis &analysis, const uint32_t &single)
+{
+    const semantic_node &group = analysis.semantics[single];
+    if (group.kind == semantic_kind::block ||
+        group.kind == semantic_kind::declarations)
+        return checked_span<const uint32_t>(
+            analysis.semantics.items(group.first).data(), group.count);
+    return checked_span<const uint32_t>(&single, 1);
+}
+
+/* [except.ctor]/3: "If the initialization or destruction of an object other than by delegating constructor
+   is terminated by an exception, the destructor is invoked for each of the object's direct subobjects
+   and, for a complete object, virtual base class subobjects, whose initialization has completed and whose
+   destructor has not yet begun execution": a destructor's guard of each subobject the destructions
+   (the function_body's c, in the order of destruction) destroy, declared in out in the order of
+   construction (destruction_guards) */
+void c_lowering::guard_subobjects(uint32_t subobjects,
+                                  owned_array<uint32_t> &out)
+{
+    if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
+        return;
+    checked_span<const uint32_t> items = statements_of(analysis, subobjects);
+    for (size_t i = 0; i < items.size(); i++)
+        destruction_guards.append(0);
+    for (size_t i = items.size(); i-- > 0;) {
+        const semantic_node &s = node(items[i]);
+        if (s.kind != semantic_kind::expression_statement || !s.a ||
+            (s.d == semantic_analysis::complete_object_only &&
+             structor_variant == 2) ||
+            (s.d != semantic_analysis::complete_object_only &&
+             structor_variant == 3))
+            continue;
+        const semantic_node &x = node(s.a);
+        if (x.kind != semantic_kind::destroy || !x.a)
+            continue;
+        qualified_type object = node(x.a).type, element;
+        entity_index destructor = element_destructor(object, element);
+        if (!destructor)
+            continue;
+        uint32_t lvalue = expression(x.a);
+        if (!lvalue)
+            return;
+        uint32_t vtt = 0;
+        if (entity_index b = base_subobject_of(x.a))
+            vtt = vtt_argument(b, x.at);
+        if (failure.what)
+            return;
+        if (vtt)
+            destruction_guards[i] =
+                guard_base_with_vtt(lvalue, object, destructor, vtt, x.at, out);
+        else
+            destruction_guards[i] =
+                guard_subobject(lvalue, object, destructor, x.at, out);
+    }
+}
+
+/* [class.dtor]/13: the destructions of a destructor's subobjects, each guard cleared as its
+   destruction begins */
+uint32_t c_lowering::subobject_destructions(uint32_t subobjects)
+{
+    if (destruction_guards.empty())
+        return statement(subobjects);
+    checked_span<const uint32_t> items = statements_of(analysis, subobjects);
+    owned_array<uint32_t> out;
+    for (size_t i = 0; i < items.size(); i++) {
+        if (i < destruction_guards.size() && destruction_guards[i])
+            out.append(c_statement(c, guard_clear(destruction_guards[i])));
+        uint32_t lowered = statement(items[i]);
+        if (!lowered)
+            return 0;
+        out.append(lowered);
+    }
+    return block(out);
 }
 
 /* [except.ctor]/1 for a temporary of a full-expression: its guard, declared before the

@@ -199,7 +199,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             "a function template with requires-clauses both in head and after");
     if (tail.size() != 3 + trailing ||
         !tail[0].is(syntax_kind::decl_specifier_seq) || tail[1].is_token() ||
-        (defines && !tail[2 + trailing].is(syntax_kind::function_body)) ||
+        (defines && !tail[2 + trailing].is(syntax_kind::function_body,
+                                           syntax_kind::function_try_block)) ||
         (!defines &&
          (!tail[2 + trailing].is(preprocessing_op_or_punc::SEMICOLON) ||
           (!tail[1].is(syntax_kind::noptr_declarator,

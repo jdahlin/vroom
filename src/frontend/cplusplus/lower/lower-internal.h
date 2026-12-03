@@ -266,6 +266,9 @@ class c_lowering
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, token_index at);
+    uint32_t unexpected_filter(uint32_t block_node,
+                               const exception_specification &allowed,
+                               token_index at);
     uint32_t terminate_function = 0;
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
@@ -538,6 +541,7 @@ class c_lowering
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
+    uint32_t unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0;
     uint32_t exception_symbol = 0;
@@ -569,6 +573,14 @@ class c_lowering
     uint32_t throw_expression(const semantic_node &n);
     uint32_t exception_object(const semantic_node &n);
     uint32_t try_statement(const semantic_node &n);
+    /* a destructor's guards of its subobjects, by the index of their destruction in the
+       function_body's c (0: none), which subobject_destructions clears as each begins */
+    owned_array<uint32_t> destruction_guards;
+    void guard_subobjects(uint32_t subobjects, owned_array<uint32_t> &out);
+    uint32_t subobject_destructions(uint32_t subobjects);
+    /* the try of body and the handlers of try_statement n; rethrown: each handler ends in a rethrow */
+    uint32_t guarded_by_handlers(uint32_t body, const semantic_node &n,
+                                 bool rethrown);
     uint32_t unwind_function(entity_index destructor, qualified_type object,
                              token_index at, bool with_vtt = false);
     /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
