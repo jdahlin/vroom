@@ -48,6 +48,7 @@ VPRIV void a64w_begin(codegen_context *e, uint32_t s)
         if (codegen_temporary_registers[i] < 19)
             e->temporaries_reserved |= 1u << i;
     e->callee_saved_used = 0;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     a64_eh_function_begin(e);
     e->case_count = 0;
