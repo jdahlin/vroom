@@ -33,6 +33,10 @@ VPRIV bool walk_type_is_signed(cc::Context *c, cc::ast_qualified_type t);
 
 /* what codegen/vir/ calls */
 /* arch/x64/codegen/abi-win64.cpp: an argument by the Microsoft x64 convention */
+/* arch/x64/codegen/abi.cpp: a direct call's caller and callee agree on wide vectors */
+VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
+                                  const walk_argument *a, int n, bool variadic,
+                                  cc::ast_qualified_type rt);
 VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
                          walk_argument *a, bool unnamed);
 VPRIV void virbuild_walk_array_elements_clear(codegen_context *e, uint32_t s);

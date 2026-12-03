@@ -3,17 +3,13 @@
 # `bench/vcc-builtins-consistency.py --bless` in the same commit.  Never add a line to hide a regression.
 # The text after # is informational and not compared.
 c-only-callable __builtin_ia32_addcarryx_u64 c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ia32_addcarryx_u64 has a signature whose parameter types are not supported
-c-only-callable __builtin_ia32_lfence c++/arm64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 c-only-callable __builtin_ia32_lfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-c-only-callable __builtin_ia32_mfence c++/arm64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 c-only-callable __builtin_ia32_mfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-c-only-callable __builtin_ia32_sfence c++/arm64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 c-only-callable __builtin_ia32_sfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 c-only-callable __builtin_ms_va_copy c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_copy is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_copy c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_copy is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_end c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_end is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_end c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_end is the Microsoft va_list builtin, which has no lowering for this target
-c-only-callable __builtin_ms_va_start c++/x86_64 # the C++ front end does not handle a declaration the parser kept as tokens yet
 c-only-callable __builtin_neon_vaddh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vaddh_f16 has a signature whose parameter types are not supported
 c-only-callable __builtin_neon_vsubh_f16 c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_neon_vsubh_f16 has a signature whose parameter types are not supported
 claimed-not-callable __builtin_cpu_init c/arm64 # builtin '__builtin_cpu_init' requires an x86-64 target
@@ -94,72 +90,6 @@ fold-c-only __builtin_fabsl c++/arm64
 fold-c-only __builtin_fabsl c++/x86_64
 fold-cxx-only __builtin_is_constant_evaluated c/arm64
 fold-cxx-only __builtin_is_constant_evaluated c/x86_64
-not-compiled __builtin_arm_clrex c++/x86_64/O0 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_clrex c++/x86_64/O1 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_clrex c++/x86_64/O2 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_clrex c/x86_64/O0 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_clrex c/x86_64/O1 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_clrex c/x86_64/O2 # x86-64: builtin 141 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c++/x86_64/O0 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c++/x86_64/O1 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c++/x86_64/O2 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c/x86_64/O0 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c/x86_64/O1 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dmb c/x86_64/O2 # x86-64: builtin 143 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c++/x86_64/O0 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c++/x86_64/O1 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c++/x86_64/O2 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c/x86_64/O0 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c/x86_64/O1 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_dsb c/x86_64/O2 # x86-64: builtin 144 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c++/x86_64/O0 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c++/x86_64/O1 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c++/x86_64/O2 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c/x86_64/O0 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c/x86_64/O1 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_isb c/x86_64/O2 # x86-64: builtin 142 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c++/x86_64/O0 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c++/x86_64/O1 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c++/x86_64/O2 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c/x86_64/O0 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c/x86_64/O1 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_nop c/x86_64/O2 # x86-64: builtin 135 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c++/x86_64/O0 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c++/x86_64/O1 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c++/x86_64/O2 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c/x86_64/O0 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c/x86_64/O1 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_rsr64 c/x86_64/O2 # x86-64: builtin 87 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c++/x86_64/O0 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c++/x86_64/O1 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c++/x86_64/O2 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c/x86_64/O0 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c/x86_64/O1 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sev c/x86_64/O2 # x86-64: builtin 139 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c++/x86_64/O0 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c++/x86_64/O1 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c++/x86_64/O2 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c/x86_64/O0 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c/x86_64/O1 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_sevl c/x86_64/O2 # x86-64: builtin 140 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c++/x86_64/O0 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c++/x86_64/O1 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c++/x86_64/O2 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c/x86_64/O0 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c/x86_64/O1 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfe c/x86_64/O2 # x86-64: builtin 137 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c++/x86_64/O0 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c++/x86_64/O1 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c++/x86_64/O2 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c/x86_64/O0 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c/x86_64/O1 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_wfi c/x86_64/O2 # x86-64: builtin 138 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c++/x86_64/O0 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c++/x86_64/O1 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c++/x86_64/O2 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c/x86_64/O0 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c/x86_64/O1 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_arm_yield c/x86_64/O2 # x86-64: builtin 136 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_cpu_init c++/arm64/O0 # builtin '__builtin_cpu_init' requires an x86-64 target
 not-compiled __builtin_cpu_init c++/arm64/O1 # builtin '__builtin_cpu_init' requires an x86-64 target
 not-compiled __builtin_cpu_init c++/arm64/O2 # builtin '__builtin_cpu_init' requires an x86-64 target
@@ -175,12 +105,12 @@ not-compiled __builtin_elementwise_ctzg c++/arm64/O2 # builtin '__builtin_elemen
 not-compiled __builtin_elementwise_fma c++/arm64/O0 # builtin '__builtin_elementwise_fma' requires an x86-64 target
 not-compiled __builtin_elementwise_fma c++/arm64/O1 # builtin '__builtin_elementwise_fma' requires an x86-64 target
 not-compiled __builtin_elementwise_fma c++/arm64/O2 # builtin '__builtin_elementwise_fma' requires an x86-64 target
-not-compiled __builtin_elementwise_fma c++/x86_64/O0 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fma c++/x86_64/O1 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fma c++/x86_64/O2 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fma c/x86_64/O0 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fma c/x86_64/O1 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fma c/x86_64/O2 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
+not-compiled __builtin_elementwise_fma c++/x86_64/O0 # cannot compile function '_Z4f220Dv4_f': a vector operation (the direct emitter's): elementwise_fma/16f4/3
+not-compiled __builtin_elementwise_fma c++/x86_64/O1 # cannot compile function '_Z4f220Dv4_f': a vector operation (the direct emitter's): elementwise_fma/16f4/3
+not-compiled __builtin_elementwise_fma c++/x86_64/O2 # cannot compile function '_Z4f220Dv4_f': a vector operation (the direct emitter's): elementwise_fma/16f4/3
+not-compiled __builtin_elementwise_fma c/x86_64/O0 # cannot compile function 'f220': a vector operation (the direct emitter's): elementwise_fma/16f4/3
+not-compiled __builtin_elementwise_fma c/x86_64/O1 # cannot compile function 'f220': a vector operation (the direct emitter's): elementwise_fma/16f4/3
+not-compiled __builtin_elementwise_fma c/x86_64/O2 # cannot compile function 'f220': a vector operation (the direct emitter's): elementwise_fma/16f4/3
 not-compiled __builtin_elementwise_fshl c++/arm64/O0 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
 not-compiled __builtin_elementwise_fshl c++/arm64/O1 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
 not-compiled __builtin_elementwise_fshl c++/arm64/O2 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
@@ -193,33 +123,6 @@ not-compiled __builtin_elementwise_popcount c++/arm64/O2 # builtin '__builtin_el
 not-compiled __builtin_elementwise_sqrt c++/arm64/O0 # builtin '__builtin_elementwise_sqrt' requires an x86-64 target
 not-compiled __builtin_elementwise_sqrt c++/arm64/O1 # builtin '__builtin_elementwise_sqrt' requires an x86-64 target
 not-compiled __builtin_elementwise_sqrt c++/arm64/O2 # builtin '__builtin_elementwise_sqrt' requires an x86-64 target
-not-compiled __builtin_flt_rounds c++/x86_64/O0 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_flt_rounds c++/x86_64/O1 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_flt_rounds c++/x86_64/O2 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_flt_rounds c/x86_64/O0 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_flt_rounds c/x86_64/O1 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_flt_rounds c/x86_64/O2 # x86-64: builtin 88 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_isfpclass c++/x86_64/O0 # x86-64: builtin 151 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_isfpclass c++/x86_64/O1 # x86-64: builtin 151 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_isfpclass c++/x86_64/O2 # x86-64: builtin 151 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nan c++/x86_64/O0 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nan c++/x86_64/O1 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nan c++/x86_64/O2 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanf c++/x86_64/O0 # x86-64: builtin 70 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanf c++/x86_64/O1 # x86-64: builtin 70 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanf c++/x86_64/O2 # x86-64: builtin 70 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanl c++/x86_64/O0 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanl c++/x86_64/O1 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nanl c++/x86_64/O2 # x86-64: builtin 69 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nans c++/x86_64/O0 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nans c++/x86_64/O1 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nans c++/x86_64/O2 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansf c++/x86_64/O0 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansf c++/x86_64/O1 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansf c++/x86_64/O2 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansl c++/x86_64/O0 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansl c++/x86_64/O1 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
-not-compiled __builtin_nansl c++/x86_64/O2 # x86-64: builtin 149 is not supported yet (PLAN-x86.md X3)
 not-compiled __builtin_reduce_mul c++/arm64/O0 # builtin '__builtin_reduce_mul' requires an x86-64 target
 not-compiled __builtin_reduce_mul c++/arm64/O1 # builtin '__builtin_reduce_mul' requires an x86-64 target
 not-compiled __builtin_reduce_mul c++/arm64/O2 # builtin '__builtin_reduce_mul' requires an x86-64 target

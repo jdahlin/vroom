@@ -5,7 +5,8 @@
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
 W=$R/../../../work/build-o0; [ -d "$W" ] || W=$R/work/build-o0
-B=$R/build/src
+B=${VCC_BUILD:-$R/build/src}
+[ "$(uname -s)" = Linux ] && [ -z "$VCC_BUILD" ] && B=$R/build/linux/src
 L=${LLVM:-/opt/homebrew/opt/llvm/bin}
 IN=${1:-$W/vmlinux.unstripped}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

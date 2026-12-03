@@ -4720,6 +4720,9 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         return codegen_value_constant(0);
     }
     case cc::CC_BUILTIN_RESULT_ADDRESS: {
+        /* (no in-memory result, no hidden pointer: null) */
+        if (!e->walk_state->return_record.is_in_memory)
+            return codegen_value_constant(0);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .align = 8,
                              .offset = e->walk_state->return_record.slot};
@@ -4728,6 +4731,9 @@ static codegen_value walk_builtin_emit_t(codegen_context *e, uint32_t n)
         Target::op_load(e, r, &at, 8, false);
         return codegen_value_register(r);
     }
+    case cc::CC_BUILTIN_STACK_ADDRESS:
+        /* the stack pointer, after the prologue (as clang) */
+        return codegen_value_register(Target::op_spget(e));
     case cc::CC_BUILTIN_RETURN_ADDRESS:
     case cc::CC_BUILTIN_FRAME_ADDRESS: {
         codegen_value v = walk_value_emit_t<Target>(e, arg[0]);

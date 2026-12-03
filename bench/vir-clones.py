@@ -33,6 +33,9 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 import re
 import subprocess
 import sys
@@ -183,7 +186,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('-j', type=int, default=6)
-    ap.add_argument('--bin-dir', default=os.path.join(ROOT, 'build/src'))
+    ap.add_argument('--bin-dir', default=BUILD)
     ap.add_argument('--only', nargs='*', default=[])
     ap.add_argument('--min-insns', type=int, default=20)
     ap.add_argument('--near', type=float, default=0.85)

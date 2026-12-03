@@ -114,15 +114,26 @@ enum { BODY_TEXT_MAX = 400, BODY_PARAMS_MAX = 6 };
 static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
                                uint32_t *first)
 {
-    char src[cc::BODY_TEXT_MAX + 160];
-    lex::Token toks[cc::BODY_TEXT_MAX + 2];
-    uint64_t scratch[512];
+    char small_src[cc::BODY_TEXT_MAX + 160];
+    lex::Token small_toks[cc::BODY_TEXT_MAX + 2];
+    uint64_t small_scratch[512];
+    char *src = small_src;
+    lex::Token *toks = small_toks;
+    uint64_t *scratch = small_scratch;
     size_t n = strlen(text);
     uint32_t count;
 
-    if (n >= cc::BODY_TEXT_MAX || lex::scratch_size(n) > sizeof scratch)
-        VBUG("a builtin body is too long");
-    memset(src, 0, sizeof src);
+    /* (a longer body, x86_lanes_body_build's: on the heap) */
+    if (n >= cc::BODY_TEXT_MAX || lex::scratch_size(n) > sizeof small_scratch) {
+        src = static_cast<char *>(calloc(n + 160, 1));
+        toks = static_cast<lex::Token *>(calloc(n + 2, sizeof *toks));
+        scratch = static_cast<uint64_t *>(calloc(
+            lex::scratch_size(n) / sizeof(uint64_t) + 1, sizeof(uint64_t)));
+        if (!src || !toks || !scratch)
+            common::out_of_memory();
+    } else {
+        memset(small_src, 0, sizeof small_src);
+    }
     memcpy(src, text, n);
     /* src is this frame's: the intern table keeps the pointer of the first
        spelling it sees, so identifiers are interned as copies */
@@ -147,6 +158,11 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
         t.flags =
             token.flags & static_cast<uint8_t>(~lex::LEX_TOKEN_FLAG_SPLICED);
         cc::lazy_body_token_append(c, &t);
+    }
+    if (src != small_src) {
+        free(src);
+        free(toks);
+        free(scratch);
     }
 }
 
@@ -352,7 +368,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
 /*
  * x86-64: functions clang's <emmintrin.h>, <xmmintrin.h> and <prfchwintrin.h>
  * only declare (TARGET_HEADER_BUILTIN), and __rdtsc, which no header declares:
- * a call is the instruction.  A program's own definition (vcc's headers for
+ * a call is the instruction.  __builtin_ia32_rdtscp too (builtins-x86.cpp).  A program's own definition (vcc's headers for
  * Windows) is called as any function.
  */
 struct X86HeaderBody {
@@ -369,6 +385,11 @@ static const cc::X86HeaderBody x86_header_bodies[] = {
      "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__l), "
      "\"=d\"(__h)); (unsigned long long)__h << 32 | __l; })",
      'W', 0},
+    {"__builtin_ia32_rdtscp",
+     "({ unsigned __l, __h, __a; __asm__ __volatile__(\"rdtscp\" : "
+     "\"=a\"(__l), \"=d\"(__h), \"=c\"(__a)); *__x = __a; "
+     "(unsigned long long)__h << 32 | __l; })",
+     'W', 1},
     {"_m_prefetch", "__builtin_prefetch(__x, 0, 3)", 'v', 1},
     {"_m_prefetchw", "__builtin_prefetch((const void *)__x, 1, 3)", 'v', 1},
     {"_mm_clflush",
@@ -434,4 +455,220 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
     return e;
 }
 
+} // namespace cc
+
+namespace cc
+{
+/* SSE4.2's string compares (__builtin_ia32_pcmp[ie]str*128): kind 0 the
+ * index in ecx, 1 the mask in xmm0, 2-6 a flag (above, carry, overflow,
+ * sign, zero), 8 the explicit-length form (lengths in eax and edx); imm the
+ * constant control.  A call is an asm body of the instruction, each operand
+ * evaluated once. */
+uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
+                                const uint32_t *args,
+                                cc::ast_qualified_type result, uint32_t loc)
+{
+    static const char *const names[4] = {"__a", "__la", "__b", "__lb"};
+    static const char *const sets[7] = {"",     "",     "seta", "setc",
+                                        "seto", "sets", "setz"};
+    unsigned what = kind & 7;
+    const char *letter = "i";
+    const char *lengths = "";
+    uint32_t pre[4] = {0, 0, 0, 0};
+    uint32_t bound[4] = {args[0], 0, args[1], 0};
+
+    if (kind & 8) {
+        letter = "e";
+        lengths = ", \"a\"(__la), \"d\"(__lb)";
+        for (unsigned i = 0; i < 4; i++)
+            bound[i] = args[i];
+    }
+    char text[512];
+    if (what == 0) {
+        snprintf(text, sizeof text,
+                 "({ int __r; __asm__(\"pcmp%sstri $%u, %%2, %%1\" : "
+                 "\"=c\"(__r) : \"x\"(__a), \"x\"(__b)%s : \"cc\"); __r; })",
+                 letter, imm, lengths);
+    } else if (what == 1) {
+        snprintf(text, sizeof text,
+                 "({ __typeof__(__a) __r; __asm__(\"pcmp%sstrm $%u, %%2, "
+                 "%%1\\n\\tmovdqa %%%%xmm0, %%0\" : \"=x\"(__r) : \"x\"(__a), "
+                 "\"x\"(__b)%s : \"xmm0\", \"cc\"); __r; })",
+                 letter, imm, lengths);
+    } else {
+        snprintf(text, sizeof text,
+                 "({ unsigned char __r; __asm__(\"pcmp%sstri $%u, %%2, "
+                 "%%1\\n\\t%s %%0\" : \"=q\"(__r) : \"x\"(__a), \"x\"(__b)%s "
+                 ": \"ecx\", \"cc\"); (int)__r; })",
+                 letter, imm, sets[what], lengths);
+    }
+    cc::scope_open(c);
+    for (unsigned i = 0; i < 4; i++) {
+        if (!bound[i])
+            continue;
+        uint32_t value = cc::conversion_decay(c, bound[i]);
+        value = cc::lowering_save(c, value, &pre[i]);
+        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+                                    common::intern_cstr(names[i]),
+                                    AST_NODE(value)->ty, loc);
+        c->syms[s].body = value;
+        cc::symbol_bind(c, s);
+    }
+    uint32_t e = cc::body_parse(c, text, loc);
+    cc::scope_close_prototype(c);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    for (unsigned i = 4; i-- > 0;) /* (in the arguments' order) */
+        e = cc::lowering_sequence(c, pre[i], e);
+    return e;
+}
+} // namespace cc
+
+namespace cc
+{
+/* clang's type-generic integer vector builtins x86-64's code generator has
+ * no instruction for (__builtin_elementwise_popcount, bitreverse, clzg,
+ * ctzg, fshl, fshr; __builtin_reduce_mul): a body of one scalar operation
+ * per lane, in the lane's unsigned type, as LLVM expands them.  op names the
+ * builtin without its prefix; args[0] is a vector of lanes lanes of bytes
+ * bytes; 0 when op is none of them. */
+uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
+                              const uint32_t *args, uint32_t n, unsigned lanes,
+                              unsigned bytes, cc::ast_qualified_type result,
+                              uint32_t loc)
+{
+    static const char *const names[3] = {"__a", "__b", "__c"};
+    static const char *const unsigned_types[9] = {
+        "", "unsigned char",     "unsigned short", "", "unsigned int", "", "",
+        "", "unsigned long long"};
+    if (bytes > 8 || !unsigned_types[bytes][0] || n > 3 || lanes > 64)
+        return 0;
+    const char *u = unsigned_types[bytes];
+    unsigned bits = 8 * bytes;
+    bool reduce = !strcmp(op, "reduce_mul");
+    char lane[256];
+    char *text = static_cast<char *>(malloc(64 * 256 + 256));
+    size_t at = 0;
+
+    if (!text)
+        return 0;
+    if (reduce)
+        at += static_cast<size_t>(
+            snprintf(text, 256, "((__typeof__(__a[0]))(1ull"));
+    else
+        at += static_cast<size_t>(snprintf(text, 256, "((__typeof__(__a)){"));
+    for (unsigned i = 0; i < lanes; i++) {
+        int w = -1;
+        if (reduce)
+            w = snprintf(lane, sizeof lane, " * (%s)__a[%u]", u, i);
+        else if (!strcmp(op, "elementwise_popcount"))
+            w = snprintf(lane, sizeof lane,
+                         "__builtin_popcountll((%s)__a[%u]),", u, i);
+        else if (!strcmp(op, "elementwise_bitreverse"))
+            w = snprintf(lane, sizeof lane,
+                         "__builtin_bitreverse%u((%s)__a[%u]),", bits, u, i);
+        else if (!strcmp(op, "elementwise_clzg") && n == 1)
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
+                         "%u,",
+                         u, i, u, i, 64 - bits, bits);
+        else if (!strcmp(op, "elementwise_clzg"))
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
+                         "__b[%u],",
+                         u, i, u, i, 64 - bits, i);
+        else if (!strcmp(op, "elementwise_ctzg") && n == 1)
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : %u,", u,
+                         i, u, i, bits);
+        else if (!strcmp(op, "elementwise_ctzg"))
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : "
+                         "__b[%u],",
+                         u, i, u, i, i);
+        else if (!strcmp(op, "elementwise_fshl") && n == 3)
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__c[%u] %% %u ? (%s)((%s)__a[%u] << (%s)__c[%u] "
+                         "%% %u | (%s)__b[%u] >> (%u - (%s)__c[%u] %% %u)) : "
+                         "__a[%u],",
+                         u, i, bits, u, u, i, u, i, bits, u, i, bits, u, i,
+                         bits, i);
+        else if (!strcmp(op, "elementwise_fshr") && n == 3)
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__c[%u] %% %u ? (%s)((%s)__b[%u] >> (%s)__c[%u] "
+                         "%% %u | (%s)__a[%u] << (%u - (%s)__c[%u] %% %u)) : "
+                         "__b[%u],",
+                         u, i, bits, u, u, i, u, i, bits, u, i, bits, u, i,
+                         bits, i);
+        if (w < 0) {
+            free(text);
+            return 0;
+        }
+        memcpy(text + at, lane, static_cast<size_t>(w));
+        at += static_cast<size_t>(w);
+    }
+    if (reduce) {
+        memcpy(text + at, "))", 3);
+    } else {
+        memcpy(text + at, "})", 3);
+    }
+    uint32_t pre[3] = {0, 0, 0};
+    cc::scope_open(c);
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t value = cc::lowering_save(c, args[i], &pre[i]);
+        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+                                    common::intern_cstr(names[i]),
+                                    AST_NODE(value)->ty, loc);
+        c->syms[s].body = value;
+        cc::symbol_bind(c, s);
+    }
+    uint32_t e = cc::body_parse(c, text, loc);
+    free(text);
+    cc::scope_close_prototype(c);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    for (unsigned i = n; i-- > 0;) /* (in the arguments' order) */
+        e = cc::lowering_sequence(c, pre[i], e);
+    return e;
+}
+} // namespace cc
+
+namespace cc
+{
+/* __builtin_arm_rsr64("REG"): an asm body of mrs, as clang's
+   llvm.read_register; the register named by a string literal of letters,
+   digits and '_' (s1_0_c0_c0_0 forms too); anything else an error, as
+   clang's. */
+uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
+                            cc::ast_qualified_type result, uint32_t loc)
+{
+    uint32_t m = arg;
+    while (AST_NODE(m)->op == cc::AST_NODE_CAST ||
+           AST_NODE(m)->op == cc::AST_NODE_ADDRESS)
+        m = AST_NODE(m)->a;
+    if (AST_NODE(m)->op != cc::AST_NODE_STRING) {
+        cc::report_error(c, loc, "expression is not a string literal");
+        return cc::node_error_new(c, loc);
+    }
+    const cstr *name = &c->strs[AST_NODE(m)->a];
+    bool ok = name->esz == 1 && name->n >= 2 && name->n <= 64;
+    for (size_t i = 0; ok && i + 1 < name->n; i++) {
+        char ch = name->s[i];
+        ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+             (ch >= '0' && ch <= '9') || ch == '_';
+    }
+    if (!ok) {
+        cc::report_error(c, loc, "invalid special register for builtin");
+        return cc::node_error_new(c, loc);
+    }
+    char text[160];
+    snprintf(text, sizeof text,
+             "({ unsigned long long __r; __asm__ __volatile__(\"mrs %%0, %s\" "
+             ": \"=r\"(__r)); __r; })",
+             name->s);
+    uint32_t e = cc::body_parse(c, text, loc);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    return e;
+}
 } // namespace cc

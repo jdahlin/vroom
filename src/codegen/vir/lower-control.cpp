@@ -638,8 +638,10 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
    its word in the caller's argument area, where the prologue stored the register words) */
 VPRIV void virbuild_va_start(codegen_context *e, int rap)
 {
-    if (CODEGEN_IS_X64(e->compile_context) && e->msabi &&
-        !CODEGEN_IS_WIN64(e->compile_context))
+    /* (the lowering starts the function's own kind of va_list) */
+    const virbuild_context *V = e->vir_builder;
+    if (CODEGEN_IS_X64(e->compile_context) &&
+        e->msabi != vir::signature_is_ms(V->extra[V->function_signature]))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
     virbuild_insn_append(e, vir::VIR_OP_VA_START, vir::VIR_TYPE_VOID, 0,
                          virbuild_register_read(e, rap, vir::VIR_TYPE_PTR), 0,
@@ -660,8 +662,8 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
     uint32_t p, q;
     int r, rn;
 
-    if (CODEGEN_IS_WIN64(c)) {
-        /* Windows x64: each argument one word, its value or (not 1, 2, 4 or 8 bytes, or a
+    if (CODEGEN_IS_X64(c) && e->msabi) {
+        /* Windows x64 (or ms_abi): each argument one word, its value or (not 1, 2, 4 or 8 bytes, or a
            vector or __int128) the address of a copy */
         walk_argument a;
         x64w_classify(e, t, &a, true);
@@ -683,8 +685,6 @@ VPRIV int virbuild_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
         }
         return r;
     }
-    if (CODEGEN_IS_X64(c) && e->msabi)
-        virbuild_fail(e, VIRBUILD_FAILURE(variadic_argument));
     if (CODEGEN_IS_X64(c))
         return codegen::virbuild_va_arg_sysv(e, rap, t);
     if (!CODEGEN_IS_DARWIN(c))
@@ -799,6 +799,17 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                 virbuild_variable_write(
                     e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
                     e->vir_builder->current_block, v);
+                continue;
+            }
+            if (r->piece_bytes == 2) {
+                at =
+                    VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                                .register_number = (uint8_t)(raddr),
+                                .offset = codegen::virbuild_piece_offset(r, j));
+                virbuild_variable_write(
+                    e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE + j),
+                    e->vir_builder->current_block,
+                    codegen::virbuild_half_piece_load(e, &at));
                 continue;
             }
             if (r->classes[j] == WALK_ARGUMENT_INTEGER) {

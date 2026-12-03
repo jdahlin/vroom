@@ -214,7 +214,9 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
 
                 if (x.op == vir::VIR_OP_ASM || x.op == vir::VIR_OP_ASMGOTO ||
                     x.op == vir::VIR_OP_FRAMEADDR ||
-                    x.op == vir::VIR_OP_RETADDR || x.op == vir::VIR_OP_VA_START)
+                    x.op == vir::VIR_OP_RETADDR ||
+                    x.op == vir::VIR_OP_STACKSAVE ||
+                    x.op == vir::VIR_OP_VA_START)
                     return "asm or the frame's address";
                 if (x.op == vir::VIR_OP_SETJMP)
                     return "a call that returns twice";

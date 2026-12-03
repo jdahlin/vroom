@@ -208,6 +208,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];
+        bool callms = vir::signature_is_ms(f->extra[i->b]);
         /* (arguments past the constraint's operands are all on the stack:
            x64_vir_function_lower checks it) */
         if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
@@ -218,9 +219,12 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         for (uint32_t k = 0; k < n; k++) {
             int stack;
             x->operands[k + 1] =
-                x64_vir_argument_register(f, i->b, k, &stack, ms);
+                x64_vir_argument_register(f, i->b, k, &stack, callms);
+            /* (a record copied to the stack from a slot: the copy reads
+               the slot itself) */
             if (x->operands[k + 1] == vir::VIR_REGISTER_NONE &&
-                !x64_vir_stack_object_size(f, i->b, k, ms))
+                (!x64_vir_stack_object_size(f, i->b, k, callms) ||
+                 f->insns[f->extra[i->c + 1 + k]].op == vir::VIR_OP_SLOTADDR))
                 x->mem |= 1u << (k + 1);
         }
         const vir::Insn *callee = &f->insns[i->a];
@@ -235,7 +239,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[0] = X64_TEMPORARIES & ~(1u << R10);
         }
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
-        if (ms) { /* a Microsoft callee keeps rsi, rdi and xmm6-xmm15 */
+        if (callms) { /* a Microsoft callee keeps rsi, rdi and xmm6-xmm15 */
             x->clobbered[0] &= ~((1u << RSI) | (1u << RDI));
             x->clobbered[1] = ((1u << 6) - 1) | X64_VIR_HIGH_VECTORS;
         }

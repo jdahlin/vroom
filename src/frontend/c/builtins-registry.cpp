@@ -157,6 +157,7 @@ static const cc::Builtin builtin_table[] = {
     {"__builtin_longjmp", cc::CC_BUILTIN_LONGJMP, 0, "vpi"},
     {"__builtin_return_address", cc::CC_BUILTIN_RETURN_ADDRESS, 0, "pu"},
     {"__builtin_frame_address", cc::CC_BUILTIN_FRAME_ADDRESS, 0, "pu"},
+    {"__builtin_stack_address", cc::CC_BUILTIN_STACK_ADDRESS, 0, "p"},
     {"__builtin_vcc_result_address", cc::CC_BUILTIN_RESULT_ADDRESS, 0, "p"},
     /* the DWARF number of the register that passes exception data N to a
        landing pad: N, on x86-64 (rax, rdx) and arm64 (x0, x1) */
