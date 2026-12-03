@@ -1,0 +1,560 @@
+# vcc's own build (the toolchain in src/), the CMake port of src/Makefile.
+# It builds the same tools with the same flags into the same directory
+# (VCC_OUT: build/linux/src on Linux, build/src on macOS, a -asan/-tsan
+# suffix for the sanitizer variants), so the harnesses find them unchanged.
+# Every choice is a cache option set at configure time; nothing is read from
+# the environment.  The variants are CMakePresets.json's:
+#
+#   cmake --preset vcc && cmake --build --preset vcc          # make vcc
+#   cmake --preset vcc-asan && cmake --build --preset vcc-asan
+#   cmake --build --preset vcc --target cplusplus-check       # make cplusplus-check
+#
+# The build tree (build/cmake/PRESET) holds CMake's own files and objects;
+# only the tools land in VCC_OUT.
+cmake_minimum_required(VERSION 3.25)
+project(vcc LANGUAGES C CXX ASM)
+# vcc links with the C driver and no C++ library, as the Makefile does
+set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
+set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
+
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "vcc builds with clang (the warnings below are clang's); got ${CMAKE_CXX_COMPILER_ID}")
+endif()
+
+# ---- options ----
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  set(vcc_default_out "${CMAKE_CURRENT_SOURCE_DIR}/../build/src")
+else()
+  set(vcc_default_out "${CMAKE_CURRENT_SOURCE_DIR}/../build/linux/src")
+endif()
+set(VCC_SANITIZE "" CACHE STRING "Sanitizer variant: empty, address (ASan+UBSan) or thread (TSan)")
+set_property(CACHE VCC_SANITIZE PROPERTY STRINGS "" address thread)
+set(vcc_out_suffix "")
+if(VCC_SANITIZE STREQUAL "address")
+  set(vcc_out_suffix "-asan")
+elseif(VCC_SANITIZE STREQUAL "thread")
+  set(vcc_out_suffix "-tsan")
+elseif(NOT VCC_SANITIZE STREQUAL "")
+  message(FATAL_ERROR "VCC_SANITIZE=${VCC_SANITIZE}: address, thread or empty")
+endif()
+set(VCC_OUT "${vcc_default_out}${vcc_out_suffix}" CACHE PATH "Where the tools go (the Makefile's OUT)")
+option(VCC_UNITY "Compile each split module as one TU (the Makefile's VCC_UNITY=y)" ON)
+option(VCC_WERROR "Warnings are errors" ON)
+option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
+option(VCC_WASM "Build the WebAssembly target (disabled since 2026-11-13, doc/PLAN-wasm.md)" OFF)
+option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own build)" OFF)
+set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
+set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
+set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
+set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own vpp)")
+set(VCCRT_AR "" CACHE STRING "vccrt: the archiver (runtime/build.sh's AR; default vcc's own var)")
+find_program(VCC_CCACHE ccache)
+if(VCC_CCACHE)
+  set(CMAKE_C_COMPILER_LAUNCHER "${VCC_CCACHE}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${VCC_CCACHE}")
+endif()
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(SRC "${CMAKE_CURRENT_SOURCE_DIR}")
+set(OUT "${VCC_OUT}")
+set(GEN "${OUT}/generated/include")
+file(MAKE_DIRECTORY "${OUT}" "${GEN}")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${OUT}")
+# the flags are all ours: no build type adds -O or -g
+set(CMAKE_BUILD_TYPE "" CACHE STRING "" FORCE)
+
+# ---- host ----
+set(host_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+if(host_arch STREQUAL "arm64")
+  set(host_arch aarch64)
+endif()
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  set(host_defs -D_DARWIN_C_SOURCE)
+  set(host_libs "")
+  set(host_cpu_default -mcpu=apple-m1)
+  set(llvm_root /opt/homebrew/opt/llvm)
+else()
+  execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
+    OUTPUT_VARIABLE resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+  get_filename_component(compiler_real "${CMAKE_C_COMPILER}" REALPATH)
+  get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
+  get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
+  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${resource_dir}/include\""
+    "-DVROOM_LLVM_BIN=\"${llvm_root}/bin\"")
+  set(host_libs m)
+  if(host_arch STREQUAL "x86_64")
+    # CRC32C and AVX lexer paths dispatch at run time
+    set(host_cpu_default -march=x86-64 -mtune=generic)
+  else()
+    # Apple cores (implementer 0x61: a VM on a Mac, Asahi) report no CPU part,
+    # so -mcpu=native falls back to generic; name the core instead
+    file(STRINGS /proc/cpuinfo apple_core REGEX "implementer.*0x61" LIMIT_COUNT 1)
+    if(apple_core)
+      set(host_cpu_default -mcpu=apple-m1)
+    else()
+      set(host_cpu_default -mcpu=native)
+    endif()
+  endif()
+endif()
+if(VCC_HOST_CPU)
+  separate_arguments(host_cpu UNIX_COMMAND "${VCC_HOST_CPU}")
+else()
+  set(host_cpu ${host_cpu_default})
+endif()
+
+# ---- flags (the Makefile's VCC_CFLAGS, VCC_FAST, VCC_LDFLAGS) ----
+set(cxx_dialect -std=gnu++20 -fno-exceptions)
+# The sources are C that also compiles as C++; keep C++ from warning on its idioms
+set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces
+  -Wno-c99-designator -Wno-vla-cxx-extension -Wno-writable-strings
+  -Wno-deprecated-anon-enum-enum-conversion)
+set(extra_warn -Wmissing-prototypes -Wunreachable-code -Wnull-dereference
+  -Wredundant-decls -Wpointer-arith -Wextra-semi -Wcovered-switch-default
+  -Wduplicate-enum -Wloop-analysis -Wunused-member-function -Wshadow-field -Wmissing-noreturn
+  -Wundef -Wmissing-variable-declarations -Wformat=2 -Wno-format-nonliteral
+  -Wconditional-uninitialized -Wcast-qual -Wunreachable-code-aggressive
+  -Wunused-macros -Wextra-semi-stmt -Wformat-signedness
+  -Wshadow-uncaptured-local -Wimplicit-int-conversion
+  -Wshorten-64-to-32 -Wshadow -Wsign-conversion)
+set(vcc_cflags -O2 -Wall -Wextra -Wimplicit-fallthrough -Wno-unused-parameter)
+if(VCC_WASM)
+  list(PREPEND vcc_cflags -DVCC_WASM)
+endif()
+if(VCC_EXTRA_WARNINGS)
+  list(APPEND vcc_cflags ${extra_warn})
+endif()
+list(APPEND vcc_cflags ${dialect_warn})
+if(VCC_WERROR)
+  list(APPEND vcc_cflags -Werror)
+endif()
+list(APPEND vcc_cflags ${host_defs} "-DVCC_INCDIR=\"${SRC}/headers\"")
+set(san_flags "")
+set(san_ld "")
+set(vcc_opt -O3 ${host_cpu})
+if(VCC_SANITIZE)
+  set(vcc_opt -O1 ${host_cpu})
+  set(san_flags -O1 -g -fno-omit-frame-pointer -Wno-deprecated-declarations)
+  if(VCC_SANITIZE STREQUAL "address")
+    list(APPEND san_flags -fsanitize=address,undefined)
+    # ASan's frames are 2-3x larger: a 64 MB main stack for the parser's recursion
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+      set(san_ld "-Wl,-stack_size,0x4000000")
+    endif()
+  else()
+    list(APPEND san_flags -fsanitize=thread)
+  endif()
+  if(VCC_LTO)
+    message(FATAL_ERROR "the sanitizer variants build without LTO")
+  endif()
+endif()
+if(VCC_REFACTOR)
+  list(APPEND vcc_opt -DVCC_REFACTOR)
+endif()
+list(APPEND vcc_cflags ${san_flags})
+separate_arguments(lto UNIX_COMMAND "${VCC_LTO}")
+separate_arguments(pgo UNIX_COMMAND "${VCC_PGO}")
+set(vcc_fast ${vcc_cflags} ${vcc_opt} ${pgo} -pthread)
+# -O3 also at link time: the driver passes it to ld, which then folds code
+set(vcc_ldflags -O3 ${san_flags} ${san_ld} ${pgo} ${lto})
+if(lto)
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    list(APPEND vcc_ldflags "-Wl,-cache_path_lto,${CMAKE_BINARY_DIR}/lto-cache")
+  else()
+    list(APPEND vcc_ldflags "-Wl,--thinlto-cache-dir=${CMAKE_BINARY_DIR}/lto-cache" -fuse-ld=lld)
+  endif()
+endif()
+# The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
+set(CPLUSPLUS_FLAGS -fno-rtti -D_GLIBCXX_NO_ASSERTIONS -Wglobal-constructors
+  -Wexit-time-destructors -Wold-style-cast -Werror)
+set(vcc_includes "${SRC}/include" "${GEN}")
+
+# The Makefile compiles a source by its path relative to src/, so __FILE__
+# (VBUG's messages) is that path; a header found through -Iinclude keeps its
+# absolute path, and so do the files a unity TU includes.  Map each source
+# directory but include/ back to the relative path.
+set(file_maps "")
+file(GLOB src_dirs LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
+foreach(d IN LISTS src_dirs)
+  if(IS_DIRECTORY "${SRC}/${d}" AND NOT d STREQUAL "include")
+    list(APPEND file_maps "-fmacro-prefix-map=${SRC}/${d}/=${d}/")
+  endif()
+endforeach()
+
+# One group of objects with vcc's flags; FLAGS is the Makefile's XFLAGS
+function(vcc_objects name)
+  cmake_parse_arguments(PARSE_ARGV 1 A "NO_FAST;UNITY" "" "SOURCES;FLAGS")
+  add_library(${name} OBJECT ${A_SOURCES})
+  target_include_directories(${name} PRIVATE ${vcc_includes})
+  if(A_NO_FAST)
+    set(flags ${vcc_cflags})
+  else()
+    set(flags ${vcc_fast} ${lto})
+  endif()
+  if(NOT A_UNITY)
+    list(APPEND flags ${file_maps})
+  endif()
+  target_compile_options(${name} PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect} ${flags} ${A_FLAGS}>)
+  add_dependencies(${name} builtin-registrations)
+endfunction()
+
+# A tool linked with the C driver (vcc links no C++ library)
+function(vcc_tool name)
+  cmake_parse_arguments(PARSE_ARGV 1 A "HOST_LIBS" "OUTPUT_NAME" "OBJECTS;LINK_FLAGS")
+  add_executable(${name})
+  foreach(lib IN LISTS A_OBJECTS)
+    target_sources(${name} PRIVATE $<TARGET_OBJECTS:${lib}>)
+  endforeach()
+  set_target_properties(${name} PROPERTIES LINKER_LANGUAGE C)
+  if(A_OUTPUT_NAME)
+    set_target_properties(${name} PROPERTIES OUTPUT_NAME ${A_OUTPUT_NAME})
+  endif()
+  if(A_LINK_FLAGS)
+    target_link_options(${name} PRIVATE ${A_LINK_FLAGS})
+  else()
+    target_link_options(${name} PRIVATE ${vcc_ldflags} -pthread)
+  endif()
+  if(A_HOST_LIBS)
+    target_link_libraries(${name} PRIVATE ${host_libs})
+  endif()
+endfunction()
+
+macro(vcc_glob var)
+  file(GLOB ${var} RELATIVE "${SRC}" CONFIGURE_DEPENDS ${ARGN})
+  list(SORT ${var})
+endmacro()
+
+# ---- source lists (the Makefile's *_SRC) ----
+set(AS_FILES arch/a64/as/enc.cpp platform/darwin/macho.cpp)
+if(VCC_WASM)
+  list(APPEND AS_FILES arch/wasm/as/as.cpp platform/wasm/wasm.cpp)
+endif()
+set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
+  as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
+  as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp
+  arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp
+  arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
+set(common_SRC common/archive-reader.cpp common/fail.cpp common/response-files.cpp
+  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
+set(port_SRC port/reserve.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp)
+set(LIB_SRC ${common_SRC} ${port_SRC})
+set(LEX_ASM "")
+if(host_arch STREQUAL "x86_64")
+  set(LEX_ASM frontend/lex/x86-simd.S)
+endif()
+set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
+set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
+set(VCCD_SRC server/diagnostics-store.cpp server/capabilities.cpp utils/fixdep.cpp utils/ar.cpp utils/shell.cpp)
+vcc_glob(server_SRC server/*.cpp)
+list(REMOVE_ITEM server_SRC server/diagnostics-store.cpp server/capabilities.cpp)
+vcc_glob(vir_pass vir/pass/*.cpp)
+set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
+  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/pass-list.cpp ${vir_pass})
+set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp
+  vir/register-allocation-print.cpp)
+set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
+  platform/win/coff.cpp platform/win/unwind.cpp)
+vcc_glob(cc_SRC frontend/c/*.cpp)
+list(REMOVE_ITEM cc_SRC frontend/c/keywords.cpp frontend/c/replay.cpp)
+list(APPEND cc_SRC frontend/c/replay.cpp)
+vcc_glob(driver_SRC driver/*.cpp)
+list(REMOVE_ITEM driver_SRC driver/declaration-cache.cpp)
+vcc_glob(pp_files frontend/pp/*.cpp)
+list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
+vcc_glob(diag_files diag/*.cpp)
+set(pp_SRC ${pp_files} ${diag_files})
+set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
+  arch/a64/codegen/*.cpp arch/a64/vir/*.cpp)
+if(VCC_WASM)
+  list(APPEND codegen_globs arch/wasm/codegen/*.cpp)
+endif()
+list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
+# (the Makefile's $(wildcard) sorts within each pattern, in pattern order)
+set(codegen_SRC "")
+foreach(g IN LISTS codegen_globs)
+  vcc_glob(part ${g})
+  list(APPEND codegen_SRC ${part})
+endforeach()
+vcc_glob(cxxlower_SRC frontend/cplusplus/lower/*.cpp)
+set(cplusplus_SRC "")
+foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/ext/*/*.cpp
+          frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
+  vcc_glob(part ${g})
+  list(APPEND cplusplus_SRC ${part})
+endforeach()
+list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
+# the ELF linker's parts, in the order ld/ld.cpp includes them
+file(STRINGS ld/ld.cpp ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")
+set(ld_SRC "")
+foreach(line IN LISTS ld_includes)
+  string(REGEX REPLACE "^#include \"([^\"]*)\"$" "\\1" f "${line}")
+  if(f MATCHES "^\\.\\./(.*)$")
+    list(APPEND ld_SRC "${CMAKE_MATCH_1}")
+  elseif(f MATCHES "^[a-z][^/]*$")
+    list(APPEND ld_SRC "ld/${f}")
+  endif()
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ld/ld.cpp)
+set(LD_PARTS ${ld_SRC})
+list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
+set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/win/pe-linker.cpp)
+if(VCC_WASM)
+  list(INSERT LD_SRC 1 ld/wasmld.cpp)
+endif()
+
+# ---- generated builtin tables (tools/gen-builtin-registrations.py) ----
+set(reader_SRC tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp)
+add_executable(clang-builtin-reader ${reader_SRC})
+target_compile_options(clang-builtin-reader PRIVATE -std=c++20 -O2 -Wall -Wextra -Werror)
+file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
+set(BUILTIN_GENERATED
+  ${GEN}/frontend/integer-builtins.inc ${GEN}/frontend/stdc-builtins.inc
+  ${GEN}/frontend/cxx-builtins.inc ${GEN}/frontend/c/target-builtins.inc
+  ${GEN}/frontend/c/builtin-stubs.inc ${GEN}/frontend/x86-instructions.inc)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(OUTPUT ${BUILTIN_GENERATED}
+  COMMAND Python3::Interpreter tools/gen-builtin-registrations.py
+          --reader $<TARGET_FILE:clang-builtin-reader> --output-root ${GEN}
+  DEPENDS clang-builtin-reader tools/gen-builtin-registrations.py ${builtin_td}
+          frontend/c/builtins-registry.cpp
+  WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")
+add_custom_target(builtin-registrations DEPENDS ${BUILTIN_GENERATED})
+add_custom_target(clang-builtin-reader-check
+  COMMAND Python3::Interpreter ../bench/vcc-builtins.py --check-clang-reader
+          --clang-reader $<TARGET_FILE:clang-builtin-reader>
+  COMMAND Python3::Interpreter tools/gen-builtin-registrations.py --check
+          --reader $<TARGET_FILE:clang-builtin-reader> --output-root ${GEN}
+  DEPENDS builtin-registrations WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+
+# ---- modules: one unity TU (obj/unity/MOD.cpp) or their files ----
+set(unity_dir "${CMAKE_BINARY_DIR}/unity")
+function(vcc_module name)
+  cmake_parse_arguments(PARSE_ARGV 1 A "" "" "FLAGS")
+  if(VCC_UNITY)
+    set(text "#define VCC_UNITY 1\n")
+    foreach(f IN LISTS ${name}_SRC)
+      string(APPEND text "#include \"${SRC}/${f}\"\n")
+    endforeach()
+    # rewritten only when the list of files changes
+    file(CONFIGURE OUTPUT "${unity_dir}/${name}.cpp" CONTENT "${text}" @ONLY)
+    vcc_objects(mod_${name} UNITY SOURCES "${unity_dir}/${name}.cpp" FLAGS ${A_FLAGS})
+  else()
+    vcc_objects(mod_${name} SOURCES ${${name}_SRC} FLAGS ${A_FLAGS})
+  endif()
+endfunction()
+foreach(m cc pp codegen driver as obj vir server)
+  vcc_module(${m})
+endforeach()
+vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
+
+# ---- object groups shared by the tools ----
+vcc_objects(lib SOURCES ${LIB_SRC})
+vcc_objects(lex SOURCES ${LEX_SRC})
+set(LEX_OBJECT "")
+if(LEX_ASM)
+  vcc_objects(lex_asm SOURCES ${LEX_ASM})
+  set(LEX_OBJECT lex_asm)
+endif()
+vcc_objects(as_files SOURCES ${AS_FILES})
+vcc_objects(pp_files SOURCES ${PP_SRC})
+vcc_objects(vira SOURCES ${VIRA_SRC})
+vcc_objects(cxxlower SOURCES ${cxxlower_SRC} FLAGS ${CPLUSPLUS_FLAGS})
+vcc_objects(vccd_files SOURCES ${VCCD_SRC})
+vcc_objects(ld_files SOURCES ${LD_SRC})
+set(AS_OBJ as_files mod_as mod_obj)
+set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir vira mod_cplusplus cxxlower)
+# the ELF linker with main() for vlink, and without it for vccd
+if(VCC_UNITY)
+  vcc_objects(ld_vlink SOURCES ld/ld.cpp FLAGS -DVLD_MAIN)
+  vcc_objects(ld_vccd SOURCES ld/ld.cpp)
+  set(VLINK_LD ld_vlink)
+  set(VCCD_LD ld_vccd)
+else()
+  vcc_objects(ld_parts SOURCES ${LD_PARTS})
+  vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
+  set(VLINK_LD ld_parts ld_main)
+  set(VCCD_LD ld_parts)
+endif()
+
+# ---- the tools (make vcc) ----
+vcc_objects(vpp_main SOURCES bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp)
+vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ})
+vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
+vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
+vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
+  LINK_FLAGS ${vcc_ldflags})
+vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp)
+vcc_tool(virtest OBJECTS virtest_main lib mod_vir
+  LINK_FLAGS ${vcc_ldflags})
+vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
+vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
+vcc_tool(viralloc OBJECTS viralloc_main vira synthetic_target lib mod_vir
+  LINK_FLAGS ${vcc_ldflags})
+vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
+add_custom_command(TARGET vlink POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
+  COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vnm")
+# lextest: -mno-outline on arm64 (stable code layout for PMC runs), no LTO;
+# x86 has no machine outliner, so a build without LTO reuses the objects
+set(lextest_SRC bin/lextest/lextest.cpp port/darwin/pmc.cpp)
+if(host_arch STREQUAL "x86_64" AND NOT lto)
+  vcc_objects(lextest_main SOURCES ${lextest_SRC})
+  vcc_tool(lextest OBJECTS lextest_main lex lib ${LEX_OBJECT}
+    LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
+else()
+  set(no_outline "")
+  if(NOT host_arch STREQUAL "x86_64")
+    set(no_outline -mno-outline)
+  endif()
+  set(lextest_lex_SRC ${LEX_SRC} ${LIB_SRC})
+  add_library(lextest_objs OBJECT ${lextest_SRC} ${lextest_lex_SRC})
+  target_include_directories(lextest_objs PRIVATE ${vcc_includes})
+  target_compile_options(lextest_objs PRIVATE ${cxx_dialect} ${vcc_fast} ${no_outline})
+  set(lextest_objects lextest_objs)
+  list(APPEND lextest_objects ${LEX_OBJECT})
+  vcc_tool(lextest OBJECTS ${lextest_objects}
+    LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
+endif()
+# task-test: the unit test of port/task.cpp
+set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
+vcc_objects(task_test_main SOURCES test/port/task-test.c)
+vcc_objects(task_port SOURCES port/task.cpp)
+vcc_tool(task-test OBJECTS task_test_main task_port)
+# vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
+vcc_objects(shim SOURCES bin/vcc/shim.cpp)
+vcc_tool(vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
+foreach(alias vld vas var vcc-nm vcc-objcopy)
+  add_custom_command(TARGET vcc POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E create_symlink vcc "${OUT}/${alias}")
+endforeach()
+vcc_objects(vsh_shim NO_FAST SOURCES bin/vcc/shim.cpp FLAGS -DVSH)
+vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
+set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
+
+# make vcc = the default target
+add_custom_target(vcc-tools ALL DEPENDS vcc vsh vccd lextest vpp vlink vasm virtest viralloc task-test)
+
+# ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
+add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
+  bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp)
+foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ})
+  target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
+endforeach()
+target_include_directories(vbuild PRIVATE "${SRC}/include")
+target_compile_options(vbuild PRIVATE -std=c++20 -O2 -g -Wall -Wextra -Werror -pthread)
+target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
+target_link_libraries(vbuild PRIVATE ${host_libs})
+
+# ---- vref: vpp with occurrence recording, in its own build tree ----
+if(NOT VCC_REFACTOR)
+  add_custom_target(vref
+    COMMAND ${CMAKE_COMMAND} -E copy "${SRC}/bin/vref/vref.py" "${OUT}/vref"
+    COMMAND chmod +x "${OUT}/vref"
+    COMMAND ${CMAKE_COMMAND} -S "${SRC}" -B "${CMAKE_BINARY_DIR}/vref-lib" -G "${CMAKE_GENERATOR}"
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -DVCC_REFACTOR=ON -DVCC_UNITY=${VCC_UNITY} -DVCC_OUT=${OUT}/vref-lib
+            -DVCC_HOST_CPU=${VCC_HOST_CPU}
+    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target vpp
+    USES_TERMINAL VERBATIM)
+endif()
+
+# ---- vccrt: libvccrt.a for x86_64-w64-mingw32 (runtime/build.sh) ----
+set(vccrt_env "")
+set(vccrt_deps vpp)
+if(VCCRT_CC)
+  list(APPEND vccrt_env "CC=${VCCRT_CC}")
+endif()
+if(VCCRT_AR)
+  list(APPEND vccrt_env "AR=${VCCRT_AR}")
+else()
+  list(APPEND vccrt_deps vcc vccd)
+endif()
+add_custom_target(vccrt
+  COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
+  DEPENDS ${vccrt_deps} WORKING_DIRECTORY "${SRC}" USES_TERMINAL VERBATIM)
+
+# ---- compile_commands.json for vref and editors, at the Makefile's place ----
+add_custom_target(compile-commands
+  COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/compile_commands.json"
+          "${OUT}/compile_commands.json"
+  DEPENDS builtin-registrations VERBATIM)
+
+# ---- each file alone: cplusplus-check, vcc-cxx-check ----
+function(vcc_syntax_check target)
+  cmake_parse_arguments(PARSE_ARGV 1 A "" "" "SOURCES;FLAGS")
+  set(stamps "")
+  foreach(f IN LISTS A_SOURCES)
+    set(stamp "${CMAKE_BINARY_DIR}/${target}/${f}.ok")
+    add_custom_command(OUTPUT "${stamp}"
+      COMMAND ${A_FLAGS} "${SRC}/${f}"
+      COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
+      DEPENDS "${SRC}/${f}" builtin-registrations
+      IMPLICIT_DEPENDS CXX "${SRC}/${f}"
+      COMMENT "${target}: ${f}" VERBATIM)
+    list(APPEND stamps "${stamp}")
+  endforeach()
+  add_custom_target(${target} DEPENDS ${stamps})
+endfunction()
+set(inc_flags "")
+foreach(d IN LISTS vcc_includes)
+  list(APPEND inc_flags "-I${d}")
+endforeach()
+vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC}
+  FLAGS ${CMAKE_CXX_COMPILER} -x c++ ${cxx_dialect} ${vcc_fast} ${inc_flags} ${CPLUSPLUS_FLAGS} -fsyntax-only)
+vcc_glob(bin_SRC bin/*/*.cpp)
+set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC} ${VCCD_SRC}
+  ${server_SRC} ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${VIRA_SRC}
+  vir/synthetic-target.cpp ${LD_SRC} ${ld_SRC} ${bin_SRC} port/darwin/pmc.cpp)
+list(REMOVE_DUPLICATES cxx_check_SRC)
+list(SORT cxx_check_SRC)
+set(check_flags -Wpedantic -Werror -ferror-limit=0 -fsyntax-only)
+vcc_syntax_check(vcc-cxx-check-c SOURCES ${cxx_check_SRC}
+  FLAGS ${CMAKE_C_COMPILER} -x c -std=c11 ${vcc_fast} ${inc_flags} -Wc++-compat ${check_flags})
+vcc_syntax_check(vcc-cxx-check-cxx SOURCES ${cxx_check_SRC}
+  FLAGS ${CMAKE_CXX_COMPILER} -x c++ ${cxx_dialect} ${vcc_fast} ${inc_flags} ${check_flags})
+add_custom_target(vcc-cxx-check DEPENDS vcc-cxx-check-c vcc-cxx-check-cxx)
+
+# ---- fuzzing (test/fuzz/; AGENTS.md) ----
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS -fsanitize=fuzzer)
+set(CMAKE_REQUIRED_LINK_OPTIONS -fsanitize=fuzzer)
+check_cxx_source_compiles(
+  "#include <cstddef>\n#include <cstdint>\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t *, size_t) { return 0; }"
+  VCC_HAVE_LIBFUZZER)
+unset(CMAKE_REQUIRED_FLAGS)
+unset(CMAKE_REQUIRED_LINK_OPTIONS)
+set(fuzz_flags -std=gnu11 -g -O1 ${host_cpu} ${host_defs} -pthread
+  -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+  -Wall -Wno-unused-parameter)
+set(fuzz_driver "")
+set(fuzz_engine "")
+if(VCC_HAVE_LIBFUZZER)
+  set(fuzz_engine -fsanitize=fuzzer)
+else()
+  set(fuzz_driver test/fuzz/driver.c)
+endif()
+set_source_files_properties(test/fuzz/fuzz-lex.c test/fuzz/lexref.c test/fuzz/fuzz-pp.c
+  test/fuzz/fuzz-diag.c test/fuzz/driver.c TARGET_DIRECTORY ${PROJECT_NAME} PROPERTIES LANGUAGE CXX)
+function(vcc_fuzzer name)
+  add_executable(${name} EXCLUDE_FROM_ALL ${ARGN} ${fuzz_driver} ${LEX_ASM} ${LEX_SRC} ${LIB_SRC})
+  set_source_files_properties(test/fuzz/driver.c PROPERTIES LANGUAGE CXX)
+  target_include_directories(${name} PRIVATE ${vcc_includes})
+  # (-std=gnu11 first, as the Makefile: the later -std=gnu++20 wins)
+  target_compile_options(${name} PRIVATE ${fuzz_flags} ${fuzz_engine}
+    $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect}>)
+  target_link_options(${name} PRIVATE -fsanitize=address,undefined ${fuzz_engine} -pthread)
+  set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${OUT}/fuzz")
+  add_dependencies(${name} builtin-registrations)
+endfunction()
+vcc_fuzzer(fuzz-lex test/fuzz/fuzz-lex.c test/fuzz/lexref.c)
+vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${pp_SRC} frontend/pp/dircache.cpp)
+vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${pp_SRC} frontend/pp/dircache.cpp)
+add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
+add_custom_target(fuzz-regress
+  COMMAND "${OUT}/fuzz/fuzz-lex" -runs=0 test/fuzz/regress/lex
+  COMMAND "${OUT}/fuzz/fuzz-pp" -runs=0 -timeout=10 test/fuzz/regress/pp
+  COMMAND "${OUT}/fuzz/fuzz-diag" -runs=0 test/fuzz/regress/diag
+  DEPENDS fuzz WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+add_custom_target(fuzz-diff
+  COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
+  DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
