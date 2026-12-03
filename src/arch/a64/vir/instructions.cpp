@@ -475,6 +475,29 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                        << 5 |
                    static_cast<unsigned>(vd));
         return;
+    case vir::VIR_OP_HEXT: /* fmov s, w; fcvt s|d, h */
+        a64_record_emit_word(
+            e, 0x1e270000u |
+                   static_cast<unsigned>(
+                       a64_vir_operand_general_register(L, 0, R_X16))
+                       << 5 |
+                   static_cast<unsigned>(vd));
+        a64_record_emit_word(e, 0x1ee24000u | static_cast<unsigned>(d) << 15 |
+                                    static_cast<unsigned>(vd) << 5 |
+                                    static_cast<unsigned>(vd));
+        return;
+    case vir::VIR_OP_HTRUNC: /* fcvt h31, s|d; fmov w, s31 */
+        a64_record_emit_word(
+            e,
+            0x1e23c000u |
+                static_cast<unsigned>(f->insns[in->a].type == vir::VIR_TYPE_F64)
+                    << 22 |
+                static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                    << 5 |
+                31u);
+        a64_record_emit_word(e, 0x1e260000u | 31u << 5 |
+                                    static_cast<unsigned>(rd));
+        return;
     case vir::VIR_OP_S2F:
     case vir::VIR_OP_U2F:
         a64_record_emit_word(

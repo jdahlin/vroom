@@ -1739,6 +1739,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         if (W->inline_call) {
             /* an inlined call's return: the value to its slot, then past the body */
             walk_inline_call *I = W->inline_call;
+            bool cleaned = false;
 
             if (x->a && KIND(c, I->return_type) != cc::AST_TYPE_VOID) {
                 const cc::node *result = N(x->a);
@@ -1760,6 +1761,27 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                 } else {
                     codegen_value v = walk_value_emit_t<Target>(e, x->a);
 
+                    /* a local returned in memory with cleanups to run: they
+                       run first, and their changes are seen, as for the
+                       call itself (clang returns the local in place) */
+                    if (walk_type_is_in_memory_t<Target>(e, I->return_type) &&
+                        W->cleanup_count > I->cleanup_base &&
+                        result->op == cc::AST_NODE_VARIABLE &&
+                        codegen_symbol_is_local_variable(c, result->a)) {
+                        int r = walk_value_to_register_t<Target>(e, &v);
+                        codegen_lvalue keep = {
+                            .kind = CODEGEN_LVALUE_FRAME,
+                            .align = 8,
+                            .offset = walk_slot_temporary_t<Target>(e, 8, 8)};
+
+                        Target::op_store(e, r, &keep, 8);
+                        Target::op_tfree(e, r);
+                        walk_cleanups_run_t<Target>(e, I->cleanup_base);
+                        cleaned = true;
+                        r = Target::op_treg(e);
+                        Target::op_load(e, r, &keep, 8, false);
+                        v = walk_value_from_register_t<Target>(r);
+                    }
                     if (v.kind == CODEGEN_VALUE_CONSTANT &&
                         (!I->any_return ||
                          (I->constant_is_ok &&
@@ -1789,7 +1811,8 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
                 walk_value_free_t<Target>(e, &v);
             }
-            walk_cleanups_run_t<Target>(e, I->cleanup_base);
+            if (!cleaned)
+                walk_cleanups_run_t<Target>(e, I->cleanup_base);
             Target::op_jump(e, I->end_label);
             e->is_reachable = false;
             return;

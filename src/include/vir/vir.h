@@ -209,6 +209,9 @@ enum {
     VIR_OP_X86_DOT = 95,  /* vpdpbusd: a plus the byte products of b and c */
     VIR_OP_X86_GATHER =
         97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+    /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
+    VIR_OP_HEXT = 98,   /* the half in a, exactly as an f32 or f64 */
+    VIR_OP_HTRUNC = 99, /* the f32 or f64 a rounded to a half, in an i32 */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256
