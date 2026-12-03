@@ -864,8 +864,8 @@ SyntaxRef semantic_analysis::variable_specialization_id(SyntaxRef d) const
 }
 
 /* [temp.expl.spec]/1, [dcl.meaning]/1: the same with a qualified
-   template-id, N::name<args>, its qualifier a namespace the template is a
-   member of ([namespace.qual]/2); qualifier is that namespace */
+   template-id, N::name<args>, its qualifier a namespace or class the template
+   is a member of ([namespace.qual]/2); qualifier is that scope */
 SyntaxRef
 semantic_analysis::qualified_variable_specialization_id(SyntaxRef d,
                                                         entity_index &qualifier)
@@ -889,25 +889,39 @@ semantic_analysis::qualified_variable_specialization_id(SyntaxRef d,
         return 0;
     declarator_meaning m;
     if (declarator_qualifier(q.nested_name_specifier(), m) !=
-            analysis_result::well_formed ||
-        !m.qualified_namespace)
+        analysis_result::well_formed)
         return 0;
-    lookup_result x = lookup_in_namespace(m.namespace_qualifier,
-                                          tokens.identifier(q[1][0].token()),
-                                          lookup_filter::any);
-    entity_index named = x.entity;
-    if (!named)
-        named = x.unknown_entity;
-    if (x.ambiguous || !variable_template_of(named))
+    /* [temp.spec.partial.member]/1, [temp.expl.spec]/2: the member template
+       of a class that is no template's, specialized in the namespace scope
+       enclosing the class (the namespace scope of its definition) */
+    entity_index home = {};
+    entity_index named = {};
+    if (m.qualified_namespace) {
+        home = m.namespace_qualifier;
+        qualifier = home;
+        lookup_result x = lookup_in_namespace(
+            home, tokens.identifier(q[1][0].token()), lookup_filter::any);
+        named = x.entity;
+        if (!named)
+            named = x.unknown_entity;
+        if (x.ambiguous)
+            named = {};
+    } else if (m.qualifier &&
+               entity_table[m.qualifier].kind == entity_kind::class_type) {
+        qualifier = m.qualifier;
+        home = entity_table[qualifier].enclosing;
+        named =
+            entity_table.find(qualifier, tokens.identifier(q[1][0].token()));
+    }
+    if (!named || !variable_template_of(named))
         return 0;
     /* [temp.expl.spec]/2: declared in a namespace that encloses the
        template's (clang's error otherwise) */
-    entity_index scope = m.namespace_qualifier;
+    entity_index scope = home;
     while (scope != current_scope && scope)
         scope = entity_table[scope].enclosing;
     if (scope != current_scope)
         return 0;
-    qualifier = m.namespace_qualifier;
     return q[1];
 }
 
@@ -926,8 +940,12 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
     lookup_result x;
     entity_index named = 0;
     if (qualifier) {
-        x = lookup_in_namespace(qualifier, tokens.identifier(id[0].token()),
-                                lookup_filter::any);
+        if (is_namespace(qualifier))
+            x = lookup_in_namespace(qualifier, tokens.identifier(id[0].token()),
+                                    lookup_filter::any);
+        else
+            x.entity =
+                entity_table.find(qualifier, tokens.identifier(id[0].token()));
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
@@ -953,6 +971,16 @@ semantic_analysis::variable_specialization(SyntaxRef n, SyntaxRef inner,
                 "a variable specialization with pack or dependent arguments");
     const function_template ft = function_templates[vt];
     uint32_t count = static_cast<uint32_t>(arguments.size());
+    /* [temp.expl.spec]: a declaration of a specialization already declared
+       explicitly, without an initializer, redeclares it (no rules yet) */
+    if (uint32_t prior = find_instantiation(ft.entity, arguments.data(), count))
+        if (count == ft.parameter_count &&
+            instantiations[instantiation_ref::from_number(prior)]
+                .explicit_specialization &&
+            !(inner.size() == 3 && inner[1].is(syntax_kind::init_declarator)))
+            return not_supported_because(
+                n, "temp.expl.spec",
+                "a redeclaration of an explicit variable specialization");
     if (count != ft.parameter_count ||
         find_instantiation(ft.entity, arguments.data(), count))
         return ill_formed(n,

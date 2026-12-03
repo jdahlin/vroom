@@ -50,9 +50,13 @@ analysis_result semantic_analysis::variable_partial_specialization(
                 n, "temp.class.spec",
                 "a qualified variable partial specialization with no "
                 "template-name");
-        x = lookup_in_namespace(qualifier,
-                                tokens.identifier(template_name.token()),
-                                lookup_filter::any);
+        if (is_namespace(qualifier))
+            x = lookup_in_namespace(qualifier,
+                                    tokens.identifier(template_name.token()),
+                                    lookup_filter::any);
+        else
+            x.entity = entity_table.find(
+                qualifier, tokens.identifier(template_name.token()));
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
