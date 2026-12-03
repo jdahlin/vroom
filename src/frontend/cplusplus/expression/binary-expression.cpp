@@ -348,6 +348,47 @@ analysis_result semantic_analysis::arithmetic(SyntaxRef n,
 }
 
 /*
+ * [conv.qual]/3 with [expr.type]/3.6: the cv-combined type of "pointer to x"
+ * and "pointer to y" whose pointees are themselves pointers, of similar
+ * types: the union of the cv-qualifiers at each level, and const at every
+ * level above one where the union differs from either type's.  False when
+ * the types are not similar (the last pointee, not a pointer, differs).
+ */
+bool semantic_analysis::composite_multilevel(qualified_type x, qualified_type y,
+                                             qualified_type &composite)
+{
+    constexpr size_t max_levels = 16;
+    uint32_t cx[max_levels], cy[max_levels], cu[max_levels];
+    size_t depth = 0;
+    qualified_type px = x, py = y;
+    for (;;) {
+        if (depth == max_levels)
+            return false;
+        cx[depth] = px.cv();
+        cy[depth] = py.cv();
+        depth++;
+        if (!is_pointer(px) || !is_pointer(py))
+            break;
+        px = type_table[px.unqualified()].operand;
+        py = type_table[py.unqualified()].operand;
+    }
+    if (px.unqualified() != py.unqualified() ||
+        type_table[px.unqualified()].kind == type_kind::array)
+        return false;
+    for (size_t k = 0; k < depth; k++)
+        cu[k] = cx[k] | cy[k];
+    for (size_t k = 0; k < depth; k++)
+        if (cu[k] != cx[k] || cu[k] != cy[k])
+            for (size_t j = 0; j < k; j++)
+                cu[j] |= cv_const;
+    qualified_type t = qualified_type::make(px.unqualified(), cu[depth - 1]);
+    for (size_t k = depth - 1; k-- > 0;)
+        t = qualified_type::make(type_table.pointer_to(t), cu[k]);
+    composite = qualified_type::make(type_table.pointer_to(t), cv_none);
+    return true;
+}
+
+/*
  * [expr.type]/3: "The composite pointer type of two operands p1 and p2
  * having types T1 and T2, respectively, where at least one is a pointer or
  * pointer-to-member type or std::nullptr_t, is:
@@ -433,6 +474,14 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
             qualified_type c =
                 qualified_type::make(x.unqualified(), x.cv() | y.cv());
             composite = qualified_type::make(type_table.pointer_to(c), cv_none);
+        } else if (is_pointer(x) && is_pointer(y) &&
+                   !composite_multilevel(x, y, composite)) {
+            return not_supported_because(
+                at, "expr.type",
+                "pointers to pointers that are not similar in a composite "
+                "pointer type");
+        } else if (is_pointer(x) && is_pointer(y)) {
+            /* (the cv-combined type, composite_multilevel) */
         } else if (type_table[x.unqualified()].kind == type_kind::class_type &&
                    type_table[y.unqualified()].kind == type_kind::class_type) {
             /* "if T1 is "pointer to cv1 C1" and T2 is "pointer to cv2 C2",
@@ -1416,6 +1465,8 @@ analysis_result semantic_analysis::conditional_operands(
     /* [expr.cond]/6: "Otherwise, the result is a prvalue."  /7:
        "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer standard
        conversions are performed on the second and third operands." */
+    bool glvalues = e2.category != value_category::prvalue &&
+                    e3.category != value_category::prvalue;
     r = operand_value(n, e2);
     if (r == analysis_result::well_formed)
         VTRY_SET(r, operand_value(n, e3));
@@ -1455,6 +1506,18 @@ analysis_result semantic_analysis::conditional_operands(
                                          "a conditional of a pointer and an "
                                          "operand that is not pointer-like");
         }
+        /* [impl.clang] two lvalues of pointer types that differ in the
+           qualification of pointees below the first level give an lvalue
+           of the more qualified type (a speculative defect resolution,
+           clang's cwg2321): not analysed */
+        if (glvalues && is_pointer(e2.type) && is_pointer(e3.type) &&
+            e2.type.unqualified() != e3.type.unqualified() &&
+            is_pointer(type_table[e2.type.unqualified()].operand) &&
+            is_pointer(type_table[e3.type.unqualified()].operand))
+            return not_supported_because(
+                n, "expr.cond",
+                "a conditional of lvalues of multi-level pointers that differ "
+                "in qualification");
         VTRY_SET(r, composite_pointer_type(n, e2, e3));
     } else {
         if (fundamental_of(e2.type) == fundamental_type::none ||

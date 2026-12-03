@@ -5259,6 +5259,9 @@ class semantic_analysis
     bool is_floating(qualified_type t) const;
     bool is_arithmetic(qualified_type t) const;
     bool is_pointer(qualified_type t) const;
+    /* [conv.qual]/3: the cv-combined type of pointers to pointers */
+    bool composite_multilevel(qualified_type x, qualified_type y,
+                              qualified_type &composite);
     bool is_object_pointer(qualified_type t) const;
     /* [conv.ptr]/1, [conv.mem]/1: the null pointer constant m to the null
        (member) pointer value of type to, by conversion kind */
