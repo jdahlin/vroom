@@ -81,7 +81,7 @@ Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For
 | [src/test/](src/test/) | test suites (own, plus vendored gcc c-torture, tcc tests2 and others) |
 | [src/test/fuzz/](src/test/fuzz/) | libFuzzer targets for the lexer, preprocessor and diagnostics |
 | [contrib/wasm/](contrib/wasm/) | vcc built as WebAssembly for the browser |
-| [contrib/phase1/](contrib/phase1/) | phase 1's clang-based tools (`vroomd`, `vroom-cc`) |
+| [contrib/phase1/](contrib/phase1/) | `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with |
 | [bench/](bench/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
 | [ci/](ci/), [env/](env/) | CI scripts, kernel configs and the Linux/macOS environments |
 | [patches/](patches/) | kernel build patches |

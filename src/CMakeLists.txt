@@ -9,9 +9,7 @@
 #
 # Targets: vcc (every tool, the default), vref, vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
-# cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.  (Phase 1's
-# vroomd and vroom-cc, contrib/phase1, are not built: their protocol.h is C++
-# since 2026-11-30 and vroom-cc.c no longer compiles.)
+# cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
 project(vcc LANGUAGES C CXX ASM)
 # vcc links with the C driver and no C++ library, as the Makefile does

@@ -327,9 +327,10 @@ relative to it); `TODO.md` stays at the top.
   - `tools/`: every script that regenerates checked-in source (`gen-*`), and
     `retarget-paths.py`: the moves of PLAN-tree.md as data, `text` to
     retarget a branch started before them.
-- `contrib/phase1/`: the clang-based phase 1 tools (`vroomd`, `vroom-cc`, PCH
-  prefix) and `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with.
-- WebAssembly is disabled since 2026-11-13 (doc/PLAN-wasm.md): `make VCC_WASM=1`
+- `contrib/phase1/`: `vroom-ld`, the ld.lld wrapper the -O0 kernel build links
+  with (phase 1's clang server vroomd and its client vroom-cc were removed on
+  2026-12-03).
+- WebAssembly is disabled since 2026-11-13 (doc/PLAN-wasm.md): `bench/vccbuild.py -D VCC_WASM=ON vcc`
   builds it, the default build leaves its sources out and a wasm target is an
   error; its harnesses, `contrib/wasm/` and `ci/premerge.sh wasm` are not
   maintained and expected to rot.
@@ -478,7 +479,7 @@ bench/vccbuild.py vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.m
 bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
-bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/vroomd/lld; ~10 s)
+bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
