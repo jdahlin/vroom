@@ -203,6 +203,70 @@ void x64_vir_barrier_text(x64_vir_context *L, uint32_t kind)
 }
 
 } // namespace
+namespace codegen
+{
+/* frameaddr, retaddr: rbp followed level times (a loop past 4), then the return address above
+   it (x64_frame's sequence; the frame keeps rbp) */
+static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
+{
+    codegen_context *e = L->context;
+    uint32_t level = i->a;
+    codegen_lvalue l = {.kind = CODEGEN_LVALUE_REGISTER,
+                        .register_number = static_cast<uint8_t>(d)};
+
+    if (d == L->general_temporary)
+        return; /* (no result) */
+    x64_mov(e, d, RBP);
+    if (level <= 4) {
+        for (uint32_t k = 0; k < level; k++)
+            x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
+    } else {
+        int count = L->general_temporary;
+        uint32_t loop = walk_label_new(e);
+        record *j;
+
+        x64_record_emit_move_immediate(e, count, level);
+        x64_label(e, loop);
+        x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
+        x64_record_emit_three_registers(e, X64_OP_SUBI, 4, count, count,
+                                        X64_REGISTER_NONE)
+            ->immediate = 1;
+        j = x64_record_emit(e, X64_OP_JCC);
+        j->condition = X64_CONDITION_NE;
+        j->label = loop;
+    }
+    if (i->op == vir::VIR_OP_RETADDR) {
+        l.offset = 8;
+        x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
+    }
+}
+
+/* setjmp: rbp, the resume address and rsp to the buffer at a (x64_setjmp's layout); 0 in d,
+   1 when longjmp comes back (every register then lost: the allocator saved what lives) */
+static void x64_vir_setjmp_lower(x64_vir_context *L, int a, int d)
+{
+    codegen_context *e = L->context;
+    uint32_t resume = walk_label_new(e), done = walk_label_new(e);
+    codegen_lvalue b0 = {.kind = CODEGEN_LVALUE_REGISTER,
+                         .register_number = static_cast<uint8_t>(a)},
+                   b1 = b0, b2 = b0;
+    record *r;
+
+    b1.offset = 8, b2.offset = 16;
+    x64_record_emit_memory(e, X64_OP_ST, 8, RBP, &b0, false);
+    r = x64_record_emit(e, X64_OP_LEAL);
+    r->registers[0] = static_cast<uint8_t>(L->general_temporary);
+    r->label = resume;
+    x64_record_emit_memory(e, X64_OP_ST, 8, L->general_temporary, &b1, false);
+    x64_record_emit_memory(e, X64_OP_ST, 8, RSP, &b2, false);
+    x64_record_emit_move_immediate(e, d, 0);
+    x64_jump(e, done);
+    x64_label(e, resume);
+    x64_record_emit(e, X64_OP_RESUME_FRAME);
+    x64_record_emit_move_immediate(e, d, 1);
+    x64_label(e, done);
+}
+} // namespace codegen
 
 VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
@@ -636,6 +700,35 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     switch (i->op) {
     case vir::VIR_OP_CRC32C64:
         x64_record_emit_three_registers(e, X64_OP_CRC32, 8, d, a, c);
+        return;
+    case vir::VIR_OP_DEBUGTRAP:
+        codegen::x64_debugtrap(e, i->a);
+        return;
+    case vir::
+        VIR_OP_ALLOCA: /* rounded up to 16, below rsp (the frame is rbp's) */
+        if (d != a)
+            x64_mov(e, d, a);
+        x64_record_emit_three_registers(e, X64_OP_ADDI, 8, d, d,
+                                        X64_REGISTER_NONE)
+            ->immediate = 15;
+        x64_record_emit_three_registers(e, X64_OP_ANDI, 8, d, d,
+                                        X64_REGISTER_NONE)
+            ->immediate = -16;
+        x64_record_emit_three_registers(e, X64_OP_SUB, 8, RSP, RSP, d);
+        x64_mov(e, d, RSP);
+        return;
+    case vir::VIR_OP_STACKSAVE:
+        x64_mov(e, d, RSP);
+        return;
+    case vir::VIR_OP_STACKRESTORE:
+        x64_mov(e, RSP, a);
+        return;
+    case vir::VIR_OP_FRAMEADDR:
+    case vir::VIR_OP_RETADDR:
+        codegen::x64_vir_frame_lower(L, i, d);
+        return;
+    case vir::VIR_OP_SETJMP:
+        codegen::x64_vir_setjmp_lower(L, a, d);
         return;
     case vir::VIR_OP_PREFETCH: {
         char text[64];
@@ -1960,6 +2053,20 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                                             X64_REGISTER_NONE)
                 ->immediate = sz * 8 - 1;
         return;
+    case vir::VIR_OP_LONGJMP: { /* (the buffer as x64_longjmp reads it) */
+        codegen_lvalue b0 = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(a)},
+                       b1 = b0, b2 = b0;
+        b1.offset = 8, b2.offset = 16;
+        x64_record_emit_memory(e, X64_OP_LD, 8, L->general_temporary, &b1,
+                               false);
+        x64_record_emit_memory(e, X64_OP_LD, 8, RSP, &b2, false);
+        x64_record_emit_memory(e, X64_OP_LD, 8, RBP, &b0, false);
+        x64_record_emit_three_registers(e, X64_OP_JMPR, 8, X64_REGISTER_NONE,
+                                        L->general_temporary,
+                                        X64_REGISTER_NONE);
+        return;
+    }
     case vir::VIR_OP_IBR:
         x64_record_emit_three_registers(e, X64_OP_JMPR, 8, X64_REGISTER_NONE, a,
                                         X64_REGISTER_NONE);

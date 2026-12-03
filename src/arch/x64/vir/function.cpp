@@ -234,13 +234,38 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
        The printer stores and checks it relative to rbp, so the frame keeps its pointer. */
     bool guarded = e->unit->options->sprot && e->walk_state->canary &&
                    e->walk_state->stack_pointer_needed;
+    /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
+       restored (setjmp's resume): the frame is rbp's */
+    bool moves_stack = false, builtin_setjmp = false;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        switch (f->insns[i].op) {
+        case vir::VIR_OP_SETJMP:
+            builtin_setjmp = true;
+            moves_stack = true;
+            break;
+        case vir::VIR_OP_ALLOCA:
+        case vir::VIR_OP_STACKSAVE:
+        case vir::VIR_OP_STACKRESTORE:
+        case vir::VIR_OP_FRAMEADDR:
+        case vir::VIR_OP_RETADDR:
+            moves_stack = true;
+            break;
+        default:
+            break;
+        }
+    /* (Windows: alloca probes the guard pages, frame_address is the establisher frame:
+       the direct emitter's) */
+    if (moves_stack && ms) {
+        *why = VIRBUILD_FAILURE(stack_pointer);
+        return false;
+    }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
     bool variadic =
         (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &
          cc::AST_TYPE_FLAG_VARIADIC) != 0;
     bool spframe = e->unit->options->omit_frame_pointer && !guarded &&
                    !variadic && !e->unit->cleanups_disabled && !ms &&
-                   !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
+                   !moves_stack && !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
         (1u << RBX) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);
@@ -259,6 +284,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         cs |= (1u << RSI) | (1u << RDI);
     x64_vir_context L = {
         .context = e, .function = f, .allocation = &V->allocation, .ms = ms};
+    L.has_returns_twice = builtin_setjmp;
     L.bmi2 = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {
@@ -585,6 +611,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         .rotate = e->unit->options->optimize.rotate_loops, .skip_at = &L.skip,
         .row = e->unit->options->debug ? x64_dbgrow : NULL, .row_e = e);
 
+    /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
+    if (builtin_setjmp)
+        V->allocation.callee[0] |= cs & ~(UINT64_C(1) << RBP);
     for (int r = 0; r < 16; r++) {
         if (V->allocation.callee[0] >> r & 1)
             x64_callee_save_use(e, r);
@@ -592,6 +621,13 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             x64_callee_save_use(e, XMM0 + r);
     }
     virbuild_lower_body(&L.drv);
+    /* labels whose address is taken with no goto * in the function: nothing jumps to them, so
+       each name is a ud2 behind the blocks, apart from the others */
+    if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
+        for (uint32_t k = 0; k < V->indirect_count; k++) {
+            x64_named(e, V->indirect_targets[k].reference);
+            x64_record_emit(e, X64_OP_UD2);
+        }
     x64_label(e, L.ret);
     if (L.result_pointer_slot) {
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,

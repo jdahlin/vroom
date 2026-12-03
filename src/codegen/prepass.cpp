@@ -877,6 +877,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
     case cc::AST_NODE_LABEL_ADDRESS:
         P->E->label_flags[x->a] |=
             CODEGEN_LABEL_REFERENCED | CODEGEN_LABEL_BACKWARD;
+        P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_LABEL_ADDRESS;
         return false;
     case cc::
         AST_NODE_VA_ARG: /* va_arg reads and advances a scalar va_list through its address */
@@ -1020,6 +1021,9 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED))
             P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_HAS_ALLOCA;
+        if (x->op == cc::AST_NODE_BUILTIN && x->aux == cc::CC_BUILTIN_SETJMP)
+            P->E->node_flags[c->syms[P->fn].body] |=
+                CODEGEN_NODE_CALLS_SETJMP | CODEGEN_NODE_BUILTIN_SETJMP;
         if (x->op == cc::AST_NODE_BUILTIN &&
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED ||

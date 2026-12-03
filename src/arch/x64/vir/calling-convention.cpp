@@ -123,6 +123,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         int stack;
         x->result = x64_vir_argument_register(
             f, f->signature, x64_vir_param_word(f, i), &stack, ms);
+    } else if (i->op == vir::VIR_OP_SETJMP) {
+        /* 0 or 1 in eax; a longjmp back leaves no register as it was */
+        x->result = RAX;
+        x->clobbered[0] = UINT16_MAX;
+        x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (i->op == vir::VIR_OP_ACAS) {
         x->operand_count = 3;
         x->operands[1] = RAX;

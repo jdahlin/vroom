@@ -236,7 +236,13 @@ enum {
     /* a function's body: it calls setjmp (or a returns_twice function), so a
        block's locals keep their storage after the block (walk: a longjmp may
        come back into a block left since) */
-    CODEGEN_NODE_CALLS_SETJMP = 8
+    CODEGEN_NODE_CALLS_SETJMP = 8,
+    /* a function's body: it calls __builtin_setjmp, whose resume sees the locals as memory
+       holds them (GCC's): VIR keeps every local in its slot, unpromoted */
+    CODEGEN_NODE_BUILTIN_SETJMP = 16,
+    /* a function's body: it takes a label's address (&&l), which names one place in the
+       function (LLVM inlines no function with a blockaddress) */
+    CODEGEN_NODE_LABEL_ADDRESS = 32
 }; /* per node: statement contains a label or case */
 
 struct codegen_call_edge {
@@ -967,6 +973,10 @@ struct codegen_lvalue {
     uint16_t bit_offset, width; /* bit-field: bits from the byte at off */
     uint32_t reference;         /* CODEGEN_LVALUE_SYMBOL */
     int64_t offset; /* byte offset (CODEGEN_LVALUE_FRAME: slot offset) */
+    /* bit-field: the record it is in, at offset record_offset (as offset), record_size bytes
+       (0 unknown): its access unit stays inside (clang's access units) */
+    int64_t record_offset;
+    uint64_t record_size;
 };
 
 enum {
