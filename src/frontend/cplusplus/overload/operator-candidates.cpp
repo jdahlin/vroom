@@ -664,7 +664,8 @@ analysis_result semantic_analysis::overloaded_operator(
                found */
             if (op == preprocessing_op_or_punc::EQUAL && found.found_in &&
                 found.found_in != c && !entity_table.find(c, name) &&
-                !declares_assignment_of_itself(found.entity))
+                (!declares_assignment_of_itself(found.entity) ||
+                 assigned_bitwise(c)))
                 found = lookup_result{};
             entity_index templates = 0;
             if (found.unknown && !found.ambiguous && !found.entity &&
@@ -1384,7 +1385,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
-            !(operands[1].type.cv() & cv_volatile) &&
+            !(operands[1].type.cv() & (cv_const | cv_volatile)) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {

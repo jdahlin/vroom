@@ -5005,7 +5005,7 @@ class semantic_analysis
         bool deleted = false;
     };
     bool gnu_special_member(entity_index c, GnuMember kind,
-                            GnuMemberFacts &facts);
+                            GnuMemberFacts &facts, bool selected_only = false);
     bool gnu_member_trait(int which, entity_index c, bool &answer);
     bool incomplete_class_trait(int which, qualified_type t);
     bool standard_layout_class(entity_index c, bool &answer);
@@ -9841,6 +9841,7 @@ class semantic_analysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
+    bool subobject_assigned_by_defaults(entity_index c);
     bool copied_bitwise(entity_index c);
     bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */

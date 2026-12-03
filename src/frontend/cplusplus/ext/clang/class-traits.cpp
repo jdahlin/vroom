@@ -403,7 +403,8 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
  * deletion is not followed, and the like.
  */
 bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
-                                           GnuMemberFacts &facts)
+                                           GnuMemberFacts &facts,
+                                           bool selected_only)
 {
     facts = {};
     require_complete(c);
@@ -416,9 +417,15 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
     bool any_constructor = false;
     bool user_provided = false, throwing = false, found = false;
     bool all_deleted = true, defaulted_here = false;
+    /* selected_only: as a subobject, assigned by its owner's implicit
+       operator through const X& or X&&, which a defaulted one takes over
+       any other operator= (X&, const X&&) */
+    bool defaulted_assignment =
+        (kind == GnuMember::copy_assignment && x.defaulted_copy_assignment) ||
+        (kind == GnuMember::move_assignment && x.defaulted_move_assignment);
     auto note = [&](entity_index f, GnuMember k) {
         declared[static_cast<int>(k)] = true;
-        if (k != kind)
+        if (k != kind || (selected_only && defaulted_assignment))
             return;
         found = true;
         if (!declared_deleted(f))
@@ -536,14 +543,14 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         GnuMemberFacts inner;
         GnuMember asked = kind;
         /* a member without a move member is moved by its copy one */
-        if (!gnu_special_member(k.entity, asked, inner))
+        if (!gnu_special_member(k.entity, asked, inner, true))
             return false;
         if (!inner.exists && (kind == GnuMember::move_constructor ||
                               kind == GnuMember::move_assignment)) {
             asked = GnuMember::copy_assignment;
             if (kind == GnuMember::move_constructor)
                 asked = GnuMember::copy_constructor;
-            if (!gnu_special_member(k.entity, asked, inner))
+            if (!gnu_special_member(k.entity, asked, inner, true))
                 return false;
         }
         /* none to call: the class's own is deleted ([class.default.ctor]/2,

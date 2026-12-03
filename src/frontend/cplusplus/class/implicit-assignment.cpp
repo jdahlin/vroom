@@ -233,6 +233,9 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     bool defaulted_usable = false;
     bool nonpublic_move = false;
     bool from_base = false;
+    /* /7: X& operator=(X&) makes the implicit one nonconst only where no
+       const X& (or by-value, or defaulted) form copies a const source */
+    bool saw_nonconst = false, const_copy = false;
     for (entity_index f = found.entity; f;
          f = entity_table[f].details().next_overload) {
         const entity &x = entity_table[f];
@@ -264,6 +267,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                 return assignment_use::unknown;
             copy = f;
             copies++;
+            const_copy = true;
         } else if (r.kind == type_kind::lvalue_reference && of_k) {
             if (!(r.operand.cv() & cv_const)) {
                 /* [class.copy.assign]/7: the X& form: not viable for a
@@ -272,8 +276,10 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                    to it no more than to a const X& (below) */
                 if (r.operand.cv() & cv_volatile)
                     return assignment_use::unknown;
-                nonconst_form = true;
+                saw_nonconst = true;
                 nonconst_copy = f;
+            } else {
+                const_copy = true;
             }
             copy = f;
             copies++;
@@ -291,6 +297,17 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             other_class_op = true;
         }
         /* operator=(int) and the like: no candidate for this source */
+    }
+    if (saw_nonconst && !const_copy &&
+        !entity_table[k].defaulted_copy_assignment)
+        nonconst_form = true;
+    /* beside X& operator=(const X&) = default, the X& form binds neither
+       a const lvalue nor an xvalue: not one of the source's candidates */
+    if (saw_nonconst && entity_table[k].defaulted_copy_assignment) {
+        copies--;
+        if (copy == nonconst_copy)
+            copy = entity_index();
+        nonconst_copy = entity_index();
     }
     /* X& operator=(const X&) = default and X& operator=(X&&) = default
        are no entities (defaulted_copy_assignment): usable as a trivial
@@ -461,7 +478,7 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (entity_table[k].kind == entity_kind::class_type &&
-            !assigned_bitwise(k))
+            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return true;
     return false;
 }
