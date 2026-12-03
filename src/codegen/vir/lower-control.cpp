@@ -651,7 +651,10 @@ VPRIV void virbuild_va_start(codegen_context *e, int rap)
 /* the address of the next argument of va_list *rap, which moves past it (as va_arg_ in
  * arch/a64/codegen/builtin.cpp); Apple's va_list is a pointer into the stack arguments,
  * 8 bytes each (16-aligned ones aligned first, records over 16 bytes by reference) */
-VPRIV int virbuild_va_arg(codegen_context *e, int rap, cc::ast_qualified_type t)
+/* (not inlined: its walk_argument, 3 KB, would be in the frame of every
+   level of the walker's expression recursion) */
+__attribute__((noinline)) VPRIV int virbuild_va_arg(codegen_context *e, int rap,
+                                                    cc::ast_qualified_type t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);

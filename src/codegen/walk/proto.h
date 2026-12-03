@@ -47,6 +47,10 @@ VPRIV void virbuild_walk_context_free(codegen_context *e);
 VPRIV uint32_t virbuild_walk_eh_call_node(codegen_context *e);
 VPRIV void virbuild_walk_function_emit(codegen_context *e, uint32_t s);
 VPRIV uint32_t virbuild_walk_label_new(codegen_context *e);
+VPRIV void virbuild_walk_initializer_emit(codegen_context *e,
+                                          const codegen_lvalue *d,
+                                          cc::ast_qualified_type t,
+                                          uint32_t init);
 VPRIV bool virbuild_walk_parameter_constant_get(codegen_context *e, uint32_t s,
                                                 codegen_value *v);
 VPRIV int64_t virbuild_walk_local_slot(codegen_context *e, uint32_t s);

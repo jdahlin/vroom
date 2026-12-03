@@ -3401,8 +3401,11 @@ static codegen_value walk_alloca_t(codegen_context *e, uint32_t an)
     return p;
 }
 
+/* (not inlined: its argbuf, 3 KB, would be in the frame of every level of
+   the expression recursion, walk_value_emit_inner_t's) */
 template <class Target>
-static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
+__attribute__((noinline)) static codegen_value
+walk_call_emit_t(codegen_context *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
