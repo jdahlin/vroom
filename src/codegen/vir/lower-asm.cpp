@@ -794,7 +794,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
         if (strpbrk(cs, letters.vector) && !reg_ok) {
             o->type = asm_vector_type(e, o->ast_type, &o->lane);
-            if (x64 && o->lane == 8)
+            if (x64 && codegen_type_size(e->compile_context, o->ast_type) == 8)
                 o->type = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (o->type == vir::VIR_TYPE_VOID || (a->nlabel && x64))
                 asm_fail(e, "a vector output of this type, or of asm goto");
@@ -934,7 +934,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
 
-            if (x64 && o->lane == 8)
+            if (x64 && codegen_type_size(e->compile_context, o->ast_type) == 8)
                 vt = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (vt == vir::VIR_TYPE_VOID)
                 asm_fail(e, "a vector input of this type");

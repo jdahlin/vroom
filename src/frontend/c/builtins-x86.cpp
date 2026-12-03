@@ -342,11 +342,11 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
     } else {
         kind = 0;
     }
-    cc::id_list_append(c, args,
-                       cc::node_integer_new(c, kind | (explicit_length ? 8 : 0),
-                                            cc::type_basic(cc::AST_TYPE_INT),
-                                            loc));
-    return cc::builtin_node_new(c, cc::CC_BUILTIN_X86_PCMPSTR, rt, loc, args);
+    if (explicit_length)
+        kind |= 8;
+    return cc::x86_pcmpstr_body_build(
+        c, kind, static_cast<unsigned>(static_cast<uint8_t>(imm)), args->v, rt,
+        loc);
 }
 
 CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,

@@ -801,6 +801,10 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                           cc::ast_qualified_type result,
                                           const uint32_t *args, uint32_t n,
                                           uint32_t loc);
+CC_PRIVATE uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind,
+                                           unsigned imm, const uint32_t *args,
+                                           cc::ast_qualified_type result,
+                                           uint32_t loc);
 CC_PRIVATE uint32_t x86_header_call_build(cc::Context *c, const char *name,
                                           size_t length, const uint32_t *args,
                                           uint32_t n, uint32_t loc);

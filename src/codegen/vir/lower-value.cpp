@@ -3715,10 +3715,9 @@ VPRIV codegen_value virbuild_root4(codegen_context *e, codegen_value a)
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
-/* the builtins the direct emitter gives fixed registers (x64_pcmpstr):
-   crc32 (crc32c64 of 1, 2, 4 or 8 bytes) and pblendvb (a byte's sign as a
+/* crc32 (crc32c64 of 1, 2, 4 or 8 bytes) and pblendvb (a byte's sign as a
    mask: pcmpgtb against zero, then vbitsel); SSE4.2's string comparisons
-   stay the direct emitter's */
+   are asm bodies of the front end (x86_pcmpstr_body_build) */
 VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;

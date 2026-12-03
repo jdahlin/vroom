@@ -440,3 +440,70 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
 }
 
 } // namespace cc
+
+namespace cc
+{
+/* SSE4.2's string compares (__builtin_ia32_pcmp[ie]str*128): kind 0 the
+ * index in ecx, 1 the mask in xmm0, 2-6 a flag (above, carry, overflow,
+ * sign, zero), 8 the explicit-length form (lengths in eax and edx); imm the
+ * constant control.  A call is an asm body of the instruction, each operand
+ * evaluated once. */
+uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
+                                const uint32_t *args,
+                                cc::ast_qualified_type result, uint32_t loc)
+{
+    static const char *const names[4] = {"__a", "__la", "__b", "__lb"};
+    static const char *const sets[7] = {"",     "",     "seta", "setc",
+                                        "seto", "sets", "setz"};
+    unsigned what = kind & 7;
+    const char *letter = "i";
+    const char *lengths = "";
+    uint32_t pre[4] = {0, 0, 0, 0};
+    uint32_t bound[4] = {args[0], 0, args[1], 0};
+
+    if (kind & 8) {
+        letter = "e";
+        lengths = ", \"a\"(__la), \"d\"(__lb)";
+        for (unsigned i = 0; i < 4; i++)
+            bound[i] = args[i];
+    }
+    char text[512];
+    if (what == 0) {
+        snprintf(text, sizeof text,
+                 "({ int __r; __asm__(\"pcmp%sstri $%u, %%2, %%1\" : "
+                 "\"=c\"(__r) : \"x\"(__a), \"x\"(__b)%s : \"cc\"); __r; })",
+                 letter, imm, lengths);
+    } else if (what == 1) {
+        snprintf(text, sizeof text,
+                 "({ __typeof__(__a) __r; __asm__(\"pcmp%sstrm $%u, %%2, "
+                 "%%1\\n\\tmovdqa %%%%xmm0, %%0\" : \"=x\"(__r) : \"x\"(__a), "
+                 "\"x\"(__b)%s : \"xmm0\", \"cc\"); __r; })",
+                 letter, imm, lengths);
+    } else {
+        snprintf(text, sizeof text,
+                 "({ unsigned char __r; __asm__(\"pcmp%sstri $%u, %%2, "
+                 "%%1\\n\\t%s %%0\" : \"=q\"(__r) : \"x\"(__a), \"x\"(__b)%s "
+                 ": \"ecx\", \"cc\"); (int)__r; })",
+                 letter, imm, sets[what], lengths);
+    }
+    cc::scope_open(c);
+    for (unsigned i = 0; i < 4; i++) {
+        if (!bound[i])
+            continue;
+        uint32_t value = cc::conversion_decay(c, bound[i]);
+        value = cc::lowering_save(c, value, &pre[i]);
+        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+                                    common::intern_cstr(names[i]),
+                                    AST_NODE(value)->ty, loc);
+        c->syms[s].body = value;
+        cc::symbol_bind(c, s);
+    }
+    uint32_t e = cc::body_parse(c, text, loc);
+    cc::scope_close_prototype(c);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    for (unsigned i = 4; i-- > 0;) /* (in the arguments' order) */
+        e = cc::lowering_sequence(c, pre[i], e);
+    return e;
+}
+} // namespace cc
