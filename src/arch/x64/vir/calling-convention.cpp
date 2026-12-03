@@ -126,8 +126,10 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     bool fp = VIR_GROUP_CLASS(group, piece) != vir::VIR_CLASS_INT;
     bool second =
         piece && (VIR_GROUP_CLASS(group, 0) != vir::VIR_CLASS_INT) == fp;
-    if (fp && VIR_GROUP_CLASS(group, piece) == vir::VIR_CLASS_V128 && piece) {
-        /* (Windows x64: a vector of 32 or 64 bytes in xmm0 and on) */
+    if (fp && VIR_GROUP_CLASS(group, piece) >= vir::VIR_CLASS_V128 && piece) {
+        /* (a vector of 32 or more bytes split into xmm, ymm or zmm registers:
+           xmm0 and on, the piece's register; Windows x64's of 32 or 64 bytes
+           too) */
         return VIR_REGISTER_MAKE(1, piece);
     } else if (fp) {
         return VIR_REGISTER_MAKE(1, second);

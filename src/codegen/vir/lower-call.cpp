@@ -166,15 +166,14 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         return;
     }
     /* SysV: a wider vector (no register of its width) is an argument in
-       memory, a result in xmm0 and on, 16 bytes each (clang's split), or one
-       too wide for four through the hidden pointer.  (Results in ymm or zmm
-       pieces: not yet) */
+       memory, a result in up to four of the widest registers the function
+       has (xmm, ymm or zmm: clang's split), or one too wide for four through
+       the hidden pointer */
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
         size > 16) {
         x64w_classify(e, t, a, unnamed);
-        if (a->is_in_memory &&
-            (!a->is_sse_up || a->split_register_bytes == 16)) {
+        if (a->is_in_memory) {
             a->is_record = true;
             a->is_vector = false;
             a->is_sse_up = false;
@@ -643,6 +642,10 @@ static uint32_t virbuild_piece_class(const walk_argument *a, unsigned piece)
         return vir::VIR_CLASS_INT;
     if (a->piece_bytes == 16)
         return vir::VIR_CLASS_V128;
+    if (a->piece_bytes == 32)
+        return vir::VIR_CLASS_V256;
+    if (a->piece_bytes == 64)
+        return vir::VIR_CLASS_V512;
     if (a->piece_bytes == 4)
         return vir::VIR_CLASS_F32;
     if (a->piece_bytes == 8)
@@ -677,7 +680,7 @@ static uint32_t virbuild_group_unnamed(const walk_argument *a)
    st(1)), or a vector split into xmm registers */
 bool virbuild_result_in_registers(const walk_argument *r)
 {
-    return r->is_x87 || (r->is_in_memory && r->split_register_bytes == 16);
+    return r->is_x87 || (r->is_in_memory && r->split_register_bytes);
 }
 
 /* ... as VIR's v128 pieces of 16 bytes each (an x87 value's the lowering
@@ -685,10 +688,11 @@ bool virbuild_result_in_registers(const walk_argument *r)
 void virbuild_register_result(walk_argument *r)
 {
     /* (a vector over 16 bytes split into xmm registers: as many v128 pieces) */
-    if (r->is_in_memory && r->split_register_bytes == 16 && !r->is_x87) {
+    if (r->is_in_memory && r->split_register_bytes && !r->is_x87) {
         r->is_in_memory = false;
-        r->piece_bytes = 16;
-        r->eightbyte_count = static_cast<uint8_t>(r->size / 16);
+        r->piece_bytes = r->split_register_bytes;
+        r->eightbyte_count =
+            static_cast<uint8_t>(r->size / r->split_register_bytes);
         for (auto &piece_class : r->classes)
             piece_class = WALK_ARGUMENT_SSE;
         return;
@@ -1381,12 +1385,14 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         for (int j = 0; j < r->eightbyte_count; j++) {
             uint32_t pc = virbuild_piece_class(r, static_cast<unsigned>(j));
             int q;
-            if (pc == vir::VIR_CLASS_V128) {
+            if (pc == vir::VIR_CLASS_V128 || pc == vir::VIR_CLASS_V256 ||
+                pc == vir::VIR_CLASS_V512) {
                 codegen_lvalue at = {
                     .kind = CODEGEN_LVALUE_FRAME,
                     .align = 8,
                     .offset = r->slot + codegen::virbuild_piece_offset(r, j)};
-                virbuild_vector_store(e, values[j], vir::VIR_TYPE_I64X2, &at);
+                virbuild_vector_store(e, values[j],
+                                      virbuild_pass_class_type(pc), &at);
                 continue;
             }
             if (pc == vir::VIR_CLASS_INT) {
