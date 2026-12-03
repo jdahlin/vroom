@@ -1989,8 +1989,24 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
         return analysis_result::well_formed;
     expression_meaning m;
     VTRY(r, target_expression(written, to, m));
-    if (!written.is(syntax_kind::unary_expression) || written.size() != 2 ||
-        !written[0].is(preprocessing_op_or_punc::AMPERSAND))
+    /* [expr.const]/10: the name of a constexpr variable that was
+       initialized with &C::m has that value: its initializer's node */
+    uint32_t value_node = m.node;
+    bool written_address = written.is(syntax_kind::unary_expression) &&
+                           written.size() == 2 &&
+                           written[0].is(preprocessing_op_or_punc::AMPERSAND);
+    if (!written_address && m.entity &&
+        entity_table[m.entity].kind == entity_kind::variable &&
+        entity_table[m.entity].constexpr_ &&
+        entity_table[m.entity].definition) {
+        value_node = entity_table[m.entity].definition;
+        while (value_node &&
+               semantics[value_node].kind == semantic_kind::conversion)
+            value_node = semantics[value_node].a;
+        written_address = value_node && semantics[value_node].kind ==
+                                            semantic_kind::member_pointer;
+    }
+    if (!written_address)
         return not_supported_because(at, "temp.arg.nontype",
                                      "pointer to member argument is not &C::m "
                                      "or nullptr");
@@ -2007,8 +2023,9 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
                                      "another type than the parameter");
     }
     entity_index e = 0;
-    if (m.node && semantics[m.node].kind == semantic_kind::member_pointer)
-        e = semantics[m.node].entity_a();
+    if (value_node &&
+        semantics[value_node].kind == semantic_kind::member_pointer)
+        e = semantics[value_node].entity_a();
     if (!e ||
         (entity_table[e].kind != entity_kind::variable &&
          entity_table[e].kind != entity_kind::function) ||
