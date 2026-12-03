@@ -2274,6 +2274,15 @@ static bool virbuild_float_builtin(codegen_context *e, uint32_t n,
                (is("ia32_minps%s") && count == 3 && constant(2, &rounding) &&
                 rounding == 4)) {
         mnemonic = "minps";
+    } else if (bytes == 64 && is("elementwise_popcount/%.0s%si1/1") &&
+               count == 1 &&
+               x86_feature_has(
+                   cc::x86_features_get(c, e->walk_state->function_symbol),
+                   X86_FEATURE_AVX512BITALG)) {
+        /* (AVX512_BITALG's vpopcntb on the whole zmm) */
+        mnemonic = "popcntb";
+        operands = 1;
+        bits = X64_X86_UNARY;
     } else if (is("elementwise_sqrt/%.0s%sf4/1") && count == 1) {
         mnemonic = "sqrtps";
         operands = 1;

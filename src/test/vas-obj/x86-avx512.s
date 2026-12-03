@@ -226,3 +226,9 @@
 	vpcmpgtd	%zmm9, %zmm10, %k1
 	kmovw	%k1, %eax
 	kmovw	%k1, %r13d
+	vpopcntb	%zmm1, %zmm2
+	vpopcntb	%zmm17, %zmm25
+	vpopcntb	64(%rax), %zmm3
+	vpopcntw	%zmm1, %zmm2
+	vpopcntd	%zmm1, %zmm2
+	vpopcntq	128(%rsp,%rcx,8), %zmm30

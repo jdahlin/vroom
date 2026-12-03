@@ -540,6 +540,10 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vpblendmd", as::BINARY, 2, 0x64, 1, 0, 64},
     {"vrcp14ps", as::LOAD, 2, 0x4c, 1, 0, 64},
     {"vrsqrt14ps", as::LOAD, 2, 0x4e, 1, 0, 64},
+    {"vpopcntb", as::LOAD, 2, 0x54, 1, 0, 64}, /* (AVX512_BITALG) */
+    {"vpopcntw", as::LOAD, 2, 0x54, 1, 1, 64},
+    {"vpopcntd", as::LOAD, 2, 0x55, 1, 0, 64}, /* (AVX512_VPOPCNTDQ) */
+    {"vpopcntq", as::LOAD, 2, 0x55, 1, 1, 64},
     {"vrndscaleps", as::UNARY_IMMEDIATE, 3, 0x08, 1, 0, 64},
     {"vaddpd", as::BINARY, 1, 0x58, 1, 1, 64},
     {"vsubps", as::BINARY, 1, 0x5c, 0, 0, 64},
