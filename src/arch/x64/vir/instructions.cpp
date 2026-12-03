@@ -972,7 +972,11 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         }
         x64_vir_text_append(L, text);
         if (into != d) {
-            snprintf(text, sizeof text, "\tvmovdqa64\t%%%cmm%d, %%%cmm%d\n",
+            /* (vmovdqa64 is AVX-512's: a ymm copy is AVX's vmovdqa) */
+            const char *copy = "vmovdqa";
+            if (letter == 'z')
+                copy = "vmovdqa64";
+            snprintf(text, sizeof text, "\t%s\t%%%cmm%d, %%%cmm%d\n", copy,
                      letter, x64_vector_index(into), letter,
                      x64_vector_index(d));
             x64_vir_text_append(L, text);
