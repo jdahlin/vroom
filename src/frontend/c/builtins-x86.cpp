@@ -267,6 +267,19 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     snprintf(shaped, sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
+    /* (an integer operation x86-64 has no lane instruction for: lane by
+       lane) */
+    if (width && kind == 'i') {
+        unsigned bytes = static_cast<unsigned>(cc::type_size(c, element));
+        cc::ast_qualified_type lanes_result = t;
+        if (strstr(name, "reduce"))
+            lanes_result = element;
+        uint32_t body =
+            cc::x86_lanes_body_build(c, name + 10, args.v, args.n,
+                                     width / bytes, bytes, lanes_result, loc);
+        if (body)
+            return body;
+    }
     const cc::Builtin *found = cc::builtin_stencil_named(shaped);
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
