@@ -253,12 +253,6 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         default:
             break;
         }
-    /* (Windows: alloca probes the guard pages, frame_address is the establisher frame:
-       the direct emitter's) */
-    if (moves_stack && ms) {
-        *why = VIRBUILD_FAILURE(stack_pointer);
-        return false;
-    }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
     bool variadic =
         (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &

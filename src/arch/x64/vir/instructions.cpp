@@ -238,6 +238,11 @@ static void x64_vir_frame_lower(x64_vir_context *L, const vir::Insn *i, int d)
     if (i->op == vir::VIR_OP_RETADDR) {
         l.offset = 8;
         x64_record_emit_memory(e, X64_OP_LD, 8, d, &l, false);
+    } else if (!level && L->ms) {
+        /* Windows: the establisher frame (rbp less the save area, as clang's
+           llvm.frameaddress), which MinGW's setjmp hands UCRT's unwinding longjmp */
+        x64_record_emit_three_registers(e, X64_OP_FRAMEADDR, 8, d,
+                                        X64_REGISTER_NONE, X64_REGISTER_NONE);
     }
 }
 
@@ -714,6 +719,18 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64_OP_ANDI, 8, d, d,
                                         X64_REGISTER_NONE)
             ->immediate = -16;
+        if (L->ms) {
+            /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
+               page, rax the size (it keeps every register; rax's value waits in the
+               scratch register) */
+            if (d != RAX) {
+                x64_mov(e, L->general_temporary, RAX);
+                x64_mov(e, RAX, d);
+            }
+            x64_record_emit(e, X64_OP_PROBE);
+            if (d != RAX)
+                x64_mov(e, RAX, L->general_temporary);
+        }
         x64_record_emit_three_registers(e, X64_OP_SUB, 8, RSP, RSP, d);
         x64_mov(e, d, RSP);
         return;
