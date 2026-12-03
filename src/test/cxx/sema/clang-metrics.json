@@ -21,7 +21,7 @@
  "symbols_verified": 4754,
  "tests": 2867,
  "types_refuted": 34,
- "types_verified": 186557,
+ "types_verified": 186559,
  "unsupported_by_subclause": {
   "basic.def.odr": 154,
   "basic.link": 54,

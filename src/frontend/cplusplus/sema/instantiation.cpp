@@ -822,22 +822,8 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
             return analysis_result::well_formed;
         /* the pattern again: a specialization declared since it was
            named ([temp.class.spec.match]) */
-        uint32_t pattern = 0;
-        owned_array<template_argument> deduced;
-        VTRY(matching, specialization_matching_in_progress(at, class_template,
-                                                           arguments, count));
-        class_matching_scope matching_scope(class_matchings, class_template,
-                                            arguments, count);
-        VTRY(matched, matching_specialization(at, class_template, arguments,
-                                              count, pattern, deduced));
-        instantiations.at_index(k).unmatched = false;
-        if (pattern != x.pattern) {
-            instantiation_record &y = instantiations.at_index(k);
-            y.pattern = pattern;
-            y.first_deduced = static_cast<uint32_t>(template_arguments.size());
-            for (const template_argument &a : deduced)
-                template_arguments.append(a);
-        }
+        VTRY(rematched, rematch_class_pattern(at, k));
+        uint32_t pattern = instantiations.at_index(k).pattern;
         SyntaxRef defined_by = ft.definition;
         if (pattern)
             defined_by = function_templates[template_ref::from_number(pattern)]
@@ -943,6 +929,36 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
     return define_class_outside(at, index, c);
 }
 
+analysis_result semantic_analysis::rematch_class_pattern(SyntaxRef at,
+                                                         uint32_t index)
+{
+    const instantiation_record x = instantiations.at_index(index);
+    const template_ref class_template =
+        entity_table[x.template_entity].template_record;
+    /* (a copy: matching can grow template_arguments) */
+    owned_array<template_argument> arguments;
+    for (uint32_t i = 0; i < x.argument_count; i++)
+        arguments.append(template_arguments[x.first_argument + i]);
+    const uint32_t count = x.argument_count;
+    uint32_t pattern = 0;
+    owned_array<template_argument> deduced;
+    VTRY(matching, specialization_matching_in_progress(
+                       at, class_template, arguments.data(), count));
+    class_matching_scope matching_scope(class_matchings, class_template,
+                                        arguments.data(), count);
+    VTRY(matched, matching_specialization(at, class_template, arguments.data(),
+                                          count, pattern, deduced));
+    instantiations.at_index(index).unmatched = false;
+    if (pattern != x.pattern) {
+        instantiation_record &y = instantiations.at_index(index);
+        y.pattern = pattern;
+        y.first_deduced = static_cast<uint32_t>(template_arguments.size());
+        for (const template_argument &a : deduced)
+            template_arguments.append(a);
+    }
+    return analysis_result::well_formed;
+}
+
 bool semantic_analysis::declared_class_argument(uint32_t index) const
 {
     const instantiation_record &record = instantiations.at_index(index);
@@ -1030,6 +1046,12 @@ void semantic_analysis::complete_instantiation(entity_index c)
     }
     instantiations.at_index(index).lazy = false;
     entity_index done = 0;
+    /* [temp.expl.spec]/7, [temp.class.spec.match]: named where no complete
+       type was needed, before an explicit or partial specialization that it
+       matches was declared: defined by that one */
+    if (rematch_class_pattern(instantiations.at_index(index).lazy_at, index) !=
+        analysis_result::well_formed)
+        return;
     /* the outcome is kept on the instantiation record */
     (void)define_class_outside(instantiations.at_index(index).lazy_at, index,
                                done);

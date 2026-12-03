@@ -7394,6 +7394,9 @@ class semantic_analysis
     /* whether a type argument of instantiation `index` is a class that is
        declared and not defined */
     bool declared_class_argument(uint32_t index) const;
+    /* [temp.class.spec.match]: the pattern of instantiation index chosen
+       again, for a specialization declared since the class was named */
+    analysis_result rematch_class_pattern(SyntaxRef at, uint32_t index);
     void complete_instantiation(entity_index c);
     /* [temp.inst]/2: "unless a class template specialization has been
        explicitly instantiated or explicitly specialized, the class template
