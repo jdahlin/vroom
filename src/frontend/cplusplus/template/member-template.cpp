@@ -929,6 +929,24 @@ analysis_result semantic_analysis::bound_member_call(
         uint8_t using_access = 0;
         bool by_using =
             entity_table.bound_by_using_access(named_in, x.name, using_access);
+        /* the using-declaration may be in a class between the object's and
+           the member's (a public one of ilist's private simple_ilist, from
+           a class derived from ilist): the object converts to that class
+           by public bases, [namespace.udecl]/19 */
+        owned_array<entity_index> pending_classes;
+        pending_classes.append(named_in);
+        for (size_t k = 0; k < pending_classes.size() && !by_using; k++) {
+            const entity &w = entity_table[pending_classes[k]];
+            if (pending_classes[k] != named_in)
+                by_using = entity_table.bound_by_using_access(
+                    pending_classes[k], x.name, using_access);
+            for (uint32_t i = 0; i < w.details().base_count && !by_using; i++) {
+                entity_index b = class_bases[w.details().first_base + i];
+                if (entity_table[b].access == 0)
+                    pending_classes.append(
+                        type_table[entity_table[b].type.unqualified()].entity);
+            }
+        }
         VTRY(r, to_base(at, x.enclosing, e, !by_using, true));
     }
     if (aggregate_prvalue(e) &&
