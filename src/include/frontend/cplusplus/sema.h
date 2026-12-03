@@ -4528,9 +4528,12 @@ class semantic_analysis
     owned_array<using_named> using_named_members;
     /* [namespace.udecl]/4: `using Base::operator=` of a base whose
        operator= are all implicit and trivial (no entity): the derived
-       class and the base the using-declaration names, side by side */
-    owned_array<entity_index> using_assignment_derived;
-    owned_array<entity_index> using_assignment_base;
+       class and the base the using-declaration names */
+    struct UsingAssignment {
+        entity_index Derived{};
+        entity_index Base{};
+    };
+    owned_array<UsingAssignment> using_assignments;
     entity_index using_naming_class(token_index t) const;
     analysis_result class_member_value(SyntaxRef n, token_index t,
                                        entity_index e, expression_meaning &m);

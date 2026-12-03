@@ -614,8 +614,10 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         /* (the base's implicit copy and move assignment operators remain
            candidates for a right operand of a class derived from the base
            that does not convert to the derived class: class_assignment) */
-        using_assignment_derived.append(defining_class);
-        using_assignment_base.append(q.entity);
+        UsingAssignment brought;
+        brought.Derived = defining_class;
+        brought.Base = q.entity;
+        using_assignments.append(brought);
         return analysis_result::well_formed;
     }
     /* [namespace.udecl]/1: "If the using-declarator names ... a set of

@@ -405,9 +405,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
            operand does not convert to c but does to the base's parameter */
         if (implicit_conversion_sequence(right, own_parameter, true).kind ==
             conversion_sequence::form::bad)
-            for (size_t u = 0; u < using_assignment_derived.size(); u++) {
-                entity_index base = using_assignment_base[u];
-                if (using_assignment_derived[u] != c || !assigned_bitwise(base))
+            for (const UsingAssignment &u : using_assignments) {
+                entity_index base = u.Base;
+                if (u.Derived != c || !assigned_bitwise(base))
                     continue;
                 bool ambiguous_base = false;
                 if (!base_step(c, base, ambiguous_base) || ambiguous_base)

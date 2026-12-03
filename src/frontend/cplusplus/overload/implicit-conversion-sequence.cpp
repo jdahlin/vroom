@@ -40,7 +40,11 @@ sequence of_form(sequence::form kind)
 
 bool arithmetic_type(fundamental_type t)
 {
-    return fundamental_type_is_integral(t) || fundamental_type_is_floating(t);
+    /* [ext:gnu_float128] arithmetic as the others are: a Conversion to or
+       from every floating type but x87's long double, which clang refuses
+       (binary128_conversion) */
+    return fundamental_type_is_integral(t) || fundamental_type_is_floating(t) ||
+           t == fundamental_type::float128;
 }
 
 } // namespace
@@ -160,6 +164,13 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     if (t.kind == type_kind::enumeration)
         return of_form(sequence::form::bad);
     if (arithmetic_type(ff) && arithmetic_type(tf)) {
+        /* (x87's long double and __float128 hold none of the other's
+           values: clang has no conversion between them) */
+        if ((ff == fundamental_type::float128 &&
+             tf == fundamental_type::long_double) ||
+            (ff == fundamental_type::long_double &&
+             tf == fundamental_type::float128))
+            return of_form(sequence::form::bad);
         /* [conv.prom]: the integral promotions; [conv.fpprom]/1: "A prvalue
            of type float can be converted to a prvalue of type double."
            Every other arithmetic conversion is a Conversion
