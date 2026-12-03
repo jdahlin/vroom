@@ -192,6 +192,35 @@ static void a64_vir_compare_and_swap_lower(a64_vir_context *L,
         a64_record_emit_move(e, 1, result, t);
 }
 
+/* the computed gotos' dispatch (lower-call.cpp): br to the address; each address-taken label's
+   .Ltmp.lbl.N (what &&label and data initializers name) is defined here, in front of the jump
+   (with its edge's moves) to its block, as x86-64's lowering does */
+static void a64_vir_indirect_branch_lower(a64_vir_context *L, uint32_t b,
+                                          const vir::Insn *in)
+{
+    codegen_context *e = L->context;
+    const vir::Function *f = L->function;
+
+    a64_record_emit(e, A64_OP_BR)->rn =
+        static_cast<uint8_t>(a64_vir_operand_general_register(L, 0, R_X16));
+    e->is_reachable = false;
+    for (uint32_t k = 0; k < f->extra[in->c]; k++) {
+        uint32_t entry = a64_label_new(e), target = f->extra[in->c + 1 + k];
+        uint32_t to = a64_vir_successor_label(L, b, k, target);
+
+        e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
+        a64_label_define_forced(e, entry);
+        a64_record *r = a64_record_emit(e, A64_OP_RAW);
+        r->offset = static_cast<int32_t>(e->raw.n);
+        codegen_reference_name_append(
+            e->compile_context, &e->raw,
+            e->vir_builder->indirect_targets[k].reference);
+        common::vtext_char_append(&e->raw, ':');
+        r->reference =
+            static_cast<uint32_t>(e->raw.n) - static_cast<uint32_t>(r->offset);
+        a64_jump_emit(e, to);
+    }
+}
 } // namespace codegen
 
 VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
@@ -854,6 +883,10 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
+    case vir::
+        VIR_OP_IBR: /* br; then each &&label's name, the edge's moves and a jump to it */
+        codegen::a64_vir_indirect_branch_lower(L, b, in);
+        return;
     case vir::VIR_OP_SWITCH:
         a64_vir_switch_lower(L, b, in);
         return;

@@ -802,7 +802,7 @@ VPRIV void virbuild_jump(codegen_context *e, uint32_t l)
 VPRIV void virbuild_jumpr(codegen_context *e, int r)
 {
     virbuild_context *V = e->vir_builder;
-    if (!CODEGEN_IS_X64(e->compile_context) || e->walk_state->instance)
+    if (e->walk_state->instance)
         virbuild_fail(e, VIRBUILD_FAILURE(computed_goto));
     if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         V->indirect_dispatch = virbuild_block_new(e);
@@ -815,7 +815,7 @@ VPRIV void virbuild_jumpr(codegen_context *e, int r)
 
 VPRIV void virbuild_named(codegen_context *e, uint32_t ref)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) || e->walk_state->instance)
+    if (e->walk_state->instance)
         virbuild_fail(e, VIRBUILD_FAILURE(label_address));
     virbuild_context *V = e->vir_builder;
     VIRBUILD_ARRAY_GROW(V->indirect_targets, V->indirect_count,
