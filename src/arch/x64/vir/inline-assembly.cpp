@@ -30,6 +30,10 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
         o->kind = X64_ASM_OPERAND_REGISTER;
         o->register_number = x64_vir_asm_register(r);
         return;
+    case A64_ASM_OPERAND_PAIR: /* (its text: rax, as clang's) */
+        o->kind = X64_ASM_OPERAND_REGISTER;
+        o->register_number = RAX;
+        return;
     case A64_ASM_OPERAND_X87:
         o->kind = X64_ASM_OPERAND_X87;
         o->register_number = (d & VIR_ASM_X87_ST1) != 0;
@@ -56,6 +60,31 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
     }
     default:
         x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+    }
+}
+
+/* a 16-byte "A" operand: rdx:rax loaded from (load) or stored to the
+   address in descriptor d's register */
+void x64_vir_pair_access(common::tbuf *rb, bool load, uint32_t d)
+{
+    static const char *const names[16] = {
+        "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+        "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+    const char *base =
+        names[VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)) & 15];
+    char line[64];
+
+    for (int half = 0; half < 2; half++) {
+        const char *reg = "rax";
+        if (half)
+            reg = "rdx";
+        if (load)
+            snprintf(line, sizeof line, "\tmovq\t%d(%%%s), %%%s\n", 8 * half,
+                     base, reg);
+        else
+            snprintf(line, sizeof line, "\tmovq\t%%%s, %d(%%%s)\n", reg,
+                     8 * half, base);
+        common::vtext_string_append(rb, line);
     }
 }
 
@@ -108,6 +137,7 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
     uint32_t x87[VIR_REGISTER_CONSTRAINT_MAX], nx87 = 0;
+    uint32_t pairs[VIR_REGISTER_CONSTRAINT_MAX], npairs = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
         x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -145,6 +175,8 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         }
         if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_X87)
             x87[nx87++] = d;
+        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_PAIR)
+            pairs[npairs++] = d;
         x64_vir_asm_operand_set(L, o, d, v);
     }
     common::tbuf *rb = &e->raw;
@@ -158,6 +190,12 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
                 x64_vir_x87_access(rb, true, x87[k]);
                 break;
             }
+    /* rdx:rax of a 16-byte "A" input (only one: both registers are fixed) */
+    for (uint32_t k = 0; k < npairs; k++)
+        if (pairs[k] & VIR_ASM_SVE_READ) {
+            x64_vir_pair_access(rb, true, pairs[k]);
+            break;
+        }
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
     uint32_t *trampolines = labels;
@@ -208,6 +246,12 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
         }
         rb->n--; /* (the last newline) */
     }
+    for (uint32_t k = 0; k < npairs; k++)
+        if (pairs[k] & VIR_ASM_INOUT) {
+            common::vtext_char_append(rb, '\n');
+            x64_vir_pair_access(rb, false, pairs[k]);
+            rb->n--; /* (the last newline) */
+        }
     /* flag outputs ("=@cc<cond>"): the condition into the output's register */
     for (uint32_t k = 0; k < a->nout; k++) {
         const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");

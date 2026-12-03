@@ -168,6 +168,28 @@ __attribute__((noinline)) double x87_f_add(double x, double y)
     return r;
 }
 
+/* 16-byte "A" operands: rdx:rax (clang's) */
+__attribute__((noinline)) unsigned __int128 a_mul(unsigned long a,
+                                                  unsigned long b)
+{
+    unsigned __int128 r;
+    __asm__("mulq %2" : "=A"(r) : "a"(a), "rm"(b));
+    return r;
+}
+
+__attribute__((noinline)) unsigned __int128 a_inc(unsigned __int128 x)
+{
+    __asm__("addq $1, %%rax\n\tadcq $0, %%rdx" : "+A"(x));
+    return x;
+}
+
+__attribute__((noinline)) unsigned long a_high(unsigned __int128 x)
+{
+    unsigned long r;
+    __asm__("movq %%rdx, %0" : "=r"(r) : "A"(x));
+    return r;
+}
+
 /* a long double constant input (its bytes in a slot) */
 __attribute__((noinline)) double x87_scale(double a)
 {
@@ -221,6 +243,9 @@ int main(void)
     fail |= x87_scale(3.0) != 12.0 || plus_seven() != 8;
     fail |= x87_f_copy(2.5) != 2.5 || x87_f_add(1.5, 2.0) != 3.5;
     fail |= x87_f_copy(1.0) + x87_f_copy(2.0) != 3.0; /* (the stack balanced) */
+    fail |= a_mul(1ul << 63, 4) != (unsigned __int128)2 << 64;
+    fail |= a_inc(~0ull) != (unsigned __int128)1 << 64;
+    fail |= a_high((unsigned __int128)7 << 64 | 5) != 7;
     fail |= flag(1, 2) != 1 || flag(3, 2) != 0;
     printf("%d\n", fail);
     return fail;

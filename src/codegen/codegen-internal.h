@@ -1737,7 +1737,8 @@ enum {
        stored to on every way out (codegen/vir/lower-asm.cpp) */
     A64_ASM_OPERAND_OUTPUT_SLOT,
     A64_ASM_OPERAND_SVE, /* VIR: an SVE value's address; z/p in the descriptor */
-    A64_ASM_OPERAND_X87  /* VIR, x86-64: an x87 operand's address ("t", "u") */
+    A64_ASM_OPERAND_X87, /* VIR, x86-64: an x87 operand's address ("t", "u") */
+    A64_ASM_OPERAND_PAIR /* VIR, x86-64: a 16-byte "A" operand's address (rdx:rax) */
 };
 struct a64_asm_operand {
     uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;
