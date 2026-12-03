@@ -43,6 +43,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_CRC32C64:
     case vir::VIR_OP_X86:
     case vir::VIR_OP_X86_GATHER:
+    case vir::VIR_OP_X87:
         return true;
     case vir::VIR_OP_ACAS:
     case vir::VIR_OP_AXADD:

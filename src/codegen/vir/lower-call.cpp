@@ -70,8 +70,9 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             a->is_sse_up = false;
             a->piece_bytes = 16;
         }
-        if (a->is_x87 || a->is_sse_up || a->is_wide_record ||
-            a->bool_lane_count || a->align > virbuild_align_limit(a)) {
+        if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
+            a->is_wide_record || a->bool_lane_count ||
+            a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
                      "sz=%llu al=%u mem=%d eb=%d x87=%d up=%d wr=%d",
@@ -96,6 +97,19 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_vector = true;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+        return;
+    }
+    /* SysV: x87 long double in memory (X87, X87UP: an argument's class is
+       MEMORY), a result in st(0) (virbuild_x87_result) */
+    if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
+        k == cc::AST_TYPE_LONG_DOUBLE && size == 16) {
+        memset(a, 0, sizeof *a);
+        a->size = 16;
+        a->align = 16;
+        a->is_unnamed = unnamed;
+        a->is_record = true;
+        a->is_in_memory = true;
+        a->is_x87 = true;
         return;
     }
     /* AAPCS64: IEEE binary128 (long double on Linux, __float128) in one q
@@ -550,7 +564,24 @@ static uint32_t virbuild_group_unnamed(const walk_argument *a)
 {
     if (a->is_unnamed)
         return VIR_GROUP_UNNAMED;
+    if (a->is_x87)
+        return vir::GROUP_X87;
     return 0;
+}
+
+/* SysV: an x87 long double result (or a record of one, a complex long
+   double) in st(0) (and st(1)): VIR's v128 pieces of 16 bytes each, which
+   the lowering moves to and from the x87 stack (VIR_GROUP_X87) */
+void virbuild_x87_result(walk_argument *r)
+{
+    if (!r->is_x87)
+        return;
+    r->is_in_memory = false;
+    r->is_record = true;
+    r->piece_bytes = 16;
+    r->eightbyte_count = static_cast<uint8_t>(r->size / 16);
+    for (auto &piece_class : r->classes)
+        piece_class = WALK_ARGUMENT_SSE;
 }
 } // namespace
 
@@ -750,6 +781,7 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
         walk_argument r;
 
         virbuild_classify(e, rt, &r, false);
+        virbuild_x87_result(&r);
         uint32_t lanes, es, stride;
         int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
         if (bool_kind == 1) { /* (d0) */
@@ -897,6 +929,12 @@ VPRIV codegen_value virbuild_call(codegen_context *e, uint32_t ref,
         indirect.eightbyte_count = 0;
         indirect.destination = 0;
         r = &indirect;
+    }
+    walk_argument x87;
+    if (r && r->is_x87) {
+        x87 = *r;
+        virbuild_x87_result(&x87);
+        r = &x87;
     }
     bool sret = r && r->is_in_memory;
     bool musttail = e->musttail;
@@ -1230,6 +1268,12 @@ VPRIV void virbuild_params(codegen_context *e, walk_argument *a, int n,
         rr->size = codegen_type_size(c, e->walk_state->return_type);
         rr->align = 8;
         rr->slot = virbuild_walk_slot_temporary(e, 8, 8);
+        r = rr;
+    }
+    if (r && r->is_x87) {
+        walk_argument *rr = &e->walk_state->return_record;
+        *rr = *r;
+        virbuild_x87_result(rr);
         r = rr;
     }
     bool sret = r && r->is_in_memory;
