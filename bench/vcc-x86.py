@@ -65,6 +65,7 @@ def rt_obj():
 # reference stays the -fno-PIE build: the behaviour is the same)
 PIC = None
 OBJ = False	# --obj: vcc's side by vpp -c
+VFLAGS = []	# --vflags F: flags for vcc alone (-fvir-verify -fvir-check)
 
 def link(objs, exe, pie=False):
     rc, _, err = sh((LINK[:-1] + ['-pie'] if pie else LINK) + objs + [RTO, '-lm', '-o', exe], timeout=60)
@@ -176,7 +177,7 @@ def one_(t):
         return t, 'error', ref['error'], ref['why']
     if 'skip' in ref:
         return t, 'skip', ref['skip'], ref['why']
-    vfl = [PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags
+    vfl = [PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags + VFLAGS
     if OBJ:
         # --obj: vpp -c (vcc's assembler and object writer), linked and run the same way
         rc, _, err = sh([VPP, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd)
@@ -189,6 +190,10 @@ def one_(t):
     if rc:
         e = err.decode(errors='replace')
         return t, 'fail', 'emit', ct.first_err(e) if isinstance(rc, int) and rc > 0 else f'vpp: signal/timeout {rc}: ' + ct.first_err(e)
+    # (-fvir-verify and -fvir-check report on stderr and fall back)
+    m = re.search(r'vir[^:]*: .*(verifier failures|allocation check).*', err.decode(errors='replace')) if VFLAGS else None
+    if m:
+        return t, 'fail', 'vir', m.group(0)[:150]
     pk = hashlib.sha1(open(f'{wd}/vcc.s', 'rb').read() + ref['key'].encode()).hexdigest()
     pf = f'{OUT}/pass{PIC or ""}{"-obj" if OBJ else ""}/{suite}/{name}'
     if not NOCACHE:
@@ -381,11 +386,12 @@ if __name__ == '__main__':
     if vlmode:
         rt86()
     if '--obj' in av: OBJ = True; av.remove('--obj')
-    for opt in ('-j', '--suite', '--show'):
+    for opt in ('-j', '--suite', '--show', '--vflags'):
         if opt in av:
             k = av.index(opt); v = av[k + 1]; del av[k:k + 2]
             if opt == '-j': j = int(v)
             elif opt == '--suite': suite = v
+            elif opt == '--vflags': VFLAGS = v.split()
             else: show = v
     pat = av[0] if av else None
     ts = ct.tests(suite, pat)
