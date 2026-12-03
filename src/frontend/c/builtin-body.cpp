@@ -352,7 +352,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
 /*
  * x86-64: functions clang's <emmintrin.h>, <xmmintrin.h> and <prfchwintrin.h>
  * only declare (TARGET_HEADER_BUILTIN), and __rdtsc, which no header declares:
- * a call is the instruction.  A program's own definition (vcc's headers for
+ * a call is the instruction.  __builtin_ia32_rdtscp too (builtins-x86.cpp).  A program's own definition (vcc's headers for
  * Windows) is called as any function.
  */
 struct X86HeaderBody {
@@ -369,6 +369,11 @@ static const cc::X86HeaderBody x86_header_bodies[] = {
      "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__l), "
      "\"=d\"(__h)); (unsigned long long)__h << 32 | __l; })",
      'W', 0},
+    {"__builtin_ia32_rdtscp",
+     "({ unsigned __l, __h, __a; __asm__ __volatile__(\"rdtscp\" : "
+     "\"=a\"(__l), \"=d\"(__h), \"=c\"(__a)); *__x = __a; "
+     "(unsigned long long)__h << 32 | __l; })",
+     'W', 1},
     {"_m_prefetch", "__builtin_prefetch(__x, 0, 3)", 'v', 1},
     {"_m_prefetchw", "__builtin_prefetch((const void *)__x, 1, 3)", 'v', 1},
     {"_mm_clflush",

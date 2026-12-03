@@ -218,6 +218,11 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
     /* (a wrong number of arguments: the call has reported it) */
     if (args->n != AST_TYPE(c, cc::builtin_type(c, b))->n)
         return cc::node_error_new(c, loc);
+    /* (one whose instruction is a body of builtin-body.cpp: that body) */
+    uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
+                                              args->v, args->n, loc);
+    if (body)
+        return body;
     cc::id_list_append(c, args,
                        cc::node_integer_new(c, cc::builtin_stencil_row(b),
                                             cc::type_basic(cc::AST_TYPE_INT),
