@@ -229,10 +229,43 @@ enum {
         106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
     VIR_OP_DEBUGTRAP =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
+    VIR_OP_X87 =
+        108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256
 };
+
+/* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
+enum {
+    VIR_X87_ADD = 0, /* *a = *a + *b (b an address) */
+    VIR_X87_SUB = 1,
+    VIR_X87_MUL = 2,
+    VIR_X87_DIV = 3,
+    VIR_X87_NEG = 4,        /* *a = -*b */
+    VIR_X87_SQRT = 5,       /* *a = sqrt(*b) */
+    VIR_X87_FROM_FLOAT = 6, /* *a = the f32 or f64 b */
+    VIR_X87_FROM_INT = 7,   /* *a = the i64 b, signed */
+    VIR_X87_TO_FLOAT =
+        8, /* the f32 or f64 result: *a rounded (b: 16 bytes of scratch) */
+    VIR_X87_TO_INT =
+        9, /* the result: *a truncated to a signed integer of 2, 4 or 8 bytes (bits 8-11; an i32 or i64, zero-extended), b 16 bytes of scratch */
+    VIR_X87_COMPARE =
+        10, /* the i32 result: *a ? *b as fcmp's condition in bits 8-11 */
+    VIR_X87_TEST = 11, /* the i32 result: *a != 0 (a NaN is true) */
+};
+/* bit 1 of a group's flags: a result in st(0) (and st(1)), each v128 piece
+   one x87 value's 16 bytes (x86-64, 7.6.3) */
+inline constexpr uint32_t GROUP_X87 = 2;
+/* an x87 instruction's operation and its condition or width (bits 8-11) */
+inline constexpr uint32_t x87_code(uint32_t c)
+{
+    return c & 0xff;
+}
+inline constexpr uint32_t x87_condition(uint32_t c)
+{
+    return (c >> 8) & 15;
+}
 
 /* ---- 7.2: instruction flags ---- */
 enum {

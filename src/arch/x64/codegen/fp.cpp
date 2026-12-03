@@ -1,22 +1,37 @@
-/* vcc code generator, x86-64: floating point (x64-internal.h).  float and double
- * in SSE registers (scalar ss/sd); long double on the x87 stack, its values
- * in 16-byte frame slots (the walker holds their addresses, as for records). */
-#include "common/literal.h"
+/* vcc code generator, x86-64: the x87 instruction record that VIR's lowering
+ * of long double uses (x64-internal.h). */
 #include "x64-internal.h"
-#include "common/span.h"
 
-/* ---------------- __float128: libgcc calls ---------------- */
+/* an x87 instruction, with its memory operand l (NULL: none) */
+VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
+{
+    x64_nofp(e);
+    if (l && (l->offset < INT32_MIN || l->offset > INT32_MAX)) {
+        uint32_t live = e->x64_context->temporaries_in_use;
+        if (l->kind == CODEGEN_LVALUE_REGISTER && l->register_number < 32)
+            e->x64_context->temporaries_in_use |= 1u << l->register_number;
+        int address = x64_treg(e);
+        x64_record_emit_memory(e, X64_OP_LEA, 8, address, l, false);
+        codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
+                             .register_number = static_cast<uint8_t>(address)};
+        x64_x87(e, xf, &at, sz);
+        e->x64_context->temporaries_in_use = live;
+        return;
+    }
+    uint32_t ref = 0;
+    int base;
+    if (l) {
+        base = x64_memory_base_register(e, l, &ref);
+    } else {
+        base = 0;
+    }
+    record *i = x64_record_emit(e, X64_OP_X87);
 
-/*
- * An argument or result of a soft-float call: Q a __float128 object (its
- * address in r; one xmm register), X an x87 long double object (address;
- * 16 bytes on the stack in, st(0) out), D/F a double/float in xmm r, I an
- * integer in r (64 bits), W an __int128 object (address; rdi:rsi in,
- * rax:rdx out).
- */
-enum { TQ, TX, TD, TF, TI, TW };
-struct tfarg {
-    int k, r;
-};
-
-/* ---------------- conversions ---------------- */
+    i->condition = static_cast<uint8_t>(xf);
+    i->size = static_cast<uint8_t>(sz);
+    if (l) {
+        i->offset = static_cast<int32_t>(l->offset);
+        i->registers[1] = static_cast<uint8_t>(base);
+        i->reference = ref;
+    }
+}

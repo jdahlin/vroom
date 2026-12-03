@@ -736,6 +736,8 @@ struct codegen_context {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    char vir_failure_message
+        [128]; /* a walker or emitter diagnostic's text, when that is why */
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */

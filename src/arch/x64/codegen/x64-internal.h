@@ -335,6 +335,10 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
 VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n);
+namespace codegen
+{
+VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+} // namespace codegen
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_shuffle_exists(codegen_context *e, const int *bytes);
@@ -343,6 +347,7 @@ VPRIV bool x64_vector_operation_exists(codegen_context *e, int op,
                                        cc::ast_qualified_type vt, bool a_vector,
                                        bool b_vector, bool unary);
 VPRIV void x64_nofp(codegen_context *e);
+VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz);
 /* an x87 record (fp.c) */ /* fatal under -mgeneral-regs-only / -mno-sse */
 /* abi-win64.c: the Microsoft x64 convention */
 VPRIV int x64w_argreg(int i);

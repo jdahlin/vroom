@@ -1,6 +1,8 @@
 /* The floating types VIR has no type of (SPEC-vir.md 7.6): IEEE binary128
  * (long double on arm64 Linux, __float128), whose value is the walker's
- * 16-byte object and whose arithmetic is the runtime's (__addtf3, ...), and
+ * 16-byte object and whose arithmetic is the runtime's (__addtf3, ...),
+ * x86-64's x87 long double, a 16-byte object too, whose arithmetic is VIR's
+ * x87 instruction on the objects' addresses, and
  * the halves (_Float16, __bf16), an i32 with the bits in its low 16 (the rest
  * zero), whose arithmetic is float's: converted, computed, rounded back, as
  * clang does without FEAT_FP16. */
@@ -21,6 +23,7 @@ enum SoftKind {
     SOFT_QUAD,   /* IEEE binary128 */
     SOFT_HALF,   /* _Float16 */
     SOFT_BFLOAT, /* __bf16 */
+    SOFT_X87,    /* x86-64's long double: 80 bits in a 16-byte object */
 };
 
 SoftKind soft_kind_of(codegen_context *e, cc::ast_qualified_type t)
@@ -32,6 +35,9 @@ SoftKind soft_kind_of(codegen_context *e, cc::ast_qualified_type t)
         return SOFT_HALF;
     if (k == cc::AST_TYPE_BFLOAT16)
         return SOFT_BFLOAT;
+    if (k == cc::AST_TYPE_LONG_DOUBLE && CODEGEN_IS_X64(c) &&
+        codegen_type_size(c, t) == 16)
+        return SOFT_X87;
     if (k == cc::AST_TYPE_FLOAT128 ||
         (k == cc::AST_TYPE_LONG_DOUBLE && !CODEGEN_IS_X64(c) &&
          codegen_type_size(c, t) == 16))
@@ -129,8 +135,9 @@ cc::ast_qualified_type quad_type()
 }
 
 /* the high word of a binary128 object with its sign bit changed (and: clear,
-   else flip), in a new object */
-codegen_value quad_sign(codegen_context *e, codegen_value a, bool clear)
+   else flip), in a new object (x87: the sign is bit 15 of that word) */
+codegen_value quad_sign(codegen_context *e, codegen_value a, bool clear,
+                        uint64_t sign = UINT64_C(1) << 63)
 {
     int q = virbuild_toreg(e, &a);
     codegen_lvalue lo = {.kind = CODEGEN_LVALUE_REGISTER,
@@ -150,11 +157,15 @@ codegen_value quad_sign(codegen_context *e, codegen_value a, bool clear)
     if (clear) {
         x = virbuild_insn_append(
             e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, x,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, INT64_MAX), 0);
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                      static_cast<int64_t>(~sign)),
+            0);
     } else {
         x = virbuild_insn_append(
             e, vir::VIR_OP_XOR, vir::VIR_TYPE_I64, 0, x,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, INT64_MIN), 0);
+            virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                                      static_cast<int64_t>(sign)),
+            0);
     }
     virbuild_register_write(e, w, x);
     to.offset += 8;
@@ -324,6 +335,318 @@ uint32_t half_from_quad(codegen_context *e, SoftKind s, uint32_t x)
     return half_from_float_bits(e, quad_call(e, helper, rt, quad_type(), x));
 }
 
+/* ---- x87 long double (x86-64) ---- */
+
+/* fcmp's condition of a comparison (SPEC-vir.md 7.3) */
+uint32_t float_condition(codegen_context *e, int op)
+{
+    switch (op) {
+    case lex::LEX_TOKEN_EQUAL_EQUAL:
+        return 0;
+    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
+        return 1;
+    case lex::LEX_TOKEN_LESS:
+        return 2;
+    case lex::LEX_TOKEN_LESS_EQUAL:
+        return 3;
+    case lex::LEX_TOKEN_GREATER:
+        return 4;
+    case lex::LEX_TOKEN_GREATER_EQUAL:
+        return 5;
+    case WALK_FLOAT_COMPARE_UNORDERED:
+        return 6;
+    case WALK_FLOAT_COMPARE_ORDERED_NOT_EQUAL:
+        return 7;
+    default:
+        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
+    }
+}
+
+/* a new 16-byte object: its address in a new name */
+int x87_object_new(codegen_context *e)
+{
+    codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
+                         .align = 16,
+                         .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+    return virbuild_laddr(e, &at);
+}
+
+uint32_t address_of(codegen_context *e, int r)
+{
+    return virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+}
+
+uint32_t x87_insn(codegen_context *e, uint32_t type, uint32_t a, uint32_t b,
+                  uint32_t code)
+{
+    return virbuild_insn_append(e, vir::VIR_OP_X87, type, 0, a, b, code);
+}
+
+/* the x87 value 2^n (n 63 or 64) in a new object: its address */
+codegen_value x87_power_of_two(codegen_context *e, int n)
+{
+    return quad_constant(e, static_cast<u128>(0x3fff + n) << 64 |
+                                (UINT64_C(1) << 63));
+}
+
+/* a op b, in a new object */
+codegen_value x87_binary(codegen_context *e, uint32_t code, codegen_value a,
+                         codegen_value b)
+{
+    int ra = virbuild_toreg(e, &a), rb = virbuild_toreg(e, &b),
+        rd = x87_object_new(e);
+
+    virbuild_copy(e, rd, ra, 16);
+    x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), address_of(e, rb), code);
+    virbuild_tfree(e, ra);
+    virbuild_tfree(e, rb);
+    return register_value(rd);
+}
+
+codegen_value x87_unary(codegen_context *e, uint32_t code, codegen_value a)
+{
+    int ra = virbuild_toreg(e, &a), rd = x87_object_new(e);
+
+    x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), address_of(e, ra), code);
+    virbuild_tfree(e, ra);
+    return register_value(rd);
+}
+
+/* an x87 value to float or double (ty), an integer (an i64, truncated
+   toward zero, signed) or a comparison: the instruction's result */
+uint32_t x87_result(codegen_context *e, uint32_t code, uint32_t ty,
+                    codegen_value a, codegen_value *b)
+{
+    int ra = virbuild_toreg(e, &a), rb;
+    if (b)
+        rb = virbuild_toreg(e, b);
+    else
+        rb = x87_object_new(e); /* (scratch) */
+    uint32_t x = x87_insn(e, ty, address_of(e, ra), address_of(e, rb), code);
+    virbuild_tfree(e, ra);
+    virbuild_tfree(e, rb);
+    return x;
+}
+
+/* an unsigned 64-bit integer from an x87 value: from 2^63 up less 2^63,
+   the top bit set after (as the direct emitter) */
+uint32_t x87_to_unsigned(codegen_context *e, codegen_value a)
+{
+    int ra = virbuild_toreg(e, &a);
+    codegen_value bias = x87_power_of_two(e, 63);
+    int rbias = virbuild_toreg(e, &bias), rless = x87_object_new(e),
+        scratch = x87_object_new(e);
+    uint32_t pa = address_of(e, ra);
+    uint32_t big = x87_insn(e, vir::VIR_TYPE_I32, pa, address_of(e, rbias),
+                            vir::VIR_X87_COMPARE | 5u << 8);
+
+    virbuild_copy(e, rless, ra, 16);
+    x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rless), address_of(e, rbias),
+             vir::VIR_X87_SUB);
+    uint32_t from =
+        virbuild_insn_append(e, vir::VIR_OP_SELECT, vir::VIR_TYPE_PTR, 0, big,
+                             address_of(e, rless), pa);
+    uint32_t x = x87_insn(e, vir::VIR_TYPE_I64, from, address_of(e, scratch),
+                          vir::VIR_X87_TO_INT | 8u << 8);
+    uint32_t top = virbuild_insn_append(
+        e, vir::VIR_OP_SHL, vir::VIR_TYPE_I64, 0,
+        virbuild_value_convert(e, big, vir::VIR_TYPE_I64),
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 63), 0);
+    virbuild_tfree(e, ra);
+    virbuild_tfree(e, rbias);
+    virbuild_tfree(e, rless);
+    virbuild_tfree(e, scratch);
+    return virbuild_insn_append(e, vir::VIR_OP_XOR, vir::VIR_TYPE_I64, 0, x,
+                                top, 0);
+}
+
+/* an x87 value from the i64 x, signed or unsigned (fild takes the top bit
+   as a sign: 2^64 added back when it is set) */
+codegen_value x87_from_integer(codegen_context *e, uint32_t x, bool sgn)
+{
+    int rd = x87_object_new(e);
+
+    x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), x,
+             vir::VIR_X87_FROM_INT);
+    if (sgn)
+        return register_value(rd);
+    codegen_value power = x87_power_of_two(e, 64), zero = quad_constant(e, 0);
+    int rpower = virbuild_toreg(e, &power), rzero = virbuild_toreg(e, &zero);
+    uint32_t negative = virbuild_insn_append(
+        e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+        virbuild_integer_condition_code(lex::LEX_TOKEN_LESS, true), x,
+        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0), 0);
+    uint32_t addend = virbuild_insn_append(
+        e, vir::VIR_OP_SELECT, vir::VIR_TYPE_PTR, 0, negative,
+        address_of(e, rpower), address_of(e, rzero));
+    x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), addend,
+             vir::VIR_X87_ADD);
+    virbuild_tfree(e, rpower);
+    virbuild_tfree(e, rzero);
+    return register_value(rd);
+}
+
+/* a conversion with an x87 side; NULL when it is not one of these */
+bool x87_convert(codegen_context *e, codegen_value v,
+                 cc::ast_qualified_type from, cc::ast_qualified_type to,
+                 codegen_value *out)
+{
+    cc::Context *c = e->compile_context;
+    SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
+    int fk = KIND(c, from), tk = KIND(c, to);
+
+    if (fs != SOFT_X87 && ts != SOFT_X87)
+        return false;
+    if (fs == SOFT_X87 && ts == SOFT_X87) {
+        *out = v;
+        return true;
+    }
+    if (tk == cc::AST_TYPE_BOOL) {
+        int ra = virbuild_toreg(e, &v);
+        uint32_t pa = address_of(e, ra);
+        virbuild_tfree(e, ra);
+        *out = integer_name(
+            e, x87_insn(e, vir::VIR_TYPE_I32, pa, pa, vir::VIR_X87_TEST));
+        return true;
+    }
+    /* binary128, the halves and __int128: the runtime's helpers (an x87
+       argument in memory: its object's address; a result in st(0): a v128
+       piece) */
+    cc::ast_qualified_type x87_type = from;
+    if (ts == SOFT_X87)
+        x87_type = to;
+    if (fs == SOFT_QUAD || ts == SOFT_QUAD) {
+        if (fs == SOFT_X87) {
+            int ra = virbuild_toreg(e, &v);
+            uint32_t pa = address_of(e, ra);
+            virbuild_tfree(e, ra);
+            *out = quad_object(e, quad_call(e, CODEGEN_LIBRARY_EXTENDXFTF2,
+                                            quad_type(), x87_type, pa));
+        } else {
+            *out = quad_object(e, quad_call(e, CODEGEN_LIBRARY_TRUNCTFXF2,
+                                            x87_type, quad_type(),
+                                            quad_get(e, &v)));
+        }
+        return true;
+    }
+    if (fs == SOFT_X87 && (ts == SOFT_HALF || ts == SOFT_BFLOAT)) {
+        int helper = CODEGEN_LIBRARY_TRUNCXFBF2;
+        cc::ast_qualified_type rt = primitive(cc::AST_TYPE_BFLOAT16);
+        if (ts == SOFT_HALF) {
+            helper = CODEGEN_LIBRARY_TRUNCXFHF2;
+            rt = primitive(cc::AST_TYPE_FLOAT16);
+        }
+        int ra = virbuild_toreg(e, &v);
+        uint32_t pa = address_of(e, ra);
+        virbuild_tfree(e, ra);
+        *out = float_name(
+            e, half_from_float_bits(e, quad_call(e, helper, rt, x87_type, pa)));
+        return true;
+    }
+    if (fs == SOFT_HALF || fs == SOFT_BFLOAT) {
+        /* (exact through float) */
+        uint32_t x = half_extend(e, fs, half_get(e, &v), vir::VIR_TYPE_F32);
+        int rd = x87_object_new(e);
+        x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), x,
+                 vir::VIR_X87_FROM_FLOAT);
+        *out = register_value(rd);
+        return true;
+    }
+    bool to_wide = fs == SOFT_X87;
+    cc::ast_qualified_type wide = from;
+    if (to_wide)
+        wide = to;
+    if (!codegen_type_is_float(c, wide) &&
+        virbuild_walk_type_size(c, wide) > 8) {
+        int ik = KIND(c, wide);
+        if (ik != cc::AST_TYPE_INT128 && ik != cc::AST_TYPE_UINT128)
+            virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        if (to_wide) {
+            int helper = CODEGEN_LIBRARY_FIXUNSXFTI;
+            if (ik == cc::AST_TYPE_INT128)
+                helper = CODEGEN_LIBRARY_FIXXFTI;
+            int ra = virbuild_toreg(e, &v);
+            uint32_t pa = address_of(e, ra);
+            virbuild_tfree(e, ra);
+            *out = virbuild_wide_helper_call(e, helper, to, from, 1, &pa);
+            return true;
+        }
+        int helper = CODEGEN_LIBRARY_FLOATUNTIXF;
+        if (ik == cc::AST_TYPE_INT128)
+            helper = CODEGEN_LIBRARY_FLOATTIXF;
+        uint32_t words[2];
+        codegen::virbuild_wide_unpack(e, v, words);
+        codegen_value r =
+            virbuild_wide_helper_call(e, helper, to, from, 1, words);
+        uint32_t x =
+            virbuild_register_read(e, r.register_number, vir::VIR_TYPE_I64X2);
+        virbuild_tfree(e, r.register_number);
+        *out = quad_object(e, x);
+        return true;
+    }
+    if (fs == SOFT_X87 &&
+        (tk == cc::AST_TYPE_FLOAT || tk == cc::AST_TYPE_DOUBLE)) {
+        *out = float_name(e, x87_result(e, vir::VIR_X87_TO_FLOAT,
+                                        float_type_of(tk), v, nullptr));
+        return true;
+    }
+    if (ts == SOFT_X87 &&
+        (fk == cc::AST_TYPE_FLOAT || fk == cc::AST_TYPE_DOUBLE)) {
+        uint32_t x = virbuild_walker_value_get(e, &v, float_type_of(fk));
+        value_free(e, &v);
+        int rd = x87_object_new(e);
+        x87_insn(e, vir::VIR_TYPE_VOID, address_of(e, rd), x,
+                 vir::VIR_X87_FROM_FLOAT);
+        *out = register_value(rd);
+        return true;
+    }
+    cc::ast_qualified_type integer = from;
+    if (fs == SOFT_X87)
+        integer = to;
+    if (!codegen_type_is_integer(c, integer) ||
+        codegen_type_is_wide(c, integer) ||
+        virbuild_walk_type_size(c, integer) > 8)
+        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+    int size = virbuild_walk_type_size(c, integer);
+    bool sgn = virbuild_walk_type_is_signed(c, integer);
+    if (fs == SOFT_X87) {
+        /* the width fistp stores, as LLVM's: a signed char or short as
+           16 bits, an unsigned one as 32, an unsigned int as 64 (what an
+           out-of-range value gives is clang's) */
+        uint32_t x, width = 8;
+        if (sgn && size <= 2)
+            width = 2;
+        else if (size <= 2 || (sgn && size == 4))
+            width = 4;
+        if (size == 8 && !sgn) {
+            x = x87_to_unsigned(e, v);
+        } else {
+            uint32_t ty = vir::VIR_TYPE_I32;
+            if (width == 8)
+                ty = vir::VIR_TYPE_I64;
+            x = x87_result(e, vir::VIR_X87_TO_INT | width << 8, ty, v, nullptr);
+        }
+        int r = virbuild_treg(e);
+        if (size == 8) {
+            virbuild_register_write(e, r, x);
+        } else {
+            virbuild_register_write(
+                e, r, virbuild_value_convert(e, x, vir::VIR_TYPE_I32));
+            if (size < 4)
+                virbuild_ext(e, r, size, sgn);
+        }
+        *out = register_value(r);
+        return true;
+    }
+    int r = virbuild_toreg(e, &v);
+    if (size < 8)
+        virbuild_ext(e, r, size, sgn);
+    uint32_t x = virbuild_register_read(e, r, vir::VIR_TYPE_I64);
+    virbuild_tfree(e, r);
+    *out = x87_from_integer(e, x, sgn || size < 8);
+    return true;
+}
+
 /* an operand of type t as an f32 (a half), f64 or i64x2 (binary128): what the
    arithmetic of kind s computes in */
 uint32_t operand_get(codegen_context *e, SoftKind s, codegen_value *v)
@@ -385,7 +708,6 @@ VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
                                        codegen_value a, codegen_value b)
 {
     SoftKind s = soft_kind_of(e, t);
-    uint32_t x = operand_get(e, s, &a), y = operand_get(e, s, &b);
     int k;
     if (op == lex::LEX_TOKEN_PLUS) {
         k = 0;
@@ -396,6 +718,9 @@ VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
     } else {
         k = 3;
     }
+    if (s == SOFT_X87)
+        return x87_binary(e, static_cast<uint32_t>(k), a, b);
+    uint32_t x = operand_get(e, s, &a), y = operand_get(e, s, &b);
     if (s == SOFT_QUAD) {
         static const int helpers[4] = {
             CODEGEN_LIBRARY_ADDTF3, CODEGEN_LIBRARY_SUBTF3,
@@ -419,6 +744,8 @@ VPRIV codegen_value virbuild_soft_fneg(codegen_context *e,
 
     if (s == SOFT_QUAD)
         return quad_sign(e, a, absolute);
+    if (s == SOFT_X87)
+        return quad_sign(e, a, absolute, 0x8000);
     uint32_t x = half_get(e, &a);
     if (absolute) {
         x = virbuild_insn_append(
@@ -440,6 +767,8 @@ VPRIV codegen_value virbuild_soft_fsqrt(codegen_context *e,
 
     if (s == SOFT_QUAD)
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
+    if (s == SOFT_X87)
+        return x87_unary(e, vir::VIR_X87_SQRT, a);
     /* (a float's square root rounded again is the half's: 24 >= 2 * 11 + 2) */
     uint32_t x = operand_get(e, s, &a);
     x = virbuild_insn_append(e, vir::VIR_OP_FSQRT, vir::VIR_TYPE_F32, 0, x, 0,
@@ -452,6 +781,10 @@ VPRIV codegen_value virbuild_soft_fcmp(codegen_context *e, int op,
                                        codegen_value a, codegen_value b)
 {
     SoftKind s = soft_kind_of(e, t);
+    if (s == SOFT_X87)
+        return integer_name(
+            e, x87_result(e, vir::VIR_X87_COMPARE | float_condition(e, op) << 8,
+                          vir::VIR_TYPE_I32, a, &b));
     uint32_t x = operand_get(e, s, &a), y = operand_get(e, s, &b);
 
     if (s == SOFT_QUAD)
@@ -469,12 +802,17 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 
-    /* (x86-64's long double is x87's: no VIR type yet) */
-    if (CODEGEN_IS_X64(c) &&
+    /* (Windows x64's long double, x87's by reference: not yet) */
+    if (CODEGEN_IS_WIN64(c) &&
         (fk == cc::AST_TYPE_LONG_DOUBLE || tk == cc::AST_TYPE_LONG_DOUBLE))
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == ts && fs != SOFT_NONE && fs != SOFT_QUAD)
         return v;
+    codegen_value converted;
+    if (x87_convert(e, v, from, to, &converted))
+        return converted;
+    if (fs == SOFT_X87 || ts == SOFT_X87)
+        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == SOFT_QUAD && ts == SOFT_QUAD)
         return v;
     if (tk == cc::AST_TYPE_BOOL) {

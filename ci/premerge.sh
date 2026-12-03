@@ -230,6 +230,8 @@ x86)
 	step host-dispatch python3 bench/vcc-host-dispatch.py --bin-dir "$BUILD"
 	step vlink-dyn python3 bench/vlink-dyn.py
 	step x86-direct-objects python3 bench/vcc-x86.py --suite vcc --objcmp -j "$J"
+	# (VIR's verifier and allocation check on our own tests, natively)
+	step x86-vir-verify python3 bench/vcc-x86.py --suite vcc -j "$J" --vflags "-fvir-verify -fvir-check"
 	step x86-intrinsics python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --bin-dir "$BUILD"
 	# (C++ differs in the front end only: a tenth of the builtins)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"

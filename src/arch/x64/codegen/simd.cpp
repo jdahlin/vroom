@@ -506,7 +506,7 @@ static const char *const x64_x86_operators[] = {
     "permpd",     "pmulld",      "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",
     "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd",    "pmovqd",      "pmovwb",
     "pmovqw",     "pmovdb",      "cmpps",       "cmppd",       "rsqrtps",
-    "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc"};
+    "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc",      "popcntb"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -548,6 +548,14 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
         }
     return false;
 }
+
+namespace codegen
+{
+VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code)
+{
+    return x64_x86_operator_find(mnemonic, code);
+}
+} // namespace codegen
 
 /* every lane of a vector of type vt shifted by the constant count */
 VPRIV bool x64_x86_shift_code(codegen_context *e, int op,

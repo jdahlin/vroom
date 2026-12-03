@@ -231,6 +231,9 @@ bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in,
         if (x64_vir_argument_register(f, in->b, k, &stack, ms) !=
             vir::VIR_REGISTER_NONE)
             return false;
+        /* (a record copied to the stack: its address needs a register) */
+        if (x64_vir_stack_object_size(f, in->b, k, ms))
+            return false;
     }
     return true;
 }

@@ -580,10 +580,18 @@ VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
     /* what was known of the slot's bytes is forgotten */
     if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
+    /* (the width is the value's lanes': an f32x4 from a float operation
+       stored as i64x2 bits is still four floats) */
+    uint32_t vt = V->insns[v].insn.type;
+    uint32_t width = 8;
+    if (vir::type_is_vector(vt))
+        width = vir::type_size(vir::type_element(vt));
+    if (vt == vir::VIR_TYPE_I16X8)
+        width = 2;
     virbuild_insn_append(
         e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
-        virbuild_memory_flags_make(virbuild_vector_lane_width(ty), 8, false),
-        to, v, 0);
+        virbuild_memory_flags_make(static_cast<int>(width), 8, false), to, v,
+        0);
     virbuild_store_table_clear(e, true);
 }
 
