@@ -8287,6 +8287,7 @@ class semantic_analysis
                                  bool g_object = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
+    bool dependent_member_type(qualified_type t) const;
     bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
                                        ordering_deduction &found);
     owned_array<template_argument> template_arguments;
