@@ -1916,12 +1916,11 @@ analysis_result semantic_analysis::construct(
                 "a copy or move with no chosen constructor of a class that "
                 "does not copy its bytes");
         if (written_arguments && !written_arguments.value().empty() &&
-            written_arguments.value()[0].is(syntax_kind::braced_init_list) &&
-            /* (not T{{a}}, where [over.best.ics]/4 allows the parameter no
-               user-defined conversion: not told apart here) */
-            parenthesized_argument(written_arguments.value()[0])) {
-            /* [over.ics.list]/7, [dcl.init.list]/3: T x({a, b}): the
-               parameter is copy-list-initialized from the list, and the
+            written_arguments.value()[0].is(syntax_kind::braced_init_list)) {
+            /* [over.ics.list]/7, [dcl.init.list]/3: T x({a, b}) and T{{a}}
+               (where [over.best.ics]/4 let the resolution accept the copy or
+               move constructor only for a list that is the class itself):
+               the parameter is copy-list-initialized from the list, and the
                trivial constructor's copy of that temporary is elided into
                the object */
             qualified_type temporary =

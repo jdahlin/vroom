@@ -2578,8 +2578,10 @@ analysis_result semantic_analysis::constructor_list_initialization(
     VTRY(r, construct(list, type, arguments, 0, result, false, clauses,
                       nested_list));
     if (semantics[result.node].kind != semantic_kind::construct) {
+        /* (T{{a}}: the copy or move constructor's parameter initialized
+           from {a} and elided into the object) */
         if (arguments.size() == 1 &&
-            !clauses[0].is(syntax_kind::braced_init_list) &&
+            (!clauses[0].is(syntax_kind::braced_init_list) || nested_list) &&
             semantics[result.node].type.unqualified() == type.unqualified())
             return analysis_result::well_formed;
         return not_supported_because(list, "over.match.list",
