@@ -800,6 +800,38 @@ semantic_analysis::lookup_qualified(entity_index scope, uint32_t name,
             mark_unknown(r, "class.member.lookup");
             return r;
         }
+        if (!e && filter != lookup_filter::namespaces &&
+            filter != lookup_filter::non_members) {
+            /* [class.pre]/2: the injected-class-name is a member of its
+               class, so of a class derived from it: the entity table has
+               no entry for it, the class is it ([class.qual]/2: before a
+               :: it names the class, not the constructor) */
+            owned_array<entity_index> work;
+            work.append(scope);
+            while (!e && !work.empty()) {
+                entity_index c = work.back();
+                work.resize(work.size() - 1);
+                if (entity_table[c].kind != entity_kind::class_type)
+                    continue;
+                if (entity_table[c].name == name) {
+                    e = c;
+                    break;
+                }
+                const entity &cx = entity_table[c];
+                for (uint32_t i = 0; i < cx.details().base_count; i++)
+                    work.append(
+                        type_table
+                            [entity_table[class_bases[cx.details().first_base +
+                                                      i]]
+                                 .type.unqualified()]
+                                .entity);
+            }
+            if (e) {
+                found_also(r, e, entity_table[e].enclosing);
+                r.naming_class = scope;
+                return r;
+            }
+        }
         if (!e)
             return r;
         entity_index in = entity_table[e].enclosing;
