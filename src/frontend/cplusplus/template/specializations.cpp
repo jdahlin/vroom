@@ -1447,7 +1447,7 @@ analysis_result semantic_analysis::named_specialization(
        default arguments are [dcl.fct.default]/4's error */
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
-    if (!m.has_id || (m.qualified_namespace && (specialization || friend_of)) ||
+    if (!m.has_id || (m.qualified_namespace && friend_of) ||
         m.literal_operator || (!m.qualifier && cv) || defaults ||
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(
