@@ -165,6 +165,8 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
             member_template_declarator(2 * !is_namespace(t.enclosing));
+            scoped_value<bool> own_declarator(substituting_function_declarator,
+                                              true);
             if (constructor)
                 r = constructor_template_declarator(
                     ft.declarator, d_syntax[d_skip + specifiers], type, m);

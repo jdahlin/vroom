@@ -876,9 +876,26 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             "template");
     if (exceptions && !guide) {
         size_t dependent_before = dependent_exception_specifications.size();
-        VTRY(r,
-             parameter_scope_noexcept(exceptions, may_qualify, non_throwing));
-        if (dependent_exception_specifications.size() != dependent_before ||
+        /* [temp.inst]/15: a specialization's noexcept-specifier is
+           instantiated only when needed, so in a substitution one that is
+           ill-formed for the arguments leaves the specification unknown and
+           the candidate viable (llvm's cl::apply(O, Ms...) finding
+           std::apply by ADL, whose noexcept names tuple_size_v<M>) */
+        bool tentative = substituting && substituting_function_declarator;
+        substitution_mark noexcept_mark = mark_substitution();
+        size_t unsupported_before = unsupported.size();
+        analysis_result specified =
+            parameter_scope_noexcept(exceptions, may_qualify, non_throwing);
+        bool failed = false;
+        if (specified != analysis_result::well_formed) {
+            if (!tentative)
+                return specified;
+            undo_substitution(noexcept_mark);
+            unsupported.resize(unsupported_before);
+            failed = true;
+        }
+        if (failed ||
+            dependent_exception_specifications.size() != dependent_before ||
             deferred_noexcept)
             value.allows = exception_allowance::unknown;
         else if (non_throwing)

@@ -7904,6 +7904,10 @@ class semantic_analysis
        template-id there is declared, not defined ([temp.inst]/2: no completely-defined type
        is needed; instantiate_class) */
     uint32_t declaring_specializations = 0;
+    /* the declarator of a function template's specialization is being
+       substituted (instantiate_function_declaration): its
+       noexcept-specifier is not part of the substitution ([temp.inst]/15) */
+    bool substituting_function_declarator = false;
     /* the template-declaration of the member definition whose class's
        partial specialization is being matched */
     SyntaxRef declaring_member_head = 0;
