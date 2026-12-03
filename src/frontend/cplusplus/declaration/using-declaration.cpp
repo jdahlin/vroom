@@ -609,8 +609,15 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         name == operator_name(preprocessing_op_or_punc::EQUAL) &&
         !is_namespace(q.entity) &&
         entity_table[q.entity].kind == entity_kind::class_type &&
-        entity_table[q.entity].defined && entity_table[q.entity].details().size)
+        entity_table[q.entity].defined &&
+        entity_table[q.entity].details().size) {
+        /* (the base's implicit copy and move assignment operators remain
+           candidates for a right operand of a class derived from the base
+           that does not convert to the derived class: class_assignment) */
+        using_assignment_derived.append(defining_class);
+        using_assignment_base.append(q.entity);
         return analysis_result::well_formed;
+    }
     /* [namespace.udecl]/1: "If the using-declarator names ... a set of
        declarations, the using-declarator introduces the declarator's name
        as a synonym for that set" of overloaded functions and function

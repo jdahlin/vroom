@@ -394,6 +394,34 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
        operator.  A class with a user-declared assignment operator is
        binary_operator_function's. */
     if (right.type.unqualified() != left.type.unqualified()) {
+        qualified_type own_parameter = qualified_type::make(
+            type_table.lvalue_reference_to(
+                qualified_type::make(left.type.unqualified(), cv_const)),
+            cv_none);
+        /* [namespace.udecl]/4, [over.match.funcs]/4: operator= a
+           using-declaration brought in from a base class is a candidate,
+           its implicit object parameter bound to c by a derived-to-base
+           conversion: the base subobject is assigned where the right
+           operand does not convert to c but does to the base's parameter */
+        if (implicit_conversion_sequence(right, own_parameter, true).kind ==
+            conversion_sequence::form::bad)
+            for (size_t u = 0; u < using_assignment_derived.size(); u++) {
+                entity_index base = using_assignment_base[u];
+                if (using_assignment_derived[u] != c || !assigned_bitwise(base))
+                    continue;
+                bool ambiguous_base = false;
+                if (!base_step(c, base, ambiguous_base) || ambiguous_base)
+                    continue;
+                qualified_type base_parameter = qualified_type::make(
+                    type_table.lvalue_reference_to(qualified_type::make(
+                        entity_table[base].type.unqualified(), cv_const)),
+                    cv_none);
+                if (implicit_conversion_sequence(right, base_parameter, true)
+                        .kind == conversion_sequence::form::bad)
+                    continue;
+                VTRY(r, to_base(n.first_token(), base, left));
+                return class_assignment(n, op, left, right, m);
+            }
         if (!assigned_bitwise(c)) {
             /* [over.match.viable]/4: the implicitly-declared X&
                operator=(const X&) and operator=(X&&), the only candidates
