@@ -830,7 +830,8 @@ static uint32_t virbuild_call_signature_make(codegen_context *e,
 }
 
 /* SysV wide arithmetic helpers use at most two arguments: each is either
- * one floating value or two integer words. The operands are already in SSA. */
+ * one floating value, an x87 one's address or two integer words. The
+ * operands are already in SSA. */
 VPRIV codegen_value virbuild_wide_helper_call(
     codegen_context *e, int helper, cc::ast_qualified_type result_type,
     cc::ast_qualified_type operand_type, unsigned nargs, const uint32_t *values)
@@ -842,7 +843,11 @@ VPRIV codegen_value virbuild_wide_helper_call(
     uint32_t rpc,
         sig = virbuild_call_signature_make(e, args, static_cast<int>(nargs),
                                            false, result_type, &rpc);
-    uint32_t count = nargs * args[0].eightbyte_count;
+    /* (an x87 argument in memory: its object's address) */
+    uint32_t per_argument = args[0].eightbyte_count;
+    if (args[0].is_in_memory)
+        per_argument = 1;
+    uint32_t count = nargs * per_argument;
     uint32_t operands = virbuild_extra_append(e, &count, 1);
     virbuild_extra_append(e, values, count);
     uint32_t fn =

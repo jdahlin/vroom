@@ -3411,8 +3411,11 @@ VPRIV codegen_value virbuild_wcvt(codegen_context *e, codegen_value v,
     int other = KIND(c, from);
     if (fw)
         other = KIND(c, to);
-    if (!CODEGEN_IS_X64(c) && (fw || tw) &&
-        (other == cc::AST_TYPE_LONG_DOUBLE || other == cc::AST_TYPE_FLOAT128))
+    if ((fw || tw) && other == cc::AST_TYPE_LONG_DOUBLE && CODEGEN_IS_X64(c))
+        return codegen::virbuild_soft_cvt(e, v, from, to); /* (x87) */
+    if ((fw || tw) &&
+        (other == cc::AST_TYPE_FLOAT128 ||
+         (other == cc::AST_TYPE_LONG_DOUBLE && !CODEGEN_IS_X64(c))))
         return codegen::virbuild_quad_wide_convert(e, v, from, to);
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to) ||
         (!fw && !tw))
