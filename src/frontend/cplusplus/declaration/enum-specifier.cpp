@@ -456,9 +456,7 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
         type_table[type].kind == type_kind::enumeration) {
         entity &x = entity_table[type_table[type].entity];
         if (!x.defined) {
-            EnumProperties given_up = x.enum_properties();
-            given_up.underlying = fundamental_type::none;
-            x.publish(given_up);
+            x.publish(x.enum_properties().incomplete());
         }
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
@@ -711,11 +709,11 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             const entity &x = entity_table[prior];
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            bool other_underlying =
-                x.enum_properties().underlying != fundamental_type::none &&
-                x.enum_properties().underlying != fixed;
-            if (!x.enum_properties().fixed_underlying || !is_fixed ||
-                x.enum_properties().scoped != scoped || other_underlying)
+            bool other_underlying = x.enum_properties().complete() &&
+                                    x.enum_properties().underlying != fixed;
+            const EnumProperties &was = x.enum_properties();
+            if (!was.fixed_underlying || !is_fixed || was.scoped != scoped ||
+                other_underlying)
                 return ill_formed_at_token(name_at,
                                            "each redeclaration of an "
                                            "enumeration shall have the same "
@@ -800,13 +798,12 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     declared.scoped = scoped;
     declared.fixed_underlying = is_fixed;
     declared.underlying = fixed;
-    if (opaque) {
-        /* [conv.prom]/4: a fixed underlying type promotes as itself */
-        declared.promoted = fixed;
-        entity_table[e].publish(declared);
-        return analysis_result::well_formed;
-    }
+    if (is_fixed)
+        /* [conv.prom]/4: as its underlying type promotes */
+        declared.promoted = promotion_of(fixed);
     entity_table[e].publish(declared);
+    if (opaque)
+        return analysis_result::well_formed;
 
     owned_array<entity_index> enumerators_declared;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
@@ -904,7 +901,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                    enumerator has the underlying type of that enumeration
                    type" */
                 entity_index other = enumeration_of(m.type);
-                if (other && !entity_table[other].enum_properties().scoped)
+                if (other && unscoped_enumeration(m.type))
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
                     if (fundamental_of(m.type) == fundamental_type::none &&
@@ -1074,7 +1071,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     if (!any)
         positive_bits = 1;
     fundamental_type underlying = fixed;
-    fundamental_type promoted = fixed;
+    fundamental_type promoted = declared.promoted;
     if (!is_fixed) {
         unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
         unsigned long_width =

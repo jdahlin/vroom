@@ -2276,7 +2276,7 @@ bool semantic_analysis::enumerator_value(entity_index e,
     fundamental_type underlying = fundamental_of(x.type);
     const struct type &record = type_table[x.type.unqualified()];
     if (record.kind == type_kind::enumeration)
-        underlying = entity_table[record.entity].enum_properties().underlying;
+        underlying = enum_properties(x.type).underlying;
     if (!fundamental_type_is_signed(tokens.files.behavior, underlying) ||
         static_cast<int64_t>(x.value) >= 0)
         return false;

@@ -709,12 +709,29 @@ struct EnumProperties {
     /* its underlying type once it is complete (none before: [dcl.enum]/6, a
        fixed one is complete after its enum-base) */
     fundamental_type underlying = fundamental_type::none;
-    /* its underlying type not fixed: the type it promotes to
-       ([conv.prom]/4), and the bits of its values' range ([dcl.enum]/8): of
-       the largest enumerator value and of the most negative one (0: none
-       negative) */
+    /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
+       promotion, else the first of int, unsigned int, ... holding its
+       values), none while it is incomplete */
     fundamental_type promoted = fundamental_type::none;
+    /* its underlying type not fixed: the bits of its values' range
+       ([dcl.enum]/8): of the largest enumerator value and of the most
+       negative one (0: none negative) */
     uint8_t positive_bits = 0, negative_bits = 0;
+
+    /* [dcl.enum]/6: complete once its underlying type is known */
+    bool complete() const
+    {
+        return underlying != fundamental_type::none;
+    }
+    /* these properties with no underlying type: a definition analysis gave
+       up in leaves its enumeration incomplete */
+    EnumProperties incomplete() const
+    {
+        EnumProperties p = *this;
+        p.underlying = fundamental_type::none;
+        p.promoted = fundamental_type::none;
+        return p;
+    }
 };
 
 /*
@@ -5350,6 +5367,13 @@ class semantic_analysis
     fundamental_type promotion_of(fundamental_type t) const;
     /* the enumeration t, 0 if t is no complete enumeration */
     entity_index enumeration_of(qualified_type t) const;
+    /* the properties of t's enumeration, complete or not;
+       no_enum_properties if t is no enumeration type */
+    const EnumProperties &enum_properties(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped_enumeration(qualified_type t) const;
+    bool unscoped_enumeration(qualified_type t) const;
     /* a prvalue of enumeration type as its underlying type
        ([dcl.enum]/8: "the values of the enumeration are the values of the
        underlying type"): false if it has no enumeration type */

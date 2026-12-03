@@ -417,10 +417,9 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
 {
     fundamental_type f = fundamental_of(t);
     if (f == fundamental_type::none) {
-        entity_index e = enumeration_of(t);
-        if (!e)
+        if (!enumeration_of(t))
             return fundamental_type::none;
-        f = entity_table[e].enum_properties().underlying;
+        f = enum_properties(t).underlying;
     }
     if (f == fundamental_type::float_ || f == fundamental_type::double_ ||
         f == fundamental_type::long_double || f == fundamental_type::float16 ||

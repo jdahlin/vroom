@@ -194,8 +194,7 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
     case type_kind::enumeration:
-        if (analysis.entity_table[r.entity].enum_properties().underlying ==
-            fundamental_type::none)
+        if (!analysis.entity_table[r.entity].enum_properties().complete())
             return 0;
         made = debug_enum_type(r.entity, at);
         break;

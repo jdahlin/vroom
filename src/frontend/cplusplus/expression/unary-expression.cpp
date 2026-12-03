@@ -654,8 +654,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
     case type_kind::enumeration:
         /* [dcl.enum]/6: an enumeration is incomplete until its underlying
            type is fixed or its enumerators are defined */
-        if (entity_table[record.entity].enum_properties().underlying ==
-            fundamental_type::none)
+        if (!entity_table[record.entity].enum_properties().complete())
             return ill_formed(n, incomplete, subclause);
         return analysis_result::well_formed;
     case type_kind::template_parameter:

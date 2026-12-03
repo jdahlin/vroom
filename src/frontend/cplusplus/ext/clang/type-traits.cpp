@@ -386,8 +386,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         answer = kind == type_kind::enumeration;
         break;
     case unary_trait_kind::is_scoped_enum:
-        answer = kind == type_kind::enumeration &&
-                 entity_table[record->entity].enum_properties().scoped;
+        answer = enum_properties(t).scoped;
         break;
     case unary_trait_kind::is_class:
         answer = kind == type_kind::class_type && !is_union;

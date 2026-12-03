@@ -880,10 +880,8 @@ void semantic_analysis::hold_enum_name(SyntaxRef declaration)
                 } else if (entity_table[found].kind ==
                                entity_kind::enumeration &&
                            !entity_table[found].defined) {
-                    EnumProperties given_up =
-                        entity_table[found].enum_properties();
-                    given_up.underlying = fundamental_type::none;
-                    entity_table[found].publish(given_up);
+                    entity &x = entity_table[found];
+                    x.publish(x.enum_properties().incomplete());
                 }
             }
         }
