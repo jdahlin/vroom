@@ -48,6 +48,139 @@ static int a64_vir_integer_compare_flags(a64_vir_context *L,
                                                                          in)];
 }
 
+namespace codegen
+{
+/* axchg, axadd: the old value to res.  An operand outside a register is made in x14 (the
+   address) or x15 (the value), which the allocator keeps free of operands (edge-clobbered); the
+   loop builds the old value in x17, axadd's sum in x16 and the store's status in x13 */
+static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
+                                   uint8_t res)
+{
+    codegen_context *e = L->context;
+    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    int p = a64_vir_operand_general_register(L, 0, 14),
+        v = a64_vir_operand_general_register(L, 1, 15), rd;
+    bool add = in->op == vir::VIR_OP_AXADD;
+
+    if (res == vir::VIR_REGISTER_NONE) {
+        rd = ZR;
+    } else {
+        rd = a64_vir_general_register(res);
+    }
+    if (e->compile_context->o->lse) {
+        unsigned base;
+        if (add) {
+            base = 0x38e00000u; /* ldaddal */
+        } else {
+            base = 0x38e08000u; /* swpal */
+        }
+        a64_record_emit_word(
+            e, sz << 30 | base | static_cast<unsigned>(v) << 16 |
+                   static_cast<unsigned>(p) << 5 | static_cast<unsigned>(rd));
+        return;
+    }
+    uint32_t top = a64_label_new(e);
+    int stored = v;
+
+    deflabel_loop(e, top, true);
+    a64_record_emit_word(e, sz << 30 | 0x085ffc00u |
+                                static_cast<unsigned>(p) << 5 |
+                                static_cast<unsigned>(R_X17)); /* ldaxr */
+    if (add) {
+        a64_record_emit_three_registers(e, A64_OP_ADD, sz == 3, R_X16, R_X17,
+                                        v);
+        stored = R_X16;
+    }
+    a64_record_emit_word(e, sz << 30 | 0x0800fc00u | 13u << 16 |
+                                static_cast<unsigned>(p) << 5 |
+                                static_cast<unsigned>(stored)); /* stlxr w13 */
+    a64_branch_compare_zero_emit(e, true, 0, 13, top);
+    if (rd != ZR)
+        a64_record_emit_move(e, 1, rd, R_X17);
+}
+
+/* acas: the old value to res.  Operands outside a register are made in x13-x15 (edge-clobbered:
+   no operand is there), the old value in x16 (casal) or x17 (the loop, status in x16) */
+static void a64_vir_compare_and_swap_lower(a64_vir_context *L,
+                                           const vir::Insn *in, uint8_t res)
+{
+    codegen_context *e = L->context;
+    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    int r[3];
+    static const int scratch[3] = {14, 15, 13};
+
+    for (uint32_t k = 0; k < 3; k++)
+        r[k] = a64_vir_operand_general_register(L, k, scratch[k]);
+    if (e->compile_context->o->lse) {
+        /* casal x16, new, [p]: x16 the expected value in, the old one out */
+        a64_record_emit_move(e, 1, R_X16, r[1]);
+        a64_record_emit_word(e, sz << 30 | 0x08e0fc00u |
+                                    static_cast<unsigned>(R_X16) << 16 |
+                                    static_cast<unsigned>(r[0]) << 5 |
+                                    static_cast<unsigned>(r[2]));
+        if (res != vir::VIR_REGISTER_NONE)
+            a64_record_emit_move(e, 1, a64_vir_general_register(res), R_X16);
+        return;
+    }
+    uint32_t top = a64_label_new(e), fail = a64_label_new(e);
+    unsigned compare;
+    if (sz < 2) { /* subs wzr, wt, wexpected, uxtb/uxth */
+        compare = 0x6b200000u | (sz << 13);
+    } else if (sz == 3) {
+        compare = 0xeb000000u;
+    } else {
+        compare = 0x6b000000u;
+    }
+
+    deflabel_loop(e, top, true);
+    a64_record_emit_word(e, sz << 30 | 0x085ffc00u |
+                                static_cast<unsigned>(r[0]) << 5 |
+                                static_cast<unsigned>(R_X17)); /* ldaxr */
+    a64_record_emit_word(e, compare | static_cast<unsigned>(r[1]) << 16 |
+                                static_cast<unsigned>(R_X17) << 5 | 31u);
+    a64_branch_condition_emit(e, A64_CONDITION_NE, fail);
+    a64_record_emit_word(e, sz << 30 | 0x0800fc00u |
+                                static_cast<unsigned>(R_X16) << 16 |
+                                static_cast<unsigned>(r[0]) << 5 |
+                                static_cast<unsigned>(r[2])); /* stlxr w16 */
+    a64_branch_compare_zero_emit(e, true, 0, R_X16, top);
+    a64_label_define_forced(e, fail);
+    a64_record_emit_word(e, 0xd503305fu); /* clrex */
+    if (res != vir::VIR_REGISTER_NONE)
+        a64_record_emit_move(e, 1, a64_vir_general_register(res), R_X17);
+}
+
+/* the computed gotos' dispatch (lower-call.cpp): br to the address; each address-taken label's
+   .Ltmp.lbl.N (what &&label and data initializers name) is defined here, in front of the jump
+   (with its edge's moves) to its block, as x86-64's lowering does */
+static void a64_vir_indirect_branch_lower(a64_vir_context *L, uint32_t b,
+                                          const vir::Insn *in)
+{
+    codegen_context *e = L->context;
+    const vir::Function *f = L->function;
+
+    a64_record_emit(e, A64_OP_BR)->rn =
+        static_cast<uint8_t>(a64_vir_operand_general_register(L, 0, R_X16));
+    e->is_reachable = false;
+    for (uint32_t k = 0; k < f->extra[in->c]; k++) {
+        uint32_t entry = a64_label_new(e), target = f->extra[in->c + 1 + k];
+        uint32_t to = a64_vir_successor_label(L, b, k, target);
+
+        e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
+        a64_label_define_forced(e, entry);
+        a64_record *r = a64_record_emit(e, A64_OP_RAW);
+        r->offset = static_cast<int32_t>(e->raw.n);
+        codegen_reference_name_append(
+            e->compile_context, &e->raw,
+            e->vir_builder->indirect_targets[k].reference);
+        common::vtext_char_append(&e->raw, ':');
+        r->reference =
+            static_cast<uint32_t>(e->raw.n) - static_cast<uint32_t>(r->offset);
+        a64_jump_emit(e, to);
+    }
+}
+} // namespace codegen
+
 VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               uint8_t res)
 {
@@ -475,6 +608,29 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                        << 5 |
                    static_cast<unsigned>(vd));
         return;
+    case vir::VIR_OP_HEXT: /* fmov s, w; fcvt s|d, h */
+        a64_record_emit_word(
+            e, 0x1e270000u |
+                   static_cast<unsigned>(
+                       a64_vir_operand_general_register(L, 0, R_X16))
+                       << 5 |
+                   static_cast<unsigned>(vd));
+        a64_record_emit_word(e, 0x1ee24000u | static_cast<unsigned>(d) << 15 |
+                                    static_cast<unsigned>(vd) << 5 |
+                                    static_cast<unsigned>(vd));
+        return;
+    case vir::VIR_OP_HTRUNC: /* fcvt h31, s|d; fmov w, s31 */
+        a64_record_emit_word(
+            e,
+            0x1e23c000u |
+                static_cast<unsigned>(f->insns[in->a].type == vir::VIR_TYPE_F64)
+                    << 22 |
+                static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                    << 5 |
+                31u);
+        a64_record_emit_word(e, 0x1e260000u | 31u << 5 |
+                                    static_cast<unsigned>(rd));
+        return;
     case vir::VIR_OP_S2F:
     case vir::VIR_OP_U2F:
         a64_record_emit_word(
@@ -538,13 +694,119 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
+    case vir::
+        VIR_OP_AXCHG: /* swpal, ldaddal, or the ldaxr/stlxr loops (at_swp, at_ldop) */
+    case vir::VIR_OP_AXADD:
+        codegen::a64_vir_exchange_lower(L, in, res);
+        return;
+    case vir::
+        VIR_OP_ACAS: /* casal, or the ldaxr/stlxr loop (the direct emitter's at_cas) */
+        codegen::a64_vir_compare_and_swap_lower(L, in, res);
+        return;
     case vir::VIR_OP_AFENCE:
         a64_record_emit_word(e, 0xd5033bbfu); /* dmb ish */
         return;
     case vir::VIR_OP_BARRIER:
         return;
-    case vir::VIR_OP_STACKADDR:
+    case vir::VIR_OP_ASM:
+    case vir::VIR_OP_ASMGOTO:
+        codegen::a64_vir_asm_lower(L, b, in, res);
+        return;
+    case vir::
+        VIR_OP_ALLOCA: { /* sp -= the size rounded up to 16; the address above the outgoing arguments */
+        int n = a64_vir_operand_general_register(L, 0, R_X16);
+        a64_record *k;
+
+        a64_record_emit_immediate(e, A64_OP_ADDI, 1, R_X16, n, 15);
+        a64_record_emit_immediate(e, A64_OP_ANDI, 1, R_X16, R_X16, -16);
+        a64_record_emit_three_registers(e, A64_OP_SUB, 1, SP, SP, R_X16);
+        if (e->is_reachable) {
+            k = a64_record_emit(e, A64_OP_ADDI);
+            k->size = 1, k->rd = static_cast<uint8_t>(rd), k->rn = SP,
+            k->immediate = 0, k->condition = 0xee; /* + outgoing area */
+        }
+        return;
+    }
+    case vir::VIR_OP_FRAMEADDR:
+    case vir::
+        VIR_OP_RETADDR: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
+        a64_record_emit_move(e, 1, rd, R_FP);
+        if (in->a <= 4) {
+            for (uint32_t k = 0; k < in->a; k++)
+                a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 0);
+        } else {
+            uint32_t loop = a64_label_new(e);
+
+            a64_record_emit_move_immediate(e, 0, R_X16, in->a);
+            a64_label_define_forced(e, loop);
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 0);
+            a64_record_emit_immediate(e, A64_OP_SUBI, 0, R_X16, R_X16, 1);
+            a64_branch_compare_zero_emit(e, true, 0, R_X16, loop);
+        }
+        if (in->op == vir::VIR_OP_RETADDR)
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 8);
+        return;
+    }
+    case vir::VIR_OP_SETJMP: { /* buf: x29, the resume address, sp (as clang) */
+        int p = a64_vir_operand_general_register(L, 0, R_X16);
+        uint32_t resume = a64_label_new(e), done = a64_label_new(e);
+        a64_record *k;
+
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_FP, p, 0);
+        if (e->is_reachable) {
+            k = a64_record_emit(e, A64_OP_ADR);
+            k->rd = R_X17;
+            k->label = resume;
+        }
+        e->label_reference_counts[resume]++;
+        e->label_reference_counts[resume] |= CODEGEN_LABEL_EXTERNAL;
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X17, p, 8);
+        a64_record_emit_move(e, 1, R_X17, SP);
+        a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X17, p, 16);
+        a64_record_emit_move_immediate(e, 0, 0, 0);
+        a64_jump_emit(e, done);
+        a64_label_define_forced(e, resume);
+        a64_record_emit_move_immediate(e, 0, 0, 1);
+        a64_label_define_forced(e, done);
+        return;
+    }
+    case vir::VIR_OP_LONGJMP: {
+        int p = a64_vir_operand_general_register(L, 0, R_X16);
+
+        a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X17, p, 8);
+        a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X16, p, 16);
+        if (p != R_X16)
+            a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_FP, p, 0);
+        else
+            a64_vir_fail(L, VIRBUILD_FAILURE(longjmp));
+        a64_record_emit_move(e, 1, SP, R_X16);
+        a64_record_emit(e, A64_OP_BR)->rn = R_X17;
+        e->is_reachable = false;
+        return;
+    }
+    case vir::
+        VIR_OP_TLSADDR: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
+        /* (3: Darwin's TLV thunk, A64_OP_TLV's condition 0) */
+        static const uint8_t models[4] = {
+            A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR, 0};
+        a64_record *t = a64_record_emit(e, A64_OP_TLV);
+
+        if (in->b >= 2)
+            e->has_calls =
+                true; /* (the TLSDESC call or the thunk's writes lr) */
+        t->reference = in->a;
+        t->condition = models[in->b];
+        codegen_reference_note(e, in->a);
+        if (rd != 0)
+            a64_record_emit_move(e, 1, rd, 0);
+        return;
+    }
+    case vir::VIR_OP_STACKSAVE:
         a64_record_emit_move(e, 1, rd, SP);
+        return;
+    case vir::VIR_OP_STACKRESTORE:
+        a64_record_emit_move(e, 1, SP,
+                             a64_vir_operand_general_register(L, 0, R_X16));
         return;
     case vir::VIR_OP_CALL:
         a64_vir_call_lower(L, b, i, in);
@@ -561,8 +823,22 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             t = R_X16;
         }
 
-        if (!CODEGEN_IS_DARWIN(e->compile_context))
-            a64_vir_fail(L, VIRBUILD_FAILURE(variadic_start_lowering));
+        if (!CODEGEN_IS_DARWIN(e->compile_context)) {
+            if (l.kind == CODEGEN_LVALUE_SYMBOL) {
+                a64_reference_address_emit(e, R_X17, l.reference, l.offset);
+                l = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+                                .register_number = R_X17);
+                t = R_X16;
+            }
+            int lb;
+            if (l.kind == CODEGEN_LVALUE_FRAME) {
+                lb = A64_REGISTER_FRAME;
+            } else {
+                lb = static_cast<int>(l.register_number);
+            }
+            a64::vir_va_list_initialise(e, lb, l.offset, t);
+            return;
+        }
         a64_vir_arguments_assign(true, &f->extra[f->signature],
                                  common::vspan(&none, 0), &stk);
         if (l.kind == CODEGEN_LVALUE_SYMBOL) {
@@ -623,6 +899,10 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
+    case vir::
+        VIR_OP_IBR: /* br; then each &&label's name, the edge's moves and a jump to it */
+        codegen::a64_vir_indirect_branch_lower(L, b, in);
+        return;
     case vir::VIR_OP_SWITCH:
         a64_vir_switch_lower(L, b, in);
         return;
@@ -632,6 +912,16 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::VIR_OP_TRAP:
         a64_record_emit(e, A64_OP_BRK)->immediate = 1;
         e->is_reachable = false;
+        return;
+    case vir::VIR_OP_HINT:
+        a64_record_emit(e, A64_OP_WORD)->immediate = in->a;
+        return;
+    case vir::VIR_OP_FPCONTROL:
+        a64_record_emit(e, A64_OP_WORD)->immediate =
+            0xd53b4400 | static_cast<unsigned>(rd); /* mrs xd, FPCR */
+        return;
+    case vir::VIR_OP_DEBUGTRAP:
+        a64_record_emit(e, A64_OP_BRK)->immediate = in->a & 0xffff;
         return;
     /* exceptions (SPEC-vir.md 8.8): the call between two labels for the call-site table; the
        unwind edge carries no moves (the allocator keeps what a pad uses in callee-saved registers
@@ -682,6 +972,23 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         VIR_OP_LANDINGPAD: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
         return;
     case vir::VIR_OP_PROJ:
+        if (f->insns[in->a].op == vir::VIR_OP_CALL) {
+            /* (the allocator put it in its result register: x0-x3 or v0-v3) */
+            if (res != vir::VIR_REGISTER_NONE &&
+                !a64_vir_register_is_float(res) &&
+                rd != static_cast<int>(in->b))
+                a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
+            return;
+        }
+        if (f->insns[in->a].op ==
+            vir::VIR_OP_ASM) { /* (in its fixed register) */
+            uint8_t r =
+                codegen::vir_asm_output_register(f, &f->insns[in->a], in->b);
+
+            if (res != vir::VIR_REGISTER_NONE)
+                codegen::a64_vir_register_copy(L, res, r);
+            return;
+        }
         if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
         /* a try block's selector: refused until an invoke's normal edge keeps its moves here (a value defined

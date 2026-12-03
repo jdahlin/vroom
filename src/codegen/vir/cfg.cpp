@@ -25,6 +25,11 @@ VPRIV uint32_t virbuild_block_successor_count(virbuild_context *V, uint32_t b)
         return 1 + V->extra[V->insns[t].insn.c];
     case vir::VIR_OP_INVOKE:
         return 2;
+    case vir::VIR_OP_ASMGOTO: { /* (preir.h: after the values) */
+        uint32_t c = V->insns[t].insn.c;
+
+        return V->extra[c + 1 + V->extra[c]];
+    }
     default:
         return 0;
     }
@@ -38,6 +43,8 @@ VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
     switch (in->op) {
     case vir::VIR_OP_IBR:
         return &V->extra[in->c + 1 + k];
+    case vir::VIR_OP_ASMGOTO:
+        return &V->extra[in->c + 2 + V->extra[in->c] + k];
     case vir::VIR_OP_BR:
         return &in->a;
     case vir::VIR_OP_BRIF: {
@@ -74,7 +81,8 @@ VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
             continue;
         /* (an invoke's normal block has it as its only predecessor; its unwind block is a pad) */
         if (V->blocks[b].terminator &&
-            V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE)
+            (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE ||
+             V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_ASMGOTO))
             continue;
         for (uint32_t k = 0; k < n; k++) {
             uint32_t *t = virbuild_block_successor_pointer(V, b, k);
@@ -353,6 +361,11 @@ static bool virbuild_block_can_join(virbuild_context *V, uint32_t b, uint32_t t)
     for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
         if (V->forward[p] == p)
             return false;
+    /* an address-taken label's block: the dispatch's target list names it */
+    for (const auto &target :
+         common::vspan(V->indirect_targets, V->indirect_count))
+        if (target.block == t)
+            return false;
     return true;
 }
 
@@ -406,6 +419,9 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
             }
             q->first_insn = q->last_insn = q->terminator = 0;
             q->is_reachable = 0;
+            /* (the computed gotos' dispatch taken in: its ibr is b's now) */
+            if (t == V->indirect_dispatch)
+                V->indirect_dispatch = b;
             changed = true;
         }
     }

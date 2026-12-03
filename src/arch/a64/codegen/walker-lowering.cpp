@@ -48,6 +48,7 @@ VPRIV void a64w_begin(codegen_context *e, uint32_t s)
         if (codegen_temporary_registers[i] < 19)
             e->temporaries_reserved |= 1u << i;
     e->callee_saved_used = 0;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     a64_eh_function_begin(e);
     e->case_count = 0;
@@ -601,6 +602,16 @@ __attribute__((noreturn)) VPRIV void a64w_trap(codegen_context *e)
 {
     a64w_bail(e, "trap");
 }
+
+namespace codegen
+{
+__attribute__((noreturn)) VPRIV void a64w_debugtrap(codegen_context *e,
+                                                    uint32_t immediate)
+{
+    (void)immediate;
+    a64w_bail(e, "debugtrap");
+}
+} // namespace codegen
 
 __attribute__((noreturn)) VPRIV void a64w_asm(codegen_context *e, uint32_t n)
 {

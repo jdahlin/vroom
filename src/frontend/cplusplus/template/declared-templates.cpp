@@ -1290,14 +1290,21 @@ analysis_result semantic_analysis::template_parameter_scope(
 }
 
 /* whether a template-parameter without a default follows one with a
-   default ([temp.param]/14) */
+   default ([temp.param]/14: "each subsequent template-parameter shall
+   either have a default template-argument supplied or be a template
+   parameter pack"; LLVM's all_types_equal<T = void, Ts...>) */
 bool semantic_analysis::default_missing_after_one(
     const owned_array<SyntaxRef> &parameters) const
 {
-    for (size_t i = 1; i < parameters.size(); i++)
-        if (template_parameter_has_default(parameters[i - 1]) &&
-            !template_parameter_has_default(parameters[i]))
+    bool defaulted = false;
+    for (SyntaxRef p : parameters) {
+        template_parameter_parts x;
+        bool pack = template_parameter_form(p, x) && x.pack;
+        if (template_parameter_has_default(p))
+            defaulted = true;
+        else if (defaulted && !pack)
             return true;
+    }
     return false;
 }
 
@@ -1653,7 +1660,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
         entity_table[named].enclosing &&
         entity_table[entity_table[named].enclosing].kind ==
             entity_kind::class_type &&
-        !accessible(named))
+        !accessible(named, scope))
         return ill_formed_at_token(template_name.token(),
                                    "a private or protected member's name can "
                                    "be used only by members and friends of "
@@ -2287,17 +2294,17 @@ semantic_analysis::merge_template_defaults(SyntaxRef n, uint32_t old_first,
  * specialization whose remaining arguments are the defaults, substituted
  * with the arguments before them ([temp.param]/12)
  */
-semantic_analysis::defaults_match
+semantic_analysis::DefaultsMatch
 semantic_analysis::trailing_arguments_are_defaults(entity_index c,
                                                    uint32_t given)
 {
     template_ref ct = entity_table[specialized_template(c)].template_record;
     if (!ct)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     const function_template t = function_templates[ct];
     uint32_t count = specialization_argument_count(c);
     if (count != t.parameter_count || given > count)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     owned_array<template_argument> arguments;
     owned_array<bool> set;
     for (uint32_t i = 0; i < count; i++) {
@@ -2306,7 +2313,7 @@ semantic_analysis::trailing_arguments_are_defaults(entity_index c,
             (!template_parameter_form(
                  template_parameter_nodes[t.first_parameter + i], form) ||
              !form.has_default))
-            return defaults_match::no;
+            return DefaultsMatch::no;
         arguments.append(specialization_template_argument(c, i));
         set.append(i < given);
     }
@@ -2320,11 +2327,11 @@ semantic_analysis::trailing_arguments_are_defaults(entity_index c,
     }
     unsupported.resize(unsupported_before);
     if (r != analysis_result::well_formed)
-        return defaults_match::unknown;
+        return DefaultsMatch::unknown;
     for (uint32_t i = given; i < count; i++)
         if (!(arguments[i] == specialization_template_argument(c, i)))
-            return defaults_match::no;
-    return defaults_match::yes;
+            return DefaultsMatch::no;
+    return DefaultsMatch::yes;
 }
 
 bool semantic_analysis::same_template_parameters(uint32_t first,

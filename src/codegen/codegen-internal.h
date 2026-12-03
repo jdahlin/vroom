@@ -152,6 +152,9 @@ static inline bool codegen_symbol_is_inline_only(const cc::sym *y)
 #include "flow/values.h"
 #include "vir/failure.h"
 
+/* arm64's direct emitter: the canary's store and the sibling calls' checks, in records it may drop */
+inline constexpr uint32_t CODEGEN_CANARY_SPAN_MAX = 16;
+
 /* references to things with a symbol: kind in the top 4 bits */
 enum {
     CODEGEN_REFERENCE_SYMBOL = 0,
@@ -161,7 +164,10 @@ enum {
     CODEGEN_REFERENCE_TABLE = 4,
     CODEGEN_REFERENCE_TLS_LE = 5,
     CODEGEN_REFERENCE_TLS_BASE = 6,
-    CODEGEN_REFERENCE_TLS_OFFSET = 7
+    CODEGEN_REFERENCE_TLS_OFFSET = 7,
+    /* VIR x86-64, general dynamic: the callee of a call that returns the
+       variable's address (__tls_get_addr through the TLSGD sequence) */
+    CODEGEN_REFERENCE_TLS_GD = 8
 };
 #define CODEGEN_REFERENCE_MAKE(k, i) (((uint32_t)(k) << 28) | (uint32_t)(i))
 #define CODEGEN_REFERENCE_KIND(r) ((r) >> 28)
@@ -226,7 +232,17 @@ enum {
     CODEGEN_NODE_HAS_LABEL = 1,
     CODEGEN_NODE_HAS_ALLOCA = 2,
     /* a function's body: it may hand an address in its frame to someone (no sibling calls) */
-    CODEGEN_NODE_FRAME_EXPOSED = 4
+    CODEGEN_NODE_FRAME_EXPOSED = 4,
+    /* a function's body: it calls setjmp (or a returns_twice function), so a
+       block's locals keep their storage after the block (walk: a longjmp may
+       come back into a block left since) */
+    CODEGEN_NODE_CALLS_SETJMP = 8,
+    /* a function's body: it calls __builtin_setjmp, whose resume sees the locals as memory
+       holds them (GCC's): VIR keeps every local in its slot, unpromoted */
+    CODEGEN_NODE_BUILTIN_SETJMP = 16,
+    /* a function's body: it takes a label's address (&&l), which names one place in the
+       function (LLVM inlines no function with a blockaddress) */
+    CODEGEN_NODE_LABEL_ADDRESS = 32
 }; /* per node: statement contains a label or case */
 
 struct codegen_call_edge {
@@ -263,6 +279,9 @@ struct codegen_debug_local {
     uint8_t base_register; /* offset is from this DWARF register, not the
                               frame base (0: the frame base) */
     uint32_t scope;        /* the block that declares it (0: the function) */
+    /* VIR: the slots made when it was noted; it is in the newest of them at
+       its offset (the walker reuses a dead block's storage) (0: any) */
+    uint32_t slot_limit;
 };
 /* a block of a function: its parent and, once printed, the line rows it
    spans: [first_row, end_row), UINT32_MAX as end_row the function's end */
@@ -324,6 +343,9 @@ struct codegen_unit {
        is making another's */
     uint32_t *local_owner;
     int local_register_count; /* locals given callee-saved registers per function (VCC_LREGS) */
+    /* this round's number among all rounds of the process: what
+       em_argument_borrowed's per-thread answers were found in */
+    uint64_t borrow_serial;
     bool cleanups_disabled; /* VCC_NOOPT: no opt.c clean-ups (to compare) */
     i128 *constant_written_values;
     /* per CODEGEN_SYMBOL_CONSTANT_WRITTEN variable: the one constant it is assigned */ /* per function: prepass state (0 no, 1 running, 2 done) */
@@ -621,6 +643,9 @@ struct codegen_context {
     uint32_t next_instance;
     /* frame */
     int64_t frame_offset, frame_maximum;
+    /* arm64's direct emitter: the function calls setjmp, so a block's storage is not reused
+       after the block (a longjmp may come back into it) */
+    bool frame_keeps_blocks;
     uint32_t
         frame_alignment; /* largest slot alignment; over 16 the prologue realigns sp */
     /* VLA sizes, evaluated where their declaration is reached (walk/statement.c vla_fix) */
@@ -633,6 +658,13 @@ struct codegen_context {
         compound_literal_top; /* frame offset above the block's compound literals (kept past statements) */
     int64_t outgoing_argument_bytes_max; /* outgoing stack argument bytes */
     bool dynamic_frame, has_calls, is_variadic;
+    /* arm64's direct emitter, -fstack-protector*: the canary's slot (allocated first: above
+       every local), the RAW record after the entry that stores it, and whether the function
+       needs it (an array, aggregate or address-taken local, alloca, a VLA; -all: always) */
+    int64_t canary_slot;
+    uint32_t canary_spans[CODEGEN_CANARY_SPAN_MAX][2],
+        canary_span_count; /* [first, end) */
+    bool canary_needed;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */
@@ -653,6 +685,10 @@ struct codegen_context {
     uint8_t local_register_numbers[CODEGEN_LOCAL_REGISTER_MAX];
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
+    bool
+        saves_x29; /* arm64 VIR: an asm clobbers fp in a function without a frame record */
+    bool
+        saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */
     bool is_reachable;
     int dry_run_depth; /* inside dry(): code is generated and thrown away, no references */
@@ -705,6 +741,8 @@ struct codegen_context {
     bool
         vir_lowering; /* the records are VIR's lowering (a64_function_finish's clean-ups for it) */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    char vir_failure_message
+        [128]; /* a walker or emitter diagnostic's text, when that is why */
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
@@ -787,8 +825,10 @@ enum {
     CODEGEN_LIBRARY_RINTF,
     CODEGEN_LIBRARY_NEARBYINTF,
     CODEGEN_LIBRARY_FABSF,
-    FN___MAIN
-}; /* (MinGW: main calls __main first) */
+    FN___MAIN,                       /* (MinGW: main calls __main first) */
+    CODEGEN_LIBRARY_STACK_CHK_GUARD, /* -fstack-protector on arm64 (data, through the GOT) */
+    CODEGEN_LIBRARY_STACK_CHK_FAIL
+};
 #define CODEGEN_FIXED_REFERENCE(k)                                             \
     CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_NAME, 0x8000000u + (uint32_t)(k))
 
@@ -939,6 +979,10 @@ struct codegen_lvalue {
     uint16_t bit_offset, width; /* bit-field: bits from the byte at off */
     uint32_t reference;         /* CODEGEN_LVALUE_SYMBOL */
     int64_t offset; /* byte offset (CODEGEN_LVALUE_FRAME: slot offset) */
+    /* bit-field: the record it is in, at offset record_offset (as offset), record_size bytes
+       (0 unknown): its access unit stays inside (clang's access units) */
+    int64_t record_offset;
+    uint64_t record_size;
 };
 
 enum {
@@ -1179,8 +1223,8 @@ VPRIV bool em_tail_target_ok(codegen_context *e, uint32_t s);
 VPRIV bool em_tail_returns_twice(codegen_context *e, uint32_t s);
 VPRIV void em_tail_sites_find(codegen_context *e, uint32_t fn);
 VPRIV bool em_tail_site(const codegen_context *e, uint32_t call);
-VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint32_t fn, uint32_t i,
-                                    uint32_t arg);
+VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
+                                    uint32_t fn, uint32_t i, uint32_t arg);
 VPRIV bool em_tail_candidate(codegen_context *e, uint32_t fn, uint32_t expr,
                              uint32_t maxargs, uint32_t *callee);
 VPRIV bool a64_tail_return(codegen_context *e, uint32_t expr);
@@ -1281,6 +1325,14 @@ VPRIV void codegen_eh_chain_node(
 VPRIV uint32_t
 codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
                   const codegen_eh_chain *k); /* a call site's action field */
+namespace codegen
+{
+/* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
+VPRIV void a64_canary_store_emit(codegen_context *e);
+VPRIV void a64_canary_check_emit(codegen_context *e);
+VPRIV void a64_canary_span_begin(codegen_context *e);
+VPRIV void a64_canary_span_end(codegen_context *e);
+} // namespace codegen
 namespace vir
 {
 struct Function;
@@ -1426,6 +1478,11 @@ VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n);
 /* abi.c */
 VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::ast_qualified_type t,
                                int *n);
+namespace codegen
+{
+VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::ast_qualified_type t,
+                                     int *n);
+} // namespace codegen
 VPRIV bool a64_abi_vector_is_small(cc::Context *c, cc::ast_qualified_type t);
 VPRIV void a64_abi_bool_vector_return(codegen_context *e,
                                       cc::ast_qualified_type t, int rs);
@@ -1636,6 +1693,15 @@ VPRIV void gen_stmt(codegen_context *e, uint32_t n);
 /* codegen/vir/lower-memory.cpp: the locals moved to the VIR slots' offsets */
 VPRIV void virbuild_debug_locals_place(codegen_context *e,
                                        const int64_t *offsets);
+/* codegen/vir/lower-memory.cpp: the VIR slots' frame offsets, slots with disjoint lifetimes sharing one */
+namespace codegen
+{
+VPRIV uint32_t virbuild_slot_count(const codegen_context *e);
+void virbuild_slots_place(codegen_context *e, vir::Function *f,
+                          int64_t *offsets,
+                          int64_t (*allocate)(codegen_context *e, uint64_t size,
+                                              uint32_t align));
+} // namespace codegen
 /* debug-frame.cpp: -g -O0, the locals of the function being emitted: one given the walker's
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
@@ -1671,6 +1737,33 @@ VPRIV void codegen_debug_row_add(
 VPRIV void codegen_debug_rows_remap(codegen_context *e, uint32_t *j, uint32_t k,
                                     uint32_t n); /* compaction, k ascending */
 /* asm.c */
+namespace codegen
+{
+enum {
+    A64_ASM_OPERAND_REGISTER,
+    A64_ASM_OPERAND_IMMEDIATE,
+    A64_ASM_OPERAND_MEMORY,
+    A64_ASM_OPERAND_ZERO,
+    A64_ASM_OPERAND_VECTOR_REGISTER,
+    /* VIR's asm goto: the address of the slot an output's register is
+       stored to on every way out (codegen/vir/lower-asm.cpp) */
+    A64_ASM_OPERAND_OUTPUT_SLOT,
+    A64_ASM_OPERAND_SVE, /* VIR: an SVE value's address; z/p in the descriptor */
+    A64_ASM_OPERAND_X87, /* VIR, x86-64: an x87 operand's address ("t", "u") */
+    A64_ASM_OPERAND_PAIR /* VIR, x86-64: a 16-byte "A" operand's address (rdx:rax) */
+};
+struct a64_asm_operand {
+    uint8_t kind, register_number, fixed, is_output, is_input_output, is_wide;
+    codegen_value value; /* A64_ASM_OPERAND_IMMEDIATE: the constant / address */
+    codegen_lvalue lvalue; /* outputs: where the result goes */
+    cc::ast_qualified_type type;
+    uint32_t name;
+};
+VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
+                                   const ast_asm_statement *a, uint32_t loc,
+                                   const a64_asm_operand *op,
+                                   const uint32_t *labels);
+} // namespace codegen
 VPRIV void a64_asm_emit(codegen_context *e, uint32_t n);
 /* func.c */
 VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start);
@@ -1785,6 +1878,12 @@ VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const ast_asm_statement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
 VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
                                        uint32_t s);
+namespace codegen
+{
+/* bytes of a callee's own locals: a larger frame stays a call */
+inline constexpr uint64_t inline_frame_max = 16384;
+VPRIV bool inline_frame_too_large(codegen_unit *E, cc::Context *c, uint32_t s);
+} // namespace codegen
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
 VPRIV int codegen_u32_compare(const void *a, const void *b);
 /* tu.c */

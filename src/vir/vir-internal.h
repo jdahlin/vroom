@@ -64,6 +64,16 @@ VPRIV uint32_t block_terminator(
 VPRIV bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
+/* 6.4: how operand pos of instruction ins (x) uses a pointer: an access or
+ * comparison (SAFE), an exposure (SINK) or a value derived from it (FLOW:
+ * *out, the derived value or the branch's block parameter) */
+enum {
+    VIR_VERIFY_EXPOSURE_SAFE,
+    VIR_VERIFY_EXPOSURE_SINK,
+    VIR_VERIFY_EXPOSURE_FLOW
+};
+VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
+                              uint32_t ins, uint32_t pos, uint32_t *out);
 VPRIV void constant_table_reset(vir::Context *c);
 VPRIV void constant_table_rebuild(vir::Function *f);
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,

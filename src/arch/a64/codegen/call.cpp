@@ -30,12 +30,11 @@ static void park(codegen_context *e, a64_call_argument *a)
     if (codegen_type_is_aggregate(c, a->type)) {
         uint64_t sz =
             (codegen_type_size(c, a->type) + 7) & ~static_cast<uint64_t>(7);
-        int64_t sl = a64_frame_slot_allocate(
-            e, sz ? sz : 8,
-            codegen_type_is_bitint_big(c, a->type)
-                ? codegen_type_alignment(c, a->type)
-            : codegen_type_alignment(c, a->type) > 8 ? 16
-                                                     : 8);
+        /* (the copy keeps the type's alignment, 32 or 64 too, as clang) */
+        uint32_t copy_align = 8;
+        if (codegen_type_alignment(c, a->type) > 8)
+            copy_align = codegen_type_alignment(c, a->type);
+        int64_t sl = a64_frame_slot_allocate(e, sz ? sz : 8, copy_align);
         int rs = toreg(e, &a->value), rd = treg(e);
 
         a64_record_emit_immediate(e, A64_OP_ADDI, 1, rd, A64_REGISTER_FRAME,

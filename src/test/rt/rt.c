@@ -209,6 +209,10 @@ void exit(int c)
 	_exit(c);
 }
 void abort(void) { _exit(134); }
+
+/* -fstack-protector*: the guard and the failure a libc gives (weak: a test may define its own) */
+__attribute__((weak)) unsigned long __stack_chk_guard = 0x5a17c0dedeadbeefUL;
+__attribute__((weak, noreturn)) void __stack_chk_fail(void) { abort(); }
 /* the C++ ABI's pure virtual function slot ([abi:pure-virtual] in
    doc/PLAN-cxx-sema.md R6): a call of one terminates */
 void __cxa_pure_virtual(void) { abort(); }

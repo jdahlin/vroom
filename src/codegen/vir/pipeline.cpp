@@ -123,7 +123,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
         if (!virbuild_to_vir_insn_emit(e, V->blocks[b].terminator, b))
             return false;
     }
-    if (V->indirect_count) {
+    if (V->indirect_count && V->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         if (!V->blocks[V->indirect_dispatch].is_reachable)
             virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         uint32_t list =

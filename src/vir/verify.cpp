@@ -159,8 +159,9 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
                  k = VIR_GROUP_KIND(w0), n = VIR_GROUP_PIECE_COUNT(w0);
 
         if (k == vir::VIR_GROUP_REG) {
-            if (n < 1 || n > 4)
-                return "a register group has 1 to 4 pieces";
+            /* (none: an empty record of size 0) */
+            if (n > 8 || (n < 1 && VIR_GROUP_SIZE(w1)))
+                return "a register group has 1 to 8 pieces";
             for (uint32_t i = 0; i < 4; i++)
                 if ((i < n) !=
                         (VIR_GROUP_CLASS(w0, i) != vir::VIR_CLASS_NONE) ||
@@ -244,16 +245,10 @@ struct VerifyExposureGraph {
     vir::VerifyExposureEdge *edge;
     uint8_t *slots;
 };
-enum {
-    VIR_VERIFY_EXPOSURE_SAFE,
-    VIR_VERIFY_EXPOSURE_SINK,
-    VIR_VERIFY_EXPOSURE_FLOW
-};
-
 /* Classify an operand use exactly as the exposure contract in 6.4. For a
  * propagation, out is the derived value; for a branch it is its parameter. */
-static int verify_exposure_use(vir::Function *f, const vir::Insn *x,
-                               uint32_t ins, uint32_t pos, uint32_t *out)
+VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
+                              uint32_t ins, uint32_t pos, uint32_t *out)
 {
     switch (x->op) {
     case vir::VIR_OP_LOAD:
@@ -704,8 +699,6 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                 return;
             }
             n = vir::verify_group_types(f->extra[off + 1], pt, false);
-            if (n > 4)
-                n = 4;
             if (in->b >= n) {
                 vir::verify_fail(v, "T6", b, i,
                                  "proj: index %u, the result has %u pieces",
@@ -836,7 +829,7 @@ static bool verify_result_type_is_ok(uint32_t w0, uint32_t ty)
         return VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_INT
                    ? ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_PTR
                    : ty == verify_class_type(VIR_GROUP_CLASS(w0, 0), 0);
-    if (k == vir::VIR_GROUP_REG)
+    if (k == vir::VIR_GROUP_REG && np) /* (none: an empty record, void) */
         return ty == vir::VIR_TYPE_MULTI;
     return ty == vir::VIR_TYPE_VOID;
 }

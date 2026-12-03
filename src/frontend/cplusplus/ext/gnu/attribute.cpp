@@ -493,6 +493,10 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"noalias", 0},
     {"allocator", 0},
     {"nodebug", 0},
+    /* [ext.clang] "preferred_type (type): the type a bit-field's value is
+       shown as by a debugger" (LLVM's bit-fields of enum or bool): debug
+       information only, nothing for analysis */
+    {"preferred_type", 0},
     {"min_vector_width", 0},
     {"target", 0},
     {"may_alias", 0},
@@ -612,6 +616,9 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        return_typestate (an argument count and kind to check),
        pass_object_size */
     {"optnone", 0},
+    /* clang's minsize: optimize the function for size (LLVM's
+       LLVM_ATTRIBUTE_MINSIZE), a hint with no effect on meaning */
+    {"minsize", 0},
     {"consumable", 0},
     {"callable_when", 0},
     {"param_typestate", 0},

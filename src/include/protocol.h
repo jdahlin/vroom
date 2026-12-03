@@ -1,4 +1,4 @@
-/* vroom: protocol between vroom-cc (client) and vroomd (server).
+/* vroom: protocol between the vcc shim (client) and vccd (server).
  *
  * The client connects to an AF_UNIX/SOCK_STREAM socket and sends ONE message
  * with sendmsg(): a header + payload, and fd 0,1,2 as SCM_RIGHTS.

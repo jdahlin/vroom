@@ -63,13 +63,13 @@ has() {	# has FILE TEXT: FILE exists and contains TEXT (a feature guard)
 	[ -f "$1" ] && grep -qF -- "$2" "$1"
 }
 
-build() {	# build MAKE-TARGET [VAR=VALUE]: a build failure ends the job
-	echo "::group::make $1"
-	if ! make -C src -j "$J" "$@" > "$LOGS/make-$1.log" 2>&1; then
-		tail -n 60 "$LOGS/make-$1.log"; echo "::endgroup::"
-		echo "FAIL make $1"; exit 1
+build() {	# build TARGET [-D VAR=VALUE]: bench/vccbuild.py (CMake); a build failure ends the job
+	echo "::group::build $1"
+	if ! python3 bench/vccbuild.py -j "$J" "$@" > "$LOGS/build-$1.log" 2>&1; then
+		tail -n 60 "$LOGS/build-$1.log"; echo "::endgroup::"
+		echo "FAIL build $1"; exit 1
 	fi
-	tail -n 3 "$LOGS/make-$1.log"; echo "::endgroup::"
+	tail -n 3 "$LOGS/build-$1.log"; echo "::endgroup::"
 }
 
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '### %s\n| step | result |\n|---|---|\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
@@ -150,7 +150,7 @@ generic)
 		--registry "$BUILD/generated/include/frontend/integer-builtins.inc"
 	step builtin-integer-arity python3 bench/vcc-builtins.py --check-integer-arity --vpp "$BUILD/vpp"
 	step builtin-stubs python3 bench/vcc-builtins.py --check-stubs --vpp "$BUILD/vpp"
-	step clang-builtin-reader make -C src -j "$J" OUT="$BUILD" clang-builtin-reader-check
+	step clang-builtin-reader python3 bench/vccbuild.py -j "$J" --out "$BUILD" clang-builtin-reader-check
 	step builtin-typed-samples python3 bench/vcc-builtins.py --clang-vendored --sample-calls \
 		--clang-reader "$BUILD/clang-builtin-reader" --vpp "$BUILD/vpp"
 	step memory-cells-generated python3 src/tools/gen-memory-cells.py --check
@@ -182,7 +182,7 @@ generic)
 	# no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md)
 	step std-headers python3 bench/std-headers.py
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
-	step cxx-files-alone make -C src -k -j "$J" cplusplus-check
+	step cxx-files-alone python3 bench/vccbuild.py -k -j "$J" cplusplus-check
 	# no lambda that captures by reference is kept, returned or erased (rule 15)
 	step cxx-lambda-escape-cases env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py --require --selftest
 	step cxx-lambda-escape env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py -j "$J" --require --generated "$BUILD/generated/include"
@@ -230,6 +230,8 @@ x86)
 	step host-dispatch python3 bench/vcc-host-dispatch.py --bin-dir "$BUILD"
 	step vlink-dyn python3 bench/vlink-dyn.py
 	step x86-direct-objects python3 bench/vcc-x86.py --suite vcc --objcmp -j "$J"
+	# (VIR's verifier and allocation check on our own tests, natively)
+	step x86-vir-verify python3 bench/vcc-x86.py --suite vcc -j "$J" --vflags "-fvir-verify -fvir-check"
 	step x86-intrinsics python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --bin-dir "$BUILD"
 	# (C++ differs in the front end only: a tenth of the builtins)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"
@@ -271,7 +273,7 @@ asan)
 	step vlink-pe-bad python3 bench/vlink-pe-bad.py --bin-dir "$B"
 	# the fuzz targets (ASan+UBSan, libFuzzer from libclang-rt-N-dev when present, else test/fuzz/driver.c)
 	# build and replay test/fuzz/regress: replay only, no fuzzing; a build break or a failing input fails the job
-	step fuzz-regress make -C src -j "$J" fuzz-regress
+	step fuzz-regress python3 bench/vccbuild.py -j "$J" fuzz-regress
 	;;
 tsan)
 	build vcc-tsan
@@ -293,7 +295,7 @@ tsan-vccd)
 	;;
 wasm)
 	# disabled (2026-11-13): needs the wasm sources compiled in
-	build vcc VCC_WASM=1
+	build vcc -D VCC_WASM=ON
 	step switch-bitsets-wasm32 python3 bench/vcc-switch-bitsets.py --target wasm32-unknown-emscripten --run
 	step switch-bitsets-wasm64 python3 bench/vcc-switch-bitsets.py --target wasm64-unknown-emscripten --run
 	step opt-rules-wasm32 python3 bench/vcc-opt-rules.py --target wasm32-unknown-emscripten --run

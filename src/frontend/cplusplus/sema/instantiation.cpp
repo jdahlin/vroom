@@ -2090,6 +2090,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
     }
     explicit_instantiations.clear();
     postponed_bodies.clear();
+    postponed_bodies_by_key.clear();
     pending_definitions.clear();
 }
 

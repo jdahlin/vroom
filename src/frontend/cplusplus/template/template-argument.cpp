@@ -1304,12 +1304,22 @@ analysis_result semantic_analysis::template_argument_for(
                std::size_t one's argument) is made and checked for
                narrowing with the instantiation's value */
             qualified_type from = entity_table[named].type;
+            /* [conv.prom]/4: an unscoped enumeration's value promotes to an
+               integral type, as a converted constant expression may
+               ([expr.const]/10): such a parameter (TagT N with TagT an
+               enumeration, LLVM's PointerSumType) is as an integral one */
+            bool integral_from = is_integral(from);
+            if (type_table[from.unqualified()].kind == type_kind::enumeration &&
+                !entity_table[type_table[from.unqualified()].entity].scoped &&
+                is_integral(to) &&
+                fundamental_of(to) != fundamental_type::bool_)
+                integral_from = true;
             /* (not in a function parameter's type or a specialization's
                arguments, which deduction matches against: [temp.deduct.type]
                /17's types shall not differ there, which it does not
                check) */
             deferred = deferred ||
-                       (is_integral(from) && is_integral(to) &&
+                       (integral_from && is_integral(to) &&
                         fundamental_of(to) != fundamental_type::bool_ &&
                         !parameter_specifiers && !declaring_specializations);
             /* (a class parameter's argument is converted from another
@@ -1323,10 +1333,9 @@ analysis_result semantic_analysis::template_argument_for(
                the deduction, which fails then); cv-qualifiers of the
                parameter's type are ignored ([temp.param]/6) */
             bool matched_elsewhere =
-                is_integral(to) &&
-                (type_table[from.unqualified()].kind ==
-                     type_kind::template_parameter ||
-                 (parameter_specifiers && is_integral(from)));
+                is_integral(to) && (type_table[from.unqualified()].kind ==
+                                        type_kind::template_parameter ||
+                                    (parameter_specifiers && integral_from));
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
@@ -1337,7 +1346,11 @@ analysis_result semantic_analysis::template_argument_for(
                 out.kind = template_argument::kind_t::value;
                 out.type = to;
                 /* (what the deduction compares with the argument's type) */
-                if (matched_elsewhere)
+                /* (an unscoped enumeration's: the integral parameter's
+                   type it promotes to) */
+                if (matched_elsewhere &&
+                    (is_integral(from) || type_table[from.unqualified()].kind ==
+                                              type_kind::template_parameter))
                     out.type = entity_table[named].type;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
@@ -1580,6 +1593,18 @@ analysis_result semantic_analysis::template_argument_for(
     if (to_kind == type_kind::enumeration) {
         /* [expr.const]/10's converted constant expression of an
            enumeration type: one of that type (no conversion) */
+        type_kind from_kind = type_table[m.type.unqualified()].kind;
+        /* no standard conversion gives an enumeration from an integer or
+           from another enumeration ([conv.integral]/1): no converted
+           constant expression, a substitution failure in deduction */
+        if (r == analysis_result::well_formed &&
+            m.type.unqualified() != to.unqualified() &&
+            (from_kind == type_kind::fundamental ||
+             from_kind == type_kind::enumeration))
+            return ill_formed(at,
+                              "an enumeration parameter's argument of another "
+                              "type is no converted constant expression",
+                              "temp.arg.nontype");
         if (m.type.unqualified() != to.unqualified())
             return not_supported_because(
                 at, "temp.arg.nontype",
@@ -1643,6 +1668,16 @@ analysis_result semantic_analysis::template_argument_for(
                                               cv_none);
         }
     }
+    /* [expr.const]/10: a converted constant expression of integral type
+       allows no conversion from a scoped enumeration ([conv.integral]/1
+       converts only an unscoped one): LLVM's read<uint16_t, E> against
+       read<value_type, size_t alignment> is a substitution failure */
+    if (type_table[m.type.unqualified()].kind == type_kind::enumeration &&
+        entity_table[type_table[m.type.unqualified()].entity].scoped)
+        return ill_formed(at,
+                          "a scoped enumeration value is no converted "
+                          "constant expression of an integral type",
+                          "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
         switch (type_table[m.type.unqualified()].kind) {
@@ -1795,10 +1830,7 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
     bool static_member = false;
     if (x.enclosing &&
         entity_table[x.enclosing].kind == entity_kind::class_type)
-        /* (not one of a class template specialization whose definition
-           is not instantiated yet: [temp.inst]/4 the argument would need
-           it) */
-        static_member = !x.nonstatic_member && !x.member_body_deferred;
+        static_member = !x.nonstatic_member;
     /* [temp.arg.nontype]/2 (C++17): an object of static storage duration
        declared in a block (V8's static constexpr char replacement[] in a
        function, the argument of CopyEscapedRaw<replacement>) */
@@ -1806,9 +1838,10 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         x.kind == entity_kind::variable && !x.automatic &&
         !x.cxx_thread_local && x.enclosing && !is_namespace(x.enclosing) &&
         entity_table[x.enclosing].kind != entity_kind::class_type;
-    /* (of a function that is no specialization and not inline, whose
-       local the argument's specialization keeps to this translation unit,
-       as clang does; a specialization's or an inline function's local
+    /* [impl.clang] (of a function that is no specialization and not
+       inline, whose local the argument's specialization keeps to this
+       translation unit, as clang does; a specialization's or an inline
+       function's local
        needs the function emitted with it: not analysed) */
     if (local_static) {
         entity_index owner = enclosing_function(entity_table, e);
@@ -1817,6 +1850,13 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
             (!entity_table[owner].inline_ ||
              entity_table[owner].linkage_of_name == linkage::internal);
     }
+    /* [temp.inst]/4: the address names the member function of a class
+       template specialization whose definition is not instantiated yet:
+       the argument odr-uses it ([basic.def.odr]/5), so it is instantiated
+       with the translation unit's other needed members */
+    if (static_member && x.kind == entity_kind::function &&
+        x.member_body_deferred)
+        entity_table[e].member_definition_needed = true;
     if ((x.kind != entity_kind::variable && x.kind != entity_kind::function) ||
         (x.instantiation && x.kind != entity_kind::function) ||
         (x.details().next_overload && !selected) ||

@@ -707,9 +707,13 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
                                    "declaration has an unqualified name",
                                    "class.friend");
     if (m.qualified_namespace && !m.qualifier) {
-        if (!m.has_id || m.operator_function || m.destructor ||
-            m.conversion_function || m.literal_operator || m.aligned ||
-            m.gnu_flags || function_cv || c_language ||
+        /* (an operator function names its operator as a plain function
+           its name: LLVM's friend raw_ostream &llvm::operator<<) */
+        if (!m.has_id ||
+            (m.operator_function &&
+             m.allocation != allocation_function::none) ||
+            m.destructor || m.conversion_function || m.literal_operator ||
+            m.aligned || m.gnu_flags || function_cv || c_language ||
             type_table[type.unqualified()].kind != type_kind::function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
@@ -749,14 +753,40 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         return constrained_friend_function(c, n, m, type, s, requires_clause,
                                            bodies);
     entity_index space = enclosing_namespace(c);
+    /* [namespace.udecl]/14 conflicts a function declaration only with a
+       using-declaration's non-template function of the same parameter-type-
+       list: where using-declarations add function templates to a name the
+       function templates of the namespace hold (LLVM's using
+       BitmaskEnumDetail::operator<< beside Error's friend operator<<), the
+       friend is the namespace's function as without them, unless a function
+       of another namespace with its parameters is among the name's */
+    bool using_bound = entity_table.bound_by_using(space, name);
+    entity_index prior = entity_table.find(space, name);
+    bool templates_held = prior &&
+                          entity_table[prior].kind == entity_kind::none &&
+                          entity_table[prior].held_by_template;
+    bool conflicting = false;
+    if (using_bound && templates_held) {
+        owned_array<entity_index> functions;
+        inline_set_functions(prior, functions);
+        for (entity_index f : functions)
+            if (entity_table[f].enclosing != space &&
+                same_parameters(type_table, entity_table[f].type.unqualified(),
+                                type.unqualified()))
+                conflicting = true;
+    }
     if (entity_table[space].unknown_names ||
-        entity_table.bound_by_using(space, name))
+        (using_bound && (!templates_held || conflicting)))
         return not_supported_because(
             n, "class.friend",
             "a friend function in a namespace with unknown names or the name "
             "bound by a using-declaration");
     entity_index befriended = 0;
-    if (entity_index prior = entity_table.find(space, name)) {
+    /* (templates of another namespace alone: none of the namespace's own
+       functions to redeclare) */
+    if (using_bound && entity_table[prior].enclosing != space)
+        prior = entity_index();
+    if (prior) {
         if (entity_table[prior].kind == entity_kind::none &&
             entity_table[prior].held_by_template &&
             entity_table[prior].enclosing == space) {
@@ -1237,6 +1267,25 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
     uint32_t name = tokens.identifier(m.id);
     entity_index scope = m.namespace_qualifier;
     lookup_result found = lookup_in_namespace(scope, name, lookup_filter::any);
+    /* [temp.over]/1: a name the namespace's function templates hold (LLVM's
+       llvm::operator<< beside its templates): the friend is the
+       namespace's non-template function of its type */
+    entity_index held = found.unknown_entity;
+    if (found.unknown && !found.ambiguous && held &&
+        entity_table[held].kind == entity_kind::none &&
+        entity_table[held].held_by_template &&
+        entity_table[held].enclosing == scope) {
+        owned_array<entity_index> functions;
+        inline_set_functions(held, functions);
+        for (entity_index f : functions)
+            if (entity_table[f].enclosing == scope &&
+                entity_table[f].type == type &&
+                !entity_table[f].c_language_linkage) {
+                entity_table.add_declaration(f, n);
+                befriend(c, f);
+                return analysis_result::well_formed;
+            }
+    }
     if (found.ambiguous || found.unknown)
         return not_supported_because(n, "dcl.meaning",
                                      "a qualified friend whose namespace "

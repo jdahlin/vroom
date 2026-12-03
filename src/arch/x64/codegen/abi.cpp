@@ -636,30 +636,14 @@ VPRIV void x64_temporaries_restore(codegen_context *e, uint32_t saved,
         }
 }
 
-VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
-                             codegen_value *fn, const walk_argument *a, int n,
-                             bool variadic, const walk_argument *r,
-                             cc::ast_qualified_type rt)
+/* a wide vector's registers depend on the features: a direct call's caller
+   and callee must agree (as clang).  VIR's records in one ymm or zmm piece
+   (piece_bytes) are wide records here. */
+VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
+                                  const walk_argument *a, int n, bool variadic,
+                                  cc::ast_qualified_type rt)
 {
     cc::Context *c = e->compile_context;
-    bool musttail = e->musttail, sibling = e->sibling;
-
-    e->musttail = false;
-    e->sibling = false;
-    if (musttail) {
-        const attrs *own =
-            codegen_symbol_attributes(c, e->walk_state->function_symbol);
-
-        if (e->msabi || e->x64_context->msfn)
-            codegen_musttail_refuse(e, "the Microsoft calling convention");
-        if (own && own->interrupt)
-            codegen_musttail_refuse(e, "an interrupt function");
-        if (r && r->is_in_memory && !r->is_x87 && !r->is_sse_up)
-            codegen_musttail_refuse(e, "a result returned in memory");
-    }
-    if (e->msabi)
-        return x64w_call(e, ref, fn, a, n, variadic, r, rt);
-
     if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL) {
         x86_features features =
             cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
@@ -684,8 +668,10 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
             x64_abi_bool_vector_check(
                 e, argument.size,
                 argument.is_vector && argument.bool_lane_count, features);
-            if (!variadic &&
-                x64_abi_widths_differ(&argument, false, ours, theirs))
+            walk_argument seen = argument;
+            if (seen.piece_bytes >= 32)
+                seen.is_wide_record = true;
+            if (!variadic && x64_abi_widths_differ(&seen, false, ours, theirs))
                 differ = true;
         }
         if (differ)
@@ -694,6 +680,44 @@ VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
                 "x86-64: AVX vector argument or return ABI differs between "
                 "caller and callee (their target features differ)");
     }
+}
+
+VPRIV codegen_value x64_call(codegen_context *e, uint32_t ref,
+                             codegen_value *fn, const walk_argument *a, int n,
+                             bool variadic, const walk_argument *r,
+                             cc::ast_qualified_type rt)
+{
+    cc::Context *c = e->compile_context;
+    bool musttail = e->musttail, sibling = e->sibling;
+
+    e->musttail = false;
+    e->sibling = false;
+    if (musttail) {
+        const attrs *own =
+            codegen_symbol_attributes(c, e->walk_state->function_symbol);
+
+        /* (Windows x64: VIR's lowering jumps when no copy is needed; a copy for a
+           by-reference argument would be in the frame the jump leaves, and clang's own
+           code for one reads freed stack) */
+        if (CODEGEN_IS_WIN64(c) && r && r->is_in_memory)
+            codegen_musttail_refuse(
+                e, "a result passed by reference (Windows x64)");
+        if (CODEGEN_IS_WIN64(c))
+            for (int k = 0; k < n; k++)
+                if (a[k].is_in_memory || a[k].is_sse_up)
+                    codegen_musttail_refuse(
+                        e, "an argument passed by reference (Windows x64)");
+        if (e->msabi || e->x64_context->msfn)
+            codegen_musttail_refuse(e, "the Microsoft calling convention");
+        if (own && own->interrupt)
+            codegen_musttail_refuse(e, "an interrupt function");
+        if (r && r->is_in_memory && !r->is_x87 && !r->is_sse_up)
+            codegen_musttail_refuse(e, "a result returned in memory");
+    }
+    if (e->msabi)
+        return x64w_call(e, ref, fn, a, n, variadic, r, rt);
+
+    x64_abi_features_check(e, ref, a, n, variadic, rt);
 
     if (variadic) {
         /* The walker knows fixed parameters for direct and indirect calls. */

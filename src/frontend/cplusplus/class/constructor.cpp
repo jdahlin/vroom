@@ -767,6 +767,26 @@ bool semantic_analysis::user_declares_move_constructor(entity_index c) const
     return false;
 }
 
+/* [class.copy.ctor]/8: "If the definition of a class X does not explicitly
+   declare a move constructor, a non-explicit one will be implicitly declared
+   as defaulted if and only if X does not have a user-declared copy
+   constructor, copy assignment operator, move assignment operator, or
+   destructor"; trivial, and so no entity, when the class copies its bytes */
+bool semantic_analysis::trivial_implicit_move_declared(entity_index c)
+{
+    const entity &x = entity_table[c];
+    if (!tokens.files.behavior.has(language_feature::rvalue_references) ||
+        !copies_bytes(c) || x.implicit_move_deleted ||
+        x.defaulted_move_constructor || x.defaulted_copy_constructor ||
+        x.defaulted_nonconst_copy_constructor ||
+        x.details().user_copy_assignments || x.defaulted_copy_assignment ||
+        x.defaulted_move_assignment || declares_move_constructor(c) ||
+        declares_copy_constructor(c) || declares_move_assignment(c, false))
+        return false;
+    entity_index destructor = x.details().destructor;
+    return !destructor || entity_table[destructor].implicit;
+}
+
 bool semantic_analysis::declares_copy_constructor(entity_index c) const
 {
     for (entity_index k = entity_table[c].details().first_constructor; k;
@@ -1070,7 +1090,7 @@ analysis_result semantic_analysis::special_member_declarator(
         p.function = e;
         p.specifier = deferred_noexcept;
         pending_noexcepts.append(p);
-        deferred_noexcept = 0;
+        deferred_noexcept = {};
     }
     x.nonstatic_member = true;
     x.special = kind;
@@ -1783,6 +1803,21 @@ analysis_result semantic_analysis::construct(
             type_table.rvalue_reference_to(
                 qualified_type::make(type.unqualified(), cv_none)),
             cv_none)));
+    /* [class.copy.ctor]/8: the implicitly-declared move constructor
+       X(X&&), trivial (no entity) when the class copies its bytes, is a
+       candidate too: beside a constructor template whose specialization
+       takes X&& it wins by [over.match.best]/2.4 (a non-template is better)
+       where the copy X(const X&) would lose by [over.ics.rank]/3.2.3 (V8's
+       FastZoneVector moving a wasm decoder Value with T{std::move(v)}) */
+    size_t implicit_move = SIZE_MAX;
+    if (x.details().constructor_templates &&
+        trivial_implicit_move_declared(c)) {
+        implicit_move = candidates.size();
+        candidates.append(trivial_constructor_candidate(qualified_type::make(
+            type_table.rvalue_reference_to(
+                qualified_type::make(type.unqualified(), cv_none)),
+            cv_none)));
+    }
     size_t best = 0;
     /* [over.best.ics]/4: "when considering the argument of a constructor
        ... that is a candidate by [over.match.copy]", copy-initialization of
@@ -1864,7 +1899,8 @@ analysis_result semantic_analysis::construct(
         bool trivial_copy =
             trivial_copy_beside_move && best == implicit_copy_index;
         if (!copies_bytes(c) && !nonconst_by_bytes && !trivial_copy &&
-            !(x.defaulted_move_constructor && best == move))
+            !(x.defaulted_move_constructor && best == move) &&
+            best != implicit_move)
             /* [class.copy.ctor]/14: the implicitly-defined copy
                constructor copies each base and member by its own */
             return not_supported_because(
@@ -3298,6 +3334,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             copy_usable = true;
         if (copy_usable)
             copy_ok = true;
+        /* [class.copy.ctor]/10.1: a union-like class X's copy constructor is
+           deleted when X "has a variant member with a non-trivial copy
+           constructor", usable or not (libc++'s variant: its __union of an
+           __alt<std::string>) */
+        if (x.union_ && !trivial_copy_constructor(k))
+            copy_ok = false;
         /* [class.default.ctor]/2.1: a constructor template whose template
            arguments all have defaults and that takes no parameter (libc++'s
            unique_ptr()) is the subobject's default constructor */
@@ -3519,8 +3561,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     }
     /* [class.copy.ctor]/10.1: a union with a variant member that has a
        non-trivial copy/move constructor has its implicit copy/move
-       constructor defined as deleted */
-    if (entity_table[c].union_) {
+       constructor defined as deleted; a union that declares its own
+       copy or move constructor (LLVM's APFloat::Storage) has neither
+       implicit one ([class.copy.ctor]/6, /8) */
+    if (entity_table[c].union_ &&
+        (!declares_copy || x.defaulted_copy_constructor ||
+         x.defaulted_move_constructor)) {
         for (entity_index k : classes) {
             /* the copy constructor's own triviality ([class.copy.ctor]/11),
                not the other special members': a variant member with a

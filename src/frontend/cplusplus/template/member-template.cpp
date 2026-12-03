@@ -24,6 +24,54 @@
 namespace cplusplus
 {
 
+/* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/3: an
+   allocation or deallocation function template's form (a member's or a
+   namespace's, subclause the refusal's) */
+analysis_result semantic_analysis::allocation_template_form(
+    SyntaxRef n, const declarator_meaning &m, qualified_type type,
+    const char *subclause)
+{
+    /* [basic.stc.dynamic.allocation]/1: a template allocation function
+       has a first parameter std::size_t (a dependent one is ill-formed
+       too, as is a dependent return type) and two or more parameters;
+       /3 (deallocation) the same with void* first.  What is not
+       exactly that is not judged here. */
+    bool allocation = m.allocation == allocation_function::new_ ||
+                      m.allocation == allocation_function::new_array;
+    const struct type &fn = type_table[type.unqualified()];
+    checked_span<const qualified_type> ps =
+        type_table.parameters(type.unqualified());
+    if (fn.parameter_count < 2 || fn.variadic)
+        return not_supported_because(n, subclause,
+                                     "an allocation or deallocation "
+                                     "function template with fewer "
+                                     "than two parameters");
+    const struct type &result = type_table[fn.operand.unqualified()];
+    const struct type &first2 = type_table[ps[0].unqualified()];
+    bool fine = false;
+    if (allocation) {
+        fine =
+            result.kind == type_kind::pointer && !fn.operand.cv() &&
+            !result.operand.cv() &&
+            fundamental_of(result.operand) == fundamental_type::void_ &&
+            ps[0] ==
+                qualified_type::make(
+                    type_table.fundamental(fundamental_type::unsigned_long_int),
+                    cv_none);
+    } else {
+        fine = result.kind == type_kind::fundamental &&
+               result.fundamental == fundamental_type::void_ &&
+               !fn.operand.cv() && first2.kind == type_kind::pointer &&
+               !ps[0].cv() && !first2.operand.cv() &&
+               fundamental_of(first2.operand) == fundamental_type::void_;
+    }
+    if (!fine)
+        return not_supported_because(n, subclause,
+                                     "an allocation or deallocation "
+                                     "function template of other form");
+    return analysis_result::well_formed;
+}
+
 /*
  * template-head function-definition in the member-specification of class
  * c: the template declared, its definition kept for instantiation.
@@ -148,43 +196,7 @@ analysis_result semantic_analysis::member_function_template(
                                      "a declarator that is "
                                      "no function");
     if (m.allocation != allocation_function::none) {
-        /* [basic.stc.dynamic.allocation]/1: a template allocation function
-           has a first parameter std::size_t (a dependent one is ill-formed
-           too, as is a dependent return type) and two or more parameters;
-           /3 (deallocation) the same with void* first.  What is not
-           exactly that is not judged here. */
-        bool allocation = m.allocation == allocation_function::new_ ||
-                          m.allocation == allocation_function::new_array;
-        const struct type &fn = type_table[type.unqualified()];
-        checked_span<const qualified_type> ps =
-            type_table.parameters(type.unqualified());
-        if (fn.parameter_count < 2 || fn.variadic)
-            return not_supported_because(n, "temp.mem",
-                                         "an allocation or deallocation "
-                                         "function template with fewer "
-                                         "than two parameters");
-        const struct type &result = type_table[fn.operand.unqualified()];
-        const struct type &first2 = type_table[ps[0].unqualified()];
-        bool fine = false;
-        if (allocation) {
-            fine = result.kind == type_kind::pointer && !fn.operand.cv() &&
-                   !result.operand.cv() &&
-                   fundamental_of(result.operand) == fundamental_type::void_ &&
-                   ps[0] == qualified_type::make(
-                                type_table.fundamental(
-                                    fundamental_type::unsigned_long_int),
-                                cv_none);
-        } else {
-            fine = result.kind == type_kind::fundamental &&
-                   result.fundamental == fundamental_type::void_ &&
-                   !fn.operand.cv() && first2.kind == type_kind::pointer &&
-                   !ps[0].cv() && !first2.operand.cv() &&
-                   fundamental_of(first2.operand) == fundamental_type::void_;
-        }
-        if (!fine)
-            return not_supported_because(n, "temp.mem",
-                                         "an allocation or deallocation "
-                                         "function template of other form");
+        VTRY(form, allocation_template_form(n, m, type, "temp.mem"));
         /* its body is instantiated at a new-expression's use, and an error
            in it rejects neither the class that holds the template nor the
            use (instantiate() marks only a declaration that is the
@@ -899,7 +911,14 @@ analysis_result semantic_analysis::bound_member_call(
                           "it is declared",
                           "class.access");
     if (x.enclosing != object_class) {
-        VTRY(r, to_base(at, x.enclosing, e));
+        /* [class.access.base]/6: the object converts to the naming class;
+           access to the member through it was checked above (a public
+           using-declaration of a private base's member template,
+           googletest's FlatTuple::Get) */
+        uint8_t using_access = 0;
+        bool by_using =
+            entity_table.bound_by_using_access(named_in, x.name, using_access);
+        VTRY(r, to_base(at, x.enclosing, e, !by_using, true));
     }
     if (aggregate_prvalue(e) &&
         (!at_block_scope() || entity_table[x.enclosing].details().destructor ||

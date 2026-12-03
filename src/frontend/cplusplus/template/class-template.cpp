@@ -436,6 +436,16 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
     if (held) {
         /* a redeclaration of the template */
         template_ref ct = class_template_of(held);
+        /* a name a declaration not analysed holds (a class template whose
+           definition was refused): nothing is known to differ */
+        if (!ct && entity_table[held].kind == entity_kind::none) {
+            analysis_result refused = not_supported_because(
+                n, "temp.class",
+                "a class template declaration of a name a declaration not "
+                "analysed holds");
+            last_unsupported_held_by(held);
+            return refused;
+        }
         if (!ct || function_templates[ct].name != held ||
             function_templates[ct].primary)
             return ill_formed(n,

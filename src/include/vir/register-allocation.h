@@ -47,7 +47,7 @@ static inline uint32_t register_class(uint32_t ty)
 }
 
 /* ---- 15.1: what the target says about one instruction ---- */
-#define VIR_REGISTER_CONSTRAINT_MAX 24
+#define VIR_REGISTER_CONSTRAINT_MAX 32
 enum {
     VIR_CONSTRAINT_FLAG_TIED =
         1, /* the result must be in the first operand's register (x86 two-address) */

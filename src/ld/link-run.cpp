@@ -329,8 +329,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::file_offsets_assign(ctx);
     ld::phase_time_report(ctx, "phdrs, symtab sizes, offsets");
 
-    ctx->output.image =
-        static_cast<uint8_t *>(ld::region_large_alloc(ctx->layout.file_size));
+    ctx->output.image = ld::output_image_map(ctx, ctx->layout.file_size);
     /* RELATIVE relocations: per section, in address order */
     if (ctx->output.rela_dyn_section != LD_NONE && ctx->output.relative_count) {
         VVEC(uint32_t) dl = {nullptr};
@@ -379,8 +378,10 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::synthetic_sections_write(ctx);
     ld::headers_write(ctx);
     ld::phase_time_report(ctx, "symtab, headers");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (atomic_load(&ctx->diagnostics.error_count)) {
+        ld::output_image_discard(ctx);
         return 1;
+    }
     ld::build_id_write(ctx);
     ld::phase_time_report(ctx, "build id");
     int rc = ld::output_file_write(ctx);

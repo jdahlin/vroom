@@ -13,6 +13,42 @@ uint32_t c_lowering::block(const uint32_t *items, uint32_t count)
                                 0);
 }
 
+/* a case, default or identifier label */
+static bool is_label(semantic_kind k)
+{
+    return k == semantic_kind::identifier_label ||
+           k == semantic_kind::case_label || k == semantic_kind::default_label;
+}
+
+/* labels, one or more, of a declaration-statement */
+bool c_lowering::labels_declaration(uint32_t item) const
+{
+    if (!is_label(node(item).kind))
+        return false;
+    while (is_label(node(item).kind))
+        item = node(item).a;
+    return node(item).kind == semantic_kind::declaration_statement;
+}
+
+/* label item on an empty statement */
+uint32_t c_lowering::empty_label(uint32_t item)
+{
+    const semantic_node &n = node(item);
+    uint32_t empty = c_statement(c, 0);
+    if (n.kind == semantic_kind::case_label) {
+        int64_t lo = static_cast<int64_t>(n.value);
+        int64_t hi = lo;
+        if (n.b)
+            hi = static_cast<int64_t>(node(n.b).value);
+        return cc::ast_builder_case_range(c, lo, hi, empty);
+    }
+    if (n.kind == semantic_kind::default_label)
+        return cc::ast_builder_node(c, cc::AST_NODE_DEFAULT, void_type, 0, 0,
+                                    empty, 0, 0);
+    return cc::ast_builder_label_define(
+        c, label(static_cast<uint32_t>(n.value)), empty);
+}
+
 /* a block's statements; a declaration of several variables is one
    statement per variable, in the block's scope */
 void c_lowering::block_items(uint32_t first, uint32_t count,
@@ -24,15 +60,13 @@ void c_lowering::block_items(uint32_t first, uint32_t count,
     for (uint32_t i = 0; i < count; i++) {
         uint32_t item = items[i];
         /* a labeled declaration-statement declares in the block
-           ([stmt.label]/1, [stmt.dcl]): the label, then the declaration */
-        while (node(item).kind == semantic_kind::identifier_label &&
-               node(node(item).a).kind ==
-                   semantic_kind::declaration_statement) {
-            out.append(cc::ast_builder_label_define(
-                c, label(static_cast<uint32_t>(node(item).value)),
-                c_statement(c, 0)));
-            item = node(item).a;
-        }
+           ([stmt.label]/1, [stmt.dcl]): the labels, then the declaration
+           (in a block of its own the object would end with that block) */
+        if (labels_declaration(item))
+            while (is_label(node(item).kind)) {
+                out.append(empty_label(item));
+                item = node(item).a;
+            }
         if (item != items[i])
             returned = false;
         const semantic_node &s = node(item);

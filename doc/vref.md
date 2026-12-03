@@ -1,6 +1,6 @@
 # vref
 
-Build with `make -C src -j 6 vref`. Run `build/linux/src/vref` on Linux
+Build with `bench/vccbuild.py -j 6 vref`. Run `build/linux/src/vref` on Linux
 or `build/src/vref` on macOS. Run from the project's compilation directory.
 Pass the source file and a one-based line and **byte** column. Pass the
 frontend's language, target, include, and macro options after `--`.
@@ -127,13 +127,13 @@ prepared benchmark block in the first commit of the migration.
 
 ## Renaming a C++ entity across files (`rename-symbol`)
 
-    make -C src compile-commands        # build/linux/src/compile_commands.json
+    bench/vccbuild.py compile-commands   # build/linux/src/compile_commands.json
     build/linux/src/vref rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N] [--part-bytes N] > rename.patch
     git apply --stat rename.patch && git apply rename.patch
 
-`make compile-commands` writes each compile command of `make vcc`, unity
-TUs included, from a dry run of the Makefile (`src/tools/compile-commands.py`;
-`make compile-commands VCC_UNITY=` file by file, for editors; another
+`compile-commands` writes each compile command of the `vcc` target, unity
+TUs included, from CMake's database (`--no-unity compile-commands` file by
+file, for editors; another
 project's compile_commands.json works as well).  `vref rename-symbol` is
 `vpp --rename-symbol` (`src/bin/vpp/rename-symbol.cpp`), which does it all
 in one process on the shared thread pool:

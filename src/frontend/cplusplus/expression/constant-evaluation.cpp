@@ -30,10 +30,14 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <algorithm>
+#include <math.h>
+
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
+#include <math.h>
 
 namespace cplusplus
 {
@@ -355,8 +359,8 @@ bool long_double_encode(uint8_t fraction_bits, double d,
     return true;
 }
 
-/* ... and the double whose encoding bits are; false: none is (a value a
-   double does not hold, a pseudo-denormal) */
+/* [basic.fundamental]/12: ... and the double whose encoding bits are;
+   false: none is (a value a double does not hold, a pseudo-denormal) */
 bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
                         double &d)
 {
@@ -2718,7 +2722,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
         owned_buffer text;
         if (!predefined_name_text(x.entity_b(),
-                                  static_cast<predefined_name_form>(x.op), text,
+                                  static_cast<PredefinedNameForm>(x.op), text,
                                   x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;
@@ -4302,6 +4306,21 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v.kind = constant_value_kind::member_pointer;
             return constness::constant;
         }
+        /* [conv.mem]/2, [expr.static.cast]/12: a pointer to a member
+           function of a base as one of the derived class (or back) points
+           to the same member; a null one stays null.  (A data member's
+           would need its subobject's path: not followed) */
+        if (k == conversion_kind::member_pointer_to_derived ||
+            k == conversion_kind::member_pointer_to_base) {
+            c = evaluate_node(state, x.a, v);
+            if (c != constness::constant)
+                return c;
+            if (v.kind != constant_value_kind::member_pointer ||
+                (v.designator &&
+                 entity_table[v.designator].kind != entity_kind::function))
+                return CONST_UNKNOWN;
+            return constness::constant;
+        }
         if (k == conversion_kind::member_pointer_qualification) {
             c = evaluate_node(state, x.a, v);
             if (c == constness::constant &&
@@ -5433,6 +5452,35 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
  * evaluation"), unless a class is being defined, whose completeness the
  * wait was for.
  */
+entity_index semantic_analysis::postponed_body_key(const postponed_body &b)
+{
+    if (b.function)
+        return b.function;
+    if (b.member_definition || b.implicit)
+        return b.c;
+    return {};
+}
+
+/* the indexes of the postponed bodies from index from on that may be f's
+   (postponed_body_key f, f's enclosing class or none), in order */
+void semantic_analysis::postponed_body_candidates(entity_index f, size_t from,
+                                                  owned_array<uint32_t> &out)
+{
+    out.clear();
+    postponed_bodies_by_key.update(postponed_bodies, postponed_body_key);
+    entity_index keys[3] = {f, entity_table[f].enclosing, {}};
+    for (size_t k = 0; k < 3; k++) {
+        if (k == 1 && keys[1] == keys[0])
+            continue;
+        for (uint32_t i = postponed_bodies_by_key.first(keys[k]); i;
+             i = postponed_bodies_by_key.after(i))
+            if (i - 1 >= from && postponed_bodies[i - 1].c)
+                out.append(i - 1);
+    }
+    std::sort(out.begin(), out.begin() + out.size(),
+              [](uint32_t a, uint32_t b) { return a < b; });
+}
+
 void semantic_analysis::analyse_postponed_body(entity_index f)
 {
     if (entity_table[f].definition)
@@ -5479,12 +5527,18 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         return;
     }
     /* (C++26's later points of instantiation are not followed) */
-    size_t waiting = postponed_bodies.size();
-    if (tokens.files.behavior.edition >= standard_edition::cplusplus_26)
-        waiting = 0;
-    for (size_t i = 0; i < waiting && !entity_table[f].definition; i++) {
+    bool later_points =
+        tokens.files.behavior.edition < standard_edition::cplusplus_26;
+    owned_array<uint32_t> candidates;
+    size_t next = 0;
+    if (later_points)
+        postponed_body_candidates(f, 0, candidates);
+    for (size_t k = 0; k < candidates.size() && !entity_table[f].definition;
+         k++) {
         /* a member's definition outside its class template, waiting for a
            use: by name, until f has its body */
+        size_t i = candidates[k];
+        next = i + 1;
         const postponed_body m = postponed_bodies[i];
         if (!m.c || !m.member_definition)
             continue;
@@ -5512,13 +5566,15 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
         /* the outcome is kept on the member and its refusals */
         (void)define_template_member(m.member_definition - 1, m.instantiation,
                                      true);
-        /* (the definition may have left its body to wait for the use) */
-        waiting = postponed_bodies.size();
+        /* (the definition may have left its body to wait for the use:
+           the candidates after this one, again) */
+        postponed_body_candidates(f, next, candidates);
+        k = SIZE_MAX;
     }
     if (entity_table[f].definition)
         return;
-    /* by index: the analysis of a body appends to postponed_bodies */
-    for (size_t i = 0; i < postponed_bodies.size(); i++) {
+    postponed_body_candidates(f, 0, candidates);
+    for (uint32_t i : candidates) {
         postponed_body &b = postponed_bodies[i];
         if (!b.c || b.member_definition)
             continue;
@@ -6632,9 +6688,28 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         }
         return 0;
     }
-    /* an element of the array a variable is or a string literal makes */
-    if (!v.extent)
+    /* [expr.const]/13: a member (or a member's member) of a variable of
+       static storage duration, its value known (a constexpr variable's
+       VectorOf(kFields) through a constructor's parameter) */
+    if (!v.extent) {
+        qualified_type found;
+        uint32_t lvalue = static_subobject_tree(state, v.first & ~element_place,
+                                                UINT32_MAX, 0, found, at);
+        if (!lvalue)
+            return 0;
+        expression_meaning am = m;
+        am.type = qualified_type::make(type_table.pointer_to(found), cv_none);
+        uint32_t addr = expression_node(semantic_kind::address, am, at, lvalue);
+        if (found.unqualified() == pointee.unqualified())
+            return addr;
+        /* [conv.ptr]/2: converted to cv void* */
+        if (void_pointer)
+            return expression_node(
+                semantic_kind::conversion, m, at, addr, 0,
+                static_cast<uint8_t>(conversion_kind::pointer));
         return 0;
+    }
+    /* an element of the array a variable is or a string literal makes */
     index = static_cast<uint32_t>(v.offset);
     for (size_t i = 0; i < state.objects.size(); i++) {
         const constant_evaluation::object &o = state.objects[i];
@@ -6666,22 +6741,124 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         } else {
             return 0;
         }
-        expression_meaning dm = m;
-        uint32_t decayed = expression_node(
-            semantic_kind::conversion, dm, at, base_node, 0,
-            static_cast<uint8_t>(conversion_kind::array_to_pointer));
-        if (!index)
-            return decayed;
-        expression_meaning cm;
-        cm.type = qualified_type::make(
-            type_table.fundamental(fundamental_type::long_int), cv_none);
-        cm.category = value_category::prvalue;
-        cm.evaluation = constness::constant;
-        cm.value = index;
-        uint32_t offset = expression_node(semantic_kind::constant, cm, at);
-        return expression_node(
-            semantic_kind::binary, m, at, decayed, offset,
-            static_cast<uint8_t>(preprocessing_op_or_punc::PLUS));
+        return array_element_pointer(m, base_node, index, at);
+    }
+    /* ... or an array member of one (std::array's elements, its data()) */
+    qualified_type array_type;
+    base_node = static_subobject_tree(state, UINT32_MAX, v.base, v.extent,
+                                      array_type, at);
+    if (!base_node ||
+        type_table[array_type.unqualified()].kind != type_kind::array ||
+        type_table[array_type.unqualified()].operand.unqualified() !=
+            pointee.unqualified())
+        return 0;
+    return array_element_pointer(m, base_node, index, at);
+}
+
+/* the pointer of meaning m to element index of the array lvalue array:
+   the array decayed, plus the index */
+uint32_t semantic_analysis::array_element_pointer(const expression_meaning &m,
+                                                  uint32_t array,
+                                                  uint32_t index,
+                                                  token_index at)
+{
+    expression_meaning dm = m;
+    uint32_t decayed = expression_node(
+        semantic_kind::conversion, dm, at, array, 0,
+        static_cast<uint8_t>(conversion_kind::array_to_pointer));
+    if (!index)
+        return decayed;
+    expression_meaning cm;
+    cm.type = qualified_type::make(
+        type_table.fundamental(fundamental_type::long_int), cv_none);
+    cm.category = value_category::prvalue;
+    cm.evaluation = constness::constant;
+    cm.value = index;
+    uint32_t offset = expression_node(semantic_kind::constant, cm, at);
+    return expression_node(
+        semantic_kind::binary, m, at, decayed, offset,
+        static_cast<uint8_t>(preprocessing_op_or_punc::PLUS));
+}
+
+/* [expr.const]/13: the lvalue tree of a subobject of a variable of static
+   storage duration whose value the evaluation holds: the member at
+   elements[element], or (element UINT32_MAX) the array member whose
+   elements are elements[array_first .. + array_count); its type in type.
+   0 if no such variable has it */
+uint32_t semantic_analysis::static_subobject_tree(
+    const constant_evaluation &state, uint32_t element, uint32_t array_first,
+    uint64_t array_count, qualified_type &type, token_index at)
+{
+    for (size_t i = 0; i < state.objects.size(); i++) {
+        const constant_evaluation::object &o = state.objects[i];
+        if (o.frame || !o.entity ||
+            o.value.kind != constant_value_kind::class_object)
+            continue;
+        const entity &x = entity_table[o.entity];
+        if (x.kind != entity_kind::variable || x.automatic ||
+            x.nonstatic_member || (x.gnu_flags & gnu_weak) ||
+            x.c11_thread_local)
+            continue;
+        expression_meaning em;
+        em.type = x.type;
+        em.category = value_category::lvalue;
+        em.entity = o.entity;
+        uint32_t variable =
+            expression_node(semantic_kind::entity, em, at, o.entity.index());
+        uint32_t found =
+            subobject_tree(state, o.value, x.type, variable, element,
+                           array_first, array_count, type, at, 0);
+        if (found)
+            return found;
+    }
+    return 0;
+}
+
+/* static_subobject_tree's search in the class value whole of type t, which
+   the lvalue tree object designates */
+uint32_t semantic_analysis::subobject_tree(
+    const constant_evaluation &state, const constant_value &whole,
+    qualified_type t, uint32_t object, uint32_t element, uint32_t array_first,
+    uint64_t array_count, qualified_type &type, token_index at, uint32_t depth)
+{
+    if (depth > 64 || whole.kind != constant_value_kind::class_object)
+        return 0;
+    const entity &k = entity_table[whole.designator];
+    for (uint32_t i = 0; i < k.member_count && i < whole.count; i++) {
+        entity_index member = class_members[k.first_member + i];
+        const entity &me = entity_table[member];
+        type_kind mk = type_table[me.type.unqualified()].kind;
+        /* (a reference designates another object; an empty base has no
+           member to name) */
+        if (mk == type_kind::lvalue_reference ||
+            mk == type_kind::rvalue_reference || me.field == UINT32_MAX)
+            continue;
+        uint32_t place = whole.first + i;
+        if (place >= state.elements.size())
+            return 0;
+        const constant_value &value = state.elements[place];
+        bool here = place == element;
+        bool array_here =
+            element == UINT32_MAX && value.kind == constant_value_kind::array &&
+            value.first == array_first && value.count == array_count;
+        bool inside = value.kind == constant_value_kind::class_object;
+        if (!here && !array_here && !inside)
+            continue;
+        expression_meaning mm;
+        mm.type = add_cv(me.type, t.cv());
+        mm.category = value_category::lvalue;
+        mm.evaluation = constness::unknown;
+        uint32_t member_tree = expression_node(semantic_kind::member, mm, at,
+                                               object, member.index());
+        if (here || array_here) {
+            type = mm.type;
+            return member_tree;
+        }
+        uint32_t found =
+            subobject_tree(state, value, mm.type, member_tree, element,
+                           array_first, array_count, type, at, depth + 1);
+        if (found)
+            return found;
     }
     return 0;
 }

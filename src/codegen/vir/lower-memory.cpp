@@ -3,7 +3,9 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "lowering-driver.h"
 #include "common/span.h"
+#include <algorithm>
 
 /* ---------------- slots and memory ---------------- */
 
@@ -18,7 +20,11 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
          common::vspan(e->debug_locals, e->debug_local_count)) {
         codegen_debug_local *l = &debug_local;
 
-        for (uint32_t k = 0; !l->is_placed && k < V->slot_count; k++) {
+        uint32_t limit = V->slot_count;
+
+        if (l->slot_limit && l->slot_limit < limit)
+            limit = l->slot_limit;
+        for (uint32_t k = limit; !l->is_placed && k-- > 0;) {
             const virbuild_preir_slot *s = &V->slots[k];
 
             if (s->is_pinned && s->off == l->offset &&
@@ -29,6 +35,128 @@ VPRIV void virbuild_debug_locals_place(codegen_context *e,
         }
     }
 }
+
+/* The VIR slots' frame objects: one per vir::slot_colour group, so slots
+ * whose lifetimes never overlap share storage.  A slot the colouring keeps
+ * alone (its address escapes, or the function is too large to analyse) is
+ * laid out as the walker laid it out: virbuild_slot makes a new slot each
+ * time the walker hands out frame storage, and the new one owns that range
+ * from then on, so two slots whose walker ranges (hint, size) overlap never
+ * live at once (the direct emitter's frame rests on the same fact).  Each run
+ * of overlapping walker ranges becomes one object, its slots at their walker
+ * distances.  An -O0 named local's slot keeps its own object (the
+ * debugger reads it anywhere in its scope, and -g must not change the code),
+ * and a call that returns twice
+ * keeps every slot apart (a second return revives lifetimes the CFG does not
+ * show).  allocate(e, size, align) is the target's frame allocator;
+ * offsets[k] receives slot k's offset. */
+namespace codegen
+{
+/* the VIR slots made so far (a -g local's slot_limit) */
+VPRIV uint32_t virbuild_slot_count(const codegen_context *e)
+{
+    return e->vir_builder->slot_count;
+}
+
+void virbuild_slots_place(codegen_context *e, vir::Function *f,
+                          int64_t *offsets,
+                          int64_t (*allocate)(codegen_context *e, uint64_t size,
+                                              uint32_t align))
+{
+    const virbuild_context *V = e->vir_builder;
+    uint32_t n = f->slot_count;
+    bool returns_twice = false;
+    uint64_t *size = nullptr;
+    int64_t *group_offset = nullptr;
+    uint32_t *group = nullptr;
+    uint8_t *apart = nullptr;
+    uint32_t *order = nullptr;
+
+    if (!n)
+        return;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn *in = &f->insns[i];
+
+        if ((in->op == vir::VIR_OP_CALL || in->op == vir::VIR_OP_INVOKE) &&
+            in->a < f->insn_count &&
+            virbuild_call_returns_twice(e, &f->insns[in->a]))
+            returns_twice = true;
+    }
+    if (!returns_twice) {
+        size = static_cast<uint64_t *>(calloc(n, sizeof *size));
+        group_offset = static_cast<int64_t *>(calloc(n, sizeof *group_offset));
+        group = static_cast<uint32_t *>(
+            calloc(2 * static_cast<size_t>(n), sizeof *group));
+        apart = static_cast<uint8_t *>(calloc(4 * static_cast<size_t>(n), 1));
+        order = static_cast<uint32_t *>(calloc(n, sizeof *order));
+    }
+    if (size && group_offset && group && apart && order) {
+        uint32_t *align = group + n, groups;
+        uint8_t *alone = apart + n, *placed = alone + n, *early = placed + n;
+
+        /* -O0's named locals stay where the source put them, with or without -g
+         * (the debugger's view, and -g must not change the code) */
+        for (uint32_t k = 0; k < V->slot_count; k++)
+            if (V->slots[k].is_pinned && V->slots[k].final_slot < n)
+                apart[V->slots[k].final_slot] = 1;
+        groups = vir::slot_colour(f, apart, group, size, align, alone);
+        /* a retargeted copy's destination is written before the walker gave
+         * it its range, while an earlier owner of those bytes may still be
+         * live: not at its walker distance (its own object) */
+        for (uint32_t k = 0; k < V->slot_count; k++)
+            if (V->slots[k].written_early && V->slots[k].final_slot < n)
+                early[V->slots[k].final_slot] = 1;
+        /* the slots kept alone that the walker placed: by walker offset, then
+         * each run of overlapping ranges as one object */
+        uint32_t m = 0;
+        for (uint32_t k = 0; k < n; k++)
+            if (alone[k] && !apart[k] && !early[k] &&
+                !(f->slot[k].flags & vir::VIR_SLOT_FLAG_PARAM) &&
+                f->slot[k].hint != INT64_MIN && f->slot[k].size &&
+                f->slot[k].size <= INT32_MAX)
+                order[m++] = k;
+        std::sort(order, order + m, [f](uint32_t x, uint32_t y) {
+            return f->slot[x].hint < f->slot[y].hint;
+        });
+        for (uint32_t i = 0; i < m;) {
+            int64_t start = f->slot[order[i]].hint,
+                    end = start + static_cast<int64_t>(f->slot[order[i]].size);
+            uint32_t a = f->slot[order[i]].align, j = i + 1;
+
+            for (; j < m && f->slot[order[j]].hint < end; j++) {
+                end = std::max(
+                    end, f->slot[order[j]].hint +
+                             static_cast<int64_t>(f->slot[order[j]].size));
+                a = std::max(a, f->slot[order[j]].align);
+            }
+            start &= -static_cast<int64_t>(a);
+            int64_t base = allocate(e, static_cast<uint64_t>(end - start), a);
+            for (; i < j; i++) {
+                offsets[order[i]] = base + (f->slot[order[i]].hint - start);
+                placed[group[order[i]]] = 1;
+            }
+        }
+        /* the most aligned first: no padding between them */
+        for (uint32_t want = 1u << 31; want; want >>= 1)
+            for (uint32_t g = 0; g < groups; g++)
+                if (align[g] == want && !placed[g])
+                    group_offset[g] =
+                        allocate(e, std::max<uint64_t>(size[g], 1), align[g]);
+        for (uint32_t k = 0; k < n; k++)
+            if (!placed[group[k]])
+                offsets[k] = group_offset[group[k]];
+    } else {
+        for (uint32_t k = 0; k < n; k++)
+            offsets[k] = allocate(e, std::max<uint64_t>(f->slot[k].size, 1),
+                                  f->slot[k].align);
+    }
+    free(size);
+    free(group_offset);
+    free(group);
+    free(apart);
+    free(order);
+}
+} // namespace codegen
 
 VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)
@@ -56,7 +184,8 @@ VPRIV void virbuild_slot(codegen_context *e, int64_t off, uint64_t size,
     /* -O0: a local's or parameter's value is where a debugger looks for it, so its slot is
        never promoted, forwarded from or written less than the source does */
     V->slots[V->slot_count].is_pinned =
-        !e->unit->options->opt &&
+        (!e->unit->options->opt ||
+         codegen::virbuild_function_has_builtin_setjmp(e)) &&
         (kind == WALK_SLOT_LOCAL || kind == WALK_SLOT_PARAMETER);
     VIRBUILD_ARRAY_GROW(V->active_slots, V->active_slot_count,
                         V->active_slot_capacity, 1);
@@ -138,9 +267,27 @@ static uint32_t virbuild_address_make(codegen_context *e,
             static_cast<uint32_t>(l->offset),
             static_cast<uint32_t>(static_cast<uint64_t>(l->offset) >> 32));
     case CODEGEN_LVALUE_REGISTER: {
+        virbuild_context *V = e->vir_builder;
         uint32_t b =
             virbuild_register_read(e, l->register_number, vir::VIR_TYPE_PTR);
+        const vir::Insn *k = &V->insns[b].insn;
 
+        /* a register holding a slot's address: that slot, as a frame access
+           (the store table then knows what it holds: a record result stored
+           by a call and loaded back to be returned) */
+        if (k->op == vir::VIR_OP_SLOTADDR && !V->slots[k->a].incoming_object) {
+            int64_t at =
+                static_cast<int64_t>(static_cast<uint64_t>(k->b) |
+                                     static_cast<uint64_t>(k->c) << 32) +
+                l->offset;
+
+            if (at >= 0 &&
+                static_cast<uint64_t>(at) + size <= V->slots[k->a].size) {
+                *slot = k->a;
+                *rel = at;
+                return virbuild_slot_address(e, k->a, at);
+            }
+        }
         if (!l->offset)
             return b;
         return virbuild_insn_append(
@@ -191,14 +338,18 @@ VPRIV void virbuild_load(codegen_context *e, int rd, const codegen_lvalue *l,
     if (l->kind == CODEGEN_LVALUE_VARIABLE) {
         v = virbuild_variable_read(e, l->reference, V->current_block,
                                    virbuild_lvalue_type(e, l));
-        if (f)
+        if (f && size == 2) /* a half: an i32 (SPEC-vir.md 7.6) */
+            v = virbuild_value_convert(e, v, vir::VIR_TYPE_I32);
+        else if (f)
             v = virbuild_value_convert(
                 e, v, size == 4 ? vir::VIR_TYPE_F32 : vir::VIR_TYPE_F64);
         virbuild_register_write(e, rd, v);
         return;
     }
     if (f) {
-        if (size == 4) {
+        if (size == 2) {
+            ty = vir::VIR_TYPE_I32;
+        } else if (size == 4) {
             ty = vir::VIR_TYPE_F32;
         } else if (size == 8) {
             ty = vir::VIR_TYPE_F64;
@@ -229,7 +380,8 @@ VPRIV void virbuild_load(codegen_context *e, int rd, const codegen_lvalue *l,
         for (uint32_t i = V->store_count; i-- > 0;) {
             virbuild_store_entry *s = &V->stores[i];
 
-            if (s->slot == slot && s->offset == l->offset && s->size == size) {
+            if (s->slot == slot && s->offset == V->slots[slot].off + rel &&
+                s->size == size) {
                 uint32_t x = s->v, xt = virbuild_value_type(e, x);
 
                 if (!f && size < 8 && xt != vir::VIR_TYPE_F32 &&
@@ -366,14 +518,15 @@ VPRIV void virbuild_store(codegen_context *e, int rs, const codegen_lvalue *l,
     }
     if (slot != VIRBUILD_BLOCK_NONE) {
         /* the bytes it covers are this value now */
+        int64_t at = V->slots[slot].off + rel; /* (its frame offset) */
+
         for (uint32_t i = 0; i < V->store_count; i++)
-            if (V->stores[i].slot == slot &&
-                V->stores[i].offset < l->offset + size &&
-                l->offset < V->stores[i].offset + V->stores[i].size)
+            if (V->stores[i].slot == slot && V->stores[i].offset < at + size &&
+                at < V->stores[i].offset + V->stores[i].size)
                 V->stores[i--] = V->stores[--V->store_count];
         VIRBUILD_ARRAY_GROW(V->stores, V->store_count, V->store_capacity, 1);
         V->stores[V->store_count++] =
-            VCC_LITERAL(virbuild_store_entry, slot, l->offset, size, v);
+            VCC_LITERAL(virbuild_store_entry, slot, at, size, v);
     } else {
         virbuild_store_table_clear(
             e, true); /* through a pointer: any exposed slot */
@@ -416,8 +569,18 @@ VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
     /* what was known of the slot's bytes is forgotten */
     if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
-    virbuild_insn_append(e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
-                         virbuild_memory_flags_make(8, 8, false), to, v, 0);
+    /* (the width is the value's lanes': an f32x4 from a float operation
+       stored as i64x2 bits is still four floats) */
+    uint32_t vt = V->insns[v].insn.type;
+    uint32_t width = 8;
+    if (vir::type_is_vector(vt))
+        width = vir::type_size(vir::type_element(vt));
+    if (vt == vir::VIR_TYPE_I16X8)
+        width = 2;
+    virbuild_insn_append(
+        e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
+        virbuild_memory_flags_make(static_cast<int>(width), 8, false), to, v,
+        0);
     virbuild_store_table_clear(e, true);
 }
 
@@ -655,10 +818,11 @@ VPRIV int virbuild_laddr(codegen_context *e, const codegen_lvalue *l)
         l->kind == CODEGEN_LVALUE_LOCAL_REGISTER)
         virbuild_fail(e, VIRBUILD_FAILURE(register_variable_address));
     a = virbuild_address_make(e, l, 1, &slot, &rel);
-    if (slot != VIRBUILD_BLOCK_NONE) {
+    /* (the store table stays: a store through this address is a store to
+       the slot (virbuild_address_make), and every other write through a
+       pointer, a copy, a call or an atomic, clears it) */
+    if (slot != VIRBUILD_BLOCK_NONE)
         V->slots[slot].exposed = 1;
-        virbuild_store_table_clear(e, true);
-    }
     if (l->kind == CODEGEN_LVALUE_REGISTER) {
         r = static_cast<int>(l->register_number);
     } else {
@@ -860,6 +1024,18 @@ static uint32_t virbuild_local_hash(uint32_t sym, uint32_t inst)
 }
 
 /* every eligible scalar local is a variable, keyed by (symbol, inline copy) */
+/* the function being built calls __builtin_setjmp (CODEGEN_NODE_BUILTIN_SETJMP) */
+namespace codegen
+{
+VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e)
+{
+    const cc::Context *c = e->compile_context;
+
+    return (e->unit->node_flags[c->syms[e->walk_state->function_symbol].body] &
+            CODEGEN_NODE_BUILTIN_SETJMP) != 0;
+}
+} // namespace codegen
+
 VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
 {
     virbuild_context *V = e->vir_builder;
@@ -869,7 +1045,8 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
 
     /* -O0: every local and parameter stays in its frame slot, as clang's (a debugger finds
        it there, doc/PLAN-debuginfo.md) */
-    if (!e->unit->options->opt || !em_local_eligible(e, s))
+    if (!e->unit->options->opt || !em_local_eligible(e, s) ||
+        codegen::virbuild_function_has_builtin_setjmp(e))
         return false;
     if (codegen_type_is_pointer(c, t))
         ty = vir::VIR_TYPE_PTR;
@@ -884,6 +1061,9 @@ VPRIV bool virbuild_local(codegen_context *e, uint32_t s, codegen_lvalue *l)
         ty = vir::VIR_TYPE_F32;
     else if (KIND(c, t) == cc::AST_TYPE_DOUBLE)
         ty = vir::VIR_TYPE_F64;
+    else if (KIND(c, t) == cc::AST_TYPE_FLOAT16 ||
+             KIND(c, t) == cc::AST_TYPE_BFLOAT16)
+        ty = vir::VIR_TYPE_I32; /* (a half's bits, SPEC-vir.md 7.6) */
     else
         return false;
     if ((V->location_count + 1) * 2 >

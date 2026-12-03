@@ -81,8 +81,13 @@ codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     va_list ap;
 
     if (e->vir_try) { /* the VIR walker: no diagnostic, the function falls back (codegen/vir/) */
-        if (!e->vir_failure_reason)
+        if (!e->vir_failure_reason) {
             e->vir_failure_reason = fmt;
+            va_start(ap, fmt);
+            vsnprintf(e->vir_failure_message, sizeof e->vir_failure_message,
+                      fmt, ap);
+            va_end(ap);
+        }
         _longjmp(e->bail_jump, 1);
     }
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
@@ -606,6 +611,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     *xr[64];
 
     memset(&E, 0, sizeof(E));
+    static _Atomic uint64_t codegen_round_serial;
+    E.borrow_serial = atomic_fetch_add(&codegen_round_serial, 1) + 1;
     E.compile_context = c;
     E.options = o;
     E.inline_everywhere = mf;

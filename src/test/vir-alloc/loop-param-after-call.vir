@@ -1,0 +1,68 @@
+; a loop-carried vector whose first value crosses a call before the loop (a
+; find_nnz inlined after a static local's guarded initialization): the loop
+; header does not read it, its body does on every trip and the loop has no
+; call, so the header's parameter keeps a register rather than entering in the
+; web's slot, which made every trip a store and a reload
+; REGS: 6,4,2,0
+; SWEEP: yes
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int, int) -> none
+sig %g = () -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64x2 = vsplat 0:i64
+  v3:i64x2 = vsplat 8:i64
+  call @g %g ()
+  br b1(0:i64, v2)
+b1(v4:i64, v5:i64x2):
+  v6:i32 = icmp.uge v4, 96:i64
+  brif v6, b3, b2
+b2:
+  v7:i64 = mul v4, 16
+  v8:ptr = ptradd v0, v7
+  v9:i64x2 = add v5, v3
+  store.8 v8, v9
+  v10:i64x2 = add v5, v3
+  v11:i64 = add v4, 1
+  br b1(v11, v10)
+b3:
+  ret
+}
+; ---
+; alloc @f regs 6,4,2,0
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0                    ; -> r0
+  ; move r4 <- r0 (v0)
+  v1:i64 = param 1.0                    ; -> r1
+  ; remat r0 <- 0
+  v2:i64x2 = vsplat 0                   ; r0 -> f0 [ss0 later]
+  ; remat r1 <- 8
+  v3:i64x2 = vsplat 8                   ; r1 -> f1 [ss1 later]
+  ; store ss0 <- f0 (v2)
+  ; store ss1 <- f1 (v3)
+  call @g %s1 ()                        ; -
+  br b1(0, v2)                          ; -, -
+b1(v4:i64, v5:i64x2):                   ; loop to b2 depth 1; v4 r0, v5 f0
+  v6:i32 = icmp.uge v4, 96              ; r0, - -> r1
+  brif v6, b3, b2                       ; r1
+b2:
+  v7:i64 = mul v4, 16                   ; r0, - -> r1
+  v8:ptr = ptradd v0, v7                ; r4, r1 -> r1
+  v9:i64x2 = add v5, v3                 ; f0, f1 -> f2
+  store.8 v8, v9                        ; r1, f2
+  v10:i64x2 = add v5, v3                ; f0, f1 -> f0
+  v11:i64 = add v4, 1                   ; r0, - -> r0
+  br b1(v11, v10)                       ; r0, f0
+b3:
+  ret                                   ;
+}
+; edge b0.0 -> b1: f1 <- ss1 (v3); r0 <- 0; f0 <- ss0 (v2)
+; spill slots: ss0(16): v2 ss1(16): v3
+; callee-saved: r4 (b0)
+; spills 2 reloads 0 remats 2 moves 1 swaps 0 stores 2; edges 1: moves 0 reloads 2 remats 1 stores 0 xchg 0; slots 2 callee 1
+; sweep @f: 144 configurations, 0 failed

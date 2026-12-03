@@ -1,4 +1,5 @@
 /* Loop constants: what a loop computes each time round that costs instructions, made once in front of it (virbuild_loop_constants_pin). */
+#include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -10,7 +11,7 @@
  * that is no immediate.  Only in a loop without calls (they would need callee-saved registers),
  * at most 6, and only as the operands named here: a call's callee and a block copy's size stay
  * constants.  This is the one place VIR hoists anything (PLAN-vir.md: no LICM in 1.0);
- * -fhoist-loop-constants, on at -O3 */
+ * -fhoist-loop-constants, on at -O2 */
 VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                                        uint32_t pre)
 {
@@ -25,6 +26,10 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 vir::opcode_table[V->insns[q].insn.op].effects &
                     (vir::VIR_EFFECT_C | vir::VIR_EFFECT_A | vir::VIR_EFFECT_T))
                 return;
+    /* a vector splat of a constant (_mm256_set1_epi16(1)): made once in front of the loop,
+       equal ones once (a vector constant costs a move, a transfer and a broadcast) */
+    uint32_t splat_from[4], splat_to[4], splats = 0;
+
     for (auto loop_block : S->loop_blocks_range())
         for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next) {
@@ -34,6 +39,28 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
 
             if (q >= S->value_count || virbuild_vectorize_insn_is_skipped(V, q))
                 continue;
+            if (in.op == vir::VIR_OP_VSPLAT &&
+                V->insns[virbuild_value_resolve(V, in.a)].block ==
+                    VIRBUILD_BLOCK_NONE) {
+                uint32_t operand = virbuild_value_resolve(V, in.a), j = 0;
+                for (; j < splats; j++)
+                    if (splat_from[j] == operand &&
+                        V->insns[splat_to[j]].insn.type == in.type)
+                        break;
+                if (j == splats) {
+                    if (splats == 4)
+                        continue;
+                    splat_from[j] = operand;
+                    splat_to[j] = virbuild_block_insn_append(
+                        e, pre, vir::VIR_OP_VSPLAT, in.type, in.flags, operand,
+                        in.b, in.c);
+                    splats++;
+                }
+                V->forward[q] = splat_to[j];
+                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                continue;
+            }
             switch (in.op) {
             case vir::VIR_OP_LOAD:
             case vir::VIR_OP_PTRADD:

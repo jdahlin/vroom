@@ -82,6 +82,9 @@ uint64_t itanium_mangler::local_class_ordinal(entity_index c,
                                               entity_index function) const
 {
     const entities &table = analysis.entity_table;
+    if (c.index() < analysis.local_entity_ordinals.size() &&
+        analysis.local_entity_ordinals[c.index()])
+        return analysis.local_entity_ordinals[c.index()] - 1;
     uint32_t name = table[c].name;
     if (!name)
         name = table[c].details().linkage_name;
@@ -99,7 +102,20 @@ uint64_t itanium_mangler::local_class_ordinal(entity_index c,
             enclosing_function(table, other) == function)
             ordinal++;
     }
+    keep_local_entity_ordinal(c, ordinal);
     return ordinal;
+}
+
+/* local_entity_ordinals' entry for e */
+void itanium_mangler::keep_local_entity_ordinal(entity_index e,
+                                                uint64_t ordinal) const
+{
+    if (ordinal >= UINT32_MAX)
+        return;
+    owned_array<uint32_t> &kept = analysis.local_entity_ordinals;
+    while (kept.size() <= e.index())
+        kept.append(0);
+    kept[e.index()] = static_cast<uint32_t>(ordinal + 1);
 }
 
 void itanium_mangler::local_class_discriminator(entity_index c,
@@ -159,13 +175,20 @@ bool itanium_mangler::local_name(entity_index e, entity_index function)
     if (!unqualified_name(e))
         return false;
     uint64_t earlier = 0;
-    for (entity_index other{function.index() + 1}; other < e; other++)
-        if (table[other].kind == entity_kind::variable &&
-            !table[other].automatic && table[other].name == x.name &&
-            table[other].enclosing &&
-            table[table[other].enclosing].kind == entity_kind::block_scope &&
-            enclosing_function(table, other) == function)
-            earlier++;
+    if (e.index() < analysis.local_entity_ordinals.size() &&
+        analysis.local_entity_ordinals[e.index()]) {
+        earlier = analysis.local_entity_ordinals[e.index()] - 1;
+    } else {
+        for (entity_index other{function.index() + 1}; other < e; other++)
+            if (table[other].kind == entity_kind::variable &&
+                !table[other].automatic && table[other].name == x.name &&
+                table[other].enclosing &&
+                table[table[other].enclosing].kind ==
+                    entity_kind::block_scope &&
+                enclosing_function(table, other) == function)
+                earlier++;
+        keep_local_entity_ordinal(e, earlier);
+    }
     if (earlier)
         enc.discriminator(earlier - 1);
     return true;

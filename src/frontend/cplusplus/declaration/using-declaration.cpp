@@ -126,6 +126,26 @@ node_index parser::using_declarator()
                type, as a call of it in a member's body needs */
             kind = name_kind::other;
             dependent = true;
+            /* a member template the class's bases declare (the qualifier
+               names one of them: LLVM's TrailingObjects, using
+               ParentType::OverloadToken with ParentType an alias of its
+               base) is a template-name, as its uses in a derived class
+               need ([temp.names]/3) */
+            if (names.kind_of(names.current()) == scope_kind::class_) {
+                scope_index in_base{};
+                bool base_dependent = false;
+                if (names.lookup_qualified(names.current(), name, in_base,
+                                           base_dependent) ==
+                    name_kind::template_name) {
+                    kind = name_kind::template_name;
+                    owned = in_base;
+                } else if (names.declared_only_as_member_type_template(name)) {
+                    /* (a base the parser does not resolve, a partial
+                       specialization's: every member template of the name
+                       read is a class or alias template) */
+                    kind = name_kind::template_name;
+                }
+            }
         }
         if (kind != name_kind::not_declared &&
             kind != name_kind::namespace_name)
@@ -616,6 +636,41 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             entity_table.bind(current_scope, name, held, true);
         used(t, held);
         return analysis_result::well_formed;
+    }
+    /* [namespace.udecl]/1, /3: a base's member class or alias template
+       named in a class is a synonym for it in the class (LLVM's
+       TrailingObjects: using ParentType::OverloadToken) */
+    if (found.unknown && !found.ambiguous && held && defining_class &&
+        !is_namespace(q.entity) &&
+        entity_table[q.entity].kind == entity_kind::class_type &&
+        !function_template_of(held) &&
+        (class_template_of(held) || alias_template_of(held))) {
+        bool amb = false;
+        if (base_step(defining_class, q.entity, amb)) {
+            if (name == entity_table[defining_class].name)
+                return ill_formed(n,
+                                  "a member shall not have the name of its "
+                                  "class",
+                                  "class.mem");
+            entity_index prior = entity_table.find(defining_class, name);
+            if (prior && prior != held)
+                return not_supported_because(
+                    n, "namespace.udecl",
+                    "a using of a member template name already bound "
+                    "otherwise");
+            if (!accessible(held, defining_class))
+                return ill_formed(
+                    n, "a using-declaration shall name an accessible member",
+                    "namespace.udecl");
+            if (!prior)
+                entity_table.bind(defining_class, name, held, true,
+                                  declaration_access);
+            if (entity_table[held].access != declaration_access)
+                using_accesses.append(
+                    {held, defining_class, declaration_access});
+            used(t, held);
+            return analysis_result::well_formed;
+        }
     }
     bool class_base_template_using = false;
     if (found.unknown && !found.ambiguous && held && defining_class &&

@@ -191,6 +191,16 @@ static bool codegen_valist_is_scalar(cc::Context *c)
     return T(c, c->t_valist)->kind != cc::AST_TYPE_ARRAY;
 }
 
+/* va_list operand n is a scalar: the target's va_list is one, or n is
+   Microsoft's (__builtin_ms_va_list, a char * on x86_64-linux-gnu too) */
+namespace
+{
+bool valist_operand_is_scalar(cc::Context *c, uint32_t n)
+{
+    return codegen_valist_is_scalar(c) || cc::valist_is_ms(c, N(n)->ty);
+}
+} // namespace
+
 static void codegen_prepass_written_mark(codegen_prepass_state *P, uint32_t n,
                                          bool addr)
 {
@@ -417,6 +427,35 @@ VPRIV bool codegen_inline_has_constant_argument(const codegen_unit *E,
     return false;
 }
 
+/* s's automatic locals take more than inline_frame_max bytes: each
+   caller that inlined it would carry that storage for its whole frame (V8's
+   BuildAdaptor: a 128 KiB buffer).  clang inlines such a callee when its cost
+   allows; gcc bounds the frame's growth (large-stack-frame); vcc keeps the
+   call. */
+VPRIV bool codegen::inline_frame_too_large(codegen_unit *E, cc::Context *c,
+                                           uint32_t s)
+{
+    uint64_t bytes = 0;
+
+    codegen_function_walk_ensure(E, c, s);
+    uint32_t lo = E->function_local_span[2 * s],
+             hi = E->function_local_span[2 * s + 1];
+    for (uint32_t l = lo; l <= hi && l < c->nsym; l++) {
+        const cc::sym *y = &c->syms[l];
+
+        if (E->local_owner[l] != s || y->kind != cc::AST_SYMBOL_VARIABLE ||
+            y->sc == cc::AST_STORAGE_STATIC ||
+            y->sc == cc::AST_STORAGE_EXTERN ||
+            y->sc == cc::AST_STORAGE_TYPEDEF ||
+            codegen_type_is_variably_modified(c, y->ty))
+            continue;
+        bytes += codegen_type_size(c, y->ty);
+        if (bytes > codegen::inline_frame_max)
+            return true;
+    }
+    return false;
+}
+
 /* VIR could inline a call to s, its size aside (walk_call_can_inline's other rules, conservatively) */
 VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
                                        uint32_t s)
@@ -435,6 +474,8 @@ VPRIV bool codegen_inline_is_candidate(codegen_unit *E, cc::Context *c,
         return false;
     if (y->flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)
         return true;
+    if (codegen::inline_frame_too_large(E, c, s))
+        return false;
     /* an external function too, as clang: this unit's definition is the one
      * called unless it is weak */
     return !(y->flags &
@@ -846,10 +887,11 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
     case cc::AST_NODE_LABEL_ADDRESS:
         P->E->label_flags[x->a] |=
             CODEGEN_LABEL_REFERENCED | CODEGEN_LABEL_BACKWARD;
+        P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_LABEL_ADDRESS;
         return false;
     case cc::
         AST_NODE_VA_ARG: /* va_arg reads and advances a scalar va_list through its address */
-        if (codegen_valist_is_scalar(c))
+        if (valist_operand_is_scalar(c, x->a))
             codegen_prepass_written_mark(P, x->a, true);
         lab = codegen_prepass_node_walk(P, x->a);
         break;
@@ -944,8 +986,10 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "setjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "_setjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
-             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp")))
+             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp"))) {
             codegen_prepass_frame_exposed(P);
+            P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_CALLS_SETJMP;
+        }
         if (callee && codegen_symbol_attributes(c, callee)->error_fn)
             P->E->symbol_flags[P->fn] |= CODEGEN_SYMBOL_MUST_FOLD;
         /* VIR: a function calling setjmp is not inlined (as LLVM): the caller's promoted
@@ -987,6 +1031,9 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED))
             P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_HAS_ALLOCA;
+        if (x->op == cc::AST_NODE_BUILTIN && x->aux == cc::CC_BUILTIN_SETJMP)
+            P->E->node_flags[c->syms[P->fn].body] |=
+                CODEGEN_NODE_CALLS_SETJMP | CODEGEN_NODE_BUILTIN_SETJMP;
         if (x->op == cc::AST_NODE_BUILTIN &&
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED ||
@@ -1001,7 +1048,8 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                 uint32_t to = codegen_call_direct_callee(c, x->a, &ref);
 
                 if (to)
-                    P->borrowed = em_argument_borrowed(c, to, i, a);
+                    P->borrowed =
+                        em_argument_borrowed(c, P->E->borrow_serial, to, i, a);
             }
             lab |= codegen_prepass_node_walk(P, a);
         }
@@ -1017,7 +1065,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                  i < x->c && i < (x->aux == cc::CC_BUILTIN_VA_COPY ? 2u : 1u);
                  i++)
                 if ((i == 0 && x->aux != cc::CC_BUILTIN_VA_END) ||
-                    codegen_valist_is_scalar(c))
+                    valist_operand_is_scalar(c, c->lists[x->b + i]))
                     codegen_prepass_written_mark(P, c->lists[x->b + i], true);
         break;
     case cc::AST_NODE_STATEMENT_EXPRESSION:

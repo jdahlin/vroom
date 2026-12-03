@@ -465,8 +465,10 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         V->insns[q].slot_plus_one = 0;
     }
     uses[r.slot].count = 0;
-    if (r.to != VIRBUILD_BLOCK_NONE) /* (the copy's own) */
+    if (r.to != VIRBUILD_BLOCK_NONE) { /* (the copy's own) */
         uses[r.to].count--;
+        V->slots[r.to].written_early = 1;
+    }
     V->insns[copy].insn =
         VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::VIR_TYPE_VOID, 0, 0, 0, 0);
     return true;

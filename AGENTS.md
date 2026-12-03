@@ -134,7 +134,8 @@ relative to it); `TODO.md` stays at the top.
   end's developer outputs (tokens, syntax tree, analysis, the claims the
   harnesses have clang check) are driver options, `vpp -x c++ -fsyntax-only
   -fcxx-dump=WHAT[,WHAT] FILE` (`dump/dump.h`; `-fcxx-dump=help` lists them).
-- `src/`: the toolchain; `src/Makefile` builds into `build/src/`.  The tree
+- `src/`: the toolchain; `src/CMakeLists.txt` (CMake + Ninja, through
+  `bench/vccbuild.py`) builds into `build/linux/src/` (`build/src/` on macOS).  The tree
   follows PostgreSQL's (`PLAN-tree.md`): generic code in the component
   directories, code for one target CPU in `arch/<cpu>/<component>/`, code for
   one target OS in `platform/<os>/` (target, not host: host-specific code is
@@ -159,7 +160,7 @@ relative to it); `TODO.md` stays at the top.
     VAUTOFREE, VAUTOCLOSE, VLOCK; not across a longjmp), attributes
     (`attributes.h`: VUSE, VNONNULL) and overflow-checked bounds for sizes
     read from input files (`checked-arithmetic.h`).  `common_SRC` in the
-    Makefile; every tool links it.
+    CMakeLists.txt; every tool links it.
   - `port/`: what depends on the host (headers in `include/port/`; `port_SRC`,
     linked by every tool): address space mapped where touched (`reserve.h`:
     on Linux a SIGSEGV handler maps chunks, doubling, so `ulimit -v` counts
@@ -235,7 +236,7 @@ relative to it); `TODO.md` stays at the top.
     analysed; one file per job beside it,
     `vccd-internal.h`), the diagnostics store
     (`diagnostics-store.cpp`), the capability table (`capabilities.cpp`) and the warning groups
-    (`warnings.inc`).  Without `--backend-sock` vccd runs the whole kernel
+    (`warnings.inc`).  vccd runs the whole kernel
     build itself: probes, `-E`/`-c`/`-S` (stdin too), links (vld in-process;
     `--ld PROG` spawns one), nm/objcopy behind the `vcc-nm`/`vcc-objcopy`
     shims, and the host programs (vcc + `macho-linker.cpp`, macOS only); nothing
@@ -305,7 +306,7 @@ relative to it); `TODO.md` stays at the top.
     when the first input is COFF x86-64 or by `-m i386pep`; ld.lld's MinGW
     command line, output byte-identical to lld's (doc/PLAN-win64.md WIN7).
   - `runtime/`: vcc's run-time support library for x86_64-w64-mingw32
-    (`libvccrt.a`, WIN7R; `make -C src vccrt` runs `runtime/build.sh`, CC and
+    (`libvccrt.a`, WIN7R; `bench/vccbuild.py vccrt` runs `runtime/build.sh`, CC and
     AR as parameters, default vcc's own vpp and var: no LLVM tool): the helpers generated code calls (`__int128` division
     and shifts, `__int128` <-> float conversions, `__float128` soft float,
     `_Float16`/`__bf16` narrowings, complex `*` and `/`, powi) and
@@ -318,17 +319,18 @@ relative to it); `TODO.md` stays at the top.
     files by topic, one internal header each (`pp-internal.h`, `cc-internal.h`, `codegen-internal.h`) with the types, macros
     and prototypes the files share; a shared function is `VPRIV` (static in
     the unity build).  Each such module is compiled as one TU by default
-    (`obj/unity/MOD.cpp` #includes the files in `MOD_SRC`, SQLite style); `make
-    VCC_UNITY=` compiles file by file, and every file must compile alone.
+    (`unity/MOD.cpp` in the CMake tree #includes the files in `MOD_SRC`, SQLite
+    style); `--no-unity` (`-DVCC_UNITY=OFF`) compiles file by file, and every file must compile alone.
   - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
     `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
     `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (see Fuzzing).
   - `tools/`: every script that regenerates checked-in source (`gen-*`), and
     `retarget-paths.py`: the moves of PLAN-tree.md as data, `text` to
     retarget a branch started before them.
-- `contrib/phase1/`: the clang-based phase 1 tools (`vroomd`, `vroom-cc`, PCH
-  prefix) and `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with.
-- WebAssembly is disabled since 2026-11-13 (doc/PLAN-wasm.md): `make VCC_WASM=1`
+- `contrib/phase1/`: `vroom-ld`, the ld.lld wrapper the -O0 kernel build links
+  with (phase 1's clang server vroomd and its client vroom-cc were removed on
+  2026-12-03).
+- WebAssembly is disabled since 2026-11-13 (doc/PLAN-wasm.md): `bench/vccbuild.py -D VCC_WASM=ON vcc`
   builds it, the default build leaves its sources out and a wasm target is an
   error; its harnesses, `contrib/wasm/` and `ci/premerge.sh wasm` are not
   maintained and expected to rot.
@@ -345,9 +347,11 @@ relative to it); `TODO.md` stays at the top.
 
 ## Build and test
 ```
-make -C src -j 6 vcc                # all vcc tools, hosted in GNU C++20
-make -C src -j 6 vcc VCC_UNITY= OUT=../build/src-parts   # file by file: each file compiles alone
-make -C src -k -j 6 cplusplus-check # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
+bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++20 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
+bench/vccbuild.py -j 6 --no-unity --out build/src-parts vcc   # file by file: each file compiles alone
+bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
+bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_WASM, VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment
+cd src && cmake --preset vcc && cmake --build --preset vcc   # the same by hand: presets vcc, vcc-parts, vcc-asan, vcc-tsan (tree build/cmake/PRESET, same OUT)
 bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
@@ -408,7 +412,7 @@ bench/cxx-sema.py --check     # ... as in CI: no failure beyond src/test/cxx/sem
 bench/cxx-sema.py selftest          # the type and layout claims' paths through clang on hand-written claims (<1 s)
 bench/cxx-run.py -j 6 [-O 0123] [PAT]  # src/test/cxx/run: vpp -c (the driver: frontend/cplusplus lowered to C's AST, frontend/c/ast-builder.h) at -O0..3 vs clang++ -O2, run under qemu; -O0 symbols = clang's; /* cxx-run-flags: */ in a test adds flags for both (<10 s)
 bench/cxx-depfile.py                # C++ -MD/-MMD/-MP depfiles byte for byte vs clang++, also run from another directory as vccd does (<2 s)
-make -C src compile-commands        # build/linux/src/compile_commands.json from a dry run of make vcc (src/tools/compile-commands.py)
+bench/vccbuild.py compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
 bench/vref-test.py                  # vref's commands: C single-file refactorings, rename-symbol on C++ TUs sharing a header (~5 s)
 bench/vref-bindings.py [--bless]    # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
@@ -469,20 +473,20 @@ bench/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+
 bench/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (ppdata-win64.inc, attrnames-win64.inc)
 bench/vcc-x86intrinsics.py [-j N] [-O 02] [--cxx] [--stride N] [PAT]   # every builtin of the x86 instruction and stencil tables, vpp's result vs clang's (x86-64 host; ~2 min; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp
-src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `make -C src vcc` for the .td reader; ~20 s)
+src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `bench/vccbuild.py vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
-make -C src vbuild                  # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
+bench/vccbuild.py vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
 bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
-bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/vroomd/lld; ~10 s)
+bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
 bench/vcc-wasm.py -j 6              # [needs VCC_WASM=1; not maintained] the C suites for wasm64: vcc -S, clang -c, emcc, node vs clang's build (~2 min)
-bench/vcc-x86.py -j 6               # the C suites for x86-64 on an x86-64 host: vcc -S, clang -c, glibc, native (~10 s; first run ~10 min for the references)
+bench/vcc-x86.py -j 6 [--vflags F]  # the C suites for x86-64 on an x86-64 host: vcc -S, clang -c, glibc, native (~10 s; first run ~10 min for the references); --vflags "-fvir-verify -fvir-check": VIR's reports fail a test
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang + lld + llvm-mingw sysroot, run under Wine (~60 s cold, <1 s cached)
 bench/vcc-win64.py -j 6 [--own] [--vir] [--seh]   # ... and vcc's side, by default vcc only: vpp -c, vcc's driver links (vlink + libvccrt.a built by vcc + the CRT), PATH empty on vcc's side, no foreign input in the map (doc/PLAN-win64.md; ~40 s, <2 s cached)
@@ -537,6 +541,7 @@ bench/skia/dm.py                   # ... Skia's dm rebuilt with it in build/skia
 bench/stockfish/cache.py            # ... a result cache keyed on command, compiler and inputs: cold, unchanged, one header edited
 bench/v8/run.py [-j N] [--force] [-v] [PAT]   # V8 15.9.135 (work/v8-root, a clang d8 build in v8/out/clang): each of d8's TUs by vpp with clang's command line, failures grouped by first error; linked and run by link.py (~2200 TUs)
 bench/v8/link.py [--linker vlink] [--mjsunit N]   # ... vcc's objects mixed into that build: mksnapshot and d8 linked by lld or vlink, embedded.S/snapshot.cc = clang's, bench/v8/smoke.js and mjsunit samples run as the clang d8; --only/--skip/--list pick the vcc objects for bisection, --no-compile reuses them (needs VROOM_WORK in a worktree)
+bench/v8/bench.py [-n 3] [--flags F] [SUITE] [--perf SUITE]   # Octane 2.0 on the clang and the vcc d8: score per subtest, vcc/clang (doc/RESEARCH-v8-benchmark.md; ~1 min per run)
 bench/v8/roots.py [-j N] [--top N] [PAT]   # ... the root failures of d8's C++ TUs (declarations kept as tokens, refusals not held by another: -fcxx-dump=unsupported,analysis) ranked by TUs; the first error often hides them (doc/AUDIT-v8.md; ~15 min, cached in build/v8/roots.json)
 bench/highway/run.py [-O 0123] [-j N] [--bless] [-v] [PAT]   # Google Highway (work/highway, pinned commit in the file's header; x86-64 host, static SSE2 target, libc++): each TU by vpp -x c++ -c, the tests linked by clang++ (library objects vcc's where it compiles them) and run; a test lost from bench/highway/passing-O2 is an error, refusals grouped by first error (~1 min cold)
 ```
@@ -584,7 +589,7 @@ protected (private repo, free plan), so the gate is the workflow: push to
 main through `ci/premerge-push [--watch]` (pushes to `premerge`; job `gate`
 fast-forwards main when everything is green).  A new harness belongs in
 `ci/premerge.sh` when it is fast and needs only the checkout.  The asan job also
-builds the fuzz targets and replays `test/fuzz/regress` (`make -C src fuzz-regress`).
+builds the fuzz targets and replays `test/fuzz/regress` (`bench/vccbuild.py fuzz-regress`).
 
 `win64.yml` (Windows x64, doc/PLAN-win64.md WIN9; manual-only since 2026-12-02, not in the gate) has two jobs.  `wine`
 (ubuntu-24.04, Debian container; `ci/setup-debian.sh win64` adds Debian's
@@ -608,8 +613,8 @@ work/llvm-mingw on the host, clang 23 on PATH), then
 
 ## Sanitizers
 ```
-make -C src -j 6 vcc-asan           # -fsanitize=address,undefined -> build/src-asan/
-make -C src -j 6 vcc-tsan           # -fsanitize=thread            -> build/src-tsan/
+bench/vccbuild.py -j 6 vcc-asan     # -fsanitize=address,undefined -> build/linux/src-asan/
+bench/vccbuild.py -j 6 vcc-tsan     # -fsanitize=thread            -> build/linux/src-tsan/
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1   # UB fails the TU
 bench/vcc-sema.py run -j 6 --bin-dir build/src-asan       # any harness importing vcc-diff.py
 bench/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/src-tsan   # shared header cache, 6 threads
@@ -651,12 +656,12 @@ minus coverage feedback).
   `\x01` b.h `\x01` sys/c.h, leading `\x02` for asm mode.
   `FUZZ_PP_PRINT=1` prints output and diagnostics.
 ```
-make -C src fuzz                    # build the targets
+bench/vccbuild.py fuzz             # build the targets
 src/test/fuzz/gen-corpus.py              # seed corpora from work/linux headers -> build/src/fuzz/corpus
 cd build/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
     -max_len=4096 -timeout=5 -artifact_prefix=art/ run-pp corpus/pp   # same for fuzz-lex
-make -C src fuzz-regress            # replay src/test/fuzz/regress/{lex,pp,diag}
-make -C src fuzz-diff               # vpp vs clang -E -P on regress + seeds
+bench/vccbuild.py fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag}
+bench/vccbuild.py fuzz-diff        # vpp vs clang -E -P on regress + seeds
 src/test/fuzz/pp-diff.py -j 4 --text DIR # ... byte for byte (spacing, indentation, blank lines)
 src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/src/fuzz/diff/
 ```

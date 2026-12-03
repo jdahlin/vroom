@@ -1,6 +1,6 @@
 #!/bin/sh
 # The files of src/ that some build compiles as C, one per line from the top
-# of the checkout: the fuzz targets' sources (-x c in src/Makefile), the
+# of the checkout: the fuzz targets' sources (compiled as C++ by src/CMakeLists.txt), the
 # unit tests of bench/common-test.py and every header they include.  A
 # rewrite to C++ syntax leaves them alone (vcc-rewrite --exclude=FILE).
 #

@@ -153,6 +153,13 @@ VPRIV codegen_value WALK_LOWER(cvt)(
 /* builtins the CPU does */
 VPRIV void WALK_LOWER(trap)(
     codegen_context *e); /* __builtin_trap, __builtin_unreachable */
+namespace codegen
+{
+VPRIV void WALK_LOWER(debugtrap)(
+    codegen_context *e,
+    uint32_t
+        immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
+}
 VPRIV void WALK_LOWER(asm)(codegen_context *e, uint32_t n);
 VPRIV void WALK_LOWER(barrier)(
     codegen_context *e); /* compiler barrier: no machine instruction */

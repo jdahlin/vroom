@@ -44,7 +44,7 @@
  *   length and, except through vintern_copy, must live for ever.  Ids are
  *   below 1 << VINTERN_ID_BITS; ids 1..n are the names the language registered
  *   with vintern_preset (for C, frontend/c/keywords.h).
- * - Every tool links all of `common_SRC` and `port_SRC` (src/Makefile).
+ * - Every tool links all of `common_SRC` and `port_SRC` (src/CMakeLists.txt).
  * - A header-only facility is `static inline`; a name is `v` + facility
  *   (doc/STYLE.md), macros are `V*`.
  *

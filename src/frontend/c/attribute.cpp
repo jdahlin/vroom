@@ -1183,21 +1183,25 @@ CC_PRIVATE void attribute_merge(attrs *to, const attrs *from)
     }
 }
 
-/* GNU asm("label") after a declarator */
-CC_PRIVATE void asm_label_parse(cc::Context *c, attrs *a)
+/* GNU asm("label") after a declarator: the location of the label's string,
+   0 none */
+CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, attrs *a)
 {
     int kw = cc::token_keyword(cc::tok(c));
 
     if (kw != cc::KW_asm && kw != cc::KW___asm__ && kw != cc::KW___asm)
-        return;
+        return 0;
     if (kw == cc::KW_asm)
         CC_REPORT_EXTENSION_MICROSOFT(c, "asm", "language-extension-token",
                                       cc::warning_group_pedantic,
                                       cc::tok(c)->loc, "extension used");
     cc::next(c);
     cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+    uint32_t loc = cc::tok(c)->loc;
+
     a->asmname = cc::attribute_string_parse(c, 0);
     cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+    return loc;
 }
 
 } // namespace cc

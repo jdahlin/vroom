@@ -937,6 +937,15 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             job->stack_protector_guard_gs = 1;
         else if (!strcmp(a, "-mstack-protector-guard-reg=fs"))
             job->stack_protector_guard_gs = 0;
+        else if (!strcmp(a, "-mstack-protector-guard=sysreg"))
+            job->stack_protector_guard_sysreg = 1;
+        else if (!strcmp(a, "-mstack-protector-guard=global"))
+            job->stack_protector_guard_sysreg = 0;
+        else if (!strncmp(a, "-mstack-protector-guard-offset=", 31))
+            job->stack_protector_guard_offset = atoi(a + 31);
+        else if (!strncmp(a, "-mstack-protector-guard-reg=", 28) &&
+                 strcmp(a + 28, "gs") && strcmp(a + 28, "fs"))
+            job->stack_protector_guard_register = a + 28;
         else if (!strncmp(a, "-mstack-protector-guard-symbol=", 31))
             job->stack_protector_guard_symbol = a + 31;
         else if (!strcmp(a, "-ftrivial-auto-var-init=zero"))

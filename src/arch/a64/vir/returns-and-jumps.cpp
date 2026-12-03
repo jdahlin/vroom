@@ -39,6 +39,8 @@ VPRIV void a64_vir_return_lower(a64_vir_context *L)
     if (!e->is_reachable)
         return;
     a64_vir_callee_saved_float_save(L, true, R_X16);
+    if (e->canary_needed)
+        codegen::a64_canary_check_emit(e);
     t = a64_record_emit(e, A64_OP_TAIL);
     t->condition = 4;
     t->shift = L->is_before_save_point;
@@ -85,7 +87,7 @@ VPRIV bool a64_vir_call_is_sibling_candidate(a64_vir_context *L, uint32_t b,
                                              uint32_t i)
 {
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->insns[i].b]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[f->insns[i].b]);
     a64_vir_argument *a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     int32_t stk;

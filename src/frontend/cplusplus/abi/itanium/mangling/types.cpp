@@ -149,6 +149,21 @@ bool itanium_mangler::class_enum_type(qualified_type t)
 
            the parameter a candidate */
         entity_index t2 = analysis.specialized_template(c);
+        /* [impl.clang] in the requires-clause of a member template, the
+           template's own parameter by its level (TL0__, as a type
+           parameter's), a candidate apart from the T_ the signature names
+           (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
+           named another symbol than vcc's) */
+        if (leveled_template && constraint_level(leveled_template) &&
+            analysis.constraint_parameter_is_own(leveled_template, t2)) {
+            if (!template_param_of_constraint(leveled_template, t2))
+                return false;
+            candidate y;
+            y.scope = t2;
+            y.level_of = leveled_template;
+            enc.add_candidate(y);
+            return template_args(c);
+        }
         template_param(table[t2].value);
         candidate y;
         y.scope = t2;
@@ -191,8 +206,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((x.enclosing == 0 || is_std(x.enclosing)) &&
-        x.details().closure_variable) {
+    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
         enc.write(terminal::N_nested_name);
         if (!unqualified_name(c))
             return false;
@@ -697,7 +711,7 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
        each type the next binding, each value an expression as
        template_args_of_written writes it) */
     owned_array<SyntaxElement> written;
-    template_arguments_written(n[n.size() - 1], written);
+    template_arguments_written(named.template_id(), written);
     bool values = false;
     for (SyntaxElement a : written)
         values |= !a.is(syntax_kind::type_id);

@@ -438,10 +438,13 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .xcf = job->target_x64 ? job->x64_hardening_flags : 0,
         .pfe_n = job->target_x64 ? job->patchable_entry_count : 0,
         .pfe_m = job->patchable_entry_before,
-        .sprot = job->target_x64 ? job->stack_protector : 0,
+        .sprot = job->stack_protector,
         .sp_gs = job->stack_protector_guard_gs,
         .autozero = job->target_x64 ? job->auto_variables_zero : 0,
-        .sp_sym = job->stack_protector_guard_symbol};
+        .sp_sym = job->stack_protector_guard_symbol,
+        .sp_sysreg = job->stack_protector_guard_sysreg,
+        .sp_off = job->stack_protector_guard_offset,
+        .sp_reg = job->stack_protector_guard_register};
     int fd = -1;
     char outpath[4096], outtmp[4200];
     bool outrename = false;

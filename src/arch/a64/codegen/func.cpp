@@ -109,9 +109,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         PUT(.opcode = A64_OP_ST, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
             .immediate = a64_frame_save_offset(csave, ncs - 1));
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(false, p, csave));
     if (ctor & 4)
@@ -120,9 +118,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     memcpy(in + n, e->records + rest,
            static_cast<size_t>(e->record_count - rest) * sizeof(a64_record));
     n += e->record_count - rest;
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(true, p, csave));
     for (int k = 0; k + 1 < ncs; k += 2)
@@ -552,11 +548,15 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
             a64_frame_shape.is_stack_pointer_leaf =
                 !leaf && e->vir_lowering && !(fl & OPF_CALL) &&
                 !e->dynamic_frame && !bp && e->frame_alignment <= 16 &&
-                !e->outgoing_argument_bytes_max &&
-                !(u & ((1ull << 29) | (1ull << 30)));
+                !e->outgoing_argument_bytes_max && !(u & (1ull << 30)) &&
+                (!(u & (1ull << 29)) || e->saves_x29);
         }
     }
 
+    /* (-O0: an asm's fp clobber still needs the frame addressed from sp;
+       a64_vir_function_lower checked that nothing else needs x29) */
+    if (e->saves_x29 && e->unit->options->opt < 1)
+        a64_frame_shape.is_stack_pointer_leaf = true;
     A64_RECORD_PASS_BEGIN(e);
     a64_jump_tables_expand(e, s);
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_JUMP_TABLES_EXPAND);
@@ -580,6 +580,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     for (int r = 19; r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[ncs++] = r;
+    if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
+        if (!a64_frame_shape.is_stack_pointer_leaf)
+            codegen_fatal_report(e, c->syms[s].loc,
+                                 "internal: an asm clobbers fp in a function "
+                                 "with a frame record");
+        cs[ncs++] = 29;
+    }
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
     ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
@@ -593,6 +600,11 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     if (preserve == AST_PRESERVE_ALL)
         a64_frame_shape.vector_save_bytes = 32 * A64_PRESERVED_VECTOR_PAIRS;
+    else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
+        a64_frame_shape.vector_save_bytes = 32 * 4;
+        leaf = false;
+        a64_frame_shape.is_stack_pointer_leaf = false;
+    }
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
     if (static_cast<uint64_t>(e->frame_maximum) >
             (uint64_t)INT64_MAX - e->frame_alignment ||
@@ -806,9 +818,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                     b, "\tstr\tx%d, [%s, #%d]\n", cs[ncs - 1],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
-            for (int p = 0; a64_frame_shape.vector_save_bytes &&
-                            p < A64_PRESERVED_VECTOR_PAIRS;
-                 p++) {
+            for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++) {
                 common::vtext_format_append(b, "\tstp\tq%d, q%d, [x29, #%d]\n",
                                             8 + 2 * p, 9 + 2 * p,
                                             32 * p - static_cast<int>(csave));
@@ -890,9 +900,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         if (dj + 1 == e->debug_row_count)
             codegen_debug_row_append(e, b, s, dj);
     /* epilogue */
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         common::vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",
                                     8 + 2 * p, 9 + 2 * p,
                                     32 * p - static_cast<int>(csave));
@@ -994,6 +1002,86 @@ static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
     e->local_register_candidate_count = static_cast<int>(k);
 }
 
+namespace codegen
+{
+/* an access of the canary's slot, untagged: opt.cpp's slot cells neither forward nor drop it */
+static void a64_canary_slot_access(codegen_context *e, int op, int r)
+{
+    a64_record *i = a64_record_emit(e, op);
+
+    i->size = 3, i->rd = static_cast<uint8_t>(r);
+    i->rn = A64_REGISTER_FRAME;
+    i->immediate = e->canary_slot;
+}
+
+/* -fstack-protector*: the guard into x16 as clang reads it: __stack_chk_guard through the GOT
+   (Darwin's ___stack_chk_guard), or the kernel's word at sp_off from a system register */
+static void a64_canary_guard_load(codegen_context *e)
+{
+    const cc::Options *o = e->unit->options;
+
+    if (o->sp_sysreg) { /* (mrs of a named register: as text, no branch in it) */
+        common::tbuf *rb = &e->raw;
+        size_t st = rb->n;
+        const char *reg = "sp_el0";
+
+        if (o->sp_reg)
+            reg = o->sp_reg;
+        common::vtext_format_append(rb, "\tmrs\tx16, %s\n", reg);
+        if (o->sp_off >= 0 && o->sp_off < 32768 && !(o->sp_off & 7))
+            common::vtext_format_append(rb, "\tldr\tx16, [x16, #%d]",
+                                        o->sp_off);
+        else
+            common::vtext_format_append(rb, "\tldur\tx16, [x16, #%d]",
+                                        o->sp_off);
+        a64_record *i = a64_record_emit(e, A64_OP_RAW);
+        i->offset = static_cast<int32_t>(st);
+        i->reference = static_cast<uint32_t>(rb->n - st);
+        return;
+    }
+    uint32_t ref = CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_STACK_CHK_GUARD);
+
+    codegen_reference_note(e, ref);
+    a64_record_emit_symbol(e, A64_OP_LDGOT, 1, 0, R_X16, 0, ref, 0);
+    a64_record *l = a64_record_emit(e, A64_OP_LD);
+    l->size = 3, l->rd = R_X16, l->rn = R_X16;
+}
+
+/* the guard into the canary's slot (e->canary_slot) */
+VPRIV void a64_canary_store_emit(codegen_context *e)
+{
+    a64_canary_guard_load(e);
+    a64_canary_slot_access(e, A64_OP_ST, R_X16);
+}
+
+/* before a return or a sibling call: the slot against the guard (x16, x17), __stack_chk_fail
+   on a difference */
+VPRIV void a64_canary_check_emit(codegen_context *e)
+{
+    uint32_t ok = a64_label_new(e);
+
+    a64_canary_slot_access(e, A64_OP_LD, R_X17);
+    a64_canary_guard_load(e);
+    a64_record_emit_three_registers(e, A64_OP_SUBS, 1, ZR, R_X16, R_X17);
+    a64_branch_condition_emit(e, A64_CONDITION_EQ, ok);
+    uint32_t fail = CODEGEN_FIXED_REFERENCE(CODEGEN_LIBRARY_STACK_CHK_FAIL);
+    codegen_reference_note(e, fail);
+    a64_record_emit(e, A64_OP_BL)->reference = fail;
+    a64_label_define_forced(e, ok);
+}
+
+/* the records of a store or check the function may turn out not to need (direct emitter) */
+VPRIV void a64_canary_span_begin(codegen_context *e)
+{
+    e->canary_spans[e->canary_span_count][0] = e->record_count;
+}
+
+VPRIV void a64_canary_span_end(codegen_context *e)
+{
+    e->canary_spans[e->canary_span_count++][1] = e->record_count;
+}
+} // namespace codegen
+
 /* true: out of temporaries with register variables, generate it again without */
 static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
 {
@@ -1007,6 +1095,8 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     int ngrn = 0, nsaa = 0;
 
     codegen_function_prepass_request(e, s);
+    e->frame_keeps_blocks =
+        (e->unit->node_flags[y->body] & CODEGEN_NODE_CALLS_SETJMP) != 0;
     e->record_count = 0;
     e->debug_row_count = 0;
     codegen_debug_function_begin(e);
@@ -1021,6 +1111,7 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
     e->callee_saved_used = 0;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     a64_eh_function_begin(e);
     e->case_count = 0;
@@ -1049,6 +1140,14 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
     default:
         e->function_instance = nullptr;
         return false;
+    }
+    e->canary_needed = e->unit->options->sprot == 3;
+    if (e->unit->options->sprot) {
+        e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
+        e->canary_span_count = 0;
+        codegen::a64_canary_span_begin(e);
+        codegen::a64_canary_store_emit(e);
+        codegen::a64_canary_span_end(e);
     }
     if (a64_abi_result_is_indirect(c, rty)) {
         F.return_slot = a64_frame_slot_allocate(e, 8, 8);
@@ -1246,6 +1345,19 @@ static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
         a64_record_emit_move_immediate(e, 0, 0, 0);
     a64_eh_pads(e); /* (exceptions: the landing pads, jumped over) */
     deflabel(e, F.return_label);
+    if (e->unit->options->sprot) {
+        e->canary_needed |=
+            e->dynamic_frame; /* (alloca'd memory below the frame) */
+        if (e->canary_needed && e->is_reachable)
+            codegen::a64_canary_check_emit(e);
+        else if (
+            !e->canary_needed) /* nothing to protect: the store and the checks go */
+            for (uint32_t n = 0; n < e->canary_span_count; n++)
+                for (uint32_t k = e->canary_spans[n][0];
+                     k < e->canary_spans[n][1]; k++)
+                    e->records[k] =
+                        VCC_LITERAL(a64_record, .opcode = A64_OP_NOP);
+    }
     e->function_instance = nullptr;
     if (unlikely(e->unit->stats)) {
         double t = codegen_clock_seconds();

@@ -348,6 +348,10 @@ VPRIV bool x64_x86_halved_code(codegen_context *e, uint32_t n, uint32_t *code,
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
 VPRIV int x64_x86_crossing_builtin(codegen_context *e, uint32_t n);
+namespace codegen
+{
+VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+} // namespace codegen
 VPRIV bool x64_x86_builtin_code(codegen_context *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_convert(codegen_context *e, int ra,
@@ -418,4 +422,52 @@ inline constexpr const char *const x64_register_names_8[] = {
     "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
     "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
 
+namespace codegen
+{
+/*
+ * An operand: in a register (a temporary, or a fixed one a constraint or
+ * a register variable names), in memory (an lvalue, or a slot holding an
+ * input's value), or an immediate.  Fixed registers and clobbers are
+ * reserved before any operand is evaluated: a temporary that is live in
+ * one (the enclosing expression's) is saved to a slot and restored after.
+ */
+enum {
+    X64_ASM_OPERAND_REGISTER,
+    X64_ASM_OPERAND_MEMORY,
+    X64_ASM_OPERAND_IMMEDIATE,
+    X64_ASM_OPERAND_X87
+}; /* X64_ASM_OPERAND_X87: on the x87 stack, reg 0 st(0) (t), 1 st(1) (u) */
+
+struct X64AsmOperand {
+    uint8_t kind, register_number, is_output, is_input_output, is_float, fixed,
+        is_stack_pointer; /* sp: register ... asm("rsp") (ASM_CALL_CONSTRAINT): %rsp itself, nothing moved */
+    int8_t
+        tied_output; /* an input: the output it shares a register with, -1 none */
+    int size;        /* the operand's size in bytes (register names) */
+    codegen_value
+        value; /* X64_ASM_OPERAND_IMMEDIATE: the value; an input's value until it is placed */
+    codegen_lvalue
+        lvalue; /* X64_ASM_OPERAND_MEMORY: the memory; outputs: where the result goes */
+    int64_t
+        parked_slot; /* a fixed input's value parked in this slot (0: none) */
+    int32_t
+        address_parked_slot; /* a register output's address parked in this slot until the store (0: none) */
+    cc::ast_qualified_type type;
+    uint32_t name;
+};
+
+/* asm statement a's template with operands op (nplus "+" outputs) into rb: labels[k]
+   is label k's, serial the statement's number (%=) */
+VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
+                                   const ast_asm_statement *a, uint32_t loc,
+                                   const X64AsmOperand *op, uint32_t nplus,
+                                   const uint32_t *labels, uint32_t serial);
+/* does constant v fit x86 immediate constraint letter ch */
+VPRIV bool x64_asm_immediate_check(int ch, i128 v);
+/* the register a clobber or register variable names, -1 none */
+VPRIV int x64_asm_register_lookup(const char *s);
+/* a flag output's value in register r: set<condition>, then zero-extended */
+VPRIV void x64_asm_flag_output_append(common::tbuf *rb, const char *condition,
+                                      int r);
+} // namespace codegen
 #endif

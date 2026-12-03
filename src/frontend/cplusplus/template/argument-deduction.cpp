@@ -10,6 +10,29 @@
 namespace cplusplus
 {
 
+/* a pointer to a noexcept function as the pointer to the same function
+   type without it ([conv.fctptr]/1); none (bits 0) for any other type */
+qualified_type semantic_analysis::throwing_function_pointer(qualified_type a)
+{
+    const struct type pointer = type_table[a.unqualified()];
+    if (pointer.kind != type_kind::pointer)
+        return qualified_type();
+    const struct type f = type_table[pointer.operand.unqualified()];
+    if (f.kind != type_kind::function || !f.non_throwing)
+        return qualified_type();
+    checked_span<const qualified_type> parameters =
+        type_table.parameters(pointer.operand.unqualified());
+    owned_array<qualified_type> copied;
+    for (qualified_type t : parameters)
+        copied.append(t);
+    type_index plain =
+        type_table.function(f.operand, {copied.data(), copied.size()},
+                            f.variadic, false, f.function_cv, f.function_ref);
+    return qualified_type::make(type_table.pointer_to(qualified_type::make(
+                                    plain, pointer.operand.cv())),
+                                a.cv());
+}
+
 qualified_type semantic_analysis::remove_cv(qualified_type t, uint32_t cv)
 {
     const struct type record = type_table[t.unqualified()];
@@ -230,16 +253,16 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                         return false;
                     /* (CWG2398, clang: in partial ordering A's other
                        arguments are not compared with the defaults) */
-                    defaults_match dm = defaults_match::yes;
+                    DefaultsMatch dm = DefaultsMatch::yes;
                     if (!dependent)
                         dm = trailing_arguments_are_defaults(ar.entity,
                                                              x.parameter_count);
                     switch (dm) {
-                    case defaults_match::yes:
+                    case DefaultsMatch::yes:
                         break;
-                    case defaults_match::no:
+                    case DefaultsMatch::no:
                         return false;
-                    case defaults_match::unknown:
+                    case DefaultsMatch::unknown:
                         deduction_unknowns++;
                         return false;
                     }
@@ -441,6 +464,19 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     return false;
                 }
             }
+            /* (an explicitly specified unscoped enumerator for a parameter
+               of the enumeration that names an integral parameter of the
+               template: substituted first, it is the promoted value
+               ([temp.deduct]/2, [conv.prom]/4): LLVM's PointerSumType
+               LookupOverload<N>) */
+            if (set[k] && deduced[k].kind == template_argument::kind_t::value &&
+                y.kind == template_argument::kind_t::value &&
+                deduced[k].value == y.value && is_integral(y.type) &&
+                type_table[deduced[k].type.unqualified()].kind ==
+                    type_kind::enumeration &&
+                !entity_table[type_table[deduced[k].type.unqualified()].entity]
+                     .scoped)
+                continue;
             if (set[k] && !(deduced[k] == y))
                 return false;
             deduced[k] = y;
@@ -609,9 +645,12 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     continue;
                 }
                 if (i + 1 != pr.parameter_count ||
-                    name.kind != type_kind::template_parameter ||
-                    type_table[pp[i].unqualified()].operand.cv() ||
-                    entity_table[name.entity].value >= deduced.size()) {
+                    pack_pattern_parameter(
+                        type_table[pp[i].unqualified()].operand) ==
+                        entity_index{} ||
+                    entity_table[pack_pattern_parameter(
+                                     type_table[pp[i].unqualified()].operand)]
+                            .value >= deduced.size()) {
                     deduction_unknowns++;
                     return false;
                 }
@@ -643,9 +682,39 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 return false;
         if (fixed != pr.parameter_count && !non_deduced_pack) {
             owned_array<template_argument> rest;
+            qualified_type pattern =
+                type_table[pp[fixed].unqualified()].operand;
+            entity_index pack_parameter = pack_pattern_parameter(pattern);
+            uint64_t pack_slot = entity_table[pack_parameter].value;
+            bool bare = type_table[pattern.unqualified()].kind ==
+                            type_kind::template_parameter &&
+                        !pattern.cv();
             for (uint32_t i = fixed; i < ar.parameter_count; i++) {
                 template_argument element;
                 const struct type &at = type_table[ap[i].unqualified()];
+                if (!bare) {
+                    /* [temp.deduct.type]/10: the pattern (const P&) is
+                       compared with each remaining parameter type of A,
+                       each comparison deducing one element of P */
+                    if (at.kind == type_kind::pack_expansion) {
+                        deduction_unknowns++;
+                        return false;
+                    }
+                    owned_array<template_argument> one;
+                    owned_array<bool> one_set;
+                    for (size_t k = 0; k < deduced.size(); k++) {
+                        one.append(deduced[k]);
+                        one_set.append(set[k]);
+                    }
+                    uint64_t slot = pack_slot;
+                    one_set[slot] = false;
+                    one[slot] = template_argument{};
+                    if (!deduce_type(pattern, ap[i], one, one_set, exact) ||
+                        !one_set[slot])
+                        return false;
+                    rest.append(one[slot]);
+                    continue;
+                }
                 if (exact && ar.parameter_count == fixed + 1 &&
                     at.kind == type_kind::pack_expansion &&
                     type_table[at.operand.unqualified()].kind ==
@@ -663,20 +732,36 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 rest.append(element);
             }
             template_argument pack = make_pack({rest.data(), rest.size()});
-            uint64_t at =
-                entity_table[type_table[type_table[pp[fixed].unqualified()]
-                                            .operand.unqualified()]
-                                 .entity]
-                    .value;
-            if (set[at])
-                return deduced[at] == pack;
-            deduced[at] = pack;
-            set[at] = true;
+            if (set[pack_slot])
+                return deduced[pack_slot] == pack;
+            deduced[pack_slot] = pack;
+            set[pack_slot] = true;
         }
         return true;
     }
     default:
         return false;
+    }
+}
+
+/* the template parameter pack a function parameter pack's pattern names
+   through references, pointers and cv (P in const P&...), or none */
+entity_index
+semantic_analysis::pack_pattern_parameter(qualified_type pattern) const
+{
+    for (;;) {
+        const struct type &t = type_table[pattern.unqualified()];
+        switch (t.kind) {
+        case type_kind::template_parameter:
+            return t.entity;
+        case type_kind::lvalue_reference:
+        case type_kind::rvalue_reference:
+        case type_kind::pointer:
+            pattern = t.operand;
+            break;
+        default:
+            return entity_index{};
+        }
     }
 }
 
@@ -807,10 +892,20 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
     case type_kind::ext_vector:
     case type_kind::vector:
         return false;
-    case type_kind::pointer_to_member:
+    case type_kind::pointer_to_member: {
         /* (no conversion makes a pointer to member of another type) */
-        return ar.kind == type_kind::pointer_to_member ||
-               ar.kind == type_kind::dependent;
+        if (ar.kind == type_kind::dependent)
+            return true;
+        if (ar.kind != type_kind::pointer_to_member)
+            return false;
+        /* [temp.deduct.call]/4.2: only a function pointer conversion (a
+           noexcept member function) or a qualification conversion (a data
+           member) can make A match P: a member function that may throw
+           and did not deduce never does (V8's GenericTemporalToString
+           overloads by the member function's return type) */
+        const struct type &member = table[ar.operand.unqualified()];
+        return member.kind != type_kind::function || member.non_throwing;
+    }
     case type_kind::pointer: {
         /* (A with fewer levels of pointers than P never matches it) */
         qualified_type x = p, y = a;
@@ -1424,6 +1519,15 @@ analysis_result semantic_analysis::deduce_from_call(
             copy_deduction(before, before_set, values, set);
             if (qualified_argument(p, a).bits &&
                 deduce_type(p, qualified_argument(p, a), values, set))
+                continue;
+            copy_deduction(before, before_set, values, set);
+            /* [temp.deduct.call]/4.2: "The transformed A can be another
+               pointer or pointer-to-member type that can be converted to
+               the deduced A via a function pointer conversion"
+               ([conv.fctptr]): a pointer to a noexcept function (glibc's
+               strtof) against N (*)(const char *, char **) */
+            qualified_type throwing = throwing_function_pointer(a);
+            if (throwing.bits && deduce_type(p, throwing, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
             int base = deduce_from_base(p, a, values, set);

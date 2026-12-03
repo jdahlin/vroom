@@ -3,7 +3,7 @@
 # no vroomd, no lld, no llvm-nm/objcopy (vcc compiles, vld links, vccd runs
 # ar, nm and objcopy; the host programs are vcc + vld Mach-O).
 #   bench/vccd-kbuild.sh OUT [-j N] [make args...]
-# (macOS: host programs are Mach-O; on Linux vccd needs --backend-sock for them.)
+# (macOS: host programs are Mach-O; on Linux vccd does not build host programs.)
 # VCC_FIXDEP=0: kbuild runs fixdep itself (default: vccd writes the .cmd files,
 # patches/0008).  VCC_AR=0: llvm-ar as AR (default: vcc's ar in vccd, ar.c).
 # KB_SHELL: SHELL/CONFIG_SHELL (default /bin/dash; KB_SHELL= for make's /bin/sh,

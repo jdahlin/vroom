@@ -455,9 +455,12 @@ analysis_result semantic_analysis::parameter_pack_expansion(
     uint32_t count = before;
     if (in_after)
         count = after;
-    /* [temp.deduct.type]/5.7: a pack before the last parameter is not
-       deduced; empty, it declares no parameter wherever it is */
-    if ((!last && count) || (in_before && in_after && before != after))
+    /* [temp.variadic]/5: the pack's elements are known (an enclosing
+       template's, substituted), so the expansion is one parameter per
+       element wherever it is; [temp.deduct.type]/5.7 only keeps a function
+       template's own pack before the last parameter from being deduced */
+    (void)last;
+    if (in_before && in_after && before != after)
         return not_supported_because(
             d, "temp.variadic",
             "a pack expansion in a parameter not last or of unequal lengths");

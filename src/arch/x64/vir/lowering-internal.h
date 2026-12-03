@@ -89,7 +89,7 @@ VPRIV int x64_vir_type_size(uint32_t t);
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
 VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
 VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
-                                         uint32_t word);
+                                         uint32_t word, bool ms);
 VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
                                         uint32_t g, int *stack, bool ms);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
@@ -163,5 +163,23 @@ VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
                                       uint32_t v, uint32_t value, int reg);
 VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res);
+namespace x64
+{
+/* the largest alignment of a stack argument of call signature sig (System V;
+   16 when none needs more) */
+VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
+                                            uint32_t sig);
+/* a variadic function (System V): the unnamed argument registers into the register save
+   area at the entry, as x64_params; va_start's va_list */
+VPRIV void vir_variadic_save_area_store(x64_vir_context *L);
+VPRIV void vir_va_start_lower(x64_vir_context *L, int ap);
+} // namespace x64
+/* inline-assembly.cpp */
+namespace codegen
+{
+VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
+                             const vir::Insn *in, const uint8_t *p, uint32_t n,
+                             uint8_t res);
+} // namespace codegen
 
 #endif

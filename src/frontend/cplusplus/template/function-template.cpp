@@ -225,11 +225,13 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
-        m.allocation != allocation_function::none || function_cv ||
+        (m.allocation != allocation_function::none && outer) || function_cv ||
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(
             n, "temp.fct",
             "a function template declarator of an unhandled form");
+    if (m.allocation != allocation_function::none)
+        VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
         entity_index tp = 0;
         if (parameters.size() == 1)

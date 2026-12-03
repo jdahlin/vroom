@@ -39,6 +39,10 @@ VPRIV int64_t bind_slot(codegen_context *e, uint32_t s)
     }
     b->slot = a64_frame_slot_allocate(
         e, codegen_type_size(c, t) ? codegen_type_size(c, t) : 1, al);
+    if (codegen_type_is_array(c, t) || codegen_type_is_aggregate(c, t) ||
+        e->unit->local_needs_memory[s])
+        e->canary_needed =
+            true; /* (clang's -fstack-protector-strong, a superset) */
     codegen_debug_local_add(e, s, b->slot, true, false);
     return b->slot;
 }

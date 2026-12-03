@@ -16,7 +16,7 @@
  *
  * -nostdlib drops both the start files and the libraries, -nodefaultlibs the libraries,
  * -nostartfiles the start files; -v prints the line.  libvccrt.a is VCC_VCCRT, else vccrt/libvccrt.a beside the running
- * program (make -C src vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
+ * program (bench/vccbuild.py vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
  * beside it, vccd calls ld_main in its own process.
  */
 #include "common/attributes.h"
@@ -208,8 +208,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 
     if (!nostdlib && !nodefaultlibs &&
         !driver::mingw_runtime_find(env, rt, sizeof rt)) {
-        dprintf(errfd, "vcc: error: libvccrt.a not found (make -C src vccrt, "
-                       "or VCC_VCCRT=PATH)\n");
+        dprintf(errfd,
+                "vcc: error: libvccrt.a not found (bench/vccbuild.py vccrt, "
+                "or VCC_VCCRT=PATH)\n");
         return 1;
     }
 

@@ -2,7 +2,7 @@
 # Build libvccrt.a, vcc's run-time support library for x86_64-w64-mingw32
 # (src/runtime/, doc/PLAN-win64.md step WIN7R), into OUTDIR.
 #
-#   sh src/runtime/build.sh OUTDIR      (make -C src vccrt: OUTDIR = $(OUT)/vccrt)
+#   sh src/runtime/build.sh OUTDIR      (bench/vccbuild.py vccrt: OUTDIR = $(OUT)/vccrt)
 #
 # Parameters (environment):
 #   CC      the compiler for the target.  Default: vcc itself, VCC_BIN's
@@ -33,7 +33,7 @@ mkdir -p "$out/obj"
 bin=${VCC_BIN:-$(cd "$out/.." && pwd)}
 if [ -z "${CC:-}" ]; then
 	if [ ! -x "$bin/vpp" ]; then
-		echo "build.sh: no $bin/vpp (make -C src vcc, set VCC_BIN, or CC=...)" >&2
+		echo "build.sh: no $bin/vpp (bench/vccbuild.py vcc, set VCC_BIN, or CC=...)" >&2
 		exit 1
 	fi
 	CC="$bin/vpp --target=x86_64-w64-mingw32"
@@ -43,7 +43,7 @@ SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null || true)}
 if [ -z "${AR:-}" ]; then
 	AR=$bin/var
 	if [ ! -x "$AR" ] || [ ! -x "$bin/vccd" ]; then
-		echo "build.sh: no $bin/var or $bin/vccd (make -C src vcc, set VCC_BIN, or AR=llvm-ar)" >&2
+		echo "build.sh: no $bin/var or $bin/vccd (bench/vccbuild.py vcc, set VCC_BIN, or AR=llvm-ar)" >&2
 		exit 1
 	fi
 	vdir=$(mktemp -d "${TMPDIR:-/tmp}/vccrt-vccd.XXXXXX")

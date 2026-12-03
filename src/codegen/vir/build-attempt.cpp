@@ -55,7 +55,9 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
     if (k <
         0) { /* a diagnostic of the shared walker or emitter: its format (a literal) is the detail */
         k = other;
-        if (why) {
+        if (e->vir_failure_message[0]) {
+            detail = e->vir_failure_message;
+        } else if (why) {
             detail = why;
         } else {
             detail = "";
@@ -215,6 +217,9 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         return false;
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
+    e->vir_failure_message[0] = 0;
+    if (e->vir_builder)
+        e->vir_builder->failure_detail[0] = 0;
     if (e->unit->vir_statistics)
         e->unit->vir_attempted++;
     timed = e->unit->vir_statistics && e->unit->vir_pass_switch.time;
@@ -245,7 +250,8 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
-                              VIRBUILD_FAILURE_emitter_error, nullptr);
+                              VIRBUILD_FAILURE_emitter_error,
+                              e->vir_builder->failure_detail);
         const char *separator = "";
 
         if (e->vir_builder->failure_detail[0])

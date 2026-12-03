@@ -941,8 +941,9 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             }
             /* "If the initializer is a parenthesized single expression, the
                type conversion expression is equivalent to the corresponding
-               cast expression." */
-            VTRY(r, expression(written.list, m));
+               cast expression." ([over.over]/1: "an explicit type
+               conversion" is a target: LLVM's DerefFnTy(handler_helper)) */
+            VTRY(r, target_expression(written.list, to, m));
             return explicit_conversion(n, to, m);
         }
         if (braced) {
@@ -1766,7 +1767,13 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
     while (within.is(syntax_kind::primary_expression) && within.size() == 3 &&
            within[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         within = within[1];
-    if (within.is(syntax_kind::qualified_id))
+    /* ((f<T>)(a): the template-id's function templates are the
+       candidates, their remaining arguments deduced from the call's,
+       googletest's (PrintSmartPointer<T>)(ptr, os, 0); the parentheses
+       keep argument-dependent lookup away, [basic.lookup.argdep]/1) */
+    bool parenthesized_template_id =
+        within != callee && within.is(syntax_kind::simple_template_id);
+    if (within.is(syntax_kind::qualified_id) || parenthesized_template_id)
         callee = within;
     if (builtin_addressof_call(n))
         return builtin_addressof(n, m);
@@ -1885,10 +1892,13 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         }
         adl_template_found = false;
         {
-            scoped_value<bool> adl_allowed(adl_template_calls, true);
+            scoped_value<bool> adl_allowed(adl_template_calls,
+                                           !parenthesized_template_id);
             VTRY_SET(r,
                      template_callee(callee, name, ft, specified, qualified));
         }
+        if (parenthesized_template_id)
+            qualified = true;
         if (ft || adl_template_found) {
             adl_template_found = false;
             owned_array<expression_meaning> early;
@@ -2729,6 +2739,12 @@ analysis_result semantic_analysis::template_callee_parts(
             adl_template_found = true;
             return analysis_result::well_formed;
         }
+        /* [temp.variable]: a variable template's specialization called
+           (LLVM's CastTo<T>(x), a function object): an ordinary postfix
+           call of the template-id's value */
+        if (x.unknown_entity && !x.entity && !x.ambiguous &&
+            variable_template_of(x.unknown_entity))
+            return analysis_result::well_formed;
         /* a template-id of no function template analysis knows: what it
            was before */
         if (!written.empty() || !qualified) {
@@ -3246,6 +3262,17 @@ analysis_result semantic_analysis::template_call(
             operator_name =
                 !(next == '_' || (next >= 'a' && next <= 'z') ||
                   (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9'));
+        }
+        /* [over.oper]/1: allocation and deallocation functions are not
+           bound by /6 (LLVM's template operator new(size_t,
+           BumpPtrAllocatorImpl &) beside libc++'s ::operator new(n)) */
+        if (operator_name) {
+            uint32_t at = 8;
+            while (at < length && spelled[at] == ' ')
+                at++;
+            if ((length - at >= 3 && memcmp(spelled + at, "new", 3) == 0) ||
+                (length - at >= 6 && memcmp(spelled + at, "delete", 6) == 0))
+                operator_name = false;
         }
         if (operator_name) {
             template_id = static_cast<bool>(written_at);

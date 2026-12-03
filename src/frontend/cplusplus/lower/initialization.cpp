@@ -282,6 +282,12 @@ bool c_lowering::piecewise_initializer(uint32_t n) const
         x.kind != semantic_kind::zero && !is_glvalue(x) &&
         built_in_place(x.type))
         return true;
+    /* [intro.object]/8: an empty class element's byte may be another
+       member's ([[no_unique_address]]); a compound literal would store a
+       byte over it, store() copies nothing */
+    if (x.kind != semantic_kind::initializer_list &&
+        x.kind != semantic_kind::zero && empty_object(x.type))
+        return true;
     if (x.kind == semantic_kind::initializer_list) {
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)

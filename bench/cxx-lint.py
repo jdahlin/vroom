@@ -95,7 +95,9 @@ def findings(paths, jobs, checks=None):
     from hostenv import BUILD
     db = f'{BUILD}/compile_commands.json'
     if not os.path.exists(db):
-        subprocess.run(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='], check=True, stdout=subprocess.DEVNULL)
+        import vccbuild
+        if vccbuild.build(['compile-commands'], BUILD, unity=False, stdout=subprocess.DEVNULL):
+            sys.exit('cxx-lint: compile-commands failed')
     def wanted(name):
         for p in paths:
             p = os.path.abspath(p)

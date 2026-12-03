@@ -175,13 +175,33 @@ VPRIV void virbuild_lower_body(const virbuild_lowering *d)
 /*
  * Why the function's calls cannot be sibling calls (NULL: those right before a ret can):
  * the callee must not see the frame, so no slot's address may leave the loads, stores
- * and copies that use it (as LLVM's TailCallElim: no escaping alloca).  d (one byte per instruction) may
+ * and copies that use it (as LLVM's TailCallElim: no escaping alloca); one stored in the frame
+ * itself does not, but then what is loaded from that slot counts as such an address.  d (one byte per instruction) may
  * arrive with the instructions already marked that are addresses in the frame.
  */
 VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
                                             const vir::Function *f, uint8_t *d)
 {
     bool ch = true;
+    /* the slots a frame address is stored in (bit 63: some slot not known):
+       what is loaded from one of them may be such an address */
+    uint64_t holds_address = 0;
+    auto in_frame = [&](uint32_t v) {
+        return f->insns[v].op == vir::VIR_OP_SLOTADDR || d[v];
+    };
+    auto slot_bit = [&](uint32_t v) {
+        while (f->insns[v].op == vir::VIR_OP_PTRADD)
+            v = f->insns[v].a;
+        if (f->insns[v].op != vir::VIR_OP_SLOTADDR || f->insns[v].a >= 63)
+            return uint64_t{1} << 63;
+        return uint64_t{1} << f->insns[v].a;
+    };
+    auto may_hold_address = [&](uint32_t v) {
+        uint64_t bit = slot_bit(v), unknown = uint64_t{1} << 63;
+        if (bit == unknown)
+            return holds_address != 0;
+        return (holds_address & (bit | unknown)) != 0;
+    };
 
     while (ch) {
         ch = false;
@@ -195,18 +215,59 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
                 if (x.op == vir::VIR_OP_ASM || x.op == vir::VIR_OP_ASMGOTO ||
                     x.op == vir::VIR_OP_FRAMEADDR ||
                     x.op == vir::VIR_OP_RETADDR ||
-                    x.op == vir::VIR_OP_STACKADDR ||
+                    x.op == vir::VIR_OP_STACKSAVE ||
                     x.op == vir::VIR_OP_VA_START)
                     return "asm or the frame's address";
+                if (x.op == vir::VIR_OP_SETJMP)
+                    return "a call that returns twice";
+                if (x.op == vir::VIR_OP_ALLOCA ||
+                    x.op == vir::VIR_OP_STACKRESTORE)
+                    return "memory below the frame (alloca)";
                 if (vir::op_is_call(x.op) &&
                     virbuild_call_returns_twice(e, &f->insns[x.a]))
                     return "a call that returns twice";
+                if (x.op == vir::VIR_OP_LOAD && in_frame(x.a) && !d[i] &&
+                    (x.type == vir::VIR_TYPE_I64 ||
+                     x.type == vir::VIR_TYPE_PTR ||
+                     x.type == vir::VIR_TYPE_I64X2 ||
+                     x.type == vir::VIR_TYPE_I64X4 ||
+                     x.type == vir::VIR_TYPE_I64X8) &&
+                    may_hold_address(x.a)) {
+                    d[i] = 1;
+                    ch = true;
+                }
+                if (x.op == vir::VIR_OP_MEMCPY && in_frame(x.b) &&
+                    may_hold_address(x.b)) {
+                    if (!in_frame(x.a))
+                        return "a slot's address escapes";
+                    uint64_t bit = slot_bit(x.a);
+                    ch |= !(holds_address & bit);
+                    holds_address |= bit;
+                }
                 vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f),
                                            &x, false);
                 while ((p = vir::operand_iterator_next(&it))) {
-                    if (f->insns[*p].op != vir::VIR_OP_SLOTADDR && !d[*p])
+                    if (!in_frame(*p))
                         continue;
-                    if (x.op == vir::VIR_OP_PTRADD && it.pos == 0) {
+                    if (x.op == vir::VIR_OP_STORE && it.pos == 1 &&
+                        in_frame(x.a)) {
+                        uint64_t bit = slot_bit(x.a);
+                        ch |= !(holds_address & bit);
+                        holds_address |= bit;
+                    } else if (x.op == vir::VIR_OP_BR) {
+                        /* (to a block parameter, which is such an address too) */
+                        const vir::Block *next = &f->blocks[x.a];
+
+                        for (uint32_t q = 0; q < next->parameter_count; q++)
+                            if (f->extra[x.c + q] == *p &&
+                                !d[next->first + q]) {
+                                d[next->first + q] = 1;
+                                ch = true;
+                            }
+                    } else if ((x.op == vir::VIR_OP_PTRADD ||
+                                x.op == vir::VIR_OP_P2I ||
+                                x.op == vir::VIR_OP_I2P) &&
+                               it.pos == 0) {
                         ch |= !d[i];
                         d[i] = 1;
                     } else if (!(((x.op == vir::VIR_OP_LOAD ||
@@ -281,6 +342,13 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
     for (int hop = 0; hop <= 4; hop++) {
         const vir::Insn *t;
 
+        /* a store to this frame's own slot (the results kept in the
+           walker's record): nothing reads it once the function returns */
+        while (j < k->first + k->insn_count &&
+               f->insns[j].op == vir::VIR_OP_STORE &&
+               !(f->insns[j].flags & vir::VIR_INSN_FLAG_VOL) &&
+               f->insns[f->insns[j].a].op == vir::VIR_OP_SLOTADDR)
+            j++;
         if (j >= k->first + k->insn_count)
             return false;
         t = &f->insns[j];
@@ -329,6 +397,11 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
                   !em_tail_target_ok(e, codegen_symbol_canonical(
                                             e->compile_context,
                                             CODEGEN_REFERENCE_INDEX(t->a)))))
+        return false;
+    /* a result in memory: the callee writes where this call says, which a
+       jump would not tell it (arm64's x8 is no argument register of a tail
+       call; x86-64 would return that address, not this function's own) */
+    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VIR_GROUP_SRET)
         return false;
     if (f->insns[i].type == vir::VIR_TYPE_MULTI)
         return virbuild_call_results_returned(f, b, i);

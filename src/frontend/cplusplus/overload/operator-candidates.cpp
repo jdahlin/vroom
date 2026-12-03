@@ -815,8 +815,17 @@ analysis_result semantic_analysis::overloaded_operator(
             }
         } else if (found.entity) {
             const entity &x = entity_table[found.entity];
+            /* (a block-scope using-declaration of the namespace's
+               operator, which keeps argument-dependent lookup
+               ([basic.lookup.argdep]/3: only a block-scope function
+               declaration suppresses it): gtest's Message::operator<< with
+               using ::operator<<) */
+            bool block_using =
+                !is_namespace(found.found_in) &&
+                entity_table[found.found_in].kind != entity_kind::class_type &&
+                entity_table.bound_by_using(found.found_in, name);
             if (x.kind != entity_kind::function || !is_namespace(x.enclosing) ||
-                !is_namespace(found.found_in))
+                (!is_namespace(found.found_in) && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "
@@ -1872,8 +1881,31 @@ analysis_result semantic_analysis::overloaded_operator(
             bool class_operand =
                 type_table[arguments[ai].type.unqualified()].kind ==
                 type_kind::class_type;
+            /* [over.ics.rank]/4: a non-class operand the function takes by
+               a promotion is converted no worse than by any built-in
+               candidate, whose best parameter for it is its promoted type
+               (llvm's MCRegister == X86::SPL, operator==(unsigned) with
+               an enumeration of underlying type unsigned) */
+            bool no_worse = false;
+            if (seq.kind == conversion_sequence::form::standard &&
+                seq.rank != 0 && !class_operand) {
+                fundamental_type promoted = integral_promotion(arguments[ai]);
+                if (entity_index en = enumeration_of(arguments[ai].type))
+                    promoted =
+                        promotion_of(entity_table[en].details().underlying);
+                if (promoted != fundamental_type::none) {
+                    conversion_sequence builtin = implicit_conversion_sequence(
+                        arguments[ai],
+                        qualified_type::make(type_table.fundamental(promoted),
+                                             cv_none),
+                        false);
+                    no_worse =
+                        builtin.kind == conversion_sequence::form::standard &&
+                        seq.rank <= builtin.rank;
+                }
+            }
             if (seq.kind != conversion_sequence::form::standard ||
-                (seq.rank != 0 && !class_operand))
+                (seq.rank != 0 && !class_operand && !no_worse))
                 beats_builtin = false;
         }
         /* [impl.clang] the pointer types of the built-in subscript
