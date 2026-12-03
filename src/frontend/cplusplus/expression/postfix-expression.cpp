@@ -1400,6 +1400,14 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                for a parameter that is no initializer_list or array; one
                that is leaves its template parameter undeduced here */
             any_braced = true;
+            /* ([temp.deduct.call]/1: for P'[N] or std::initializer_list<P'>
+               the elements give P' and N: the list's elements, when they
+               are known) */
+            expression_meaning list_argument;
+            if (braced_deduction_elements(a, list_argument) ==
+                    analysis_result::well_formed &&
+                list_argument.braced_known)
+                e = list_argument;
             arguments.append(e);
             continue;
         }
