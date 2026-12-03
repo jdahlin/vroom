@@ -17,14 +17,14 @@
  *     in this thread, into the .o and dependency file kbuild names (the
  *     vDSO's -mcmodel=tiny and stdin input included); the header cache is
  *     shared by all jobs, everything else is per thread.  What vcc fails on
- *     fails, with vcc's diagnostics (with --backend-sock: goes to clang);
+ *     fails, with vcc's diagnostics;
  *   - links with vld (ld/ld.cpp) in this thread: vmlinux.o, vmlinux and the
  *     vDSO, with --vroom-stubs for the -O0 dead branches (with --ld PROG:
  *     PROG is run instead);
  *   - compiles and links the host programs (no --target) for macOS the same
  *     way: driver/job.cpp without a target writes Mach-O objects, vld's Mach-O
  *     path (platform/darwin/macho-linker.cpp) links them against libSystem.  No
- *     clang, no ld64 (with --backend-sock: they are forwarded there);
+ *     clang, no ld64;
  *   - runs the archiver (ar, var, llvm-ar by argv[0]) itself: utils/ar.cpp;
  *   - runs nm and objcopy (vcc-nm, vcc-objcopy) itself: ld/objcopy.cpp;
  *   - with VCC_DELEGATE=PROG in the request's environment (a build that is
@@ -38,7 +38,7 @@
  *
  * No allocation per request: buffers are mmap'ed once per worker.
  *
- *   vccd [--sock PATH] [--backend-sock PATH] [--ld PATH] [-j N] [--shared-pool]
+ *   vccd [--sock PATH] [--ld PATH] [-j N] [--shared-pool]
  *   -j N            worker threads (default 2 x online CPUs); with --shared-pool
  *                   the budget: compile jobs that run at once (default
  *                   VCC_JOBS, else the cores the process is granted)
@@ -46,11 +46,8 @@
  *                   of the shared pool, links and emit helpers from the same
  *                   budget; waits give the core to the next job
  *                   (doc/quality/WORK-scheduler.md, stage 3)
- *   --backend-sock  a vroomd (clang) for host programs and for TUs vcc fails on
  *   --ld PROG       links run PROG (e.g. vroom-ld) instead of vld in process
  *   VCC_LOG=1   log one line per request to stderr (kind, ms, argv[0..2])
- *   VCC_PP=0    send -E jobs to the backend too (with --backend-sock)
- *   VCC_CC=0    send -c jobs to the backend too (with --backend-sock)
  * On SIGUSR1 (and at exit) the counts are printed: own compiles, failures.
  */
 
@@ -60,9 +57,8 @@
 namespace vccd
 {
 
-const char *backend_socket; /* vroomd (clang), only if given */
 const char *linker_backend; /* links run this (vroom-ld), only if given */
-bool log_requests, own_preprocessor = true, own_compiler = true;
+bool log_requests;
 char self_executable[4096]; /* our own binary (realpath), for a restart */
 uint64_t self_build_id;     /* vccd_build_id of our own binary */
 char tool_directory[4096];  /* where vccd and its shims live (realpath) */
@@ -82,21 +78,11 @@ static bool peer_is_us(int c)
 #endif
 }
 
-enum {
-    OPT_SOCK = 1,
-    OPT_LISTEN_FD,
-    OPT_BACKEND_SOCK,
-    OPT_LD,
-    OPT_LLD,
-    OPT_J,
-    OPT_SHARED_POOL
-};
+enum { OPT_SOCK = 1, OPT_LISTEN_FD, OPT_LD, OPT_LLD, OPT_J, OPT_SHARED_POOL };
 static const common::cmdlib_option options[] = {
     {vccd::OPT_SOCK, "--sock", "PATH", "Listen on a Unix socket.", false},
     {vccd::OPT_LISTEN_FD, "--listen-fd", "FD", "Use an inherited listener.",
      false},
-    {vccd::OPT_BACKEND_SOCK, "--backend-sock", "PATH",
-     "Forward jobs to a backend socket.", false},
     {vccd::OPT_LD, "--ld", "PROG", "Run an external linker.", false},
     {vccd::OPT_LLD, "--lld", "PROG", "Alias for --ld.", false},
     {vccd::OPT_J, "-j", "N", "Set the worker count.", false},
@@ -135,8 +121,6 @@ int main(int argc, char **argv)
             sock = argv[++i];
         else if (option == vccd::OPT_LISTEN_FD)
             listen_fd = atoi(argv[++i]);
-        else if (option == vccd::OPT_BACKEND_SOCK)
-            vccd::backend_socket = argv[++i];
         else if (option == vccd::OPT_LD)
             vccd::linker_backend = argv[++i];
         else if (option == vccd::OPT_LLD)
@@ -146,8 +130,8 @@ int main(int argc, char **argv)
         else if (option == vccd::OPT_SHARED_POOL)
             shared_pool = true;
         else {
-            fprintf(stderr, "usage: vccd [--sock P] [--backend-sock P] [--ld "
-                            "P] [-j N] [--shared-pool]\n");
+            fprintf(stderr, "usage: vccd [--sock P] [--ld P] [-j N] "
+                            "[--shared-pool]\n");
             return 2;
         }
     }
@@ -167,11 +151,6 @@ int main(int argc, char **argv)
                      self);
         }
     }
-    /* without a backend vcc does all of it */
-    vccd::own_preprocessor = !vccd::backend_socket || !getenv("VCC_PP") ||
-                             strcmp(getenv("VCC_PP"), "0");
-    vccd::own_compiler = !vccd::backend_socket || !getenv("VCC_CC") ||
-                         strcmp(getenv("VCC_CC"), "0");
     signal(SIGPIPE, SIG_IGN);
 
     if (!sock) {

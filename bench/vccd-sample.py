@@ -39,7 +39,6 @@ def stage(p):
     pp = any(x.startswith(('pp_', 'lex_tokenize', 'lex_')) or x in ('pp_macro_body_substitute', 'pp_directive_run', 'pp_file_enter', 'pp_header_cache_token_record', 'pp_header_cache_read_record', 'pp_token_expanded_next_slow', 'pp_include_find', 'pp_include_find_inner', 'pp_header_cache_entry_publish', 'eval') for x in p)
     if 'cc_translation_unit_run' in s: return 'preprocess (pulled by parser)' if pp else 'parse + sema'
     if pp: return 'preprocess'
-    if 'vccd_backend_forward' in s: return 'forward to vroomd'
     if 'driver_declaration_cache_materialize' in s or 'cc_translation_unit_run.cold.3' in s: return 'decl cache'
     return 'other'
 busy = idle = 0

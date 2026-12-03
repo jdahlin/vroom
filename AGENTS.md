@@ -236,7 +236,7 @@ relative to it); `TODO.md` stays at the top.
     analysed; one file per job beside it,
     `vccd-internal.h`), the diagnostics store
     (`diagnostics-store.cpp`), the capability table (`capabilities.cpp`) and the warning groups
-    (`warnings.inc`).  Without `--backend-sock` vccd runs the whole kernel
+    (`warnings.inc`).  vccd runs the whole kernel
     build itself: probes, `-E`/`-c`/`-S` (stdin too), links (vld in-process;
     `--ld PROG` spawns one), nm/objcopy behind the `vcc-nm`/`vcc-objcopy`
     shims, and the host programs (vcc + `macho-linker.cpp`, macOS only); nothing

@@ -5,9 +5,8 @@
  * These are pure functions of the request, called by dispatch.c in its order of precedence; they
  * only look at argv.  Being conservative is the rule: a command line that vcc's driver might handle
  * differently from clang (-shared, -x with another language, several inputs, an input that is not a
- * .c or .S) is not ours and goes to the backend or fails, so every option that takes a value is
- * listed in vccd_option_takes_value (a value taken for an input would misclassify the job).  vccd_own_preprocessor and vccd_own_compiler
- * (VCC_PP=0, VCC_CC=0) switch whole kinds off.
+ * .c or .S) is not ours and fails (or goes to VCC_DELEGATE), so every option that takes a value is
+ * listed in vccd_option_takes_value (a value taken for an input would misclassify the job).
  */
 #include "vccd-internal.h"
 
@@ -22,7 +21,7 @@ VPRIV bool request_is_preprocess(const struct vccd::Request *r)
 
     for (int i = 1; i < r->argc; i++)
         e |= !strcmp(r->argv[i], "-E");
-    return e && vccd::own_preprocessor &&
+    return e &&
            (!strcmp(last, "-") ||
             (last[0] != '-' && (strstr(last, ".c") || strstr(last, ".S") ||
                                 strstr(last, ".dts") || strstr(last, ".lds"))));
@@ -132,7 +131,7 @@ VPRIV bool request_is_compile(const struct vccd::Request *r)
 {
     bool c = false, linux_target = false, target = false;
 
-    if (!vccd::own_compiler || !vccd::request_input_find(r))
+    if (!vccd::request_input_find(r))
         return false;
     for (int i = 1; i < r->argc; i++) {
         const char *a = r->argv[i];
@@ -165,38 +164,6 @@ VPRIV bool request_is_compile(const struct vccd::Request *r)
     return c && (linux_target || (VCCD_HOST_PROGRAMS_ENABLED && !target));
 }
 
-/*
- * A host program from one .c in one command (kbuild's hostprogs: fixdep,
- * mk_elfconfig, ...): no -c, -S, -E, no target, an -o.  vcc compiles it to a
- * temporary object and the backend links that with the same options.
- */
-VPRIV bool request_is_host_link(const struct vccd::Request *r)
-{
-    const char *in = vccd::request_input_find(r);
-    size_t n;
-    bool out = false;
-
-    if (!VCCD_HOST_PROGRAMS_ENABLED || !vccd::own_compiler || !in ||
-        !strcmp(in, "-") || (n = strlen(in)) < 3 || strcmp(in + n - 2, ".c"))
-        return false;
-    for (int i = 1; i < r->argc; i++) {
-        const char *a = r->argv[i];
-
-        if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
-            !strcmp(a, "-M") || !strcmp(a, "-MM") || !strcmp(a, "-x") ||
-            !strcmp(a, "-shared") || !strcmp(a, "-emit-llvm") ||
-            !strcmp(a, "-###") || !strcmp(a, "-v") ||
-            !strncmp(a, "-print-", 7) || !strncmp(a, "--target=", 9) ||
-            !strcmp(a, "-target") || !strcmp(a, "-arch"))
-            return false;
-        if (!strcmp(a, "-o") && i + 1 < r->argc)
-            out = true;
-        if (vccd::option_takes_value(a))
-            i++;
-    }
-    return out;
-}
-
 /* VCC_DELEGATE: -c of a named .c file (the last argument), nothing vcc's driver would not do */
 VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
                                         const char *skip)
@@ -205,8 +172,8 @@ VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
     size_t n = strlen(last);
     bool c = false;
 
-    if (!vccd::own_compiler || last[0] == '-' || n < 3 ||
-        strcmp(last + n - 2, ".c") || (skip && *skip && strstr(last, skip)))
+    if (last[0] == '-' || n < 3 || strcmp(last + n - 2, ".c") ||
+        (skip && *skip && strstr(last, skip)))
         return false;
     for (int i = 1; i < r->argc - 1; i++) {
         const char *a = r->argv[i];

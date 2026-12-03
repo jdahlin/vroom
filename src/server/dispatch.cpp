@@ -4,11 +4,11 @@
  *
  * The order of the tests in vccd_request_dispatch is the specification: the tool name first (sh, var/ar, nm,
  * objcopy, vld/ld), then vcc's own queries (--version, -dumpmachine, -print-file-name, --explain,
- * --fix, --vccd-diagnostics), toolchain probes answered from capabilities.c, -E, host programs, and last the compiles, which vcc takes itself and, when a
- * backend is configured, falls back to it for a TU vcc fails on.  Each branch names its kind in
+ * --fix, --vccd-diagnostics), toolchain probes answered from capabilities.c, -E, host programs, and last the compiles, which vcc takes
+ * itself.  Each branch names its kind in
  * *kind (the log and the counters use it) and returns the exit status to send back; a branch that
- * needs the client's umask relies on vccd_request_handle() setting driver_client_umask from VCC_UMASK first.  Without
- * --backend-sock nothing is forwarded: a request vcc cannot do fails, with vcc's diagnostics.  A
+ * needs the client's umask relies on vccd_request_handle() setting driver_client_umask from VCC_UMASK first.  Nothing is
+ * forwarded: a request vcc cannot do fails, with vcc's diagnostics.  A
  * compile that succeeded gets the fixdep step (vccd_compile_fixdep_after) in vccd_request_handle().
  */
 #include "common/attributes.h"
@@ -242,105 +242,6 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                          1);
         return driver::job_run(r->argc, r->argv, &e);
     }
-    if (vccd::backend_socket && vccd::request_is_host_link(r)) {
-        /* vcc compiles, the backend links the object with the command's options */
-        const char *in = vccd::request_input_find(r), *out = nullptr,
-                   *td = getenv("TMPDIR");
-        char tmp[4096],
-            **av = static_cast<char **>(
-                malloc(static_cast<size_t>(r->argc + 4) * sizeof(char *))),
-            **lv;
-        bool deps = false, mt = false;
-        int n = 0, ln = 0, fd, st;
-        int selected_3;
-        if (vccd::log_requests) {
-            selected_3 = 2;
-        } else {
-            selected_3 = -1;
-        }
-        driver::Environment e = {.cwd = r->cwd,
-                                 .outfd = r->fds[1],
-                                 .errfd = selected_3,
-                                 .envp = r->envp,
-                                 .infd = r->fds[0]};
-
-        const char *selected_4;
-        if (td && *td) {
-            selected_4 = td;
-        } else {
-            selected_4 = "/tmp";
-        }
-        snprintf(tmp, sizeof(tmp), "%s/vccd-%s-XXXXXX.o", selected_4, "host");
-        if (!av || (fd = mkstemps(tmp, 2)) < 0) {
-            free(av);
-            goto plain;
-        }
-        close(fd);
-        lv = static_cast<char **>(
-            malloc(static_cast<size_t>(r->argc + 1) * sizeof(char *)));
-        for (int i = 0; i < r->argc; i++) {
-            const char *a = r->argv[i];
-
-            if (!strcmp(a, "-o") && i + 1 < r->argc)
-                out = r->argv[i + 1];
-            deps |= !strncmp(a, "-Wp,-MMD,", 9) || !strncmp(a, "-Wp,-MD,", 8) ||
-                    !strcmp(a, "-MD") || !strcmp(a, "-MMD");
-            mt |= !strcmp(a, "-MT") || !strcmp(a, "-MQ");
-        }
-        /* the compile: -c into the temporary; the dependency target stays the program, as clang's */
-        for (int i = 0; i < r->argc; i++) {
-            if (!strcmp(r->argv[i], "-o") && i + 1 < r->argc) {
-                av[n++] = r->argv[i++];
-                av[n++] = tmp;
-                continue;
-            }
-            av[n++] = r->argv[i];
-        }
-        av[n++] = "-c";
-        if (deps && !mt)
-            av[n++] = "-MT", av[n++] = VUNCONST(char *, out);
-        av[n] = nullptr;
-        if (lv && driver::job_run(n, av, &e) == 0) {
-            /* the link: the object for the source, no dependency options */
-            for (int i = 0; i < r->argc; i++) {
-                const char *a = r->argv[i];
-
-                if (!strncmp(a, "-Wp,-M", 6) || !strcmp(a, "-MD") ||
-                    !strcmp(a, "-MMD") || !strcmp(a, "-MP"))
-                    continue;
-                if ((!strcmp(a, "-MF") || !strcmp(a, "-MT") ||
-                     !strcmp(a, "-MQ")) &&
-                    i + 1 < r->argc) {
-                    i++;
-                    continue;
-                }
-                if (a == in) {
-                    lv[ln++] = tmp;
-                } else {
-                    lv[ln++] = r->argv[i];
-                }
-            }
-            lv[ln] = nullptr;
-            atomic_fetch_add(&vccd::compile_count, 1);
-            atomic_fetch_add(&vccd::forward_count, 1);
-            *kind = "cc-link";
-            st = vccd::backend_forward_argv(r, ln, lv);
-            unlink(tmp);
-            free(av);
-            free(lv);
-            return st;
-        }
-        unlink(tmp);
-        free(av);
-        free(lv);
-        atomic_fetch_add(&vccd::fallback_count, 1);
-        if (vccd::log_requests)
-            fprintf(stderr, "vccd fallback to clang: %s\n", in);
-        *kind = "cc-fallbk";
-        atomic_fetch_add(&vccd::forward_count, 1);
-        return vccd::backend_forward(r, vccd::backend_socket);
-    }
-plain:
     if (driver::mingw_link_wanted(r->argc, r->argv)) {
         /* Windows x64: vcc compiles, vlink (ld_main, this process) links with libvccrt.a */
         driver::Environment e = {.cwd = r->cwd,
@@ -356,7 +257,7 @@ plain:
         atomic_fetch_add(status ? &vccd::failure_count : &vccd::link_count, 1);
         return status;
     }
-    if (vccd::request_is_compile(r) && !vccd::backend_socket) {
+    if (vccd::request_is_compile(r)) {
         /* no fallback: what vcc cannot compile fails, with vcc's diagnostics */
         int status = vccd::compile_in_process(r, nullptr, 0, true);
 
@@ -365,59 +266,12 @@ plain:
                          1);
         return status;
     }
-    if (vccd::request_is_compile(r)) {
-        bool in_stdin = !strcmp(vccd::request_input_find(r), "-");
-        char *src = nullptr;
-        size_t len = 0;
-        int st;
+    /* the rest: host programs (no Linux target), compiled for macOS by vcc, linked by vld */
+    int status = vccd::host_program_compile(r);
 
-        if (in_stdin) {
-            /* read here: a fallback to clang needs the same bytes */
-            if (vccd::fd_read_all(r->fds[0], &src, &len)) {
-                free(src);
-                vccd::request_message_write(r, "%s: error: %s\n",
-                                            "cannot read stdin");
-                return 1;
-            }
-        }
-        if ((st = vccd::compile_in_process(r, src, len, false)) == 0) {
-            free(src);
-            *kind = "cc-own";
-            atomic_fetch_add(&vccd::compile_count, 1);
-            return 0;
-        }
-        atomic_fetch_add(&vccd::fallback_count, 1);
-        if (vccd::log_requests)
-            fprintf(stderr, "vccd fallback to clang: %s\n",
-                    vccd::request_input_find(r));
-        *kind = "cc-fallbk";
-        if (in_stdin) {
-            atomic_fetch_add(&vccd::forward_count, 1);
-            st = vccd::probe_stdin_compile(r, src, len);
-            free(src);
-            return st;
-        }
-    } else if (!vccd::backend_socket) {
-        /* the rest: host programs (no Linux target), compiled for macOS by vcc, linked by vld */
-        int status = vccd::host_program_compile(r);
-
-        *kind = "cc-host";
-        atomic_fetch_add(status ? &vccd::failure_count : &vccd::host_count, 1);
-        return status;
-    } else {
-        *kind = "cc";
-        if (vccd::log_requests) {
-            /* the whole command line: what is still forwarded, and why, is read from here */
-            flockfile(stderr);
-            fputs("vccd forward:", stderr);
-            for (auto entry : common::vspan(r->argv, r->argc))
-                fprintf(stderr, " %s", entry);
-            fputc('\n', stderr);
-            funlockfile(stderr);
-        }
-    }
-    atomic_fetch_add(&vccd::forward_count, 1);
-    return vccd::backend_forward(r, vccd::backend_socket);
+    *kind = "cc-host";
+    atomic_fetch_add(status ? &vccd::failure_count : &vccd::host_count, 1);
+    return status;
 }
 
 } // namespace vccd
