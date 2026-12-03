@@ -2415,6 +2415,20 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     return CONST_UNKNOWN;
                 return pointed_place(state, r, object);
             }
+        /* [class.derived]/2: a member of a base class subobject, the object
+           designated as the derived class (a pointer converted to an
+           indirect base in one step) */
+        {
+            uint32_t inherited = 0;
+            type_kind mk =
+                type_table[entity_table[x.entity_b()].type.unqualified()].kind;
+            if (mk != type_kind::lvalue_reference &&
+                mk != type_kind::rvalue_reference &&
+                find_base_subobject(state, whole, x.entity_b(), inherited)) {
+                object = inherited;
+                return constness::constant;
+            }
+        }
         return CONST_UNKNOWN;
     }
     /* [conv.ptr]/3's and [expr.static.cast]/2's glvalue forms: the base
@@ -3262,16 +3276,36 @@ constness semantic_analysis::base_subobject_place(
         out = place;
         return constness::constant;
     }
-    const constant_value &o = place_value(state, place);
+    if (find_base_subobject(state, place, base, out))
+        return constness::constant;
+    return CONST_UNKNOWN;
+}
+
+/* [class.derived]/2: the place of the base class subobject base in the
+   class object at place: one of its members, or one of an intermediate
+   base's (a pointer converted from the most derived class to an indirect
+   base in one step, as the operand of an overloaded unary operator is) */
+bool semantic_analysis::find_base_subobject(constant_evaluation &state,
+                                            uint32_t place, entity_index base,
+                                            uint32_t &out)
+{
+    const constant_value o = place_value(state, place);
     if (o.kind != constant_value_kind::class_object || !o.designator)
-        return CONST_UNKNOWN;
+        return false;
     const entity &k = entity_table[o.designator];
     for (uint32_t i = 0; i < k.member_count; i++)
         if (class_members[k.first_member + i] == base) {
             out = element_place | (o.first + i);
-            return constness::constant;
+            return true;
         }
-    return CONST_UNKNOWN;
+    for (uint32_t i = 0; i < k.member_count; i++) {
+        entity_index member = class_members[k.first_member + i];
+        if (entity_table[member].base_subobject &&
+            find_base_subobject(state, element_place | (o.first + i), base,
+                                out))
+            return true;
+    }
+    return false;
 }
 
 /* [expr.static.cast]/11: the class object that holds the base subobject at

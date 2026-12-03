@@ -5690,6 +5690,8 @@ class semantic_analysis
     constness base_subobject_place(constant_evaluation &state, uint32_t place,
                                    entity_index base, uint32_t &out,
                                    qualified_type pointer_type, token_index at);
+    bool find_base_subobject(constant_evaluation &state, uint32_t place,
+                             entity_index base, uint32_t &out);
     constness derived_object_place(const constant_evaluation &state,
                                    uint32_t place, entity_index base,
                                    uint32_t &out) const;
