@@ -3653,6 +3653,12 @@ static codegen_value walk_call_emit_t(codegen_context *e, uint32_t n)
         codegen_value v =
             Target::op_call(e, ref, selected_5, args, static_cast<int>(na), var,
                             selected_6, f->base);
+        /* a noreturn callee: what follows is dead until a label, not
+           generated (as the direct emitter and clang, which then neither
+           reference nor emit what only that code calls) */
+        if (Target::is_vir && direct_sym &&
+            (c->syms[direct_sym].flags & cc::AST_SYMBOL_FLAG_NORETURN))
+            e->is_reachable = false;
         codegen_lvalue l = {
             .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = r.slot};
 
@@ -5524,6 +5530,14 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
                 walk_global_constant_value_t<Target>(e, x->a, &cv))
                 return codegen_value_constant(
                     codegen_integer_truncate(c, cv.i, x->ty));
+            /* a const float or double with a constant initializer: its value,
+               as clang at every level (long double keeps its load: cv.f is a
+               double; a NaN too, whose payload cv.f may not keep) */
+            if (codegen_type_is_float(c, x->ty) &&
+                !codegen_type_is_long_double(c, x->ty) &&
+                walk_global_constant_value_t<Target>(e, x->a, &cv) &&
+                !__builtin_isnan(cv.f))
+                return walk_float_constant_t<Target>(e, x->ty, cv.f, 0);
         }
         if (y->sc == cc::AST_STORAGE_REGISTER &&
             codegen_symbol_attributes(c, x->a)->asmname &&

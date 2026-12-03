@@ -8,7 +8,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 {
     codegen_context *e = L->context;
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[in->b]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[in->b]);
     a64_vir_argument *a;
     int32_t stk;
 
@@ -17,6 +17,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     uint8_t gm = 0; /* the x registers the arguments are in */
+    bool reads_all =
+        false; /* x8 (a result in memory) or another register: the call reads x0-x8 */
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[in->b], common::vspan(a, ng), &stk);
@@ -30,7 +32,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 a64_vir_general_register(r) < 8)
                 gm |= static_cast<uint8_t>(1u << a64_vir_general_register(r));
             else if (!a64_vir_register_is_float(r))
-                gm = 0xff; /* (not an argument register: assume all) */
+                reads_all = true;
             continue;
         }
         {
@@ -114,13 +116,15 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record *c = a64_record_emit(e, A64_OP_BL);
 
         c->reference = k->a;
-        c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
+        if (!reads_all)
+            c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     } else {
         a64_record *c = a64_record_emit(e, A64_OP_BLR);
 
         c->rn = static_cast<uint8_t>(
             a64_vir_general_register(L->operand_registers[0]));
-        c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
+        if (!reads_all)
+            c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }
 }
 
@@ -129,19 +133,20 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
 {
     codegen_context *e = L->context;
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[f->signature]),
+             word = a64::vir_parameter_word(f, in);
     a64_vir_argument *a;
     int32_t stk;
 
-    if (ng > A64_VIR_OPERAND_MAX || in->a >= ng)
+    if (ng > A64_VIR_OPERAND_MAX || word >= ng)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_parameter));
     a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * ng));
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[f->signature], common::vspan(a, ng),
                              &stk);
-    if (a[in->a].reg != vir::VIR_REGISTER_NONE) {
-        if (res != vir::VIR_REGISTER_NONE && res != a[in->a].reg)
+    if (a[word].reg != vir::VIR_REGISTER_NONE) {
+        if (res != vir::VIR_REGISTER_NONE && res != a[word].reg)
             a64_vir_fail(L, VIRBUILD_FAILURE(parameter_not_in_register));
         return;
     }
@@ -150,10 +155,10 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
     if (a64_vir_register_is_float(res)) {
         a64_record_emit_memory(
             e, A64_OP_LDF, in->type == vir::VIR_TYPE_F64 ? 3 : 2, 0,
-            a64_vir_vector_register(res), R_FP, 16 + a[in->a].stack_offset);
+            a64_vir_vector_register(res), R_FP, 16 + a[word].stack_offset);
     } else {
-        a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[in->a].size), 0,
+        a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[word].size), 0,
                                a64_vir_general_register(res), R_FP,
-                               16 + a[in->a].stack_offset);
+                               16 + a[word].stack_offset);
     }
 }

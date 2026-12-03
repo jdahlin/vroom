@@ -87,7 +87,7 @@ VPRIV bool a64_vir_call_is_sibling_candidate(a64_vir_context *L, uint32_t b,
                                              uint32_t i)
 {
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->insns[i].b]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[f->insns[i].b]);
     a64_vir_argument *a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     int32_t stk;
