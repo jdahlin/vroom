@@ -1042,6 +1042,21 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
                     t, enumeration))
                 return false;
         }
+        /* [impl.clang] a captureless lambda's closure as a member
+           compares as nothing (isCapturelessLambda): no data member */
+        if (record.kind == type_kind::class_type &&
+            entity_table[record.entity].details().lambda) {
+            const entity &closure = entity_table[record.entity];
+            bool captures = false;
+            for (uint32_t i = 0; i < closure.member_count; i++) {
+                const entity &m =
+                    entity_table[class_members[closure.first_member + i]];
+                if (m.kind == entity_kind::variable && m.nonstatic_member)
+                    captures = true;
+            }
+            if (!captures)
+                continue;
+        }
         if (record.kind == type_kind::class_type) {
             bool member = false;
             if (!defaulted_equality_subobjects(record.entity, member))

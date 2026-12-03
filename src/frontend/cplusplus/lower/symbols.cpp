@@ -42,7 +42,10 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
     /* [impl.clang]: an entity whose type has no linkage (an unnamed
        class's) cannot be named in another translation unit, so its symbol
        is local, its name unmangled as an external one's */
-    else if (x.defined && without_linkage(x.type))
+    /* (a deduced return type is not part of the declared type,
+       [dcl.spec.auto]/3: a function returning a closure keeps its
+       linkage) */
+    else if (x.defined && !x.placeholder_return && without_linkage(x.type))
         storage = cc::AST_STORAGE_STATIC;
     else if (!x.defined && x.kind == entity_kind::variable)
         storage = cc::AST_STORAGE_EXTERN;
