@@ -279,6 +279,24 @@ semantic_analysis::conversion_function_declared_by(entity_index c,
     return 0;
 }
 
+/*
+ * [class.copy.elision]/3: the object a return statement names is first an
+ * rvalue; a conversion to a type that is no class does not see that unless
+ * a conversion function is ref-qualified ([class.conv.fct]/1,
+ * [over.match.funcs]/5), and then the function chosen is the lvalue's.
+ * True when none of the class's, nor a base's, is.
+ */
+bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
+{
+    if (base_has_conversion_functions(c))
+        return false;
+    for (entity_index f = own_conversion_functions(c); f;
+         f = entity_table[f].details().next_overload)
+        if (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue))
+            return false;
+    return true;
+}
+
 bool semantic_analysis::base_has_conversion_functions(entity_index c) const
 {
     const entity &x = entity_table[c];

@@ -273,11 +273,12 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
            or not.  (Another class result is move_to_other_class's; a
            result that is no class, by a conversion function, is not
            analysed) */
-        if (m.type.unqualified() != returns.unqualified())
+        if (m.type.unqualified() == returns.unqualified())
+            m.category = value_category::xvalue;
+        else if (!conversion_ignores_value_category(object.entity))
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
-        m.category = value_category::xvalue;
     } else if (movable && m.category == value_category::lvalue &&
                object.kind == type_kind::class_type &&
                tokens.files.behavior.has(language_feature::rvalue_references) &&
@@ -292,11 +293,12 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                       .implicit)) {
         /* [class.copy.elision]/3, [class.copy.ctor]/8: an implicitly-declared
            move constructor is selected for an xvalue of the same class type. */
-        if (m.type.unqualified() != returns.unqualified())
+        if (m.type.unqualified() == returns.unqualified())
+            m.category = value_category::xvalue;
+        else if (!conversion_ignores_value_category(object.entity))
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move with an implicit move constructor");
-        m.category = value_category::xvalue;
     }
     /* a void operand, or (an extension) one in a function returning void,
        is evaluated and discarded */

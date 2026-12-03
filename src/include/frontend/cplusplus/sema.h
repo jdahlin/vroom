@@ -9428,6 +9428,7 @@ class semantic_analysis
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     entity_index own_conversion_functions(entity_index c) const;
+    bool conversion_ignores_value_category(entity_index c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of
        class c and of its bases that no conversion function to the same type
        in a nearer class hides, appended to out; false when one is a
