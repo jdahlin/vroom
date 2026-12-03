@@ -123,6 +123,13 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
        not say: not yet) */
     bool sysv_vector_bytes = codegen_type_is_vector(c, t) &&
                              !codegen_type_is_bool_vector(c, t) && size <= 8;
+    /* (a packed boolean vector as clang passes it: of up to 64 lanes its
+       bits as an integer of their size, or 33 to 64 of them as a double;
+       past 128 lanes in memory both ways.  65 to 128 lanes, one argument
+       per lane: not yet) */
+    if (!CODEGEN_IS_WIN64(c) && codegen_type_is_bool_vector(c, t) &&
+        (size <= 8 || T(c, t)->n > 128))
+        sysv_vector_bytes = true;
     /* Windows x64: a record of 1, 2, 4 or 8 bytes in one general register, another by reference
        to the caller's copy (a result through a hidden pointer), as the direct emitter's
        x64w_classify.  A vector and __int128 go by reference too, and come back in
