@@ -163,7 +163,7 @@ cc::ast_qualified_type c_lowering::debug_enum_type(entity_index e,
         return debug_enums[e];
     const entity x = analysis.entity_table[e];
     cc::ast_qualified_type underlying =
-        fundamental(x.enum_properties().underlying, at);
+        fundamental(Enumeration(e).underlying(), at);
     gather_enumerators();
     owned_array<uint32_t> enumerators;
     for (entity_index i = first_enumerator[e]; i; i = next_enumerator[i]) {
@@ -179,7 +179,7 @@ cc::ast_qualified_type c_lowering::debug_enum_type(entity_index e,
     cc::ast_qualified_type made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
         enumerators.data(), static_cast<uint32_t>(enumerators.size()),
-        x.enum_properties().scoped);
+        Enumeration(e).scoped());
     debug_enums[e] = made;
     return made;
 }
@@ -194,7 +194,7 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
     case type_kind::enumeration:
-        if (!analysis.entity_table[r.entity].enum_properties().complete())
+        if (!Enumeration(r.entity).complete())
             return 0;
         made = debug_enum_type(r.entity, at);
         break;

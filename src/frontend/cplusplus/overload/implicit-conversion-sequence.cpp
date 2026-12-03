@@ -140,15 +140,15 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
            [conv.integral]/1, [conv.fpint]/2, [conv.bool]: the rest are
            Conversions; a scoped enumeration converts implicitly to nothing
            ([dcl.enum]/10) */
-        const EnumProperties &e = entity_table[f.entity].enum_properties();
+        Enumeration e(f.entity);
         if (!e.complete())
             return of_form(sequence::form::unknown);
-        if (e.scoped || !arithmetic_type(tf))
+        if (e.scoped() || !arithmetic_type(tf))
             return of_form(sequence::form::bad);
-        if (e.fixed_underlying && tf == e.underlying) {
+        if (e.fixed_underlying() && tf == e.underlying()) {
             s.rank = 1;
             s.to_underlying = true;
-        } else if (tf == e.promoted) {
+        } else if (tf == e.promoted()) {
             s.rank = 1;
         }
         return s;

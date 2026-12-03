@@ -18,10 +18,17 @@ namespace cplusplus
 
 types::types()
 {
+    outer = thread_types;
+    thread_types = this;
     records.append(type());
     slots.resize(64);
     for (type_index &slot : slots)
         slot = 0;
+}
+
+types::~types()
+{
+    thread_types = outer;
 }
 
 uint32_t types::hash(const type &t,

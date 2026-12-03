@@ -472,7 +472,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             if (set[k] && deduced[k].kind == template_argument::kind_t::value &&
                 y.kind == template_argument::kind_t::value &&
                 deduced[k].value == y.value && is_integral(y.type) &&
-                unscoped_enumeration(deduced[k].type))
+                Type(deduced[k].type).enumeration().unscoped())
                 continue;
             if (set[k] && !(deduced[k] == y))
                 return false;

@@ -18,6 +18,7 @@ entities::~entities()
 {
     entity_details_table = outer_details;
     enum_properties_table = outer_enum_records;
+    thread_entities = outer_entities;
 }
 
 entities::entities()
@@ -26,6 +27,8 @@ entities::entities()
     entity_details_table = &detail_records;
     outer_enum_records = enum_properties_table;
     enum_properties_table = &enum_records;
+    outer_entities = thread_entities;
+    thread_entities = this;
     records.append(entity());
     declarations.append(entity_declaration());
     slots.resize(64);

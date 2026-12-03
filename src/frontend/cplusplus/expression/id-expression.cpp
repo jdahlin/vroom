@@ -1156,7 +1156,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
            in its enclosing scope (enum_specifier) */
         entity_index e = entity_table.find(c, name);
         if (!e || entity_table[e].kind != entity_kind::enumerator) {
-            if (!entity_table[c].enum_properties().complete())
+            if (!Enumeration(c).complete())
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator not found in an enum without a fixed "

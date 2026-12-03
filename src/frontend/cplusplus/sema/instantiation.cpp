@@ -1418,7 +1418,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
             entity_table.find(instantiations.at_index(index).specialization,
                               tokens.identifier(enum_name));
         if (!me || entity_table[me].kind != entity_kind::enumeration ||
-            !entity_table[me].enum_properties().scoped)
+            !Enumeration(me).scoped())
             now = true;
     }
     if (!now && o.definition.is(syntax_kind::simple_declaration) &&
@@ -2276,7 +2276,7 @@ bool semantic_analysis::enumerator_value(entity_index e,
     fundamental_type underlying = fundamental_of(x.type);
     const struct type &record = type_table[x.type.unqualified()];
     if (record.kind == type_kind::enumeration)
-        underlying = enum_properties(x.type).underlying;
+        underlying = Type(x.type).enumeration().underlying();
     if (!fundamental_type_is_signed(tokens.files.behavior, underlying) ||
         static_cast<int64_t>(x.value) >= 0)
         return false;

@@ -906,7 +906,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                    enumerator has the underlying type of that enumeration
                    type" */
                 entity_index other = enumeration_of(m.type);
-                if (other && unscoped_enumeration(m.type))
+                if (other && Type(m.type).enumeration().unscoped())
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
                     if (fundamental_of(m.type) == fundamental_type::none &&
