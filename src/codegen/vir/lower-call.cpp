@@ -133,8 +133,22 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
             a->is_sse_up = false;
             a->piece_bytes = 16;
         }
+        /* (a record of one 32- or 64-byte vector: in a ymm or zmm register
+           where the function has them, as the vector; else in memory) */
+        walk_argument wide;
+        if (a->is_wide_record)
+            x64_classify(e, t, &wide, unnamed);
+        if (a->is_wide_record && !wide.is_in_memory) {
+            memset(a, 0, sizeof *a);
+            a->size = size;
+            a->align = static_cast<uint32_t>(size);
+            a->is_vector = true;
+            a->eightbyte_count = 1;
+            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+            return;
+        }
         if ((a->is_x87 && !a->is_in_memory) || a->is_sse_up ||
-            a->is_wide_record || a->bool_lane_count ||
+            (a->is_wide_record && !a->is_in_memory) || a->bool_lane_count ||
             a->align > virbuild_align_limit(a)) {
             snprintf(e->vir_builder->failure_detail,
                      sizeof e->vir_builder->failure_detail,
@@ -172,7 +186,19 @@ VPRIV void virbuild_classify(codegen_context *e, cc::ast_qualified_type t,
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
         size > 16) {
-        x64w_classify(e, t, a, unnamed);
+        x64_classify(e, t, a, unnamed);
+        /* (in one ymm or zmm register, where the function has them: AVX,
+           AVX-512F) */
+        if (!a->is_in_memory && a->is_sse_up && !a->split_register_bytes) {
+            memset(a, 0, sizeof *a);
+            a->size = size;
+            a->is_unnamed = unnamed;
+            a->align = static_cast<uint32_t>(size);
+            a->is_vector = true;
+            a->eightbyte_count = 1;
+            a->classes[0] = a->classes[1] = WALK_ARGUMENT_SSE;
+            return;
+        }
         if (a->is_in_memory) {
             a->is_record = true;
             a->is_vector = false;

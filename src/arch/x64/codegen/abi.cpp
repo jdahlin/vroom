@@ -315,6 +315,98 @@ static uint32_t x64_abi_bool_lane_count(cc::Context *c,
 
 VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
                                   walk_argument *a);
+static uint64_t x64_abi_vector_register_bytes(x86_features features)
+{
+    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+        return 64;
+    if (x86_feature_has(features, X86_FEATURE_AVX))
+        return 32;
+    return 16;
+}
+
+/* [x86-64 psABI 3.2.3] a named __m256 or __m512 (or a record of one) is SSE
+   and SSEUPs: one register, where there is one that wide */
+static bool x64_abi_in_one_register(uint64_t size, uint64_t width)
+{
+    return (size == 32 || size == 64) && size <= width;
+}
+
+/* a wider vector result is split over up to four registers, else it goes
+   through the hidden pointer (clang): the bytes in each, 0 for the pointer */
+static uint64_t x64_abi_result_split(uint64_t size, uint64_t width)
+{
+    if (size < 32 || size / width > 4)
+        return 0;
+    if (size < width)
+        return size;
+    return width;
+}
+
+/* whether caller and callee, with vector registers of these widths, would
+   place a value differently */
+static void x64_abi_bool_vector_check(codegen_context *e, uint64_t size,
+                                      bool bool_vector, x86_features features)
+{
+    if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
+        codegen_fatal_report(e, e->current_location,
+                             "x86-64: AVX vector argument or return ABI is not "
+                             "supported yet (PLAN-x86.md)");
+}
+
+/* Clang retains the i1-vector ABI through singleton aggregate wrappers. */
+/* -mgeneral-regs-only, -mno-sse: no value may travel in a vector or x87 register */
+VPRIV void x64_classify(codegen_context *e, cc::ast_qualified_type t,
+                        walk_argument *a, bool unnamed)
+{
+    if (e->msabi) {
+        x64w_classify(e, t, a, unnamed);
+        return;
+    }
+    x64_abi_classify_named(e, t, a);
+    if (CODEGEN_IS_WIN64(e->compile_context) && a->is_x87)
+        a->is_x87 =
+            false; /* sysv_abi on Windows: long double results through the hidden pointer too (clang) */
+    a->is_unnamed = unnamed;
+    uint32_t fn;
+    if (e->walk_state->inline_call) {
+        fn = e->walk_state->inline_call->function;
+    } else {
+        fn = e->walk_state->function_symbol;
+    }
+    x86_features features = cc::x86_features_get(e->compile_context, fn);
+    uint64_t width = x64_abi_vector_register_bytes(features);
+    bool bool_vector =
+        a->is_vector && (a->bool_lane_count ||
+                         codegen_type_is_bool_vector(e->compile_context, t));
+    /* Unnamed wide vectors/records use the overflow area, never YMM/ZMM. */
+    if (!unnamed)
+        x64_abi_bool_vector_check(e, a->size, bool_vector, features);
+    bool wide_vector = a->is_vector && !bool_vector && a->size > 16 &&
+                       !x64_abi_vector_of_int128(e->compile_context, t);
+    if (!unnamed && (wide_vector || a->is_wide_record) &&
+        x64_abi_in_one_register(a->size, width)) {
+        a->is_in_memory = false;
+        a->is_sse_up = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = WALK_ARGUMENT_SSE;
+        a->align = 32;
+        if (a->size == 64)
+            a->align = 64;
+    } else if (wide_vector) {
+        uint64_t split = x64_abi_result_split(a->size, width);
+
+        a->is_sse_up = split != 0;
+        a->split_register_bytes = static_cast<uint8_t>(split);
+    }
+    if (a->is_in_memory && a->is_sse_up && x64_target_has_no_simd(e))
+        a->is_sse_up =
+            false; /* a 32-byte vector: returned in memory, not xmm0:xmm1 */
+    if (a->is_x87 ||
+        (!a->is_in_memory && a->eightbyte_count &&
+         (a->classes[0] == WALK_ARGUMENT_SSE ||
+          (a->eightbyte_count > 1 && a->classes[1] == WALK_ARGUMENT_SSE))))
+        x64_nofp(e);
+}
 
 VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
                                   walk_argument *a)
