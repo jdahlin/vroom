@@ -198,15 +198,16 @@ struct virbuild_context {
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \
-    256 /* a landing pad's exception, to its _Unwind_Resume */
+    263 /* a landing pad's exception, to its _Unwind_Resume */
 inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
-    192;                                              /* float names 192..254 */
-inline constexpr auto VIRBUILD_RESULT_VARIABLE = 255; /* the result variable */
-inline constexpr auto VIRBUILD_JUMP_VARIABLE = 257;
+    192; /* float names 192..254 */
+inline constexpr auto VIRBUILD_RESULT_VARIABLE =
+    255; /* the result variables: 255 + piece, 8 pieces */
+inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
 #define VIRBUILD_SELECTOR_VARIABLE                                             \
-    258 /* a landing pad's selector, for its catch scopes' dispatch */
+    265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
-    259 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+    266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
@@ -402,6 +403,28 @@ VPRIV void virbuild_vector_half(codegen_context *e, int ra, int at,
 VPRIV void virbuild_vector_dot(codegen_context *e, uint32_t vt, const int *r,
                                const codegen_lvalue *d);
 VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes);
+namespace codegen
+{
+VPRIV void virbuild_wide_unpack(codegen_context *e, codegen_value v,
+                                uint32_t words[2]);
+VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
+                                               codegen_value v,
+                                               cc::ast_qualified_type from,
+                                               cc::ast_qualified_type to);
+VPRIV int virbuild_bool_vector_result(codegen_context *e,
+                                      cc::ast_qualified_type t, uint32_t *n);
+VPRIV uint32_t virbuild_bool_lane_load(codegen_context *e, int raddr,
+                                       uint32_t i);
+VPRIV uint32_t virbuild_bool_vector_result_pack16(codegen_context *e,
+                                                  int raddr);
+VPRIV uint32_t virbuild_bool_vector_result_pack(codegen_context *e, int raddr,
+                                                uint32_t n);
+VPRIV bool virbuild_small_vector_result(codegen_context *e,
+                                        cc::ast_qualified_type t, uint32_t *n,
+                                        uint32_t *es, uint32_t *stride);
+VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
+                                                 cc::ast_qualified_type t);
+} // namespace codegen
 VPRIV void virbuild_vector_binary(codegen_context *e, uint32_t op,
                                   uint32_t code, uint32_t vt, int lane, int ra,
                                   int rb, const codegen_lvalue *d, int at = 0);

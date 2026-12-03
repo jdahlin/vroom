@@ -74,7 +74,8 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         }
         if (memory || ni + gp > 6 || nf + pieces - gp > 8) {
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = (off + align - 1) & -align;
+            off = ((off - 16 + align - 1) & -align) +
+                  16; /* (from the area's start) */
             if (g < words) {
                 *stack = static_cast<int>(off + 8 * static_cast<int>(g));
                 return vir::VIR_REGISTER_NONE;
@@ -339,6 +340,29 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 namespace x64
 {
+VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
+                                            uint32_t sig)
+{
+    uint32_t ni = VIR_GROUP_KIND(f->extra[sig + 1]) == vir::VIR_GROUP_SRET,
+             nf = 0, align = 16;
+    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
+        uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
+        uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), g = 0;
+        for (uint32_t j = 0; j < pieces; j++)
+            g += VIR_GROUP_CLASS(w0, j) == vir::VIR_CLASS_INT;
+        if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM || ni + g > 6 ||
+            nf + pieces - g > 8) {
+            uint32_t a = 1u << VIR_GROUP_ALIGN_LOG2(w1);
+            if (a > align)
+                align = a;
+        } else {
+            ni += g;
+            nf += pieces - g;
+        }
+    }
+    return align;
+}
+
 /* the named arguments of the function's signature: general and vector registers taken, and
    the end of the named stack arguments (as x64_vir_argument_register counts them) */
 static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
@@ -357,7 +381,7 @@ static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
         if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM || ni + g > 6 ||
             nf + pieces - g > 8) {
             int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
-            off = (off + align - 1) & -align;
+            off = ((off - 16 + align - 1) & -align) + 16;
             off += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
         } else {
             ni += g;

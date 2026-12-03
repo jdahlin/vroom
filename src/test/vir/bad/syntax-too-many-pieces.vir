@@ -1,6 +1,6 @@
-; a register group of five pieces
+; a register group of nine pieces
 vir 1
 target x86_64-linux
-sig %s = (int:int:int:int:int) -> int
+sig %s = (int:int:int:int:int:int:int:int:int) -> int
 ; ---
-bad/syntax-too-many-pieces.vir:4:27: at most 4 pieces in a group
+bad/syntax-too-many-pieces.vir:4:43: at most 8 pieces in a group

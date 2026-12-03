@@ -686,6 +686,10 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
+    /* (a realigned frame keeps the stack pointer aligned as much below it:
+       a call's 32- or 64-byte aligned stack arguments) */
+    if (A > 16)
+        frame = (frame + A - 1) & -static_cast<int64_t>(A);
     bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&

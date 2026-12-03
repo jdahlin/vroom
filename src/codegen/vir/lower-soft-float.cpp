@@ -340,6 +340,37 @@ uint32_t operand_get(codegen_context *e, SoftKind s, codegen_value *v)
 
 namespace codegen
 {
+/* binary128 <-> __int128: __fixtfti, __fixunstfti, __floattitf,
+   __floatuntitf, the integer as its two words */
+VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
+                                               codegen_value v,
+                                               cc::ast_qualified_type from,
+                                               cc::ast_qualified_type to)
+{
+    cc::Context *c = e->compile_context;
+    int fk = KIND(c, from), tk = KIND(c, to);
+    bool to_wide = tk == cc::AST_TYPE_INT128 || tk == cc::AST_TYPE_UINT128;
+    if (!to_wide && fk != cc::AST_TYPE_INT128 && fk != cc::AST_TYPE_UINT128)
+        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+    if (to_wide) {
+        int helper = CODEGEN_LIBRARY_FIXUNSTFTI;
+        if (tk == cc::AST_TYPE_INT128)
+            helper = CODEGEN_LIBRARY_FIXTFTI;
+        uint32_t x = quad_get(e, &v);
+        return virbuild_wide_helper_call(e, helper, to, from, 1, &x);
+    }
+    int helper = CODEGEN_LIBRARY_FLOATUNTITF;
+    if (fk == cc::AST_TYPE_INT128)
+        helper = CODEGEN_LIBRARY_FLOATTITF;
+    uint32_t words[2];
+    virbuild_wide_unpack(e, v, words);
+    codegen_value r = virbuild_wide_helper_call(e, helper, to, from, 1, words);
+    uint32_t x =
+        virbuild_register_read(e, r.register_number, vir::VIR_TYPE_I64X2);
+    virbuild_tfree(e, r.register_number);
+    return quad_object(e, x);
+}
+
 VPRIV bool virbuild_type_is_soft_float(codegen_context *e,
                                        cc::ast_qualified_type t)
 {
@@ -583,7 +614,7 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
         integer = to;
     if (codegen_type_is_wide(c, integer) ||
         virbuild_walk_type_size(c, integer) > 8)
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        return virbuild_quad_wide_convert(e, v, from, to);
     if (fs == SOFT_QUAD) {
         int size = virbuild_walk_type_size(c, to);
         bool sgn = virbuild_walk_type_is_signed(c, to);
