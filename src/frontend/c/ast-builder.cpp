@@ -832,7 +832,8 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
        the arguments converted to the signature's types first */
     if (b->id == cc::CC_BUILTIN_X86_SIMD ||
         b->id == cc::CC_BUILTIN_X86_INSTRUCTION ||
-        b->id == cc::CC_BUILTIN_X86_STENCIL) {
+        b->id == cc::CC_BUILTIN_X86_STENCIL ||
+        b->id == cc::CC_BUILTIN_X86_PCMPSTR) {
         const cc::ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
         cc::IdList typed;
         cc::id_list_init(&typed);
@@ -846,12 +847,28 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
             return cc::builtin_x86_instruction_build(c, b, &typed, t, 0);
         if (b->id == cc::CC_BUILTIN_X86_STENCIL)
             return cc::builtin_x86_stencil_build(c, b, &typed, t, 0);
+        if (b->id == cc::CC_BUILTIN_X86_PCMPSTR)
+            return cc::builtin_x86_pcmpstr_build(c, b, &typed, t, 0);
         return cc::builtin_x86_simd_build(c, b, &typed, t, 0);
     }
+    if (b->id == cc::CC_BUILTIN_ISFPCLASS && count == 2)
+        return cc::builtin_isfpclass_build(c, b, args, 0);
     cc::IdList list;
     cc::id_list_init(&list);
     for (auto arg : common::vspan(args, count))
         cc::id_list_append(c, &list, arg);
+    /* (nan of a string folding does not know: the library's, as C's) */
+    if ((b->id == cc::CC_BUILTIN_NAN || b->id == cc::CC_BUILTIN_NANF ||
+         b->id == cc::CC_BUILTIN_NANS) &&
+        count == 1) {
+        uint32_t n = cc::builtin_node_new(c, b->id, t, 0, &list);
+        cc::Value cv;
+        if (cc::eval(c, n, &cv) &&
+            (cv.kind == cc::CC_VALUE_INTEGER || cv.kind == cc::CC_VALUE_FLOAT))
+            return n;
+        return cc::builtin_library_call_build(c, b, cc::builtin_type(c, b), t,
+                                              &list, 0);
+    }
     return cc::builtin_node_new(c, b->id, t, 0, &list);
 }
 

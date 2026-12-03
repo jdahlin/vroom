@@ -60,11 +60,8 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
-    if (e->vir_try) { /* the VIR walker: the function falls back (codegen/vir/) */
-        if (!e->vir_failure_reason)
-            e->vir_failure_reason = fmt;
-        return;
-    }
+    /* (the walk goes on, as clang's, to report the function's other errors;
+       the unit's error count keeps its object from being written) */
     {
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
@@ -80,16 +77,9 @@ codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
     pp::diag_report_site_pc = __builtin_return_address(0);
     va_list ap;
 
-    if (e->vir_try) { /* the VIR walker: no diagnostic, the function falls back (codegen/vir/) */
-        if (!e->vir_failure_reason) {
-            e->vir_failure_reason = fmt;
-            va_start(ap, fmt);
-            vsnprintf(e->vir_failure_message, sizeof e->vir_failure_message,
-                      fmt, ap);
-            va_end(ap);
-        }
-        _longjmp(e->bail_jump, 1);
-    }
+    if (e->vir_try &&
+        !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
+        e->vir_failure_reason = VIRBUILD_FAILURE(emitter_error);
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);
@@ -236,7 +226,6 @@ static void ecx_free(codegen_context *e, port::JobRegion *r)
 #ifdef VCC_WASM
     wasm_ecx_free(e);
 #endif
-    walk_context_free(e);
     virbuild_walk_context_free(e);
 }
 
@@ -290,12 +279,10 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
         wasm_emit_function(e, it);
     } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION &&
                CODEGEN_IS_X64(c)) {
-        if (!virbuild_function_try(e, it))
-            walk_function_emit(e, it);
+        codegen::virbuild_function_compile(e, it);
     } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION) {
-        if (!codegen_round_chunk_reuse(e, it) &&
-            !virbuild_function_try(e, it) && !a64_walker_function_try(e, it))
-            emit_function(e, it);
+        if (!codegen_round_chunk_reuse(e, it))
+            codegen::virbuild_function_compile(e, it);
     } else {
         codegen_data_object_emit(e, it);
     }
@@ -680,15 +667,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
-    const char *items_2;
-    if (o->optimize.vir) {
-        items_2 = o->vir_aid.passes;
-    } else {
-        items_2 = nullptr;
-    }
-    virbuild_pass_switch_read(&E.vir_pass_switch, items_2);
-    if (o->optimize.vir && o->vir_aid.functions)
-        virbuild_function_list_read(&E, o->vir_aid.functions);
+    virbuild_pass_switch_read(&E.vir_pass_switch, o->vir_aid.passes);
     E.record_statistics = getenv("VCC_REC_STATS") != nullptr;
     E.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     /* wasm64: objects from the text, through arch/wasm/as */
@@ -711,7 +690,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.float_facts[s] = CODEGEN_FLOAT_FACT_BAD;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
-    if (!WASM(c) && virbuild_is_enabled(o))
+    if (!WASM(c))
         E.once = codegen_function_once_flags(c);
     if (E.once)
         codegen_inline_sizes_init(

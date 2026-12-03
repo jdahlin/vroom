@@ -6,9 +6,11 @@
  * -fno-NAME says otherwise (the last one given wins, wherever -O stands).  doc/OPTIMIZATION.md
  * is the same in prose, with what a level contains that has no option.
  *
+ * Every function goes through VIR (codegen/vir/) at every level; what VIR cannot compile
+ * is an error.
  *   -O0            VIR with its required construction passes
  *   -O1 -Og -O     VIR and the walker's local optimizations
- *   -O2 -Os -Oz    functions go through VIR (codegen/vir/); what VIR cannot build is -O1's code
+ *   -O2 -Os -Oz    ... and VIR's optimizations
  *   -O3 -Ofast     ... with the loop vectorizer
  *
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
@@ -78,11 +80,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         return false;
     no = !strncmp(a + 2, "no-", 3);
     name = a + (no ? 5 : 2);
-    if (!strcmp(name, "a64-walker"))
-        v->a64_walker = !no;
-    else if (!strcmp(name, "vir-lower"))
-        v->build_only = no;
-    else if (!strcmp(name, "vir-ssa-dominators"))
+    if (!strcmp(name, "vir-ssa-dominators"))
         v->ssa_dominators = !no;
     else if (!strcmp(name, "vir-verify"))
         v->verify = !no;
@@ -121,8 +119,6 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->map_function = name + 17;
     else if (!no && !strncmp(name, "vir-passes=", 11))
         v->passes = name + 11;
-    else if (!no && !strncmp(name, "vir-functions=", 14))
-        v->functions = name + 14;
     else if ((row = driver::optimization_find(name)) >= 0) {
         if (no) {
             job->optimization[row] = static_cast<signed char>(-1);
@@ -138,8 +134,6 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
     bool on[cc::CC_OPTIMIZATION_COUNT];
-    bool vir;
-
     for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++) {
         if (job->optimization[i]) {
             on[i] = job->optimization[i] > 0;
@@ -147,9 +141,8 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
             on[i] = job->optimization_level >= driver::optimizations[i].level;
         }
     }
-    vir = on[driver::DRIVER_OPT_vir];
     cc::Optimizations result = {
-#define X(field, name, level) .field = vir && on[DRIVER_OPT_##field],
+#define X(field, name, level) .field = on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)
 #undef X
     };

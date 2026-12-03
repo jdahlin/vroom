@@ -44,6 +44,76 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
     return cc::lowering_sequence(c, pre[5], n);
 }
 
+/* __builtin_isfpclass(x, mask) of its two arguments (the C++ front end's
+   calls too, ast-builder.cpp) */
+CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
+                                            const cc::Builtin *b,
+                                            const uint32_t *argv, uint32_t loc)
+{
+    i128 mask;
+    uint32_t pre;
+    cc::IdList args;
+    cc::id_list_init(&args);
+    cc::id_list_append(c, &args, argv[0]);
+    cc::id_list_append(c, &args, argv[1]);
+    if (!cc::type_is_float(c, AST_NODE(args.v[0])->ty)) {
+        cc::report_error(c, AST_NODE(args.v[0])->loc,
+                         "floating point classification requires argument "
+                         "of floating point type (passed in '%s')",
+                         cc::tyname(c, AST_NODE(args.v[0])->ty));
+        return cc::node_error_new(c, loc);
+    }
+    if (!cc::constant_integer(c, args.v[1], &mask)) {
+        cc::report_error(c, loc, "argument to '%s' must be a constant integer",
+                         b->name);
+        return cc::node_error_new(c, loc);
+    }
+    if (mask < 0 || mask > 1023) {
+        cc::report_error(
+            c, loc, "argument value %lld is outside the valid range [0, 1023]",
+            static_cast<long long>(mask));
+        return cc::node_error_new(c, loc);
+    }
+    uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args.v[0]), &pre);
+    cc::IdList unary;
+    cc::id_list_init(&unary);
+    cc::id_list_append(c, &unary, cc::node_rvalue(c, a));
+    uint32_t sign =
+        cc::builtin_node_new(c, cc::CC_BUILTIN_SIGNBIT,
+                             cc::type_basic(cc::AST_TYPE_INT), loc, &unary);
+    /* Each pair is the negative/positive membership bit, except NaNs,
+		 * whose class is determined by the quiet bit rather than their sign. */
+    const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
+    uint32_t member[5];
+    for (int i = 0; i < 5; i++) {
+        uint32_t neg = cc::node_integer_new(
+            c, !!(mask & (static_cast<i128>(1) << bits[i][0])),
+            cc::type_basic(cc::AST_TYPE_INT), loc);
+        uint32_t pos = cc::node_integer_new(
+            c, !!(mask & (static_cast<i128>(1) << bits[i][1])),
+            cc::type_basic(cc::AST_TYPE_INT), loc);
+        uint32_t cond;
+        if (i) {
+            cond = sign;
+        } else {
+            cond = cc::builtin_node_new(c, cc::CC_BUILTIN_ISSIGNALING,
+                                        cc::type_basic(cc::AST_TYPE_INT), loc,
+                                        &unary);
+        }
+        member[i] = cc::conditional_build(c, cond, neg, pos, loc);
+    }
+    uint32_t n = cc::conditional_build(c, a, member[3], member[4], loc);
+    const int ids[] = {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF,
+                       cc::CC_BUILTIN_ISNORMAL};
+    for (int i = 2; i >= 0; i--)
+        n = cc::conditional_build(
+            c,
+            cc::builtin_node_new(c, ids[i], cc::type_basic(cc::AST_TYPE_INT),
+                                 loc, &unary),
+            member[i], n, loc);
+    return cc::lowering_sequence(c, pre, n);
+}
+
 CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
                                             const cc::Builtin *b, uint32_t loc,
                                             bool *handled)
@@ -53,72 +123,14 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
     switch (b->id) {
     case cc::CC_BUILTIN_ISFPCLASS: {
         *handled = true;
-        i128 mask;
         unsigned nargs = 2;
-        uint32_t pre;
 
         cc::builtin_arguments_parse(c, &args);
         if (args.n != nargs) {
             cc::builtin_arity_check(c, loc, nargs, &args);
             return cc::node_error_new(c, loc);
         }
-        if (!cc::type_is_float(c, AST_NODE(args.v[0])->ty)) {
-            cc::report_error(c, AST_NODE(args.v[0])->loc,
-                             "floating point classification requires argument "
-                             "of floating point type (passed in '%s')",
-                             cc::tyname(c, AST_NODE(args.v[0])->ty));
-            return cc::node_error_new(c, loc);
-        }
-        if (!cc::constant_integer(c, args.v[1], &mask)) {
-            cc::report_error(
-                c, loc, "argument to '%s' must be a constant integer", b->name);
-            return cc::node_error_new(c, loc);
-        }
-        if (mask < 0 || mask > 1023) {
-            cc::report_error(
-                c, loc,
-                "argument value %lld is outside the valid range [0, 1023]",
-                static_cast<long long>(mask));
-            return cc::node_error_new(c, loc);
-        }
-        uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args.v[0]), &pre);
-        cc::IdList unary;
-        cc::id_list_init(&unary);
-        cc::id_list_append(c, &unary, cc::node_rvalue(c, a));
-        uint32_t sign =
-            cc::builtin_node_new(c, cc::CC_BUILTIN_SIGNBIT,
-                                 cc::type_basic(cc::AST_TYPE_INT), loc, &unary);
-        /* Each pair is the negative/positive membership bit, except NaNs,
-		 * whose class is determined by the quiet bit rather than their sign. */
-        const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
-        uint32_t member[5];
-        for (int i = 0; i < 5; i++) {
-            uint32_t neg = cc::node_integer_new(
-                c, !!(mask & (static_cast<i128>(1) << bits[i][0])),
-                cc::type_basic(cc::AST_TYPE_INT), loc);
-            uint32_t pos = cc::node_integer_new(
-                c, !!(mask & (static_cast<i128>(1) << bits[i][1])),
-                cc::type_basic(cc::AST_TYPE_INT), loc);
-            uint32_t cond;
-            if (i) {
-                cond = sign;
-            } else {
-                cond = cc::builtin_node_new(c, cc::CC_BUILTIN_ISSIGNALING,
-                                            cc::type_basic(cc::AST_TYPE_INT),
-                                            loc, &unary);
-            }
-            member[i] = cc::conditional_build(c, cond, neg, pos, loc);
-        }
-        uint32_t n = cc::conditional_build(c, a, member[3], member[4], loc);
-        const int ids[] = {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF,
-                           cc::CC_BUILTIN_ISNORMAL};
-        for (int i = 2; i >= 0; i--)
-            n = cc::conditional_build(
-                c,
-                cc::builtin_node_new(
-                    c, ids[i], cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
-                member[i], n, loc);
-        return cc::lowering_sequence(c, pre, n);
+        return cc::builtin_isfpclass_build(c, b, args.v, loc);
     }
     case cc::CC_BUILTIN_FPCLASSIFY: {
         *handled = true;

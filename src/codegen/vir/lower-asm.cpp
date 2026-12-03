@@ -6,6 +6,7 @@
 #include "../walk/proto.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "preir.h"
+#include "common/softfloat.h"
 
 namespace codegen
 {
@@ -36,6 +37,7 @@ struct AsmPlan {
     uint8_t slot_reg;
     int lane; /* vector outputs and inputs: the lane's bytes (0: a scalar) */
     bool low; /* ... v0-v7 only ("x", "y") */
+    bool raw; /* a register operand of a float or record type: its bytes */
     uint32_t bits; /* more descriptor bits (an SVE operand's) */
 };
 
@@ -247,7 +249,12 @@ void asm_output_store(codegen_context *e, const AsmPlan *o, uint32_t v)
     else
         name = virbuild_treg(e);
     virbuild_register_write(e, name, v);
-    virbuild_walk_lvalue_store_register(e, &o->lvalue, o->ast_type, name);
+    if (o->raw)
+        virbuild_store(e, name, &o->lvalue,
+                       static_cast<int>(
+                           codegen_type_size(e->compile_context, o->ast_type)));
+    else
+        virbuild_walk_lvalue_store_register(e, &o->lvalue, o->ast_type, name);
     virbuild_tfree(e, name);
 }
 
@@ -342,6 +349,14 @@ void asm_alternative_choose(codegen_context *e, const ast_asm_statement *a,
                 cons[i] = "=r";
                 continue;
             }
+            /* (an input in memory only that is no lvalue, a constant: the
+               next alternative, if there is one) */
+            if (i >= a->nout && alt + 1 < alternatives &&
+                strpbrk(copy + 1, "mo") && !strpbrk(copy + 1, "rgqQxXinI") &&
+                !asm_is_lvalue(c, a->ops[i].expr)) {
+                valid = false;
+                break;
+            }
             int r = asm_fixed_letter(true, copy);
             if (r >= 0) {
                 if ((occupied | early) >> r & 1)
@@ -399,6 +414,23 @@ uint32_t asm_integer_type(codegen_context *e, cc::ast_qualified_type t)
         return vir::VIR_TYPE_PTR;
     if (!codegen_type_is_integer(c, t) || codegen_type_is_bitint(c, t) ||
         size == 0 || size > 8)
+        return vir::VIR_TYPE_VOID;
+    if (size == 8)
+        return vir::VIR_TYPE_I64;
+    return vir::VIR_TYPE_I32;
+}
+
+/* a float or a record of 1, 2, 4 or 8 bytes in a general register ("r":
+   its bytes, as clang): the integer type of its register, else
+   VIR_TYPE_VOID */
+uint32_t asm_raw_type(codegen_context *e, cc::ast_qualified_type t)
+{
+    cc::Context *c = e->compile_context;
+    uint64_t size = codegen_type_size(c, t);
+
+    if (!codegen_type_is_float(c, t) && !codegen_type_is_record_like(c, t))
+        return vir::VIR_TYPE_VOID;
+    if (size != 1 && size != 2 && size != 4 && size != 8)
         return vir::VIR_TYPE_VOID;
     if (size == 8)
         return vir::VIR_TYPE_I64;
@@ -691,7 +723,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
         if (N(a->ops[i].expr)->op == cc::AST_NODE_VARIABLE &&
             strpbrk(c->strs[a->ops[i].constraint - 1].s, "in") &&
-            walk_parameter_constant_get(e, N(a->ops[i].expr)->a, &bound[i]))
+            virbuild_walk_parameter_constant_get(e, N(a->ops[i].expr)->a,
+                                                 &bound[i]))
             bound_mask |= 1ull << i;
     AsmPlan *plan =
         static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));
@@ -792,7 +825,9 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         }
         if (strpbrk(cs, letters.vector) && !reg_ok) {
             o->type = asm_vector_type(e, o->ast_type, &o->lane);
-            if (x64 && o->lane == 8)
+            if (x64 &&
+                codegen_type_is_vector(e->compile_context, o->ast_type) &&
+                codegen_type_size(e->compile_context, o->ast_type) == 8)
                 o->type = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (o->type == vir::VIR_TYPE_VOID || (a->nlabel && x64))
                 asm_fail(e, "a vector output of this type, or of asm goto");
@@ -823,6 +858,10 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (!reg_ok)
             asm_fail(e, "an output in no register or memory");
         o->type = asm_integer_type(e, o->ast_type);
+        if (o->type == vir::VIR_TYPE_VOID) {
+            o->type = asm_raw_type(e, o->ast_type);
+            o->raw = true;
+        }
         if (o->type == vir::VIR_TYPE_VOID)
             asm_fail(e, "a register output of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
@@ -835,7 +874,14 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             o->reg = static_cast<uint8_t>(r);
         else
             o->reg = vir::VIR_REGISTER_NONE;
-        if (o->inout) {
+        if (o->inout && o->raw) {
+            int q = virbuild_treg(e);
+            virbuild_load(e, q, &o->lvalue,
+                          static_cast<int>(codegen_type_size(c, o->ast_type)),
+                          false);
+            o->value = virbuild_register_read(e, q, o->type);
+            virbuild_tfree(e, q);
+        } else if (o->inout) {
             codegen_lvalue l2 = o->lvalue;
             codegen_value v = virbuild_walk_lvalue_reload(e, &l2, o->ast_type);
 
@@ -932,7 +978,9 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
 
-            if (x64 && o->lane == 8)
+            if (x64 &&
+                codegen_type_is_vector(e->compile_context, o->ast_type) &&
+                codegen_type_size(e->compile_context, o->ast_type) == 8)
                 vt = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
             if (vt == vir::VIR_TYPE_VOID)
                 asm_fail(e, "a vector input of this type");
@@ -1002,10 +1050,40 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (!reg_ok)
             asm_fail(e, "an input in no register, memory or immediate");
         uint32_t ty = asm_integer_type(e, o->ast_type);
+        uint32_t raw = vir::VIR_TYPE_VOID;
         if (ty == vir::VIR_TYPE_VOID)
+            raw = asm_raw_type(e, o->ast_type);
+        if (ty == vir::VIR_TYPE_VOID && raw == vir::VIR_TYPE_VOID)
             asm_fail(e, "a register input of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
-        o->value = virbuild_walker_value_get(e, &v, ty);
+        if (raw != vir::VIR_TYPE_VOID &&
+            codegen_type_is_float(c, o->ast_type)) {
+            /* (a float's bits) */
+            uint32_t ft = vir::VIR_TYPE_F64;
+            if (raw == vir::VIR_TYPE_I32)
+                ft = vir::VIR_TYPE_F32;
+            if (codegen_type_size(c, o->ast_type) < 4)
+                asm_fail(e, "a register input of a half");
+            o->value = virbuild_insn_append(
+                e, vir::VIR_OP_BITCAST, raw, 0,
+                virbuild_walker_value_get(e, &v, ft), 0, 0);
+        } else if (raw != vir::VIR_TYPE_VOID) {
+            /* (a record's bytes, from the address the walker gives) */
+            int address = virbuild_walk_value_to_register(e, &v);
+            codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
+                                 .register_number =
+                                     static_cast<uint8_t>(address)};
+            int q = virbuild_treg(e);
+            virbuild_load(e, q, &at,
+                          static_cast<int>(codegen_type_size(c, o->ast_type)),
+                          false);
+            o->value = virbuild_register_read(e, q, raw);
+            virbuild_tfree(e, q);
+            v = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                            .register_number = static_cast<uint8_t>(address));
+        } else {
+            o->value = virbuild_walker_value_get(e, &v, ty);
+        }
         if (v.kind == CODEGEN_VALUE_REGISTER)
             virbuild_tfree(e, v.register_number);
         int r = asm_register_variable(e, en);

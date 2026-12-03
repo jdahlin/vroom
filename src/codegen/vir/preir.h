@@ -208,6 +208,14 @@ inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
     265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+/* the locals and promoted fields a function may have as variables: a block's
+   parameters (one per variable at most) stay under VIR_MAX_BPARAM; the rest
+   stay in their slots */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
+    VIR_MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
+/* ... in a function built again after a failure: few enough that no
+   instruction has more operands than the allocator takes (512) */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
@@ -242,6 +250,16 @@ namespace codegen
  * fallthrough block, a block per label.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
+/* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
+   lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
+inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
+/* the limit of the function being built */
+inline uint32_t virbuild_local_variable_max(const codegen_context *e)
+{
+    if (e->vir_local_variable_max)
+        return e->vir_local_variable_max;
+    return VIRBUILD_LOCAL_VARIABLE_MAX;
+}
 /* an SVE operand (A64_ASM_OPERAND_SVE, its address in the register): its z
    or p register's number, VIR_ASM_SVE_PREDICATE for a p, and whether the
    lowering loads it before the template (VIR_ASM_SVE_READ) and stores it
@@ -580,5 +598,25 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
 
 /* pipeline.c */
 VPRIV bool virbuild_function_emit(codegen_context *e);
+
+struct walk_argument;
+namespace codegen
+{
+/* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */
+VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
+VPRIV uint32_t virbuild_half_piece_load(codegen_context *e,
+                                        const codegen_lvalue *at);
+VPRIV void virbuild_half_piece_store(codegen_context *e, uint32_t v,
+                                     const codegen_lvalue *at);
+VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
+                                    cc::ast_qualified_type rt,
+                                    const cc::ast_qualified_type *types,
+                                    const uint32_t *values, int n);
+/* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
+VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
+                                  cc::ast_qualified_type t);
+VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
+                               cc::ast_qualified_type t);
+} // namespace codegen
 
 #endif

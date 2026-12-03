@@ -333,7 +333,11 @@ template <class Target>
 static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n);
 template <class Target>
 void walk_value_free_t(codegen_context *e, const codegen_value *v);
-template <class Target> static codegen_value walk_value_from_register_t(int r);
+template <class Target> static codegen_value walk_value_from_register_t(int r)
+{
+    return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                       .register_number = (uint8_t)r);
+}
 template <class Target>
 int walk_value_to_register_t(codegen_context *e, codegen_value *v);
 template <class Target>

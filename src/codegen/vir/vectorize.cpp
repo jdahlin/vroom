@@ -433,7 +433,11 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
-            if (V->insns[w[0]].insn.type == S->ity &&
+            /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no
+               pcmpeqq or pcmpgtq) */
+            bool x64_wide_lanes = CODEGEN_IS_X64(S->context->compile_context) &&
+                                  S->ity == vir::VIR_TYPE_I64;
+            if (V->insns[w[0]].insn.type == S->ity && !x64_wide_lanes &&
                 virbuild_vectorize_info_is_lane(o[0]) &&
                 virbuild_vectorize_info_is_lane(o[1])) {
                 r.kind = VIRBUILD_VECTORIZE_KIND_MASK;
@@ -2568,8 +2572,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
     /* the innermost loops: -fvectorize makes them vector loops, -fhoist-loop-constants makes
 	   their constants in front of them; neither with -mgeneral-regs-only (VIRBUILD_PASS_FLAG_VECTOR_GATE) */
     if ((!on->vectorize && !on->hoist_loop_constants) ||
-        e->unit->options->general_regs_only ||
-        !virbuild_is_enabled(e->unit->options))
+        e->unit->options->general_regs_only)
         return;
     hs = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n0) + 1) * sizeof *hs));

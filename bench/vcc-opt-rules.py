@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Bounded optimization checks of the direct emitter, compiled and run at every level.
+"""Bounded optimization cases, compiled and run at every level.
 
-The checks of the code's shape are written for the direct emitter, so they run
-at -O0 and -O1 (DIRECT_LEVELS); -O2 and -O3 are VIR's (doc/OPTIMIZATION.md),
-compiled and, with --run, run, but their shape is not checked here.  What VIR
-does not yet do of these rules is in TODO.md.
+The checks of the code's shape were written for the direct emitter, which is
+gone (doc/OPTIMIZATION.md): every level is VIR's, so the cases are compiled
+and, with --run, run, but their shape is not checked (DIRECT_LEVELS is
+empty).  What VIR does not yet do of these rules is in TODO.md.
 
   bench/vcc-opt-rules.py --target x86_64-linux-gnu --run
   bench/vcc-opt-rules.py --target aarch64-linux-gnu --run
@@ -30,7 +30,7 @@ from hostenv import BUILD, R, llvm
 
 
 # the levels whose code the direct emitter makes: the shape checks run at these alone
-DIRECT_LEVELS = (0, 1)
+DIRECT_LEVELS = ()	# (the direct emitter is gone: every level is VIR's)
 
 def run(cmd, env=None):
     p = subprocess.run([str(x) for x in cmd], capture_output=True, text=True, timeout=60, env=env)
@@ -997,7 +997,7 @@ def execute(args, directory, assembly, arch, source, level):
     else:
         if getattr(args, 'tail_obj', False):
             run([args.vpp, f'--target={args.target}', f'-O{level}',
-                 *(['-fno-vir'] if level in DIRECT_LEVELS else []), '-ffreestanding',
+                 '-ffreestanding',
                  '-fno-stack-protector',
                  '-fasynchronous-unwind-tables' if args.cfi else '-fno-asynchronous-unwind-tables',
                  *(['-foptimize-sibling-calls'] if args.sibling_calls == 'on' else
@@ -1102,7 +1102,6 @@ def main():
             for level in range(4):
                 assembly = directory / f'{rule}-O{level}.s'
                 run([args.vpp, f'--target={args.target}', f'-O{level}',
-                     *(['-fno-vir'] if level in DIRECT_LEVELS else []),
                      '-ffreestanding', '-fno-stack-protector',
                      *(['-fasynchronous-unwind-tables'] if args.cfi else []),
                      *(['-foptimize-sibling-calls'] if args.sibling_calls == 'on' else
@@ -1126,14 +1125,6 @@ def main():
                 print(f'{args.target} {rule} O{level}: ' +
                       ('codegen' if checked else 'compile') +
                       (' and execution' if args.run else '') + ' OK')
-            if rule in ['sdivconst', 'unusedinit', 'switchvalues']:
-                # Check the debugging escape hatch independently of O0.
-                assembly = directory / (rule + '-noopt.s')
-                run([args.vpp, f'--target={args.target}', '-O1', '-fno-vir',
-                     '-ffreestanding', '-fno-stack-protector', '-S', source, '-o', assembly],
-                    env={**os.environ, 'VCC_NOOPT': '1'})
-                check(assembly.read_text(), arch, optimized=False)
-                print(f'{args.target} {rule} O1 VCC_NOOPT: codegen OK')
     return 0
 
 

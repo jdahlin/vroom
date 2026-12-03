@@ -312,7 +312,8 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         VIR_OP_PROJ: /* a landing pad's exception and selector: x0, x1; a call's result pieces */
         if (f->insns[in->a].op == vir::VIR_OP_LANDINGPAD)
             x->result = VIR_REGISTER_MAKE(0, in->b ? 1 : 0);
-        else if (f->insns[in->a].op == vir::VIR_OP_CALL)
+        else if (f->insns[in->a].op == vir::VIR_OP_CALL ||
+                 f->insns[in->a].op == vir::VIR_OP_INVOKE)
             x->result =
                 a64_vir_result_register(f->extra[f->insns[in->a].b + 1], in->b);
         else if (f->insns[in->a].op == vir::VIR_OP_ASM)

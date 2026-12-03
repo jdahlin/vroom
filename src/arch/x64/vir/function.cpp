@@ -231,8 +231,10 @@ bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
         if (x64_vir_argument_register(f, in->b, k, &stack, ms) !=
             vir::VIR_REGISTER_NONE)
             return false;
-        /* (a record copied to the stack: its address needs a register) */
-        if (x64_vir_stack_object_size(f, in->b, k, ms))
+        /* (a record copied to the stack: its address needs a register,
+           unless it is a slot's) */
+        if (x64_vir_stack_object_size(f, in->b, k, ms) &&
+            f->insns[f->extra[in->c + 1 + k]].op != vir::VIR_OP_SLOTADDR)
             return false;
     }
     return true;
@@ -279,9 +281,14 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     bool variadic =
         (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &
          cc::AST_TYPE_FLAG_VARIADIC) != 0;
-    bool spframe = e->unit->options->omit_frame_pointer && !guarded &&
-                   !variadic && !e->unit->cleanups_disabled && !ms &&
-                   !moves_stack && !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
+    /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
+       fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
+    const attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
+    bool interrupt = fattrs && fattrs->interrupt;
+    bool spframe = !interrupt && e->unit->options->omit_frame_pointer &&
+                   !guarded && !variadic && !e->unit->cleanups_disabled &&
+                   !ms && !moves_stack &&
+                   !(f->flags & vir::VIR_FUNCTION_FLAG_EH);
     bool r10 = true;
     uint64_t cs =
         (1u << RBX) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);
@@ -300,6 +307,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
                 if (a > outgoing_align)
                     outgoing_align = a;
             }
+    if (interrupt && outgoing_align < 32)
+        outgoing_align = 32;
     realigned = realigned || outgoing_align > 16;
     if (realigned) {
         spframe = false;
@@ -331,13 +340,18 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         regs.wide[1] = X64_VIR_HIGH_VECTORS;
         regs.alloc[1] |= X64_VIR_HIGH_VECTORS;
     }
-    *why = VIRBUILD_FAILURE(x64_unsupported_target_option);
-    if (x64_target_has_no_simd(e))
-        return false;
-    const attrs *attrs = codegen_symbol_attributes(e->compile_context, sym);
-    if (attrs && attrs->interrupt) {
-        *why = VIRBUILD_FAILURE(x64_interrupt_function);
-        return false;
+    /* no SSE2 (-mno-sse2, -mgeneral-regs-only): integers only, no vector register allocated */
+    if (x64_target_has_no_simd(e)) {
+        regs.alloc[1] = 0;
+        regs.callee[1] = 0;
+        for (uint32_t i = 1; i < f->insn_count; i++) {
+            uint32_t ty = f->insns[i].type;
+            if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
+                vir::type_is_vector(ty)) {
+                *why = VIRBUILD_FAILURE(x64_unsupported_target_option);
+                return false;
+            }
+        }
     }
     for (uint32_t i = 1; i < f->constant_count; i++)
         if (f->insns[i].op != vir::VIR_OP_ICONST &&
@@ -539,6 +553,9 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     x64_begin(e, sym);
     e->x64_context->stack_pointer_frame = spframe;
     e->x64_context->interrupt = e->x64_context->local_register_count = 0;
+    if (interrupt)
+        e->x64_context->interrupt = static_cast<int>(
+            T(e->compile_context, e->compile_context->syms[sym].ty)->n);
     e->walk_state->statement_depth =
         e->walk_state->temporary_slot_in_use_count =
             e->walk_state->temporary_slot_free_count = 0;
@@ -547,6 +564,21 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     e->walk_state->label_count = 0;
     e->walk_state->stack_pointer_needed = false;
     e->walk_state->canary = 0;
+    if (interrupt) {
+        /* the hardware frame's address in rdi, the error code (or vector) in rsi: where the
+           parameters' constraints expect them (rbp + 8: the error code, if any) */
+        int frame_offset = 8;
+        if (e->x64_context->interrupt == 2)
+            frame_offset = 16;
+        codegen_lvalue frame = {.kind = CODEGEN_LVALUE_REGISTER,
+                                .register_number = RBP,
+                                .offset = frame_offset};
+        x64_record_emit_memory(e, X64_OP_LEA, 8, RDI, &frame, false);
+        if (e->x64_context->interrupt == 2) {
+            frame.offset = 8;
+            x64_record_emit_memory(e, X64_OP_LD, 8, RSI, &frame, false);
+        }
+    }
     /* exceptions: the walker's table state, filled per invoke and landing pad (instructions.cpp) */
     {
         walk_state *W = e->walk_state;
@@ -582,11 +614,11 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (guarded) {
         /* the canary's slot first, above every local (as the walker's, statement.cpp) */
         e->walk_state->canary =
-            static_cast<int32_t>(walk_slot_temporary(e, 8, 8));
+            static_cast<int32_t>(virbuild_walk_slot_temporary(e, 8, 8));
         e->walk_state->stack_pointer_needed = true;
     }
     if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VIR_GROUP_SRET) {
-        L.result_pointer_slot = walk_slot_temporary(e, 8, 8);
+        L.result_pointer_slot = virbuild_walk_slot_temporary(e, 8, 8);
         codegen_lvalue at = {.kind = CODEGEN_LVALUE_FRAME,
                              .offset = L.result_pointer_slot};
         int incoming = RDI;
@@ -598,17 +630,17 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     if (variadic && !ms)
         x64::vir_variadic_save_area_store(&L);
     L.uses_ymm = L.vector_size > 16;
-    codegen::virbuild_slots_place(e, f, L.slot, walk_slot_temporary);
+    codegen::virbuild_slots_place(e, f, L.slot, virbuild_walk_slot_temporary);
     virbuild_debug_locals_place(e, L.slot);
     /* spill slots, the largest first (no padding between them) */
     for (uint32_t want = 64; want >= 4; want >>= 1)
         for (uint32_t k = 0; k < V->allocation.spill_count; k++)
             if (V->allocation.slot_sizes[k] == want)
-                L.spill[k] =
-                    walk_slot_temporary(e, want, std::min<uint32_t>(want, 16));
+                L.spill[k] = virbuild_walk_slot_temporary(
+                    e, want, std::min<uint32_t>(want, 16));
     for (auto &entry : common::vspan(L.label, f->block_count))
-        entry = walk_label_new(e);
-    L.ret = walk_label_new(e);
+        entry = virbuild_walk_label_new(e);
+    L.ret = virbuild_walk_label_new(e);
     uint32_t *layout = V->lowering_layout = static_cast<uint32_t *>(
         common::vector_reserve(V->lowering_layout, &V->lowering_layout_capacity,
                                5 * f->block_count, sizeof(uint32_t)));
@@ -651,7 +683,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp)
         V->allocation.callee[0] |= cs & ~(UINT64_C(1) << RBP);
-    for (int r = 0; r < 16; r++) {
+    for (int r = 0; r < 16 && !interrupt; r++) {
         if (V->allocation.callee[0] >> r & 1)
             x64_callee_save_use(e, r);
         if (V->allocation.callee[1] >> r & 1)

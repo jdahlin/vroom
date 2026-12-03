@@ -2,13 +2,12 @@
 """What each arm64 record clean-up pass changes (doc/quality/VIR-MIGRATION.md, "Order" step 1).
 
 vpp counts per pass, with VCC_REC_STATS=1, the records it changes, removes or
-adds, separately for functions that came through VIR's lowering and through
-the direct emitter (stderr: "vcc rec-pass: path=vir pass=copies_1 runs=N
-changed=N removed=N added=N", src/arch/a64/codegen/opt.cpp).  This harness runs
-vpp -c over TU sets twice, at -O1 (the direct emitter) and at -O2 (VIR),
-and prints per pass the records changed (changed + removed + added) in each
-mode, most active in VIR's mode first: the top of the table moves into VIR
-first, a pass at the bottom only needs deleting.
+adds in the functions VIR's lowering made (stderr: "vcc rec-pass: path=vir
+pass=copies_1 runs=N changed=N removed=N added=N",
+src/arch/a64/codegen/opt.cpp).  This harness runs vpp -c over TU sets twice,
+at -O1 and at -O2, and prints per pass the records changed (changed + removed +
+added) at each level, most active at -O2 first: the top of the table is what
+VIR could do itself, a pass at the bottom only needs deleting.
 
   bench/record-passes.py [-j 3] [-n 300] [--set suites,kernel,sqlite] [--bin-dir DIR] [-v]
 
@@ -18,9 +17,8 @@ bench/hostenv.py, a seeded random sample of -n, default 300), `sqlite` (the
 amalgamation of work/sqlite, bench/sqlite/run.py).  A set that is not there is
 reported and left out.  A TU that vpp rejects is counted and left out.
 
-Columns: `direct` the -O1 run (the direct emitter); `vir` and `fallback`
-the -O2 run, functions lowered by VIR and functions VIR gave up on that
-the direct emitter then did.  `-v` adds the changed/removed/added split.
+Columns: `O1` and `O2`, the two runs.  `-v` adds the changed/removed/added
+split.
 """
 import importlib.util, os, random, re, subprocess, sys
 from collections import defaultdict
@@ -58,9 +56,9 @@ BIN = os.environ.get('VCC_BIN', BUILD)
 VPP = os.environ.get('VPP', f'{BIN}/vpp')
 T = f'{R}/src/test'
 LINE = re.compile(rb'^vcc rec-pass: path=(\w+) pass=(\w+) runs=(\d+) changed=(\d+) removed=(\d+) added=(\d+)$')
-MODES = [('direct', ['-O1']), ('O2', ['-O2'])]	# (the level after the TU's own -O)
-COLS = [('direct', 'direct'), ('O2', 'vir'), ('O2', 'direct')]	# (mode, path)
-HEAD = ['direct', 'vir', 'fallback']
+MODES = [('O1', ['-O1']), ('O2', ['-O2'])]	# (the level after the TU's own -O)
+COLS = [('O1', 'vir'), ('O2', 'vir')]	# (mode, path)
+HEAD = ['O1', 'O2']
 LENIENT = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
            '-Wno-error=int-conversion', '-Wno-error=incompatible-pointer-types', '-Wno-error=return-type',
            '-Wno-error=incompatible-function-pointer-types', '-fno-strict-aliasing', '-ffp-contract=off']
@@ -144,8 +142,8 @@ def run_set(name, tus):
 
 
 def table(name, tot, ok, bad):
-    print(f'\n== {name}: {ok["direct"]} TUs compiled (-O1), {ok["O2"]} (-O2); '
-          f'rejected: {bad["direct"]} / {bad["O2"]}')
+    print(f'\n== {name}: {ok["O1"]} TUs compiled (-O1), {ok["O2"]} (-O2); '
+          f'rejected: {bad["O1"]} / {bad["O2"]}')
     cols = [tot[m] for m, _ in COLS]
     keys = [(m, pth) for m, pth in COLS]
 
@@ -156,7 +154,7 @@ def table(name, tot, ok, bad):
     fn = passes and 'functions' in passes
     passes = [p for p in passes if p != 'functions']
     if fn:
-        print('functions through the clean-ups: ' + ', '.join(f'{HEAD[i]} {get(i, "functions")[0]}' for i in range(3)))
+        print('functions through the clean-ups: ' + ', '.join(f'{HEAD[i]} {get(i, "functions")[0]}' for i in range(len(COLS))))
 
     def chg(v):
         return v[1] + v[2] + v[3]
@@ -164,14 +162,14 @@ def table(name, tot, ok, bad):
     print(f'{"pass":<15}' + ''.join(f'{h + " runs":>14}{h + " chg":>14}' for h in HEAD))
     for p in passes:
         row = f'{p:<15}'
-        for i in range(3):
+        for i in range(len(COLS)):
             v = get(i, p)
             row += f'{v[0]:>14}{chg(v):>14}'
         print(row)
     if verbose:
         print('  split changed/removed/added:')
         for p in passes:
-            print(f'  {p:<15}' + ''.join('{:>26}'.format('/'.join(map(str, get(i, p)[1:]))) for i in range(3)))
+            print(f'  {p:<15}' + ''.join('{:>26}'.format('/'.join(map(str, get(i, p)[1:]))) for i in range(len(COLS))))
 
 
 def main():

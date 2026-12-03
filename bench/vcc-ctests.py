@@ -15,8 +15,7 @@ Suites (src/test/, see the README there):
                                          reference, vcc must exit 0 silently
          /* vcc-threads-same */          -S output must be the same with
                                          VCC_THREADS=1 and 8 (four builds)
-         /* vcc-skip-vflags: F */        not run when --vflags has F (a VIR-only
-                                         feature under -fno-vir)
+         /* vcc-skip-vflags: F */        not run when --vflags has F
          /* vcc-timeout: S */            vcc's compile must finish in S seconds
          /* vcc-ref-timeout: S */        clang reference limit (1..600; default 60)
                                          (default 60): a bound on compile time

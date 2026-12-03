@@ -220,8 +220,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             int stack;
             x->operands[k + 1] =
                 x64_vir_argument_register(f, i->b, k, &stack, callms);
+            /* (a record copied to the stack from a slot: the copy reads
+               the slot itself) */
             if (x->operands[k + 1] == vir::VIR_REGISTER_NONE &&
-                !x64_vir_stack_object_size(f, i->b, k, callms))
+                (!x64_vir_stack_object_size(f, i->b, k, callms) ||
+                 f->insns[f->extra[i->c + 1 + k]].op == vir::VIR_OP_SLOTADDR))
                 x->mem |= 1u << (k + 1);
         }
         const vir::Insn *callee = &f->insns[i->a];
@@ -412,13 +415,13 @@ VPRIV void vir_variadic_save_area_store(x64_vir_context *L)
     codegen_context *e = L->context;
     x64_lowering_context *X = e->x64_context;
     int gp, fp, stack;
-    uint32_t skip = walk_label_new(e);
+    uint32_t skip = virbuild_walk_label_new(e);
     record *j;
 
     vir_named_arguments_count(L->function, &gp, &fp, &stack);
     X->general_register_arguments = gp, X->float_register_arguments = fp;
     X->stack_argument_bytes = stack;
-    X->variadic_save_slot = walk_slot_permanent(e, 48 + 128, 16);
+    X->variadic_save_slot = virbuild_walk_slot_permanent(e, 48 + 128, 16);
     for (int k = gp; k < 6; k++) {
         codegen_lvalue d = x64_fr(X->variadic_save_slot + 8 * k);
 

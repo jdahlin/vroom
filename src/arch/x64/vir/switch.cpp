@@ -41,7 +41,7 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
             L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo, span;
     if (vir::switch_is_dense(f, in, &lo, &span)) {
-        uint32_t table = walk_label_new(e);
+        uint32_t table = virbuild_walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
             x64_record_emit_three_registers(e, X64_OP_MOV,
                                             static_cast<int>(size), R10,

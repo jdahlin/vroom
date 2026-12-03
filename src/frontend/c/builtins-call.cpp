@@ -63,6 +63,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
                                      cc::ast_qualified_type ty, uint32_t loc,
                                      const cc::IdList *args)
 {
+    if (id == cc::CC_BUILTIN_ARM_RSR && args->n == 1)
+        return cc::arm_rsr_body_build(c, args->v[0], ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
 	   unknown. Read the sibling count at the query, not at declaration.
 	   Restrict this lowering to a stable base so no operand effects are lost. */
@@ -191,6 +193,25 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
         res = cc::node_binary_new(c, lex::LEX_TOKEN_PLUS, c->t_size, res, dyn,
                                   loc);
     return res;
+}
+
+/* a call to the library function builtin b names (its type ft) */
+CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
+                                               const cc::Builtin *b,
+                                               cc::ast_qualified_type ft,
+                                               cc::ast_qualified_type rt,
+                                               cc::IdList *args, uint32_t loc)
+{
+    uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BUILTIN, 0, ft, loc), fn, n;
+
+    c->syms[s].val = static_cast<uint32_t>(b - cc::builtin_table_get());
+    fn = cc::node_new(c, cc::AST_NODE_VARIABLE, ft, loc);
+    AST_NODE(fn)->a = s;
+    n = cc::node_new(c, cc::AST_NODE_CALL, rt, loc);
+    AST_NODE(n)->a = cc::conversion_decay(c, fn);
+    AST_NODE(n)->b = cc::id_list_freeze(c, args);
+    AST_NODE(n)->c = args->n;
+    return n;
 }
 
 CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
@@ -640,16 +661,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             b->id == cc::CC_BUILTIN_NAN || b->id == cc::CC_BUILTIN_NANF ||
             b->id == cc::CC_BUILTIN_NANS) {
             /* a call to the library function the builtin names */
-            uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BUILTIN, 0, ft, loc),
-                     fn, n;
-
-            c->syms[s].val = b - cc::builtin_table_get();
-            fn = cc::node_new(c, cc::AST_NODE_VARIABLE, ft, loc);
-            AST_NODE(fn)->a = s;
-            n = cc::node_new(c, cc::AST_NODE_CALL, rt, loc);
-            AST_NODE(n)->a = cc::conversion_decay(c, fn);
-            AST_NODE(n)->b = cc::id_list_freeze(c, &args);
-            AST_NODE(n)->c = args.n;
+            uint32_t n =
+                cc::builtin_library_call_build(c, b, ft, rt, &args, loc);
             if (b->id == cc::CC_BUILTIN_LIBRARY) {
                 uint32_t computed = cc::builtin_math_inline_build(
                     c, b->name + 10, strlen(b->name + 10), n, loc);

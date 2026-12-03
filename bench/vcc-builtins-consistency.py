@@ -218,6 +218,7 @@ GENERIC = [
     (r'__builtin_stdc_(count_ones|trailing_zeros)$', 'unsigned a', '{N}(a)', '{N}(1u)'),
     (r'__builtin_stdc_rotate_(left|right)$', 'unsigned a', '{N}(a, 1u)', '{N}(1u, 1u)'),
     (r'__builtin_prefetch$', 'int *p', '{N}(p)', None),
+    (r'__builtin_arm_rsr64$', '', '{N}("cntvct_el0")', None),
     (r'__builtin_assume_aligned$', 'int *p', '{N}(p, 8)', None),
     (r'__builtin_va_start$|__builtin_c23_va_start$',
      'int n, ...', '__builtin_va_list ap; {N}(ap, n); __builtin_va_end(ap)', None),
