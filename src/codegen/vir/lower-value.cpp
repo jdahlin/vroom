@@ -832,7 +832,8 @@ VPRIV codegen_value virbuild_wbitint(codegen_context *e, codegen_value v,
    at a time in a loop over frame slots */
 namespace
 {
-constexpr unsigned VIRBUILD_BIG_WORDS_MAX = 32;
+constexpr unsigned VIRBUILD_BIG_WORDS_MAX =
+    128; /* (_BitInt(8192): its words in SSA) */
 
 unsigned virbuild_big_word_count(codegen_context *e, cc::ast_qualified_type t)
 {
@@ -1261,6 +1262,9 @@ VPRIV codegen_value virbuild_bigcmp(codegen_context *e, int op,
     unsigned n = virbuild_big_word_count(e, t);
     bool sgn = virbuild_walk_type_is_signed(e->compile_context, t);
     uint32_t x[VIRBUILD_BIG_WORDS_MAX], y[VIRBUILD_BIG_WORDS_MAX];
+    /* (the result's register taken before the operands free theirs: a
+       switch keeps its operand's, op_tkeep, as virbuild_wcmp) */
+    int q = virbuild_treg(e);
     virbuild_big_words(e, a, n, x);
     virbuild_big_words(e, b, n, y);
     /* from the low word up: a word that differs decides, its sign the top one's */
@@ -1277,7 +1281,6 @@ VPRIV codegen_value virbuild_bigcmp(codegen_context *e, int op,
         result = virbuild_insn_append(e, vir::VIR_OP_SELECT, vir::VIR_TYPE_I32,
                                       0, eq, result, here);
     }
-    int q = virbuild_treg(e);
     virbuild_register_write(e, q, result);
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)(q));
