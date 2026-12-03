@@ -79,15 +79,12 @@ analysis_result semantic_analysis::member_pointer_operator(
            operator that expects a glvalue for that operand, the temporary
            materialization conversion ([conv.rval]) is applied to convert
            the expression to an xvalue": the address of a prvalue is its
-           temporary's (lowering's bind_reference).  One with a destructor
-           is destroyed at the end of the full-expression
-           ([class.temporary]/4), not analysed yet, nor an aggregate's
-           temporary (aggregate_prvalue) */
+           temporary's (lowering's bind_reference), destroyed at the end of
+           the full-expression ([class.temporary]/4) when it has a
+           destructor; an aggregate's temporary (aggregate_prvalue) is not
+           analysed yet */
         if (object.category == value_category::prvalue &&
-            (aggregate_prvalue(object) ||
-             entity_table[type_table[object.type.unqualified()].entity]
-                 .details()
-                 .destructor))
+            aggregate_prvalue(object))
             return not_supported_because(
                 n, "class.temporary",
                 ".* on a class prvalue that is a temporary object");
