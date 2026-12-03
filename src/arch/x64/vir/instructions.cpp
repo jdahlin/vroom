@@ -1032,11 +1032,13 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             x64_vir_text_append(L, "\tvzeroupper\n");
         uint32_t ng = L->function->extra[i->c];
         int total = 0, nf = 0;
+        bool stacked = false; /* (an argument on the stack) */
         for (uint32_t k = 0; k < ng; k++) {
             int off;
             uint8_t r =
                 x64_vir_argument_register(L->function, i->b, k, &off, L->ms);
             if (r == vir::VIR_REGISTER_NONE) {
+                stacked = true;
                 uint32_t bytes =
                     x64_vir_stack_object_size(L->function, i->b, k, L->ms);
                 int word_bytes = 8;
@@ -1060,7 +1062,9 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         if (L->ms)
             outgoing_align = 16;
         total = (total + outgoing_align - 1) & -outgoing_align;
-        if (musttail && (total || L->ms)) /* the direct emitter says why */
+        /* (Windows x64: a musttail call jumps past the epilogue as clang's; the shadow space is
+           the caller's caller's, stack arguments go to the caller's own incoming words) */
+        if (musttail && total && !L->ms) /* the direct emitter says why */
             x64_vir_fail(L, VIRBUILD_FAILURE(musttail));
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
@@ -1074,7 +1078,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             !(p[0] != vir::VIR_REGISTER_NONE &&
               VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b])) &&
             virbuild_call_is_sibling(e, L->function, L->ret32, L->tail, b, v);
-        if (total)
+        if (total && (!musttail || stacked))
             x64_record_emit(e, X64_OP_ADJSP)->immediate = -total;
         for (uint32_t k = 0; k < ng; k++) {
             int off;
@@ -1142,6 +1146,28 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
                 width = static_cast<int>(vir::type_size(value_type));
             x64_record_emit_memory(e, X64_OP_ST, width,
                                    x64_vir_register_number(r), &at, false);
+        }
+        if (musttail && stacked) {
+            /* Windows x64: the stack arguments, stored below rsp first (a value may still be
+               read from an incoming one), go to the caller's own incoming words, where the
+               callee finds them after the jump (as clang) */
+            for (uint32_t k = 0; k < ng; k++) {
+                int off;
+                if (x64_vir_argument_register(L->function, i->b, k, &off,
+                                              L->ms) != vir::VIR_REGISTER_NONE)
+                    continue;
+                codegen_lvalue from = {.kind = CODEGEN_LVALUE_REGISTER,
+                                       .register_number = RSP,
+                                       .offset = off - 16},
+                               to = {.kind = CODEGEN_LVALUE_REGISTER,
+                                     .register_number = RBP,
+                                     .offset = off};
+                x64_record_emit_memory(e, X64_OP_LD, 8, L->general_temporary,
+                                       &from, false);
+                x64_record_emit_memory(e, X64_OP_ST, 8, L->general_temporary,
+                                       &to, false);
+            }
+            x64_record_emit(e, X64_OP_ADJSP)->immediate = total;
         }
         bool indirect = p[0] != vir::VIR_REGISTER_NONE;
         if (indirect)
