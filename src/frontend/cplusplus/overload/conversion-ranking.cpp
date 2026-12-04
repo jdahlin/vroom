@@ -244,9 +244,9 @@ int semantic_analysis::compare_standard_conversions(
         a.base_from != b.base_from) {
         bool ambiguous = false;
         bool a_derived =
-            base_step(a.base_from, b.base_from, ambiguous) != nullptr;
+            static_cast<bool>(base_step(a.base_from, b.base_from, ambiguous));
         bool b_derived =
-            base_step(b.base_from, a.base_from, ambiguous) != nullptr;
+            static_cast<bool>(base_step(b.base_from, a.base_from, ambiguous));
         return prefer(b_derived, a_derived);
     }
     return 0;
