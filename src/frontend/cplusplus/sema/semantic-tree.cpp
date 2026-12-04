@@ -25,12 +25,12 @@ semantic_tree::semantic_tree()
 
 const char *semantic_kind_name(semantic_kind kind)
 {
-    static const char *const names[] = {
+    static constexpr auto names = enum_table<semantic_kind, const char *>({
 #define SEMANTIC_KIND(name) #name,
 #include "semantic-kinds.inc"
 #undef SEMANTIC_KIND
-    };
-    return names[static_cast<size_t>(kind)];
+    });
+    return names[kind];
 }
 
 uint32_t semantic_tree::add(const semantic_node &n)

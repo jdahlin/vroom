@@ -130,7 +130,7 @@ preprocessing_op_or_punc operator_of(const preprocessor &p,
  * expression (its end, or a ) closing it), and colon is the ':' of ?:,
  * read only by the conditional-expression.
  */
-enum binary_level : unsigned {
+enum class BinaryLevel : unsigned {
     ends_expression = 0,
     colon = 2,
     comma_expression,
@@ -150,44 +150,53 @@ enum binary_level : unsigned {
 
 struct binary_operator {
     preprocessing_op_or_punc op;
-    binary_level level;
+    BinaryLevel level;
 };
 
 constexpr binary_operator binary_operators[] = {
-    {preprocessing_op_or_punc::STAR, multiplicative_expression},
-    {preprocessing_op_or_punc::SLASH, multiplicative_expression},
-    {preprocessing_op_or_punc::PERCENT, multiplicative_expression},
-    {preprocessing_op_or_punc::PLUS, additive_expression},
-    {preprocessing_op_or_punc::MINUS, additive_expression},
-    {preprocessing_op_or_punc::LESS_LESS, shift_expression},
-    {preprocessing_op_or_punc::GREATER_GREATER, shift_expression},
-    {preprocessing_op_or_punc::LESS, relational_expression},
-    {preprocessing_op_or_punc::GREATER, relational_expression},
-    {preprocessing_op_or_punc::LESS_EQUAL, relational_expression},
-    {preprocessing_op_or_punc::GREATER_EQUAL, relational_expression},
-    {preprocessing_op_or_punc::EQUAL_EQUAL, equality_expression},
-    {preprocessing_op_or_punc::EXCLAMATION_EQUAL, equality_expression},
-    {preprocessing_op_or_punc::AMPERSAND, and_expression},
-    {preprocessing_op_or_punc::CARET, exclusive_or_expression},
-    {preprocessing_op_or_punc::BAR, inclusive_or_expression},
-    {preprocessing_op_or_punc::AMPERSAND_AMPERSAND, logical_and_expression},
-    {preprocessing_op_or_punc::BAR_BAR, logical_or_expression},
-    {preprocessing_op_or_punc::QUESTION, conditional_expression},
-    {preprocessing_op_or_punc::COMMA, comma_expression},
-    {preprocessing_op_or_punc::COLON, colon},
-    {preprocessing_op_or_punc::RIGHT_PARENTHESIS, ends_expression},
+    {preprocessing_op_or_punc::STAR, BinaryLevel::multiplicative_expression},
+    {preprocessing_op_or_punc::SLASH, BinaryLevel::multiplicative_expression},
+    {preprocessing_op_or_punc::PERCENT, BinaryLevel::multiplicative_expression},
+    {preprocessing_op_or_punc::PLUS, BinaryLevel::additive_expression},
+    {preprocessing_op_or_punc::MINUS, BinaryLevel::additive_expression},
+    {preprocessing_op_or_punc::LESS_LESS, BinaryLevel::shift_expression},
+    {preprocessing_op_or_punc::GREATER_GREATER, BinaryLevel::shift_expression},
+    {preprocessing_op_or_punc::LESS, BinaryLevel::relational_expression},
+    {preprocessing_op_or_punc::GREATER, BinaryLevel::relational_expression},
+    {preprocessing_op_or_punc::LESS_EQUAL, BinaryLevel::relational_expression},
+    {preprocessing_op_or_punc::GREATER_EQUAL,
+     BinaryLevel::relational_expression},
+    {preprocessing_op_or_punc::EQUAL_EQUAL, BinaryLevel::equality_expression},
+    {preprocessing_op_or_punc::EXCLAMATION_EQUAL,
+     BinaryLevel::equality_expression},
+    {preprocessing_op_or_punc::AMPERSAND, BinaryLevel::and_expression},
+    {preprocessing_op_or_punc::CARET, BinaryLevel::exclusive_or_expression},
+    {preprocessing_op_or_punc::BAR, BinaryLevel::inclusive_or_expression},
+    {preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
+     BinaryLevel::logical_and_expression},
+    {preprocessing_op_or_punc::BAR_BAR, BinaryLevel::logical_or_expression},
+    {preprocessing_op_or_punc::QUESTION, BinaryLevel::conditional_expression},
+    {preprocessing_op_or_punc::COMMA, BinaryLevel::comma_expression},
+    {preprocessing_op_or_punc::COLON, BinaryLevel::colon},
+    {preprocessing_op_or_punc::RIGHT_PARENTHESIS, BinaryLevel::ends_expression},
 };
 
 /* the level of the binary operator a token is (alternative tokens too) */
-unsigned precedence(const preprocessor &p, const preprocessing_token &t)
+BinaryLevel precedence(const preprocessor &p, const preprocessing_token &t)
 {
     if (is_end(t))
-        return ends_expression;
+        return BinaryLevel::ends_expression;
     preprocessing_op_or_punc o = operator_of(p, t);
     for (const binary_operator &b : binary_operators)
         if (b.op == o)
             return b.level;
-    return no_binary_operator;
+    return BinaryLevel::no_binary_operator;
+}
+
+/* the level that binds one tighter than l */
+BinaryLevel tighter(BinaryLevel l)
+{
+    return static_cast<BinaryLevel>(std::to_underlying(l) + 1);
 }
 
 /* the low `width` bits of a value as an intmax_t or uintmax_t: zero-extended,
@@ -289,7 +298,7 @@ static bool evaluate_defined(preprocessor &p,
 static bool evaluate_value(preprocessor &p, preprocessor::expression_reader &r,
                            preprocessor::value &v, bool live);
 static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
-                            preprocessor::value &left, unsigned minimum,
+                            preprocessor::value &left, BinaryLevel minimum,
                             bool live);
 
 static bool evaluate_value(preprocessor &p, preprocessor::expression_reader &r,
@@ -392,7 +401,7 @@ static bool evaluate_value(preprocessor &p, preprocessor::expression_reader &r,
         if (!evaluate_value(p, r, v, live))
             return false;
         if (!is_operator(r.token, op::RIGHT_PARENTHESIS)) {
-            if (!evaluate_binary(p, r, v, colon, live))
+            if (!evaluate_binary(p, r, v, BinaryLevel::colon, live))
                 return false;
             if (!is_operator(r.token, op::RIGHT_PARENTHESIS)) {
                 p.diagnostics.issue(diagnostic_id::err_pp_expected_rparen,
@@ -473,12 +482,12 @@ static void converted_to_positive(preprocessor &p, int side,
 /* the binary operators of [expr.mul] to [expr.comma], by precedence
    climbing from minimum */
 static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
-                            preprocessor::value &left, unsigned minimum,
+                            preprocessor::value &left, BinaryLevel minimum,
                             bool live)
 {
     using op = preprocessing_op_or_punc;
-    unsigned peek = precedence(p, r.token);
-    if (peek == no_binary_operator) {
+    BinaryLevel peek = precedence(p, r.token);
+    if (peek == BinaryLevel::no_binary_operator) {
         unexpected_operator(p, left, r.token);
         return false;
     }
@@ -496,16 +505,16 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
         preprocessor::value right;
         if (!evaluate_value(p, r, right, right_live))
             return false;
-        unsigned this_precedence = peek;
+        BinaryLevel this_precedence = peek;
         peek = precedence(p, r.token);
-        if (peek == no_binary_operator) {
+        if (peek == BinaryLevel::no_binary_operator) {
             unexpected_operator(p, right, r.token);
             return false;
         }
         /* [expr.cond]: the operand after ? is an expression */
-        unsigned right_minimum = this_precedence + 1;
+        BinaryLevel right_minimum = tighter(this_precedence);
         if (o == op::QUESTION)
-            right_minimum = comma_expression;
+            right_minimum = BinaryLevel::comma_expression;
         if (peek >= right_minimum) {
             if (!evaluate_binary(p, r, right, right_minimum, right_live))
                 return false;
@@ -776,7 +785,8 @@ bool preprocessor::evaluate_expression(const preprocessing_token *tokens,
     value v;
     bool ok = evaluate_value(*this, r, v, true);
     if (ok && !is_end(r.token)) {
-        ok = evaluate_binary(*this, r, v, conditional_expression, true);
+        ok = evaluate_binary(*this, r, v, BinaryLevel::conditional_expression,
+                             true);
         if (ok && !is_end(r.token)) {
             diagnostics.issue(diagnostic_id::err_pp_expected_eol,
                               r.token.location);

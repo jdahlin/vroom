@@ -704,7 +704,7 @@ void c_lowering::destroyed_temporary(const semantic_node &n, uint32_t temporary,
     /* [class.temporary]/6: "The temporary object to which the reference
        is bound ... persists for the lifetime of the reference" */
     scope_record r;
-    r.kind = scope_record::object;
+    r.kind = scope_record::Kind::object;
     r.symbol = temporary;
     r.object_type = n.type;
     r.flag = flag;

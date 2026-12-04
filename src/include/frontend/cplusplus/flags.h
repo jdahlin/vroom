@@ -49,6 +49,11 @@ template <typename E> class Flags
     {
         return (bits & f.bits) != 0;
     }
+    /* the set's flag of the lowest bit (the set is not empty) */
+    constexpr E lowest() const
+    {
+        return static_cast<E>(bits & -bits);
+    }
     constexpr explicit operator bool() const
     {
         return bits != 0;

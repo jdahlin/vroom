@@ -422,7 +422,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         x.details().constructor_template)
         return false;
     /* the user-declared members of each kind */
-    bool declared[5] = {};
+    EnumArray<GnuMember, bool> declared = {};
     bool any_constructor = false;
     bool user_provided = false, throwing = false, found = false;
     bool all_deleted = true, defaulted_here = false;
@@ -433,7 +433,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         (kind == GnuMember::copy_assignment && x.defaulted_copy_assignment) ||
         (kind == GnuMember::move_assignment && x.defaulted_move_assignment);
     auto note = [&](entity_index f, GnuMember k) {
-        declared[static_cast<int>(k)] = true;
+        declared[k] = true;
         if (k != kind || (selected_only && defaulted_assignment))
             return;
         found = true;
@@ -478,7 +478,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
     auto defaulted = [&](bool flag, GnuMember k) {
         if (!flag)
             return;
-        declared[static_cast<int>(k)] = true;
+        declared[k] = true;
         if (k == kind) {
             found = true;
             all_deleted = false;
@@ -521,7 +521,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
     }
     bool destructor_declared = x.details().destructor &&
                                !entity_table[x.details().destructor].implicit;
-    auto user = [&](GnuMember k) { return declared[static_cast<int>(k)]; };
+    auto user = [&](GnuMember k) { return declared[k]; };
     switch (kind) {
     case GnuMember::default_constructor:
         facts.exists = found || !any_constructor;

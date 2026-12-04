@@ -145,7 +145,7 @@ void c_lowering::named_return_cleanup(entity_index e, token_index at,
         return;
     cc::ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
     scope_record r;
-    r.kind = scope_record::object;
+    r.kind = scope_record::Kind::object;
     r.object_type = x.type;
     r.owner = e;
     r.in_result = true;
@@ -225,7 +225,7 @@ void c_lowering::initialized_variable(const semantic_node &n,
         named_return_cleanup(e, n.at, out);
     if (destructor && e != named_return) {
         scope_record r;
-        r.kind = scope_record::object;
+        r.kind = scope_record::Kind::object;
         r.symbol = symbol(e, n.at);
         r.object_type = x.type;
         r.owner = e;
@@ -255,9 +255,9 @@ uint32_t c_lowering::loop_body(uint32_t n, bool is_switch)
 {
     size_t mark = live.size();
     scope_record r;
-    r.kind = scope_record::loop;
+    r.kind = scope_record::Kind::loop;
     if (is_switch)
-        r.kind = scope_record::switch_;
+        r.kind = scope_record::Kind::switch_;
     live.append(r);
     uint32_t s = statement(n);
     live.resize(mark);
@@ -302,7 +302,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     }
     size_t mark = live.size();
     scope_record r;
-    r.kind = scope_record::loop;
+    r.kind = scope_record::Kind::loop;
     live.append(r);
     owned_array<uint32_t> items;
     uint32_t cond = condition(cond_node, items);
@@ -1137,7 +1137,7 @@ uint32_t c_lowering::statement(uint32_t index)
         }
         size_t from = live.size();
         for (size_t i = 0; i < live.size(); i++)
-            if (live[i].kind == scope_record::object &&
+            if (live[i].kind == scope_record::Kind::object &&
                 !in_label_scope(identifier, live[i].owner)) {
                 from = i;
                 break;

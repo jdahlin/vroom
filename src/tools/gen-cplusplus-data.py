@@ -108,9 +108,12 @@ KEYWORD_MACROS = {
 }
 # the flags keyword.cpp models; every other KEY* (OpenCL, HLSL, CUDA, AltiVec,
 # Objective-C, ...) never holds for C++ on our targets
-KNOWN_FLAGS = ['KEYALL', 'KEYC99', 'KEYC23', 'KEYCXX', 'KEYCXX11', 'KEYCXX20', 'KEYGNU', 'KEYMS', 'KEYMSCOMPAT',
-               'KEYNOCXX', 'KEYNOMS18', 'KEYCOROUTINES', 'KEYMODULES', 'BOOLSUPPORT', 'WCHARSUPPORT',
-               'CHAR8SUPPORT', 'HALFSUPPORT', 'OPERATOR']
+# (by keyword.cpp's KeywordFlag enumerator)
+KNOWN_FLAGS = {f: f.lower() for f in [
+    'KEYALL', 'KEYC99', 'KEYC23', 'KEYCXX', 'KEYCXX11', 'KEYCXX20', 'KEYGNU', 'KEYMS', 'KEYMSCOMPAT',
+    'KEYNOCXX', 'KEYNOMS18', 'KEYCOROUTINES', 'KEYMODULES', 'BOOLSUPPORT', 'WCHARSUPPORT',
+    'CHAR8SUPPORT', 'HALFSUPPORT']}
+KNOWN_FLAGS['OPERATOR'] = 'operator_name'
 
 
 def keywords(td):
@@ -130,12 +133,12 @@ def keywords(td):
         else:
             continue
         bits = [f for f in re.split(r'[|()\s]+', flags) if f and f != '0']
-        mapped = [('KEYWORD_' + f) if f in KNOWN_FLAGS else 'KEYWORD_OTHER' for f in bits]
-        entry = (name, '|'.join(sorted(set(mapped))) or '0')
+        mapped = ['KeywordFlag::' + KNOWN_FLAGS.get(f, 'other') for f in bits]
+        entry = (name, '|'.join(sorted(set(mapped))) or '{}')
         # a spelling that is a keyword and also another language's alias
         # (OpenCL's private for __private): the entry that can hold for C++
         # is the one kept
-        if spelling in out and entry[1] == 'KEYWORD_OTHER':
+        if spelling in out and entry[1] == 'KeywordFlag::other':
             continue
         out[spelling] = entry
     version = os.path.basename(td.rstrip('/'))

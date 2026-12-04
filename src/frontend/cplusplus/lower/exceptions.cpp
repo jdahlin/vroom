@@ -587,7 +587,7 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
                               vp),
                           cast(all, vp, cc::AST_CAST_INTEGER_TO_POINTER))));
             scope_record r;
-            r.kind = scope_record::constructed;
+            r.kind = scope_record::Kind::constructed;
             r.guard = elements.guard;
             live.append(r);
             guarded++;
@@ -628,7 +628,7 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
         if (!guard)
             continue;
         scope_record r;
-        r.kind = scope_record::constructed;
+        r.kind = scope_record::Kind::constructed;
         r.guard = guard;
         live.append(r);
         guarded++;

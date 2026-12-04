@@ -507,7 +507,7 @@ class c_lowering
        first the destruction of its class's members and bases
        ([class.dtor]/13), the semantic block in symbol */
     struct scope_record {
-        enum kind_t : uint8_t {
+        enum class Kind : uint8_t {
             object,
             loop,
             switch_,
@@ -516,7 +516,7 @@ class c_lowering
                guard, cleared when the constructor is left normally
                ([except.ctor]/3) */
             constructed
-        } kind = object;
+        } kind = Kind::object;
         uint32_t symbol = 0;
         /* an object's type: a class or an array of classes */
         qualified_type object_type;

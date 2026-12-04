@@ -903,7 +903,8 @@ def generate():
     w('#ifdef SYNTAX_VIEWS_CONFORMANCE')
     w('/* per node kind, the kinds its productions allow as a child node')
     w('   ((unparsed) and (erroneous) anywhere) */')
-    w('static const uint64_t syntax_allowed_children[][%d] = {' % words)
+    w('static constexpr EnumArray<syntax_kind, uint64_t[%d]>' % words)
+    w('    syntax_allowed_children = {{')
     for k, nt in G.kinds:
         allowed = {'unparsed', 'erroneous'}
         if nt in G.g:
@@ -918,7 +919,7 @@ def generate():
         else:
             allowed = set(order)
         w('    %s, /* %s */' % (bits(allowed), k))
-    w('};')
+    w('}};')
     w('/* the list kinds: a child of the same kind is a list not flattened */')
     list_kinds = sorted(G.kind_of[nt] for nt, t in nt_type.items()
                         if t in lists and nt in G.kind_of)
@@ -1027,7 +1028,7 @@ def alternative_views_of(G, kind_type, nt_type):
                         if slot_name not in slots:
                             slots.append(slot_name)
                         slot = slots.index(slot_name)
-                    items.append('{syntax_pattern_item::%s, %s, %s, %s, %d, %s}' % (
+                    items.append('{syntax_pattern_item::What::%s, %s, %s, %s, %d, %s}' % (
                         what, 'true' if optional else 'false', token, value, slot, accepts))
                 patterns.append(items)
                 # the first token item whose position is fixed: the items

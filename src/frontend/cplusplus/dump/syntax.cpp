@@ -327,8 +327,7 @@ static void dump_syntax_conformance(const syntax_tree &tree,
                                          syntax_kind_name(parent), at.file_name,
                                          at.line, at.column);
         }
-        const uint64_t *allowed =
-            syntax_allowed_children[static_cast<uint32_t>(parent)];
+        const uint64_t *allowed = syntax_allowed_children[parent];
         for (uint32_t i = 0; i < tree[n].child_count; i++) {
             syntax_child c = tree.children(n)[i];
             if (c.is_token() || !c.index())
