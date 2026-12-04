@@ -525,9 +525,9 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            assignment-expression" ([dcl.spec.auto]/4: the initializer shall
            be one); no initializer, or an array: not analysed */
         SyntaxElement clause;
-        bool direct = false, list = false;
+        InitForm form = InitForm::copy;
         if (bound || !init || init.is_token() ||
-            !initializer_form(init, clause, direct, list) || !direct)
+            !initializer_form(init, clause, form) || !is_direct(form))
             return not_supported_because(n, "dcl.type.auto.deduct",
                                          "a new with a placeholder type not "
                                          "direct-initialized, or of an array");
@@ -1070,7 +1070,8 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 r = construct(n, type, list, object.node, value, false,
                               written);
             else if (list.size() == 1)
-                r = initialize_with(n, list[0], type, true, false).into(value);
+                r = initialize_with(n, list[0], type, InitForm::direct)
+                        .into(value);
             else if (c &&
                      tokens.files.behavior.edition >=
                          standard_edition::cplusplus_20 &&
@@ -1090,7 +1091,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                                   "expression",
                                   "dcl.init");
         } else if (init.size() == 3) {
-            r = initialize_from(n, init[1], type, true, false, value);
+            r = initialize_from(n, init[1], type, InitForm::direct, value);
         } else {
             return not_supported_because(
                 n, "expr.new",

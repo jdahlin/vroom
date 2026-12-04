@@ -2810,10 +2810,11 @@ analysis_result semantic_analysis::declare_with_initializer(
         expression_meaning given = supplied.value();
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);
         if (placeholder)
-            r = deduced_initialization(declaration, given, false, false, false,
-                                       declared_entity, type, value);
+            r = deduced_initialization(declaration, given, false,
+                                       InitForm::copy, declared_entity, type,
+                                       value);
         else
-            r = initialize_with(declaration, given, type, false, false)
+            r = initialize_with(declaration, given, type, InitForm::copy)
                     .into(value);
     } else if (placeholder) {
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);

@@ -73,7 +73,7 @@ analysis_result semantic_analysis::class_argument(SyntaxRef at,
             at, "temp.param",
             "a parameter of a class type that is not structural");
     initialized_value value;
-    VTRY(r, initialize_from(at, written, type, false, false, value));
+    VTRY(r, initialize_from(at, written, type, InitForm::copy, value));
     if (!value.node)
         return not_supported_because(
             at, "temp.arg.nontype",

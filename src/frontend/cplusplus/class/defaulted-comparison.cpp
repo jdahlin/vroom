@@ -238,7 +238,7 @@ analysis_result semantic_analysis::three_way_step(
     /* the variable c of type R, initialized by the comparison */
     entity_index v = make_automatic_variable(current_scope, 0, category);
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
-                                        false, false));
+                                        InitForm::copy));
     entity_table[v].definition = initial.node;
     uint32_t declaration = statement_node(semantic_kind::declaration_statement,
                                           at, v.index(), initial.node);
@@ -252,7 +252,7 @@ analysis_result semantic_analysis::three_way_step(
                    preprocessing_op_or_punc::EXCLAMATION_EQUAL, SyntaxElement(),
                    variable, SyntaxElement(), zero, unequal));
     VTRY_VALUE(result, initialize_with(current_declaration, returned, category,
-                                       false, false));
+                                       InitForm::copy));
     statements.append(declaration);
     statements.append(statement_node(
         semantic_kind::if_statement, at, unequal.node,
@@ -286,7 +286,7 @@ analysis_result semantic_analysis::defaulted_three_way_end(
     expression_meaning value;
     VTRY(r, named_entity(at, e, value, false));
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
-                                       false, false));
+                                       InitForm::copy));
     statements.append(
         statement_node(semantic_kind::return_statement, at, result.node));
     bool literal = constant;

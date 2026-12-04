@@ -206,7 +206,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
             arguments.append(a.node);
             continue;
         }
-        VTRY_VALUE(value, initialize_with(n, a, t, false, false));
+        VTRY_VALUE(value, initialize_with(n, a, t, InitForm::copy));
         arguments.append(value.node);
     }
     entity_index object = synthesized_variable(sf, entity_table[c].type, false);
@@ -243,7 +243,8 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         statement = statement_node(semantic_kind::expression_statement, at,
                                    result.node);
     } else {
-        VTRY_VALUE(value, initialize_with(n, result, f.operand, false, false));
+        VTRY_VALUE(value,
+                   initialize_with(n, result, f.operand, InitForm::copy));
         statement =
             statement_node(semantic_kind::return_statement, at, value.node);
     }
@@ -265,7 +266,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     named.entity = invoke;
     named.node =
         expression_node(semantic_kind::entity, named, at, invoke.index());
-    VTRY_VALUE(value, initialize_with(n, named, pointer, false, false));
+    VTRY_VALUE(value, initialize_with(n, named, pointer, InitForm::copy));
     statement = statement_node(semantic_kind::return_statement, at, value.node);
     block = statement_node(semantic_kind::block, at);
     semantics.set_list(block, {&statement, 1});

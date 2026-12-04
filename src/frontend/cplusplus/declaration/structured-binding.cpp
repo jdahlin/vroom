@@ -120,8 +120,8 @@ analysis_result semantic_analysis::array_element(SyntaxRef n, token_index at,
 analysis_result semantic_analysis::binding_variable(SyntaxRef n,
                                                     expression_meaning &m,
                                                     qualified_type type,
-                                                    bool named, bool direct,
-                                                    bool list, entity_index &v)
+                                                    bool named, InitForm form,
+                                                    entity_index &v)
 {
     v = entity_table.make(entity_kind::variable, 0, current_scope);
     entity_table[v].defined = true;
@@ -141,10 +141,10 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
     if (contains_placeholder(type)) {
         scoped_value<qualified_type> deduced(declaration_deduced,
                                              qualified_type());
-        r = deduced_initialization(n, m, named, direct, list, v, type, value);
+        r = deduced_initialization(n, m, named, form, v, type, value);
     } else {
         entity_table[v].type = type;
-        r = initialize_with(n, m, type, direct, list).into(value);
+        r = initialize_with(n, m, type, form).into(value);
     }
     if (r != analysis_result::well_formed)
         return r;
@@ -188,7 +188,7 @@ analysis_result semantic_analysis::array_binding_object(
     entity_index from = 0;
     /* (automatic only: structured_binding_declaration) */
     VTRY(r, binding_variable(n, m, reference_to(placeholder_type(false), true),
-                             false, false, false, from));
+                             false, InitForm::copy, from));
     qualified_type array = add_cv(
         qualified_type::make(m.type.unqualified(), m.type.cv()), s.type.cv());
     const struct type a = type_table[array.unqualified()];
@@ -201,8 +201,9 @@ analysis_result semantic_analysis::array_binding_object(
             r = array_element(n, at, x, i);
         initialized_value value;
         if (r == analysis_result::well_formed)
-            VTRY_SET(r,
-                     initialize_with(n, x, element, direct, false).into(value));
+            VTRY_SET(r, initialize_with(n, x, element,
+                                        initialization_form(direct, false))
+                            .into(value));
         elements.append(value.node);
     }
     expression_meaning list;
@@ -671,7 +672,8 @@ analysis_result semantic_analysis::structured_binding_declaration(
         return r;
     };
     expression_meaning m;
-    bool named = false, direct = false, initializer_list = false;
+    bool named = false;
+    InitForm form = InitForm::copy;
     if (supplied) {
         m = supplied.value();
     } else {
@@ -679,7 +681,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
         /* [dcl.pre]/8: "The initializer shall be of the form "=
            assignment-expression", of the form "{ assignment-expression }",
            or of the form "( assignment-expression )"" */
-        if (!initializer_form(init, clause, direct, initializer_list))
+        if (!initializer_form(init, clause, form))
             return give_up(ill_formed(declaration,
                                       "the initializer of a structured "
                                       "binding declaration shall be of the "
@@ -731,7 +733,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
                                       "identifier-list shall be equal to the "
                                       "number of elements of E",
                                       "dcl.struct.bind"));
-        r = array_binding_object(declaration, at, m, s, direct, e);
+        r = array_binding_object(declaration, at, m, s, is_direct(form), e);
     } else {
         /* "Otherwise, e is defined as-if by
                attribute-specifier-seq_opt decl-specifier-seq
@@ -739,8 +741,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
         qualified_type type = s.type;
         if (reference)
             type = reference_to(type, rvalue);
-        r = binding_variable(declaration, m, type, named, direct,
-                             initializer_list, e);
+        r = binding_variable(declaration, m, type, named, form, e);
     }
     if (r != analysis_result::well_formed)
         return give_up(r);
@@ -809,7 +810,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
                         declaration, call,
                         reference_to(element,
                                      call.category != value_category::lvalue),
-                        false, false, false, v);
+                        false, InitForm::copy, v);
                 if (r != analysis_result::well_formed)
                     return give_up(r);
                 entity_table[first_binding + k].set(

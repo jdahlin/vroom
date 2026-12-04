@@ -1023,7 +1023,7 @@ analysis_result semantic_analysis::implicit_assignment_body(
         r = this_object(at, object);
         initialized_value value;
         if (r == analysis_result::well_formed)
-            r = initialize_with(n, object, returns, false, false).into(value);
+            r = initialize_with(n, object, returns, InitForm::copy).into(value);
         if (r == analysis_result::well_formed)
             statements.append(statement_node(semantic_kind::return_statement,
                                              at, value.node));

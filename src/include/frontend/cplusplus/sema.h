@@ -484,6 +484,24 @@ enum class linkage : uint8_t {
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
 enum class constness : uint8_t { constant, not_constant, unknown };
+/* [dcl.init.general]/15-16: the form of an initialization (clang's
+   InitializationKind) */
+enum class InitForm : uint8_t { copy, direct, copy_list, direct_list };
+inline bool is_direct(InitForm f)
+{
+    return f == InitForm::direct || f == InitForm::direct_list;
+}
+inline bool is_list(InitForm f)
+{
+    return f == InitForm::copy_list || f == InitForm::direct_list;
+}
+inline InitForm initialization_form(bool direct, bool list)
+{
+    static const InitForm forms[2][2] = {
+        {InitForm::copy, InitForm::copy_list},
+        {InitForm::direct, InitForm::direct_list}};
+    return forms[direct][list];
+}
 
 /* [special]: a member function a class's objects are made and ended by */
 enum class special_member : uint8_t { none, constructor, destructor };
@@ -6399,15 +6417,15 @@ class semantic_analysis
     /* a variable declared with a placeholder type: its initializer
        analysed, the type deduced, the variable's type made it */
     /* the assignment-expression of an initializer "= E", "( E )" or
-       "{ E }" (direct: not the first; list: the last); false for another
+       "{ E }" (form: copy, direct, direct_list); false for another
        form */
     bool initializer_form(SyntaxElement init, SyntaxElement &clause,
-                          bool &direct, bool &list) const;
+                          InitForm &form) const;
     analysis_result deduced_initializer(SyntaxElement init, entity_index e,
                                         qualified_type &type,
                                         initialized_value &value);
     analysis_result deduced_initialization(SyntaxRef n, expression_meaning &m,
-                                           bool named, bool direct, bool list,
+                                           bool named, InitForm form,
                                            entity_index e, qualified_type &type,
                                            initialized_value &value);
     /* the object or reference of type type (an array of unknown bound gets
@@ -6416,8 +6434,8 @@ class semantic_analysis
     analysis_result initializer(SyntaxElement init, qualified_type &type,
                                 initialized_value &result);
     analysis_result initialize_from(SyntaxRef at, SyntaxElement clause,
-                                    qualified_type &type, bool direct,
-                                    bool list, initialized_value &result);
+                                    qualified_type &type, InitForm form,
+                                    initialized_value &result);
     analysis_result list_initialization(SyntaxRef list, qualified_type &type,
                                         bool direct, initialized_value &result);
     /* the initializer-clauses of the braced-init-list list; with packs, a
@@ -9140,7 +9158,7 @@ class semantic_analysis
        elements are copied from) of type type, initialized by m */
     analysis_result binding_variable(SyntaxRef n, expression_meaning &m,
                                      qualified_type type, bool named,
-                                     bool direct, bool list, entity_index &v);
+                                     InitForm form, entity_index &v);
     analysis_result array_binding_object(SyntaxRef n, token_index at,
                                          expression_meaning &m,
                                          const specified &s, bool direct,
@@ -10450,7 +10468,7 @@ class semantic_analysis
     Analysed<initialized_value> initialize_with(SyntaxRef at,
                                                 expression_meaning &m,
                                                 qualified_type type,
-                                                bool direct, bool list);
+                                                InitForm form);
     analysis_result same_type_copy(SyntaxRef at, expression_meaning &m,
                                    qualified_type type, constness evaluation,
                                    initialized_value &result);
@@ -10479,12 +10497,12 @@ class semantic_analysis
                                          initialized_value &result);
     analysis_result elided_copy_default_arguments(SyntaxRef at, entity_index c);
     analysis_result scalar_initialization(SyntaxRef at, expression_meaning &m,
-                                          qualified_type type, bool direct,
-                                          bool list, initialized_value &result);
+                                          qualified_type type, InitForm form,
+                                          initialized_value &result);
     /* the same where failure is no error: ok false, what it issued taken
        back ([temp.deduct]/8) */
     analysis_result try_initialization(SyntaxRef n, expression_meaning &a,
-                                       qualified_type type, bool direct,
+                                       qualified_type type, InitForm form,
                                        initialized_value &made, bool &ok);
     /* a declarator and its initializer (none if !initialized), as in an
        init-declarator or a condition; supplied, if not null, is an
