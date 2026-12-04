@@ -19,6 +19,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include <limits>
 
 namespace cplusplus
 {
@@ -1556,7 +1557,7 @@ constness semantic_analysis::evaluate_floating_builtin(
             v.integer = static_cast<unsigned __int128>(-1);
         return constness::constant;
     }
-    double number = __builtin_inf();
+    double number = std::numeric_limits<double>::infinity();
     if (call.count) {
         const semantic_node &argument =
             semantics[semantics.items(call.first)[0]];

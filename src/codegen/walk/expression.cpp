@@ -17,6 +17,8 @@
 #include "port/stack-guard.h"
 #include "common/softfloat.h"
 #include "common/span.h"
+#include "port/cpu.h"
+#include <math.h>
 
 /* ---------------- types and values ---------------- */
 
@@ -5693,7 +5695,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
             if (codegen_type_is_float(c, x->ty) &&
                 !codegen_type_is_long_double(c, x->ty) &&
                 walk_global_constant_value_t<Target>(e, x->a, &cv) &&
-                !__builtin_isnan(cv.f))
+                !isnan(cv.f))
                 return walk_float_constant_t<Target>(e, x->ty, cv.f, 0);
         }
         if (y->sc == cc::AST_STORAGE_REGISTER &&

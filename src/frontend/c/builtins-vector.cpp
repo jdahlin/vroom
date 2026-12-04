@@ -1,6 +1,7 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
 #include "common/span.h"
+#include <math.h>
 
 namespace cc
 {
@@ -340,7 +341,7 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
                 folded = cc::node_float128_new(
                     c, cv.q & ~(static_cast<u128>(1) << 127), et, loc);
             } else {
-                folded = cc::node_float_new(c, __builtin_fabs(cv.f), et, loc);
+                folded = cc::node_float_new(c, fabs(cv.f), et, loc);
             }
         } else
             folded = cc::node_integer_new(

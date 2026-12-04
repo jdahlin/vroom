@@ -1,6 +1,7 @@
 /* vcc front end: constant folding of builtins (cc_builtin_classify_type, cc_builtin_fold); see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
+#include <limits>
 
 namespace cc
 {
@@ -207,7 +208,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
     case cc::CC_BUILTIN_HUGE_VALF:
     case cc::CC_BUILTIN_INF:
     case cc::CC_BUILTIN_INFF:
-        v->kind = cc::CC_VALUE_FLOAT, v->f = __builtin_inf(), v->ice = false;
+        v->kind = cc::CC_VALUE_FLOAT,
+        v->f = std::numeric_limits<double>::infinity(), v->ice = false;
         return true;
     case cc::CC_BUILTIN_NAN:
     case cc::CC_BUILTIN_NANF:

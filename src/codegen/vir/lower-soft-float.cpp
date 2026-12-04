@@ -11,6 +11,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include <math.h>
 
 namespace codegen
 {
@@ -894,7 +895,7 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
             /* (a NaN keeps its conversion: its payload) */
             if (negated)
                 d = -d;
-            if (!__builtin_isnan(d))
+            if (!isnan(d))
                 return quad_constant(e, common::softfloat_of_double(d));
         }
         return quad_object(e, quad_call(e, helper, quad_type(), from, x));

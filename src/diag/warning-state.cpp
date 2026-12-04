@@ -1,6 +1,7 @@
 /* The warning state: `#pragma diagnostic`, the -W options and each warning's level. */
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
+#include "port/cpu.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -320,7 +321,7 @@ bool diag_warning_report(pp::Context *p, const char *flag, bool on,
                          const char *const *groups, pp::diag_info *di,
                          const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     int lv = pp::diag_warning_level(p, flag, on, groups, di->loc);
     pp::diag_record *d;
     va_list ap;

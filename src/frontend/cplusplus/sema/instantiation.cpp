@@ -17,6 +17,7 @@
 #include "../template/declared-templates.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/span.h"
+#include "port/cpu.h"
 
 namespace cplusplus
 {
@@ -1922,7 +1923,7 @@ bool semantic_analysis::emitted_functions_needed()
     for (entity_index f{1}; f.index() < entity_table.size(); f++) {
         /* (the walk waits on memory: entities are large) */
         if (f.index() + 16 < entity_table.size())
-            __builtin_prefetch(&entity_table[f + 16]);
+            port::prefetch(&entity_table[f + 16]);
         entity &x = entity_table[f];
         if (x.kind == entity_kind::variable && x.defined &&
             !x.nonstatic_member && !x.automatic && x.enclosing &&

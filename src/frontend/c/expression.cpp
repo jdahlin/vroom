@@ -3,6 +3,7 @@
 #include <ctype.h>
 
 #include "cc-internal.h"
+#include "port/cpu.h"
 
 namespace cc
 {
@@ -1034,7 +1035,7 @@ primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
     const char *h = cc::library_header(c, id);
     pp::diag_record *d;
 
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     cc::report_error_limit(c), c->errors++, c->ndiag++;
     d = pp::diag_record_begin(
         c->p, pp::DIAG_LEVEL_ERROR, loc,

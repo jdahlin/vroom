@@ -1,6 +1,7 @@
 /* vcc front end: diagnostics in clang's format, the report entries and their flags */
 #include "cc-internal.h"
 #include "common/span.h"
+#include "port/cpu.h"
 
 namespace cc
 {
@@ -59,7 +60,7 @@ static void report_unknown_tokens(cc::Context *c)
 __attribute__((format(printf, 3, 4))) CC_PRIVATE void
 report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     cc::report_unknown_tokens(c);
@@ -73,7 +74,7 @@ report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
 __attribute__((format(printf, 3, 4), noreturn)) CC_PRIVATE void
 report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     cc::report_unknown_tokens(c);
@@ -144,7 +145,7 @@ __attribute__((format(printf, 8, 9))) CC_PRIVATE void
 report(cc::Context *c, const char *what, uint32_t loc, const pp::diag_span *r,
        int nr, const pp::diag_fixit *fx, int nfx, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     int lv;
     if (what[0] == 'e') {
         lv = pp::DIAG_LEVEL_ERROR;
@@ -167,7 +168,7 @@ report(cc::Context *c, const char *what, uint32_t loc, const pp::diag_span *r,
 __attribute__((format(printf, 3, 4))) CC_PRIVATE void
 report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     va_start(ap, fmt);
@@ -228,7 +229,7 @@ report_warning(cc::Context *c, const char *flag, bool on,
                const char *const *groups, uint32_t loc, const pp::diag_span *r,
                int nr, const pp::diag_fixit *fx, int nfx, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     int lv = pp::diag_warning_level(c->p, flag, on, groups, loc);
     pp::diag_record *d;
     va_list ap;
@@ -259,7 +260,7 @@ report_flag_error(cc::Context *c, const char *flag, const char *const *groups,
         c->dms = nullptr;
         return;
     }
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     if (lv == pp::DIAG_LEVEL_ERROR)
         cc::report_unknown_tokens(c), cc::report_error_limit(c), c->errors++;
     c->ndiag++;
@@ -389,7 +390,7 @@ CC_PRIVATE void report_extension(cc::Context *c, const char *flag,
     pp::diag_record *d;
     va_list ap;
 
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     if (!cc::extension_is_enabled(c, flag, groups) ||
         (lv = pp::diag_warning_level(c->p, flag, false, groups, loc)) < 0) {
         c->dms = nullptr, c->dfx.s = nullptr;
@@ -418,7 +419,7 @@ report_runtime_defer(cc::Context *c, const char *flag,
     int lv;
     pp::diag_record *d;
 
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     if ((lv = pp::diag_warning_level(c->p, flag, true, groups, loc)) < 0)
         return;
     va_start(ap, fmt);

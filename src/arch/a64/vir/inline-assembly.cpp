@@ -3,6 +3,7 @@
    descriptors in preir.h); the allocator put the values there. */
 
 #include "lowering-internal.h"
+#include "port/cpu.h"
 
 namespace codegen
 {
@@ -53,13 +54,11 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     const ast_asm_statement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
-    a64_asm_operand *op = static_cast<a64_asm_operand *>(
-        __builtin_alloca((nops + 1) * sizeof(a64_asm_operand)));
+    a64_asm_operand *op = VALLOCA(a64_asm_operand, nops + 1);
     uint64_t masks[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
                          f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
 
-    uint32_t *labels = static_cast<uint32_t *>(
-        __builtin_alloca((a->nlabel + 1) * sizeof(uint32_t)));
+    uint32_t *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::VIR_OP_ASMGOTO;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
@@ -163,8 +162,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
     uint32_t *trampolines = labels;
     if (nslot) {
-        trampolines = static_cast<uint32_t *>(
-            __builtin_alloca((a->nlabel + 2) * sizeof(uint32_t)));
+        trampolines = VALLOCA(uint32_t, a->nlabel + 2);
         for (uint32_t k = 0; k <= a->nlabel; k++)
             trampolines[k] = a64_label_new(e);
     }

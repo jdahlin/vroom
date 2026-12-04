@@ -1,5 +1,6 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
 #include "common/literal.h"
+#include "port/cpu.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -516,7 +517,7 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         const char *t = cc::tyname(c, fty);
         pp::diag_record *d;
 
-        pp::diag_report_site_pc = __builtin_return_address(0);
+        pp::diag_report_site_pc = port::return_address();
         if (lv == pp::DIAG_LEVEL_ERROR)
             cc::report_error_limit(c), c->errors++;
         c->ndiag++;

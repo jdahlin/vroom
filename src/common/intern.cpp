@@ -26,6 +26,7 @@
 #include "common/intern.h"
 #include "common/fail.h"
 #include "port/job-regions.h"
+#include "port/cpu.h"
 
 constexpr auto SLOT_BITS_FIRST = 15;
 constexpr auto SLOT_BITS_MAX = 24;
@@ -225,10 +226,10 @@ extern unsigned long vlex_stat[512];
 static uint32_t vintern_(const char *s, size_t len, uint32_t hash);
 uint32_t vintern(const char *s, size_t len, uint32_t hash)
 {
-    uint64_t t0 = __builtin_readcyclecounter();
+    uint64_t t0 = port::cycle_counter();
     uint32_t r = vintern_(s, len, hash);
 
-    vlex_stat[321] += __builtin_readcyclecounter() - t0;
+    vlex_stat[321] += port::cycle_counter() - t0;
     return r;
 }
 #define vintern vintern_

@@ -2,6 +2,7 @@
 #include <ctype.h>
 
 #include "cc-internal.h"
+#include "port/cpu.h"
 
 namespace cc
 {
@@ -196,7 +197,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
     {
         pp::diag_record *d;
 
-        pp::diag_report_site_pc = __builtin_return_address(0);
+        pp::diag_report_site_pc = port::return_address();
         cc::report_error_limit(c), c->errors++, c->ndiag++;
         const char *selected_2;
         if (msg[0]) {

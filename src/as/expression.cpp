@@ -289,7 +289,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
     }
     if (as::char_is_identifier_start(static_cast<unsigned char>(c)) ||
         c == '"' ||
-        (__builtin_expect(c == '@', 0) && as::names_have_at(a) &&
+        ((c == '@') && as::names_have_at(a) &&
          !as::at_is_specifier(l->cursor + 1, l->end))) {
         const char *s, *p;
         if (c == '"') {
@@ -305,7 +305,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
             p = s;
             while (p < l->end &&
                    (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
-                    (__builtin_expect(*p == '@', 0) && as::names_have_at(a) &&
+                    ((*p == '@') && as::names_have_at(a) &&
                      (p == s || !as::at_is_specifier(p + 1, l->end)))))
                 p++;
             l->cursor = p;
