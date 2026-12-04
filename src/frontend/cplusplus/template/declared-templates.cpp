@@ -1316,9 +1316,10 @@ analysis_result semantic_analysis::template_id_arguments_in(
 {
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    analysis_result r = with_value(current_scope, scope, [&] {
-        return template_id_arguments(id, ct, arguments);
-    });
+    entity_index saved_scope = current_scope;
+    current_scope = scope;
+    analysis_result r = template_id_arguments(id, ct, arguments);
+    current_scope = saved_scope;
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     return r;
