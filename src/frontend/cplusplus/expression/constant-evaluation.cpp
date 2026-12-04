@@ -1920,6 +1920,38 @@ bool semantic_analysis::function_pointer_type(qualified_type t) const
  * lifetime began within the evaluation of E", a local variable or
  * parameter of the invocation being evaluated.
  */
+/* [expr.mptr.oper]/2, /3: the member E1.*E2 (E1->*E2) designates, of the
+   class E1's object has: E2's value, a null one an undefined operation
+   ([expr.mptr.oper]/6); one of another class (a base's, [conv.mem]/2) is
+   not followed */
+constness semantic_analysis::accessed_member(constant_evaluation &state,
+                                             uint32_t node,
+                                             entity_index &member)
+{
+    const semantic_node x = semantics[node];
+    constant_value p;
+    uint32_t outer_reading = state.reading;
+    state.reading = 0;
+    constness c = evaluate_node(state, x.b, p);
+    state.reading = outer_reading;
+    if (c != constness::constant)
+        return c;
+    if (p.kind != constant_value_kind::member_pointer)
+        return CONST_UNKNOWN;
+    if (!p.designator)
+        return CONST_NOT_CONSTANT;
+    const struct type &pointer = type_table[semantics[x.a].type.unqualified()];
+    if (pointer.kind != type_kind::pointer)
+        return CONST_UNKNOWN;
+    const struct type &object = type_table[pointer.operand.unqualified()];
+    if (object.kind != type_kind::class_type ||
+        entity_table[p.designator].enclosing != object.entity ||
+        entity_table[p.designator].virtual_)
+        return CONST_UNKNOWN;
+    member = p.designator;
+    return constness::constant;
+}
+
 constness semantic_analysis::evaluate_object(constant_evaluation &state,
                                              uint32_t node, uint32_t &object)
 {
@@ -1927,6 +1959,31 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     const semantic_node x = semantics[node];
     constness c;
     switch (x.kind) {
+    /* [expr.mptr.oper]/2: E1.*E2 to a data member is (*E1).m, m the
+       member E2 points to */
+    case semantic_kind::member_pointer_access: {
+        entity_index member;
+        c = accessed_member(state, node, member);
+        if (c != constness::constant)
+            return c;
+        if (entity_table[member].kind == entity_kind::function)
+            return CONST_UNKNOWN;
+        const struct type &pointer =
+            type_table[semantics[x.a].type.unqualified()];
+        expression_meaning whole;
+        whole.type = pointer.operand;
+        whole.category = value_category::lvalue;
+        whole.evaluation = constness::unknown;
+        uint32_t whole_tree =
+            expression_node(semantic_kind::indirection, whole, x.at, x.a);
+        expression_meaning part;
+        part.type = x.type;
+        part.category = x.category;
+        part.evaluation = constness::unknown;
+        uint32_t part_tree = expression_node(semantic_kind::member, part, x.at,
+                                             whole_tree, member.index());
+        return evaluate_object(state, part_tree, object);
+    }
     /* [dcl.init.list]/5: the array of a std::initializer_list's backing
        ([ext:clang_initializer_list], analysis makes it a compound literal of
        the array type): a temporary of the evaluation */
@@ -3819,7 +3876,8 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
             type_kind::array) {
         /* a scalar prvalue: the temporary holds its value */
         type_kind bk = type_table[semantics[bound].type.unqualified()].kind;
-        if (bk != type_kind::pointer &&
+        /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
+        if (bk != type_kind::pointer && bk != type_kind::pointer_to_member &&
             evaluated_type(semantics[bound].type) == fundamental_type::none)
             return CONST_UNKNOWN;
         constant_value u;
@@ -5362,8 +5420,24 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         callee = semantics[callee].b;
     }
     entity_index called = 0;
+    /* [class.this]/1: the object's address (the call's object expression
+       or a .* operand's) */
+    uint32_t self_node = x.b;
     if (semantics[callee].kind == semantic_kind::entity) {
         called = semantics[callee].entity_a();
+    } else if (semantics[callee].kind == semantic_kind::member_pointer_access) {
+        /* [expr.mptr.oper]/6: (E1.*E2)(args) calls the member function E2
+           points to on E1's object */
+        constness mc = accessed_member(state, callee, called);
+        if (mc != constness::constant)
+            return mc;
+        /* (an immediate function's: [expr.prim.id]/3 on the &C::f it
+           came from is not analysed, which clang rejects there
+           [impl.clang]) */
+        if (entity_table[called].kind != entity_kind::function ||
+            entity_table[called].immediate)
+            return CONST_UNKNOWN;
+        self_node = semantics[callee].a;
     } else {
         /* [expr.call]/1 through a pointer to function: the function it
            points to; one that is a null pointer value designates none, an
@@ -5493,10 +5567,10 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     /* [class.this]/1: a non-static member function's this, the address
        of the object expression */
     constant_value self;
-    if (x.b) {
+    if (self_node) {
         bool outer_call_object = state.member_call_object;
         state.member_call_object = true;
-        constness c = evaluate_node(state, x.b, self);
+        constness c = evaluate_node(state, self_node, self);
         state.member_call_object = outer_call_object;
         if (c != constness::constant)
             return c;

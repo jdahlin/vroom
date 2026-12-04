@@ -6078,6 +6078,8 @@ class semantic_analysis
                                               size_t parameter_count,
                                               const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
+    constness accessed_member(constant_evaluation &state, uint32_t node,
+                              entity_index &member);
     constness evaluate_object(constant_evaluation &state, uint32_t node,
                               uint32_t &object);
     constness evaluate_read(constant_evaluation &state, uint32_t node,
