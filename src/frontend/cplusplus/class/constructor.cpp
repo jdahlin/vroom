@@ -357,7 +357,14 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
     }
     checked_span<const uint32_t> items = semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++) {
-        const semantic_node &item = semantics[items[i]];
+        /* [dcl.init.aggr]/5.1: an element initialized from its default
+           member initializer, the initializer's value (the lowering
+           builds it in the element as it does a list's) */
+        uint32_t element = items[i];
+        if (semantics[element].kind ==
+            semantic_kind::default_member_initializer)
+            element = semantics[element].a;
+        const semantic_node &item = semantics[element];
         if (item.kind == semantic_kind::construct && !item.a)
             continue;
         const struct type &of = type_table[item.type.unqualified()];
@@ -365,6 +372,15 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
             continue;
         if (of.kind == type_kind::class_type && trivial_class(of.entity))
             continue;
+        /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
+           classes (int field[33] of a {}) */
+        if (of.kind == type_kind::array && item.kind == semantic_kind::zero) {
+            const struct type *e = &of;
+            while (e->kind == type_kind::array)
+                e = &type_table[e->operand.unqualified()];
+            if (e->kind != type_kind::class_type || trivial_class(e->entity))
+                continue;
+        }
         /* [dcl.init]/17.6.1, [class.copy.elision]/1: a prvalue of the
            element's own class (a call's result, as std::array<T, 3>{
            T::create(a), ...}) initializes the element itself */
@@ -373,7 +389,7 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
             item.kind != semantic_kind::zero &&
             item.category == value_category::prvalue)
             continue;
-        if (!aggregate_built_in_place(items[i]))
+        if (!aggregate_built_in_place(element))
             return false;
     }
     return true;
