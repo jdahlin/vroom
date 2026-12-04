@@ -5,6 +5,7 @@
 #include "preir.h"
 #include "simplify.h"
 #include "common/span.h"
+#include "common/checked-arithmetic.h"
 
 /*
  * base + constant as an address is the load's or store's own operand on the CPU, but the
@@ -291,9 +292,9 @@ static size_t virbuild_simplify_layout(codegen_context *e,
         size_t bytes;                                                          \
         if (base)                                                              \
             S->field = (__typeof__(S->field))(base + used);                    \
-        if (__builtin_mul_overflow((size_t)(count), sizeof *S->field,          \
-                                   &bytes) ||                                  \
-            __builtin_add_overflow(used, bytes, &used))                        \
+        if (!common::checked_multiply((size_t)(count), sizeof *S->field,       \
+                                      &bytes) ||                               \
+            !common::checked_add(used, bytes, &used))                          \
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));                 \
     } while (0)
     VIRBUILD_TABLE(stack, nv > 2 * block_count ? nv : 2 * block_count);

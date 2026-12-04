@@ -39,6 +39,7 @@
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
 #include <math.h>
+#include "common/checked-arithmetic.h"
 
 namespace cplusplus
 {
@@ -796,13 +797,13 @@ constness semantic_analysis::evaluate_wide_binary(
         __int128 ignored = 0;
         bool overflow = false;
         if (o == preprocessing_op_or_punc::PLUS) {
-            overflow = __builtin_add_overflow(sa, sb, &ignored);
+            overflow = !common::checked_add(sa, sb, &ignored);
             r = a + b;
         } else if (o == preprocessing_op_or_punc::MINUS) {
-            overflow = __builtin_sub_overflow(sa, sb, &ignored);
+            overflow = !common::checked_subtract(sa, sb, &ignored);
             r = a - b;
         } else {
-            overflow = __builtin_mul_overflow(sa, sb, &ignored);
+            overflow = !common::checked_multiply(sa, sb, &ignored);
             r = a * b;
         }
         if (is_signed && overflow)
