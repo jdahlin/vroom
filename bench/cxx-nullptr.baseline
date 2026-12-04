@@ -42,5 +42,5 @@
 12 src/include/frontend/cplusplus/cplusplus.h
 7 src/include/frontend/cplusplus/lower.h
 5 src/include/frontend/cplusplus/parse.h
-24 src/include/frontend/cplusplus/sema.h
+22 src/include/frontend/cplusplus/sema.h
 4 src/include/frontend/cplusplus/syntax.h
