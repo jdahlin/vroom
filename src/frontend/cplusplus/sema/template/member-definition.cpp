@@ -1929,6 +1929,22 @@ analysis_result semantic_analysis::define_member_template_of(
             record.declarator_first_parameter = f.first_parameter;
             record.first_parameter = first;
             entity_table[f.entity].type = type;
+            /* [temp.local]/1: specializations named before the definition
+               (a call in a member function's body, analysed when the class
+               completed) bind the declaration's parameter names; the
+               definition's, which its body uses, are bound to the same
+               arguments (clang's SymbolManager::acquire<SymExprT> defined
+               as acquire<T>) */
+            for (uint32_t k = 0; k < instantiations.size(); k++) {
+                const instantiation_record &x = instantiations.at_index(k);
+                if (x.template_entity != f.entity ||
+                    x.argument_count != f.parameter_count || !x.scope)
+                    continue;
+                for (uint32_t i = 0; i < x.argument_count; i++)
+                    bind_template_argument(
+                        x.scope, template_parameter_entities[first + i],
+                        template_arguments[x.first_argument + i]);
+            }
         }
         entity_table[f.entity].defined = true;
         return analysis_result::well_formed;

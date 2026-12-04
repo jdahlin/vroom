@@ -1322,6 +1322,9 @@ struct entity {
     bool explicit_default_constructor : 1 = false;
     /* X& operator=(const X&) = default (defaulted_copy_assignment) */
     bool defaulted_copy_assignment : 1 = false;
+    /* ... declared with the ref-qualifier & (or a move assignment's),
+       which the defaulted member's type does not keep */
+    bool defaulted_assignment_ref_qualified : 1 = false;
     /* X(X&&) = default and X& operator=(X&&) = default, trivial
        ([class.copy.ctor]/11, [class.copy.assign]/9): no entity; the move
        constructor copies the bytes (construct) */

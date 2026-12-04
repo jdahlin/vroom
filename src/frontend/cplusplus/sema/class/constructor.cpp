@@ -1389,8 +1389,13 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "dcl.fct.def.default",
             "a defaulted operator that is no copy or move assignment "
             "(a comparison operator, [class.compare.default])");
-    if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
-        !m.operator_function ||
+    /* [dcl.fct.def.default]/2: "T1 and T2 may have differing
+       ref-qualifiers" (X& operator=(const X&) & = default, clang's
+       APSIntPtr); the class keeps the implicit one's unqualified type, so
+       an assignment to an rvalue is not diagnosed, and one beside another
+       user-declared assignment is refused (class_definition) */
+    if (!m.has_id || m.qualifier || function_cv ||
+        function_ref == RefQualifier::rvalue || m.aligned || !m.operator_function ||
         m.implemented != preprocessing_op_or_punc::EQUAL)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -1457,6 +1462,8 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
+    if (function_ref == RefQualifier::lvalue)
+        entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
         entity_table[c].set(&entity_details::defaulted_move_access, access);
