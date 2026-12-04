@@ -65,6 +65,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
 {
     if (id == cc::CC_BUILTIN_ARM_RSR && args->n == 1)
         return cc::arm_rsr_body_build(c, args->v[0], ty, loc);
+    if (id == cc::CC_BUILTIN_THREAD_POINTER && !args->n)
+        return cc::thread_pointer_body_build(c, ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
 	   unknown. Read the sibling count at the query, not at declaration.
 	   Restrict this lowering to a stable base so no operand effects are lost. */

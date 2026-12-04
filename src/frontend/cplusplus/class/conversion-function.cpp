@@ -806,7 +806,18 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
         sequence object = object_sequence(m, f);
         if (object.kind != sequence::form::standard)
             continue;
-        sequence second = implicit_conversion_sequence(value, to, false);
+        sequence second;
+        if (type_table[to.unqualified()].kind == type_kind::function) {
+            /* [dcl.init.ref]/5.1.2: a function reference binds to the
+               function lvalue a conversion function yields, of its type
+               (no function prvalue converts to one) */
+            if (value.category != value_category::lvalue ||
+                value.type.unqualified() != to.unqualified())
+                continue;
+            second.kind = sequence::form::standard;
+        } else {
+            second = implicit_conversion_sequence(value, to, false);
+        }
         if (second.kind == sequence::form::unknown) {
             unknown = true;
             return 0;

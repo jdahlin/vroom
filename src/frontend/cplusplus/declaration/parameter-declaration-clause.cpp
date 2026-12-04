@@ -669,6 +669,18 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                               "function parameter pack",
                               "dcl.fct");
         if (ellipsis) {
+            /* [temp.variadic]/5: a pattern that names a pack of the
+               template's own only inside an expansion of its own
+               (tuple_element<I, tuple<Args...>>...) expands the bound pack
+               alone: its elements depend on that template's parameters,
+               each one parameter */
+            token_index pattern_end = declarations2[k].end_token();
+            if (!clause_expansion && ellipsis < pattern_end)
+                pattern_end = ellipsis;
+            bool names_own_pack = false;
+            uint32_t bound_elements = 0;
+            expansion_count(declarations2[k].first_token(), pattern_end,
+                            bound_elements, names_own_pack);
             uint32_t pack_name = 0;
             if (!clause_expansion &&
                 tokens[ellipsis + 1].kind == token_kind::identifier)
@@ -682,7 +694,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 if (r != analysis_result::well_formed)
                     return r;
                 if ((!clause_expansion && declared_pack != ellipsis) ||
-                    default_argument || depends_on_template_parameter(t))
+                    default_argument ||
+                    (depends_on_template_parameter(t) && names_own_pack))
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack form that is not expanded");

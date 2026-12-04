@@ -790,6 +790,7 @@ class c_lowering
     bool zeroed_in_place(const semantic_node &x, qualified_type object_type);
     uint32_t zero_in_place(const semantic_node &x, qualified_type object_type,
                            uint32_t object, cc::ast_qualified_type t);
+    uint32_t aggregate_this(const semantic_node &n);
     uint32_t initialize_list_into(uint32_t object, qualified_type object_type,
                                   cc::ast_qualified_type t, uint32_t n);
     uint32_t scalar_zero(qualified_type object, cc::ast_qualified_type u,

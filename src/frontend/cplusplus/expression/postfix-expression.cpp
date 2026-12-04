@@ -2451,7 +2451,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         f.entity && entity_table[f.entity].kind == entity_kind::function)
         named = f.entity;
     owned_array<entity_index> set;
-    if (named)
+    /* [class.conv.fct]/1: a conversion-function-id names the one
+       conversion function to its type (member_access) */
+    if (named && entity_table[named].conversion_function)
+        set.append(named);
+    else if (named)
         overload_set(named, set);
     for (entity_index e : found_by_adl)
         overload_set(e, set);
@@ -2604,6 +2608,11 @@ analysis_result semantic_analysis::template_callee(
     name = 0;
     function_template = 0;
     qualified = false;
+    /* the explicit template arguments an earlier callee kept for
+       template_call, which an error kept it from reaching */
+    overloaded_written.clear();
+    overloaded_written_expansion.clear();
+    overloaded_written_at = SyntaxRef();
     if (auto op = callee.operator_function_id()) {
         /* [over.call.func]/3: operator<(a, b) names the function templates
            of that operator found by unqualified lookup too */
@@ -2918,6 +2927,20 @@ analysis_result semantic_analysis::template_callee_parts(
                 overloaded_written_expansion.append(x3);
             overloaded_written_at = id.index();
             return analysis_result::well_formed;
+        }
+        /* [basic.lookup.argdep]/4: argument-dependent lookup may add
+           templates of the name (std::holds_alternative<T>(v) beside
+           gmock's own holds_alternative<T>()), which take the explicit
+           arguments too (template_call, where there is more than one);
+           a call's callee only, not parenthesized ([basic.lookup.argdep]/1) */
+        if (adl_template_calls && !qualified) {
+            overloaded_written.clear();
+            overloaded_written_expansion.clear();
+            for (SyntaxElement a : written)
+                overloaded_written.append(a);
+            for (bool x3 : expansion)
+                overloaded_written_expansion.append(x3);
+            overloaded_written_at = id.index();
         }
     }
     return explicit_function_arguments(id, function_template, written,
@@ -4010,6 +4033,13 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
         bool builtin_call =
             called && (entity_table[called].gnu_flags &
                        (gnu_compiler_builtin | gnu_library_function));
+        /* [expr.call]/12 restricts a "potentially-evaluated argument of
+           class type": one in an operand of decltype, sizeof or typeid is
+           not passed (googlemock's decltype(StrictnessModifierProbe(
+           std::declval<const T &>())) with a mock class) */
+        if (unevaluated_operator && !builtin_call &&
+            argument_type.kind == type_kind::class_type)
+            return analysis_result::well_formed;
         /* [impl.defects] the result of a defaulted comparison of a class
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */

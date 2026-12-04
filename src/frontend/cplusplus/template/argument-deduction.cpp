@@ -1773,7 +1773,8 @@ analysis_result semantic_analysis::deduce_from_function_type(
     /* [temp.deduct.funcaddr]/2 (via [temp.deduct.type]/5.1): a placeholder
        return type is a non-deduced context; the caller, given
        placeholder_return, finds the return type by instantiating the
-       specialization, so the target's return type is not compared here */
+       specialization, so the target's return type is compared here only
+       where it is not the placeholder's (placeholder_part_of) */
     if (placeholder_return) {
         placeholder_return.value() = false;
         const struct type pf =
@@ -1787,7 +1788,7 @@ analysis_result semantic_analysis::deduce_from_function_type(
                 parameters.append(
                     type_table.parameters(target.unqualified())[i]);
             target = qualified_type::make(
-                type_table.function(pf.operand,
+                type_table.function(placeholder_part_of(pf.operand, tf.operand),
                                     {parameters.data(), parameters.size()},
                                     tf.variadic, tf.non_throwing,
                                     tf.function_cv, tf.function_ref),

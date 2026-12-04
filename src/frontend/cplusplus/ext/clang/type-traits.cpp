@@ -1458,8 +1458,9 @@ bool semantic_analysis::is_builtin_type_pack_element(uint32_t name) const
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
-analysis_result semantic_analysis::builtin_type_pack_element(SyntaxRef id,
-                                                             type_index &type)
+analysis_result
+semantic_analysis::builtin_type_pack_element(SyntaxRef id, type_index &type,
+                                             optional<uint32_t &> cv)
 {
     owned_array<SyntaxElement> written;
     owned_array<bool> expansion;
@@ -1503,10 +1504,16 @@ analysis_result semantic_analysis::builtin_type_pack_element(SyntaxRef id,
                           "the index of __type_pack_element is less than the "
                           "number of types",
                           "ext.clang");
-    if (types[m.value].cv())
+    /* a cv-qualified type to a caller that takes its cv (as an alias
+       template's specialization); the others refuse it rather than drop
+       the cv */
+    if (types[m.value].cv() && !cv)
         return not_supported_because(
             id, "ext.clang",
-            "__type_pack_element selecting a cv-qualified type");
+            "__type_pack_element selecting a cv-qualified type in this "
+            "context");
+    if (cv)
+        cv.value() = types[m.value].cv();
     type = types[m.value].unqualified();
     return analysis_result::well_formed;
 }

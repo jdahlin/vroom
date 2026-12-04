@@ -1375,6 +1375,12 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
         /* a name that is not found may be one a declaration analysis has
            no rules for declared */
         if (r.unknown || !r.entity) {
+            /* [temp.deduct]/8, /11.3: in a substitution, a name a complete
+               class has no member of (T::EmptyTrait::value of a T without
+               it) is a substitution failure */
+            if (qualified && !r.unknown) {
+                VTRY(missing, missing_member(t, scope.entity));
+            }
             analysis_result refused = not_supported(n, "basic.lookup.qual");
             name_lookup_detail(t, r);
             return refused;

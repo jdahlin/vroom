@@ -207,6 +207,91 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
     return -1;
 }
 
+/* one decoration's text, between its braces: a writemask k1..k7 (with % in
+   AT&T syntax), z (zeroing) or 1toN (an embedded broadcast of N elements) */
+static int x64_decoration(as::Context *a, const char *p, const char *e,
+                          as::XOp *o)
+{
+    p = as::whitespace_skip(p, e);
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
+        e--;
+    if (e - p == 1 && *p == 'z') {
+        if (o->kind != as::XK_REG)
+            return as::error_report(a, "invalid writemask");
+        o->zero = 1;
+        return 0;
+    }
+    if (e - p > 3 && !memcmp(p, "1to", 3)) {
+        int lanes = 0;
+
+        for (const char *q = p + 3; q < e; q++) {
+            if (!as::char_is_digit(static_cast<unsigned char>(*q)) ||
+                lanes > 64)
+                return as::error_report(a, "invalid broadcast");
+            lanes = lanes * 10 + (*q - '0');
+        }
+        if ((lanes != 2 && lanes != 4 && lanes != 8 && lanes != 16) ||
+            (o->kind != as::XK_MEM && o->kind != as::XK_EXPR) || o->broadcast)
+            return as::error_report(a, "invalid broadcast");
+        o->broadcast = static_cast<uint8_t>(lanes);
+        return 0;
+    }
+    as::XOp k = {};
+
+    if (p < e && *p == '%' && !a->x64_intel_syntax)
+        p++;
+    else if (!a->x64_intel_syntax)
+        return as::error_report(a, "invalid writemask");
+    if (o->kind == as::XK_IMM ||
+        (o->kind == as::XK_REG && o->cls != as::XR_ZMM &&
+         o->cls != as::XR_XMM && o->cls != as::XR_MASK) ||
+        p == e || as::x64_regname(p, static_cast<size_t>(e - p), &k) ||
+        k.cls != as::XR_MASK || !k.reg || o->mask)
+        return as::error_report(a, "invalid writemask");
+    o->mask = k.reg;
+    return 0;
+}
+
+VPRIV const char *x64_decorations_start(const char *p, const char *e)
+{
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
+        e--;
+    const char *first = e;
+
+    while (first > p && first[-1] == '}') {
+        const char *open = first - 1;
+
+        while (open > p && *open != '{')
+            open--;
+        if (*open != '{')
+            break;
+        first = open;
+        while (first > p && (first[-1] == ' ' || first[-1] == '\t'))
+            first--;
+    }
+    return first;
+}
+
+VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
+                          as::XOp *o)
+{
+    /* left to right, so that {k1} is read before {z} */
+    for (p = as::whitespace_skip(p, e); p < e; p = as::whitespace_skip(p, e)) {
+        const char *close = p;
+
+        while (close < e && *close != '}')
+            close++;
+        if (*p != '{' || close == e)
+            return as::error_report(a, "invalid writemask");
+        if (x64_decoration(a, p + 1, close, o))
+            return -1;
+        p = close + 1;
+    }
+    if (o->zero && !o->mask)
+        return as::error_report(a, "invalid writemask");
+    return 0;
+}
+
 /* a register at p (after %): its name's end */
 static const char *x64_reg(as::Context *a, const char *p, const char *e,
                            as::XOp *o)
@@ -276,12 +361,12 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
             const char *n;
             uint8_t m;
         } mods[] = {
-            {"PLT", as::XM_PLT},         {"GOTPCREL", as::XM_GOTPCREL},
-            {"TPOFF", as::XM_TPOFF},     {"GOTTPOFF", as::XM_GOTTPOFF},
-            {"TLSGD", as::XM_TLSGD},     {"TLSLD", as::XM_TLSLD},
-            {"DTPOFF", as::XM_DTPOFF},   {"GOTOFF", as::XM_GOTOFF},
-            {"GOT", as::XM_GOT},         {"IMGREL", as::XM_IMGREL},
-            {"SECREL32", as::XM_SECREL},
+            {"plt", as::XM_PLT},         {"gotpcrel", as::XM_GOTPCREL},
+            {"tpoff", as::XM_TPOFF},     {"gottpoff", as::XM_GOTTPOFF},
+            {"tlsgd", as::XM_TLSGD},     {"tlsld", as::XM_TLSLD},
+            {"dtpoff", as::XM_DTPOFF},   {"gotoff", as::XM_GOTOFF},
+            {"got", as::XM_GOT},         {"imgrel", as::XM_IMGREL},
+            {"secrel32", as::XM_SECREL},
         };
         const char *m = at + 1, *me = m;
         const char *x = p;
@@ -289,9 +374,11 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
         while (me < q &&
                as::char_is_identifier(static_cast<unsigned char>(*me)))
             me++;
+        /* (MC's variant names are case-insensitive: sym@tpoff as GCC's
+           inline asm writes it, sym@TPOFF) */
         for (auto entry : mods)
-            if (static_cast<size_t>(me - m) == strlen(entry.n) &&
-                !memcmp(m, entry.n, static_cast<size_t>(me - m)))
+            if (as::text_equals_ignore_case(m, static_cast<size_t>(me - m),
+                                            entry.n))
                 *mod = entry.m;
         if (*mod == as::XM_NONE ||
             ((*mod == as::XM_IMGREL || *mod == as::XM_SECREL) &&
@@ -616,7 +703,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     if (a->x64_vex_derived) {
         derived = *f;
         derived.vex = 1;
-        derived.vl = 0;
+        derived.vl = a->x64_vex_derived_256;
         derived.vvvv = a->x64_vex_derived - 1;
         if (derived.rep == 0x66)
             derived.rep = 0, derived.opsz16 = 1;
@@ -834,8 +921,9 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 
             if (rm->kind == as::XK_MEM && rm->vsib)
                 high = rm->index & 16; /* the vector index's bit 4 (V') */
-            *out++ = static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
-                                          !high << 3 | f->mask);
+            *out++ =
+                static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
+                                     f->broadcast << 4 | !high << 3 | f->mask);
         } else if (X && B && !W && mm == 1) {
             *out++ = 0xc5;
             *out++ = static_cast<uint8_t>(R << 7 | tail);
@@ -1261,20 +1349,15 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         as::XOp *op = &o[nops++];
         p = as::whitespace_skip(p, e);
         if (p < e && *p == '{') {
-            as::XOp k = {0};
-            const char *q = p + 1;
-            if (op->kind == as::XK_IMM ||
-                (op->kind == as::XK_REG && op->cls != as::XR_ZMM &&
-                 op->cls != as::XR_XMM && op->cls != as::XR_MASK) ||
-                q == e || *q++ != '%' || !(q = x64_reg(a, q, e, &k)) ||
-                k.cls != as::XR_MASK || !k.reg || q == e || *q++ != '}')
+            const char *q = p;
+
+            while (q < e && *q != ',')
+                q++;
+            if (as::x64_decorations_start(p, q) != p)
                 return as::error_report(a, "invalid writemask");
-            op->mask = k.reg;
-            p = as::whitespace_skip(q, e);
-            if (e - p >= 3 && !memcmp(p, "{z}", 3)) {
-                op->zero = 1;
-                p = as::whitespace_skip(p + 3, e);
-            }
+            if (as::x64_decorations(a, p, q, op))
+                return -1;
+            p = q;
         }
         if (p < e && *p == ',')
             p = as::whitespace_skip(p + 1, e);
@@ -1387,10 +1470,14 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
     as::XOp legacy[4];
     int n = 0, source = 0;
     bool extra = registers == 3 || (shift && registers == 2);
+    bool wide = false;
 
     if (forms[k].three && !extra)
         return as::X64_NEXT;
     for (int i = 0; i < nops; i++) {
+        if (o[i].kind == as::XK_REG && o[i].cls == as::XR_XMM &&
+            o[i].size == 32)
+            wide = true;
         /* the extra operand: the one before the last, or the last (a shift's
          * destination) */
         if (extra && i == nops - 2 + shift) {
@@ -1408,9 +1495,11 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 
     snprintf(plain, sizeof plain, "%s", name);
     a->x64_vex_derived = source + 1;
+    a->x64_vex_derived_256 = wide;
     int r = x64_family_assemble(a, plain, legacy, n);
 
     a->x64_vex_derived = 0;
+    a->x64_vex_derived_256 = false;
     return r;
 }
 
@@ -1438,13 +1527,16 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
     };
 
     for (auto &xop : o) {
-        if (xop.mask)
+        if (xop.mask || xop.broadcast)
             return true;
         if (xop.kind != as::XK_REG)
             continue;
         if (xop.cls == as::XR_ZMM || xop.cls == as::XR_MASK)
             return true;
         if (xop.cls == as::XR_XMM && xop.reg > 15)
+            return true;
+        /* vpbroadcastd %edx, %ymm14: only EVEX broadcasts a general register */
+        if (xop.cls == as::XR_GPR && !strncmp(mn, "vpbroadcast", 11))
             return true;
     }
     if (*mn != 'v')

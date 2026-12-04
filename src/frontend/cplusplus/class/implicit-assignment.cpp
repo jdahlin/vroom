@@ -541,6 +541,40 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
     return false;
 }
 
+/* [temp.over]/1: whether the operator= templates held of class k have a
+   specialization for an xvalue of k taking k&& ([temp.deduct.call]/3: U
+   deduced as k); one that cannot be told counts as one */
+bool semantic_analysis::template_moves_assignment(entity_index k,
+                                                  entity_index held)
+{
+    expression_meaning from;
+    from.category = value_category::xvalue;
+    from.type =
+        qualified_type::make(entity_table[k].type.unqualified(), cv_none);
+    from.evaluation = constness::not_constant;
+    owned_array<overload_candidate> found;
+    analysis_result r;
+    size_t unsupported_before = unsupported.size();
+    {
+        diagnostics_suppressed hush(diagnostics);
+        r = member_template_candidates(current_declaration, held, true,
+                                       {&from, 1}, found);
+    }
+    unsupported.resize(unsupported_before);
+    if (r != analysis_result::well_formed)
+        return true;
+    for (const overload_candidate &candidate : found) {
+        qualified_type p = type_table.parameters(
+            entity_table[candidate.function].type.unqualified())[0];
+        const struct type &parameter = type_table[p.unqualified()];
+        if (parameter.kind == type_kind::rvalue_reference &&
+            parameter.operand.unqualified() ==
+                entity_table[k].type.unqualified())
+            return true;
+    }
+    return false;
+}
+
 /* [over.match.best]/2.4, [over.ics.rank]/3.2.3: whether a subobject of
    class c is move-assigned by an operator= member template: an xvalue of
    its class binds a template's U&& better than a const K&, unless the
@@ -586,6 +620,11 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
                 forwarding = true;
         }
         if (!forwarding)
+            continue;
+        /* [temp.deduct]/8: a specialization for U = K whose substitution
+           fails is no candidate (llvm::StringRef's operator=(T&&) = delete
+           for std::string alone, enable_if): the defaulted copy assigns */
+        if (!template_moves_assignment(k, held))
             continue;
         bool declares_move = false;
         for (entity_index o = found.entity; o;

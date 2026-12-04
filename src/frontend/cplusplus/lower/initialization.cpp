@@ -308,6 +308,19 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     const semantic_node &x = node(n);
     if (x.kind == semantic_kind::construct && !x.a)
         return construct_at(x, object, 0, x.at);
+    /* [dcl.init.aggr]/5.1: an element from its default member initializer
+       is initialized by it as by an initializer of its own: in place */
+    if (x.kind == semantic_kind::default_member_initializer &&
+        piecewise_initializer(x.a)) {
+        uint32_t bound = aggregate_this(x);
+        if (!bound)
+            return 0;
+        uint32_t inner = initialize_list_into(object, object_type, t, x.a);
+        if (!inner)
+            return 0;
+        return comma(void_type, bound,
+                     cast(inner, void_type, cc::AST_CAST_VOID));
+    }
     if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t a = discard_written(x.a);

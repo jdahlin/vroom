@@ -391,29 +391,38 @@ uint32_t c_lowering::expression(uint32_t index)
                             n.at, vtt);
     }
     case semantic_kind::default_member_initializer: {
-        if (!aggregate_object || !in_function)
-            return fail("a default member initializer with no aggregate object",
-                        n.at);
-        entity_index this_e = n.entity_b();
-        cc::ast_qualified_type this_t = pointer_to(aggregate_type);
-        uint32_t this_sym =
-            cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, "", 0, this_t,
-                                   cc::AST_STORAGE_AUTO, 0, 1);
-        symbols[this_e] = this_sym;
-        uint32_t stmts[2] = {
-            c_declare(c, this_sym),
-            c_statement(c, assign(this_t, c_variable(c, this_sym, this_t),
-                                  address_of(aggregate_object, this_t))),
-        };
+        uint32_t bound = aggregate_this(n);
+        if (!bound)
+            return 0;
         uint32_t val = expression(n.a);
         if (!val)
             return 0;
-        return comma(type_of(val),
-                     statement_expression(void_type, block(stmts, 2)), val);
+        return comma(type_of(val), bound, val);
     }
     default:
         return fail("an expression of this kind", n.at);
     }
+}
+
+/* [dcl.init.aggr]/5.1: the `this` a default member initializer of an
+   aggregate's element was analysed with (n.b), bound to the aggregate
+   being initialized: a statement expression declaring it */
+uint32_t c_lowering::aggregate_this(const semantic_node &n)
+{
+    if (!aggregate_object || !in_function)
+        return fail("a default member initializer with no aggregate object",
+                    n.at);
+    entity_index this_e = n.entity_b();
+    cc::ast_qualified_type this_t = pointer_to(aggregate_type);
+    uint32_t this_sym = cc::ast_builder_symbol(
+        c, cc::AST_SYMBOL_VARIABLE, "", 0, this_t, cc::AST_STORAGE_AUTO, 0, 1);
+    symbols[this_e] = this_sym;
+    uint32_t stmts[2] = {
+        c_declare(c, this_sym),
+        c_statement(c, assign(this_t, c_variable(c, this_sym, this_t),
+                              address_of(aggregate_object, this_t))),
+    };
+    return statement_expression(void_type, block(stmts, 2));
 }
 
 } // namespace cplusplus::lowering

@@ -50,6 +50,7 @@ struct XOp {
     uint8_t kind, cls, reg, size, hi8, star,
         needrex;        /* register: class, number, size; hi8: ah..bh */
     uint8_t mask, zero; /* EVEX destination writemask and zeroing */
+    uint8_t broadcast;  /* EVEX embedded broadcast {1toN}: N, or 0 */
     int8_t base, index; /* memory: -1 none; base 16: rip */
     uint8_t scale, seg, mod, addr32; /* seg: 0 none, 0x64 fs, 0x65 gs */
     uint8_t

@@ -297,11 +297,47 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
         return id_expression(function_name.id, m);
     }
+    case syntax_kind::conversion_function_id:
+        return implicit_conversion_function(e, m);
     default:
         return not_supported_because(
             e, syntax_kind_subclause(e.kind()),
             "an expression of an unhandled syntactic kind");
     }
+}
+
+/*
+ * [class.mfct.non-static]/2: an unqualified conversion-function-id naming a
+ * member of the class of a non-static member function's object (operator
+ * bool() in the class's own member function) is (*this).operator T, the
+ * conversion function to T found as in a class member access
+ * ([class.conv.fct]/1, [class.member.lookup]).
+ */
+analysis_result
+semantic_analysis::implicit_conversion_function(SyntaxElement e,
+                                                expression_meaning &m)
+{
+    if (!has_this_object())
+        return not_supported_because(
+            e, "class.conv.fct",
+            "a conversion function named with no object of its class");
+    qualified_type target;
+    VTRY(r, conversion_type(e.index(), target));
+    VTRY(t, this_object(e.first_token(), m));
+    if (type_table[m.type.unqualified()].kind != type_kind::class_type)
+        return not_supported_because(
+            e, "class.conv.fct",
+            "a conversion function named on an object of no class type");
+    bool ambiguous = false, unknown = false;
+    entity_index f =
+        conversion_function_for(m, target, true, ambiguous, unknown);
+    if (unknown || ambiguous || !f ||
+        type_table[entity_table[f].type.unqualified()].operand != target)
+        return not_supported_because(e, "class.conv.fct",
+                                     "a conversion function name with no "
+                                     "single exactly matching function");
+    VTRY_SET(r, need_specialization_definition(e.index(), f));
+    return member_access(e.first_token(), f, m);
 }
 
 } // namespace cplusplus

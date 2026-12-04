@@ -208,11 +208,41 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             current_declaration, "lex.ext",
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
-    lookup_result found = lookup_unqualified(name, lookup_filter::any);
+    owned_array<entity_index> declared;
+    lookup_result found = with_value(collected_names, &declared, [&] {
+        return lookup_unqualified(name, lookup_filter::any);
+    });
     if (found.ambiguous)
         return not_supported_because(
             current_declaration, "lex.ext",
             "a user-defined literal whose operator lookup is ambiguous");
+    /* [namespace.udir]/6: literal operators of several namespaces (std's
+       string_literals and chrono_literals operator""s, nominated by using
+       namespace std) are one overload set */
+    owned_array<entity_index> set;
+    bool several =
+        !lookup_horizon && functions_of_several_namespaces(found, declared);
+    if (several) {
+        for (entity_index d : declared)
+            overload_set(d, set);
+        /* [over.match.best]/3: two functions of the same parameters (of
+           different namespaces) are equally good for every literal: the
+           call is ambiguous */
+        for (size_t i = 0; i < set.size(); i++)
+            for (size_t j = i + 1; j < set.size(); j++)
+                if (set[i] != set[j] &&
+                    same_parameters(type_table,
+                                    entity_table[set[i]].type.unqualified(),
+                                    entity_table[set[j]].type.unqualified()))
+                    return ill_formed_at_token(
+                        t,
+                        "overload resolution fails when no viable function "
+                        "is better than all other viable functions, and the "
+                        "invocation is ill-formed",
+                        "over.match.best");
+        found = lookup_result();
+        found.entity = set[0];
+    }
     entity_index held_templates = 0;
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
@@ -228,8 +258,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                                    "lookup of a user-defined-literal's "
                                    "literal operator shall not be empty",
                                    "lex.ext");
-    owned_array<entity_index> set;
-    if (found.entity) {
+    if (found.entity && !several) {
         if (entity_table[found.entity].kind != entity_kind::function ||
             !is_namespace(entity_table[found.entity].enclosing))
             return not_supported_because(

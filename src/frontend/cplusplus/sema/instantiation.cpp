@@ -2502,6 +2502,13 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
        (lambda_expression_analysed) */
     c.initialized_member = initialized_member;
     initialized_member = entity_index();
+    /* [expr.prim.lambda.closure]/1: each lambda-expression of the
+       instantiated definition is its own, not the one of the declaration
+       or deduction whose initializer asked for it: a closure kept for that
+       one is not reused (Map<K, V>::keys()'s lambda in Map<int, Summary> and
+       Map<int, long> named from one initializer) */
+    c.closure_reuse = closure_reuse;
+    closure_reuse = entity_index();
     /* the skip is the defined member's body's: not one this instantiates
        (a member's = default definition has none of its own) */
     c.skip_unneeded_member_body = skip_unneeded_member_body;
@@ -2554,6 +2561,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     explicit_instantiating = c.explicit_instantiating;
     require_complete_class = c.require_complete;
     initialized_member = c.initialized_member;
+    closure_reuse = c.closure_reuse;
     skip_unneeded_member_body = c.skip_unneeded_member_body;
     current_scope = c.scope;
     defining_class = c.defining_class;

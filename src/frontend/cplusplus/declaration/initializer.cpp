@@ -611,7 +611,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
         return converted_temporary_binding(at, m, reference);
     if (y.kind == type_kind::class_type &&
         (x.kind == type_kind::fundamental || x.kind == type_kind::pointer ||
-         x.kind == type_kind::enumeration)) {
+         x.kind == type_kind::enumeration || x.kind == type_kind::function)) {
         /* [dcl.init.ref]/5.1.2, /5.3.2, /5.4.1: "has a class type (i.e., T2
            is a class type), where T1 is not reference-related to T2, and can
            be converted to an lvalue [or rvalue] of type "cv3 T3", where "cv1
@@ -623,7 +623,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
            result.  [over.match.ref]/1 has other candidates than
            [over.match.conv] for a reference that is no const lvalue
            reference: analysed when the class has one conversion function,
-           the candidate of both */
+           the candidate of both.  A function reference too: LLVM's
+           Callable<int (&)(int)> converts by operator T const &() */
         bool const_lvalue = !rvalue_reference && (t1.cv() & cv_const) &&
                             !(t1.cv() & cv_volatile);
         if (!const_lvalue) {

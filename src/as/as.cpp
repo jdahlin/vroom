@@ -154,7 +154,11 @@ static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
                         ln = ln * 10 + static_cast<uint32_t>(*q++ - '0');
                     while (q < e && (*q == ' ' || *q == '\t'))
                         q++;
-                    if (q < e && *q == '"') {
+                    /* as MC: a marker names its file; "# 256-bit forms" is a
+                       comment */
+                    if (q == e || *q != '"')
+                        ln = 0;
+                    else {
                         const char *r = ++q;
                         while (q < e && *q != '"' && *q != '\n')
                             q++;

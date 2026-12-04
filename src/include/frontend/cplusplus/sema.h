@@ -4276,6 +4276,7 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    bool alignment_attribute_seq(SyntaxElement c) const;
     /* the attributes of an attribute-specifier-seq, alignment-specifier
        or GNU attribute specifier c, each with its rule */
     void attribute_uses(SyntaxElement c, owned_array<AttributeUse> &out) const;
@@ -4565,6 +4566,9 @@ class semantic_analysis
     entity_index invented_parameter = 0;
     /* t with its placeholder replaced by by */
     qualified_type replace_placeholder(qualified_type t, qualified_type by);
+    /* a, with the part that the placeholder of p stands for replaced by
+       p's placeholder (a non-deduced context, [temp.deduct.funcaddr]/2) */
+    qualified_type placeholder_part_of(qualified_type p, qualified_type a);
     /* the function type f with its return type replaced by returns */
     qualified_type function_returning(qualified_type f, qualified_type returns);
     /* a deduced type the analysis does not take (array, function, void) */
@@ -6074,6 +6078,8 @@ class semantic_analysis
                                               size_t parameter_count,
                                               const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
+    constness accessed_member(constant_evaluation &state, uint32_t node,
+                              entity_index &member);
     constness evaluate_object(constant_evaluation &state, uint32_t node,
                               uint32_t &object);
     constness evaluate_read(constant_evaluation &state, uint32_t node,
@@ -6967,6 +6973,8 @@ class semantic_analysis
     /* [dcl.meaning]/1: Class::Class or Class::~Class defined outside the
        class: the function-definition n without a decl-specifier-seq */
     analysis_result special_member_definition(SyntaxRef n, uint32_t at);
+    analysis_result added_special_defaults(SyntaxRef n, entity_index c,
+                                           entity_index k);
     analysis_result anonymous_union_member(entity_index c, SyntaxRef n,
                                            const specified &s, uint8_t access);
     analysis_result bind_anonymous_members(entity_index c, SyntaxRef n,
@@ -7554,6 +7562,8 @@ class semantic_analysis
         uint32_t require_complete = 0;
         /* the data member whose default initializer is analysed */
         entity_index initialized_member;
+        /* the declaration or deduction whose closures are kept */
+        entity_index closure_reuse;
         bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
         /* the linkage-specification around the point of instantiation */
@@ -7804,7 +7814,8 @@ class semantic_analysis
                                      owned_array<qualified_type> &types,
                                      bool &dependent);
     bool is_builtin_type_pack_element(uint32_t name) const;
-    analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type);
+    analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type,
+                                              optional<uint32_t &> cv = {});
     /* __make_integer_seq<B, T, N> */
     bool is_builtin_make_integer_seq(uint32_t name) const;
     analysis_result builtin_make_integer_seq(SyntaxRef id, type_index &type);
@@ -9570,6 +9581,10 @@ class semantic_analysis
     bool builtin_comparison_beats_all(
         const owned_array<expression_meaning> &operands,
         const owned_array<overload_candidate> &candidates);
+    /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
+       target with a first operand of type first_operand */
+    bool rewrite_target(const overload_candidate &c,
+                        qualified_type first_operand);
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced
@@ -10103,6 +10118,8 @@ class semantic_analysis
        type tells them apart), and the conversion-type-id's type */
     uint32_t conversion_function_name() const;
     analysis_result conversion_type(SyntaxRef id, qualified_type &type);
+    analysis_result implicit_conversion_function(SyntaxElement e,
+                                                 expression_meaning &m);
     /* [class.conv.fct]: a member-declaration whose declarator-id is a
        conversion-function-id, in class c */
     analysis_result conversion_function_member(entity_index c, SyntaxRef n,
@@ -10209,6 +10226,7 @@ class semantic_analysis
     bool assigned_bitwise(entity_index c);
     bool subobject_assigned_by_defaults(entity_index c);
     bool subobject_moved_by_template(entity_index c);
+    bool template_moves_assignment(entity_index k, entity_index held);
     bool copied_bitwise(entity_index c);
     bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */

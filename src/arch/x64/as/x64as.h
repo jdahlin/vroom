@@ -35,6 +35,7 @@ struct XForm {
     int gotx;
     int oreg; /* a register in the last opcode byte, + 1 (0: none) */
     int tuple, mask, zero; /* EVEX disp8 scale (0 for legacy/VEX), writemask */
+    int broadcast;         /* EVEX.b: the memory operand is one element */
     int evex_length;       /* EVEX L'L: 0 128-bit, 1 256-bit, 2 512-bit */
     int vex, vvvv,
         vl; /* VEX: the second source (0..15), 256-bit; the map from op (0f, 0f 38, 0f 3a) */
@@ -70,6 +71,12 @@ VPRIV int x64_x87r(as::Context *a, int op, int base, int i);
 /* a register's name without its %: 0 and *o filled, -1 for none */
 VPRIV int x64_regname(const char *s, size_t n, as::XOp *o);
 /* one Intel syntax (noprefix) operand; memory_size: its "ptr" size, or 0 */
+/* where the decorations at the end of an operand's text p..e begin,
+   {%k1}{z} or {1to16} (Intel: {k1}{z}); e when it has none */
+VPRIV const char *x64_decorations_start(const char *p, const char *e);
+/* those decorations, p..e, into o */
+VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
+                          as::XOp *o);
 VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
                             as::XOp *o, int *memory_size);
 /* parsed Intel operands (destination first) as the AT&T mnemonic and order */

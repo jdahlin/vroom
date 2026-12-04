@@ -166,8 +166,24 @@ void semantic_analysis::default_argument_used(uint32_t node)
 {
     /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
        its default arguments name */
-    if (unevaluated)
+    if (unevaluated) {
+        /* ([dcl.fct.default]/5: a default argument that calls a function
+           with default arguments of its own, Pass(Options o = Options()):
+           what those need, the call that uses this one needs) */
+        if (default_argument_unevaluated &&
+            unevaluated == default_argument_unevaluated &&
+            substituting == default_argument_substituting)
+            for (const default_argument_need_range &r :
+                 default_argument_need_ranges)
+                if (r.node == node)
+                    for (uint32_t i = 0; i < r.count; i++) {
+                        /* (a copy: the append may move the elements) */
+                        entity_index needed =
+                            default_argument_needed[r.first + i];
+                        default_argument_needed.append(needed);
+                    }
         return;
+    }
     for (const default_argument_need_range &r : default_argument_need_ranges)
         if (r.node == node)
             for (uint32_t i = 0; i < r.count; i++) {

@@ -242,6 +242,9 @@ static const cc::Builtin builtin_table[] = {
     {"__builtin_islessgreater", cc::CC_BUILTIN_ISLESSGREATER, 1, "i."},
     {"__builtin_isunordered", cc::CC_BUILTIN_ISUNORDERED, 1, "i."},
     {"__builtin_arm_rsr64", cc::CC_BUILTIN_ARM_RSR, 0, "WS"},
+    /* the thread pointer: %fs:0 on x86-64 Linux, TPIDR_EL0 on arm64 Linux
+       (thread_pointer_body_build) */
+    {"__builtin_thread_pointer", cc::CC_BUILTIN_THREAD_POINTER, 0, "p"},
     {"__builtin_flt_rounds", cc::CC_BUILTIN_FLT_ROUNDS, 0, "i"},
     {"__builtin_os_log_format", cc::CC_BUILTIN_OS_LOG_FORMAT, 0, "ppS."},
     {"__builtin_os_log_format_buffer_size", cc::CC_BUILTIN_OS_LOG_SIZE, 0,

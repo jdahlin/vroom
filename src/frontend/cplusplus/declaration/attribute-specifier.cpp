@@ -1241,4 +1241,18 @@ bool semantic_analysis::class_head_attributes_without_effect(
     return true;
 }
 
+/* [dcl.align]/1: whether c is an attribute-specifier-seq of
+   alignment-specifiers and attributes without effect only
+   ([[nodiscard]] alignas(16), llvm's Repeated) */
+bool semantic_analysis::alignment_attribute_seq(SyntaxElement c) const
+{
+    if (!c.is(syntax_kind::attribute_specifier_seq))
+        return false;
+    for (auto k : c.elements())
+        if (!k.is(syntax_kind::alignment_specifier) &&
+            !class_head_attributes_without_effect(k))
+            return false;
+    return true;
+}
+
 } // namespace cplusplus

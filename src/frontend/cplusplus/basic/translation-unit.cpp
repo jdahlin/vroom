@@ -938,8 +938,11 @@ analysis_result semantic_analysis::declare(
        class (or enumeration), the first typedef-name declared by the
        declaration to be that class type (or enumeration type) is used to
        denote the class type (or enumeration type) for linkage purposes
-       only" */
-    if (kind == entity_kind::typedef_name && !type.cv() &&
+       only": the declaration defines it (a class-specifier or
+       enum-specifier among its decl-specifiers), not one naming it through
+       another type (googletest's `typedef T T1;` in UniversalPrint<T> for
+       an unnamed enumeration of LLVM's ELF.h) */
+    if (kind == entity_kind::typedef_name && !type.cv() && s.declares_class &&
         (record.kind == type_kind::class_type ||
          record.kind == type_kind::enumeration)) {
         entity &c = entity_table[record.entity];

@@ -1675,7 +1675,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
             "__builtin_dedup_pack not expanded in a template argument list or "
             "a base-specifier list");
     if (!named && !qualified && is_builtin_type_pack_element(name))
-        return builtin_type_pack_element(id, type);
+        return builtin_type_pack_element(id, type, cv);
     if (!named && !qualified && is_builtin_make_integer_seq(name))
         return builtin_make_integer_seq(id, type);
     template_ref ct = class_template_of(named);

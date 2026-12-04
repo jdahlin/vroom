@@ -191,6 +191,10 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (rm->kind == as::XK_IMM ||
                     (vx[i].form == 2 && rm->kind != as::XK_REG))
                     continue;
+                /* no VEX form reads a general register here: vpbroadcastd
+                   %edx, %ymm14 is EVEX's */
+                if (rm->kind == as::XK_REG && rm->cls != as::XR_XMM)
+                    continue;
                 if (rm->kind == as::XK_EXPR)
                     rm->kind = as::XK_MEM;
                 if (dst->kind != as::XK_REG || dst->cls != as::XR_XMM ||
@@ -558,6 +562,10 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vmovdqu32", as::VECTOR_STORE, 1, 0x7f, 2, 0, 64},
     {"vmovdqa32", as::VECTOR_STORE, 1, 0x7f, 1, 0, 64},
     {"vmovdqa64", as::VECTOR_STORE, 1, 0x7f, 1, 1, 64},
+    {"vmovups", as::VECTOR_STORE, 1, 0x11, 0, 0, 64},
+    {"vmovupd", as::VECTOR_STORE, 1, 0x11, 1, 1, 64},
+    {"vmovaps", as::VECTOR_STORE, 1, 0x29, 0, 0, 64},
+    {"vmovapd", as::VECTOR_STORE, 1, 0x29, 1, 1, 64},
     {"vpbroadcastq", as::BROADCAST, 2, 0x59, 1, 1, 8},
     {"vpbroadcastq", as::BROADCAST_GENERAL, 2, 0x7c, 1, 1, 8},
     {"vpbroadcastd", as::BROADCAST_GENERAL, 2, 0x7c, 1, 0, 4},
@@ -587,8 +595,25 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vmovdqu32", as::LOAD, 1, 0x6f, 2, 0, 64},
     {"vmovdqa32", as::LOAD, 1, 0x6f, 1, 0, 64},
     {"vmovdqa64", as::LOAD, 1, 0x6f, 1, 1, 64},
+    {"vmovups", as::LOAD, 1, 0x10, 0, 0, 64},
+    {"vmovupd", as::LOAD, 1, 0x10, 1, 1, 64},
+    {"vmovaps", as::LOAD, 1, 0x28, 0, 0, 64},
+    {"vmovapd", as::LOAD, 1, 0x28, 1, 1, 64},
     {"vbroadcasti32x4", as::LOAD, 2, 0x5a, 1, 0, 16},
     {"vpbroadcastb", as::LOAD, 2, 0x78, 1, 0, 1},
+    {"vpbroadcastw", as::LOAD, 2, 0x79, 1, 0, 2},
+    {"vpbroadcastd", as::LOAD, 2, 0x58, 1, 0, 4},
+    {"vpbroadcastq", as::LOAD, 2, 0x59, 1, 1, 8},
+    {"vpermt2d", as::BINARY, 2, 0x7e, 1, 0, 64},
+    {"vpermt2q", as::BINARY, 2, 0x7e, 1, 1, 64},
+    {"vpermi2d", as::BINARY, 2, 0x76, 1, 0, 64},
+    {"vpermi2q", as::BINARY, 2, 0x76, 1, 1, 64},
+    {"vpunpckldq", as::BINARY, 1, 0x62, 1, 0, 64},
+    {"vpunpckhdq", as::BINARY, 1, 0x6a, 1, 0, 64},
+    {"vpunpcklqdq", as::BINARY, 1, 0x6c, 1, 1, 64},
+    {"vpunpckhqdq", as::BINARY, 1, 0x6d, 1, 1, 64},
+    {"vshufps", as::BINARY_IMMEDIATE, 1, 0xc6, 0, 0, 64},
+    {"vshufpd", as::BINARY_IMMEDIATE, 1, 0xc6, 1, 1, 64},
     {"vpermt2b", as::BINARY, 2, 0x7d, 1, 0, 64},
     {"vpermb", as::BINARY, 2, 0x8d, 1, 0, 64},
     {"vpandq", as::BINARY, 1, 0xdb, 1, 1, 64},
@@ -598,6 +623,13 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vptestmb", as::TEST, 2, 0x26, 1, 0, 64},
     {"vpcmpeqb", as::TEST, 1, 0x74, 1, 0, 64},
     {"vpcmpub", as::COMPARE, 3, 0x3e, 1, 0, 64},
+    {"vpcmpb", as::COMPARE, 3, 0x3f, 1, 0, 64},
+    {"vpcmpuw", as::COMPARE, 3, 0x3e, 1, 1, 64},
+    {"vpcmpw", as::COMPARE, 3, 0x3f, 1, 1, 64},
+    {"vpcmpud", as::COMPARE, 3, 0x1e, 1, 0, 64},
+    {"vpcmpd", as::COMPARE, 3, 0x1f, 1, 0, 64},
+    {"vpcmpuq", as::COMPARE, 3, 0x1e, 1, 1, 64},
+    {"vpcmpq", as::COMPARE, 3, 0x1f, 1, 1, 64},
     {"vpmovb2m", as::TO_MASK, 2, 0x29, 2, 0, 64},
     {"vpcmpeqw", as::TEST, 1, 0x75, 1, 0, 64},
     {"vpcmpgtb", as::TEST, 1, 0x64, 1, 0, 64},
@@ -737,6 +769,22 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->evex_length = 2;
     if (in->tuple == 64)
         f->tuple = bytes;
+    /* {1toN}: one element read and copied to every lane, EVEX.b, disp8 in
+       units of the element (W picks dword or qword) */
+    if (rm->broadcast) {
+        int element = 4;
+
+        if (in->w)
+            element = 8;
+        if (in->tuple != 64 || form == as::LOAD || form == as::VECTOR_STORE ||
+            rm->broadcast * element != bytes)
+            return false;
+        f->tuple = element;
+        f->broadcast = 1;
+    }
+    for (const auto &xop : common::vspan(o, n))
+        if (xop.broadcast && &xop != rm)
+            return false;
     if (source && !x64_is_plain_vector(source, bytes))
         return false;
     f->mask = dst->mask;
@@ -1019,15 +1067,9 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
     return as::X64_NEXT;
 }
 
-VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
+/* the EVEX table's instruction mn for these operands */
+static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
 {
-    int mask = x64_mask_instruction(a, mn, o, n);
-
-    if (mask != as::X64_NEXT)
-        return mask;
-    mask = x64_gather(a, mn, o, n);
-    if (mask != as::X64_NEXT)
-        return mask;
     for (const struct X64Evex &in : x64_evex_instructions) {
         if (strcmp(mn, in.name))
             continue;
@@ -1048,6 +1090,60 @@ VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
             return as::x64_emit(a, &f);
     }
     return as::error_report(a, "unsupported operands for '%s'", mn);
+}
+
+/* MC's aliases vpcmp{eq,lt,le,neq,nlt,nle}{b,ub,w,uw,d,ud,q,uq}: vpcmp{,u}
+   {b,w,d,q} with the predicate as its immediate (BLAKE3's vpcmpltud).
+   vpcmpeq{b,w,d,q} are instructions of their own (TEST); X64_NEXT for a
+   mnemonic that is none of these */
+static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
+{
+    static const struct {
+        const char *name;
+        uint8_t predicate;
+    } predicates[] = {{"neq", 4}, {"nlt", 5}, {"nle", 6},
+                      {"eq", 0},  {"lt", 1},  {"le", 2}};
+    static const char *const elements[] = {"ub", "uw", "ud", "uq",
+                                           "b",  "w",  "d",  "q"};
+    if (strncmp(mn, "vpcmp", 5) || n != 3)
+        return as::X64_NEXT;
+    const char *rest = mn + 5;
+    for (auto p : predicates) {
+        size_t length = strlen(p.name);
+        if (strncmp(rest, p.name, length))
+            continue;
+        for (const char *element : elements) {
+            if (strcmp(rest + length, element))
+                continue;
+            /* (vpcmpeqd and its kin are the TEST instructions) */
+            if (!p.predicate && element[0] != 'u')
+                return as::X64_NEXT;
+            char name[16] = "vpcmp";
+            strcat(name, element);
+            as::XOp operands[4] = {};
+            operands[0].kind = as::XK_IMM;
+            operands[0].v.c = p.predicate;
+            for (int i = 0; i < n; i++)
+                operands[i + 1] = o[i];
+            return x64_evex_table(a, name, operands, n + 1);
+        }
+    }
+    return as::X64_NEXT;
+}
+
+VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
+{
+    int mask = x64_mask_instruction(a, mn, o, n);
+
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_gather(a, mn, o, n);
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_compare_alias(a, mn, o, n);
+    if (mask != as::X64_NEXT)
+        return mask;
+    return x64_evex_table(a, mn, o, n);
 }
 
 } // namespace as
