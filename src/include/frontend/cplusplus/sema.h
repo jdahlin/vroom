@@ -7560,6 +7560,8 @@ class semantic_analysis
         uint32_t require_complete = 0;
         /* the data member whose default initializer is analysed */
         entity_index initialized_member;
+        /* the declaration or deduction whose closures are kept */
+        entity_index closure_reuse;
         bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
         /* the linkage-specification around the point of instantiation */
