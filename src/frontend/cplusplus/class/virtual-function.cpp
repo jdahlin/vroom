@@ -881,8 +881,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             diagnostics_suppressed_if hush(diagnostics, !dtor_defined);
             dr = usual_deallocation(
                 n, c,
-                DeallocationLookup(Deallocation::class_complete) |
-                    Deallocation::at_definition,
+                {Deallocation::class_complete, Deallocation::at_definition},
                 d.deallocation, d.deallocation_sized);
         }
         if (dr != analysis_result::well_formed) {
