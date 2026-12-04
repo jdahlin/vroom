@@ -2265,6 +2265,14 @@ analysis_result semantic_analysis::template_template_argument(
     template_ref a = class_template_of(named);
     if (!a)
         a = alias_template_of(named);
+    /* [temp.arg.template]/1: a class, enumeration or typedef-name that is
+       no template (mlir::TypeID::get<Attribute>(), beside get<Trait>) */
+    if (!a && named && !x.unknown && !x.ambiguous &&
+        ((entity_table[named].kind == entity_kind::class_type &&
+          !entity_table[named].instantiation) ||
+         entity_table[named].kind == entity_kind::enumeration ||
+         entity_table[named].kind == entity_kind::typedef_name))
+        return not_a_template_name(at);
     if (!a || function_templates[a].primary)
         return not_supported_because(
             at, "temp.arg.template",
