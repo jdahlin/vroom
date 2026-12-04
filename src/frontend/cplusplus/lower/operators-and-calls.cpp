@@ -361,20 +361,23 @@ uint32_t c_lowering::assignment(const semantic_node &n)
                                      address_of(a, at)),
                                t);
         }
-        if (r.kind == type_kind::class_type &&
-            analysis.entity_table[r.entity].details().data_size <
-                analysis.entity_table[r.entity].details().size)
-            return data_size_assignment(n, a, b);
         if (nontrivial_object(n.type) && cc::ast_builder_node_is_call(c, b) &&
             side_effect_free(a)) {
-            /* (a member's initialization: the call's result built there;
-               the assignment's value, the object) */
+            /* (a member's initialization: the call's result built there,
+               [dcl.init]/17.6.1, even with tail padding, which a
+               constructor does not write (LLVM's AssumptionCache: its value
+               handles hold their own addresses); the assignment's value,
+               the object) */
             uint32_t into = store(t, n.type, a, b);
             if (!into)
                 return 0;
             cc::ast_qualified_type at = pointer_to(t);
             return dereference(comma(at, into, address_of(a, at)), t);
         }
+        if (r.kind == type_kind::class_type &&
+            analysis.entity_table[r.entity].details().data_size <
+                analysis.entity_table[r.entity].details().size)
+            return data_size_assignment(n, a, b);
         return assign(t, a, b);
     }
     int op = c_operator(static_cast<preprocessing_op_or_punc>(n.op));
