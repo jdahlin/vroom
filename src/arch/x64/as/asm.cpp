@@ -207,6 +207,76 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
     return -1;
 }
 
+/* one decoration's text, between its braces: a writemask k1..k7 (with % in
+   AT&T syntax) or z (zeroing) */
+static int x64_decoration(as::Context *a, const char *p, const char *e,
+                          as::XOp *o)
+{
+    p = as::whitespace_skip(p, e);
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
+        e--;
+    if (e - p == 1 && *p == 'z') {
+        if (o->kind != as::XK_REG)
+            return as::error_report(a, "invalid writemask");
+        o->zero = 1;
+        return 0;
+    }
+    as::XOp k = {};
+
+    if (p < e && *p == '%' && !a->x64_intel_syntax)
+        p++;
+    else if (!a->x64_intel_syntax)
+        return as::error_report(a, "invalid writemask");
+    if (o->kind == as::XK_IMM ||
+        (o->kind == as::XK_REG && o->cls != as::XR_ZMM &&
+         o->cls != as::XR_XMM && o->cls != as::XR_MASK) ||
+        p == e || as::x64_regname(p, static_cast<size_t>(e - p), &k) ||
+        k.cls != as::XR_MASK || !k.reg || o->mask)
+        return as::error_report(a, "invalid writemask");
+    o->mask = k.reg;
+    return 0;
+}
+
+VPRIV const char *x64_decorations_start(const char *p, const char *e)
+{
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
+        e--;
+    const char *first = e;
+
+    while (first > p && first[-1] == '}') {
+        const char *open = first - 1;
+
+        while (open > p && *open != '{')
+            open--;
+        if (*open != '{')
+            break;
+        first = open;
+        while (first > p && (first[-1] == ' ' || first[-1] == '\t'))
+            first--;
+    }
+    return first;
+}
+
+VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
+                          as::XOp *o)
+{
+    /* left to right, so that {k1} is read before {z} */
+    for (p = as::whitespace_skip(p, e); p < e; p = as::whitespace_skip(p, e)) {
+        const char *close = p;
+
+        while (close < e && *close != '}')
+            close++;
+        if (*p != '{' || close == e)
+            return as::error_report(a, "invalid writemask");
+        if (x64_decoration(a, p + 1, close, o))
+            return -1;
+        p = close + 1;
+    }
+    if (o->zero && !o->mask)
+        return as::error_report(a, "invalid writemask");
+    return 0;
+}
+
 /* a register at p (after %): its name's end */
 static const char *x64_reg(as::Context *a, const char *p, const char *e,
                            as::XOp *o)
@@ -1263,20 +1333,15 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         as::XOp *op = &o[nops++];
         p = as::whitespace_skip(p, e);
         if (p < e && *p == '{') {
-            as::XOp k = {0};
-            const char *q = p + 1;
-            if (op->kind == as::XK_IMM ||
-                (op->kind == as::XK_REG && op->cls != as::XR_ZMM &&
-                 op->cls != as::XR_XMM && op->cls != as::XR_MASK) ||
-                q == e || *q++ != '%' || !(q = x64_reg(a, q, e, &k)) ||
-                k.cls != as::XR_MASK || !k.reg || q == e || *q++ != '}')
+            const char *q = p;
+
+            while (q < e && *q != ',')
+                q++;
+            if (as::x64_decorations_start(p, q) != p)
                 return as::error_report(a, "invalid writemask");
-            op->mask = k.reg;
-            p = as::whitespace_skip(q, e);
-            if (e - p >= 3 && !memcmp(p, "{z}", 3)) {
-                op->zero = 1;
-                p = as::whitespace_skip(p + 3, e);
-            }
+            if (as::x64_decorations(a, p, q, op))
+                return -1;
+            p = q;
         }
         if (p < e && *p == ',')
             p = as::whitespace_skip(p + 1, e);

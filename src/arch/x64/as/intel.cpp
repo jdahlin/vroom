@@ -176,14 +176,16 @@ static int x64_intel_address(as::Context *a, const char *p, const char *e,
     return 0;
 }
 
+static int x64_intel_operand_body(as::Context *a, const char *p,
+                                  const char *end, as::XOp *o,
+                                  int *memory_size);
+
 VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
                             as::XOp *o, int *memory_size)
 {
     const char *p = as::whitespace_skip(*pp, e), *end = p;
     int depth = 0;
 
-    memset(o, 0, sizeof *o);
-    o->base = o->index = -1;
     while (end < e && (depth || *end != ',')) {
         if (*end == '[' || *end == '(')
             depth++;
@@ -194,6 +196,20 @@ VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
     *pp = end;
     while (end > p && (end[-1] == ' ' || end[-1] == '\t'))
         end--;
+    /* zmm1{k1}{z}: read once the operand is */
+    const char *decorations = as::x64_decorations_start(p, end);
+
+    if (x64_intel_operand_body(a, p, decorations, o, memory_size))
+        return -1;
+    return as::x64_decorations(a, decorations, end, o);
+}
+
+/* one operand without its decorations, p..end */
+static int x64_intel_operand_body(as::Context *a, const char *p,
+                                  const char *end, as::XOp *o, int *memory_size)
+{
+    memset(o, 0, sizeof *o);
+    o->base = o->index = -1;
     int size = x64_intel_size_parse(&p, end);
 
     if (size)
