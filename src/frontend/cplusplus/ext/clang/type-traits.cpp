@@ -530,7 +530,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         if (!class_property_trait(which, t, answer))
             return false;
         break;
-    /* [basic.types.general]/9: scalar types, implicit-lifetime classes
+    /* [basic.types]/9: scalar types, implicit-lifetime classes
        ([class.prop]/9: an aggregate whose destructor is not
        user-provided, or a class with a trivial eligible constructor and a
        trivial, non-deleted destructor), arrays, and their cv versions */
