@@ -537,6 +537,10 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
     if (selected.constructor)
         return !entity_table[selected.constructor].deleted &&
                !entity_table[selected.constructor].access;
+    /* X(const X&) = default, trivial: no entity, but declared, which a
+       declared move constructor does not delete ([class.copy.ctor]/6) */
+    if (entity_table[c].defaulted_copy_constructor)
+        return !entity_table[c].implicit_copy_deleted;
     /* none declared binds: the implicit X(const X&), which a declared move
        constructor or assignment deletes ([class.copy.ctor]/6) */
     if (declares_move_constructor(c) || declares_copy_constructor(c))
