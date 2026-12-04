@@ -36,8 +36,8 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
        are the library's; local, it was emitted where its address was
        taken, and its __read_alias call (asm "read") bound to itself */
     else if (x.defined && x.c_language_linkage &&
-             (x.gnu_flags & gnu_overloadable) &&
-             !((x.gnu_flags & gnu_inline_definition) && x.inline_))
+             x.gnu_flags.has(GnuFlag::overloadable) &&
+             !(x.gnu_flags.has(GnuFlag::inline_definition) && x.inline_))
         storage = cc::AST_STORAGE_STATIC;
     /* [impl.clang]: an entity whose type has no linkage (an unnamed
        class's) cannot be named in another translation unit, so its symbol
@@ -60,7 +60,7 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
            whether used or not, weak (clang's weak_odr) */
         flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
     else if (x.inline_ && explicit_ != instantiation_kind::declaration &&
-             !(x.gnu_flags & gnu_inline_definition))
+             !x.gnu_flags.has(GnuFlag::inline_definition))
         /* (an inline gnu_inline function is not emitted at all: a plain
            global symbol, C's GNU extern inline, gnu_attributes) */
         flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
@@ -490,11 +490,11 @@ static int more_restrictive(int a, int b)
     return a;
 }
 
-static int flag_visibility(uint64_t gnu_flags)
+static int flag_visibility(GnuFlags gnu_flags)
 {
-    if (gnu_flags & gnu_hidden_visibility)
+    if (gnu_flags.has(GnuFlag::hidden_visibility))
         return stv_hidden;
-    if (gnu_flags & gnu_default_visibility)
+    if (gnu_flags.has(GnuFlag::default_visibility))
         return stv_default;
     return -1;
 }
@@ -576,7 +576,7 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
         !a.is_explicit_specialization(k))
         return false;
     return flag_visibility(x.gnu_flags) >= 0 ||
-           (x.gnu_flags & gnu_type_visibility_default) != 0;
+           x.gnu_flags.any(gnu_type_visibility_default);
 }
 
 int c_lowering::arguments_visibility(entity_index k, uint32_t depth) const
@@ -604,8 +604,8 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
        visibility("default") (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI of a hidden function template) is over the
        template's, which instantiating the definition merges back in */
-    if ((x.gnu_flags & gnu_default_visibility) &&
-        (x.gnu_flags & gnu_hidden_visibility) &&
+    if (x.gnu_flags.has(GnuFlag::default_visibility) &&
+        x.gnu_flags.has(GnuFlag::hidden_visibility) &&
         x.details().explicitly_instantiated != instantiation_kind::none)
         v = stv_default;
     bool decided = v >= 0;
@@ -628,7 +628,7 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
             attributed_visibility(x.enclosing, true) >= 0;
         /* [impl.clang]: not an inline gnu_inline function (glibc's
            <ctype.h> at -O): its symbol is the external definition's */
-        bool gnu_inline = x.gnu_flags & gnu_inline_definition;
+        bool gnu_inline = x.gnu_flags.has(GnuFlag::inline_definition);
         if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
             !x.inline_for_linkage && !explicit_class && !gnu_inline) {
             if (!member)
@@ -682,11 +682,11 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
 {
     const entity &x = analysis.entity_table[e];
     uint32_t flags = 0;
-    if (x.gnu_flags & gnu_noinline)
+    if (x.gnu_flags.has(GnuFlag::noinline))
         flags |= cc::AST_SYMBOL_FLAG_NOINLINE;
-    if (x.gnu_flags & gnu_always_inline)
+    if (x.gnu_flags.has(GnuFlag::always_inline))
         flags |= cc::AST_SYMBOL_FLAG_ALWAYS_INLINE;
-    if (x.gnu_flags & gnu_noreturn)
+    if (x.gnu_flags.has(GnuFlag::noreturn))
         flags |= cc::AST_SYMBOL_FLAG_NORETURN;
     /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
        calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
@@ -695,19 +695,19 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         flags |= cc::AST_SYMBOL_FLAG_NOTHROW;
     /* a weak definition may be replaced at link time, an inline one too:
        a call to it stays a call, as clang's */
-    if (x.gnu_flags & gnu_weak)
+    if (x.gnu_flags.has(GnuFlag::weak))
         flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_NOINLINE;
     /* an inline gnu_inline function: C's GNU extern inline, which the
        code generator inlines and never emits */
-    if ((x.gnu_flags & gnu_inline_definition) && x.inline_)
+    if (x.gnu_flags.has(GnuFlag::inline_definition) && x.inline_)
         flags |= cc::AST_SYMBOL_FLAG_GNU_INLINE;
     if (flags)
         cc::ast_builder_symbol_flags_add(c, s, flags);
-    if (x.gnu_flags & gnu_preserve_all)
+    if (x.gnu_flags.has(GnuFlag::preserve_all))
         cc::ast_builder_symbol_preserve(c, s, AST_PRESERVE_ALL);
-    else if (x.gnu_flags & gnu_preserve_most)
+    else if (x.gnu_flags.has(GnuFlag::preserve_most))
         cc::ast_builder_symbol_preserve(c, s, AST_PRESERVE_MOST);
-    if (x.gnu_flags & gnu_used)
+    if (x.gnu_flags.has(GnuFlag::used))
         cc::ast_builder_symbol_keep(c, s);
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
        an inline member at namespace scope is a definition clang emits
@@ -720,8 +720,9 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     /* [ext:gnu_attributes] constructor and destructor: an entry of the
        program's .init_array or .fini_array, ordered by the priority, where
        the function is defined; it is emitted though nothing refers to it */
-    if ((x.gnu_flags & (gnu_constructor | gnu_destructor)) && x.defined) {
-        if (x.gnu_flags & gnu_constructor)
+    if ((x.gnu_flags & (GnuFlag::constructor | GnuFlag::destructor)) &&
+        x.defined) {
+        if (x.gnu_flags.has(GnuFlag::constructor))
             cc::ast_builder_symbol_constructor(c, s);
         else
             cc::ast_builder_symbol_destructor(c, s);
@@ -732,7 +733,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     /* cleanup: the function of a local variable, called with its address
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
-    if (x.gnu_flags & gnu_cleanup) {
+    if (x.gnu_flags.has(GnuFlag::cleanup)) {
         uint32_t function = symbol(x.details().gnu_cleanup, 0);
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);

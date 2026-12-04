@@ -201,7 +201,7 @@ bool parser::names_compiler_builtin(uint32_t name)
 entity_index semantic_analysis::declare_builtin(
     uint32_t name, uint32_t symbol, qualified_type result,
     checked_span<const qualified_type> parameters, bool variadic,
-    uint32_t flags, bool non_throwing)
+    GnuFlags flags, bool non_throwing)
 {
     entity_index e = entity_table.make(entity_kind::function, symbol, 0);
     entity_table[e].type = qualified_type::make(
@@ -390,7 +390,7 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
         return 0;
     qualified_type void_type = qualified_type::make(
         type_table.fundamental(fundamental_type::void_), cv_none);
-    uint32_t flags = gnu_compiler_builtin;
+    GnuFlags flags = GnuFlag::compiler_builtin;
     entity_index e = 0;
     builtin_form form = builtin_form::signature;
     if (registered)
@@ -463,7 +463,7 @@ entity_index semantic_analysis::compiler_builtin(uint32_t name,
                               1;
             e = declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
-                                variadic, gnu_library_function, true);
+                                variadic, GnuFlag::library_function, true);
             entity_table[e].set(&entity_details::gnu_builtin_row, row);
             return e;
         }
@@ -528,18 +528,18 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
     if (!known || !types_of.size()) {
         entity_index e =
             declare_builtin(name, name, builtin_scalar(fundamental_type::void_),
-                            {}, true, gnu_compiler_builtin);
+                            {}, true, GnuFlag::compiler_builtin);
         entity_table[e].set(&entity_details::gnu_builtin_row,
                             gnu_builtin_unsupported_row);
         return e;
     }
-    uint32_t flags = gnu_library_function;
+    GnuFlags flags = GnuFlag::library_function;
     /* (C17 7.22.4.1, 7.22.4.4, 7.22.4.5, 7.22.4.7) */
     static const char *const noreturn_functions[] = {"abort", "exit", "_Exit",
                                                      "quick_exit"};
     for (const char *f : noreturn_functions)
         if (strlen(f) == length - 10 && !memcmp(f, spelling + 10, length - 10))
-            flags |= gnu_noreturn;
+            flags |= GnuFlag::noreturn;
     /* (a row of the registry says how a constant expression folds it) */
     uint16_t row = 0;
     bool has_row = gnu_builtin_find(spelling, length, &row);
@@ -573,7 +573,7 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
         return declare_builtin(
             name, name,
             builtin_scalar(fundamental_type::unsigned_long_long_int), {}, false,
-            0, true);
+            {}, true);
     if (length <= 10 || memcmp(spelling, "__builtin_", 10))
         return compiler_builtin(name, spelling, length);
     /* clang's bool __builtin_is_constant_evaluated(void) (Builtins.td):
@@ -585,7 +585,7 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
                                builtin_scalar(fundamental_type::bool_), {},
-                               false, gnu_is_constant_evaluated);
+                               false, GnuFlag::is_constant_evaluated);
     /* [ext:clang_builtin_functions] coroutine handle builtins */
     if (length >= 15 && !memcmp(spelling, "__builtin_coro_", 15)) {
         qualified_type void_t = builtin_scalar(fundamental_type::void_);
@@ -598,17 +598,17 @@ entity_index semantic_analysis::library_builtin(uint32_t name)
         if ((rlen == 6 && !memcmp(rest, "resume", 6)) ||
             (rlen == 7 && !memcmp(rest, "destroy", 7)))
             return declare_builtin(name, name, void_t, {&void_ptr, 1}, false,
-                                   gnu_coroutine_builtin);
+                                   GnuFlag::coroutine_builtin);
         if (rlen == 4 && !memcmp(rest, "done", 4))
             return declare_builtin(name, name, bool_t, {&void_ptr, 1}, false,
-                                   gnu_coroutine_builtin);
+                                   GnuFlag::coroutine_builtin);
         if (rlen == 4 && !memcmp(rest, "noop", 4))
             return declare_builtin(name, name, void_ptr, {}, false,
-                                   gnu_coroutine_builtin);
+                                   GnuFlag::coroutine_builtin);
         if (rlen == 7 && !memcmp(rest, "promise", 7)) {
             qualified_type params[3] = {void_ptr, int_t, bool_t};
             return declare_builtin(name, name, void_ptr, {params, 3}, false,
-                                   gnu_coroutine_builtin);
+                                   GnuFlag::coroutine_builtin);
         }
     }
     if (entity_index e = compiler_builtin(name, spelling, length))

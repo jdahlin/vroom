@@ -203,7 +203,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 gnu_attributes hints;
                 VTRY(a, gnu_attribute_specifier(inner[i], hints));
                 without = hints.flags &&
-                          !(hints.flags & ~(gnu_noinline | gnu_always_inline));
+                          !(hints.flags.without(GnuFlag::noinline |
+                                                GnuFlag::always_inline));
             }
         } else
             without = attributes_without_effect(inner[i]);
@@ -385,7 +386,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
                         (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
-                        (gnu_noinline | gnu_always_inline);
+                        (GnuFlag::noinline | GnuFlag::always_inline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (size_t k = 0; k < postponed_bodies.size(); k++)
@@ -620,7 +621,7 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
            the class-key (libc++'s extern template class
            _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS C<char>) is the specialization's:
            its members, virtual table and type_info take it */
-        uint32_t class_visibility = 0;
+        GnuFlags class_visibility;
         if (id == 2) {
             gnu_attributes written;
             if (ec[1].is(syntax_kind::gnu_attribute_specifier)) {
@@ -742,9 +743,9 @@ semantic_analysis::function_explicit_instantiation(SyntaxRef n, SyntaxRef d,
     for (uint32_t i = 0; i < lead; i++) {
         VTRY(a, gnu_attribute_specifier(d[i], written));
     }
-    uint64_t visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
+    GnuFlags visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
     if (visibility) {
-        entity_table[e].gnu_flags &= ~gnu_visibility_flags;
+        entity_table[e].gnu_flags -= gnu_visibility_flags;
         entity_table[e].gnu_flags |= visibility;
     }
     return analysis_result::well_formed;
@@ -1473,7 +1474,7 @@ analysis_result semantic_analysis::named_specialization(
     /* [ext:gnu_attributes] a specialization's own symbol may carry
        visibility, abi_tag and exclude_from_explicit_instantiation
        (libc++'s _LIBCPP_HIDE_FROM_ABI); they are the specialization's */
-    uint64_t symbol_flags = 0;
+    GnuFlags symbol_flags;
     token_index symbol_abi_tag = 0;
     if (specialization) {
         symbol_flags = (s.gnu_flags | m.gnu_flags) &
@@ -1483,7 +1484,7 @@ analysis_result semantic_analysis::named_specialization(
             symbol_abi_tag = m.abi_tag;
     }
     if (s.typedef_ || s.static_ || s.extern_ ||
-        ((s.gnu_flags | m.gnu_flags) & ~symbol_flags) || s.aligned ||
+        (s.gnu_flags | m.gnu_flags).without(symbol_flags) || s.aligned ||
         m.aligned || s.section || m.section || m.asm_label)
         return not_supported_because(n, rule,
                                      "a storage class, typedef or attribute");
@@ -1794,7 +1795,7 @@ analysis_result semantic_analysis::named_specialization(
  */
 analysis_result semantic_analysis::class_explicit_instantiation(
     SyntaxRef n, SyntaxRef id, bool extern_, entity_index qualifier,
-    uint32_t visibility)
+    GnuFlags visibility)
 {
     lookup_result x;
     entity_index named = 0;
@@ -1918,7 +1919,7 @@ void semantic_analysis::explicitly_instantiated_data_members(SyntaxRef n,
 analysis_result
 semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
                                                 bool extern_, uint32_t prior,
-                                                uint32_t visibility)
+                                                GnuFlags visibility)
 {
     if (!c || entity_table[c].kind != entity_kind::class_type)
         return not_supported_because(
@@ -2069,8 +2070,8 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     }
     if (!m.has_id || !m.qualifier || m.literal_operator || defaults ||
         s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
-        ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) || s.aligned ||
-        m.aligned || s.section || m.section || m.asm_label)
+        ((s.gnu_flags | m.gnu_flags).without(GnuFlag::default_visibility)) ||
+        s.aligned || m.aligned || s.section || m.section || m.asm_label)
         return not_supported_because(
             n, "temp.explicit",
             "a member instantiation with unhandled specifiers or declarator");
@@ -2087,7 +2088,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     for (uint32_t i = 0; i < lead; i++) {
         VTRY(a, gnu_attribute_specifier(declaration[i], written_lead));
     }
-    uint32_t member_visibility =
+    GnuFlags member_visibility =
         (s.gnu_flags | m.gnu_flags | written_lead.flags) & gnu_visibility_flags;
     const entity c = entity_table[m.qualifier];
     /* [temp.deduct.decl]: no member function of the declared type, but
@@ -2205,11 +2206,11 @@ analysis_result semantic_analysis::member_explicit_instantiation(
 /* an explicit instantiation's own visibility attribute decides the
    entity's symbol; a later one without leaves it */
 void semantic_analysis::apply_instantiation_visibility(entity_index e,
-                                                       uint32_t visibility)
+                                                       GnuFlags visibility)
 {
     if (!visibility)
         return;
-    entity_table[e].gnu_flags &= ~gnu_visibility_flags;
+    entity_table[e].gnu_flags -= gnu_visibility_flags;
     entity_table[e].gnu_flags |= visibility;
 }
 
@@ -2353,7 +2354,7 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
         return instantiation_kind::none;
     /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
        an explicit instantiation of its class leaves implicit */
-    if (x.gnu_flags & gnu_exclude_from_explicit_instantiation)
+    if (x.gnu_flags.has(GnuFlag::exclude_from_explicit_instantiation))
         return instantiation_kind::none;
     if (x.details().explicitly_instantiated != instantiation_kind::none)
         return x.details().explicitly_instantiated;

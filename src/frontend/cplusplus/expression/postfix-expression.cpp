@@ -3885,7 +3885,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
         /* [ext:gnu_library_builtins] a type-generic builtin of the C
            front end (__builtin_isfinite, ...) takes its argument as it
            is, as clang's custom type checking does: no promotion */
-        if (called && (entity_table[called].gnu_flags & gnu_compiler_builtin)) {
+        if (called &&
+            entity_table[called].gnu_flags.has(GnuFlag::compiler_builtin)) {
             argument_nodes.append(e.node);
             continue;
         }
@@ -3940,7 +3941,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
               builtin_fold::none) &&
         /* (the evaluator answers __builtin_is_constant_evaluated) */
-        !(entity_table[called].gnu_flags & gnu_is_constant_evaluated))
+        !entity_table[called].gnu_flags.has(GnuFlag::is_constant_evaluated))
         m.evaluation = constness::not_constant;
     /* a constexpr member function's invocation is the evaluator's */
     if (called && entity_table[called].constexpr_) {
@@ -4030,7 +4031,7 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
            take no class through the ellipsis) */
         bool builtin_call =
             called && (entity_table[called].gnu_flags &
-                       (gnu_compiler_builtin | gnu_library_function));
+                       (GnuFlag::compiler_builtin | GnuFlag::library_function));
         /* [expr.call]/12 restricts a "potentially-evaluated argument of
            class type": one in an operand of decltype, sizeof or typeid is
            not passed (googlemock's decltype(StrictnessModifierProbe(

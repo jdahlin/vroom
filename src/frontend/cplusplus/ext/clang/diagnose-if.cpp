@@ -108,7 +108,7 @@ bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
 void semantic_analysis::diagnose_if_declared(SyntaxRef declaration,
                                              entity_index e)
 {
-    if (!(entity_table[e].gnu_flags & gnu_diagnose_if))
+    if (!entity_table[e].gnu_flags.has(GnuFlag::diagnose_if))
         return;
     owned_array<diagnose_if_condition> kept;
     for (diagnose_if_condition d : pending_diagnose_ifs) {
@@ -130,7 +130,7 @@ analysis_result semantic_analysis::diagnose_if_call(token_index at,
                                                     const uint32_t *arguments,
                                                     size_t count)
 {
-    if (!(entity_table[f].gnu_flags & gnu_diagnose_if))
+    if (!entity_table[f].gnu_flags.has(GnuFlag::diagnose_if))
         return analysis_result::well_formed;
     /* by index: evaluating a condition may append to diagnose_ifs */
     for (size_t i = 0; i < diagnose_ifs.size(); i++) {

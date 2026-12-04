@@ -64,7 +64,7 @@ semantic_analysis::parameter_refusal_reason(qualified_type t,
         return "parameter has decl-specifier constexpr";
     if (sp.inline_)
         return "parameter has decl-specifier inline";
-    if (sp.gnu_flags & ~gnu_default_visibility)
+    if (sp.gnu_flags.without(GnuFlag::default_visibility))
         return "parameter has a GNU decl-specifier";
     const struct type &r = type_table[t.unqualified()];
     if (is_floating(t))

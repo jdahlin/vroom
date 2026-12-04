@@ -2039,7 +2039,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            for the same function, unequal for different ones (a weak
            function's address may be null) */
         if (x.a && e.kind == entity_kind::function && e.name &&
-            !(e.gnu_flags & gnu_weak)) {
+            !e.gnu_flags.has(GnuFlag::weak)) {
             /* [impl.clang] a specialization's linkage is the weakest of its
                arguments': the address of one made with a member of an
                unnamed class computes the class's linkage, before a typedef
@@ -2081,7 +2081,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         }
         /* a weak variable's address may be null (a thread-local one's is
            compared like another's, but is no result: permitted_result) */
-        if (e.kind == entity_kind::variable && (e.gnu_flags & gnu_weak))
+        if (e.kind == entity_kind::variable && e.gnu_flags.has(GnuFlag::weak))
             return CONST_UNKNOWN;
         if (x.a && e.kind == entity_kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
@@ -3222,8 +3222,8 @@ bool semantic_analysis::initialized_static_object(
         return false;
     const entity &variable = entity_table[state.initialized_variable];
     return variable.kind == entity_kind::variable && !variable.automatic &&
-           !variable.nonstatic_member && !(variable.gnu_flags & gnu_weak) &&
-           !variable.c11_thread_local;
+           !variable.nonstatic_member &&
+           !variable.gnu_flags.has(GnuFlag::weak) && !variable.c11_thread_local;
 }
 
 /* [intro.object]/9: an empty base of the static variable under
@@ -5468,7 +5468,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
        expression ([expr.const]/14), which this evaluation is unless it is
        potential_constant's or the claims' */
-    if (entity_table[called].gnu_flags & gnu_is_constant_evaluated) {
+    if (entity_table[called].gnu_flags.has(GnuFlag::is_constant_evaluated)) {
         if (state.potential || state.any_expression)
             return CONST_UNKNOWN;
         v = constant_value();
@@ -6122,7 +6122,7 @@ constness semantic_analysis::evaluate_invocation(
     }
     /* analysing a postponed body makes entities, which moves entity_table:
        `e` is not read after it */
-    bool nonnull = e.gnu_flags & gnu_nonnull;
+    bool nonnull = e.gnu_flags.has(GnuFlag::nonnull);
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
     uint32_t with_this = 0;
@@ -6806,7 +6806,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     auto entity_object = [&](entity_index e, qualified_type &type) -> uint32_t {
         const entity &x = entity_table[e];
         if (x.kind != entity_kind::variable || x.automatic ||
-            x.nonstatic_member || (x.gnu_flags & gnu_weak) ||
+            x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             return 0;
         type = x.type;
@@ -7034,7 +7034,7 @@ uint32_t semantic_analysis::static_subobject_tree(
             continue;
         const entity &x = entity_table[o.entity];
         if (x.kind != entity_kind::variable || x.automatic ||
-            x.nonstatic_member || (x.gnu_flags & gnu_weak) ||
+            x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             continue;
         expression_meaning em;

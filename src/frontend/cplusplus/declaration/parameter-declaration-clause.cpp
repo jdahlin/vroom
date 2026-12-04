@@ -295,8 +295,8 @@ analysis_result semantic_analysis::parameter_declaration(
         if (c.gnu_attribute_specifier()) {
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if ((g.flags & ~gnu_default_visibility) || g.aligned || g.section ||
-                g.abi_tag)
+            if ((g.flags.without(GnuFlag::default_visibility)) || g.aligned ||
+                g.section || g.abi_tag)
                 break;
         } else if (!c.is(syntax_kind::attribute_specifier_seq,
                          syntax_kind::attribute_specifier) ||

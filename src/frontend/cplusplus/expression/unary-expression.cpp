@@ -469,7 +469,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         if (field && entity_table[field].kind == entity_kind::variable &&
             entity_table[field].nonstatic_member) {
             const entity &f = entity_table[field];
-            bool packed = (f.gnu_flags & gnu_packed) != 0;
+            bool packed = f.gnu_flags.has(GnuFlag::packed);
             if (packed)
                 typedef_alignment = 1;
             if (f.details().alignment)
@@ -1296,7 +1296,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
             const semantic_node &callee = semantics[callee_node];
             bool nothrow =
                 callee.kind == semantic_kind::entity && callee.a &&
-                (entity_table[callee.entity_a()].gnu_flags & gnu_nothrow);
+                entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f.non_throwing;

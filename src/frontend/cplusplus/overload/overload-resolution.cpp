@@ -794,7 +794,7 @@ analysis_result semantic_analysis::best_viable_function(
                 v = viability::unknown;
         }
         if (v == viability::viable && c.function && !c.template_index &&
-            (entity_table[c.function].gnu_flags & gnu_enable_if)) {
+            entity_table[c.function].gnu_flags.has(GnuFlag::enable_if)) {
             condition_answer answer =
                 enable_if_answer(at, c.function, c.type, arguments);
             if (answer == condition_answer::fails)
@@ -936,16 +936,16 @@ analysis_result semantic_analysis::best_viable_function(
         bool template_against_non_template =
             x.template_index && !y.template_index;
         if (x.function && y.function && !template_against_non_template &&
-            (entity_table[x.function].gnu_flags & gnu_enable_if) >
-                (entity_table[y.function].gnu_flags & gnu_enable_if))
+            entity_table[x.function].gnu_flags.has(GnuFlag::enable_if) &&
+            !entity_table[y.function].gnu_flags.has(GnuFlag::enable_if))
             return true;
         /* [ext:gnu_attributes] [impl.clang] glibc's _FORTIFY_SOURCE wrappers
            (open(const char *, int) overloadable beside the variadic open):
            clang takes the wrapper for its pass_object_size parameter; the
            wrapper only checks, and vcc calls the library function */
         if (x.function && y.function &&
-            !(entity_table[x.function].gnu_flags & gnu_overloadable) &&
-            (entity_table[y.function].gnu_flags & gnu_overloadable) &&
+            !entity_table[x.function].gnu_flags.has(GnuFlag::overloadable) &&
+            entity_table[y.function].gnu_flags.has(GnuFlag::overloadable) &&
             type_table[entity_table[x.function].type.unqualified()].variadic)
             return true;
         /* [impl.clang] (CWG2327) direct-initialization of a class C from

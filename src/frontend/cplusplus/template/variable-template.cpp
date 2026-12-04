@@ -97,7 +97,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
         return r;
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
         s.extern_ || s.declares_enumeration ||
-        (s.gnu_flags & ~gnu_default_visibility) || s.aligned ||
+        (s.gnu_flags.without(GnuFlag::default_visibility)) || s.aligned ||
         m.operator_function || m.literal_operator ||
         type_table[type.unqualified()].kind == type_kind::function ||
         type_table[type.unqualified()].kind == type_kind::none)

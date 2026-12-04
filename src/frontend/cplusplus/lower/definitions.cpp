@@ -250,7 +250,8 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        though nothing refers to it */
     bool droppable =
         x.kind == entity_kind::function && x.definition &&
-        !(x.gnu_flags & (gnu_used | gnu_constructor | gnu_destructor)) &&
+        !(x.gnu_flags &
+          (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) &&
         analysis.explicitly_instantiated(e) != instantiation_kind::definition &&
         (x.inline_ || x.implicit || instantiated_member ||
          (x.linkage_of_name == linkage::internal &&

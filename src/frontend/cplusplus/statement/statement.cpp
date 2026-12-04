@@ -894,7 +894,8 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
     if (semantics[named].kind == semantic_kind::entity &&
-        (entity_table[semantics[named].entity_a()].gnu_flags & gnu_noreturn))
+        entity_table[semantics[named].entity_a()].gnu_flags.has(
+            GnuFlag::noreturn))
         return not_supported_because(n, "dcl.attr",
                                      "a musttail call of a noreturn function");
     if (!musttail_similar(x.operand, y.operand))
@@ -1155,7 +1156,7 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
         to = result.unqualified();
         /* [ext:gnu_attributes] diagnose_if on a conversion function: its
            condition (on the object converted) is not checked here */
-        if (entity_table[f].gnu_flags & gnu_diagnose_if)
+        if (entity_table[f].gnu_flags.has(GnuFlag::diagnose_if))
             followed = false;
     }
     /* before C++14 a single such function (N3323) */

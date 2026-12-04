@@ -391,7 +391,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             size = analysis.pointer_size();
             align = size;
         }
-        if (m.gnu_flags & gnu_packed)
+        if (m.gnu_flags.has(GnuFlag::packed))
             align = 1;
         if (m.details().alignment > align)
             align = m.details().alignment;
@@ -435,17 +435,17 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
                field no C name can refer to */
             common::buffer_format_append(generated.get(), "__base%u", i);
             common::buffer_append(generated.get(), "", 1);
-            add(t, nullptr, 0, field_align, (m.gnu_flags & gnu_packed) != 0,
+            add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::packed),
                 width);
         } else if (!m.name) {
             /* an unnamed bit-field */
-            add(t, "", 0, field_align, (m.gnu_flags & gnu_packed) != 0, width);
+            add(t, "", 0, field_align, m.gnu_flags.has(GnuFlag::packed), width);
         } else {
             size_t length = 0;
             const char *spelled =
                 tokens.pp.identifier_spelling(m.name - 1, &length);
             add(t, spelled, length, field_align,
-                (m.gnu_flags & gnu_packed) != 0, width);
+                m.gnu_flags.has(GnuFlag::packed), width);
         }
         if (m.bit_field)
             end = (m.details().bit_offset + m.details().bit_width + 7) / 8;

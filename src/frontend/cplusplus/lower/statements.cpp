@@ -477,7 +477,7 @@ bool c_lowering::nonnull_address(uint32_t n) const
     if (o.kind != semantic_kind::entity)
         return false;
     const entity &e = analysis.entity_table[o.entity_a()];
-    if (is_reference(e.type) || (e.gnu_flags & gnu_weak))
+    if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::weak))
         return false;
     return e.kind == entity_kind::function ||
            (e.kind == entity_kind::variable && !e.automatic &&

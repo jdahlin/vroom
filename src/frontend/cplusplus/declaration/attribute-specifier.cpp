@@ -777,17 +777,17 @@ semantic_analysis::statement_attribute_at(token_index t) const
 }
 
 /* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the
-   gnu-attribute's flag; 0 for another attribute */
-static uint64_t preserve_flag(const char *ns, size_t ns_length,
+   gnu-attribute's flag; none for another attribute */
+static GnuFlags preserve_flag(const char *ns, size_t ns_length,
                               const char *name, size_t length)
 {
     if (!name_is(ns, ns_length, "clang") && !name_is(ns, ns_length, "_Clang"))
-        return 0;
+        return {};
     if (name_is(name, length, "preserve_most"))
-        return gnu_preserve_most;
+        return GnuFlag::preserve_most;
     if (name_is(name, length, "preserve_all"))
-        return gnu_preserve_all;
-    return 0;
+        return GnuFlag::preserve_all;
+    return {};
 }
 
 /*
@@ -800,7 +800,7 @@ static uint64_t preserve_flag(const char *ns, size_t ns_length,
  */
 bool semantic_analysis::attributes_without_effect(SyntaxElement n) const
 {
-    uint64_t flags = 0;
+    GnuFlags flags;
     return attributes_as_gnu(n, flags) && !flags;
 }
 
@@ -808,7 +808,7 @@ bool semantic_analysis::attributes_without_effect(SyntaxElement n) const
    gnu::noreturn), whose GCC flag goes into flags: GCC's noreturn says
    the same */
 bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
-                                          uint64_t &flags) const
+                                          GnuFlags &flags) const
 {
     /* [dcl.attr.grammar]/6: "For an attribute-token (including an
        attribute-scoped-token) not specified in this document, the behavior is
@@ -855,11 +855,11 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
             size_t length;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "noreturn")) {
-                flags |= gnu_noreturn;
+                flags |= GnuFlag::noreturn;
                 continue;
             }
             if (name_is(name, length, "no_unique_address")) {
-                flags |= gnu_no_unique_address;
+                flags |= GnuFlag::no_unique_address;
                 continue;
             }
             if (!ignorable(nullptr, 0, name, length))
@@ -909,10 +909,10 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                 const char *name;
                 size_t length;
                 attribute_name(spelling, &name, &length);
-                uint64_t kept = preserve_flag(ns, ns_length, name, length);
+                GnuFlags kept = preserve_flag(ns, ns_length, name, length);
                 if (name_is(ns, ns_length, "gnu") &&
                     name_is(name, length, "noreturn"))
-                    flags |= gnu_noreturn;
+                    flags |= GnuFlag::noreturn;
                 else if (kept)
                     flags |= kept;
                 else if (!ignorable(ns, ns_length, name, length))
@@ -948,10 +948,10 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
         attribute_name(spelling, &name, &length);
         if (name_is(ns, ns_length, "gnu") &&
             name_is(name, length, "noreturn")) {
-            flags |= gnu_noreturn;
+            flags |= GnuFlag::noreturn;
             continue;
         }
-        if (uint64_t kept = preserve_flag(ns, ns_length, name, length)) {
+        if (GnuFlags kept = preserve_flag(ns, ns_length, name, length)) {
             flags |= kept;
             continue;
         }
@@ -1129,7 +1129,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
             use.rule.subjects = AttributeSubject::variable |
                                 AttributeSubject::data_member |
                                 AttributeSubject::class_;
-            use.rule.flag = gnu_aligned;
+            use.rule.flag = GnuFlag::aligned;
             out.append(use);
             continue;
         }
@@ -1195,7 +1195,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
 }
 
 analysis_result semantic_analysis::attributes_appertain(
-    SyntaxElement c, AttributeSubject subject, uint64_t &flags)
+    SyntaxElement c, AttributeSubject subject, GnuFlags &flags)
 {
     owned_array<AttributeUse> uses;
     attribute_uses(c, uses);
@@ -1214,7 +1214,7 @@ analysis_result semantic_analysis::attributes_appertain(
 
 analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c)
 {
-    uint64_t flags = 0;
+    GnuFlags flags;
     VTRY(r, attributes_appertain(c, AttributeSubject::enumeration, flags));
     /* packed, aligned, visibility: the enumeration's layout or symbols */
     if (flags)

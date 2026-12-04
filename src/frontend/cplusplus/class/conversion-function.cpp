@@ -109,7 +109,7 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
     VTRY(r, decl_specifier_seq(seq, s, false));
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
         s.constexpr_ || s.virtual_ || s.friend_ ||
-        (s.gnu_flags & ~gnu_default_visibility) || s.aligned)
+        (s.gnu_flags.without(GnuFlag::default_visibility)) || s.aligned)
         return not_supported_because(
             seq, "class.conv.fct",
             "a conversion-type-id with no type or with another specifier than "
