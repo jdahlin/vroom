@@ -1999,9 +1999,15 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             "an overload set argument whose functions cannot be listed");
     if (!members.templates.empty())
         return analysis_result::well_formed;
+    /* a pointer to member of a class that depends on a template
+       parameter (T::*) has no class entity yet */
+    bool member = member_class || type_table[referred.unqualified()].kind ==
+                                      type_kind::pointer_to_member;
     /* [expr.unary.op]/4: only a qualified name forms a pointer to member */
-    if (!is_scope_operator_before(argument.overload_name))
+    if (!is_scope_operator_before(argument.overload_name)) {
         member_class = 0;
+        member = false;
+    }
     owned_array<template_argument> success;
     owned_array<bool> success_set;
     uint32_t count = 0;
@@ -2010,7 +2016,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
        without the one it has */
     qualified_type compared = ft;
     Qualifiers wanted_cv = cv_none;
-    if (member_class) {
+    if (member) {
         const struct type &tf = type_table[ft.unqualified()];
         if (tf.function_ref != RefQualifier::none)
             return not_supported_because(
@@ -2024,16 +2030,39 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             ft.cv());
     }
     for (entity_index f : members.functions) {
-        if (entity_table[f].nonstatic_member != (member_class != 0))
+        if (entity_table[f].nonstatic_member != member)
             continue;
-        if (member_class &&
+        if (member &&
             (entity_table[f].member_cv & (cv_const | cv_volatile)) != wanted_cv)
             continue;
         owned_array<template_argument> trial;
         owned_array<bool> trial_set;
         copy_deduction(values, set, trial, trial_set);
         uint32_t unknowns = deduction_unknowns;
-        if (!deduce_type(compared, entity_table[f].type, trial, trial_set)) {
+        /* a pointer to member deduces its class too (children_t T::* from
+           &While::children: T is While, [expr.unary.op]/3) */
+        qualified_type parameter_type = compared;
+        qualified_type argument_type = entity_table[f].type;
+        if (member &&
+            type_table[referred.unqualified()].kind ==
+                type_kind::pointer_to_member &&
+            entity_table[entity_table[f].enclosing].kind ==
+                entity_kind::class_type) {
+            parameter_type =
+                qualified_type::make(referred.unqualified(), cv_none);
+            qualified_type pointee = entity_table[f].type;
+            if (entity_table[f].member_cv)
+                pointee = qualified_type::make(
+                    type_table.function_qualified(
+                        pointee.unqualified(),
+                        object_cv(entity_table[f].member_cv), 0),
+                    cv_none);
+            argument_type =
+                qualified_type::make(type_table.pointer_to_member(
+                                         entity_table[f].enclosing, pointee),
+                                     cv_none);
+        }
+        if (!deduce_type(parameter_type, argument_type, trial, trial_set)) {
             if (deduction_unknowns != unknowns)
                 return not_supported_because(
                     at, "temp.deduct.type",

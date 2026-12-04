@@ -690,6 +690,18 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     }
     if (how == set_selection::none)
         return s;
+    /* [expr.unary.op]/3, [conv.mem]/2: &D::f is a pointer to member of the
+       class that declares f, which converts to one of member_class only
+       when that is the same or derived from it (&While::children to a
+       parameter of Stmt::*: no conversion, the candidate not viable) */
+    if (function && member_class && entity_table[function].nonstatic_member) {
+        entity_index declaring = entity_table[function].enclosing;
+        if (declaring != member_class &&
+            entity_table[declaring].kind == entity_kind::class_type &&
+            entity_table[member_class].kind == entity_kind::class_type &&
+            !derived_from(member_class, declaring))
+            return s;
+    }
     s.kind = conversion_sequence::form::standard;
     s.target = parameter;
     if (function && differ_in_exceptions(entity_table[function].type, ft))

@@ -140,6 +140,23 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
            function nested in that body, a member function of a local
            class, whose block scope is no enclosing scope of this lambda's
            ([basic.scope.block]) */
+        /* [expr.prim.lambda.capture]/6: an init-capture of this lambda
+           names its member, const in a lambda that is not mutable (an
+           inner [&] lambda's reference to it is to that const member) */
+        size_t own_last = end;
+        if (k + 1 < count)
+            own_last = lambdas[k + 1].first_capture;
+        bool init_captured = false;
+        for (size_t i = l.first_capture; i < own_last; i++)
+            if (lambda_captures[i].variable == e &&
+                lambda_captures[i].init_capture &&
+                !lambda_captures[i].by_reference)
+                init_captured = true;
+        if (init_captured) {
+            if (!l.mutable_)
+                return qualified_type::make(t.unqualified(), t.cv() | cv_const);
+            break;
+        }
         bool declared_inside = false;
         for (entity_index s = owner; s; s = entity_table[s].enclosing)
             if (s == l.closure)

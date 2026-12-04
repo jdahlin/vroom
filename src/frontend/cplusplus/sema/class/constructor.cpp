@@ -2445,7 +2445,10 @@ analysis_result semantic_analysis::ctor_initializer(
                 if (!braced && written.list &&
                     written.list.is(syntax_kind::braced_init_list)) {
                     bool use_list = is_aggregate(record.entity);
-                    if (!use_list) {
+                    /* (a constructor template may take the list too) */
+                    if (!use_list && !entity_table[record.entity]
+                                          .details()
+                                          .constructor_templates) {
                         /* m({a, b}) where the class has no 1-parameter
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */

@@ -1229,10 +1229,18 @@ analysis_result semantic_analysis::declared_template_matches(
     const bool existed =
         find_instantiation(c.entity, values.data(),
                            static_cast<uint32_t>(values.size())) != 0;
+    /* [temp.deduct]/8: a substitution failure (an enable_if_t that is
+       false for these arguments) only says this template is not the one:
+       nothing is reported */
+    uint32_t independent = independent_errors;
+    uint32_t dependent = dependent_errors;
     unevaluated++;
     substituting++;
-    r = instantiate(at, c.entity, values.data(),
-                    static_cast<uint32_t>(values.size()), e);
+    {
+        diagnostics_suppressed hush(diagnostics);
+        r = instantiate(at, c.entity, values.data(),
+                        static_cast<uint32_t>(values.size()), e);
+    }
     substituting--;
     unevaluated--;
     if (!existed && r == analysis_result::well_formed && e)
@@ -1240,6 +1248,8 @@ analysis_result semantic_analysis::declared_template_matches(
             true;
     if (r == analysis_result::ill_formed ||
         (r == analysis_result::well_formed && !e)) {
+        independent_errors = independent;
+        dependent_errors = dependent;
         matches = false;
         return analysis_result::well_formed;
     }
