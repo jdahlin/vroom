@@ -9783,6 +9783,7 @@ class semantic_analysis
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
                                  Qualifiers object);
     bool converts_to_vectors_only(qualified_type object);
+    bool converts_to_no_arithmetic(qualified_type object);
     bool subscript_has_no_builtin(qualified_type object, qualified_type index);
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */

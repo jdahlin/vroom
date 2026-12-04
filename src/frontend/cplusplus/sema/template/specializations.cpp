@@ -383,6 +383,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].set(
                         &entity_details::explicitly_instantiated,
                         instantiation_kind::specialization);
+                    /* the template's body, analysed with the class (a
+                       virtual one) and ill-formed for these arguments, is
+                       not this function's: its failure goes too
+                       (ASTMatchers' ValueEqualsMatcher<FloatingLiteral,
+                       double>::matchesNode) */
+                    entity_table[match].set(&entity_details::unsupported_body,
+                                            0u);
                     /* [ext:gnu_attributes] [impl.clang]: its visibility
                        attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
                        template<> R C<T>::f()) is the symbol's */
