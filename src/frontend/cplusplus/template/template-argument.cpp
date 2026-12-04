@@ -407,13 +407,36 @@ entity_index semantic_analysis::dependent_value_entity(SyntaxElement written)
         !names_dependent_entity(first_token(written), written.end_token()))
         return e;
     uint32_t structure = expression_structure(written);
-    if (entity_index d = expression_nodes[structure].dependent_value)
+    /* (one of a type parameter's: one entity per structure and spelling,
+       for the spelling is what mangling writes, the type parameter by its
+       name in the template being mangled (sizeof...(Args) of one template
+       and sizeof...(_Tp) of another are one structure); entities of one
+       structure are equivalent all the same (same_dependent_structure)) */
+    entity_index d = expression_nodes[structure].dependent_value;
+    if (d && (of_value || entity_table[d].type == entity_table[e].type))
         return d;
+    if (d) {
+        for (entity_index o : dependent_values_like(0, structure))
+            if (!entity_table[o].value && entity_table[o].name == structure &&
+                entity_table[o].type == entity_table[e].type)
+                return o;
+    }
     if (of_value)
         entity_table[e].set(&entity_details::expression, structure);
-    expression_nodes[structure].dependent_value = e;
+    entity_table[e].name = structure;
+    if (!d)
+        expression_nodes[structure].dependent_value = e;
     dependent_values.append(e);
     return e;
+}
+
+/* whether dependent values e and f, of expression structures
+   (structured_dependent_value), are of one structure ([temp.over.link]/5:
+   equivalent) */
+bool semantic_analysis::same_dependent_structure(entity_index e,
+                                                 entity_index f) const
+{
+    return entity_table[e].name == entity_table[f].name;
 }
 
 entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)

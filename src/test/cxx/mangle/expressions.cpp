@@ -129,3 +129,26 @@ void use_braced_defaults()
 // MANGLE: _ZN15braced_defaults1pIiEEDTcmcvvfp_tlNS_7pointerELDnEEET_
 // MANGLE: _ZN15braced_defaults1hIiEEDTcmcvvfp_tlNS_5plainEEET_
 // MANGLE: _ZN15braced_defaults1kIiEEDTcmcvvfp_tlNS_9aggregateEEET_
+
+/* [abi:expressions] sizeof...(P) in a return type: sZ and P's position.
+   Two templates whose sizeof... are one structure with packs named
+   apart, as libc++'s sizeof...(_Tp) and json's make_array's
+   sizeof...(Args): each mangled by its own name ([temp.over.link]/5) */
+namespace sizeof_pack_return {
+template <class T, unsigned long N> struct arr {};
+template <class U, class... Tp> arr<U, sizeof...(Tp)> first(Tp...)
+{
+    return {};
+}
+template <class T, class... Args> arr<T, sizeof...(Args)> make(Args...)
+{
+    return {};
+}
+} // namespace sizeof_pack_return
+void use_sizeof_pack_return()
+{
+    sizeof_pack_return::first<int>(1, 2);
+    sizeof_pack_return::make<int>(1, 2, 3);
+}
+// MANGLE: _ZN18sizeof_pack_return4makeIiJiiiEEENS_3arrIT_XsZT0_EEEDpT0_
+// MANGLE: _ZN18sizeof_pack_return5firstIiJiiEEENS_3arrIT_XsZT0_EEEDpT0_

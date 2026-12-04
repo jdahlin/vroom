@@ -459,7 +459,9 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     entity_table[y.template_entity].kind ==
                         entity_kind::dependent_value &&
                     structured_dependent_value(x.template_entity) &&
-                    structured_dependent_value(y.template_entity))
+                    structured_dependent_value(y.template_entity) &&
+                    !same_dependent_structure(x.template_entity,
+                                              y.template_entity))
                     return false;
                 continue;
             }

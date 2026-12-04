@@ -7863,6 +7863,7 @@ class semantic_analysis
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
+    bool same_dependent_structure(entity_index e, entity_index f) const;
     bool structured_dependent_value(entity_index e);
     bool
     written_type_arguments(SyntaxElement id, owned_array<qualified_type> &out,
