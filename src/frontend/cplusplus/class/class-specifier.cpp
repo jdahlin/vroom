@@ -3990,11 +3990,16 @@ semantic_analysis::member_function_definition(entity_index c,
     if (r != analysis_result::well_formed)
         return r;
     /* the function of the name this definition declared (one of an
-       overload set) */
+       overload set): c's own.  The chain goes on into the functions a
+       using-declaration brought from a base ([namespace.udecl]/1), and a
+       base that is another specialization of the same template has
+       functions this definition declared too (M<0, A, B> with using
+       M<1, B>::operator=: LLVM's PointerUnion, whose operator=(A) was
+       never defined) */
     last_declared = 0;
     for (entity_index o = entity_table.find(c, tokens.identifier(m.id)); o;
          o = entity_table[o].details().next_overload)
-        if (declared_by(o, definition))
+        if (entity_table[o].enclosing == c && declared_by(o, definition))
             last_declared = o;
     if (!last_declared)
         return not_supported_because(
