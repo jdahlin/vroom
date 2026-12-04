@@ -95,9 +95,8 @@ analysis_result semantic_analysis::array_element_alignment(
     return analysis_result::well_formed;
 }
 
-analysis_result
-semantic_analysis::type_id(TypeId n, qualified_type &type,
-                           optional<uint32_t &> typedef_alignment)
+Analysed<qualified_type>
+semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(n, "dcl.name",
@@ -118,20 +117,20 @@ semantic_analysis::type_id(TypeId n, qualified_type &type,
     if (!s.has_type)
         return not_supported_because(n, "dcl.name",
                                      "a type-id whose specifiers name no type");
-    type = s.type;
+    qualified_type type = s.type;
     if (count == 1) {
         if (typedef_alignment)
             typedef_alignment.value() = s.typedef_aligned;
-        return analysis_result::well_formed;
+        return type;
     }
     declarator_meaning m;
-    r = declarator(current_declaration, n[1], type, m);
-    if (r == analysis_result::well_formed && m.has_id)
+    VTRY_SET(r, declarator(current_declaration, n[1], type, m));
+    if (m.has_id)
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
     if (typedef_alignment)
         typedef_alignment.value() = typedef_alignment_of(s, type);
-    return r;
+    return type;
 }
 
 } // namespace cplusplus

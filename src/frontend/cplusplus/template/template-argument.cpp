@@ -477,7 +477,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         written[3].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(written[2], t);
+        analysis_result r = type_id(written[2]).into(t);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed)
             return e;
@@ -833,7 +833,7 @@ bool semantic_analysis::written_type_arguments(SyntaxElement id,
             return false;
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(a, t);
+        analysis_result r = type_id(a).into(t);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed)
             return false;
@@ -1149,7 +1149,7 @@ analysis_result semantic_analysis::template_argument_for(
             return ill_formed(at,
                               "a type template argument that is not a type-id",
                               "temp.arg");
-        return type_id(written, out.type);
+        return type_id(written).into(out.type);
     }
     if (written.is(syntax_kind::type_id))
         return not_supported_because(

@@ -1516,6 +1516,61 @@ const char *analysis_result_name(analysis_result result);
     if (name != analysis_result::well_formed)                                  \
     return name
 
+/*
+ * Analysed<T>: what an analysis concludes, a T where it is well formed,
+ * else its analysis_result, so that a result is returned rather than
+ * written through an out-parameter, and the T of an analysis that failed
+ * cannot be read: value() of one is a bug the ASan build checks (VBUG), as
+ * optional's.  A function returning one returns its T, or an
+ * analysis_result that is not well_formed (VTRY's early return converts).
+ *
+ *     VTRY_VALUE(t, type_id(n));       T t = the value, or return the result
+ *     r = type_id(n).into(t);          the result; t = the value if well formed
+ */
+template <typename T> class Analysed
+{
+  public:
+    Analysed(T v) : stored(v)
+    {
+    }
+    Analysed(analysis_result r) : conclusion(r)
+    {
+#if VCC_ASAN
+        if (r == analysis_result::well_formed)
+            VBUG("Analysed<T> well formed without a value");
+#endif
+    }
+    analysis_result result() const
+    {
+        return conclusion;
+    }
+    const T &value() const
+    {
+#if VCC_ASAN
+        if (conclusion != analysis_result::well_formed)
+            VBUG("value() of an analysis that is not well formed");
+#endif
+        return stored;
+    }
+    /* the result, and out = the T where it is well formed (else out is
+       left as it was) */
+    analysis_result into(T &out) const
+    {
+        if (conclusion == analysis_result::well_formed)
+            out = stored;
+        return conclusion;
+    }
+
+  private:
+    T stored{};
+    analysis_result conclusion = analysis_result::well_formed;
+};
+#define VTRY_VALUE(name, ...)                                                  \
+    auto name##_analysed = (__VA_ARGS__);                                      \
+    if (name##_analysed.result() != analysis_result::well_formed)              \
+        return name##_analysed.result();                                       \
+    auto name = name##_analysed.value()
+
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
 inline analysis_result worse(analysis_result a, analysis_result b)
@@ -2915,8 +2970,8 @@ class semantic_analysis
        declaration of a template, so it may define a class
        ([dcl.typedef]/2) */
     struct TypedefMeaning;
-    analysis_result alias_type(AliasDeclaration n, TypedefMeaning &alias,
-                               bool may_define = false);
+    Analysed<TypedefMeaning> alias_type(AliasDeclaration n,
+                                        bool may_define = false);
     /* ... its alignment on the entity it declared: the typedef-name's, or
        the class's or enumeration's whose own name it redeclares
        ([dcl.typedef]/3) */
@@ -3127,9 +3182,11 @@ class semantic_analysis
     };
     /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's
        declarator, the specifiers and declarator already joined */
-    analysis_result typedef_declarator(SyntaxRef declaration, token_index id,
-                                       qualified_type type, const specified &s,
-                                       uint64_t aligned, TypedefMeaning &t);
+    Analysed<TypedefMeaning> typedef_declarator(SyntaxRef declaration,
+                                                token_index id,
+                                                qualified_type type,
+                                                const specified &s,
+                                                uint64_t aligned);
     /* the alignment of s.typedef_aligned that applies to declared, the
        type a declarator made of s.type (arrays keep it, a pointer,
        reference or function does not) */
@@ -5292,8 +5349,8 @@ class semantic_analysis
     /* [expr.comma] */
     analysis_result comma(SyntaxRef n, expression_meaning &m);
     /* a type-id ([dcl.name]) */
-    analysis_result type_id(TypeId n, qualified_type &type,
-                            optional<uint32_t &> typedef_alignment = {});
+    Analysed<qualified_type>
+    type_id(TypeId n, optional<uint32_t &> typedef_alignment = {});
     analysis_result alignment_specifier(AlignmentSpecifier n,
                                         uint64_t &alignment);
     SyntaxElement class_head_name(SyntaxRef head) const;

@@ -1167,7 +1167,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
                     cv & (cv_const | cv_volatile))),
                 cv_none);
         }
-        r = type_id(trailing[1], returned);
+        r = type_id(trailing[1]).into(returned);
     }
     current_scope = outer;
     function_parameters.clear();

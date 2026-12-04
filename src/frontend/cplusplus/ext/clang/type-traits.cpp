@@ -162,8 +162,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         return not_supported_because(
             n, "ext.clang",
             "a type transformation builtin with an unknown name");
-    qualified_type t;
-    VTRY(r, type_id(n[2], t));
+    VTRY_VALUE(t, type_id(n[2]));
     if (depends_on_template_parameter(t)) {
         /* (the keyword's name as an identifier: a keyword token has
            none of its own) */
@@ -659,15 +658,14 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
        dimension of unknown bound or no array) as a size_t */
     if (n.size() == 6 && spelled(name, written.size(), "__array_extent") &&
         n[2].is(syntax_kind::type_id) && !n[4].is(syntax_kind::type_id)) {
-        qualified_type t;
-        VTRY(r, type_id(n[2], t));
+        VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t) ||
             names_dependent_entity(n[4].first_token(), n[4].end_token()))
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "__array_extent with a dependent type or dimension");
         expression_meaning index;
-        VTRY_SET(r, expression(n[4], index));
+        VTRY(r, expression(n[4], index));
         VTRY_SET(r, operand_value(n, index));
         bool constant = false;
         if (is_integral(index.type))
@@ -729,8 +727,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "ext.clang",
                 "a type trait of one type with an unknown name");
-        qualified_type t;
-        VTRY(r, type_id(n[2], t));
+        VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t))
             return not_supported_because(
                 n, "temp.dep.constexpr",
@@ -753,9 +750,8 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         return not_supported_because(
             n, "ext.clang",
             "a type trait builtin with an unrecognized name or argument form");
-    qualified_type t, u;
-    VTRY(r, type_id(n[2], t));
-    VTRY_SET(r, type_id(n[4], u));
+    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(u, type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "a binary type trait of dependent types");
@@ -896,7 +892,7 @@ analysis_result semantic_analysis::builtin_template_types(
             analysis_result r = analysis_result::well_formed;
             {
                 expansion_scope scope(*this, expansion[w], k, true);
-                r = type_id(a, t);
+                r = type_id(a).into(t);
             }
             if (r != analysis_result::well_formed)
                 return r;
@@ -948,12 +944,11 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
                 "alias template");
         templates[i] = e;
     }
-    qualified_type empty;
     if (!written[2].is(syntax_kind::type_id))
         return not_supported_because(
             id, "ext.clang",
             "__builtin_common_type whose third argument is not a type");
-    VTRY_SET(r, type_id(written[2], empty));
+    VTRY_VALUE(empty, type_id(written[2]));
     owned_array<qualified_type> types;
     bool dependent = depends_on_template_parameter(empty);
     VTRY_SET(
@@ -1148,8 +1143,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
         return not_supported_because(
             id, "ext.clang",
             "__make_integer_seq whose element type argument is not a type");
-    qualified_type element;
-    VTRY_SET(r, type_id(written[1], element));
+    VTRY_VALUE(element, type_id(written[1]));
     /* N: value-dependent when it names a template's own parameter
        ([temp.dep.constexpr]/2) */
     SyntaxElement n = written[2];

@@ -504,7 +504,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         r = new_type_id(n[i++], type, bound);
     } else if (i + 2 < count && n[i + 1].is(syntax_kind::type_id)) {
         placeholder_allowed = true;
-        r = type_id(n[i + 1], type);
+        r = type_id(n[i + 1]).into(type);
         i += 3;
     } else {
         return not_supported_because(

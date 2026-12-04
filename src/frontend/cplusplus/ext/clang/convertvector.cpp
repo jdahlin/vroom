@@ -46,8 +46,7 @@ analysis_result semantic_analysis::clang_convertvector(SyntaxRef n,
                                                        expression_meaning &m)
 {
     VTRY(r, expression(n[2], m));
-    qualified_type to;
-    VTRY_SET(r, type_id(n[4], to));
+    VTRY_VALUE(to, type_id(n[4]));
     if (depends_on_template_parameter(to) ||
         depends_on_template_parameter(m.type))
         return not_supported_because(

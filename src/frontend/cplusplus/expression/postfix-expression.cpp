@@ -276,8 +276,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     standard_keyword keyword = cast.keyword().keyword();
     uint8_t kinds = cast_static;
     if (keyword == standard_keyword::dynamic_cast_) {
-        qualified_type to;
-        VTRY(r, type_id(cast.type_id(), to));
+        VTRY_VALUE(to, type_id(cast.type_id()));
         VTRY(er, target_expression(cast.operand(), to, m));
         type_kind written = type_table[to.unqualified()].kind;
         if (written == type_kind::lvalue_reference ||
@@ -346,11 +345,9 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     else if (keyword != standard_keyword::static_cast_)
         return not_supported_because(n, "expr.dynamic.cast",
                                      "a named cast keyword that has no rules");
-    qualified_type to;
-    analysis_result r = type_id(cast.type_id(), to);
+    VTRY_VALUE(to, type_id(cast.type_id()));
     /* [over.over]/1: "an explicit type conversion" */
-    if (r == analysis_result::well_formed)
-        VTRY_SET(r, target_expression(cast.operand(), to, m));
+    VTRY(r, target_expression(cast.operand(), to, m));
     return explicit_conversion(n, to, m, kinds);
 }
 
@@ -439,7 +436,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     SyntaxElement written = syntax.operand();
     qualified_type operand;
     if (written.is(syntax_kind::type_id)) {
-        VTRY(r, type_id(written, operand));
+        VTRY(r, type_id(written).into(operand));
     } else {
         expression_meaning e;
         unevaluated++;

@@ -1118,17 +1118,14 @@ analysis_result semantic_analysis::cast(SyntaxRef n, expression_meaning &m)
         return not_supported_because(
             n, "expr.cast",
             "a cast expression not of the form (type-id) expression");
-    qualified_type to;
-    analysis_result r = type_id(n[1], to);
-    /* [over.over]/1: "an explicit type conversion" */
-    if (r == analysis_result::well_formed) {
-        /* [ext:gnu_float128] the operand's value is only passed on */
-        binary128_value_passes = true;
-        r = target_expression(n[3], to, m);
-        binary128_value_passes = false;
-        if (r != analysis_result::well_formed)
-            return r;
-    }
+    VTRY_VALUE(to, type_id(n[1]));
+    /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
+       operand's value is only passed on */
+    binary128_value_passes = true;
+    analysis_result r = target_expression(n[3], to, m);
+    binary128_value_passes = false;
+    if (r != analysis_result::well_formed)
+        return r;
     /* C++03 [expr.const]/1: "Floating literals can appear only if they are
        cast to integral or enumeration types." */
     bool floating_literal_to_integral =

@@ -2228,9 +2228,9 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
-            TypedefMeaning alias;
-            analysis_result r = alias_type(a, alias, true);
-            if (r != analysis_result::well_formed) {
+            Analysed<TypedefMeaning> alias = alias_type(a, true);
+            if (analysis_result r = alias.result();
+                r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
                    later use in the class finds that, not a name of an
                    enclosing class or its bases (LLVM's
@@ -2245,8 +2245,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                 }
                 return r;
             }
-            return member_typedef(c, a, alias, access);
-            return r;
+            return member_typedef(c, a, alias.value(), access);
         },
         [&](TemplateDeclaration t) {
             return member_template_declaration(c, t, access);
@@ -3078,8 +3077,7 @@ analysis_result semantic_analysis::member_declarator(
         uint64_t aligned = m.aligned;
         if (s.aligned > aligned)
             aligned = s.aligned;
-        TypedefMeaning t;
-        VTRY_SET(r, typedef_declarator(declaration, m.id, type, s, aligned, t));
+        VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
         return member_typedef(c, declaration, t, access);
     }
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
@@ -4630,8 +4628,7 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
                                      "an alignas specifier of an unhandled "
                                      "form, such as a pack expansion");
     if (n[2].is(syntax_kind::type_id)) {
-        qualified_type t;
-        VTRY(r, type_id(n[2], t));
+        VTRY_VALUE(t, type_id(n[2]));
         const struct type &record = type_table[t.unqualified()];
         if (record.kind == type_kind::function ||
             (record.kind == type_kind::array && !record.bound_known))

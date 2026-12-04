@@ -991,7 +991,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
             if (r == analysis_result::well_formed)
                 type = spelled.type;
         } else {
-            r = type_id(written, type);
+            r = type_id(written).into(type);
         }
         if (expansion && r == analysis_result::well_formed)
             type = qualified_type::make(type_table.pack_expansion_of(type),
