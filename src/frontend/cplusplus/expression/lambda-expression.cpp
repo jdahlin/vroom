@@ -805,6 +805,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
     function_parameters = owned_array<parameter_meaning>();
     saved.function_empty_pack = function_empty_pack;
     saved.function_cv = function_cv;
+    saved.function_ref = function_ref;
     function_empty_pack = 0;
     analysis_result r = analysis_result::well_formed;
     qualified_type returns = placeholder_type(false);
@@ -952,6 +953,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
     l.empty_pack = function_empty_pack;
     function_empty_pack = saved.function_empty_pack;
     function_cv = saved.function_cv;
+    function_ref = saved.function_ref;
     for (const parameter_meaning &parameter : parameters) {
         if (r != analysis_result::well_formed)
             break;
@@ -1011,6 +1013,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     function_parameters =
         static_cast<owned_array<parameter_meaning> &&>(parameters);
     saved.function_cv = function_cv;
+    saved.function_ref = function_ref;
     saved.function_empty_pack = function_empty_pack;
     function_empty_pack = l.empty_pack;
     last_declared = l.call;
@@ -1051,6 +1054,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     deducing_variable = saved.deducing_variable;
     in_condition = saved.in_condition;
     function_cv = saved.function_cv;
+    function_ref = saved.function_ref;
     function_empty_pack = saved.function_empty_pack;
     return r;
 }

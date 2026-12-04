@@ -113,9 +113,9 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
             common::buffer_string_append(out, " const");
         if (record.function_cv.has(cv_volatile))
             common::buffer_string_append(out, " volatile");
-        if (record.function_ref == 1)
+        if (record.function_ref == RefQualifier::lvalue)
             common::buffer_string_append(out, " &");
-        if (record.function_ref == 2)
+        if (record.function_ref == RefQualifier::rvalue)
             common::buffer_string_append(out, " &&");
         if (record.non_throwing)
             common::buffer_string_append(out, " noexcept");

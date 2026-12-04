@@ -66,6 +66,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
                                      "default after a defaulted one");
     entity_index saved_scope = current_scope;
     Qualifiers saved_cv = function_cv;
+    RefQualifier saved_ref = function_ref;
     current_scope = scope;
     scoped_value<entity_index> member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
@@ -87,12 +88,14 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     qualified_type type = s.type;
     if (r == analysis_result::well_formed) {
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         r = declarator(declaration, decl_part, type, m);
         if (r == analysis_result::well_formed)
             r = misplaced_function_qualifiers(declaration, type, false);
     }
     current_scope = saved_scope;
     function_cv = saved_cv;
+    function_ref = saved_ref;
     if (r != analysis_result::well_formed)
         return r;
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||

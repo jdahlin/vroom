@@ -268,6 +268,7 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
     if (member) {
         x.nonstatic_member = false;
         x.member_cv = cv_none;
+        x.member_ref = RefQualifier::none;
     } else if (x.enclosing) {
         return ill_formed(n,
                           "an allocation or deallocation function shall be a "

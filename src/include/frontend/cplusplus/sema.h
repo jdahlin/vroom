@@ -43,11 +43,6 @@ enum class Qualifier : uint8_t {
     const_ = 1,
     volatile_ = 2,
     restrict = 4,
-    /* [dcl.fct]/1: the ref-qualifier of a non-static member function,
-       kept with its cv-qualifier-seq (entity::member_cv and the
-       declarator's function_cv alone; never a type's qualifiers) */
-    ref_lvalue = 8,
-    ref_rvalue = 16,
 };
 template <> inline constexpr bool is_flag_enum<Qualifier> = true;
 using Qualifiers = Flags<Qualifier>;
@@ -55,8 +50,8 @@ inline constexpr Qualifiers cv_none = {};
 inline constexpr Qualifier cv_const = Qualifier::const_;
 inline constexpr Qualifier cv_volatile = Qualifier::volatile_;
 inline constexpr Qualifier cv_restrict = Qualifier::restrict;
-inline constexpr Qualifier cv_ref_lvalue = Qualifier::ref_lvalue;
-inline constexpr Qualifier cv_ref_rvalue = Qualifier::ref_rvalue;
+/* [dcl.fct]/1: a non-static member function's ref-qualifier */
+enum class RefQualifier : uint8_t { none, lvalue, rvalue };
 
 /* the cv-qualifiers of a member function's cv-qualifier-seq and
    ref-qualifier: those that qualify `this` */
@@ -179,12 +174,13 @@ struct type {
        ([except.spec]/2, [diff.cpp14.except]/1) */
     bool non_throwing = false;
     /* function: [dcl.fct]/6 the cv-qualifier-seq (cv_const, cv_volatile)
-       and the ref-qualifier (0 none, 1 &, 2 &&) of a function type that
+       and the ref-qualifier of a function type that
        is not a member function declaration's own (whose cv-qualifier-seq
-       is the entity's member_cv): the function type a pointer to member
+       is the entity's member_cv and member_ref): the function type a
+       pointer to member
        refers to, a typedef-name's */
     Qualifiers function_cv;
-    uint8_t function_ref = 0;
+    RefQualifier function_ref = RefQualifier::none;
     /* array: [dcl.array]/1 whether the constant-expression is present (if
        not, an "array of unknown bound of T") */
     bool bound_known = false;
@@ -240,10 +236,10 @@ class types
                         checked_span<const qualified_type> parameters,
                         bool variadic, bool non_throwing = false,
                         Qualifiers function_cv = cv_none,
-                        uint32_t function_ref = 0);
+                        RefQualifier function_ref = RefQualifier::none);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     type_index function_qualified(type_index f, Qualifiers function_cv,
-                                  uint32_t function_ref);
+                                  RefQualifier function_ref);
     type_index of_entity(type_kind kind, entity_index entity);
     type_index pointer_to_member(entity_index class_entity,
                                  qualified_type member);
@@ -1125,8 +1121,19 @@ struct entity {
        semantic_kind::function_body, a variable's initializer (0: none) */
     uint32_t definition = 0;
     /* a non-static member function: [class.mfct.non-static]/5 the
-       cv-qualifier-seq of its declarator, which qualifies `this` */
+       cv-qualifier-seq of its declarator, which qualifies `this`, and
+       its ref-qualifier ([dcl.fct]/1) */
     Qualifiers member_cv;
+    RefQualifier member_ref = RefQualifier::none;
+    /* a member function: whether its qualifiers are cv and ref */
+    bool has_qualifiers(Qualifiers cv, RefQualifier ref) const
+    {
+        return member_cv == cv && member_ref == ref;
+    }
+    bool same_qualifiers(const entity &other) const
+    {
+        return has_qualifiers(other.member_cv, other.member_ref);
+    }
     /* a non-static data member: its number among the class's and, once
        the class is complete, its offset in bytes ([class.mem]/19,
        [abi:class-types]) */
@@ -2735,10 +2742,11 @@ class semantic_analysis
        or a definition */
     void mark_explicit_instantiation(entity_index e, bool extern_);
     /* the function of the overload set that starts at first with type and
-       member_cv cv, 0 if none ([dcl.meaning]/1: the one a member declarator
-       declares again) */
+       member_cv cv and member_ref ref, 0 if none ([dcl.meaning]/1: the one
+       a member declarator declares again) */
     entity_index
     overload_of_type(entity_index first, qualified_type type, Qualifiers cv,
+                     RefQualifier ref,
                      bool ignore_exception_specification = false) const;
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
@@ -3328,10 +3336,9 @@ class semantic_analysis
     /* the member a member explicit instantiation names (a destructor, a
        constructor, a static data member or a member function of class c),
        0 if none */
-    entity_index
-    explicit_instantiation_target(const entity &c, const declarator_meaning &m,
-                                  qualified_type type, Qualifiers cv,
-                                  bool has_specifiers, bool variable);
+    entity_index explicit_instantiation_target(
+        const entity &c, const declarator_meaning &m, qualified_type type,
+        Qualifiers cv, RefQualifier ref, bool has_specifiers, bool variable);
     /* [dcl.fct]/2: noptr-declarator parameters-and-qualifiers
        trailing-return-type (placeholder-type-specifier.cpp) */
     analysis_result trailing_return(SyntaxRef declaration, SyntaxRef n,
@@ -4358,8 +4365,13 @@ class semantic_analysis
        parameters function_parameters has, 0 if none */
     uint32_t function_empty_pack = 0;
     /* the cv-qualifier-seq of the function declarator analysed last
-       ([dcl.fct]/6: only a member function's) */
+       ([dcl.fct]/6: only a member function's) and its ref-qualifier */
     Qualifiers function_cv;
+    RefQualifier function_ref = RefQualifier::none;
+    bool function_qualified() const
+    {
+        return function_cv || function_ref != RefQualifier::none;
+    }
     /* ... and whether its first parameter is an explicit object parameter */
     bool function_explicit_object = false;
     /* an explicit object member function is called only through an object
@@ -7122,6 +7134,7 @@ class semantic_analysis
         qualified_type declaration_deduced;
         bool placeholder_group = false, in_condition = false;
         Qualifiers function_cv;
+        RefQualifier function_ref = RefQualifier::none;
         uint32_t function_empty_pack = 0;
     };
     /* the invocations of constexpr functions analysed so far: an
@@ -7495,6 +7508,7 @@ class semantic_analysis
         SyntaxRef declaration = 0;
         token_index horizon = 0, callee = 0;
         Qualifiers function_cv;
+        RefQualifier function_ref = RefQualifier::none;
         uint32_t instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0, unevaluated_operator = 0;
@@ -8540,6 +8554,7 @@ class semantic_analysis
         qualified_type type;
         entity_index owner;
         Qualifiers cv;
+        RefQualifier ref = RefQualifier::none;
     };
     analysis_result deduce_declared_template(
         SyntaxRef at, const owned_array<template_ref> &group,
@@ -8563,7 +8578,8 @@ class semantic_analysis
     bool declared_unknown_bound(entity_index v, token_index name) const;
     entity_index most_constrained_of_type(entity_index first,
                                           entity_index match,
-                                          qualified_type type, Qualifiers cv);
+                                          qualified_type type, Qualifiers cv,
+                                          RefQualifier ref);
     void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
@@ -8957,6 +8973,7 @@ class semantic_analysis
         semantic_analysis &self;
         owned_array<parameter_meaning> parameters;
         Qualifiers cv;
+        RefQualifier ref;
         uint32_t empty_pack;
         exception_specification exceptions;
         bool member_declarator;
@@ -8964,7 +8981,8 @@ class semantic_analysis
             : self(s),
               parameters(static_cast<owned_array<parameter_meaning> &&>(
                   s.function_parameters)),
-              cv(s.function_cv), empty_pack(s.function_empty_pack),
+              cv(s.function_cv), ref(s.function_ref),
+              empty_pack(s.function_empty_pack),
               exceptions(s.function_exceptions),
               member_declarator(s.in_member_declarator)
         {
@@ -8973,6 +8991,7 @@ class semantic_analysis
         ~function_parameter_guard()
         {
             self.function_cv = cv;
+            self.function_ref = ref;
             self.function_empty_pack = empty_pack;
             self.function_exceptions = exceptions;
             self.in_member_declarator = member_declarator;

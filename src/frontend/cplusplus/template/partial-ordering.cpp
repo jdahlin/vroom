@@ -604,8 +604,8 @@ void semantic_analysis::with_object_parameter(
     const entity &m = entity_table[function_templates[t].entity];
     qualified_type x = qualified_type::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
-    bool rvalue = m.member_cv.has(cv_ref_rvalue);
-    if (!m.member_cv.any(cv_ref_lvalue | cv_ref_rvalue) && other.size() &&
+    bool rvalue = m.member_ref == RefQualifier::rvalue;
+    if (m.member_ref == RefQualifier::none && other.size() &&
         type_table[other[0].unqualified()].kind == type_kind::rvalue_reference)
         rvalue = true;
     type_index object = type_table.lvalue_reference_to(x);

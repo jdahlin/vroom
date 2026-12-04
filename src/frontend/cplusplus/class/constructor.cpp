@@ -914,6 +914,7 @@ analysis_result semantic_analysis::special_member_declarator(
         type_table.fundamental(fundamental_type::void_), cv_none);
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     scoped_value<bool> deferral(enable_if_deferral_allowed, true);
@@ -958,7 +959,7 @@ analysis_result semantic_analysis::special_member_declarator(
             "alignment, packed or used");
     VTRY_SET(r,
              refuse_unapplied_attributes(declaration, m.gnu_flags, m.section));
-    if (function_cv)
+    if (function_qualified())
         /* [class.ctor]/5: "A constructor shall not be declared const,
            volatile, or const volatile"; [class.dtor]/3 likewise */
         return ill_formed_at_token(m.id,
@@ -1192,13 +1193,15 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         type_table.fundamental(fundamental_type::void_), cv_none);
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
     in_member_declarator = false;
     if (r != analysis_result::well_formed)
         return r;
-    if (!m.has_id || m.qualifier || function_cv || m.aligned || m.gnu_flags)
+    if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
+        m.gnu_flags)
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted special member with a qualified or missing name, "
@@ -1373,6 +1376,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
     qualified_type type = s.type;
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
@@ -1385,7 +1389,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "dcl.fct.def.default",
             "a defaulted operator that is no copy or move assignment "
             "(a comparison operator, [class.compare.default])");
-    if (!m.has_id || m.qualifier || function_cv || m.aligned ||
+    if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
         !m.operator_function ||
         m.implemented != preprocessing_op_or_punc::EQUAL)
         return not_supported_because(
@@ -4732,6 +4736,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
     entity_index context = declarator_access_class(n);
@@ -4792,7 +4797,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         /* [class.conv.fct]: the conversion function of the declared type
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
            constructor's or destructor's) */
-        e = overload_of_type(own_conversion_functions(c), type, function_cv);
+        e = overload_of_type(own_conversion_functions(c), type, function_cv,
+                             function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
         /* ~ with another name */
         return not_supported_because(
@@ -4805,7 +4811,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
             if (entity_table[k].type == type)
                 e = k;
     }
-    if (!e || (function_cv && !conversion))
+    if (!e || (function_qualified() && !conversion))
         return ill_formed_at_token(m.id,
                                    "when the declarator-id is qualified, the "
                                    "declaration shall refer to a previously "

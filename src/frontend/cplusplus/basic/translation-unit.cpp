@@ -1526,7 +1526,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                    "with external or internal linkage that "
                                    "has an initializer is ill-formed",
                                    "dcl.init");
-    if ((s.constexpr_ && kind != entity_kind::function) || function_cv)
+    if ((s.constexpr_ && kind != entity_kind::function) || function_qualified())
         return not_supported_because(
             declaration, "basic.link",
             "a constexpr or cv-qualified block declaration with linkage");

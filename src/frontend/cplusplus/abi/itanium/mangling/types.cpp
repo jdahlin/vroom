@@ -888,11 +888,11 @@ void itanium_mangler::cv_qualifiers(Qualifiers cv)
                        ::= O  # &&
 
    ref 1 &, 2 &&, 0 none */
-void itanium_mangler::ref_qualifier(int ref)
+void itanium_mangler::ref_qualifier(RefQualifier ref)
 {
-    if (ref == 1)
+    if (ref == RefQualifier::lvalue)
         enc.write(terminal::R_lvalue_ref_qualifier);
-    else if (ref == 2)
+    else if (ref == RefQualifier::rvalue)
         enc.write(terminal::O_rvalue_ref_qualifier);
 }
 

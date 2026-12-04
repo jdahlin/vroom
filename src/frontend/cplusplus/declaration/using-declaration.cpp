@@ -294,7 +294,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
                x.special == special_member::none;
     };
     auto same_signature = [&](entity_index a, entity_index b) {
-        return entity_table[a].member_cv == entity_table[b].member_cv &&
+        return entity_table[a].same_qualifiers(entity_table[b]) &&
                same_parameters(type_table, entity_table[a].type.unqualified(),
                                entity_table[b].type.unqualified());
     };

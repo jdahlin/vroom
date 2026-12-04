@@ -2554,7 +2554,8 @@ bool semantic_analysis::implicit_assignment_signature(entity_index f,
 {
     const entity &x = entity_table[f];
     type_index t = x.type.unqualified();
-    if (x.member_cv || type_table[t].parameter_count != 1)
+    if (x.member_cv || x.member_ref != RefQualifier::none ||
+        type_table[t].parameter_count != 1)
         return false;
     const struct type &p =
         type_table[type_table.parameters(t)[0].unqualified()];
@@ -2639,7 +2640,7 @@ analysis_result semantic_analysis::unordered_constraints(entity_index c,
          o = entity_table[o].details().next_overload)
         if (entity_table[o].trailing_requires &&
             !entity_table[o].constraint_unsatisfied &&
-            entity_table[o].member_cv == entity_table[f].member_cv &&
+            entity_table[o].same_qualifiers(entity_table[f]) &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
                             entity_table[f].type.unqualified()) &&
             !member_constraint_order(o, f)) {
@@ -2870,7 +2871,7 @@ semantic_analysis::explicit_object_member(entity_index c, SyntaxRef declaration,
         return not_supported_because(
             declaration, "class.copy.assign",
             "an operator= with an explicit object parameter");
-    if (declared_static || declared_virtual || function_cv)
+    if (declared_static || declared_virtual || function_qualified())
         return ill_formed_at_token(
             m.id,
             "an explicit object member function shall not be static or "
@@ -3001,6 +3002,7 @@ analysis_result semantic_analysis::member_declarator(
     declarator_meaning m;
     m.alignas_allowed = true;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(declaration, d, type, m);
@@ -3296,7 +3298,8 @@ analysis_result semantic_analysis::member_declarator(
                 has_trailing_requires(declaration, d))
                 continue;
             if ((placeholder_return || x.placeholder_return) &&
-                x.member_cv == function_cv && x.nonstatic_member == !is_static)
+                x.has_qualifiers(function_cv, function_ref) &&
+                x.nonstatic_member == !is_static)
                 return not_supported_because(
                     declaration, "dcl.spec.auto",
                     "a redeclaration beside a member function with a "
@@ -3314,9 +3317,9 @@ analysis_result semantic_analysis::member_declarator(
                name, the same parameter-type-list, and the same trailing
                requires-clause cannot be overloaded if any, but not all,
                have a ref-qualifier" */
-            Qualifiers refs = cv_ref_lvalue | cv_ref_rvalue;
             if (x.nonstatic_member && !is_static &&
-                x.member_cv.any(refs) != function_cv.any(refs))
+                (x.member_ref == RefQualifier::none) !=
+                    (function_ref == RefQualifier::none))
                 return ill_formed_at_token(m.id,
                                            "member function declarations "
                                            "with the same name and the same "
@@ -3324,14 +3327,15 @@ analysis_result semantic_analysis::member_declarator(
                                            "overloaded if any, but not all, "
                                            "have a ref-qualifier",
                                            "over.load");
-            if (x.member_cv == function_cv &&
+            if (x.has_qualifiers(function_cv, function_ref) &&
                 x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
                                            "twice in the member-specification",
                                            "class.mem");
-            if (x.member_cv == function_cv && x.nonstatic_member == !is_static)
+            if (x.has_qualifiers(function_cv, function_ref) &&
+                x.nonstatic_member == !is_static)
                 return ill_formed_at_token(m.id,
                                            "function declarations that differ "
                                            "only in the return type cannot be "
@@ -3374,7 +3378,7 @@ analysis_result semantic_analysis::member_declarator(
         /* [class.static.mfct]/2: "A static member function shall not be
            virtual ... A static member function shall not be declared
            const, volatile, or const volatile." */
-        if (is_static && function_cv)
+        if (is_static && function_qualified())
             return ill_formed_at_token(m.id,
                                        "a static member function shall not "
                                        "be declared const, volatile, or "
@@ -3400,6 +3404,7 @@ analysis_result semantic_analysis::member_declarator(
         entity_table[e].nonstatic_member = !is_static;
         entity_table[e].explicit_object = explicit_object;
         entity_table[e].member_cv = function_cv;
+        entity_table[e].member_ref = function_ref;
         /* [class.mfct]/1: "A member function may be defined in its class
            definition, in which case it is an inline member function
            ([dcl.inline])" */
@@ -3928,6 +3933,7 @@ semantic_analysis::member_function_definition(entity_index c,
             type_table.fundamental(fundamental_type::void_), cv_none);
         declarator_meaning m;
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         in_member_declarator = true;
         reanalysing_member_declarator = true;
         /* [ext:gnu_attributes] a constructor's conditions on its
@@ -3972,6 +3978,7 @@ semantic_analysis::member_function_definition(entity_index c,
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         in_member_declarator = true;
         r = declarator(definition, definition.declarator(), type, m);
         in_member_declarator = false;
@@ -4059,6 +4066,7 @@ entity_index semantic_analysis::implicit_member_equality(entity_index c,
     entity_table[eq].type = qualified_type::make(eq_type, cv_none);
     entity_table[eq].nonstatic_member = true;
     entity_table[eq].member_cv = entity_table[fn].member_cv;
+    entity_table[eq].member_ref = entity_table[fn].member_ref;
     entity_table[eq].inline_ = true;
     entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
     entity_table[eq].defined = true;
@@ -4126,20 +4134,21 @@ analysis_result semantic_analysis::member_redeclaration(
         /* C++11 [dcl.constexpr]/8: the in-class declaration's constexpr
            made it const; the definition's own constexpr does as well (a
            static member function is not) */
-        o = overload_of_type(e, type, function_cv | cv_const);
+        o = overload_of_type(e, type, function_cv | cv_const, function_ref);
         if (o && entity_table[o].nonstatic_member)
             function_cv |= cv_const;
         else
             o = 0;
     }
     if (!o)
-        o = overload_of_type(e, type, function_cv);
+        o = overload_of_type(e, type, function_cv, function_ref);
     /* an explicit specialization's member, the most constrained of its
        type (specialized_member) */
     if (o && specialized_member &&
         entity_table[specialized_member].enclosing == qualifier &&
         entity_table[specialized_member].type == type &&
-        entity_table[specialized_member].member_cv == function_cv)
+        entity_table[specialized_member].has_qualifiers(function_cv,
+                                                        function_ref))
         o = specialized_member;
     /* [over.load]/2, [temp.over.link]: of the members that differ in their
        trailing requires-clauses, the one with the definition's */
@@ -4148,7 +4157,7 @@ analysis_result semantic_analysis::member_redeclaration(
         for (entity_index f = o; f && entity_table[f].enclosing == qualifier;
              f = entity_table[f].details().next_overload) {
             if (entity_table[f].type != type ||
-                entity_table[f].member_cv != function_cv ||
+                !entity_table[f].has_qualifiers(function_cv, function_ref) ||
                 !entity_table[f].first_declaration)
                 continue;
             SyntaxElement its = member_requires_clause(
@@ -4175,7 +4184,7 @@ analysis_result semantic_analysis::member_redeclaration(
         e = o;
     if (!e || entity_table[e].kind != entity_kind::function ||
         !(entity_table[e].type == type) ||
-        entity_table[e].member_cv != function_cv)
+        !entity_table[e].has_qualifiers(function_cv, function_ref))
         return ill_formed_at_token(id,
                                    "when the declarator-id is qualified, the "
                                    "declaration shall refer to a previously "

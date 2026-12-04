@@ -81,6 +81,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
         entity_index saved_scope = current_scope;
         Qualifiers saved_cv = function_cv;
+        RefQualifier saved_ref = function_ref;
         owned_array<parameter_meaning> saved_parameters =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
@@ -160,6 +161,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         }
         if (r == analysis_result::well_formed && !lambda && !guide) {
             function_cv = cv_none;
+            function_ref = RefQualifier::none;
             stage = declarator_stage;
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
@@ -259,6 +261,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         analysing = saved_analysing;
         expanding = saved_expanding;
         function_cv = saved_cv;
+        function_ref = saved_ref;
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_parameters);
         expressions.resize(expressions_before);
@@ -536,6 +539,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         qualified_type type;
         declarator_meaning m;
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         function_parameters.clear();
         r = constructor_template_declarator(
             ft.definition, d_syntax[d_skip + specifiers], type, m);
@@ -2222,6 +2226,7 @@ analysis_result semantic_analysis::declare_specialization(
     entity_table[e].nonstatic_member = t.nonstatic_member;
     entity_table[e].explicit_object = t.explicit_object;
     entity_table[e].member_cv = t.member_cv;
+    entity_table[e].member_ref = t.member_ref;
     entity_table[e].access = t.access;
     entity_table[e].special = t.special;
     /* [dcl.fct.spec]/2: a dependent condition is the specialization's own */
@@ -2474,6 +2479,7 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     c.horizon = lookup_horizon;
     c.callee = overloaded_callee;
     c.function_cv = function_cv;
+    c.function_ref = function_ref;
     c.instantiating = instantiating;
     c.class_instantiating = class_instantiating;
     c.variable_instantiating = variable_instantiating;
@@ -2574,6 +2580,7 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
     lookup_horizon = c.horizon;
     overloaded_callee = c.callee;
     function_cv = c.function_cv;
+    function_ref = c.function_ref;
     instantiating = c.instantiating;
     class_instantiating = c.class_instantiating;
     variable_instantiating = c.variable_instantiating;

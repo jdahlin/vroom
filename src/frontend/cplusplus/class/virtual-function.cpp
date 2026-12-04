@@ -61,7 +61,7 @@ bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
             type_table[entity_table[e].type.unqualified()].operand)
         return false;
     return gx.name == entity_table[e].name &&
-           gx.member_cv == entity_table[e].member_cv &&
+           gx.same_qualifiers(entity_table[e]) &&
            same_parameters(type_table, gx.type.unqualified(),
                            entity_table[e].type.unqualified());
 }

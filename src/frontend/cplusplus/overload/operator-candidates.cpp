@@ -268,7 +268,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
     for (entity_index f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        if (entity_table[f].member_cv.any(cv_ref_lvalue | cv_ref_rvalue))
+        if (entity_table[f].member_ref != RefQualifier::none)
             return 0;
         if (object_cv(entity_table[f].member_cv) != cv)
             continue;

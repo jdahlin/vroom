@@ -1666,6 +1666,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         entity_index saved_scope = current_scope;
         entity_index saved_class = defining_class;
         Qualifiers saved_cv = function_cv;
+        RefQualifier saved_ref = function_ref;
         owned_array<parameter_meaning> saved_params =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         entity_index param_scope =
@@ -1715,6 +1716,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             current_scope = param_scope;
             defining_class = 0;
             function_cv = cv_none;
+            function_ref = RefQualifier::none;
             function_parameters.clear();
             qualified_type ctor_type = qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none);
@@ -1728,6 +1730,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             current_scope = saved_scope;
             defining_class = saved_class;
             function_cv = saved_cv;
+            function_ref = saved_ref;
             function_parameters =
                 static_cast<owned_array<parameter_meaning> &&>(saved_params);
             if (fr != analysis_result::well_formed)
@@ -1769,6 +1772,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         current_scope = saved_scope;
         defining_class = saved_class;
         function_cv = saved_cv;
+        function_ref = saved_ref;
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_params);
         if (!has_constructor && parts.braced_list() && arguments.size() &&

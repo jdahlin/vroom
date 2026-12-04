@@ -1807,6 +1807,7 @@ analysis_result semantic_analysis::define_member_template_of(
         r = function_template_declarator(definition, lead, c, scope, s, m,
                                          type);
     Qualifiers cv = function_cv;
+    RefQualifier ref = function_ref;
     bool exceptions_specified = m.exceptions.written;
     leave_instantiation(context);
     bool constructor = (lead < definition.size() &&
@@ -1840,7 +1841,7 @@ analysis_result semantic_analysis::define_member_template_of(
     for (template_ref g : group) {
         const function_template f = function_templates[g];
         const entity old = entity_table[f.entity];
-        if (old.enclosing != c || old.member_cv != cv ||
+        if (old.enclosing != c || !old.has_qualifiers(cv, ref) ||
             old.constexpr_ != s.constexpr_)
             continue;
         /* (one with a requires-clause is matched by it too, never by the

@@ -1188,6 +1188,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
     for (const parameter_meaning &parameter : function_parameters)
         parameters.append(parameter);
     Qualifiers cv = function_cv;
+    RefQualifier ref = function_ref;
     uint32_t empty_pack = function_empty_pack;
     qualified_type returned;
     {
@@ -1244,6 +1245,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
     for (const parameter_meaning &parameter : parameters)
         function_parameters.append(parameter);
     function_cv = cv;
+    function_ref = ref;
     function_empty_pack = empty_pack;
     if (r != analysis_result::well_formed)
         return r;
