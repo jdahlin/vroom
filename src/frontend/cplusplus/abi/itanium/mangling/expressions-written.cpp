@@ -1065,32 +1065,39 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                <base-unresolved-name> ::= <simple-id>
          */
         /* (ns::A<args>::name too: the namespaces' <source-name>s are the
-           first <unresolved-qualifier-level>s, the last name the
-           level) */
-        bool namespaces = true;
-        for (size_t i = 0; i + 1 < names.size(); i++)
-            namespaces = namespaces && names[i].is_identifier();
-        if (!global && namespaces && !names.empty() &&
+           first <unresolved-qualifier-level>s, then the level; the names
+           of members after it each a level of its <source-name>, as clang:
+           llvm::remove_cvref_t<U>::UnionTrait::value) */
+        size_t level_at = 0;
+        if (!names.empty())
+            level_at = names.size() - 1;
+        for (size_t i = names.size(); i > 0; i--)
+            if (names[i - 1].is(syntax_kind::simple_template_id))
+                level_at = i - 1;
+        bool others_named = true;
+        for (size_t i = 0; i < names.size(); i++)
+            if (i != level_at)
+                others_named = others_named && names[i].is_identifier() &&
+                               analysis.token_identifier(names[i].token());
+        if (!global && others_named && !names.empty() &&
             (member.is_identifier() ||
              (member_id && member_id.name().is_identifier())) &&
-            ((names.back().is_identifier() && names.size() == 1) ||
-             names.back().is(syntax_kind::simple_template_id))) {
-            bool named = true;
-            for (size_t i = 0; i + 1 < names.size(); i++)
-                named = named && analysis.token_identifier(names[i].token());
+            ((names[level_at].is_identifier() && names.size() == 1) ||
+             names[level_at].is(syntax_kind::simple_template_id))) {
             qualified_type level_type;
-            qualifier_level level = qualifier_level::none;
-            if (named)
-                level = unresolved_qualifier_form(names.back(), level_type);
+            qualifier_level level =
+                unresolved_qualifier_form(names[level_at], level_type);
             if (level == qualifier_level::template_param && names.size() > 1)
                 level = qualifier_level::none;
             if (level != qualifier_level::none) {
                 enc.write(terminal::sr_unresolved_scope);
-                for (size_t i = 0; i + 1 < names.size(); i++)
+                for (size_t i = 0; i < level_at; i++)
                     source_name(analysis.token_identifier(names[i].token()));
-                if (!unresolved_qualifier_level(names.back(), level,
+                if (!unresolved_qualifier_level(names[level_at], level,
                                                 level_type))
                     return written_form(false);
+                for (size_t i = level_at + 1; i < names.size(); i++)
+                    source_name(analysis.token_identifier(names[i].token()));
                 if (level != qualifier_level::template_param)
                     enc.write(terminal::E_end);
                 if (member.is_identifier())

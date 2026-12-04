@@ -706,25 +706,29 @@ void semantic_analysis::collect_written_casts(
             found.append(b);
         }
     }
-    /* ns::A<args>::, the template-id after namespaces: the type the whole
-       specifier names, for the same */
-    if (x.is(syntax_kind::nested_name_specifier) && x.size() > 2 &&
-        x.size() % 2 == 0 && x[0].is_identifier() &&
-        x[x.size() - 2].is(syntax_kind::simple_template_id)) {
+    /* ns::A<args>::, the template-id after namespaces (and before the
+       names of its members, ns::A<args>::B::): the type it names, for the
+       same */
+    uint32_t template_at = 0;
+    if (x.is(syntax_kind::nested_name_specifier) && x.size() % 2 == 0)
+        for (uint32_t i = 2; i < x.size() && !template_at; i += 2)
+            if (x[i].is(syntax_kind::simple_template_id))
+                template_at = i;
+    if (template_at && x[0].is_identifier()) {
         entity_index scope = lookup_unqualified(tokens.identifier(x[0].token()),
                                                 lookup_filter::any)
                                  .entity;
-        for (uint32_t i = 2; i + 2 < x.size() && scope; i += 2)
+        for (uint32_t i = 2; i < template_at && scope; i += 2)
             scope = entity_table.find(scope, tokens.identifier(x[i].token()));
         if (scope) {
             size_t unsupported_before = unsupported.size();
             type_index made = 0;
             analysis_result r =
-                template_type(x[x.size() - 2], scope, true, made);
+                template_type(x[template_at], scope, true, made);
             unsupported.resize(unsupported_before);
             if (r == analysis_result::well_formed) {
                 written_binding b;
-                SyntaxRef ar = x[x.size() - 2];
+                SyntaxRef ar = x[template_at];
                 b.cast = ar.index().index();
                 b.type = qualified_type::make(made, cv_none);
                 found.append(b);
