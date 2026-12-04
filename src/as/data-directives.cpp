@@ -8,6 +8,7 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
+#include <bit>
 #include "as-internal.h"
 #include "port/reserve.h"
 #include <ctype.h>
@@ -631,7 +632,8 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
             n = 1;
         if (n & (n - 1))
             return as::error_report(a, "alignment must be a power of 2");
-        l2 = static_cast<unsigned>(__builtin_ctzll(static_cast<uint64_t>(n)));
+        l2 = static_cast<unsigned>(
+            std::countr_zero(static_cast<uint64_t>(static_cast<uint64_t>(n))));
     }
     if (fsz == 1) {
         if (obj::elf_frag(a->object, a->fragment_current)->split &&
@@ -728,10 +730,11 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
         ((s->flags & obj::ESYM_BINDSET) && s->bind == obj::STB_LOCAL)) {
         uint32_t f = as::section_standard_find(a, ".bss");
         if (al > 1)
-            obj::elf_align(a->object, f,
-                           static_cast<unsigned>(
-                               __builtin_ctzll(static_cast<uint64_t>(al))),
-                           0, 0, 0);
+            obj::elf_align(
+                a->object, f,
+                static_cast<unsigned>(std::countr_zero(
+                    static_cast<uint64_t>(static_cast<uint64_t>(al)))),
+                0, 0, 0);
         obj::elf_define(a->object, y, f, obj::elf_frag(a->object, f)->size);
         obj::elf_data(a->object, f);
         obj::elf_fill(a->object, f, static_cast<uint64_t>(size), 0);
@@ -748,8 +751,8 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     if (coff && al > 1)
         obj::coff_align_common(
             a->object, y,
-            static_cast<unsigned>(__builtin_ctzll(
-                static_cast<uint64_t>(al)))); /* -aligncomm (MinGW) */
+            static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(
+                static_cast<uint64_t>(al))))); /* -aligncomm (MinGW) */
     return 0;
 }
 

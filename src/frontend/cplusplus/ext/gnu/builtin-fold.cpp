@@ -8,6 +8,7 @@
  * arguments are not constants, or that clang does not fold, is not a
  * constant expression.
  */
+#include <bit>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"
@@ -91,7 +92,7 @@ constness semantic_analysis::evaluate_integer_builtin(
         result = x[0].integer;
         break;
     default:
-        /* clang: "__builtin_clz(0)" is not a constant (undefined) */
+        /* clang: "std::countl_zero(static_cast<unsigned>(0))" is not a constant (undefined) */
         if (!vfold_integer(operation, x[0].integer, width, &result))
             return constness::not_constant;
         break;

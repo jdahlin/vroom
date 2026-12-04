@@ -1,4 +1,5 @@
 /* vcc code generator: integer helpers, truth tests, casts, arithmetic */
+#include <bit>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 
@@ -163,7 +164,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
                 return a;
             if (m && !(m & (m - 1))) {
                 shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
-                          __builtin_ctzll(m));
+                          std::countr_zero(static_cast<uint64_t>(m)));
                 return a;
             }
             break;

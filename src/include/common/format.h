@@ -10,6 +10,7 @@
  */
 #ifndef VCC_COMMON_FORMAT_H
 #define VCC_COMMON_FORMAT_H
+#include <bit>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -35,7 +36,9 @@ static inline size_t format_hex(char *buf, uint64_t v)
 {
     size_t n;
     if (v) {
-        n = static_cast<size_t>(67 - __builtin_clzll(v)) >> 2;
+        n = static_cast<size_t>(67 -
+                                std::countl_zero(static_cast<uint64_t>(v))) >>
+            2;
     } else {
         n = 1;
     }

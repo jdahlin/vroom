@@ -1,6 +1,7 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
    registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
+#include <bit>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -892,7 +893,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     }
     /* x86-64: the xmm registers left for inputs; past them an input that
        may be memory ("xm") is (clang under the same pressure) */
-    int vector_budget = 14 - __builtin_popcount(clobbered_float & 0x3fffu);
+    int vector_budget =
+        14 - std::popcount(static_cast<unsigned>(clobbered_float & 0x3fffu));
     for (uint32_t i = 0; i < a->nout; i++)
         vector_budget -= plan[i].kind == A64_ASM_OPERAND_VECTOR_REGISTER;
     for (uint32_t i = a->nout; i < nops; i++)

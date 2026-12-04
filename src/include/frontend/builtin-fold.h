@@ -1,5 +1,6 @@
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
+#include <bit>
 /*
  * builtin-fold.h: does a builtin fold in a constant expression, and how.
  *
@@ -183,8 +184,9 @@ static inline unsigned __int128 vfold_mask(unsigned __int128 value,
 static inline unsigned vfold_count_ones(unsigned __int128 value)
 {
     return static_cast<unsigned>(
-        __builtin_popcountll(static_cast<uint64_t>(value)) +
-        __builtin_popcountll(static_cast<uint64_t>(value >> 64)));
+        std::popcount(static_cast<uint64_t>(static_cast<uint64_t>(value))) +
+        std::popcount(
+            static_cast<uint64_t>(static_cast<uint64_t>(value >> 64))));
 }
 
 /* the leading zeros of a width-bit value (width when it is 0) */

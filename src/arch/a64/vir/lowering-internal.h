@@ -2,6 +2,7 @@
  * helpers and prototypes its files share.  One unity TU with codegen, or file by file. */
 #ifndef VCC_ARCH_A64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_A64_VIR_LOWERING_INTERNAL_H
+#include <bit>
 
 #include "../../../codegen/codegen-internal.h"
 #include "../../../codegen/vir/preir.h"
@@ -153,7 +154,7 @@ static inline int a64_vir_constant_log2(
     }
 
     if (v && !(v & (v - 1))) {
-        return __builtin_ctzll(v);
+        return std::countr_zero(static_cast<uint64_t>(v));
     } else {
         return -1;
     }
@@ -178,10 +179,11 @@ static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 
     if (!c || c == m)
         return c != 0;
-    sh = __builtin_ctzll(c);
+    sh = std::countr_zero(static_cast<uint64_t>(c));
     c >>= sh;
     return (c > 1 && !((c - 1) & (c - 2)) && sh < w) ||
-           (!sh && c > 3 && !(c & (c + 1)) && 64 - __builtin_clzll(c) < w);
+           (!sh && c > 3 && !(c & (c + 1)) &&
+            64 - std::countl_zero(static_cast<uint64_t>(c)) < w);
 }
 
 static inline bool a64_vir_value_is_integer_constant(const vir::Function *f,

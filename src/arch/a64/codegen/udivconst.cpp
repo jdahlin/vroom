@@ -2,6 +2,7 @@
  * At most 12 instructions for unsigned32, 14 for unsigned64, including
  * normalization/constants and remainder (64-bit constants need up to four).
  * Unsigned32 recipes without correction merge extraction and final shift. */
+#include <bit>
 #include "../../../codegen/codegen-internal.h"
 
 /* One magic/divisor register plus a distinct quotient for correction/rem.
@@ -9,10 +10,11 @@
 VPRIV bool a64_udivconst_ok(codegen_context *e, codegen_value a,
                             const em_udivconst_recipe *r)
 {
-    unsigned available = CODEGEN_TEMPORARY_COUNT -
-                         static_cast<unsigned>(__builtin_popcount(
-                             (e->temporaries_in_use | e->temporaries_reserved) &
-                             ((1u << CODEGEN_TEMPORARY_COUNT) - 1)));
+    unsigned available =
+        CODEGEN_TEMPORARY_COUNT -
+        static_cast<unsigned>(std::popcount(static_cast<unsigned>(
+            (e->temporaries_in_use | e->temporaries_reserved) &
+            ((1u << CODEGEN_TEMPORARY_COUNT) - 1))));
     unsigned needed =
         (a.kind != CODEGEN_VALUE_REGISTER) + 1 + (r->add || r->remainder);
     return available >= needed;

@@ -1,6 +1,7 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include <bit>
 #ifdef __ARM_NEON
 #include <arm_neon.h>
 #endif
@@ -325,7 +326,8 @@ static inline size_t lex_comment_end_find(const char *s, size_t p)
                      vorrq_u8(vceqq_u8(v, bs), vceqzq_u8(v))));
 
         if (m)
-            return p + (size_t)(__builtin_ctzll(m) >> 2);
+            return p +
+                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
     }
 }
 
@@ -340,7 +342,8 @@ static inline size_t lex_line_end_find(const char *s, size_t p)
             vorrq_u8(vorrq_u8(vceqq_u8(v, nl), vceqq_u8(v, cr)), vceqzq_u8(v)));
 
         if (m)
-            return p + (size_t)(__builtin_ctzll(m) >> 2);
+            return p +
+                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
     }
 }
 
@@ -357,7 +360,8 @@ static inline size_t lex_quote_find(const char *s, size_t p, uint8_t q)
         uint64_t m = lex_nibbles_first_index(hit);
 
         if (m)
-            return p + (size_t)(__builtin_ctzll(m) >> 2);
+            return p +
+                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
     }
 }
 
@@ -1391,7 +1395,8 @@ fast:
         const uint64_t SP = W << 1, SOL = NLF << 1;
         unsigned int selected;
         if (X) {
-            selected = static_cast<unsigned>(__builtin_ctzll(X));
+            selected = static_cast<unsigned>(
+                std::countr_zero(static_cast<uint64_t>(X)));
         } else {
             selected = 64;
         }
@@ -1424,7 +1429,8 @@ fast:
 #if defined(__x86_64__)
             unsigned int selected_2;
             if (re) {
-                selected_2 = static_cast<unsigned>(__builtin_ctzll(re));
+                selected_2 = static_cast<unsigned>(
+                    std::countr_zero(static_cast<uint64_t>(re)));
             } else {
                 selected_2 = 64;
             }
@@ -1437,9 +1443,11 @@ fast:
                 break; /* reaches X or past the window */
 
 #if defined(__x86_64__)
-            const unsigned o = static_cast<unsigned>(__builtin_ctzll(rs));
+            const unsigned o = static_cast<unsigned>(
+                std::countr_zero(static_cast<uint64_t>(rs)));
 #else
-            const unsigned o = (unsigned)__builtin_clzll(rs);
+            const unsigned o =
+                (unsigned)std::countl_zero(static_cast<uint64_t>(rs));
 #endif
             const size_t at = p + o;
             const unsigned f =
@@ -1494,9 +1502,11 @@ fast:
             p = gap = p + last;
             goto fast;
         }
-        if (S && static_cast<unsigned>(__builtin_ctzll(S)) < lim) {
+        if (S && static_cast<unsigned>(
+                     std::countr_zero(static_cast<uint64_t>(S))) < lim) {
             /* the first token needs a handler (or is longer than the window) */
-            const unsigned o = static_cast<unsigned>(__builtin_ctzll(S));
+            const unsigned o = static_cast<unsigned>(
+                std::countr_zero(static_cast<uint64_t>(S)));
 
             fl |= ((SP >> o) & 1) * lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
                   ((SOL >> o) & 1) * lex::LEX_TOKEN_FLAG_LINE_START;
@@ -1507,7 +1517,8 @@ fast:
         {
             unsigned int selected_3;
             if (~W) {
-                selected_3 = static_cast<unsigned>(__builtin_ctzll(~W));
+                selected_3 = static_cast<unsigned>(
+                    std::countr_zero(static_cast<uint64_t>(~W)));
             } else {
                 selected_3 = 64;
             }

@@ -25,6 +25,7 @@
  * is written.  vcc -S's Darwin output reaches here through the assembler after
  * apple-dialect-translate.c has turned it into the GNU dialect.
  */
+#include <bit>
 #include "common/literal.h"
 #include <stdlib.h>
 #include <string.h>
@@ -957,7 +958,8 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         }
         /* .comm: undefined external, n_value the size, n_desc's high byte log2 of the alignment */
         if (!def && s->common == 1 && s->value)
-            desc |= static_cast<uint16_t>(__builtin_ctzll(s->value) << 8);
+            desc |= static_cast<uint16_t>(
+                std::countr_zero(static_cast<uint64_t>(s->value)) << 8);
         y[6] = static_cast<uint8_t>(desc);
         y[7] = static_cast<uint8_t>(desc >> 8);
         p64(y + 8, def ? sym_addr(o, m, s) : s->common == 1 ? s->size : 0);

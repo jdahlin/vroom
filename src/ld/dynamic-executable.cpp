@@ -1,4 +1,5 @@
 /* x86-64 dynamic executable sections, imports, PLT, and default layout. */
+#include <bit>
 #include <algorithm>
 
 #include "common/literal.h"
@@ -539,7 +540,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
             uint64_t v = y->st_value;
             uint32_t a;
             if (v) {
-                a = 1u << __builtin_ctzll(v);
+                a = 1u << std::countr_zero(static_cast<uint64_t>(v));
             } else {
                 a = 16;
             }

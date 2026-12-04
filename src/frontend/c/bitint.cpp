@@ -1,5 +1,6 @@
 /* Wide constant values are constructed only while parsing. Published AST words
  * are immutable, including while emitters concurrently evaluate initializers. */
+#include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/bigint.h"
@@ -96,9 +97,9 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
         used--;
     unsigned bits;
     if (a[used - 1]) {
-        bits = static_cast<unsigned>(
-            (used - 1) * 32 + 32 -
-            static_cast<size_t>(__builtin_clz(a[used - 1])));
+        bits = static_cast<unsigned>((used - 1) * 32 + 32 -
+                                     static_cast<size_t>(std::countl_zero(
+                                         static_cast<unsigned>(a[used - 1]))));
     } else {
         bits = 1;
     }
@@ -182,9 +183,10 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
         used--;
     unsigned bits;
     if (used) {
-        bits = static_cast<unsigned>(
-            (used - 1) * 32 + 32 -
-            static_cast<size_t>(__builtin_clz(words[used - 1])));
+        bits =
+            static_cast<unsigned>((used - 1) * 32 + 32 -
+                                  static_cast<size_t>(std::countl_zero(
+                                      static_cast<unsigned>(words[used - 1]))));
     } else {
         bits = 0;
     }
@@ -308,9 +310,9 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
         used--;
     unsigned bits;
     if (used) {
-        bits = static_cast<unsigned>(
-            (used - 1) * 32 + 32 -
-            static_cast<size_t>(__builtin_clz(a[used - 1])));
+        bits = static_cast<unsigned>((used - 1) * 32 + 32 -
+                                     static_cast<size_t>(std::countl_zero(
+                                         static_cast<unsigned>(a[used - 1]))));
     } else {
         bits = 0;
     }

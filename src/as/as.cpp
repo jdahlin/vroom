@@ -2,6 +2,7 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
+#include <bit>
 #include "common/literal.h"
 #include "as-internal.h"
 #include <ctype.h>
@@ -98,7 +99,7 @@ static inline const char *statement_stop_find(const char *p, const char *e)
         uint64_t bits = vget_lane_u64(
             vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
         if (bits)
-            return p + (__builtin_ctzll(bits) >> 2);
+            return p + (std::countr_zero(static_cast<uint64_t>(bits)) >> 2);
         p += 16;
     }
 #endif

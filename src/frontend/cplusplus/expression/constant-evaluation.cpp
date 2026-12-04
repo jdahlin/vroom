@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <bit>
 #include <algorithm>
 #include <math.h>
 
@@ -338,7 +339,7 @@ bool long_double_encode(uint8_t fraction_bits, double d,
         f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
     } else if (fraction) {
         /* a subnormal double is a normal number in the wider format */
-        int top = 63 - __builtin_clzll(fraction);
+        int top = 63 - std::countl_zero(static_cast<uint64_t>(fraction));
         e = static_cast<uint64_t>(top - 1074 + 16383);
         f = (static_cast<unsigned __int128>(fraction)
              << (fraction_bits - top)) &

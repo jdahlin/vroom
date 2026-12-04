@@ -2,6 +2,7 @@
  * round-up/add-correction algorithm described in Hacker's Delight ch.10 and
  * libdivide's unsigned32 generator (https://github.com/ridiculousfish/libdivide).
  * No division by a runtime value or machine-register assumptions live here. */
+#include <bit>
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
@@ -15,7 +16,8 @@ VPRIV bool em_udivconst32(uint32_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true; /* The quotient is at most one. */
         return true;
     }
-    unsigned shift = 31 - static_cast<unsigned>(__builtin_clz(d));
+    unsigned shift =
+        31 - static_cast<unsigned>(std::countl_zero(static_cast<unsigned>(d)));
     uint64_t numerator = UINT64_C(1) << (32 + shift);
     uint64_t multiplier = numerator / d;
     uint32_t residue = static_cast<uint32_t>(numerator - multiplier * d);
@@ -43,7 +45,8 @@ VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true;
         return true;
     }
-    unsigned shift = 63 - static_cast<unsigned>(__builtin_clzll(d));
+    unsigned shift =
+        63 - static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(d)));
     u128 numerator = static_cast<u128>(1) << (64 + shift);
     u128 multiplier = numerator / d;
     uint64_t residue = static_cast<uint64_t>(numerator - multiplier * d);

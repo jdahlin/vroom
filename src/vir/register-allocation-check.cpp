@@ -22,6 +22,7 @@
  * first), registers are allocatable, and every callee-saved register written
  * is in the output's set.  Not a fast path: it allocates with calloc.
  */
+#include <bit>
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 #include "common/span.h"
@@ -360,7 +361,8 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             uint64_t m = fx.clobbered[cl] | fx.edge_clobbered[cl];
 
             while (m) {
-                uint32_t r = VIR_REGISTER_MAKE(cl, __builtin_ctzll(m));
+                uint32_t r = VIR_REGISTER_MAKE(
+                    cl, std::countr_zero(static_cast<uint64_t>(m)));
 
                 m &= m - 1;
                 st[r] = 0;
@@ -549,7 +551,7 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
         if (m)
             vir::alloc_check_failure_add(
                 &c, 0, 0, "callee-saved %s%d written but not in the used set",
-                cl ? "f" : "r", __builtin_ctzll(m));
+                cl ? "f" : "r", std::countr_zero(static_cast<uint64_t>(m)));
     }
     if (c.error_count > 10)
         common::buffer_format_append(

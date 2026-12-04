@@ -1,4 +1,5 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
+#include <bit>
 
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -235,7 +236,8 @@ VPRIV int rank_proximity(int a, int b)
     if (a == b) {
         return 32;
     } else {
-        return __builtin_clz(static_cast<unsigned>(a ^ b));
+        return std::countl_zero(
+            static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
     }
 }
 

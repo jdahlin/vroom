@@ -1,4 +1,5 @@
 /* x86-64 lowering of VIR: one instruction. */
+#include <bit>
 
 #include "lowering-internal.h"
 
@@ -781,13 +782,14 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
             } else if (i->op == vir::VIR_OP_MUL && k > 1 && !(k & (k - 1))) {
                 x64_record_emit_three_registers(e, X64_OP_SHLI, sz, d, a,
                                                 X64_REGISTER_NONE)
-                    ->immediate =
-                    __builtin_ctzll(static_cast<unsigned long long>(k));
+                    ->immediate = std::countr_zero(
+                    static_cast<uint64_t>(static_cast<unsigned long long>(k)));
             } else if (i->op == vir::VIR_OP_MUL &&
                        (k == 3 || k == 5 || k == 9)) {
                 x64_record_emit_three_registers(e, X64_OP_LEASCALE, sz, d, a, a)
-                    ->shift = static_cast<uint8_t>(
-                    __builtin_ctzll(static_cast<unsigned long long>(k - 1)));
+                    ->shift =
+                    static_cast<uint8_t>(std::countr_zero(static_cast<uint64_t>(
+                        static_cast<unsigned long long>(k - 1))));
             } else
                 x64_record_emit_three_registers(e, immop[i->op], sz, d, a,
                                                 X64_REGISTER_NONE)

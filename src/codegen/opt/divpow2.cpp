@@ -6,6 +6,7 @@
  * order.  Unsigned types of up to 8 bytes only (signed division needs a bias: sdivpow2.c).  Called by
  * the shared walker, arm64's arithmetic and wasm's emitter.
  */
+#include <bit>
 #include "../codegen-internal.h"
 
 VPRIV bool em_divpow2(cc::Context *c, cc::ast_qualified_type ty, int *op,
@@ -23,7 +24,7 @@ VPRIV bool em_divpow2(cc::Context *c, cc::ast_qualified_type ty, int *op,
         return false;
     if (*op == lex::LEX_TOKEN_SLASH) {
         *op = lex::LEX_TOKEN_GREATER_GREATER;
-        *rhs = __builtin_ctzll(d);
+        *rhs = std::countr_zero(static_cast<uint64_t>(d));
     } else {
         *op = lex::LEX_TOKEN_AMPERSAND;
         *rhs = d - 1;

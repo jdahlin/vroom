@@ -6,6 +6,7 @@
  * defined, and no shift node is built, so the caller's evaluation order and diagnostics are
  * unchanged.  Used by the shared walker and wasm's emitter.
  */
+#include <bit>
 #include "../codegen-internal.h"
 
 VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
@@ -26,6 +27,6 @@ VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
     if (factor < 2 || (factor & (factor - 1)))
         return false;
     *op = lex::LEX_TOKEN_LESS_LESS;
-    *rhs = __builtin_ctzll(factor);
+    *rhs = std::countr_zero(static_cast<uint64_t>(factor));
     return true;
 }

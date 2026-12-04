@@ -1,4 +1,5 @@
 /* vcc front end: popcount, clz and ctz (the generic forms) lowered to ordinary code; see builtin-table.c for where a builtin's other facts live */
+#include <bit>
 #include "cc-internal.h"
 
 namespace cc
@@ -79,13 +80,16 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                 w &= UINT32_MAX >> (32 - (bits & 31));
             nonzero |= w != 0;
             if (id == cc::CC_BUILTIN_POPCOUNTG)
-                count += static_cast<unsigned>(__builtin_popcount(w));
+                count += static_cast<unsigned>(
+                    std::popcount(static_cast<unsigned>(w)));
             else if (w) {
                 unsigned int selected;
                 if (id == cc::CC_BUILTIN_CLZG) {
-                    selected = static_cast<unsigned int>(__builtin_clz(w));
+                    selected = static_cast<unsigned int>(
+                        std::countl_zero(static_cast<unsigned>(w)));
                 } else {
-                    selected = static_cast<unsigned int>(__builtin_ctz(w));
+                    selected = static_cast<unsigned int>(
+                        std::countr_zero(static_cast<unsigned>(w)));
                 }
                 count += static_cast<unsigned>(selected);
                 break;

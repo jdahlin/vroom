@@ -14,6 +14,7 @@
  * The CFG includes invoke's edges to landing pads; a call that returns twice
  * is the caller's to see (it passes everything apart).
  */
+#include <bit>
 #include "vir-internal.h"
 #include "common/span.h"
 
@@ -81,7 +82,8 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
 {
     for (uint32_t k = 0; k < w; k++)
         for (uint64_t bits = m[k]; bits; bits &= bits - 1) {
-            uint32_t s = k * 64 + static_cast<uint32_t>(__builtin_ctzll(bits));
+            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(
+                                      static_cast<uint64_t>(bits)));
 
             slot_colour_or(&x->interfere[static_cast<size_t>(s) * w], m, w);
         }
