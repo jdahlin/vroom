@@ -263,6 +263,23 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
         nb0 =
             V->block_count; /* blocks from nb0 on are this pass's edge blocks */
 
+    /* a landing pad takes no parameters (8.8).  The SSA construction places
+       some where a variable is read after a pad (the result variable of a
+       function whose handler falls through to its return): -O2's passes
+       find them trivial or dead, and here, at -O1, so do the same two */
+    bool pad_parameters = false;
+    for (uint32_t i = 0; V->eh_used && i < n0; i++) {
+        const virbuild_preir_block &k = V->blocks[V->block_order[i]];
+        for (uint32_t p = k.first_parameter; k.is_landing_pad && p;
+             p = V->insns[p].next)
+            pad_parameters = pad_parameters || V->forward[p] == p;
+    }
+    if (pad_parameters) {
+        while (virbuild_parameters_trivial_remove(e))
+            ;
+        virbuild_parameters_dead_remove(e);
+    }
+
     for (uint32_t i = 0; i < n0; i++) {
         uint32_t b = V->block_order[i],
                  ns = virbuild_block_successor_count(V, b);

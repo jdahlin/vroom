@@ -83,8 +83,14 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
         if (vir::block_add(f, 0) == VIR_BLOCK_NONE)
             return false;
         if (V->blocks[b].is_landing_pad) {
-            /* (a pad takes no parameters: 8.8; values reach it through slots) */
-            if (V->blocks[b].first_parameter) {
+            /* (a pad takes no parameters: 8.8; values reach it through
+               slots.  One the SSA construction placed and found trivial
+               is forwarded: it is none) */
+            bool live = false;
+            for (uint32_t p = V->blocks[b].first_parameter; p;
+                 p = V->insns[p].next)
+                live = live || V->forward[p] == p;
+            if (live) {
                 V->failure_reason = VIRBUILD_FAILURE(exceptions);
                 snprintf(V->failure_detail, sizeof V->failure_detail,
                          "a landing pad takes parameters");
