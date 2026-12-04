@@ -671,4 +671,29 @@ uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
         e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
     return e;
 }
+
+/* __builtin_thread_pointer(): the thread pointer as clang's
+   llvm.thread.pointer lowers it, movq %fs:0 on x86-64 Linux and mrs
+   TPIDR_EL0 on arm64 Linux; elsewhere clang has none either ("cannot
+   compile this __builtin_thread_pointer yet") */
+uint32_t thread_pointer_body_build(cc::Context *c,
+                                   cc::ast_qualified_type result, uint32_t loc)
+{
+    const char *text = nullptr;
+    if (c->o->target == pp::PP_LINUX_X86_64)
+        text = "({ void *__r; __asm__(\"movq %%fs:0, %0\" : \"=r\"(__r)); "
+               "__r; })";
+    else if (c->o->target == pp::PP_LINUX_AARCH64)
+        text = "({ void *__r; __asm__(\"mrs %0, TPIDR_EL0\" : \"=r\"(__r)); "
+               "__r; })";
+    if (!text) {
+        cc::report_error(c, loc,
+                         "cannot compile this __builtin_thread_pointer yet");
+        return cc::node_error_new(c, loc);
+    }
+    uint32_t e = cc::body_parse(c, text, loc);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    return e;
+}
 } // namespace cc
