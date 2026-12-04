@@ -39,11 +39,10 @@ bool semantic_analysis::empty_class(entity_index c) const
         if (!m.bit_field || m.details().bit_width)
             return false;
     }
-    for (entity_index base_index : bases_of(x))
-        if (!empty_class(
-                type_table[entity_table[base_index].type.unqualified()].entity))
-            return false;
-    return true;
+    return std::ranges::all_of(bases_of(x), [&](entity_index base_index) {
+        return empty_class(
+            type_table[entity_table[base_index].type.unqualified()].entity);
+    });
 }
 
 /* [class.copy.ctor]/14: a class whose implicit copy reads no value: no
@@ -62,11 +61,10 @@ bool semantic_analysis::copy_reads_nothing(entity_index c) const
         if (t.kind != type_kind::class_type || !copy_reads_nothing(t.entity))
             return false;
     }
-    for (entity_index base : bases_of(x))
-        if (!copy_reads_nothing(
-                type_table[entity_table[base].type.unqualified()].entity))
-            return false;
-    return true;
+    return std::ranges::all_of(bases_of(x), [&](entity_index base) {
+        return copy_reads_nothing(
+            type_table[entity_table[base].type.unqualified()].entity);
+    });
 }
 
 /* [class.virtual]/1 (polymorphic): a class that declares or inherits a
@@ -1044,12 +1042,12 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                    (beside an X() = default or = delete: not followed) */
                 if (entity_table[c].defaulted_default_constructor)
                     return false;
-                for (entity_index k : constructors_of(c))
-                    if (declared_deleted(k) &&
-                        !type_table[entity_table[k].type.unqualified()]
-                             .parameter_count)
-                        return false;
-                return true;
+                return std::ranges::none_of(
+                    constructors_of(c), [&](entity_index k) {
+                        return declared_deleted(k) &&
+                               !type_table[entity_table[k].type.unqualified()]
+                                    .parameter_count;
+                    });
             }
             bool known_default = true;
             answer = copyable && clang_trivial_special_members(c) &&

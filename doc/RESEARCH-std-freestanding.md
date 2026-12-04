@@ -204,7 +204,13 @@ Left alone, and why:
 6. `<cstdint>`, `<cstddef>`: allowed for C++ files.  The C headers stay the
    norm.
 7. `<algorithm>`: `std::sort` **with a comparator** and a total order,
-   `min`/`max`/`clamp`, searches.  No `stable_sort`.
+   `min`/`max`/`clamp`, searches, and the `std::ranges` algorithms
+   (`any_of`, `find_if`, ...).  No `stable_sort`.  `<algorithm>` and
+   `<concepts>` bring `std::forward_iterator` and `std::ranges::forward_range`
+   (checked 2026-12-04 with libc++, libstdc++ and clang), so `<iterator>` is
+   not allowed: it would add nothing and invite stream and inserter
+   iterators, which `bench/std-headers.py` bans by name (`istream_iterator`,
+   `ostream_iterator`, the `*buf_iterator`s, `back_inserter` and kin).
 8. `<array>`: a fixed table that carries its size.
 9. `<atomic>`: `std::atomic`/`std::atomic_ref` **of lock-free sizes only**.
    It is the same memory model as today, and it is the largest C-side

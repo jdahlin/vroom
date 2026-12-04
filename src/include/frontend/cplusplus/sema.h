@@ -23,6 +23,9 @@
 #include "frontend/cplusplus/stable-array.h"
 #include "frontend/cplusplus/sema/enum-properties.h"
 #include "common/fail.h"
+#include <algorithm>
+#include <concepts>
+#include <cstddef>
 
 namespace cplusplus
 {
@@ -1539,110 +1542,104 @@ class entities
  * once, as an index loop that kept them in a local did.
  */
 
-/* a contiguous run of an index array: first, first + 1, ... */
-template <typename Kind> class EntityRun
+/* the stepping rules: a run reads an index array at first, first + 1, ...;
+   a chain starts at an entity and follows Link::next until 0 (the next one
+   is read when the loop moves on, so a body may change the link of the
+   entity it is at: it is not followed in the old chain) */
+struct RunSteps {
+    using Source = owned_array<entity_index>;
+    using Position = uint32_t;
+    static entity_index value(const Source &a, Position at)
+    {
+        return a[at];
+    }
+    static Position step(const Source &, Position at)
+    {
+        return at + 1;
+    }
+};
+template <typename Link> struct ChainSteps {
+    using Source = entities;
+    using Position = entity_index;
+    static entity_index value(const Source &, Position at)
+    {
+        return at;
+    }
+    static Position step(const Source &t, Position at)
+    {
+        return Link::next(t[at]);
+    }
+};
+
+/* a std::forward_iterator over a table, one position wide */
+template <typename Steps> class EntityIterator
 {
   public:
-    class Iterator
-    {
-      public:
-        Iterator(const owned_array<entity_index> &a, uint32_t k)
-            : array(&a), at(k)
-        {
-        }
-        entity_index operator*() const
-        {
-            return (*array)[at];
-        }
-        Iterator &operator++()
-        {
-            at++;
-            return *this;
-        }
-        bool operator!=(const Iterator &other) const
-        {
-            return at != other.at;
-        }
-
-      private:
-        const owned_array<entity_index> *array;
-        uint32_t at;
-    };
-
-    EntityRun(const owned_array<entity_index> &a, uint32_t first,
-              uint32_t count)
-        : array(&a), first_at(first), count_of(count)
+    /* the names std::forward_iterator reads */
+    // NOLINTBEGIN(readability-identifier-naming)
+    using value_type = entity_index;
+    using difference_type = std::ptrdiff_t;
+    using iterator_concept = std::forward_iterator_tag;
+    // NOLINTEND(readability-identifier-naming)
+    EntityIterator() = default;
+    EntityIterator(const typename Steps::Source &s, typename Steps::Position p)
+        : source(&s), at(p)
     {
     }
-    Iterator begin() const
+    entity_index operator*() const
     {
-        return Iterator(*array, first_at);
+        return Steps::value(*source, at);
     }
-    Iterator end() const
+    EntityIterator &operator++()
     {
-        return Iterator(*array, first_at + count_of);
+        at = Steps::step(*source, at);
+        return *this;
+    }
+    EntityIterator operator++(int)
+    {
+        EntityIterator old = *this;
+        ++*this;
+        return old;
+    }
+    bool operator==(const EntityIterator &other) const
+    {
+        return at == other.at;
+    }
+
+  private:
+    const typename Steps::Source *source{};
+    typename Steps::Position at{};
+};
+
+template <typename Steps> class EntityRange
+{
+  public:
+    EntityRange(const typename Steps::Source &s, typename Steps::Position from,
+                typename Steps::Position to)
+        : source(&s), from_at(from), to_at(to)
+    {
+    }
+    EntityIterator<Steps> begin() const
+    {
+        return {*source, from_at};
+    }
+    EntityIterator<Steps> end() const
+    {
+        return {*source, to_at};
     }
     uint32_t size() const
+        requires std::derived_from<Steps, RunSteps>
     {
-        return count_of;
+        return to_at - from_at;
     }
     bool empty() const
     {
-        return count_of == 0;
+        return from_at == to_at;
     }
 
   private:
-    const owned_array<entity_index> *array;
-    uint32_t first_at, count_of;
-};
-
-/* a list of entities linked through one field of entity_details: first,
-   then what Link::next gives of it, until 0.  The next one is read when
-   the loop moves on, so a body may change the link of the entity it is at
-   (it is not followed in the old chain) */
-template <typename Link> class EntityChain
-{
-  public:
-    class Iterator
-    {
-      public:
-        Iterator(const entities &t, entity_index e) : table(&t), at(e)
-        {
-        }
-        entity_index operator*() const
-        {
-            return at;
-        }
-        Iterator &operator++()
-        {
-            at = Link::next((*table)[at]);
-            return *this;
-        }
-        bool operator!=(const Iterator &other) const
-        {
-            return at != other.at;
-        }
-
-      private:
-        const entities *table;
-        entity_index at;
-    };
-
-    EntityChain(const entities &t, entity_index first) : table(&t), head(first)
-    {
-    }
-    Iterator begin() const
-    {
-        return Iterator(*table, head);
-    }
-    Iterator end() const
-    {
-        return Iterator(*table, entity_index{});
-    }
-
-  private:
-    const entities *table;
-    entity_index head;
+    const typename Steps::Source *source;
+    typename Steps::Position from_at, to_at;
 };
 
 /* the links the chains follow */
@@ -1658,10 +1655,16 @@ struct OverloadLink {
         return e.details().next_overload;
     }
 };
-using MemberRun = EntityRun<struct MemberRunKind>;
-using BaseRun = EntityRun<struct BaseRunKind>;
-using ConstructorChain = EntityChain<ConstructorLink>;
-using OverloadChain = EntityChain<OverloadLink>;
+struct MemberSteps : RunSteps {};
+struct BaseSteps : RunSteps {};
+using MemberRun = EntityRange<MemberSteps>;
+using BaseRun = EntityRange<BaseSteps>;
+using ConstructorChain = EntityRange<ChainSteps<ConstructorLink>>;
+using OverloadChain = EntityRange<ChainSteps<OverloadLink>>;
+static_assert(std::forward_iterator<EntityIterator<RunSteps>>);
+static_assert(std::forward_iterator<EntityIterator<ChainSteps<OverloadLink>>>);
+static_assert(std::ranges::forward_range<MemberRun>);
+static_assert(std::ranges::forward_range<ConstructorChain>);
 
 /* ---- analysis ----------------------------------------------------------- */
 
@@ -2852,7 +2855,8 @@ class semantic_analysis
        (entity::first_member) */
     MemberRun members_of(const entity &x) const
     {
-        return MemberRun(class_members, x.first_member, x.member_count);
+        return MemberRun(class_members, x.first_member,
+                         x.first_member + x.member_count);
     }
     MemberRun members_of(entity_index c) const
     {
@@ -2863,7 +2867,7 @@ class semantic_analysis
     BaseRun bases_of(const entity &x) const
     {
         const entity_details &d = x.details();
-        return BaseRun(class_bases, d.first_base, d.base_count);
+        return BaseRun(class_bases, d.first_base, d.first_base + d.base_count);
     }
     BaseRun bases_of(entity_index c) const
     {
@@ -2872,7 +2876,8 @@ class semantic_analysis
     /* class x's user-declared constructors, in the order of the chain */
     ConstructorChain constructors_of(const entity &x) const
     {
-        return ConstructorChain(entity_table, x.details().first_constructor);
+        return ConstructorChain(entity_table, x.details().first_constructor,
+                                entity_index{});
     }
     ConstructorChain constructors_of(entity_index c) const
     {
@@ -2881,7 +2886,7 @@ class semantic_analysis
     /* the function first and the later ones of its name in its scope */
     OverloadChain overloads_of(entity_index first) const
     {
-        return OverloadChain(entity_table, first);
+        return OverloadChain(entity_table, first, entity_index{});
     }
     bool is_class_entity(entity_index k) const
     {

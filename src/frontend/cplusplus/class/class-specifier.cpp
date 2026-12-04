@@ -308,10 +308,9 @@ bool semantic_analysis::variant_initialized(entity_index m) const
         entity_table[t.entity].details().anonymous_object != m)
         return false;
     const entity &x = entity_table[t.entity];
-    for (entity_index member_index : members_of(x))
-        if (variant_initialized(member_index))
-            return true;
-    return false;
+    return std::ranges::any_of(members_of(x), [&](entity_index member_index) {
+        return variant_initialized(member_index);
+    });
 }
 
 /* the names of the members of anonymous union u, and of the anonymous
