@@ -97,8 +97,6 @@ struct virbuild_location {
     uint32_t symbol, instance;
 };
 
-inline constexpr auto VIRBUILD_EH_NODES = 4097; /* WALK_CLEANUP_MAX + 1 */
-
 struct virbuild_context {
     virbuild_preir_insn *insns;
     uint32_t insn_count, insn_capacity;
@@ -177,9 +175,13 @@ struct virbuild_context {
         lowering_label_capacity; /* x86 lowering buffers, reused per codegen_context */
     vir::Loops loops;
     vir::AllocOut allocation;
-    /* exceptions (exceptions.cpp): per walker cleanup node its landing pad and the slot of its
-       variable (+1; 0 none yet), the terminate pad; eh_used: entries to clear for the next function */
-    uint32_t eh_pad_blocks[VIRBUILD_EH_NODES], eh_node_slots[VIRBUILD_EH_NODES];
+    /* exceptions (exceptions.cpp): per walker cleanup node its landing pad, the slot of its
+       variable (+1; 0 none yet) and its cleanup block in the pads, grown with the nodes and zero
+       up to eh_node_count (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
+       clear for the next function */
+    uint32_t *eh_pad_blocks, *eh_node_slots, *eh_run_blocks;
+    uint32_t eh_pad_block_capacity, eh_node_slot_capacity,
+        eh_run_block_capacity, eh_node_count;
     uint32_t eh_terminate_block;
     bool eh_used;
 

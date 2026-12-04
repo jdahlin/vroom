@@ -22,13 +22,50 @@ VPRIV void virbuild_eh_function_begin(codegen_context *e)
     virbuild_context *V =
         virbuild_context_get(e); /* (made on a thread's first function) */
 
-    if (V->eh_used) {
-        memset(V->eh_pad_blocks, 0, sizeof V->eh_pad_blocks);
-        memset(V->eh_node_slots, 0, sizeof V->eh_node_slots);
+    if (V->eh_used && V->eh_node_count) {
+        memset(V->eh_pad_blocks, 0,
+               V->eh_node_count * sizeof *V->eh_pad_blocks);
+        memset(V->eh_node_slots, 0,
+               V->eh_node_count * sizeof *V->eh_node_slots);
+        memset(V->eh_run_blocks, 0,
+               V->eh_node_count * sizeof *V->eh_run_blocks);
     }
     V->eh_terminate_block = 0;
     V->eh_used = false;
 }
+
+namespace codegen
+{
+namespace
+{
+
+/* the per-node arrays for nodes 0 .. count - 1, the new entries zero (no limit: a function of thousands of
+   cleanup variables) */
+void virbuild_eh_nodes_reserve(virbuild_context *V, uint32_t count)
+{
+    if (count <= V->eh_node_count)
+        return;
+    V->eh_pad_blocks = static_cast<uint32_t *>(
+        common::vector_reserve(V->eh_pad_blocks, &V->eh_pad_block_capacity,
+                               count, sizeof *V->eh_pad_blocks));
+    V->eh_node_slots = static_cast<uint32_t *>(
+        common::vector_reserve(V->eh_node_slots, &V->eh_node_slot_capacity,
+                               count, sizeof *V->eh_node_slots));
+    V->eh_run_blocks = static_cast<uint32_t *>(
+        common::vector_reserve(V->eh_run_blocks, &V->eh_run_block_capacity,
+                               count, sizeof *V->eh_run_blocks));
+    uint32_t added = count - V->eh_node_count;
+    memset(V->eh_pad_blocks + V->eh_node_count, 0,
+           added * sizeof *V->eh_pad_blocks);
+    memset(V->eh_node_slots + V->eh_node_count, 0,
+           added * sizeof *V->eh_node_slots);
+    memset(V->eh_run_blocks + V->eh_node_count, 0,
+           added * sizeof *V->eh_run_blocks);
+    V->eh_node_count = count;
+}
+
+} // namespace
+} // namespace codegen
 
 /* the variable a node's pad works on: a cleanup variable, or a catch scope's exception variable */
 static uint32_t virbuild_eh_node_variable(codegen_context *e, uint32_t node)
@@ -47,7 +84,8 @@ static void virbuild_eh_node_slots_note(codegen_context *e, uint32_t node)
     virbuild_context *V = e->vir_builder;
     walk_state *W = e->walk_state;
 
-    for (uint32_t m = node; m && m < VIRBUILD_EH_NODES && !V->eh_node_slots[m];
+    codegen::virbuild_eh_nodes_reserve(V, W->cleanup_node_count + 1);
+    for (uint32_t m = node; m && !V->eh_node_slots[m];
          m = W->cleanup_nodes[m].parent) {
         int64_t rel;
         uint32_t s = virbuild_slot_find(
@@ -74,11 +112,7 @@ VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e)
         }
         return V->eh_terminate_block;
     }
-    if (node >= VIRBUILD_EH_NODES) {
-        snprintf(V->failure_detail, sizeof V->failure_detail,
-                 "too many cleanup nodes for a call");
-        virbuild_fail(e, VIRBUILD_FAILURE(exceptions));
-    }
+    codegen::virbuild_eh_nodes_reserve(V, node + 1);
     if (!V->eh_pad_blocks[node]) {
         V->eh_pad_blocks[node] = virbuild_block_new(e);
         V->blocks[V->eh_pad_blocks[node]].is_landing_pad = 1;
@@ -170,17 +204,13 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
     virbuild_context *V = e->vir_builder;
     walk_state *W = e->walk_state;
     cc::Context *c = e->compile_context;
-    uint32_t n = W->cleanup_node_count, run[VIRBUILD_EH_NODES], resume;
+    uint32_t n = W->cleanup_node_count, resume;
     bool any = false, catches = false;
 
     if (!V->eh_used)
         return;
-    if (n >= VIRBUILD_EH_NODES) {
-        snprintf(V->failure_detail, sizeof V->failure_detail,
-                 "too many cleanup nodes");
-        virbuild_fail(e, VIRBUILD_FAILURE(exceptions));
-    }
-    memset(run, 0, (n + 1) * sizeof *run);
+    codegen::virbuild_eh_nodes_reserve(V, n + 1);
+    uint32_t *run = V->eh_run_blocks;
     for (uint32_t m = 1; m <= n; m++)
         if (V->eh_pad_blocks[m])
             for (uint32_t k = m; k && k <= n && !run[k];
