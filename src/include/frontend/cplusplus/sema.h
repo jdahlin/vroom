@@ -487,6 +487,9 @@ enum class constness : uint8_t { constant, not_constant, unknown };
 
 /* [special]: a member function a class's objects are made and ended by */
 enum class special_member : uint8_t { none, constructor, destructor };
+/* [class.access]/1: a member's access; inaccessible: none, as a member of a
+   class it reaches through a private base ([class.access.base]/1) */
+enum class Access : uint8_t { public_, protected_, private_, inaccessible };
 /* the special members a class can declare implicitly (clang's
    CXXSpecialMemberKind) */
 enum class ImplicitMember : uint8_t {
@@ -986,10 +989,11 @@ struct entity_details {
     /* the access of a defaulted copy or move assignment declared protected
        or private (defaulted_copy_assignment), which the
        entity declared at the class's end takes */
-    uint8_t defaulted_copy_access = 0, defaulted_move_access = 0;
+    Access defaulted_copy_access = Access::public_,
+           defaulted_move_access = Access::public_;
     /* the access of a defaulted copy or move constructor (no entity when
        trivial): the less accessible of them */
-    uint8_t defaulted_constructor_access = 0;
+    Access defaulted_constructor_access = Access::public_;
     /* [ext.clang] #pragma pack's value where the class was defined: no
        member's alignment exceeds it (0: none) */
     uint8_t max_field_alignment = 0;
@@ -1123,9 +1127,8 @@ struct entity {
        it is (constant, with its value as expression_meaning keeps one),
        is not, or analysis could not tell (unknown) */
     constness usable = constness::not_constant;
-    /* [class.access]: a member's access (0 public, 1 protected, 2
-       private) */
-    uint8_t access = 0;
+    /* [class.access]: a member's access */
+    Access access = Access::public_;
     /* a member function that is a constructor ([class.ctor]) or a
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
@@ -1490,14 +1493,15 @@ class entities
        looks only among those */
     void give_c_linkage(entity_index e);
     void bind(entity_index scope, uint32_t name, entity_index e,
-              bool by_using_declaration = false, uint8_t using_access = 0);
+              bool by_using_declaration = false,
+              Access using_access = Access::public_);
     /* whether the name is bound in the scope by a using-declaration
        ([namespace.udecl]) and not declared there */
     bool bound_by_using(entity_index scope, uint32_t name) const;
     /* if bound by a using-declaration in scope, sets access to the
        using-declaration's member access and returns true */
     bool bound_by_using_access(entity_index scope, uint32_t name,
-                               uint8_t &access) const;
+                               Access &access) const;
     /* another declaration of the entity ([basic.link]/1: "A name ... can
        be introduced by declarations in more than one place) */
     void add_declaration(entity_index e, SyntaxRef node);
@@ -1532,7 +1536,7 @@ class entities
         uint32_t name = 0;
         entity_index entity = 0;
         bool by_using_declaration = false;
-        uint8_t using_access = 0;
+        Access using_access = Access::public_;
     };
     owned_array<binding> slots;
     size_t used = 0;
@@ -3890,7 +3894,7 @@ class semantic_analysis
     struct using_access {
         entity_index member = 0;
         entity_index c = 0;
-        uint8_t access = 0;
+        Access access = Access::public_;
     };
     owned_array<using_access> using_accesses;
     /* function_template_definition: the function_templates index plus one
@@ -6639,10 +6643,10 @@ class semantic_analysis
        class c */
     analysis_result member_template_declaration(entity_index c,
                                                 TemplateDeclaration n,
-                                                uint8_t access);
+                                                Access access);
     analysis_result member_function_template(entity_index c, SyntaxRef n,
                                              SyntaxRef definition,
-                                             uint8_t access);
+                                             Access access);
     /* a call x.f(args), x->f<T>(args) or x.template f<T>(args) of a
        member function template ([temp.mem]/1): member_reference's object
        and the held name it found, with the template arguments as written,
@@ -6738,13 +6742,13 @@ class semantic_analysis
                                  const char *subclause, uint64_t &gnu_flags,
                                  token_index &abi_tag);
     bool nested_class_awaits(entity_index c, SyntaxRef declaration,
-                             uint8_t access);
+                             Access access);
     analysis_result member_declaration(entity_index c, MemberDeclaration m,
-                                       uint8_t access,
+                                       Access access,
                                        owned_array<SyntaxRef> &bodies);
     analysis_result
     member_declaration_with_specifiers(entity_index c, SyntaxRef node,
-                                       uint8_t access,
+                                       Access access,
                                        owned_array<SyntaxRef> &bodies);
     analysis_result member_declarator_constraint(entity_index c, SyntaxRef n,
                                                  SyntaxElement d,
@@ -6753,12 +6757,12 @@ class semantic_analysis
     analysis_result unordered_constraints(entity_index c, SyntaxRef at,
                                           entity_index f);
     analysis_result member_declarators(entity_index c, SyntaxRef n,
-                                       const specified &s, uint8_t access,
+                                       const specified &s, Access access,
                                        uint32_t first,
                                        owned_array<SyntaxRef> &bodies);
     analysis_result member_declarator(entity_index c, SyntaxRef declaration,
                                       SyntaxElement d, const specified &s,
-                                      uint8_t access, bool definition,
+                                      Access access, bool definition,
                                       bool initialized = false);
     /* the body of a member function defined in its class, analysed at the
        end of the class ([class.mem]/6: a complete-class context) */
@@ -6792,12 +6796,12 @@ class semantic_analysis
     bool accessible(entity_index member, entity_index object_class = 0) const;
     bool accessible_here(entity_index member, entity_index object_class) const;
     /* [class.access.base]/5: a member of class declared with access
-       access (0 public, 1 protected, 2 private) named in class naming */
+       access named in class naming */
     bool accessible_named_in(entity_index naming, entity_index declared,
-                             uint8_t access) const;
-    uint8_t access_as_member_of(entity_index naming, entity_index declared,
-                                uint8_t access) const;
-    bool accessible_at_here(entity_index naming, uint8_t access) const;
+                             Access access) const;
+    Access access_as_member_of(entity_index naming, entity_index declared,
+                               Access access) const;
+    bool accessible_at_here(entity_index naming, Access access) const;
     entity_index qualified_naming_class(SyntaxRef n);
     analysis_result base_member_type_access(token_index t, entity_index e,
                                             const lookup_result &found);
@@ -6914,12 +6918,12 @@ class semantic_analysis
                                        expression_meaning &m);
     analysis_result defaulted_or_deleted_special_member(
         entity_index c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
-        uint8_t access, bool constexpr_specified, bool virtual_specified,
+        Access access, bool constexpr_specified, bool virtual_specified,
         bool explicit_specified);
     analysis_result defaulted_copy_assignment(entity_index c, SyntaxRef n,
                                               SyntaxElement d,
                                               const specified &s,
-                                              uint8_t access);
+                                              Access access);
     analysis_result static_member_initializer(SyntaxRef declarator,
                                               entity_index e,
                                               SyntaxElement init,
@@ -7132,7 +7136,7 @@ class semantic_analysis
     /* [class.ctor], [class.dtor]: a member-declaration without a
        decl-specifier-seq: a constructor or destructor of c */
     analysis_result special_member_declarator(
-        entity_index c, SyntaxRef declaration, SyntaxElement d, uint8_t access,
+        entity_index c, SyntaxRef declaration, SyntaxElement d, Access access,
         bool definition, bool constexpr_specified = false,
         bool virtual_specified = false, bool explicit_specified = false,
         bool inline_specified = false);
@@ -7151,7 +7155,7 @@ class semantic_analysis
     analysis_result added_special_defaults(SyntaxRef n, entity_index c,
                                            entity_index k);
     analysis_result anonymous_union_member(entity_index c, SyntaxRef n,
-                                           const specified &s, uint8_t access);
+                                           const specified &s, Access access);
     analysis_result bind_anonymous_members(entity_index c, SyntaxRef n,
                                            entity_index u);
     /* whether the declarator d with no decl-specifier-seq declares a
@@ -7225,13 +7229,13 @@ class semantic_analysis
     uint32_t trailing_class_flags = 0;
     /* the access of the member-declaration analysed (an enumeration's and
        its enumerators' in a class) */
-    uint8_t declaration_access = 0;
+    Access declaration_access = Access::public_;
     /* [dcl.typedef] in a class: a member typedef-name */
     analysis_result member_typedef(entity_index c, SyntaxRef declaration,
-                                   const TypedefMeaning &t, uint8_t access);
+                                   const TypedefMeaning &t, Access access);
     analysis_result member_bit_field(entity_index c, SyntaxRef declaration,
                                      SyntaxElement d, const specified &s,
-                                     uint8_t access);
+                                     Access access);
 
     /* the declaration analysed now, for the expressions' records */
     SyntaxRef current_declaration = 0;
@@ -7726,7 +7730,7 @@ class semantic_analysis
            for it: its uses are the specialization's) */
         unsigned default_argument_unevaluated = 0,
                  default_argument_substituting = 0;
-        uint8_t access = 0;
+        Access access = Access::public_;
         bool in_condition = false, claimable = false, expanding = false;
         function_context function;
         owned_array<parameter_meaning> parameters;
@@ -10298,7 +10302,7 @@ class semantic_analysis
     /* [class.conv.fct]: a member-declaration whose declarator-id is a
        conversion-function-id, in class c */
     analysis_result conversion_function_member(entity_index c, SyntaxRef n,
-                                               SyntaxRef id, uint8_t access,
+                                               SyntaxRef id, Access access,
                                                owned_array<SyntaxRef> &bodies);
     /* [over.match.conv]: the conversion function of m's class that converts
        it to to (0 when none does); the call in m */

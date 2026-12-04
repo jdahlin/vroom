@@ -158,7 +158,7 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
  */
 analysis_result
 semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
-                                              SyntaxRef id, uint8_t access,
+                                              SyntaxRef id, Access access,
                                               owned_array<SyntaxRef> &bodies)
 {
     specified s;
@@ -178,7 +178,7 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
         analysis_result r = decl_specifier_seq(seq, s, false);
         virtual_allowed = outer_virtual;
         explicit_allowed = outer_explicit;
-        declaration_access = 0;
+        declaration_access = Access::public_;
         if (r != analysis_result::well_formed)
             return r;
         if (s.has_type)

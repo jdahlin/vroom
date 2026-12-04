@@ -1581,7 +1581,8 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
         if (anonymous) {
             if (is_namespace(current_scope) ||
                 entity_table[current_scope].kind == entity_kind::block_scope)
-                return anonymous_union_member(current_scope, declaration, s, 0);
+                return anonymous_union_member(current_scope, declaration, s,
+                                              Access::public_);
             return not_supported_because(
                 declaration, "class.union.anon",
                 "an unnamed union outside a namespace, block or class");

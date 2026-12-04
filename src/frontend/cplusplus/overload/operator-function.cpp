@@ -555,7 +555,7 @@ bool semantic_analysis::restricted_trivial_assignment(entity_index c)
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         const entity &x = entity_table[f];
-        if (x.trivial_assignment && (x.access || x.deleted))
+        if (x.trivial_assignment && (x.access != Access::public_ || x.deleted))
             return true;
     }
     return false;

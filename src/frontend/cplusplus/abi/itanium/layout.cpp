@@ -129,7 +129,7 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
             continue;
         /* [impl.clang] a default member initializer (no aggregate in
            C++11, so no C++03 POD) */
-        if (m.access || m.details().default_initializer)
+        if (m.access != Access::public_ || m.details().default_initializer)
             return false;
         /* C++03 clause 9 paragraph 4: a POD-struct has no "non-static data members of
            type ... reference" */

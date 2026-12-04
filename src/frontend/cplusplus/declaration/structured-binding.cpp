@@ -841,7 +841,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
         for (entity_index x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
                 continue;
-            if (!automatic && entity_table[x].access)
+            if (!automatic && entity_table[x].access != Access::public_)
                 return give_up(not_supported_because(
                     declaration, "dcl.struct.bind",
                     "static bindings of non-public members"));

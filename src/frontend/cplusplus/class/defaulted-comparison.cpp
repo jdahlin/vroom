@@ -51,8 +51,8 @@ void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
         type_table.parameters(entity_table[f].type.unqualified());
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
        member that is not public counts */
-    if (!parameters.size() ||
-        (entity_table[f].nonstatic_member && entity_table[f].access))
+    if (!parameters.size() || (entity_table[f].nonstatic_member &&
+                               entity_table[f].access != Access::public_))
         return;
     type_kind kind = type_table[parameters[0].unqualified()].kind;
     if (kind == type_kind::lvalue_reference)

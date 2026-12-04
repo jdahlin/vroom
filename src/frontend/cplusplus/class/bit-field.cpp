@@ -36,7 +36,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                                                     SyntaxRef declaration,
                                                     SyntaxElement d,
                                                     const specified &s,
-                                                    uint8_t access)
+                                                    Access access)
 {
     token_index id = 0;
     uint32_t k = 0;

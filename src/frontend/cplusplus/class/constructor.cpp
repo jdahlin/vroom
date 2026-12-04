@@ -74,7 +74,7 @@ bool semantic_analysis::declares_special_member(entity_index c,
  * ([over.match.ctor]), is not analysed either (construct).
  */
 analysis_result semantic_analysis::member_template_declaration(
-    entity_index c, TemplateDeclaration n, uint8_t access)
+    entity_index c, TemplateDeclaration n, Access access)
 {
     if (n.size() != 2 || !n.template_head() || n[1].is_token())
         return not_supported_because(n, "temp.mem",
@@ -906,7 +906,7 @@ entity_index semantic_analysis::class_or_reference_to(qualified_type t) const
  * be friend, inline, virtual, constexpr, or consteval."
  */
 analysis_result semantic_analysis::special_member_declarator(
-    entity_index c, SyntaxRef declaration, SyntaxElement d, uint8_t access,
+    entity_index c, SyntaxRef declaration, SyntaxElement d, Access access,
     bool definition, bool constexpr_specified, bool virtual_specified,
     bool explicit_specified, bool inline_specified)
 {
@@ -1167,7 +1167,7 @@ analysis_result semantic_analysis::special_member_declarator(
  */
 analysis_result semantic_analysis::defaulted_or_deleted_special_member(
     entity_index c, SyntaxRef n, SyntaxElement d, SyntaxElement body,
-    uint8_t access, bool constexpr_specified, bool virtual_specified,
+    Access access, bool constexpr_specified, bool virtual_specified,
     bool explicit_specified)
 {
     auto form = body.function_body();
@@ -1249,7 +1249,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                 n, "class.mem", "a second defaulted default constructor");
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
-        if (access) {
+        if (access != Access::public_) {
             declare_implicit(c, ImplicitMember::default_constructor);
             entity_index constructor =
                 entity_table[c].details().first_constructor;
@@ -1329,7 +1329,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     "copy constructor of the same form");
         }
         /* (the access of a trivial one has no entity to check) */
-        if (access || x.defaulted_nonconst_copy_constructor)
+        if (access != Access::public_ || x.defaulted_nonconst_copy_constructor)
             return not_supported_because(
                 n, "dcl.fct.def.default",
                 "a defaulted X(X&) that is not public or declared twice");
@@ -1357,7 +1357,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
                                                              SyntaxRef n,
                                                              SyntaxElement d,
                                                              const specified &s,
-                                                             uint8_t access)
+                                                             Access access)
 {
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
         s.friend_ || s.explicit_ || s.declares_class || s.aligned)
@@ -3067,9 +3067,9 @@ bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
     entity_index kd = entity_table[k].details().destructor;
     if (!kd)
         return false;
-    uint8_t access = entity_table[kd].access;
-    if (access != 1) {
-        if (access == 0)
+    Access access = entity_table[kd].access;
+    if (access != Access::protected_) {
+        if (access == Access::public_)
             return false;
         /* [class.access.base]/1: a private member is accessible in the
            members and friends of its class ([class.friend]/2), and of a
@@ -3278,11 +3278,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             /* [class.friend]/2: an implicit member of c is in c's context,
                so a friend of k may call it; an aggregate initialization
                of c is checked where it is ([dcl.init.aggr]/4) */
-            bool allowed = !entity_table[q].access || grants(k, c);
+            bool allowed =
+                entity_table[q].access == Access::public_ || grants(k, c);
             /* [class.protected]/1, [class.access.base]: a protected one is the
                derived class's to call for its base subobject */
             if ((is_default || copy_or_move_constructor(k, q)) &&
-                entity_table[q].access == 1) {
+                entity_table[q].access == Access::protected_) {
                 bool ambiguous = false;
                 bool has_member = false;
                 for (entity_index member_index : members_of(x)) {

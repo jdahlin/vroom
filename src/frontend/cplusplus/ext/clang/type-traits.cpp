@@ -630,7 +630,8 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
        constructor (deleted or not), as trivial_copy_selected's */
     if (category != value_category::lvalue && !source_const &&
         entity_table[c].defaulted_move_constructor &&
-        !entity_table[c].details().defaulted_constructor_access &&
+        entity_table[c].details().defaulted_constructor_access ==
+            Access::public_ &&
         !(selected.constructor && selected.rvalue_reference))
         return true;
     /* [over.match]/4: a deleted function selected makes the
@@ -638,7 +639,7 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
        one is no candidate the trait's context can use */
     if (selected.constructor)
         return !entity_table[selected.constructor].deleted &&
-               !entity_table[selected.constructor].access;
+               entity_table[selected.constructor].access == Access::public_;
     /* X(const X&) = default, trivial: no entity, but declared, which a
        declared move constructor does not delete ([class.copy.ctor]/6) */
     if (entity_table[c].defaulted_copy_constructor)
@@ -700,13 +701,13 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
         return false;
     /* [meta.rel]/5: "Access checking is performed in a context unrelated
        to To and From": a converting function that is not public */
-    if (s.function && entity_table[s.function].access)
+    if (s.function && entity_table[s.function].access != Access::public_)
         return false;
     if (s.base_from && s.base_to) {
         owned_array<entity_index> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
             for (uint32_t i = 0; i < steps.size(); i++)
-                if (entity_table[steps[i]].access)
+                if (entity_table[steps[i]].access != Access::public_)
                     return false;
         }
     }
@@ -715,7 +716,8 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
        makes the return ill-formed */
     if (t.kind == type_kind::class_type) {
         entity_index d = entity_table[t.entity].details().destructor;
-        if (d && (entity_table[d].deleted || entity_table[d].access))
+        if (d && (entity_table[d].deleted ||
+                  entity_table[d].access != Access::public_))
             return false;
     }
     /* [dcl.init]/17.6.2: an object of the class or of a class derived from

@@ -1205,7 +1205,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         VTRY(declared, named_assignment_operators(c, n));
     }
     lookup_result found = lookup_qualified(c, name, lookup_filter::any);
-    uint8_t introduced = 0;
+    Access introduced = Access::public_;
     if (!is_namespace(c) && entity_table[c].kind == entity_kind::class_type &&
         entity_table.bound_by_using_access(c, name, introduced)) {
         using_named x;
@@ -1600,8 +1600,8 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
        class P derived from N": not in a friend of P, unless P is the class
        the nested-name-specifier names (/5.4) */
     entity_index naming = {};
-    if (x.access == 1 && !using_naming_class(t) && !overload_set_called(t, e) &&
-        x.enclosing &&
+    if (x.access == Access::protected_ && !using_naming_class(t) &&
+        !overload_set_called(t, e) && x.enclosing &&
         entity_table[x.enclosing].kind == entity_kind::class_type)
         naming = qualified_naming_class(n);
     if (naming && !accessible_named_in(naming, x.enclosing, x.access))

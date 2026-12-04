@@ -1241,7 +1241,7 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
     answer = false;
     if (x.details().dynamic || x.details().virtual_base_count)
         return true;
-    uint8_t first_access = 0xff;
+    optional<Access> first_access;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||
@@ -1251,9 +1251,9 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
         if (mk == type_kind::lvalue_reference ||
             mk == type_kind::rvalue_reference)
             return true;
-        if (first_access == 0xff)
+        if (!first_access)
             first_access = m.access;
-        else if (m.access != first_access)
+        else if (m.access != first_access.value())
             return true;
         bool sub = false;
         if (!class_property_trait(
@@ -1302,9 +1302,9 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
                 if (m.kind != entity_kind::variable || !m.nonstatic_member ||
                     m.base_subobject)
                     continue;
-                if (first_access == 0xff)
+                if (!first_access)
                     first_access = m.access;
-                else if (m.access != first_access)
+                else if (m.access != first_access.value())
                     return true;
             }
         }
@@ -2020,13 +2020,14 @@ bool semantic_analysis::passable_through_ellipsis(entity_index c) const
         return false;
     /* (a defaulted copy or move constructor of a trivial class is no entity:
        the access it was written with is kept in the class) */
-    if (x.details().defaulted_constructor_access ||
+    if (x.details().defaulted_constructor_access != Access::public_ ||
         x.defaulted_nonconst_copy_constructor)
         return false;
     for (entity_index k : constructors_of(x))
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
-        if ((entity_table[k].deleted || entity_table[k].access) &&
+        if ((entity_table[k].deleted ||
+             entity_table[k].access != Access::public_) &&
             copy_or_move_constructor(c, k))
             return false;
     return true;
