@@ -964,25 +964,6 @@ analysis_result semantic_analysis::rematch_class_pattern(SyntaxRef at,
     return analysis_result::well_formed;
 }
 
-bool semantic_analysis::declared_class_argument(uint32_t index) const
-{
-    const instantiation_record &record = instantiations.at_index(index);
-    for (uint32_t i = 0; i < record.argument_count; i++) {
-        const template_argument &a =
-            template_arguments[record.first_argument + i];
-        if (a.kind != template_argument::kind_t::type)
-            continue;
-        const struct type &arg = type_table[a.type.unqualified()];
-        if (arg.kind != type_kind::class_type)
-            continue;
-        const entity &x = entity_table[arg.entity];
-        if (x.kind == entity_kind::class_type && !x.instantiation &&
-            !x.defined && !x.details().size)
-            return true;
-    }
-    return false;
-}
-
 void semantic_analysis::complete_instantiation(entity_index c)
 {
     if (!c || entity_table[c].kind != entity_kind::class_type)

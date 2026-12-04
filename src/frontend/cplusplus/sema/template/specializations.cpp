@@ -1968,6 +1968,18 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
     /* [temp.explicit]/10: an explicit instantiation defines the class */
     require_complete(c);
     const entity &k = entity_table[c];
+    /* a definition that failed when the explicit instantiation completed
+       it ([temp.inst]/2: a lazy one is defined here first) */
+    if (k.instantiation && !member_class) {
+        const instantiation_record &done = instantiations[k.instantiation];
+        /* (an ill-formed one was reported where the instantiation
+           failed) */
+        if (done.has_failure && !done.class_ill_formed)
+            return not_supported_caused_by(
+                n, "temp.explicit",
+                "an explicit instantiation of a class whose definition failed",
+                done.failure);
+    }
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
                           "temp.explicit");

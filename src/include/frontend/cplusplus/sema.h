@@ -7660,9 +7660,6 @@ class semantic_analysis
     void complete_member_class(entity_index c);
     /* require_complete for a type trait's operand */
     void complete_for_trait(entity_index c);
-    /* whether a type argument of instantiation `index` is a class that is
-       declared and not defined */
-    bool declared_class_argument(uint32_t index) const;
     /* [temp.class.spec.match]: the pattern of instantiation index chosen
        again, for a specialization declared since the class was named */
     analysis_result rematch_class_pattern(SyntaxRef at, uint32_t index);
@@ -8136,6 +8133,7 @@ class semantic_analysis
                                      template_argument &out);
     /* [temp.arg.template]: the argument for template template-parameter
        parameter */
+    analysis_result not_a_template_name(SyntaxRef at);
     analysis_result template_template_argument(SyntaxRef at,
                                                entity_index parameter,
                                                SyntaxElement written,

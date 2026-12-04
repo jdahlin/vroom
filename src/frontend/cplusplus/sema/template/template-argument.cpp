@@ -2158,6 +2158,20 @@ bool semantic_analysis::template_parameters_match(
     return true;
 }
 
+/* [temp.arg.template]/1: a type that is no name (a fundamental type's
+   keyword, a template-id) names no template: this
+   parameter takes no such argument, and an overload whose parameter it is
+   is not viable (get<void>() and get<Trait<void>>() beside MLIR's
+   TypeID::get<template <typename> class Trait>()) */
+analysis_result semantic_analysis::not_a_template_name(SyntaxRef at)
+{
+    return ill_formed(at,
+                      "a template-argument for a template template-parameter "
+                      "shall be the name of a class template or an alias "
+                      "template",
+                      "temp.arg.template");
+}
+
 /*
  * [temp.arg.template]/1: "A template-argument for a template
  * template-parameter shall be the name of a class template or an alias
@@ -2192,6 +2206,9 @@ analysis_result semantic_analysis::template_template_argument(
         name = name[0];
         if (name.is(syntax_kind::simple_type_specifier)) {
             auto c = name;
+            /* (a template-id, Trait<void>: a type) */
+            if (name.size() == 1 && c[0].is(syntax_kind::simple_template_id))
+                return not_a_template_name(at);
             if (name.size() != 2 ||
                 !c[0].is(syntax_kind::nested_name_specifier))
                 return not_supported_because(
@@ -2217,6 +2234,11 @@ analysis_result semantic_analysis::template_template_argument(
                 "a template template argument with an unhandled qualified-id");
         }
     }
+    /* (a fundamental type's keyword: void) */
+    if (name.is_token() && tokens[name.token()].kind == token_kind::keyword)
+        return not_a_template_name(at);
+    if (name.is(syntax_kind::simple_template_id))
+        return not_a_template_name(at);
     if (!name.is_token() || tokens[name.token()].kind != token_kind::identifier)
         return not_supported_because(
             at, "temp.arg.template",

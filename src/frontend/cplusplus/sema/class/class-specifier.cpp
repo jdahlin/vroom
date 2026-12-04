@@ -1032,29 +1032,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (const deferred_class_instantiation &d : ready) {
             if (!entity_table[d.specialization].defined &&
                 !instantiations.at_index(d.index).defining) {
-                /* (not one whose argument is a class still only declared,
-                   as a member class defined later is: the use that needs
-                   it complete defines it, in complete_instantiation) */
-                if (declared_class_argument(d.index)) {
-                    instantiations.at_index(d.index).lazy = true;
-                    instantiations.at_index(d.index).lazy_at = d.at;
-                    continue;
-                }
-                entity_index done = d.specialization;
-                size_t mark = unsupported.size();
-                analysis_result defined =
-                    define_class_outside(d.at, d.index, done);
                 /* [temp.inst]/2: named where no complete type was needed
-                   (a pointer to it): what the analysis cannot define yet
-                   is no refusal of this class; the use that needs the
-                   specialization complete defines it again */
-                if (defined == analysis_result::unsupported) {
-                    unsupported.resize(mark);
-                    instantiations.at_index(d.index).lazy = true;
-                    instantiations.at_index(d.index).has_failure = false;
-                    continue;
-                }
-                result = worse(result, defined);
+                   (a pointer to it): the use that needs it complete
+                   defines it, in complete_instantiation (LLVM's
+                   DenseMapInfo<AffineExpr>, named by a member function's
+                   parameter before its explicit specialization) */
+                instantiations.at_index(d.index).lazy = true;
+                instantiations.at_index(d.index).lazy_at = d.at;
             }
         }
     }
