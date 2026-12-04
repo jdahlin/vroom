@@ -598,6 +598,13 @@ static const struct X64Evex x64_evex_instructions[] = {
     {"vptestmb", as::TEST, 2, 0x26, 1, 0, 64},
     {"vpcmpeqb", as::TEST, 1, 0x74, 1, 0, 64},
     {"vpcmpub", as::COMPARE, 3, 0x3e, 1, 0, 64},
+    {"vpcmpb", as::COMPARE, 3, 0x3f, 1, 0, 64},
+    {"vpcmpuw", as::COMPARE, 3, 0x3e, 1, 1, 64},
+    {"vpcmpw", as::COMPARE, 3, 0x3f, 1, 1, 64},
+    {"vpcmpud", as::COMPARE, 3, 0x1e, 1, 0, 64},
+    {"vpcmpd", as::COMPARE, 3, 0x1f, 1, 0, 64},
+    {"vpcmpuq", as::COMPARE, 3, 0x1e, 1, 1, 64},
+    {"vpcmpq", as::COMPARE, 3, 0x1f, 1, 1, 64},
     {"vpmovb2m", as::TO_MASK, 2, 0x29, 2, 0, 64},
     {"vpcmpeqw", as::TEST, 1, 0x75, 1, 0, 64},
     {"vpcmpgtb", as::TEST, 1, 0x64, 1, 0, 64},
@@ -1019,15 +1026,9 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
     return as::X64_NEXT;
 }
 
-VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
+/* the EVEX table's instruction mn for these operands */
+static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
 {
-    int mask = x64_mask_instruction(a, mn, o, n);
-
-    if (mask != as::X64_NEXT)
-        return mask;
-    mask = x64_gather(a, mn, o, n);
-    if (mask != as::X64_NEXT)
-        return mask;
     for (const struct X64Evex &in : x64_evex_instructions) {
         if (strcmp(mn, in.name))
             continue;
@@ -1048,6 +1049,60 @@ VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
             return as::x64_emit(a, &f);
     }
     return as::error_report(a, "unsupported operands for '%s'", mn);
+}
+
+/* MC's aliases vpcmp{eq,lt,le,neq,nlt,nle}{b,ub,w,uw,d,ud,q,uq}: vpcmp{,u}
+   {b,w,d,q} with the predicate as its immediate (BLAKE3's vpcmpltud).
+   vpcmpeq{b,w,d,q} are instructions of their own (TEST); X64_NEXT for a
+   mnemonic that is none of these */
+static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
+{
+    static const struct {
+        const char *name;
+        uint8_t predicate;
+    } predicates[] = {{"neq", 4}, {"nlt", 5}, {"nle", 6},
+                      {"eq", 0},  {"lt", 1},  {"le", 2}};
+    static const char *const elements[] = {"ub", "uw", "ud", "uq",
+                                           "b",  "w",  "d",  "q"};
+    if (strncmp(mn, "vpcmp", 5) || n != 3)
+        return as::X64_NEXT;
+    const char *rest = mn + 5;
+    for (auto p : predicates) {
+        size_t length = strlen(p.name);
+        if (strncmp(rest, p.name, length))
+            continue;
+        for (const char *element : elements) {
+            if (strcmp(rest + length, element))
+                continue;
+            /* (vpcmpeqd and its kin are the TEST instructions) */
+            if (!p.predicate && element[0] != 'u')
+                return as::X64_NEXT;
+            char name[16] = "vpcmp";
+            strcat(name, element);
+            as::XOp operands[4] = {};
+            operands[0].kind = as::XK_IMM;
+            operands[0].v.c = p.predicate;
+            for (int i = 0; i < n; i++)
+                operands[i + 1] = o[i];
+            return x64_evex_table(a, name, operands, n + 1);
+        }
+    }
+    return as::X64_NEXT;
+}
+
+VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
+{
+    int mask = x64_mask_instruction(a, mn, o, n);
+
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_gather(a, mn, o, n);
+    if (mask != as::X64_NEXT)
+        return mask;
+    mask = x64_compare_alias(a, mn, o, n);
+    if (mask != as::X64_NEXT)
+        return mask;
+    return x64_evex_table(a, mn, o, n);
 }
 
 } // namespace as
