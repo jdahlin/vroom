@@ -358,6 +358,20 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     if (i < count)
         return not_supported_because(
             n, "expr.new", "a new-expression with parts after its initializer");
+    if (entity_index named = placeholder_class_template(type)) {
+        /* [dcl.type.class.deduct]/2: "A placeholder for a deduced class type
+           can also be used in the type-specifier-seq in the new-type-id or
+           type-id of a new-expression": the guides decide, from the
+           new-initializer ([over.match.class.deduct]) */
+        template_ref ct = class_template_for_deduction(named);
+        if (ct && !function_templates[ct].is_alias && !bound && init &&
+            !init.is_token()) {
+            entity_index deduced_c{};
+            VTRY(dr, deduced_class(init.index(), ct, deduced_c));
+            if (deduced_c)
+                type = add_cv(entity_table[deduced_c].type, type.cv());
+        }
+    }
     if (contains_placeholder(type)) {
         /* [dcl.type.auto.deduct]/2: "for a new-expression with a type that
            contains a placeholder type, T is the declared type of the
