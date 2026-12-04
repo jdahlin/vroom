@@ -287,6 +287,17 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             return substatement(s, statement_scope, dropped);
         };
         bool known = constant;
+        /* (in an instantiation, a condition the analysis could not decide
+           (refused) leaves which substatement is discarded unknown: neither
+           is instantiated, so that a discarded one's errors are not
+           reported in place of the refusal, LLVM's
+           if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
+        if (!known && templated && result == analysis_result::unsupported) {
+            current_scope = outer;
+            built = statement_node(semantic_kind::if_statement, at, m.node, 0,
+                                   0, init);
+            return result;
+        }
         result =
             worse(result, substatement_of(parts.body, known && !taken, body));
         if (parts.has_otherwise)
