@@ -383,13 +383,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     /* the class-key first, then what follows it */
     head_list.append(head[0]);
     for (auto c : head.elements(1)) {
-        bool only_alignment = c.is(syntax_kind::attribute_specifier_seq);
-        for (auto k : c.elements())
-            only_alignment =
-                only_alignment && k.is(syntax_kind::alignment_specifier);
-        if (only_alignment) {
+        if (alignment_attribute_seq(c)) {
             for (auto k : c.elements())
-                alignas_list.append(k);
+                if (k.is(syntax_kind::alignment_specifier))
+                    alignas_list.append(k);
         } else if (c.is(syntax_kind::alignment_specifier)) {
             alignas_list.append(c);
         } else if (class_head_attributes_without_effect(c)) {
@@ -4602,11 +4599,7 @@ SyntaxElement semantic_analysis::class_head_name(SyntaxRef head) const
             class_head_attributes_without_effect(c) ||
             (c.is_node() && gnu_or_without_effect(c)))
             continue;
-        bool only_alignment = c.is(syntax_kind::attribute_specifier_seq);
-        for (auto k : c.elements())
-            only_alignment =
-                only_alignment && k.is(syntax_kind::alignment_specifier);
-        if (!only_alignment)
+        if (!alignment_attribute_seq(c))
             return c;
     }
     return SyntaxElement();

@@ -4276,6 +4276,7 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    bool alignment_attribute_seq(SyntaxElement c) const;
     /* the attributes of an attribute-specifier-seq, alignment-specifier
        or GNU attribute specifier c, each with its rule */
     void attribute_uses(SyntaxElement c, owned_array<AttributeUse> &out) const;
