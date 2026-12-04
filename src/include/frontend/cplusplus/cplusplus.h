@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include "frontend/cplusplus/c-headers.h"
+#include "frontend/cplusplus/enum-array.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
 
@@ -279,8 +280,7 @@ struct diagnostic_options {
        (0: not computed yet); parse clears it.  severity runs for every
        diagnostic checked, and walking the group graph for each -W option
        was half of V8's compile time */
-    mutable uint8_t group_outcome[static_cast<size_t>(diagnostic_id::count)] =
-        {};
+    mutable EnumArray<diagnostic_id, uint8_t> group_outcome = {};
 };
 
 /* where diagnostic messages go: [intro.compliance]/2.2 "a conforming
@@ -340,10 +340,8 @@ class diagnostic_consumer
        walking the groups of every mapping per check was a share of V8's
        headers, which push and pop around much of their code */
     uint32_t mappings_version = 1;
-    mutable uint32_t
-        severity_found_at[static_cast<size_t>(diagnostic_id::count)] = {};
-    mutable diagnostic_severity
-        severity_found[static_cast<size_t>(diagnostic_id::count)] = {};
+    mutable EnumArray<diagnostic_id, uint32_t> severity_found_at = {};
+    mutable EnumArray<diagnostic_id, diagnostic_severity> severity_found = {};
 };
 
 const char *diagnostic_name(diagnostic_id id);

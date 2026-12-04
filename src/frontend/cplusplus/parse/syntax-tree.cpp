@@ -20,11 +20,11 @@ struct syntax_kind_description {
     const char *nonterminal, *subclause;
 };
 
-constexpr syntax_kind_description syntax_kinds[] = {
+constexpr EnumArray<syntax_kind, syntax_kind_description> syntax_kinds = {{
 #define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
 #include "syntax-kinds.inc"
 #undef SYNTAX_NODE
-};
+}};
 
 } // namespace
 
@@ -33,14 +33,14 @@ const char *syntax_kind_name(syntax_kind kind)
 {
     if (kind >= syntax_kind::count)
         return "no node";
-    return syntax_kinds[static_cast<size_t>(kind)].nonterminal;
+    return syntax_kinds[kind].nonterminal;
 }
 
 const char *syntax_kind_subclause(syntax_kind kind)
 {
     if (kind >= syntax_kind::count)
         return "dcl.pre";
-    return syntax_kinds[static_cast<size_t>(kind)].subclause;
+    return syntax_kinds[kind].subclause;
 }
 
 bool syntax_kind_is_expression(syntax_kind kind)
@@ -88,7 +88,7 @@ bool syntax_kind_is_expression(syntax_kind kind)
 
 syntax_tree::syntax_tree()
 {
-    memset(kind_counts, 0, sizeof(kind_counts));
+    kind_counts = {};
     /* node 0 is no node */
     nodes.append({syntax_kind::count, 0, 0, 0, 0});
 }
@@ -103,7 +103,7 @@ node_index syntax_tree::make(syntax_kind kind,
     for (const syntax_child &child : children)
         child_lists.append(child);
     nodes.append(n);
-    kind_counts[static_cast<size_t>(kind)]++;
+    kind_counts[kind]++;
     return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
@@ -120,7 +120,7 @@ void syntax_tree::truncate(size_t node_count)
     if (node_count >= nodes.size())
         return;
     for (size_t i = node_count; i < nodes.size(); i++)
-        kind_counts[static_cast<size_t>(nodes[i].kind)]--;
+        kind_counts[nodes[i].kind]--;
     /* a node's children come before the next node's */
     child_lists.resize(nodes[node_count].first_child);
     nodes.resize(node_count);
