@@ -1095,6 +1095,17 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                     "a conversion function in this copy-initialization");
             VTRY_VALUE(converted,
                        conversion_function_call(at, m, unqualified, direct));
+            /* [over.match.copy]/1.2: a conversion function yielding
+               "cv2 T or a class derived from T" (a reference to one): its
+               result's T subobject initializes the object (APSIntPtr's
+               operator const APSInt & for an APInt) */
+            const struct type &yielded = type_table[m.type.unqualified()];
+            if (converted && m.type.unqualified() != type.unqualified() &&
+                m.category != value_category::prvalue &&
+                yielded.kind == type_kind::class_type &&
+                derived_from(yielded.entity, target.entity)) {
+                VTRY(b, to_base(first_token(at), target.entity, m));
+            }
             if (!converted || m.type.unqualified() != type.unqualified())
                 return not_supported_because(
                     at, "over.match.copy",

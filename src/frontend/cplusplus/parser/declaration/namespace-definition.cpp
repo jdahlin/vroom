@@ -205,11 +205,16 @@ node_index parser::using_directive()
         return expected("a namespace-name", "namespace.udir");
     scope_index nominated = 0;
     name_kind kind;
+    /* [namespace.udir]/1: "During the lookup for a namespace-name or for a
+       name in a nested-name-specifier in a using-directive, only namespace
+       names are considered" (index, a namespace beside <strings.h>'s
+       function index) */
     if (qualifier)
-        kind = names.lookup_qualified(scope, tokens.identifier(position),
-                                      nominated);
+        kind = names.lookup_qualified_nested(scope, tokens.identifier(position),
+                                             nominated);
     else
-        kind = names.lookup_unqualified(tokens.identifier(position), nominated);
+        kind = names.lookup_unqualified_nested(tokens.identifier(position),
+                                               nominated);
     if (kind != name_kind::namespace_name)
         return beyond_this_step();
     add_token();

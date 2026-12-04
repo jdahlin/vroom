@@ -131,6 +131,48 @@ bool parser::same_template_id(token_index a, token_index b, uint32_t length)
     return true;
 }
 
+/*
+ * whether the template-ids at a and b (of length_a and length_b tokens) are
+ * the same but for their nested-name-specifiers: GraphTraits<ExplodedGraph *>
+ * written under using-directives for GraphTraits<clang::ento::ExplodedGraph
+ * *>.  The parser cannot resolve the names; a caller takes only a unique
+ * match.
+ */
+bool parser::same_unqualified_template_id(token_index a, uint32_t length_a,
+                                          token_index b, uint32_t length_b)
+{
+    if (b + length_b > position)
+        return false;
+    uint32_t i = 0, k = 0;
+    for (;;) {
+        while (
+            i < length_a &&
+            ((tokens[a + i].kind == token_kind::identifier &&
+              i + 1 < length_a &&
+              is_operator(tokens[a + i + 1],
+                          preprocessing_op_or_punc::COLON_COLON)) ||
+             is_operator(tokens[a + i], preprocessing_op_or_punc::COLON_COLON)))
+            i++;
+        while (
+            k < length_b &&
+            ((tokens[b + k].kind == token_kind::identifier &&
+              k + 1 < length_b &&
+              is_operator(tokens[b + k + 1],
+                          preprocessing_op_or_punc::COLON_COLON)) ||
+             is_operator(tokens[b + k], preprocessing_op_or_punc::COLON_COLON)))
+            k++;
+        if (i == length_a || k == length_b)
+            return i == length_a && k == length_b;
+        owned_buffer x, y;
+        tokens.spelling(a + i, x.get());
+        tokens.spelling(b + k, y.get());
+        if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
+            return false;
+        i++;
+        k++;
+    }
+}
+
 node_index parser::nested_name_specifier(scope_index *scope, bool *known,
                                          bool template_ids, bool member)
 {
@@ -214,14 +256,31 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
                 qualifier_dependent = true;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
+            bool exact = false;
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const specialization_region &r = specialization_regions[i];
                 if (r.primary == found &&
                     same_template_id(r.first, id_first, r.end - r.first)) {
                     *scope = r.region;
+                    exact = true;
                     break;
                 }
             }
+            /* (the same arguments with other qualifiers: one such
+               specialization only) */
+            scope_index loose{};
+            uint32_t loose_count = 0;
+            for (size_t i = specialization_regions.size(); !exact && i-- > 0;) {
+                const specialization_region &r = specialization_regions[i];
+                if (r.primary == found && same_unqualified_template_id(
+                                              r.first, r.end - r.first,
+                                              id_first, position - id_first)) {
+                    loose = r.region;
+                    loose_count++;
+                }
+            }
+            if (loose_count == 1)
+                *scope = loose;
         } else if ((kind == name_kind::type_name ||
                     kind == name_kind::template_name) &&
                    found && names.kind_of(found) == scope_kind::class_ &&
