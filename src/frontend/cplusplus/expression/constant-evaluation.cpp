@@ -2182,14 +2182,10 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            array type is designated, opaque and outside */
         if (x.a && e.kind == entity_kind::variable && e.automatic &&
             !e.constexpr_ &&
-            (tk == type_kind::array ||
-             (tk == type_kind::class_type &&
-              (state.member_call_object ||
-               !empty_class(type_table[e.type.unqualified()].entity))))) {
-            /* (an empty class's copy reads no value, [class.copy.ctor]/14:
-               its object is designated only as a member call's object
-               expression, else the answer stays unknown; not a closure's,
-               whose generic call operator clang may find undefined) */
+            (tk == type_kind::array || tk == type_kind::class_type)) {
+            /* (an empty class's too: bound to a reference parameter or
+               copied, which reads no value ([class.copy.ctor]/14), a
+               lambda passed to a constexpr function template) */
             constant_evaluation::object o;
             o.entity = x.entity_a();
             o.opaque = true;
@@ -3026,15 +3022,18 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     /* [class.copy.ctor]/14: the copy of an empty class reads nothing, so
        a variable may be its source whether or not it is a constant
        (Highway's MaxLanes(d), V8's constexpr nullrep_t nullrep;;
-       expr.const Example 2's monad): an automatic one not a closure's, one
-       of static storage duration a closure's too ([impl.clang] as clang) */
+       expr.const Example 2's monad): an automatic one a closure's only from
+       C++17, where a lambda's call operator may be constexpr
+       ([expr.prim.lambda.closure]/4), one of static storage duration a
+       closure's too ([impl.clang] as clang) */
     if (tk == type_kind::class_type && x.kind == semantic_kind::entity && x.a &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
         entity_index c = type_table[x.type.unqualified()].entity;
         if (e.kind == entity_kind::variable && empty_class(c) &&
             copy_reads_nothing(c) &&
-            (!e.automatic || !entity_table[c].details().lambda)) {
+            (!e.automatic || !entity_table[c].details().lambda ||
+             tokens.files.behavior.edition >= standard_edition::cplusplus_17)) {
             v = constant_value();
             v.kind = constant_value_kind::class_object;
             return constness::constant;
@@ -5953,13 +5952,12 @@ constness semantic_analysis::evaluate_invocation(
     if (e.enclosing && entity_table[e.enclosing].details().lambda) {
         entity_index declared =
             entity_table[e.enclosing].details().call_operator;
-        /* (before C++17 no lambda's is constexpr, which a non-generic
-           one's evaluation does not tell apart yet) */
+        /* (before C++17 no lambda's is constexpr) */
         call_operator =
-            declared == f ||
-            (e.instantiation &&
-             instantiations[e.instantiation].template_entity == declared &&
-             tokens.files.behavior.edition >= standard_edition::cplusplus_17);
+            (declared == f ||
+             (e.instantiation &&
+              instantiations[e.instantiation].template_entity == declared)) &&
+            tokens.files.behavior.edition >= standard_edition::cplusplus_17;
     }
     /* [expr.prim.lambda.closure]/7, /10: the function F whose address
        the conversion function returns (__invoke, the closure's static
