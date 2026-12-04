@@ -92,8 +92,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         if (y.details().constructor_templates)
             return constness::unknown;
         bool declared = false;
-        for (entity_index f = y.details().first_constructor; f;
-             f = entity_table[f].details().next_constructor) {
+        for (entity_index f : constructors_of(y)) {
             if (entity_table[f].implicit)
                 continue;
             declared = true;
@@ -177,12 +176,10 @@ constness semantic_analysis::literal_class(entity_index c) const
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
         constness constructor = constness::unknown;
-        for (entity_index k = x.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(x))
             if (!entity_table[k].implicit)
                 constructor = constness::not_constant;
-        for (entity_index k = x.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(x))
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
                 constructor = constness::constant;
         /* no constructor declared: the implicit default constructor,
@@ -190,8 +187,7 @@ constness semantic_analysis::literal_class(entity_index c) const
            requirements ([class.default.ctor]/4) */
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
-        for (entity_index k = x.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(x))
             if (!entity_table[k].implicit)
                 declared = true;
         if (!declared && constructor != constness::constant) {
@@ -208,8 +204,7 @@ constness semantic_analysis::literal_class(entity_index c) const
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
-        for (entity_index k = x.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(x))
             if (declared && entity_table[k].implicit &&
                 !copy_or_move_constructor(c, k) &&
                 constructor == constness::not_constant)

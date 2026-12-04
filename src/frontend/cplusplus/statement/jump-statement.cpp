@@ -264,9 +264,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                     return true;
                 /* a constructor whose first parameter is an rvalue
                    reference, the move constructor or another */
-                for (entity_index f =
-                         entity_table[k].details().first_constructor;
-                     f; f = entity_table[f].details().next_constructor) {
+                for (entity_index f : constructors_of(k)) {
                     auto p = type_table.parameters(
                         entity_table[f].type.unqualified());
                     if (p.size() && type_table[p[0].unqualified()].kind ==
@@ -370,8 +368,7 @@ bool semantic_analysis::template_beside_deleted_copy(entity_index c) const
     const entity &x = entity_table[c];
     if (!x.details().constructor_template && !x.details().constructor_templates)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (entity_table[k].deleted && copy_or_move_constructor(c, k))
             return true;
     return false;

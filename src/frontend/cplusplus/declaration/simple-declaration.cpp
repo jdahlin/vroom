@@ -1769,8 +1769,7 @@ analysis_result semantic_analysis::default_initialize_variable(
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
-        for (entity_index k = entity_table[record].details().first_constructor;
-             k; k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(record))
             if (!entity_table[k].implicit &&
                 type_table[entity_table[k].type.unqualified()]
                         .parameter_count ==

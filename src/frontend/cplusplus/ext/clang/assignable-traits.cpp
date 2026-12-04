@@ -249,9 +249,7 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
-                for (entity_index k =
-                         entity_table[uc].details().first_constructor;
-                     k; k = entity_table[k].details().next_constructor)
+                for (entity_index k : constructors_of(uc))
                     if (entity_table[k].deleted &&
                         copy_or_move_constructor(uc, k))
                         return not_supported_because(

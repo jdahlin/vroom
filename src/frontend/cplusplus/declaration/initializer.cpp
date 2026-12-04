@@ -1232,8 +1232,7 @@ analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
         return analysis_result::well_formed;
     entity_index failed;
     bool known_move = false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         const struct type &f = type_table[entity_table[k].type.unqualified()];
         if (!f.parameter_count)
             continue;
@@ -2182,8 +2181,7 @@ bool semantic_analysis::empty_list_uses_constructors(entity_index c) const
         std_namespace(entity_table[c].enclosing))
         return true;
     bool initializer_list_constructor = false;
-    for (entity_index k = entity_table[c].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c)) {
         const entity &x = entity_table[k];
         if (x.deleted)
             continue;
@@ -2460,8 +2458,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
     owned_array<entity_index> ilist_ctors;
     owned_array<qualified_type> ilist_types;
-    for (entity_index k = entity_table[c].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c)) {
         const struct type &f = type_table[entity_table[k].type.unqualified()];
         if (!f.parameter_count)
             continue;
@@ -2754,8 +2751,7 @@ bool semantic_analysis::may_be_default_constructible(entity_index c)
     if (x.defaulted_default_constructor || x.details().constructor_templates ||
         !x.details().first_constructor)
         return true;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         const entity &f = entity_table[k];
         if (f.implicit)
             continue;
@@ -3231,8 +3227,7 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
     const entity &x = entity_table[t.entity];
     if (x.details().dynamic || x.details().destructor)
         return true;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
     for (entity_index member_index : members_of(x))

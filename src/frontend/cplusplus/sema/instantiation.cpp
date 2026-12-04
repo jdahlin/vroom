@@ -1775,8 +1775,7 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
                 explicitly_instantiated(d) == instantiation_kind::definition)
                 return true;
-        for (entity_index k = entity_table[scope].details().first_constructor;
-             k; k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(scope))
             if (entity_table[k].member_definition_needed ||
                 explicitly_instantiated(k) == instantiation_kind::definition)
                 return true;

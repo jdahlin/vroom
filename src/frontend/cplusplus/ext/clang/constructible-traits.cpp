@@ -84,8 +84,7 @@ bool semantic_analysis::default_through_other_form(entity_index k) const
 {
     if (entity_table[k].details().constructor_templates)
         return true;
-    for (entity_index e = entity_table[k].details().first_constructor; e;
-         e = entity_table[e].details().next_constructor) {
+    for (entity_index e : constructors_of(k)) {
         const struct type &f = type_table[entity_table[e].type.unqualified()];
         if (f.parameter_count &&
             f.parameter_count == entity_table[e].details().default_arguments)
@@ -163,8 +162,7 @@ bool semantic_analysis::subobject_constructor_throws(entity_index k, bool copy,
 {
     entity_index found = 0;
     entity_index found_move = 0;
-    for (entity_index e = entity_table[k].details().first_constructor; e;
-         e = entity_table[e].details().next_constructor) {
+    for (entity_index e : constructors_of(k)) {
         const struct type &f = type_table[entity_table[e].type.unqualified()];
         if (!copy && f.parameter_count == 0)
             found = e;
@@ -365,8 +363,7 @@ semantic_analysis::aggregate_value_initialization(SyntaxRef n, entity_index c,
     value = !default_constructor_deleted(c);
     if (!value || !nothrow)
         return analysis_result::well_formed;
-    for (entity_index k = entity_table[c].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c)) {
         if (!entity_table[k].implicit ||
             type_table[entity_table[k].type.unqualified()].parameter_count)
             continue;

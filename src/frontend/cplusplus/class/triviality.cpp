@@ -28,8 +28,7 @@ bool semantic_analysis::trivial_defaulted_default_constructor(
     const entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!type_table[entity_table[k].type.unqualified()].parameter_count &&
             !entity_table[k].constraint_unsatisfied)
             return false;
@@ -46,8 +45,7 @@ bool semantic_analysis::defaulted_default_constructor_is_the_one(
     const entity &x = entity_table[c];
     if (!x.defaulted_default_constructor)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (entity_table[k].implicit)
             continue;
         if (!type_table[entity_table[k].type.unqualified()].parameter_count &&
@@ -82,8 +80,7 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
     /* not user-provided */
     bool user_declared = false;
     bool deleted_default = false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         /* [special]/6: one whose constraint is not satisfied is none
            beside X() = default */
         if (entity_table[k].implicit ||
@@ -165,8 +162,7 @@ bool semantic_analysis::trivial_copy_constructor(entity_index c) const
     /* not user-provided: an implicit one is an entity for overload
        resolution (declared beside a constructor template, /6) or because
        a subobject's is not trivial, which (11.2) and (11.3) say */
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
     /* (11.2), (11.3) */
@@ -190,8 +186,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
         selected.known = false;
         return selected;
     }
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (!copy_or_move_constructor(c, k))
             continue;
         const struct type &p =
@@ -366,8 +361,7 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
     const entity &x = entity_table[c];
     if (x.details().dynamic || copy_constructor_deleted_by_move(c))
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
             continue;
         /* a user-provided X(X&&): the copy constructor is the defaulted
@@ -430,8 +424,7 @@ bool semantic_analysis::trivial_class(entity_index c) const
 bool semantic_analysis::trivial_special_members(entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (entity_table[k].implicit)
             continue;
         const struct type &f = type_table[entity_table[k].type.unqualified()];

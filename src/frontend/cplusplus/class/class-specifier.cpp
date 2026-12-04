@@ -1757,8 +1757,7 @@ bool semantic_analysis::is_aggregate(entity_index c) const
     if (x.details().constructor_template || x.details().constructor_templates ||
         x.inherits_constructors)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit &&
             (!entity_table[k].deleted ||
              b.has(language_feature::
@@ -3950,8 +3949,7 @@ semantic_analysis::member_function_definition(entity_index c,
         if (m.destructor) {
             last_declared = entity_table[c].details().destructor;
         } else {
-            for (entity_index k = entity_table[c].details().first_constructor;
-                 k; k = entity_table[k].details().next_constructor)
+            for (entity_index k : constructors_of(c))
                 if (declared_by(k, definition))
                     last_declared = k;
         }

@@ -1077,8 +1077,7 @@ bool semantic_analysis::implicitly_declares(entity_index k, bool destructor,
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;
     bool user_constructor = false, user_copy = false, user_move = false;
-    for (entity_index o = x.details().first_constructor; o;
-         o = entity_table[o].details().next_constructor) {
+    for (entity_index o : constructors_of(x)) {
         if (entity_table[o].implicit)
             continue;
         user_constructor = true;
@@ -1165,8 +1164,7 @@ analysis_result semantic_analysis::friend_member_function(
         } else {
             /* a constructor: by its parameters (an exception specification
                is not part of the match, [except.spec]/5 checks it) */
-            for (entity_index o = entity_table[k].details().first_constructor;
-                 o; o = entity_table[o].details().next_constructor)
+            for (entity_index o : constructors_of(k))
                 if (same_parameters(type_table,
                                     entity_table[o].type.unqualified(),
                                     type.unqualified()))

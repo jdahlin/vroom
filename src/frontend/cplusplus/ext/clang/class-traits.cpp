@@ -125,8 +125,7 @@ bool semantic_analysis::triviality_unknown(entity_index c) const
         return true;
     if (x.details().destructor && entity_table[x.details().destructor].deleted)
         return true;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (entity_table[k].deleted && copy_or_move_constructor(c, k))
             return true;
     owned_array<entity_index> classes;
@@ -156,8 +155,7 @@ bool semantic_analysis::declared_defaulted(entity_index f) const
 bool semantic_analysis::clang_trivial_special_members(entity_index c)
 {
     const entity &x = entity_table[c];
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (entity_table[k].implicit ||
             entity_table[k].constraint_unsatisfied || declared_deleted(k) ||
             declared_defaulted(k))
@@ -210,8 +208,7 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
     if (x.details().destructor && !declared_deleted(x.details().destructor) &&
         !declared_defaulted(x.details().destructor))
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (copy_or_move_constructor(c, k) && !entity_table[k].implicit &&
             !declared_deleted(k) && !declared_defaulted(k) &&
             !entity_table[k].constraint_unsatisfied)
@@ -450,8 +447,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         if (!declared_deleted(f) && !declared_non_throwing(f))
             throwing = true;
     };
-    for (entity_index f = x.details().first_constructor; f;
-         f = entity_table[f].details().next_constructor) {
+    for (entity_index f : constructors_of(x)) {
         if (entity_table[f].implicit)
             continue;
         any_constructor = true;
@@ -752,9 +748,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                 if (!known || !known_default)
                     return false;
             } else {
-                for (entity_index k =
-                         entity_table[c].details().first_constructor;
-                     k; k = entity_table[k].details().next_constructor)
+                for (entity_index k : constructors_of(c))
                     if (declared_deleted(k) &&
                         !type_table[entity_table[k].type.unqualified()]
                              .parameter_count)
@@ -1053,9 +1047,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                    (beside an X() = default or = delete: not followed) */
                 if (entity_table[c].defaulted_default_constructor)
                     return false;
-                for (entity_index k =
-                         entity_table[c].details().first_constructor;
-                     k; k = entity_table[k].details().next_constructor)
+                for (entity_index k : constructors_of(c))
                     if (declared_deleted(k) &&
                         !type_table[entity_table[k].type.unqualified()]
                              .parameter_count)
@@ -1940,8 +1932,7 @@ bool semantic_analysis::class_head_has_trivial_abi(SyntaxRef head) const
    rvalue, so a class holding one cannot be moved */
 bool semantic_analysis::move_constructor_declared_deleted(entity_index c) const
 {
-    for (entity_index k = entity_table[c].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c)) {
         if (!entity_table[k].deleted || !copy_or_move_constructor(c, k))
             continue;
         qualified_type p =
@@ -1960,8 +1951,7 @@ bool semantic_analysis::copy_or_move_available(entity_index c) const
 {
     const entity &x = entity_table[c];
     bool declared = false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         if (entity_table[k].implicit || !copy_or_move_constructor(c, k))
             continue;
         declared = true;
@@ -2000,8 +1990,7 @@ bool semantic_analysis::trivial_for_calls(entity_index c) const
     const entity &x = entity_table[c];
     if (x.details().dynamic)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit && !entity_table[k].deleted &&
             copy_or_move_constructor(c, k))
             return false;
@@ -2039,8 +2028,7 @@ bool semantic_analysis::passable_through_ellipsis(entity_index c) const
     if (x.details().defaulted_constructor_access ||
         x.defaulted_nonconst_copy_constructor)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
         if ((entity_table[k].deleted || entity_table[k].access) &&
@@ -2166,8 +2154,7 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
     if (x.details().destructor &&
         !entity_table[x.details().destructor].implicit)
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
     /* (a constructor template changes nothing: the class has no

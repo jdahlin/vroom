@@ -120,8 +120,7 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
        on its first declaration, as the constructors) */
     if (a.has_user_constructor_template(c))
         return false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = a.entity_table[k].details().next_constructor)
+    for (entity_index k : a.constructors_of(x))
         if (!a.entity_table[k].deleted)
             return false;
     for (entity_index member_index : a.members_of(x)) {

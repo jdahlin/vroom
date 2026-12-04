@@ -127,8 +127,7 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
         if (!x.defaulted_default_constructor) {
             if (x.details().constructor_templates)
                 return false;
-            for (entity_index k = x.details().first_constructor; k;
-                 k = entity_table[k].details().next_constructor)
+            for (entity_index k : constructors_of(x))
                 if (!entity_table[k].implicit)
                     return false;
         }
@@ -154,8 +153,7 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
     if (!x.defaulted_default_constructor) {
         if (x.details().constructor_templates)
             return false;
-        for (entity_index k = x.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(x))
             if (!entity_table[k].implicit)
                 return false;
     }
@@ -203,8 +201,7 @@ bool semantic_analysis::lacks_default_constructor(entity_index c)
         x.inherits_constructors)
         return false;
     bool user_declared = false;
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(x)) {
         const entity &f = entity_table[k];
         if (type_table[f.type.unqualified()].parameter_count <=
             f.details().default_arguments)
