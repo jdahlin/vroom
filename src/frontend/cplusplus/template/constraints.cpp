@@ -1383,10 +1383,9 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         bool qualified = false;
         if (parts >= 2 && q[0].is(syntax_kind::nested_name_specifier)) {
             nominated_scope ns;
-            entity_index saved = current_scope;
-            current_scope = lookup_scope;
-            analysis_result nr = nested_name_specifier(q[0]).into(ns);
-            current_scope = saved;
+            analysis_result nr = with_value(current_scope, lookup_scope, [&] {
+                return nested_name_specifier(q[0]).into(ns);
+            });
             if (nr != analysis_result::well_formed)
                 return nr;
             if (!is_namespace(ns.entity))

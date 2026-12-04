@@ -400,7 +400,7 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     type = entity_table[c].type;
     function_cv = 0;
     function_parameters.clear();
-    entity_index saved_scope = current_scope;
+    scoped_value saved_scope(current_scope);
     /* [over.match.class.deduct]/1.1: the guide is the primary template's
        constructor.  For arguments that choose an explicit or partial
        specialization, that class declares none of the primary's names: the
@@ -417,7 +417,6 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     forming_guide_type = true;
     analysis_result res = function(ft.declarator, type);
     forming_guide_type = false;
-    current_scope = saved_scope;
     return res;
 }
 

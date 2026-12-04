@@ -1005,9 +1005,8 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
        body is the program's, not a deduction failure (as
        define_class_outside) */
     unsigned outer_substituting = substituting;
-    substituting = 0;
-    analysis_result r = analyse_function_body(n, body);
-    substituting = outer_substituting;
+    analysis_result r = with_value(
+        substituting, 0, [&] { return analyse_function_body(n, body); });
     if (outer_substituting && r == analysis_result::ill_formed)
         definition_failures++;
     if (r == analysis_result::well_formed)

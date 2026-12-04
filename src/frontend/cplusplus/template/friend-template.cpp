@@ -273,11 +273,9 @@ analysis_result semantic_analysis::dependent_member_friend(
             n, "temp.friend",
             "a friend member of a dependent type of no class template");
     owned_array<SyntaxRef> parameters;
-    entity_index saved_class = defining_class;
-    defining_class = 0;
-    analysis_result r =
-        template_head_parameters(n, parameters, true, true, true, true);
-    defining_class = saved_class;
+    analysis_result r = with_value(defining_class, {}, [&] {
+        return template_head_parameters(n, parameters, true, true, true, true);
+    });
     if (r != analysis_result::well_formed)
         return r;
     /* "The template parameters ... shall be deducible from C": each
@@ -736,10 +734,10 @@ analysis_result semantic_analysis::friend_function_template(
                 entity_index target = ns.entity;
                 owned_array<SyntaxRef> parameters;
                 entity_index saved_class = defining_class;
-                defining_class = 0;
-                analysis_result hr = template_head_parameters(
-                    n, parameters, true, true, true, true);
-                defining_class = saved_class;
+                analysis_result hr = with_value(defining_class, {}, [&] {
+                    return template_head_parameters(n, parameters, true, true,
+                                                    true, true);
+                });
                 if (hr != analysis_result::well_formed)
                     return hr;
                 uint32_t number = 0, first = 0;

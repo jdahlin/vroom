@@ -140,13 +140,10 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             stage = constructor_stage;
             r = constructor_specifiers(d_syntax[d_skip], s);
         } else if (specifiers) {
-            bool saved_friend = friend_allowed;
-            bool outer_explicit = explicit_allowed;
-            friend_allowed = ft.friend_class != 0;
-            explicit_allowed = outer_explicit || conversion;
+            scoped_value friend_ok(friend_allowed, ft.friend_class != 0);
+            scoped_value explicit_ok(explicit_allowed,
+                                     explicit_allowed || conversion);
             r = decl_specifier_seq(d_syntax[d_skip], s, false);
-            explicit_allowed = outer_explicit;
-            friend_allowed = saved_friend;
         }
         qualified_type type = s.type;
         if (r == analysis_result::well_formed && conversion) {
@@ -560,13 +557,11 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
             ft.definition, true, type,
             instantiations.at_index(index).specialization);
     } else {
-        bool saved_friend = friend_allowed;
-        friend_allowed = ft.friend_class != 0;
+        scoped_value saved_friend(friend_allowed, ft.friend_class != 0);
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
         scoped_value<entity_index> access(access_class, template_entity);
         r = function_definition(ft.definition);
-        friend_allowed = saved_friend;
     }
     member_template_declarator(0);
     instantiations.at_index(index).defining = false;
@@ -1266,9 +1261,9 @@ analysis_result semantic_analysis::define_class_outside(SyntaxRef at,
                                                         entity_index &c)
 {
     unsigned saved = substituting;
-    substituting = 0;
-    analysis_result r = define_class_instantiation(at, index, c);
-    substituting = saved;
+    analysis_result r = with_value(substituting, 0, [&] {
+        return define_class_instantiation(at, index, c);
+    });
     /* (one only refused has no error of its own to keep: the substitution's
        failures stay the substitution's) */
     if (saved && r == analysis_result::ill_formed)

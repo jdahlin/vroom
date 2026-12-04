@@ -51,10 +51,9 @@ analysis_result semantic_analysis::compound_statement(CompoundStatement n,
                                                       entity_index conflicts,
                                                       uint32_t &built)
 {
-    entity_index outer = current_scope;
+    scoped_value outer(current_scope);
     open_scope(conflicts, false);
     analysis_result r = block_items(n, built);
-    current_scope = outer;
     return r;
 }
 

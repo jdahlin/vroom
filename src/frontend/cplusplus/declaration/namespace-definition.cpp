@@ -467,15 +467,11 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         entity_table[scope].gnu_flags &= ~gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
-    entity_index outer = current_scope;
-    entity_index outer_claims = claim_scope;
-    current_scope = scope;
+    scoped_value in_namespace(current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
-    claim_scope = scope;
+    scoped_value claims(claim_scope, scope);
     declaration_seq_in(n);
-    current_scope = outer;
-    claim_scope = outer_claims;
     current_declaration = n;
     return analysis_result::well_formed;
 }

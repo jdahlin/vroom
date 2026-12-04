@@ -529,7 +529,7 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
         member = false;
     if (n.size() != 4)
         return noexcept_specifier(n, member, non_throwing);
-    entity_index outer = current_scope;
+    scoped_value outer(current_scope);
     /* a member's noexcept-specifier in a class defined outside its class
        template, whose current scope binds that definition's template
        parameters: the class's members are found */
@@ -585,7 +585,6 @@ analysis_result semantic_analysis::parameter_scope_noexcept(SyntaxRef n,
         dependent_exception_specifications.append(n);
     } else
         r = noexcept_specifier(n, member, non_throwing);
-    current_scope = outer;
     return r;
 }
 

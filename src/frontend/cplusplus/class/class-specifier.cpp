@@ -2260,20 +2260,12 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             return static_assert_declaration(s);
         },
         [&](FunctionDefinition f) {
-            bool outer = in_member_declaration;
-            in_member_declaration = true;
-            analysis_result r =
-                member_declaration_with_specifiers(c, f, access, bodies);
-            in_member_declaration = outer;
-            return r;
+            scoped_value outer(in_member_declaration, true);
+            return member_declaration_with_specifiers(c, f, access, bodies);
         },
         [&](MemberSimpleDeclaration d) {
-            bool outer = in_member_declaration;
-            in_member_declaration = true;
-            analysis_result r =
-                member_declaration_with_specifiers(c, d, access, bodies);
-            in_member_declaration = outer;
-            return r;
+            scoped_value outer(in_member_declaration, true);
+            return member_declaration_with_specifiers(c, d, access, bodies);
         },
         [&](OpaqueEnumDeclaration e) {
             /* [class.mem]/1: an opaque-enum-declaration is a
@@ -3824,10 +3816,9 @@ analysis_result semantic_analysis::member_function_body(entity_index c,
     current_declaration = definition;
     /* [basic.scope.class]/1: the declaration is in the class's scope, its
        names (a member type as the return type) found there */
-    entity_index scope = current_scope;
-    current_scope = c;
-    analysis_result r = member_function_definition(c, definition);
-    current_scope = scope;
+    analysis_result r = with_value(current_scope, c, [&] {
+        return member_function_definition(c, definition);
+    });
     return r;
 }
 
@@ -3910,11 +3901,8 @@ semantic_analysis::member_function_definition(entity_index c,
                 "a conversion function body that is neither plain nor deleted");
         function_parameters.clear();
         function_empty_pack = 0;
-        entity_index saved_class = defining_class;
-        defining_class = c;
-        analysis_result r = analyse_any_function_body(definition, body);
-        defining_class = saved_class;
-        return r;
+        scoped_value in_class(defining_class, c);
+        return analyse_any_function_body(definition, body);
     }
     bool constexpr_specified = false, body_virtual = false,
          body_explicit = false, body_inline = false;
