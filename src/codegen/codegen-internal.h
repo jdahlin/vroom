@@ -138,6 +138,25 @@ static inline bool codegen_symbol_is_inline_only(const cc::sym *y)
                          cc::AST_SYMBOL_FLAG_EXTERNAL_DECLARATION)) &&
            y->sc != cc::AST_STORAGE_EXTERN && y->sc != cc::AST_STORAGE_STATIC;
 }
+/*
+ * Whether the symbol's definition is in this TU's object: a defined or
+ * tentative variable, a function with a body that is emitted.  An inline-only
+ * definition (GNU extern inline: glibc's <ctype.h> islower when optimizing)
+ * is a declaration here, as clang's available_externally: default
+ * visibility, its address through the GOT under -fPIE and -fPIC.
+ */
+namespace codegen
+{
+inline bool symbol_defined_here(const cc::sym *y)
+{
+    if (!(y->flags &
+          (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)))
+        return false;
+    if (y->kind == cc::AST_SYMBOL_FUNCTION && !y->body)
+        return false;
+    return !codegen_symbol_is_inline_only(y);
+}
+} // namespace codegen
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
  * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
 #define CODEGEN_SYMBOL_OFFSET_FITS(c, off)                                     \
