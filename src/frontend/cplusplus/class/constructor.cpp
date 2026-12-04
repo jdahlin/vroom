@@ -3350,7 +3350,9 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            deleted when X "has a variant member with a non-trivial copy
            constructor", usable or not (libc++'s variant: its __union of an
            __alt<std::string>) */
-        if (x.union_ && !trivial_copy_constructor(k))
+        /* (the copy constructor's own triviality: X(const X&) = default
+           beside a user-provided X(X&&) is trivial, copy_copies_bytes) */
+        if (x.union_ && !copy_copies_bytes(k))
             copy_ok = false;
         /* [class.default.ctor]/2.1: a constructor template whose template
            arguments all have defaults and that takes no parameter (libc++'s
@@ -3585,7 +3587,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                default member initializer (V8's Float32 in
                ConstantOp::Storage) has a non-trivial default constructor
                and a trivial copy */
-            if (!copies_bytes(k))
+            if (!copy_copies_bytes(k))
                 copy_deleted = true;
             /* (the move: analysis has no triviality of its own for it; a
                defaulted move constructor defined as deleted is ignored by
