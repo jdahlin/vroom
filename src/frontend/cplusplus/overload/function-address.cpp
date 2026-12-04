@@ -346,10 +346,12 @@ analysis_result semantic_analysis::select_for_target(
        is compared without the one it has, and the member must have it */
     qualified_type member_target = ft;
     const struct type &target_type = type_table[ft.unqualified()];
-    bool member_cv_target = member_class && !target_type.function_ref;
+    bool member_cv_target =
+        member_class && target_type.function_ref == RefQualifier::none;
     if (member_cv_target)
         member_target = qualified_type::make(
-            type_table.function_qualified(ft.unqualified(), cv_none, 0),
+            type_table.function_qualified(ft.unqualified(), cv_none,
+                                          RefQualifier::none),
             ft.cv());
     for (entity_index f : set.functions) {
         const entity &x = entity_table[f];
@@ -408,14 +410,16 @@ analysis_result semantic_analysis::select_for_target(
         bool failed = false;
         qualified_type target = ft;
         const struct type &tf = type_table[ft.unqualified()];
-        if (member_class && tf.function_cv && !tf.function_ref) {
+        if (member_class && tf.function_cv &&
+            tf.function_ref == RefQualifier::none) {
             /* [over.over]/3 (a pointer to member function): the template's
                member function has the target's cv-qualifier-seq, kept in
                the entity, not in its type */
             if ((te.member_cv & (cv_const | cv_volatile)) != tf.function_cv)
                 continue;
             target = qualified_type::make(
-                type_table.function_qualified(ft.unqualified(), cv_none, 0),
+                type_table.function_qualified(ft.unqualified(), cv_none,
+                                              RefQualifier::none),
                 ft.cv());
         } else if (member_class && te.member_cv.any(cv_const | cv_volatile))
             continue;

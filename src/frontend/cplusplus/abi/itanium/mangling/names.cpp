@@ -71,12 +71,7 @@ bool itanium_mangler::name(entity_index e)
 void itanium_mangler::member_cv_ref_qualifiers(const entity &x)
 {
     cv_qualifiers(x.member_cv & (cv_volatile | cv_const));
-    int ref = 0;
-    if (x.member_cv.has(cv_ref_lvalue))
-        ref = 1;
-    if (x.member_cv.has(cv_ref_rvalue))
-        ref = 2;
-    ref_qualifier(ref);
+    ref_qualifier(x.member_ref);
 }
 
 /*

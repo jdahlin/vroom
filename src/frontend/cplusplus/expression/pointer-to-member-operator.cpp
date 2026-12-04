@@ -136,8 +136,10 @@ analysis_result semantic_analysis::member_pointer_operator(
                               "a member function with fewer cv-qualifiers "
                               "than the object has cannot be called",
                               "expr.mptr.oper");
-        if ((f.function_ref == 1 && category != value_category::lvalue) ||
-            (f.function_ref == 2 && category == value_category::lvalue))
+        if ((f.function_ref == RefQualifier::lvalue &&
+             category != value_category::lvalue) ||
+            (f.function_ref == RefQualifier::rvalue &&
+             category == value_category::lvalue))
             return ill_formed(n,
                               "the ref-qualifier of the member function does "
                               "not match the value category of the object",

@@ -593,6 +593,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
     qualified_type type = s.type;
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(current_declaration, d, type, m);
@@ -602,7 +603,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
         (m.implemented != preprocessing_op_or_punc::EQUAL_EQUAL &&
          m.implemented != preprocessing_op_or_punc::EXCLAMATION_EQUAL &&
          m.implemented != preprocessing_op_or_punc::SPACESHIP) ||
-        function_cv != cv_const)
+        function_cv != cv_const || function_ref != RefQualifier::none)
         return false;
     for (const parameter_meaning &parameter : function_parameters)
         if (parameter.default_argument)

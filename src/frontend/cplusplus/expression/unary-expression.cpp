@@ -1107,17 +1107,14 @@ analysis_result semantic_analysis::member_pointer_constant(
                                    "member with reference type",
                                    "dcl.mptr");
     /* [dcl.fct]/1: the function type of a member function with a
-       cv-qualifier-seq has it (the entity keeps it as member_cv) */
+       cv-qualifier-seq or ref-qualifier has them (the entity keeps them
+       as member_cv and member_ref) */
     qualified_type pointee = x.type;
-    if (x.kind == entity_kind::function && x.member_cv) {
-        uint8_t ref = 0;
-        if (x.member_cv.has(cv_ref_lvalue))
-            ref = 1;
-        if (x.member_cv.has(cv_ref_rvalue))
-            ref = 2;
+    if (x.kind == entity_kind::function &&
+        (x.member_cv || x.member_ref != RefQualifier::none)) {
         pointee = qualified_type::make(
             type_table.function_qualified(x.type.unqualified(),
-                                          object_cv(x.member_cv), ref),
+                                          object_cv(x.member_cv), x.member_ref),
             cv_none);
     }
     m = expression_meaning();

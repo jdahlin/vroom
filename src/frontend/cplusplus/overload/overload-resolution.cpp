@@ -488,8 +488,7 @@ void semantic_analysis::overload_set(entity_index e,
             for (size_t i = first; i < out.size() && !seen; i++) {
                 const entity &y = entity_table[out[i]];
                 if (y.enclosing != x.enclosing &&
-                    y.kind == entity_kind::function &&
-                    y.member_cv == x.member_cv &&
+                    y.kind == entity_kind::function && y.same_qualifiers(x) &&
                     y.conversion_function == x.conversion_function &&
                     same_parameters(type_table, y.type.unqualified(),
                                     x.type.unqualified()))
@@ -1017,8 +1016,8 @@ analysis_result semantic_analysis::best_viable_function(
              member_constraint_order(x.function, y.function) > 0) &&
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member &&
-            entity_table[x.function].member_cv ==
-                entity_table[y.function].member_cv) {
+            entity_table[x.function].same_qualifiers(
+                entity_table[y.function])) {
             type_index t1 = entity_table[x.function].type.unqualified();
             type_index t2 = entity_table[y.function].type.unqualified();
             checked_span<const qualified_type> p1 = type_table.parameters(t1);

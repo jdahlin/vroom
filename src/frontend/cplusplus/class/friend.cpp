@@ -703,6 +703,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     }
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     function_parameters.clear();
     entity_index class_before = defining_class;
     friend_declarator = true;
@@ -725,7 +726,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             (m.operator_function &&
              m.allocation != allocation_function::none) ||
             m.destructor || m.conversion_function || m.literal_operator ||
-            m.aligned || m.gnu_flags || function_cv || c_language ||
+            m.aligned || m.gnu_flags || function_qualified() || c_language ||
             type_table[type.unqualified()].kind != type_kind::function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
@@ -743,7 +744,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
         (m.operator_function && m.allocation != allocation_function::none) ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
-        function_cv || c_language ||
+        function_qualified() || c_language ||
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(
             n, "class.friend",
@@ -1154,7 +1155,7 @@ analysis_result semantic_analysis::friend_member_function(
     bool assignment =
         m.operator_function && m.implemented == preprocessing_op_or_punc::EQUAL;
     if (special) {
-        if (name != entity_table[k].name || function_cv)
+        if (name != entity_table[k].name || function_qualified())
             return not_supported_because(
                 n, "class.friend",
                 "a friend constructor or destructor with another name or with "
@@ -1181,7 +1182,7 @@ analysis_result semantic_analysis::friend_member_function(
              o = entity_table[o].details().next_overload)
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()) &&
-                entity_table[o].member_cv == function_cv)
+                entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
         /* [over.load]/2: "Function declarations that differ only in the
            return type ... cannot be overloaded": the member of these
@@ -1523,6 +1524,7 @@ analysis_result semantic_analysis::friend_function_body(
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         function_parameters.clear();
         r = declarator(definition, definition.declarator(), type, m);
         if (r == analysis_result::well_formed)

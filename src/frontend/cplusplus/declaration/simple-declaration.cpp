@@ -1940,6 +1940,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     m.ext_vector.allowed = s.ext_vector.allowed;
     m.alignas_allowed = true;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     /* the parameters of this declarator's function declarator, if it has
        one (function sets them) */
     function_parameters.clear();
@@ -2213,7 +2214,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        ref-qualifier ... shall appear only as the function type for a
        non-static member function" (a member function template's
        specialization's is: [temp.mem]) */
-    if (function_cv &&
+    if (function_qualified() &&
         !(instantiating &&
           !is_namespace(
               entity_table[instantiations[instantiation_ref::from_number(

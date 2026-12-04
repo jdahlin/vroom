@@ -475,7 +475,7 @@ class itanium_mangler
     bool placeholder_type(const struct type &r);
     bool cv_qualified_type(qualified_type t);
     void cv_qualifiers(Qualifiers cv);
-    void ref_qualifier(int ref);
+    void ref_qualifier(RefQualifier ref);
     bool function_type(qualified_type t);
     bool bare_function_type(qualified_type t);
     /* a function type's return type */

@@ -398,7 +398,8 @@ analysis_result semantic_analysis::misplaced_function_qualifiers(
     SyntaxRef n, qualified_type type, bool member)
 {
     const struct type &f = type_table[type.unqualified()];
-    if (f.kind != type_kind::function || (!f.function_cv && !f.function_ref))
+    if (f.kind != type_kind::function ||
+        (!f.function_cv && f.function_ref == RefQualifier::none))
         return analysis_result::well_formed;
     if (member)
         return not_supported_because(
@@ -447,7 +448,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     token_index clause_ellipsis = 0;
     owned_array<SyntaxElement> work;
     Qualifiers cv = cv_none, type_cv = cv_none;
-    uint32_t type_ref = 0;
+    RefQualifier ref = RefQualifier::none, type_ref = RefQualifier::none;
     bool may_qualify = in_member_declarator;
     /* [except.spec]/1: the noexcept-specifier */
     bool specified_exceptions = false, non_throwing = false;
@@ -511,24 +512,20 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 continue;
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
-               with the cv-qualifier-seq (cv_ref_lvalue, cv_ref_rvalue) */
+               beside its cv-qualifier-seq (function_ref) */
             if (c.is(punct::AMPERSAND) || c.is(punct::AMPERSAND_AMPERSAND)) {
-                bool lvalue = c.is(punct::AMPERSAND);
+                RefQualifier written = RefQualifier::rvalue;
+                if (c.is(punct::AMPERSAND))
+                    written = RefQualifier::lvalue;
                 if (may_qualify) {
-                    if (cv.any(cv_ref_lvalue | cv_ref_rvalue))
+                    if (ref != RefQualifier::none)
                         return not_supported_because(parameters, "dcl.fct",
                                                      "a second ref-qualifier");
-                    if (lvalue)
-                        cv |= cv_ref_lvalue;
-                    else
-                        cv |= cv_ref_rvalue;
+                    ref = written;
                     continue;
                 }
-                if (!type_ref) {
-                    if (lvalue)
-                        type_ref = 1;
-                    else
-                        type_ref = 2;
+                if (type_ref == RefQualifier::none) {
+                    type_ref = written;
                     continue;
                 }
             }
@@ -849,6 +846,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         function_parameters.append(parameter);
     function_empty_pack = empty_pack;
     function_cv = cv;
+    function_ref = ref;
     function_explicit_object = explicit_object;
     /* [except.spec]/1: none written, the function's implicit one
        (resolved_exceptions) */

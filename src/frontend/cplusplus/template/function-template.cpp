@@ -69,6 +69,7 @@ analysis_result semantic_analysis::function_template_declarator(
     if (r == analysis_result::well_formed) {
         type = s.type;
         function_cv = cv_none;
+        function_ref = RefQualifier::none;
         function_parameters.clear();
         /* [class.conv.fct]/1: a conversion function template's type is
            its conversion-type-id's, in the template-parameters' scope */
@@ -222,7 +223,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
     if (!m.has_id || m.qualifier ||
-        (m.allocation != allocation_function::none && outer) || function_cv ||
+        (m.allocation != allocation_function::none && outer) ||
+        function_qualified() ||
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(
             n, "temp.fct",

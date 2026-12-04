@@ -487,6 +487,7 @@ void semantic_analysis::befriend_member(uint32_t k, entity_index s)
         scoped_value no_class(defining_class, {});
         scoped_value declaration(current_declaration);
         scoped_value cv(function_cv);
+        scoped_value ref(function_ref);
         scoped_value allowed(friend_allowed, true);
         scoped_value<entity_index> member_scope(template_member_scope, scope);
         /* [class.friend]/9: "A name nominated by a friend declaration
@@ -546,6 +547,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
         return 0;
     declarator_meaning m;
     function_cv = cv_none;
+    function_ref = RefQualifier::none;
     function_parameters.clear();
     friend_declarator = true;
     analysis_result r = declarator(inner, inner[lead + 1], type, m);
@@ -554,11 +556,12 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
         type_table[type.unqualified()].kind != type_kind::function)
         return 0;
     Qualifiers cv = function_cv;
+    RefQualifier ref = function_ref;
     if (m.destructor)
         return entity_table[s].details().destructor;
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return overload_of_type(own_conversion_functions(s), type, cv);
+        return overload_of_type(own_conversion_functions(s), type, cv, ref);
     entity_index member = 0;
     if (no_type) {
         for (entity_index o : constructors_of(s))
@@ -572,7 +575,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
          o = entity_table[o].details().next_overload)
         if (same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()) &&
-            entity_table[o].member_cv == cv &&
+            entity_table[o].has_qualifiers(cv, ref) &&
             type_table[entity_table[o].type.unqualified()].operand ==
                 type_table[type.unqualified()].operand)
             member = o;
@@ -758,14 +761,17 @@ analysis_result semantic_analysis::friend_function_template(
                     member_of = 0;
                 analysis_result dr;
                 Qualifiers cv;
+                RefQualifier ref;
                 {
                     scoped_value in_scope(current_scope);
                     scoped_value outer_cv(function_cv);
+                    scoped_value outer_ref(function_ref);
                     scoped_value no_class(defining_class, {});
                     scoped_value allowed(friend_allowed, true);
                     dr = function_template_declarator(inner, lead, member_of,
                                                       scope, s, m, type);
                     cv = function_cv;
+                    ref = function_ref;
                 }
                 if (dr != analysis_result::well_formed)
                     return dr;
@@ -800,7 +806,7 @@ analysis_result semantic_analysis::friend_function_template(
                     const function_template f = function_templates[g];
                     const entity old = entity_table[f.entity];
                     if ((!in_namespace && old.enclosing != target) ||
-                        old.member_cv != cv)
+                        !old.has_qualifiers(cv, ref))
                         continue;
                     if (!equivalent_template(
                             f, n, first,

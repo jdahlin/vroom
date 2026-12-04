@@ -1214,14 +1214,14 @@ semantic_analysis::object_sequence(const expression_meaning &object,
        function with a ref-qualifier is "lvalue reference to cv X" for &
        and "rvalue reference to cv X" for &&; /5: only a function declared
        without a ref-qualifier binds an rvalue to a non-const parameter */
-    if (x.member_cv.has(cv_ref_lvalue)) {
+    if (x.member_ref == RefQualifier::lvalue) {
         if (s.binds_rvalue &&
             (!x.member_cv.has(cv_const) || x.member_cv.has(cv_volatile)))
             return of_form(sequence::form::bad);
         /* [over.ics.rank]/3.2.3 applies to it */
         s.implicit_object = false;
     }
-    if (x.member_cv.has(cv_ref_rvalue)) {
+    if (x.member_ref == RefQualifier::rvalue) {
         if (!s.binds_rvalue)
             return of_form(sequence::form::bad);
         s.rvalue_reference = true;

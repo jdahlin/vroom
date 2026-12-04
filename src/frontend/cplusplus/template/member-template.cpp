@@ -152,7 +152,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
             return not_supported_because(
                 n, "class.copy.assign",
                 "an operator= template with an explicit object parameter");
-        if (s.static_ || s.virtual_ || function_cv)
+        if (s.static_ || s.virtual_ || function_qualified())
             return ill_formed_at_token(
                 m.id,
                 "an explicit object member function shall not be static or "
@@ -217,7 +217,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         s.static_ = true;
         allocation_declarations_analysed++;
     }
-    if (s.static_ && function_cv)
+    if (s.static_ && function_qualified())
         return ill_formed_at_token(m.id,
                                    "a static member function shall not be "
                                    "declared const, volatile, or const "
@@ -365,6 +365,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
                                         true, name));
     }
     entity_table[t].member_cv = function_cv;
+    entity_table[t].member_ref = function_ref;
     entity_table[t].access = access;
     /* [class.mfct]/1: defined in its class, inline; (declared only, it is
        inline for its specializations' vague linkage alone) */

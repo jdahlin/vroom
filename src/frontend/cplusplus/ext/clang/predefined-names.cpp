@@ -976,9 +976,9 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
         append(name, " const");
     if (x.member_cv.has(cv_volatile))
         append(name, " volatile");
-    if (x.member_cv.has(cv_ref_lvalue))
+    if (x.member_ref == RefQualifier::lvalue)
         append(name, " &");
-    if (x.member_cv.has(cv_ref_rvalue))
+    if (x.member_ref == RefQualifier::rvalue)
         append(name, " &&");
     /* the return type: none for a constructor or destructor; a conversion
        function's is its target; a lambda's call operator's is auto */
