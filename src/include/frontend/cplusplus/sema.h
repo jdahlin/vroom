@@ -1528,6 +1528,141 @@ class entities
     mutable record_chains c_linkage_by_name;
 };
 
+/*
+ * The entities a class's or a function's links lead to, as ranges for a
+ * range-based for (semantic_analysis::members_of, bases_of,
+ * constructors_of, overloads_of).  Each kind is a type of its own, so a
+ * range of members is not taken for one of bases.  An element is read
+ * from the table when the loop reaches it, not copied when it starts: a
+ * body that makes entities, which appends to the index arrays, keeps its
+ * range.  The count of a run and the first element of a chain are read
+ * once, as an index loop that kept them in a local did.
+ */
+
+/* a contiguous run of an index array: first, first + 1, ... */
+template <typename Kind> class EntityRun
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const owned_array<entity_index> &a, uint32_t k)
+            : array(&a), at(k)
+        {
+        }
+        entity_index operator*() const
+        {
+            return (*array)[at];
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        bool operator!=(const Iterator &other) const
+        {
+            return at != other.at;
+        }
+
+      private:
+        const owned_array<entity_index> *array;
+        uint32_t at;
+    };
+
+    EntityRun(const owned_array<entity_index> &a, uint32_t first,
+              uint32_t count)
+        : array(&a), first_at(first), count_of(count)
+    {
+    }
+    Iterator begin() const
+    {
+        return Iterator(*array, first_at);
+    }
+    Iterator end() const
+    {
+        return Iterator(*array, first_at + count_of);
+    }
+    uint32_t size() const
+    {
+        return count_of;
+    }
+    bool empty() const
+    {
+        return count_of == 0;
+    }
+
+  private:
+    const owned_array<entity_index> *array;
+    uint32_t first_at, count_of;
+};
+
+/* a list of entities linked through one field of entity_details: first,
+   then what Link::next gives of it, until 0.  The next one is read when
+   the loop moves on, so a body may change the link of the entity it is at
+   (it is not followed in the old chain) */
+template <typename Link> class EntityChain
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const entities &t, entity_index e) : table(&t), at(e)
+        {
+        }
+        entity_index operator*() const
+        {
+            return at;
+        }
+        Iterator &operator++()
+        {
+            at = Link::next((*table)[at]);
+            return *this;
+        }
+        bool operator!=(const Iterator &other) const
+        {
+            return at != other.at;
+        }
+
+      private:
+        const entities *table;
+        entity_index at;
+    };
+
+    EntityChain(const entities &t, entity_index first) : table(&t), head(first)
+    {
+    }
+    Iterator begin() const
+    {
+        return Iterator(*table, head);
+    }
+    Iterator end() const
+    {
+        return Iterator(*table, entity_index{});
+    }
+
+  private:
+    const entities *table;
+    entity_index head;
+};
+
+/* the links the chains follow */
+struct ConstructorLink {
+    static entity_index next(const entity &e)
+    {
+        return e.details().next_constructor;
+    }
+};
+struct OverloadLink {
+    static entity_index next(const entity &e)
+    {
+        return e.details().next_overload;
+    }
+};
+using MemberRun = EntityRun<struct MemberRunKind>;
+using BaseRun = EntityRun<struct BaseRunKind>;
+using ConstructorChain = EntityChain<ConstructorLink>;
+using OverloadChain = EntityChain<OverloadLink>;
+
 /* ---- analysis ----------------------------------------------------------- */
 
 /* what analysis concluded about one declaration of the translation unit */
@@ -2713,6 +2848,41 @@ class semantic_analysis
     bool has_constructors(entity_index c) const;
     /* whether entity e has a name and it is spelled text */
     bool named(entity_index e, const char *text) const;
+    /* class x's non-static data members, in declaration order
+       (entity::first_member) */
+    MemberRun members_of(const entity &x) const
+    {
+        return MemberRun(class_members, x.first_member, x.member_count);
+    }
+    MemberRun members_of(entity_index c) const
+    {
+        return members_of(entity_table[c]);
+    }
+    /* class x's direct base class subobjects, in order
+       (entity_details::first_base) */
+    BaseRun bases_of(const entity &x) const
+    {
+        const entity_details &d = x.details();
+        return BaseRun(class_bases, d.first_base, d.base_count);
+    }
+    BaseRun bases_of(entity_index c) const
+    {
+        return bases_of(entity_table[c]);
+    }
+    /* class x's user-declared constructors, in the order of the chain */
+    ConstructorChain constructors_of(const entity &x) const
+    {
+        return ConstructorChain(entity_table, x.details().first_constructor);
+    }
+    ConstructorChain constructors_of(entity_index c) const
+    {
+        return constructors_of(entity_table[c]);
+    }
+    /* the function first and the later ones of its name in its scope */
+    OverloadChain overloads_of(entity_index first) const
+    {
+        return OverloadChain(entity_table, first);
+    }
     bool is_class_entity(entity_index k) const
     {
         return k && entity_table[k].kind == entity_kind::class_type;

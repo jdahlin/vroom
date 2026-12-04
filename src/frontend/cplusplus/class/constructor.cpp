@@ -2948,9 +2948,9 @@ void semantic_analysis::construction_order(
     for (uint32_t i = 0; i < x.details().base_count; i++)
         if (!entity_table[class_bases[x.details().first_base + i]].virtual_base)
             order.append(class_bases[x.details().first_base + i]);
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (!entity_table[class_members[x.first_member + i]].base_subobject)
-            order.append(class_members[x.first_member + i]);
+    for (entity_index member_index : members_of(x))
+        if (!entity_table[member_index].base_subobject)
+            order.append(member_index);
 }
 
 uint32_t semantic_analysis::subobject_store(const expression_meaning &object,
@@ -3058,8 +3058,8 @@ void semantic_analysis::subobject_classes(entity_index c,
                 type_table[entity_table[class_bases[x.details().first_base + i]]
                                .type.unqualified()]
                     .entity);
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member : members_of(x)) {
+        const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
         qualified_type t = m.type;
@@ -3092,8 +3092,8 @@ bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
         return true;
     }
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (!m.base_subobject && element_class(m.type) == k)
             return true;
     }
@@ -3167,8 +3167,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         return not_supported_because(
             n, "ext.clang",
             "a move constructor or assignment declared before C++11");
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         qualified_type t = m.type;
         const struct type &ar = type_table[t.unqualified()];
         if (ar.kind != type_kind::array)
@@ -3209,10 +3209,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     bool construction = false, destruction = false, copy = false;
     /* [class.default.ctor]/3: not trivial when "no non-static data member
        of its class has a default member initializer" fails */
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (entity_table[class_members[x.first_member + i]]
-                .details()
-                .default_initializer)
+    for (entity_index member_index : members_of(x))
+        if (entity_table[member_index].details().default_initializer)
             construction = true;
     /* /3.1, [class.copy.ctor]/11.1: a class with virtual functions has
        neither a trivial default constructor nor a trivial copy one; each
@@ -3300,9 +3298,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 entity_table[q].access == 1) {
                 bool ambiguous = false;
                 bool has_member = false;
-                for (uint32_t i = 0; i < x.member_count; i++) {
-                    const entity &member =
-                        entity_table[class_members[x.first_member + i]];
+                for (entity_index member_index : members_of(x)) {
+                    const entity &member = entity_table[member_index];
                     if (member.nonstatic_member && !member.base_subobject &&
                         !member.details().default_initializer &&
                         element_class(member.type) == k)
@@ -3380,8 +3377,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            to X(X&&)'s parameter, an xvalue of const T selects the copy
            constructor */
         bool const_member = false;
-        for (uint32_t j = 0; j < x.member_count; j++) {
-            const entity &mj = entity_table[class_members[x.first_member + j]];
+        for (entity_index member_index : members_of(x)) {
+            const entity &mj = entity_table[member_index];
             if (mj.base_subobject || element_class(mj.type) != k)
                 continue;
             qualified_type t = mj.type;
@@ -3421,10 +3418,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            default member initializer does not delete the constructor */
         bool variant_initialized = false;
         if (x.union_)
-            for (uint32_t j = 0; j < x.member_count; j++)
-                if (entity_table[class_members[x.first_member + j]]
-                        .details()
-                        .default_initializer)
+            for (entity_index member_index : members_of(x))
+                if (entity_table[member_index].details().default_initializer)
                     variant_initialized = true;
         /* (the constructor then initializes that member alone,
            [class.base.init]/9) */
@@ -3609,9 +3604,8 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     }
     /* [class.copy.ctor]/10.4: a non-static data member of rvalue
        reference type makes the defaulted copy constructor deleted */
-    for (uint32_t i = 0; i < entity_table[c].member_count; i++) {
-        const entity &m =
-            entity_table[class_members[entity_table[c].first_member + i]];
+    for (entity_index member_index : members_of(c)) {
+        const entity &m = entity_table[member_index];
         if (m.kind == entity_kind::variable && m.nonstatic_member &&
             type_table[m.type.unqualified()].kind ==
                 type_kind::rvalue_reference)
@@ -5185,10 +5179,8 @@ analysis_result semantic_analysis::class_direct_initialization(
            is marked (op 1) to zero the object first */
         const entity &x = entity_table[c];
         bool overwritten = !x.details().base_count;
-        for (uint32_t i = 0; i < x.member_count; i++)
-            if (!entity_table[class_members[x.first_member + i]]
-                     .details()
-                     .default_initializer)
+        for (entity_index member_index : members_of(x))
+            if (!entity_table[member_index].details().default_initializer)
                 overwritten = false;
         r = construct(n, type, arguments, 0, value, false, written_arguments);
         if (r == analysis_result::well_formed && !overwritten) {
@@ -5236,10 +5228,9 @@ analysis_result semantic_analysis::parenthesized_values(
             return class_list_initialization(n, written, type, true, result);
     /* (a reference member's temporary: the list's path has its storage) */
     const entity &x = entity_table[type_table[type.unqualified()].entity];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        type_kind k = type_table[entity_table[class_members[x.first_member + i]]
-                                     .type.unqualified()]
-                          .kind;
+    for (entity_index member_index : members_of(x)) {
+        type_kind k =
+            type_table[entity_table[member_index].type.unqualified()].kind;
         if (k == type_kind::lvalue_reference ||
             k == type_kind::rvalue_reference)
             return class_list_initialization(n, written, type, true, result);

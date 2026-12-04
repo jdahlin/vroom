@@ -265,8 +265,7 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
     /* [dcl.init.aggr]/2: the direct base classes first, in order */
     for (uint32_t i = 0; i < x.details().base_count; i++)
         elements.append(class_bases[x.details().first_base + i]);
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index e = class_members[x.first_member + i];
+    for (entity_index e : members_of(x)) {
         const entity &m = entity_table[e];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||
             m.base_subobject)

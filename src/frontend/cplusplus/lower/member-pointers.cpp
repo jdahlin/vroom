@@ -43,11 +43,8 @@ bool c_lowering::holds_data_member_pointer(qualified_type t) const
     if (r.kind != type_kind::class_type)
         return false;
     const entity &x = analysis.entity_table[r.entity];
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (holds_data_member_pointer(
-                analysis
-                    .entity_table[analysis.class_members[x.first_member + i]]
-                    .type))
+    for (entity_index member_index : analysis.members_of(x))
+        if (holds_data_member_pointer(analysis.entity_table[member_index].type))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         if (holds_data_member_pointer(

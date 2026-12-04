@@ -34,8 +34,8 @@ bool semantic_analysis::structural_class(entity_index c) const
         if (b.access || !structural_member_type(b.type))
             return false;
     }
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m = entity_table[class_members[k.first_member + i]];
+    for (entity_index member : members_of(k)) {
+        const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
         if (m.access || m.mutable_member || !structural_member_type(m.type))

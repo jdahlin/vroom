@@ -410,8 +410,8 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
     }
     if (x.union_ && x.member_count)
         return false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         /* an unnamed bit-field is not a member ([class.bit]/2) */
         if (m.bit_field && !m.name)
             continue;
@@ -419,7 +419,7 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
            M of T has a default member initializer or ..." */
         if (m.details().default_initializer && !x.union_)
             continue;
-        entity_index member = class_members[x.first_member + i];
+        entity_index member = member_index;
         const struct type &own = type_table[m.type.unqualified()];
         if (!x.union_ && own.kind == type_kind::class_type &&
             entity_table[own.entity].details().anonymous_object == member &&

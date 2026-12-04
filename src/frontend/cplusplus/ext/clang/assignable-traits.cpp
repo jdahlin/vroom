@@ -94,8 +94,8 @@ static triviality assignment_triviality(const semantic_analysis &a,
 bool semantic_analysis::mutable_member_assigns_by_template(entity_index c)
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (!m.mutable_member)
             continue;
         entity_index k = element_class(m.type);

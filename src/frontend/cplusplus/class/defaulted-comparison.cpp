@@ -383,8 +383,8 @@ bool semantic_analysis::cannot_throw_comparison(entity_index c)
     const entity &x = entity_table[c];
     if (x.details().base_count)
         return false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        qualified_type t = entity_table[class_members[x.first_member + i]].type;
+    for (entity_index member : members_of(x)) {
+        qualified_type t = entity_table[member].type;
         while (type_table[t.unqualified()].kind == type_kind::array)
             t = type_table[t.unqualified()].operand;
         type_kind k = type_table[t.unqualified()].kind;
@@ -450,8 +450,7 @@ analysis_result semantic_analysis::defaulted_equality(
             type_table[entity_table[last_declared].type.unqualified()].operand;
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
-            for (uint32_t i = 0; i < x.member_count; i++) {
-                entity_index mem = class_members[x.first_member + i];
+            for (entity_index mem : members_of(x)) {
                 if (!entity_table[mem].name && entity_table[mem].bit_field)
                     continue;
                 if (is_floating(entity_table[mem].type))

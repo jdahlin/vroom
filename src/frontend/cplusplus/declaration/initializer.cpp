@@ -2255,8 +2255,7 @@ analysis_result semantic_analysis::class_list_initialization(
                 "an initializer_list with no element type argument");
         qualified_type elem = template_arguments[inst.first_argument].type;
         owned_array<entity_index> fields;
-        for (uint32_t i = 0; i < entity_table[c].member_count; i++) {
-            entity_index m = class_members[entity_table[c].first_member + i];
+        for (entity_index m : members_of(c)) {
             if (entity_table[m].kind == entity_kind::variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
@@ -2818,8 +2817,7 @@ void semantic_analysis::aggregate_class_elements(
         }
         out.append(e);
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index k = class_members[x.first_member + i];
+    for (entity_index k : members_of(x)) {
         const entity &m = entity_table[k];
         if (m.base_subobject || (m.bit_field && !m.name))
             continue;
@@ -3240,10 +3238,8 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
          k = entity_table[k].details().next_constructor)
         if (!entity_table[k].implicit)
             return true;
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (entity_table[class_members[x.first_member + i]]
-                .details()
-                .default_initializer)
+    for (entity_index member_index : members_of(x))
+        if (entity_table[member_index].details().default_initializer)
             return true;
     owned_array<entity_index> classes;
     subobject_classes(t.entity, classes);
@@ -3270,9 +3266,7 @@ analysis_result semantic_analysis::omitted_element_value(
            closure type with the constructors' */
         entity_index initialized = 0;
         if (owner && entity_table[owner].kind == entity_kind::class_type)
-            for (uint32_t i = 0; i < entity_table[owner].member_count; i++) {
-                entity_index k =
-                    class_members[entity_table[owner].first_member + i];
+            for (entity_index k : members_of(owner)) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;
@@ -3852,8 +3846,8 @@ bool semantic_analysis::anonymous_member_declares(entity_index cls,
                                                   uint32_t name)
 {
     const entity &x = entity_table[cls];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.name == name)
             return true;
         if (m.name || m.bit_field || m.base_subobject)

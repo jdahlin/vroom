@@ -119,8 +119,8 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         result = both(result, subobject_class(bk.entity));
     }
     bool union_initialized = false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member : members_of(x)) {
+        const entity &m = entity_table[member];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
@@ -244,9 +244,8 @@ constness semantic_analysis::literal_class(entity_index c) const
        not literal (clang's __is_literal, llvm-project issue 85550) */
     if (x.union_ &&
         !tokens.files.behavior.has(language_feature::constexpr_destructors)) {
-        for (uint32_t i = 0; i < x.member_count; i++) {
-            qualified_type m =
-                entity_table[class_members[x.first_member + i]].type;
+        for (entity_index member_index : members_of(x)) {
+            qualified_type m = entity_table[member_index].type;
             while (type_table[m.unqualified()].kind == type_kind::array)
                 m = type_table[m.unqualified()].operand;
             const struct type &mk = type_table[m.unqualified()];
@@ -256,8 +255,8 @@ constness semantic_analysis::literal_class(entity_index c) const
     }
     if (x.union_ && x.member_count)
         members = constness::not_constant;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        qualified_type m = entity_table[class_members[x.first_member + i]].type;
+    for (entity_index member_index : members_of(x)) {
+        qualified_type m = entity_table[member_index].type;
         constness literal = constness::not_constant;
         if (!(m.cv() & cv_volatile))
             literal = literal_type(m);
