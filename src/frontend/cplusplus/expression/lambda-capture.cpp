@@ -56,18 +56,18 @@ semantic_analysis::lambda_captures_of(SyntaxRef n,
     return analysis_result::well_formed;
 }
 
-entity_index semantic_analysis::capture_member_of(entity_index closure,
-                                                  qualified_type type)
+entity_index semantic_analysis::make_data_member(entity_index c, uint32_t name,
+                                                 qualified_type type)
 {
-    /* (a class defined in the body since added its own members) */
-    make_members_contiguous(closure);
-    entity_index e = entity_table.make(entity_kind::variable, 0, closure);
+    /* (a class analysed since added its members after c's) */
+    make_members_contiguous(c);
+    entity_index e = entity_table.make(entity_kind::variable, name, c);
     entity_table[e].type = type;
     entity_table[e].nonstatic_member = true;
     entity_table[e].defined = true;
-    entity_table[e].field = entity_table[closure].member_count;
+    entity_table[e].field = entity_table[c].member_count;
     class_members.append(e);
-    entity_table[closure].member_count++;
+    entity_table[c].member_count++;
     return e;
 }
 
@@ -303,7 +303,7 @@ analysis_result semantic_analysis::lambda_introducer(LambdaIntroducer n,
             } else {
                 record.by_reference = true;
             }
-            record.member = capture_member_of(l.closure, type);
+            record.member = make_data_member(l.closure, 0, type);
             lambda_captures.append(record);
             continue;
         }
@@ -395,7 +395,7 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
     if (record.by_reference)
         captured = enclosing_capture_type(e, lambdas.size(), l.first_capture);
     VTRY(r, capture_type(n, captured, record.by_reference, type));
-    record.member = capture_member_of(l.closure, type);
+    record.member = make_data_member(l.closure, 0, type);
     lambda_captures.append(record);
     return analysis_result::well_formed;
 }
@@ -472,10 +472,8 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
                                        "expr.prim.lambda.capture");
     }
     for (uint32_t k = 0; k < count; k++) {
-        entity_index v = entity_table.make(entity_kind::variable,
-                                           tokens.identifier(name), 0);
-        entity_table[v].automatic = true;
-        entity_table[v].defined = true;
+        entity_index v = make_automatic_variable(0, tokens.identifier(name),
+                                                 qualified_type());
         entity_table.add_declaration(v, n);
         qualified_type type = placeholder_type(false);
         if (by_reference)
@@ -514,7 +512,7 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         each.by_reference = by_reference;
         each.at = name;
         each.initialization = value.node;
-        each.member = capture_member_of(l.closure, member);
+        each.member = make_data_member(l.closure, 0, member);
         if (pack)
             each.pack_name = tokens.identifier(name);
         entity_table[v].set(&entity_details::capture_member, each.member);
@@ -737,7 +735,7 @@ analysis_result semantic_analysis::capture_variable(lambda_context &l,
             enclosing_capture_type(e, lambdas.size() - 1, l.first_capture);
     VTRY(r, capture_type(current_declaration, captured, record.by_reference,
                          type));
-    record.member = capture_member_of(l.closure, type);
+    record.member = make_data_member(l.closure, 0, type);
     lambda_captures.append(record);
     return closure_member(t, record.member, m);
 }
@@ -1008,7 +1006,7 @@ analysis_result semantic_analysis::implicit_captures(
                 qualified_type member_type;
                 VTRY(r, capture_type(n, captured_type, record.by_reference,
                                      member_type));
-                record.member = capture_member_of(l.closure, member_type);
+                record.member = make_data_member(l.closure, 0, member_type);
                 lambda_captures.append(record);
                 continue;
             }
@@ -1023,7 +1021,7 @@ analysis_result semantic_analysis::implicit_captures(
             continue;
         record.at = t;
         record.by_reference = true;
-        record.member = capture_member_of(l.closure, l.enclosing_this);
+        record.member = make_data_member(l.closure, 0, l.enclosing_this);
         lambda_captures.append(record);
     }
     return analysis_result::well_formed;
@@ -1069,7 +1067,7 @@ analysis_result semantic_analysis::captured_this(token_index t,
         capture_record record;
         record.by_reference = true;
         record.at = t;
-        record.member = capture_member_of(l.closure, l.enclosing_this);
+        record.member = make_data_member(l.closure, 0, l.enclosing_this);
         lambda_captures.append(record);
         member = record.member;
     }

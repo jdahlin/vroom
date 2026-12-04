@@ -2911,8 +2911,9 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... what it declares (TypedefMeaning); may_define: not the declaration of a template, so it may define a
-       class ([dcl.typedef]/2) */
+    /* ... what it declares (TypedefMeaning); may_define: not the
+       declaration of a template, so it may define a class
+       ([dcl.typedef]/2) */
     struct TypedefMeaning;
     analysis_result alias_type(AliasDeclaration n, TypedefMeaning &alias,
                                bool may_define = false);
@@ -3124,8 +3125,8 @@ class semantic_analysis
             return s;
         }
     };
-    /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's declarator, the specifiers and declarator
-       already joined */
+    /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's
+       declarator, the specifiers and declarator already joined */
     analysis_result typedef_declarator(SyntaxRef declaration, token_index id,
                                        qualified_type type, const specified &s,
                                        uint64_t aligned, TypedefMeaning &t);
@@ -4807,8 +4808,14 @@ class semantic_analysis
     /* class c's members one range of class_members again
        (class-specifier.cpp) */
     void make_members_contiguous(entity_index c);
-    /* the closure's non-static data member of type type for a capture */
-    entity_index capture_member_of(entity_index closure, qualified_type type);
+    /* [class.mem]: class c's next non-static data member, name (0: unnamed,
+       as a capture's, [expr.prim.lambda.capture]/10) of type type */
+    entity_index make_data_member(entity_index c, uint32_t name,
+                                  qualified_type type);
+    /* [basic.stc.auto]: a variable of scope with automatic storage duration
+       (a parameter, a local the analysis makes), name 0 if unnamed */
+    entity_index make_automatic_variable(entity_index scope, uint32_t name,
+                                         qualified_type type);
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(entity_index e);

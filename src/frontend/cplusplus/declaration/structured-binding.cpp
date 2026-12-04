@@ -210,10 +210,7 @@ analysis_result semantic_analysis::array_binding_object(
     list.evaluation = constness::not_constant;
     list.node = expression_node(semantic_kind::initializer_list, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
-    e = entity_table.make(entity_kind::variable, 0, current_scope);
-    entity_table[e].defined = true;
-    entity_table[e].automatic = true;
-    entity_table[e].type = array;
+    e = make_automatic_variable(current_scope, 0, array);
     entity_table[e].definition = list.node;
     block_variables.append(e);
     return analysis_result::well_formed;

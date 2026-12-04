@@ -514,12 +514,9 @@ analysis_result semantic_analysis::analyse_function_body_of(
         qualified_type object =
             qualified_type::make(entity_table[c].type.unqualified(),
                                  object_cv(entity_table[f].member_cv));
-        entity_index t =
-            entity_table.make(entity_kind::variable, 0, parameters);
-        entity_table[t].type =
-            qualified_type::make(type_table.pointer_to(object), cv_none);
-        entity_table[t].defined = true;
-        entity_table[t].automatic = true;
+        entity_index t = make_automatic_variable(
+            parameters, 0,
+            qualified_type::make(type_table.pointer_to(object), cv_none));
         entity_table[t].argument_bound =
             entity_table[c].kind == entity_kind::class_type &&
             entity_table[c].instantiation;
@@ -533,11 +530,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
     for (const parameter_meaning &parameter : function_parameters) {
         parameter_entities.append(0);
         if (parameter.pack_name) {
-            entity_index e = entity_table.make(entity_kind::variable,
-                                               parameter.pack_name, parameters);
-            entity_table[e].type = parameter.type;
-            entity_table[e].defined = true;
-            entity_table[e].automatic = true;
+            entity_index e = make_automatic_variable(
+                parameters, parameter.pack_name, parameter.type);
             entity_table[e].argument_bound = true;
             entity_table.add_declaration(e, definition);
             parameter_entities.back() = e.index();
@@ -562,10 +556,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
             continue;
         }
         entity_index e =
-            entity_table.make(entity_kind::variable, name, parameters);
-        entity_table[e].type = parameter.type;
-        entity_table[e].defined = true;
-        entity_table[e].automatic = true;
+            make_automatic_variable(parameters, name, parameter.type);
         entity_table[e].argument_bound =
             parameter.argument_dependent && argument_bound_type(parameter.type);
         entity_table.add_declaration(e, definition);
@@ -915,14 +906,22 @@ void semantic_analysis::begin_synthesized(synthesized_function &s,
         function_state.this_entity = synthesized_variable(s, this_type, true);
 }
 
+entity_index semantic_analysis::make_automatic_variable(entity_index scope,
+                                                        uint32_t name,
+                                                        qualified_type type)
+{
+    entity_index v = entity_table.make(entity_kind::variable, name, scope);
+    entity_table[v].type = type;
+    entity_table[v].defined = true;
+    entity_table[v].automatic = true;
+    return v;
+}
+
 entity_index semantic_analysis::synthesized_variable(synthesized_function &s,
                                                      qualified_type t,
                                                      bool parameter)
 {
-    entity_index v = entity_table.make(entity_kind::variable, 0, s.scope);
-    entity_table[v].type = t;
-    entity_table[v].defined = true;
-    entity_table[v].automatic = true;
+    entity_index v = make_automatic_variable(s.scope, 0, t);
     if (parameter)
         s.parameters.append(v.index());
     return v;

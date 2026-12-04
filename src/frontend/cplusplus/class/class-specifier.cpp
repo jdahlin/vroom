@@ -3691,18 +3691,14 @@ analysis_result semantic_analysis::member_declarator(
         /* its offset is the layout's, at the closing }
            ([abi:class-types]), with [ext:gnu_attributes]' aligned and
            packed */
-        e = entity_table.make(entity_kind::variable, name, c);
-        entity_table[e].type = type;
-        entity_table[e].nonstatic_member = true;
-        entity_table[e].mutable_member = s.mutable_;
-        entity_table[e].defined = true;
-        entity_table[e].field = entity_table[c].member_count;
-        entity_table[e].set(&entity_details::alignment,
-                            static_cast<uint32_t>(m.aligned));
         /* [ext:gnu_attributes] a member of a typedef-name's type declared
            with aligned */
         uint32_t named = typedef_alignment_of(s, type);
         VTRY(checked, array_element_alignment(declaration, type, named));
+        e = make_data_member(c, name, type);
+        entity_table[e].mutable_member = s.mutable_;
+        entity_table[e].set(&entity_details::alignment,
+                            static_cast<uint32_t>(m.aligned));
         if (named > entity_table[e].details().alignment)
             entity_table[e].set(&entity_details::alignment, named);
         entity_table[e].gnu_flags =
@@ -3711,10 +3707,6 @@ analysis_result semantic_analysis::member_declarator(
            declarator's */
         entity_table[e].no_unique_address =
             ((s.gnu_flags | m.gnu_flags) & gnu_no_unique_address) != 0;
-        /* (a class analysed since added its members after c's) */
-        make_members_contiguous(c);
-        class_members.append(e);
-        entity_table[c].member_count++;
     }
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;

@@ -236,10 +236,7 @@ analysis_result semantic_analysis::three_way_step(
     if (potential_constant(compared.node) == constness::not_constant)
         constant = false;
     /* the variable c of type R, initialized by the comparison */
-    entity_index v = entity_table.make(entity_kind::variable, 0, current_scope);
-    entity_table[v].defined = true;
-    entity_table[v].automatic = true;
-    entity_table[v].type = category;
+    entity_index v = make_automatic_variable(current_scope, 0, category);
     initialized_value initial;
     VTRY(r2, initialize_with(current_declaration, compared, category, false,
                              false, initial));
