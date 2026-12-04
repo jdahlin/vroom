@@ -59,18 +59,17 @@ node_index parser::type_id()
  * that makes a pointer, reference or function leaves it behind, an array
  * keeps it (the elements', [dcl.array]/1).
  */
-uint32_t semantic_analysis::typedef_alignment_of(type_index specified,
-                                                 qualified_type declared,
-                                                 uint32_t typedef_aligned) const
+uint32_t semantic_analysis::typedef_alignment_of(const specified &s,
+                                                 qualified_type declared) const
 {
-    if (!typedef_aligned)
+    if (!s.typedef_aligned)
         return 0;
     type_index t = declared.unqualified();
     while (type_table[t].kind == type_kind::array)
         t = type_table[t].operand.unqualified();
-    if (t != specified)
+    if (t != s.type.unqualified())
         return 0;
-    return typedef_aligned;
+    return s.typedef_aligned;
 }
 
 /*
@@ -96,9 +95,8 @@ analysis_result semantic_analysis::array_element_alignment(
     return analysis_result::well_formed;
 }
 
-analysis_result
-semantic_analysis::type_id(TypeId n, qualified_type &type,
-                           optional<uint32_t &> typedef_alignment)
+Analysed<qualified_type>
+semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(n, "dcl.name",
@@ -119,21 +117,20 @@ semantic_analysis::type_id(TypeId n, qualified_type &type,
     if (!s.has_type)
         return not_supported_because(n, "dcl.name",
                                      "a type-id whose specifiers name no type");
-    type = s.type;
+    qualified_type type = s.type;
     if (count == 1) {
         if (typedef_alignment)
             typedef_alignment.value() = s.typedef_aligned;
-        return analysis_result::well_formed;
+        return type;
     }
     declarator_meaning m;
-    r = declarator(current_declaration, n[1], type, m);
-    if (r == analysis_result::well_formed && m.has_id)
+    VTRY_SET(r, declarator(current_declaration, n[1], type, m));
+    if (m.has_id)
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
     if (typedef_alignment)
-        typedef_alignment.value() =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
-    return r;
+        typedef_alignment.value() = typedef_alignment_of(s, type);
+    return type;
 }
 
 } // namespace cplusplus

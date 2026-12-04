@@ -211,8 +211,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
         if (!to.unqualified())
             to =
                 qualified_type::make(type_table.fundamental(adjusted), cv_none);
-        bool converted = false;
-        VTRY_SET(r, conversion_function_call(n, m, to, false, converted));
+        VTRY_VALUE(converted, conversion_function_call(n, m, to, false));
         if (!converted)
             return ill_formed(n, rule, "stmt.switch");
     }

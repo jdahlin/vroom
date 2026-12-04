@@ -348,12 +348,8 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
             if (decl_specifier_seq(m[0].index(), ds, false) ==
                     analysis_result::well_formed &&
                 ds.typedef_ && ds.type.unqualified()) {
-                uint32_t td_name = tokens.identifier(declared_name.token());
-                entity_index td = entity_table.make(entity_kind::typedef_name,
-                                                    td_name, scope);
-                entity_table[td].type = ds.type;
-                entity_table[td].defined = true;
-                entity_table.bind(scope, td_name, td);
+                make_typedef_name(
+                    scope, tokens.identifier(declared_name.token()), ds.type);
             }
             unsupported.resize(u);
         }

@@ -155,8 +155,8 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
             type_table[m.type.unqualified()].kind == type_kind::class_type) {
             /* [expr.static.cast]/4: as direct-initialization, by a
                conversion function */
-            bool done = false;
-            VTRY(c, conversion_function_call(at, m, to, true, done));
+            VTRY(conversion,
+                 conversion_function_call(at, m, to, true).result());
         }
         VTRY(r, operand_value(at, m));
         const struct type &from_type = type_table[m.type.unqualified()];
@@ -243,11 +243,10 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
         /* [expr.static.cast]/4 with [dcl.init]/17.7: "the source type is a
            (possibly cv-qualified) class type, conversion functions are
            considered", then the second standard conversion sequence */
-        bool converted = false;
-        VTRY(r, conversion_function_call(at, m, to, true, converted));
+        VTRY_VALUE(converted, conversion_function_call(at, m, to, true));
         if (!converted)
             return no_cast(at, kinds);
-        VTRY_SET(r, operand_value(at, m));
+        VTRY(r, operand_value(at, m));
         return implicit_conversion(at, m, to, true);
     }
     if (kinds == cast_reinterpret && m.type.unqualified() == to.unqualified() &&
@@ -893,8 +892,9 @@ analysis_result semantic_analysis::reference_by_conversion_function(
                 "a non-const reference with several conversion functions");
     }
     return conversion_function_call(
-        at, m, qualified_type::make(referenced.unqualified(), cv_none), true,
-        converted);
+               at, m, qualified_type::make(referenced.unqualified(), cv_none),
+               true)
+        .into(converted);
 }
 
 /*
@@ -1118,17 +1118,14 @@ analysis_result semantic_analysis::cast(SyntaxRef n, expression_meaning &m)
         return not_supported_because(
             n, "expr.cast",
             "a cast expression not of the form (type-id) expression");
-    qualified_type to;
-    analysis_result r = type_id(n[1], to);
-    /* [over.over]/1: "an explicit type conversion" */
-    if (r == analysis_result::well_formed) {
-        /* [ext:gnu_float128] the operand's value is only passed on */
-        binary128_value_passes = true;
-        r = target_expression(n[3], to, m);
-        binary128_value_passes = false;
-        if (r != analysis_result::well_formed)
-            return r;
-    }
+    VTRY_VALUE(to, type_id(n[1]));
+    /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
+       operand's value is only passed on */
+    binary128_value_passes = true;
+    analysis_result r = target_expression(n[3], to, m);
+    binary128_value_passes = false;
+    if (r != analysis_result::well_formed)
+        return r;
     /* C++03 [expr.const]/1: "Floating literals can appear only if they are
        cast to integral or enumeration types." */
     bool floating_literal_to_integral =

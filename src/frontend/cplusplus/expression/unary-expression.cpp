@@ -428,7 +428,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
     uint32_t typedef_alignment = 0;
     bool packed_member = false;
     if (n.size() == 4 && n[2].is(syntax_kind::type_id)) {
-        VTRY(r, type_id(n[2], operand, typedef_alignment));
+        VTRY(r, type_id(n[2], typedef_alignment).into(operand));
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
            function-to-pointer standard conversions are not applied to the

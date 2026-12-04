@@ -504,7 +504,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         r = new_type_id(n[i++], type, bound);
     } else if (i + 2 < count && n[i + 1].is(syntax_kind::type_id)) {
         placeholder_allowed = true;
-        r = type_id(n[i + 1], type);
+        r = type_id(n[i + 1]).into(type);
         i += 3;
     } else {
         return not_supported_because(
@@ -1070,7 +1070,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 r = construct(n, type, list, object.node, value, false,
                               written);
             else if (list.size() == 1)
-                r = initialize_with(n, list[0], type, true, false, value);
+                r = initialize_with(n, list[0], type, true, false).into(value);
             else if (c &&
                      tokens.files.behavior.edition >=
                          standard_edition::cplusplus_20 &&

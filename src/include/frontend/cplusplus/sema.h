@@ -1516,6 +1516,61 @@ const char *analysis_result_name(analysis_result result);
     if (name != analysis_result::well_formed)                                  \
     return name
 
+/*
+ * Analysed<T>: what an analysis concludes, a T where it is well formed,
+ * else its analysis_result, so that a result is returned rather than
+ * written through an out-parameter, and the T of an analysis that failed
+ * cannot be read: value() of one is a bug the ASan build checks (VBUG), as
+ * optional's.  A function returning one returns its T, or an
+ * analysis_result that is not well_formed (VTRY's early return converts).
+ *
+ *     VTRY_VALUE(t, type_id(n));       T t = the value, or return the result
+ *     r = type_id(n).into(t);          the result; t = the value if well formed
+ */
+template <typename T> class Analysed
+{
+  public:
+    Analysed(T v) : stored(v)
+    {
+    }
+    Analysed(analysis_result r) : conclusion(r)
+    {
+#if VCC_ASAN
+        if (r == analysis_result::well_formed)
+            VBUG("Analysed<T> well formed without a value");
+#endif
+    }
+    analysis_result result() const
+    {
+        return conclusion;
+    }
+    const T &value() const
+    {
+#if VCC_ASAN
+        if (conclusion != analysis_result::well_formed)
+            VBUG("value() of an analysis that is not well formed");
+#endif
+        return stored;
+    }
+    /* the result, and out = the T where it is well formed (else out is
+       left as it was) */
+    analysis_result into(T &out) const
+    {
+        if (conclusion == analysis_result::well_formed)
+            out = stored;
+        return conclusion;
+    }
+
+  private:
+    T stored{};
+    analysis_result conclusion = analysis_result::well_formed;
+};
+#define VTRY_VALUE(name, ...)                                                  \
+    auto name##_analysed = (__VA_ARGS__);                                      \
+    if (name##_analysed.result() != analysis_result::well_formed)              \
+        return name##_analysed.result();                                       \
+    auto name = name##_analysed.value()
+
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
 inline analysis_result worse(analysis_result a, analysis_result b)
@@ -2911,11 +2966,16 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... the type its defining-type-id denotes; may_define: not the
+    /* ... what it declares (TypedefMeaning); may_define: not the
        declaration of a template, so it may define a class
        ([dcl.typedef]/2) */
-    analysis_result alias_type(SyntaxRef n, qualified_type &type,
-                               uint32_t &alignment, bool may_define = false);
+    struct TypedefMeaning;
+    Analysed<TypedefMeaning> alias_type(AliasDeclaration n,
+                                        bool may_define = false);
+    /* ... its alignment on the entity it declared: the typedef-name's, or
+       the class's or enumeration's whose own name it redeclares
+       ([dcl.typedef]/3) */
+    void set_typedef_alignment(entity_index declared, uint32_t alignment);
     analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
                                            uint64_t asked, uint32_t inherited,
                                            uint32_t &alignment);
@@ -3100,11 +3160,42 @@ class semantic_analysis
            is aligned so (the type table has no type for the name) */
         uint32_t typedef_aligned = 0;
     };
-    /* the alignment of typedef_aligned that applies to declared, the type
-       a declarator made of specified (arrays keep it, a pointer,
+    /* [dcl.typedef]: what a typedef-name's declaration declares, analysed
+       once: its identifier, its type and the alignment its attributes ask
+       for.  A typedef specifier's declarator (typedef_declarator), an
+       alias-declaration (alias_type, [dcl.typedef]/2) or a using typename
+       in a class ([namespace.udecl]/10) */
+    struct TypedefMeaning {
+        token_index name{};
+        qualified_type type;
+        /* 0: the type's own */
+        uint32_t alignment = 0;
+        /* as a typedef's decl-specifier-seq would give them */
+        specified specifiers() const
+        {
+            specified s;
+            s.typedef_ = true;
+            s.type = type;
+            s.has_type = true;
+            return s;
+        }
+    };
+    /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's
+       declarator, the specifiers and declarator already joined */
+    Analysed<TypedefMeaning> typedef_declarator(SyntaxRef declaration,
+                                                token_index id,
+                                                qualified_type type,
+                                                const specified &s,
+                                                uint64_t aligned);
+    /* the alignment of s.typedef_aligned that applies to declared, the
+       type a declarator made of s.type (arrays keep it, a pointer,
        reference or function does not) */
-    uint32_t typedef_alignment_of(type_index specified, qualified_type declared,
-                                  uint32_t typedef_aligned) const;
+    uint32_t typedef_alignment_of(const specified &s,
+                                  qualified_type declared) const;
+    /* [dcl.typedef]: a typedef-name name of scope for type, declared and
+       bound there */
+    entity_index make_typedef_name(entity_index scope, uint32_t name,
+                                   qualified_type type);
     analysis_result decl_specifier_seq(SyntaxRef seq, specified &s,
                                        bool parameter);
     /* [temp.explicit], [temp.expl.spec]: the function template's
@@ -3825,10 +3916,9 @@ class semantic_analysis
            type (only when the caller allows one; entity is then 0) */
         type_index dependent = 0;
     };
-    analysis_result nested_name_specifier(NestedNameSpecifier n,
-                                          nominated_scope &scope,
-                                          bool dependent_allowed = false,
-                                          bool member_pointer = false);
+    Analysed<nominated_scope>
+    nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
+                          bool member_pointer = false);
     /* whether class c's scope, for unqualified lookup of name, is to be
        passed over: found only in a dependent base ([temp.dep]/3); unknown
        when a dependent base and another one both may have it */
@@ -4774,8 +4864,14 @@ class semantic_analysis
     /* class c's members one range of class_members again
        (class-specifier.cpp) */
     void make_members_contiguous(entity_index c);
-    /* the closure's non-static data member of type type for a capture */
-    entity_index capture_member_of(entity_index closure, qualified_type type);
+    /* [class.mem]: class c's next non-static data member, name (0: unnamed,
+       as a capture's, [expr.prim.lambda.capture]/10) of type type */
+    entity_index make_data_member(entity_index c, uint32_t name,
+                                  qualified_type type);
+    /* [basic.stc.auto]: a variable of scope with automatic storage duration
+       (a parameter, a local the analysis makes), name 0 if unnamed */
+    entity_index make_automatic_variable(entity_index scope, uint32_t name,
+                                         qualified_type type);
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(entity_index e);
@@ -5252,8 +5348,8 @@ class semantic_analysis
     /* [expr.comma] */
     analysis_result comma(SyntaxRef n, expression_meaning &m);
     /* a type-id ([dcl.name]) */
-    analysis_result type_id(TypeId n, qualified_type &type,
-                            optional<uint32_t &> typedef_alignment = {});
+    Analysed<qualified_type>
+    type_id(TypeId n, optional<uint32_t &> typedef_alignment = {});
     analysis_result alignment_specifier(AlignmentSpecifier n,
                                         uint64_t &alignment);
     SyntaxElement class_head_name(SyntaxRef head) const;
@@ -6778,9 +6874,7 @@ class semantic_analysis
     uint8_t declaration_access = 0;
     /* [dcl.typedef] in a class: a member typedef-name */
     analysis_result member_typedef(entity_index c, SyntaxRef declaration,
-                                   token_index id, qualified_type type,
-                                   const specified &s,
-                                   const declarator_meaning &m, uint8_t access);
+                                   const TypedefMeaning &t, uint8_t access);
     analysis_result member_bit_field(entity_index c, SyntaxRef declaration,
                                      SyntaxElement d, const specified &s,
                                      uint8_t access);
@@ -7472,7 +7566,8 @@ class semantic_analysis
     bool template_id_name(SyntaxRef id, lookup_result &x, entity_index &named,
                           entity_index qualifier = 0) const;
     /* [temp.alias]/1: an alias template defined at namespace scope */
-    analysis_result alias_template_definition(SyntaxRef n, SyntaxRef alias);
+    analysis_result alias_template_definition(SyntaxRef n,
+                                              AliasDeclaration alias);
     /* [temp.alias]/2: the type a simple-template-id naming the alias
        template at denotes */
     /* [ext:clang_builtin_templates] __builtin_common_type<Template,
@@ -9717,10 +9812,8 @@ class semantic_analysis
                                                owned_array<SyntaxRef> &bodies);
     /* [over.match.conv]: the conversion function of m's class that converts
        it to to (0 when none does); the call in m */
-    analysis_result conversion_function_call(SyntaxRef at,
-                                             expression_meaning &m,
-                                             qualified_type to, bool direct,
-                                             bool &converted);
+    Analysed<bool> conversion_function_call(SyntaxRef at, expression_meaning &m,
+                                            qualified_type to, bool direct);
     /* the operator-function-id node id as a declarator-id */
     analysis_result operator_function_id(OperatorFunctionId id,
                                          declarator_meaning &m);
@@ -9858,9 +9951,10 @@ class semantic_analysis
         SyntaxElement right_syntax, expression_meaning &right, bool &handled,
         expression_meaning &m);
     /* the initialization of type from the analysed expression m */
-    analysis_result initialize_with(SyntaxRef at, expression_meaning &m,
-                                    qualified_type type, bool direct, bool list,
-                                    initialized_value &result);
+    Analysed<initialized_value> initialize_with(SyntaxRef at,
+                                                expression_meaning &m,
+                                                qualified_type type,
+                                                bool direct, bool list);
     analysis_result same_type_copy(SyntaxRef at, expression_meaning &m,
                                    qualified_type type, constness evaluation,
                                    initialized_value &result);

@@ -199,8 +199,7 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
                of the identifier of D is "derived-declarator-type-list
                cv-qualifier-seq pointer to member of class
                nested-name-specifier of type T"." */
-            nominated_scope scope;
-            VTRY(r, nested_name_specifier(c, scope, true, true));
+            VTRY_VALUE(scope, nested_name_specifier(c, true, true));
             if (!scope.global && !scope.dependent &&
                 (is_namespace(scope.entity) ||
                  entity_table[scope.entity].kind == entity_kind::enumeration))
@@ -1434,8 +1433,7 @@ bool semantic_analysis::declared_by(entity_index e, SyntaxRef node) const
 analysis_result semantic_analysis::declarator_qualifier(SyntaxRef nested,
                                                         declarator_meaning &m)
 {
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(nested, scope));
+    VTRY_VALUE(scope, nested_name_specifier(nested));
     if (at_block_scope() || function_state.active ||
         (defining_class && !friend_declarator)) {
         /* (clang warns of a class's own name as extra qualification, and

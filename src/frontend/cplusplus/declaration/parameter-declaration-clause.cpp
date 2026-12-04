@@ -937,8 +937,7 @@ semantic_analysis::dynamic_exception_types(SyntaxRef n, bool member,
         }
         if (!c.is(syntax_kind::type_id))
             continue;
-        qualified_type type;
-        VTRY(r, type_id(c, type));
+        VTRY_VALUE(type, type_id(c));
         types.append(type.unqualified().index());
         qualified_type base = type;
         const struct type *t = &type_table[base.unqualified()];

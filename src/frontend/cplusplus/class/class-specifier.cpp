@@ -543,8 +543,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             return ill_formed(
                 n, "a qualified class definition inside a class or function",
                 "class.pre");
-        nominated_scope q;
-        VTRY(qr, nested_name_specifier(head_qualifier, q));
+        VTRY_VALUE(q, nested_name_specifier(head_qualifier));
         if (!is_namespace(q.entity)) {
             /* [class.nest]/3: "If class X is defined in a namespace scope,
                a nested class Y may be declared in class X and later defined
@@ -1411,8 +1410,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        nominated_scope q;
-        VTRY(r, nested_name_specifier(e[at], q));
+        VTRY_VALUE(q, nested_name_specifier(e[at]));
         token_index t = e[at + 1].token();
         lookup_result found = lookup_qualified(q.entity, tokens.identifier(t),
                                                lookup_filter::types);
@@ -1480,8 +1478,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         bool qualified = false;
         SyntaxElement id = e[at];
         if (count >= 3) {
-            nominated_scope q;
-            VTRY(r, nested_name_specifier(e[at], q));
+            VTRY_VALUE(q, nested_name_specifier(e[at]));
             scope = q.entity;
             qualified = true;
             id = e[at + static_cast<uint32_t>(count - 2)];
@@ -2228,15 +2225,14 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
-            qualified_type type;
-            uint32_t alignment = 0;
-            analysis_result r = alias_type(a, type, alignment, true);
-            if (r != analysis_result::well_formed) {
+            Analysed<TypedefMeaning> alias = alias_type(a, true);
+            if (analysis_result r = alias.result();
+                r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
                    later use in the class finds that, not a name of an
                    enclosing class or its bases (LLVM's
                    SDNode::use_iterator::value_type before value_type *) */
-                uint32_t name = tokens.identifier(a.first_token() + 1);
+                uint32_t name = tokens.identifier(a.identifier().token());
                 if (r == analysis_result::unsupported && name &&
                     !entity_table.find(c, name)) {
                     entity_index held =
@@ -2246,16 +2242,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                 }
                 return r;
             }
-            specified s;
-            s.typedef_ = true;
-            s.type = type;
-            s.has_type = true;
-            VTRY_SET(r, member_typedef(c, a, a.first_token() + 1, type, s,
-                                       declarator_meaning(), access));
-            if (r == analysis_result::well_formed && alignment)
-                entity_table[last_declared].set(&entity_details::alignment,
-                                                alignment);
-            return r;
+            return member_typedef(c, a, alias.value(), access);
         },
         [&](TemplateDeclaration t) {
             return member_template_declaration(c, t, access);
@@ -3077,8 +3064,19 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(
             declaration, "dcl.type",
             "a member declaration without a type specifier");
-    if (s.typedef_)
-        return member_typedef(c, declaration, m.id, type, s, m, access);
+    if (s.typedef_) {
+        if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
+            ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) ||
+            m.section)
+            return not_supported_because(declaration, "dcl.typedef",
+                                         "a member typedef with a specifier "
+                                         "or attribute");
+        uint64_t aligned = m.aligned;
+        if (s.aligned > aligned)
+            aligned = s.aligned;
+        VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
+        return member_typedef(c, declaration, t, access);
+    }
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
@@ -3688,19 +3686,14 @@ analysis_result semantic_analysis::member_declarator(
         /* its offset is the layout's, at the closing }
            ([abi:class-types]), with [ext:gnu_attributes]' aligned and
            packed */
-        e = entity_table.make(entity_kind::variable, name, c);
-        entity_table[e].type = type;
-        entity_table[e].nonstatic_member = true;
-        entity_table[e].mutable_member = s.mutable_;
-        entity_table[e].defined = true;
-        entity_table[e].field = entity_table[c].member_count;
-        entity_table[e].set(&entity_details::alignment,
-                            static_cast<uint32_t>(m.aligned));
         /* [ext:gnu_attributes] a member of a typedef-name's type declared
            with aligned */
-        uint32_t named =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
+        uint32_t named = typedef_alignment_of(s, type);
         VTRY(checked, array_element_alignment(declaration, type, named));
+        e = make_data_member(c, name, type);
+        entity_table[e].mutable_member = s.mutable_;
+        entity_table[e].set(&entity_details::alignment,
+                            static_cast<uint32_t>(m.aligned));
         if (named > entity_table[e].details().alignment)
             entity_table[e].set(&entity_details::alignment, named);
         entity_table[e].gnu_flags =
@@ -3709,10 +3702,6 @@ analysis_result semantic_analysis::member_declarator(
            declarator's */
         entity_table[e].no_unique_address =
             ((s.gnu_flags | m.gnu_flags) & gnu_no_unique_address) != 0;
-        /* (a class analysed since added its members after c's) */
-        make_members_contiguous(c);
-        class_members.append(e);
-        entity_table[c].member_count++;
     }
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;
@@ -3756,26 +3745,13 @@ analysis_result semantic_analysis::member_declarator(
  * the class ([dcl.typedef]/3 allows one at namespace scope; [class.mem]/5
  * not in a class) and attributes on it have no rules yet.
  */
-analysis_result semantic_analysis::member_typedef(
-    entity_index c, SyntaxRef declaration, token_index id, qualified_type type,
-    const specified &s, const declarator_meaning &m, uint8_t access)
+analysis_result semantic_analysis::member_typedef(entity_index c,
+                                                  SyntaxRef declaration,
+                                                  const TypedefMeaning &t,
+                                                  uint8_t access)
 {
-    if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
-        ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) || m.section ||
-        m.asm_label)
-        return not_supported_because(declaration, "dcl.typedef",
-                                     "a member typedef with a specifier, "
-                                     "attribute or asm label");
-    /* [ext:gnu_attributes] */
-    uint64_t asked = m.aligned;
-    if (s.aligned > asked)
-        asked = s.aligned;
-    uint32_t alignment = 0;
-    VTRY(checked,
-         typedef_name_alignment(declaration, type, asked,
-                                typedef_alignment_of(s.type.unqualified(), type,
-                                                     s.typedef_aligned),
-                                alignment));
+    token_index id = t.name;
+    qualified_type type = t.type;
     uint32_t name = tokens.identifier(id);
     if (name == entity_table[c].name)
         return ill_formed_at_token(id,
@@ -3808,16 +3784,12 @@ analysis_result semantic_analysis::member_typedef(
                 "a member typedef of an already declared name");
         hides = prior;
     }
-    entity_index e = entity_table.make(entity_kind::typedef_name, name, c);
+    entity_index e = make_typedef_name(c, name, type);
     if (hides)
         entity_table[e].set(&entity_details::hidden_type, hides);
-    entity_table[e].type = type;
-    entity_table[e].defined = true;
     entity_table[e].access = access;
-    if (alignment)
-        entity_table[e].set(&entity_details::alignment, alignment);
+    set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
-    entity_table.bind(c, name, e);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
        enumeration) the declaration defines is its name for linkage
@@ -4653,8 +4625,7 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
                                      "an alignas specifier of an unhandled "
                                      "form, such as a pack expansion");
     if (n[2].is(syntax_kind::type_id)) {
-        qualified_type t;
-        VTRY(r, type_id(n[2], t));
+        VTRY_VALUE(t, type_id(n[2]));
         const struct type &record = type_table[t.unqualified()];
         if (record.kind == type_kind::function ||
             (record.kind == type_kind::array && !record.bound_known))

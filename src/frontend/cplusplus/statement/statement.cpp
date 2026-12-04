@@ -1166,9 +1166,9 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
                           "over.match.conv");
     bool converted = false;
     if (followed && types == 1) {
-        VTRY(r,
-             conversion_function_call(at, m, qualified_type::make(to, cv_none),
-                                      false, converted));
+        VTRY(r, conversion_function_call(
+                    at, m, qualified_type::make(to, cv_none), false)
+                    .into(converted));
     }
     if (!converted)
         return not_supported_because(

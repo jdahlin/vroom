@@ -149,8 +149,7 @@ analysis_result semantic_analysis::type_constraint_satisfied(SyntaxElement q,
                                      "a type-constraint of an unhandled form");
     entity_index named = 0;
     if (name_at) {
-        nominated_scope ns;
-        VTRY(nr, nested_name_specifier(q[0].index(), ns));
+        VTRY_VALUE(ns, nested_name_specifier(q[0].index()));
         if (!ns.entity)
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");
@@ -991,7 +990,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
             if (r == analysis_result::well_formed)
                 type = spelled.type;
         } else {
-            r = type_id(written, type);
+            r = type_id(written).into(type);
         }
         if (expansion && r == analysis_result::well_formed)
             type = qualified_type::make(type_table.pack_expansion_of(type),
@@ -1386,7 +1385,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
             nominated_scope ns;
             entity_index saved = current_scope;
             current_scope = lookup_scope;
-            analysis_result nr = nested_name_specifier(q[0], ns);
+            analysis_result nr = nested_name_specifier(q[0]).into(ns);
             current_scope = saved;
             if (nr != analysis_result::well_formed)
                 return nr;

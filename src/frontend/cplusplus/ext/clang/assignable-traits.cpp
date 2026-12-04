@@ -118,9 +118,8 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
                                                           int which,
                                                           expression_meaning &m)
 {
-    qualified_type t, u;
-    VTRY(r, type_id(n[2], t));
-    VTRY_SET(r, type_id(n[4], u));
+    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(u, type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -155,9 +154,9 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
         substitution_mark mark = mark_substitution();
         substituting++;
         unevaluated++;
-        r = assignment_of(n, n.first_token(), preprocessing_op_or_punc::EQUAL,
-                          SyntaxElement{}, SyntaxElement{}, left, right,
-                          result);
+        analysis_result r = assignment_of(
+            n, n.first_token(), preprocessing_op_or_punc::EQUAL,
+            SyntaxElement{}, SyntaxElement{}, left, right, result);
         unevaluated--;
         substituting--;
         if (r == analysis_result::ill_formed) {
@@ -212,9 +211,8 @@ analysis_result
 semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                                                    expression_meaning &m)
 {
-    qualified_type t, u;
-    VTRY(r, type_id(n[2], t));
-    VTRY_SET(r, type_id(n[4], u));
+    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(u, type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -283,7 +281,7 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             expression_node(semantic_kind::constant, from, n.first_token());
         initialized_value made;
         bool ok = false;
-        VTRY_SET(r, try_initialization(n, from, t, which != 2, made, ok));
+        VTRY(r, try_initialization(n, from, t, which != 2, made, ok));
         if (ok) {
             if (!made.node ||
                 semantics[made.node].kind != semantic_kind::bind_reference)

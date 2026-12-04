@@ -1127,13 +1127,13 @@ bool semantic_analysis::argument_dependent_lookup(
  * nominate.  A simple-template-id names its class template's
  * specialization; a decltype-specifier has no rules yet.
  */
-analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
-                                                         nominated_scope &scope,
-                                                         bool dependent_allowed,
-                                                         bool member_pointer)
+Analysed<semantic_analysis::nominated_scope>
+semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
+                                         bool dependent_allowed,
+                                         bool member_pointer)
 {
     bool qualified = false;
-    scope = nominated_scope();
+    nominated_scope scope;
     size_t part_count = 0;
     for (auto counted : n.parts()) {
         (void)counted;
@@ -1430,7 +1430,7 @@ analysis_result semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
         return not_supported_because(
             n, "basic.lookup.qual",
             "a nested-name-specifier with no named part");
-    return analysis_result::well_formed;
+    return scope;
 }
 
 /* c, a class template's specialization, has no definition to instantiate:

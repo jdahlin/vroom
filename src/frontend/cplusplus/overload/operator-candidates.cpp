@@ -1147,8 +1147,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         compared_pointer_type(type_table, other->type);
                     bool converted = false;
                     if (to.unqualified()) {
-                        VTRY(tr, conversion_function_call(n, op_val, to, false,
-                                                          converted));
+                        VTRY(tr, conversion_function_call(n, op_val, to, false)
+                                     .into(converted));
                     }
                     if (converted)
                         return analysis_result::well_formed;
@@ -1271,9 +1271,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         n, "over.built",
                         "a built-in operator on a class with no non-class "
                         "conversion target");
-                bool converted = false;
-                VTRY(cr, conversion_function_call(n, op_val, target, false,
-                                                  converted));
+                VTRY_VALUE(converted,
+                           conversion_function_call(n, op_val, target, false));
                 if (!converted)
                     return not_supported_because(
                         n, "over.built",

@@ -1132,8 +1132,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
                                      "a qualified-id of an unhandled form");
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n.nested_name_specifier(), scope));
+    VTRY_VALUE(scope, nested_name_specifier(n.nested_name_specifier()));
     token_index t = 0;
     uint32_t name = 0;
     if (n.identifier()) {
@@ -1288,8 +1287,7 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
         return not_supported_because(
             n, "temp.names",
             "a qualified template-id without an identifier and arguments");
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n[0], scope));
+    VTRY_VALUE(scope, nested_name_specifier(n[0]));
     token_index t = id[0].token();
     if (is_namespace(scope.entity)) {
         lookup_result x = lookup_qualified(scope.entity, tokens.identifier(t),
@@ -1395,7 +1393,7 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
     template_ref ft = group[0];
     owned_array<SyntaxElement> written;
     owned_array<bool> expansion;
-    VTRY_SET(r, written_arguments_of(id, written, expansion));
+    VTRY(r, written_arguments_of(id, written, expansion));
     const function_template &of = function_templates[ft];
     uint32_t parameters = of.parameter_count;
     bool trailing_pack = parameters && template_parameter_is_pack(
@@ -1484,7 +1482,8 @@ entity_index semantic_analysis::qualified_naming_class(SyntaxRef n)
         return naming;
     size_t uses_before = name_uses.size();
     nominated_scope q;
-    if (nested_name_specifier(n[0], q, false) == analysis_result::well_formed &&
+    if (nested_name_specifier(n[0], false).into(q) ==
+            analysis_result::well_formed &&
         !q.dependent && q.entity &&
         entity_table[q.entity].kind == entity_kind::class_type)
         naming = q.entity;

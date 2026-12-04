@@ -570,21 +570,16 @@ void semantic_analysis::begin_translation_unit()
     {
         static const char name[] = "__builtin_va_list";
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
-        entity_index e = entity_table.make(entity_kind::typedef_name, id, 0);
+        type_index va_list =
+            type_table.fundamental(fundamental_type::builtin_va_list);
         if (tokens.files.behavior.va_list_is_array) {
             /* x86-64 System V: struct __va_list_tag[1] */
             qualified_type tag = qualified_type::make(
                 type_table.fundamental(fundamental_type::builtin_va_list_tag),
                 cv_none);
-            entity_table[e].type =
-                qualified_type::make(type_table.array_of(tag, 1), cv_none);
-        } else {
-            entity_table[e].type = qualified_type::make(
-                type_table.fundamental(fundamental_type::builtin_va_list),
-                cv_none);
+            va_list = type_table.array_of(tag, 1);
         }
-        entity_table[e].defined = true;
-        entity_table.bind(0, id, e);
+        make_typedef_name(0, id, qualified_type::make(va_list, cv_none));
     }
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
@@ -594,11 +589,9 @@ void semantic_analysis::begin_translation_unit()
                         {"__uint128_t", fundamental_type::unsigned_int128}};
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
-        entity_index e = entity_table.make(entity_kind::typedef_name, id, 0);
-        entity_table[e].type =
-            qualified_type::make(type_table.fundamental(t.type), cv_none);
-        entity_table[e].defined = true;
-        entity_table.bind(0, id, e);
+        make_typedef_name(
+            0, id,
+            qualified_type::make(type_table.fundamental(t.type), cv_none));
     }
 }
 

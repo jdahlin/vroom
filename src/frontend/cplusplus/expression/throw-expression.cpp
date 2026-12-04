@@ -115,8 +115,7 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         place.evaluation = constness::not_constant;
         place.node = expression_node(semantic_kind::indirection, place,
                                      n.first_token(), pointer.node);
-        initialized_value value;
-        VTRY_SET(r, initialize_with(n, operand, object, false, false, value));
+        VTRY_VALUE(value, initialize_with(n, operand, object, false, false));
         if (value.node) {
             semantic_node &v = semantics[value.node];
             if (v.kind == semantic_kind::construct)

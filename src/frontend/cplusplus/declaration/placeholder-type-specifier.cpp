@@ -786,7 +786,7 @@ analysis_result semantic_analysis::deduced_initialization(
         entity_table[e].unnamed_type_linkage = true;
     }
     VTRY_SET(r, deduced_type_supported(n, type));
-    return initialize_with(n, m, type, direct, list, value);
+    return initialize_with(n, m, type, direct, list).into(value);
 }
 
 /*
@@ -1167,7 +1167,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
                     cv & (cv_const | cv_volatile))),
                 cv_none);
         }
-        r = type_id(trailing[1], returned);
+        r = type_id(trailing[1]).into(returned);
     }
     current_scope = outer;
     function_parameters.clear();

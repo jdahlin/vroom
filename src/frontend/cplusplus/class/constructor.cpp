@@ -1853,9 +1853,8 @@ analysis_result semantic_analysis::construct(
                 arguments[0], unqualified, true, ambiguous, unknown);
             if (conv && entity_table[conv].explicit_ && !ambiguous &&
                 !unknown) {
-                bool converted = false;
-                VTRY(r, conversion_function_call(at, arguments[0], unqualified,
-                                                 true, converted));
+                VTRY_VALUE(converted, conversion_function_call(
+                                          at, arguments[0], unqualified, true));
                 if (converted &&
                     arguments[0].type.unqualified() == type.unqualified())
                     return construct(at, type, arguments, object, result, copy);
@@ -1931,8 +1930,8 @@ analysis_result semantic_analysis::construct(
                 /* user-defined conversion to c (e.g. Src::operator Dst()) */
                 qualified_type dst =
                     qualified_type::make(type.unqualified(), cv_none);
-                VTRY(r, initialize_with(at, arguments[0], dst, false, false,
-                                        result));
+                VTRY(r, initialize_with(at, arguments[0], dst, false, false)
+                            .into(result));
                 return analysis_result::well_formed;
             }
         }
@@ -1981,13 +1980,15 @@ analysis_result semantic_analysis::construct(
             VTRY(targeted, target_expression(written_arguments.value()[i], p[i],
                                              function_value));
             VTRY(initialized,
-                 initialize_with(at, function_value, p[i], false, false, one));
+                 initialize_with(at, function_value, p[i], false, false)
+                     .into(one));
         } else if (arguments[i].overload_name) {
             return not_supported_because(
                 at, "over.over",
                 "an overload set argument of a construction not written");
         } else {
-            VTRY(r, initialize_with(at, arguments[i], p[i], false, false, one));
+            VTRY(r, initialize_with(at, arguments[i], p[i], false, false)
+                        .into(one));
         }
         nodes.append(one.node);
     }
@@ -2533,10 +2534,10 @@ analysis_result semantic_analysis::ctor_initializer(
                         arguments[0], unqualified, true, ambiguous, unknown);
                     if (conv && entity_table[conv].explicit_ && !ambiguous &&
                         !unknown) {
-                        bool converted = false;
-                        VTRY(cr, conversion_function_call(item, arguments[0],
-                                                          unqualified, true,
-                                                          converted));
+                        VTRY(conversion,
+                             conversion_function_call(item, arguments[0],
+                                                      unqualified, true)
+                                 .result());
                     }
                 }
                 /* [dcl.init]/17.6.1: a member initialized from a prvalue of
@@ -2554,8 +2555,9 @@ analysis_result semantic_analysis::ctor_initializer(
                        copy and move constructors do (as a variable's
                        initializer, initialize_with), also for a trivially
                        copyable class with a user-provided constructor */
-                    VTRY(rv, initialize_with(item, arguments[0], type, true,
-                                             false, value));
+                    VTRY(rv,
+                         initialize_with(item, arguments[0], type, true, false)
+                             .into(value));
                     set_slot(
                         slot, id,
                         subobject_store(object, type, id, value.node, true));
@@ -2634,7 +2636,8 @@ analysis_result semantic_analysis::ctor_initializer(
                         } else if (expanded.size() == 1 &&
                                    !entity_table[e].base_subobject) {
                             r = initialize_with(item, expanded[0], type, true,
-                                                false, value);
+                                                false)
+                                    .into(value);
                         } else {
                             return not_supported_because(
                                 item, "temp.variadic",
@@ -2694,7 +2697,8 @@ analysis_result semantic_analysis::ctor_initializer(
                             item, "class.base.init",
                             "a base class initialized from a single "
                             "expression that is not a constructor call");
-                    r = initialize_with(item, source, type, true, false, value);
+                    r = initialize_with(item, source, type, true, false)
+                            .into(value);
                 } else {
                     r = initialize_from(item, init, type, true, false, value);
                 }
@@ -4021,7 +4025,8 @@ analysis_result semantic_analysis::inherited_base_construct(
         VTRY_SET(
             r, initialize_with(current_declaration, from,
                                type_table.parameters(function.unqualified())[i],
-                               false, false, one));
+                               false, false)
+                   .into(one));
         nodes.append(one.node);
     }
     expression_meaning made;
@@ -4430,8 +4435,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                     "a member of rvalue reference type (defined as deleted)");
             if (record.kind == type_kind::lvalue_reference)
                 from.category = value_category::lvalue;
-            initialized_value bound;
-            VTRY_SET(r, initialize_with(n, from, type, true, false, bound));
+            VTRY_VALUE(bound, initialize_with(n, from, type, true, false));
             statements.append(subobject_store(object, type, at, bound.node));
             continue;
         }
@@ -4996,8 +5000,8 @@ analysis_result semantic_analysis::class_direct_initialization(
         }
         if (convert) {
             expression_meaning conv = arguments[0];
-            bool converted = false;
-            VTRY(cr, conversion_function_call(n, conv, type, true, converted));
+            VTRY_VALUE(converted,
+                       conversion_function_call(n, conv, type, true));
             if (converted && conv.type.unqualified() == type.unqualified()) {
                 if (conv.category == value_category::prvalue) {
                     m = conv;
@@ -5089,7 +5093,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                     "constructors from other than its own or a derived type");
             }
         } else {
-            r = initialize_with(n, arguments[0], type, true, false, value);
+            r = initialize_with(n, arguments[0], type, true, false).into(value);
         }
     } else if (is_aggregate(c) && arguments.empty()) {
         /* T() of an aggregate with default member initializers:

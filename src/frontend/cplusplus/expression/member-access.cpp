@@ -642,8 +642,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     } else if (n[2].is(syntax_kind::qualified_id) && n[2].size() >= 2 &&
                n[2][0].is(syntax_kind::nested_name_specifier)) {
         /* [expr.ref]/4: E1.B::m or E1->B::m */
-        nominated_scope qscope;
-        VTRY(qr, nested_name_specifier(n[2][0], qscope, false));
+        VTRY_VALUE(qscope, nested_name_specifier(n[2][0], false));
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
             entity_table[qscope.entity].kind != entity_kind::class_type ||

@@ -431,7 +431,7 @@ bool semantic_analysis::collect_written_expansion(
         qualified_type t;
         {
             expansion_scope expanding_pattern(*this, true, 0, true);
-            ok = type_id(a, t) == analysis_result::well_formed;
+            ok = type_id(a).into(t) == analysis_result::well_formed;
         }
         unsupported.resize(unsupported_before);
         written_binding b;
@@ -470,7 +470,7 @@ entity_index semantic_analysis::placeholder_template_named(SyntaxElement x)
             return 0;
         nominated_scope scope;
         size_t unsupported_before = unsupported.size();
-        analysis_result r = nested_name_specifier(x[0], scope, false);
+        analysis_result r = nested_name_specifier(x[0], false).into(scope);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed || !scope.entity)
             return 0;
@@ -514,7 +514,7 @@ void semantic_analysis::collect_written_casts(
     if (operand_type_id) {
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(operand_type_id, t);
+        analysis_result r = type_id(operand_type_id).into(t);
         unsupported.resize(unsupported_before);
         if (r == analysis_result::well_formed) {
             written_binding b;
@@ -593,7 +593,7 @@ void semantic_analysis::collect_written_casts(
         x[1].is(syntax_kind::type_id)) {
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(x[1], t);
+        analysis_result r = type_id(x[1]).into(t);
         unsupported.resize(unsupported_before);
         if (r == analysis_result::well_formed) {
             written_binding b;
@@ -721,7 +721,7 @@ void semantic_analysis::collect_written_casts(
         size_t unsupported_before = unsupported.size();
         SyntaxRef r = x;
         nominated_scope scope;
-        bool ok = nested_name_specifier(x[1], scope, true) ==
+        bool ok = nested_name_specifier(x[1], true).into(scope) ==
                       analysis_result::well_formed &&
                   scope.dependent;
         if (ok) {
@@ -778,7 +778,7 @@ void semantic_analysis::collect_written_casts(
                     {
                         expansion_scope expanding_scope(*this, expanded, k,
                                                         true);
-                        ok = type_id(a, t) == analysis_result::well_formed;
+                        ok = type_id(a).into(t) == analysis_result::well_formed;
                     }
                     if (ok) {
                         written_binding a2;
@@ -848,7 +848,7 @@ void semantic_analysis::collect_written_casts(
                 continue;
             size_t unsupported_before = unsupported.size();
             qualified_type t;
-            analysis_result r = type_id(a, t);
+            analysis_result r = type_id(a).into(t);
             unsupported.resize(unsupported_before);
             if (r != analysis_result::well_formed)
                 continue;
@@ -906,7 +906,7 @@ void semantic_analysis::collect_written_bindings(
                                         preprocessing_op_or_punc::ELLIPSIS);
             expansion_scope expanding_pattern(*this, !packs.empty() || ellipsis,
                                               0, true);
-            r = type_id(n, t);
+            r = type_id(n).into(t);
         }
         for (size_t k = packs.size(); k-- > 0;)
             entity_table[packs[k]] = saved[k];

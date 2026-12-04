@@ -315,7 +315,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
     if (!nested)
         return false;
     nominated_scope ns;
-    analysis_result nr = nested_name_specifier(nested.index(), ns);
+    analysis_result nr = nested_name_specifier(nested.index()).into(ns);
     if (nr != analysis_result::well_formed) {
         result = nr;
         return true;
@@ -377,7 +377,7 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!nested)
         return false;
     nominated_scope ns;
-    analysis_result nr = nested_name_specifier(nested.index(), ns);
+    analysis_result nr = nested_name_specifier(nested.index()).into(ns);
     if (nr != analysis_result::well_formed) {
         result = nr;
         return true;
@@ -498,7 +498,8 @@ analysis_result semantic_analysis::class_specialization_definition(
         if (member_partial_class)
             ns.entity = member_partial_class;
         else {
-            analysis_result nr = nested_name_specifier(nested_part.index(), ns);
+            analysis_result nr =
+                nested_name_specifier(nested_part.index()).into(ns);
             if (nr != analysis_result::well_formed)
                 return nr;
         }

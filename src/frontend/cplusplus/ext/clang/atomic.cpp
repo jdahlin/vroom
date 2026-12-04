@@ -53,8 +53,7 @@ node_index parser::clang_atomic_type_specifier()
 analysis_result semantic_analysis::clang_atomic_type(SyntaxRef n,
                                                      qualified_type &type)
 {
-    qualified_type value;
-    VTRY(r, type_id(n[2], value));
+    VTRY_VALUE(value, type_id(n[2]));
     type_kind k = type_table[value.unqualified()].kind;
     if (value.cv() || k == type_kind::array || k == type_kind::function ||
         k == type_kind::atomic || k == type_kind::lvalue_reference ||

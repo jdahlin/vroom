@@ -18,13 +18,14 @@ namespace cplusplus
  * scope, not declared before: its defining-type-id is analysed with the
  * template-parameters' types, then per template-id (alias_template_type).
  */
-analysis_result semantic_analysis::alias_template_definition(SyntaxRef n,
-                                                             SyntaxRef alias)
+analysis_result
+semantic_analysis::alias_template_definition(SyntaxRef n,
+                                             AliasDeclaration alias)
 {
     entity_index outer = current_scope;
     owned_array<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
-    uint32_t name = tokens.identifier(alias.first_token() + 1);
+    uint32_t name = tokens.identifier(alias.identifier().token());
     if (entity_index prior = entity_table.find(outer, name)) {
         /* a redeclaration of the same tokens (libc++'s __swap_result_t in
            two headers), [ext.clang] as clang accepts it; [temp.alias] has no
@@ -47,12 +48,10 @@ analysis_result semantic_analysis::alias_template_definition(SyntaxRef n,
         return not_supported_because(n, "temp.param",
                                      "an alias template parameter with no "
                                      "default after a defaulted one");
-    qualified_type pattern;
     entity_index saved_scope = current_scope;
     current_scope = scope;
     size_t unsupported_before = unsupported.size();
-    uint32_t pattern_alignment = 0;
-    r = alias_type(alias, pattern, pattern_alignment);
+    r = alias_type(alias).result();
     current_scope = saved_scope;
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,
@@ -302,17 +301,19 @@ analysis_result semantic_analysis::alias_template_specialization(
     current_scope = scope;
     lookup_horizon = ft.declaration.first_token();
     expanding = false;
-    qualified_type t;
-    uint32_t alignment = 0;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
-    {
+    Analysed<TypedefMeaning> expansion = [&] {
         scoped_value<alias_locus> locus(
             substituted_alias, {scope, entity_table[ft.entity].enclosing,
                                 ft.declaration.first_token()});
         diagnostics_suppressed_if hush(diagnostics, opaque);
-        r = alias_type(ft.definition, t, alignment);
-    }
+        return alias_type(AliasDeclaration(ft.definition));
+    }();
+    r = expansion.result();
+    qualified_type t;
+    if (r == analysis_result::well_formed)
+        t = expansion.value().type;
     current_scope = saved_scope;
     lookup_horizon = saved_horizon;
     expanding = saved_expanding;
@@ -354,7 +355,7 @@ analysis_result semantic_analysis::alias_template_specialization(
     if (r != analysis_result::well_formed)
         return r;
     /* [ext:gnu_attributes] (a template-id has no typedef-name to keep it) */
-    if (alignment)
+    if (expansion.value().alignment)
         return not_supported_because(
             id, "ext.gnu", "an alias template with an alignment of its own");
     /* a cv-qualified type (alias<const T>) to a caller that takes its cv;
