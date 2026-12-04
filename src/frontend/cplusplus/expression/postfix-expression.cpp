@@ -3951,8 +3951,16 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
        the first of the set and names the chosen one only since (a static
        member function's overload declared after the first) */
     if (called && !unevaluated &&
-        entity_table[called].kind == entity_kind::function)
+        entity_table[called].kind == entity_kind::function) {
+        /* ([temp.inst]/1: a postponed body ill-formed for these arguments
+           is this declaration's error, instantiate_pending, as for a
+           function named by its node, expression_node) */
+        if (!instantiation_depth &&
+            !entity_table[called].details().member_needed_by)
+            entity_table[called].set(&entity_details::member_needed_by,
+                                     current_declaration);
         mark_needed(called);
+    }
     if (member) {
         /* the member function, as an lvalue of its type; the object's
            address is its implicit object argument ([over.match.funcs]/4) */

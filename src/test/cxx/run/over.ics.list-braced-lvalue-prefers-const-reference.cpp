@@ -15,6 +15,14 @@ struct Set {
     static int number(int &&) { return 2; }
 };
 
+/* [over.ics.list]/9, [over.ics.rank]/3.2.3: {} value-initializes a
+   temporary, an rvalue, for either reference: T&& is chosen (clang's
+   over.ics.list/p6.cpp), for a scalar and for a class */
+template <class U> struct Pick {
+    static int foo(const U &) { return 1; }
+    static int foo(U &&) { return 2; }
+};
+
 T *make(T *p)
 {
     return p;
@@ -43,5 +51,13 @@ int main()
     int i = 3;
     if (Set::number({i}) != 1)
         return 7;
+    if (Pick<int>::foo({}) != 2)
+        return 8;
+    if (Pick<T>::foo({}) != 2)
+        return 9;
+    if (Pick<T>::foo({5}) != 2)
+        return 10;
+    if (Pick<T>::foo({t}) != 1)
+        return 11;
     return k - 4;
 }
