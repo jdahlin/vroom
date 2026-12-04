@@ -119,13 +119,9 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
        a base class are the derived class's; each base's are looked at the
        same way (a derived class's function that hides a base's of the same
        type is not told apart: assumed to convert) */
-    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++)
+    for (entity_index base_index : bases_of(c))
         if (converts_to_non_class(
-                type_table
-                    [entity_table
-                         [class_bases[entity_table[c].details().first_base + i]]
-                             .type.unqualified()]
-                        .entity,
+                type_table[entity_table[base_index].type.unqualified()].entity,
                 explicit_counts))
             return true;
     for (entity_index f = own_conversion_functions(c); f;
@@ -226,11 +222,9 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
     const entity &x = entity_table[c];
     if (x.kind != entity_kind::class_type)
         return true;
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base : bases_of(x))
         if (converts_to_callable(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base].type.unqualified()].entity))
             return true;
     for (entity_index f = own_conversion_functions(c); f;
          f = entity_table[f].details().next_overload) {
@@ -369,11 +363,9 @@ bool semantic_analysis::call_surrogates_lose(
     const entity &x = entity_table[c];
     if (x.kind != entity_kind::class_type)
         return false;
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base_index : bases_of(x))
         if (!call_surrogates_lose(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity,
+                type_table[entity_table[base_index].type.unqualified()].entity,
                 calls))
             return false;
     for (entity_index f = own_conversion_functions(c); f;
@@ -396,13 +388,9 @@ bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
 {
     if (entity_table[c].kind != entity_kind::class_type)
         return true;
-    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++)
+    for (entity_index base : bases_of(c))
         if (converts_to_lvalue_reference(
-                type_table
-                    [entity_table
-                         [class_bases[entity_table[c].details().first_base + i]]
-                             .type.unqualified()]
-                        .entity))
+                type_table[entity_table[base].type.unqualified()].entity))
             return true;
     for (entity_index f = own_conversion_functions(c); f;
          f = entity_table[f].details().next_overload) {

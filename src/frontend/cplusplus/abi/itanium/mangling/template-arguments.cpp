@@ -460,10 +460,8 @@ void itanium_mangler::parameter_object_elements(
     }
     const entity &c = analysis.entity_table[r.entity];
     uint32_t item = 0, member = 0;
-    for (uint32_t i = 0; i < c.details().base_count; i++) {
-        const entity &base =
-            analysis
-                .entity_table[analysis.class_bases[c.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(c)) {
+        const entity &base = analysis.entity_table[base_index];
         if (base.field == UINT32_MAX) {
             elements.append(object_element{base.type, 0});
             continue;

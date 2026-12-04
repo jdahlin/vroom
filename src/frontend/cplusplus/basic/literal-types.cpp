@@ -110,9 +110,8 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
             return constness::unknown;
         return implicit_default_constexpr(k);
     };
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        qualified_type b =
-            entity_table[class_bases[x.details().first_base + i]].type;
+    for (entity_index base : bases_of(x)) {
+        qualified_type b = entity_table[base].type;
         const struct type &bk = type_table[b.unqualified()];
         if (bk.kind != type_kind::class_type)
             return constness::unknown;
@@ -268,11 +267,8 @@ constness semantic_analysis::literal_class(entity_index c) const
                  members == constness::not_constant)
             members = constness::unknown;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        members = both(
-            members,
-            literal_type(
-                entity_table[class_bases[x.details().first_base + i]].type));
+    for (entity_index base : bases_of(x))
+        members = both(members, literal_type(entity_table[base].type));
     return both(result, members);
 }
 

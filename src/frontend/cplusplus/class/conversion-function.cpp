@@ -297,11 +297,9 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
 bool semantic_analysis::base_has_conversion_functions(entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base_index : bases_of(x))
         if (has_conversion_functions(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base_index].type.unqualified()].entity))
             return true;
     return false;
 }
@@ -440,13 +438,9 @@ bool semantic_analysis::visible_conversion_functions(
     if (templates)
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
-    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++) {
+    for (entity_index base_index : bases_of(c)) {
         entity_index b =
-            type_table
-                [entity_table[class_bases[entity_table[c].details().first_base +
-                                          i]]
-                     .type.unqualified()]
-                    .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         if (entity_table[b].kind != entity_kind::class_type)
             return false;
         owned_array<entity_index> inherited;

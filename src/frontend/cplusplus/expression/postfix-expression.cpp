@@ -1196,8 +1196,8 @@ bool semantic_analysis::copy_candidate_wins(template_ref ct,
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (uint32_t b = 0; b < wc.details().base_count; b++)
-                        work.append(class_bases[wc.details().first_base + b]);
+                    for (entity_index base : bases_of(wc))
+                        work.append(base);
                 }
                 if (other != primary && !among)
                     continue;

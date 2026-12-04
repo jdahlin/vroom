@@ -494,10 +494,8 @@ void c_lowering::vtt_tables(vtt_layout &out, entity_index b, uint64_t at,
     spec.is_virtual = is_virtual;
     out.tables.append(spec);
     vtt_pointer(out, at, table);
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &base =
-            analysis
-                .entity_table[analysis.class_bases[x.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(x)) {
+        const entity &base = analysis.entity_table[base_index];
         if (!base.virtual_base)
             vtt_tables(out, record(base.type).entity,
                        at + base.details().offset, false);
@@ -537,9 +535,7 @@ void c_lowering::vtt_secondary_pointers(vtt_layout &out, entity_index b,
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
     const dynamic_class *d = analysis.dynamic_of(b);
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index specifier =
-            analysis.class_bases[x.details().first_base + i];
+    for (entity_index specifier : analysis.bases_of(x)) {
         const entity &base = analysis.entity_table[specifier];
         entity_index of = record(base.type).entity;
         if (!analysis.entity_table[of].details().dynamic)
@@ -568,10 +564,8 @@ void c_lowering::vtt_virtual(vtt_layout &out, entity_index b,
                              owned_array<entity_index> &seen) const
 {
     const entity &x = analysis.entity_table[b];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &base =
-            analysis
-                .entity_table[analysis.class_bases[x.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(x)) {
+        const entity &base = analysis.entity_table[base_index];
         entity_index of = record(base.type).entity;
         if (base.virtual_base) {
             if (!first_time(seen, of))

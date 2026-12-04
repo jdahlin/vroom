@@ -29,8 +29,8 @@ bool semantic_analysis::structural_class(entity_index c) const
         k.details().destructor ||
         literal_type(k.type) == constness::not_constant)
         return false;
-    for (uint32_t i = 0; i < k.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[k.details().first_base + i]];
+    for (entity_index base_index : bases_of(k)) {
+        const entity &b = entity_table[base_index];
         if (b.access || !structural_member_type(b.type))
             return false;
     }

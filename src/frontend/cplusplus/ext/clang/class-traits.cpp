@@ -38,11 +38,9 @@ bool semantic_analysis::empty_class(entity_index c) const
         if (!m.bit_field || m.details().bit_width)
             return false;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base_index : bases_of(x))
         if (!empty_class(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base_index].type.unqualified()].entity))
             return false;
     return true;
 }
@@ -63,11 +61,9 @@ bool semantic_analysis::copy_reads_nothing(entity_index c) const
         if (t.kind != type_kind::class_type || !copy_reads_nothing(t.entity))
             return false;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base : bases_of(x))
         if (!copy_reads_nothing(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base].type.unqualified()].entity))
             return false;
     return true;
 }
@@ -80,11 +76,9 @@ bool semantic_analysis::polymorphic_class(entity_index c) const
     if (const dynamic_class *d = dynamic_of(c))
         if (d->slot_count)
             return true;
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base_index : bases_of(x))
         if (polymorphic_class(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base_index].type.unqualified()].entity))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         if (polymorphic_class(
@@ -104,11 +98,9 @@ bool semantic_analysis::virtual_destructor(entity_index c) const
     const entity &x = entity_table[c];
     if (x.details().destructor && entity_table[x.details().destructor].virtual_)
         return true;
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base_index : bases_of(x))
         if (virtual_destructor(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity))
+                type_table[entity_table[base_index].type.unqualified()].entity))
             return true;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         if (virtual_destructor(
@@ -281,11 +273,9 @@ static bool clang_template_default_constructor_of(const entity &x)
 bool semantic_analysis::derives_from(entity_index d, entity_index b) const
 {
     const entity &x = entity_table[d];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base_index : bases_of(x)) {
         entity_index k =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         if (k == b || derives_from(k, b))
             return true;
     }
@@ -591,9 +581,8 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
             implicit_throws = true;
         return true;
     };
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (!subobject(
-                entity_table[class_bases[x.details().first_base + i]].type))
+    for (entity_index base : bases_of(x))
+        if (!subobject(entity_table[base].type))
             return false;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
@@ -1164,11 +1153,9 @@ void semantic_analysis::base_classes_of(entity_index c,
                                         owned_array<entity_index> &out) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base_index : bases_of(x)) {
         entity_index b =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         out.append(b);
         base_classes_of(b, out);
     }
@@ -1289,8 +1276,8 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
         if (!sub)
             return true;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         bool sub = false;
         if (!class_property_trait(
                 static_cast<int>(unary_trait_kind::is_standard_layout), b.type,
@@ -1482,9 +1469,8 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
             return true;
     }
     owned_array<qualified_type> subobjects;
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        subobjects.append(
-            entity_table[class_bases[x.details().first_base + i]].type);
+    for (entity_index base : bases_of(x))
+        subobjects.append(entity_table[base].type);
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
         if (m.kind == entity_kind::variable && m.nonstatic_member &&
@@ -1634,8 +1620,8 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     };
     owned_array<piece> pieces;
     bool pieces_in_union = false;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         entity_index bc = type_table[b.type.unqualified()].entity;
         /* an empty base has no bytes of its own */
         if (empty_class(bc))
@@ -2216,8 +2202,8 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
         known = false;
         return false;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         if (!relocatable_type(b.type, cpp26, known) || !known)
             return false;
     }

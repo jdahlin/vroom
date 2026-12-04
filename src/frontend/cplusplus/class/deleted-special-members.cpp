@@ -23,10 +23,8 @@ bool semantic_analysis::default_constructed(entity_index c,
                                             entity_index k) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity == k)
+    for (entity_index base_index : bases_of(x))
+        if (type_table[entity_table[base_index].type.unqualified()].entity == k)
             return true;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
@@ -233,8 +231,7 @@ bool semantic_analysis::inheriting_constructor_deleted(entity_index c,
     const uint32_t member_count = entity_table[c].member_count;
     const uint32_t first_member = entity_table[c].first_member;
     owned_array<entity_index> classes;
-    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++) {
-        entity_index b = class_bases[entity_table[c].details().first_base + i];
+    for (entity_index b : bases_of(c)) {
         if (!from || entity_table[b].type.unqualified() !=
                          entity_table[from].type.unqualified())
             classes.append(
@@ -395,11 +392,9 @@ bool semantic_analysis::copy_assignment_deleted(entity_index c)
             k == type_kind::rvalue_reference)
             return true;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base : bases_of(x)) {
         entity_index k =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base].type.unqualified()].entity;
         if (k && entity_table[k].kind == entity_kind::class_type &&
             copy_assignment_deleted(k))
             return true;

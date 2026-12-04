@@ -230,10 +230,8 @@ void c_lowering::debug_virtual_bases(entity_index e,
         return;
     const entity x = analysis.entity_table[e];
     owned_array<uint32_t> pairs;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity b =
-            analysis
-                .entity_table[analysis.class_bases[x.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(x)) {
+        const entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
         const dynamic_class *d = analysis.dynamic_of(e);

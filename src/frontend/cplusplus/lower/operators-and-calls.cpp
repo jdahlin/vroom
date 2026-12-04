@@ -734,10 +734,8 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
             if (rt.kind == type_kind::class_type) {
                 entity_index ce = rt.entity;
                 const entity &cx = analysis.entity_table[ce];
-                for (uint32_t i = 0; i < cx.details().base_count; i++) {
-                    const entity &b =
-                        analysis.entity_table
-                            [analysis.class_bases[cx.details().first_base + i]];
+                for (entity_index base_index : analysis.bases_of(cx)) {
+                    const entity &b = analysis.entity_table[base_index];
                     if (!b.virtual_base)
                         self(self, b.type, base_off + b.details().offset);
                 }

@@ -181,11 +181,9 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
        overridden is checked below, in every base it is in */
     entity_index overridden = 0;
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base_index : bases_of(x)) {
         entity_index b =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         const dynamic_class *d = dynamic_of(b);
         if (!d)
             continue;
@@ -551,8 +549,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
        a non-virtual base's primary chain is allocated with that base (an
        indirect primary base): it has no virtual table of its own in c's */
     auto primary_of_nonvirtual_base = [&](entity_index v) {
-        for (uint32_t i = 0; i < x.details().base_count; i++) {
-            entity_index specifier = class_bases[x.details().first_base + i];
+        for (entity_index specifier : bases_of(x)) {
             if (entity_table[specifier].virtual_base)
                 continue;
             entity_index k =
@@ -584,11 +581,9 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
        table that has it ([class.dtor]/4) */
     if (!entity_table[c].details().destructor) {
         bool virtual_destructor = false;
-        for (uint32_t i = 0; i < x.details().base_count; i++) {
+        for (entity_index base_index : bases_of(x)) {
             entity_index b =
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity;
+                type_table[entity_table[base_index].type.unqualified()].entity;
             entity_index bd = entity_table[b].details().destructor;
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
@@ -798,8 +793,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
     };
     if (pd)
         secondary(primary, 0, pd, 1);
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index base = class_bases[x.details().first_base + i];
+    for (entity_index base : bases_of(x)) {
         if (base == primary || entity_table[base].virtual_base)
             continue;
         const dynamic_class *bd = dynamic_of(

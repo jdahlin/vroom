@@ -2383,9 +2383,8 @@ analysis_result semantic_analysis::class_list_initialization(
            trivial */
         const entity &x = entity_table[c];
         bool trivial_empty_bases = true;
-        for (uint32_t i = 0; i < x.details().base_count; i++) {
-            const entity &b =
-                entity_table[class_bases[x.details().first_base + i]];
+        for (entity_index base_index : bases_of(x)) {
+            const entity &b = entity_table[base_index];
             if (b.field == UINT32_MAX &&
                 (b.virtual_base ||
                  !trivial_special_members(
@@ -2804,8 +2803,8 @@ void semantic_analysis::aggregate_class_elements(
     entity_index c, owned_array<aggregate_class_element> &out) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         aggregate_class_element e;
         e.type = b.type;
         e.empty_base = b.field == UINT32_MAX;

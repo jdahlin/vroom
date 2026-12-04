@@ -436,8 +436,8 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
             !const_default_constructible(type_table[t.unqualified()].entity))
             return false;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base : bases_of(x)) {
+        const entity &b = entity_table[base];
         if (!const_default_constructible(
                 type_table[b.type.unqualified()].entity))
             return false;
