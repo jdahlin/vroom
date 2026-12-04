@@ -299,8 +299,7 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
         return entity_table[record.entity].object_size();
     case type_kind::enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        fundamental_type u =
-            entity_table[record.entity].enum_properties().underlying;
+        fundamental_type u = enumerations.underlying(t);
         if (u == fundamental_type::none)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */
@@ -654,7 +653,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
     case type_kind::enumeration:
         /* [dcl.enum]/6: an enumeration is incomplete until its underlying
            type is fixed or its enumerators are defined */
-        if (!entity_table[record.entity].enum_properties().complete())
+        if (!enumeration_of(t))
             return ill_formed(n, incomplete, subclause);
         return analysis_result::well_formed;
     case type_kind::template_parameter:

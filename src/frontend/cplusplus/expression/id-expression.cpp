@@ -1173,12 +1173,12 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
                           "expr.prim.id.qual");
     }
     entity_index c = scope.entity;
-    if (!is_namespace(c) && entity_table[c].kind == entity_kind::enumeration) {
+    if (optional<EnumIndex> enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
         entity_index e = entity_table.find(c, name);
         if (!e || entity_table[e].kind != entity_kind::enumerator) {
-            if (!entity_table[c].enum_properties().complete())
+            if (!properties(enumeration.value()).complete())
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator not found in an enum without a fixed "

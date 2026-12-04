@@ -889,11 +889,10 @@ void semantic_analysis::hold_enum_name(SyntaxRef declaration)
                                                        current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
-                } else if (entity_table[found].kind ==
-                               entity_kind::enumeration &&
-                           !entity_table[found].defined) {
-                    entity &x = entity_table[found];
-                    x.publish(x.enum_properties().incomplete());
+                } else if (optional<EnumIndex> enumeration =
+                               as_enumeration(found)) {
+                    if (!entity_table[found].defined)
+                        enumerations.abandon(enumeration.value());
                 }
             }
         }

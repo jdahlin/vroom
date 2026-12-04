@@ -420,7 +420,7 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
     if (f == fundamental_type::none) {
         if (!enumeration_of(t))
             return fundamental_type::none;
-        f = enum_properties(t).underlying;
+        f = enumerations.underlying(t);
     }
     if (f == fundamental_type::float_ || f == fundamental_type::double_ ||
         f == fundamental_type::long_double || f == fundamental_type::float16 ||
@@ -4712,15 +4712,12 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             bool from_floating = operand.kind == semantic_kind::conversion &&
                                  static_cast<conversion_kind>(operand.op) ==
                                      conversion_kind::floating_integral;
-            if (e &&
-                !entity_table[e.value().index()]
-                     .enum_properties()
-                     .fixed_underlying &&
+            if (e && !properties(e.value()).fixed_underlying &&
                 entity_table[e.value().index()].defined && !from_floating &&
                 fundamental_type_is_integral(from) &&
-                !enumeration_holds(entity_table[e.value().index()],
-                                   integer_value(tokens.files.behavior, from,
-                                                 kept_of(from, v))))
+                !enumerations.holds(e.value(),
+                                    integer_value(tokens.files.behavior, from,
+                                                  kept_of(from, v))))
                 return CONST_NOT_CONSTANT;
         }
         return evaluate_conversion(v, evaluated_type(semantics[x.a].type), to);

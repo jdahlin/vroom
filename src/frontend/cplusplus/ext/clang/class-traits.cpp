@@ -1796,8 +1796,8 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
     if (x.kind == type_kind::enumeration && y.kind == type_kind::enumeration) {
         require_complete(x.entity);
         require_complete(y.entity);
-        return entity_table[x.entity].enum_properties().underlying ==
-               entity_table[y.entity].enum_properties().underlying;
+        return properties(as_enumeration(x.entity).value()).underlying ==
+               properties(as_enumeration(y.entity).value()).underlying;
     }
     if (x.kind != type_kind::class_type || y.kind != type_kind::class_type)
         return false;

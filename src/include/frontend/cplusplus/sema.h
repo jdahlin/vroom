@@ -735,10 +735,11 @@ struct AttributeUse {
 
 /*
  * [dcl.enum]: what an enumeration's declarations determine.  Its
- * enum-specifier (enum-specifier.cpp) works a record out and publishes it
- * whole (entity::publish) at two points: the enum-head (enum-key, enum-base)
- * and the closing brace; nothing else writes one, and a published record is
- * never changed (a copy of the entity, an instantiation's, keeps it).
+ * enum-specifier (enum-specifier.cpp) works a record out and
+ * sema::Enumeration publishes it whole at two points: the enum-head
+ * (enum-key, enum-base) and the closing brace; nothing else writes one, and
+ * a published record is never changed (a copy of the entity, an
+ * instantiation's, keeps it).  semantic_analysis::properties(e) reads it.
  */
 struct EnumProperties {
     /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
@@ -760,15 +761,6 @@ struct EnumProperties {
     bool complete() const
     {
         return underlying != fundamental_type::none;
-    }
-    /* these properties with no underlying type: a definition analysis gave
-       up in leaves its enumeration incomplete */
-    EnumProperties incomplete() const
-    {
-        EnumProperties p = *this;
-        p.underlying = fundamental_type::none;
-        p.promoted = fundamental_type::none;
-        return p;
     }
 };
 
@@ -1017,8 +1009,8 @@ struct entity_details {
     /* ... or one of the allocation and deallocation functions
        ([basic.stc.dynamic]/1) */
     allocation_function allocation = allocation_function::none;
-    /* an enumeration: its EnumProperties (enum_properties_table) plus one,
-       0 before its first is published */
+    /* an enumeration: its EnumProperties (sema::Enumeration's records)
+       plus one, 0 before its first is published */
     uint32_t properties = 0;
     /* a function template's specialization, a member function of a class
        template's specialization or such a class: the subject of an
@@ -1032,13 +1024,6 @@ inline constexpr entity_details no_entity_details{};
 
 /* where the thread's translation unit makes details (entities) */
 inline thread_local stable_array<entity_details> *entity_details_table =
-    nullptr;
-
-/* what an entity with no EnumProperties published reads */
-inline constexpr EnumProperties no_enum_properties{};
-
-/* where the thread's translation unit keeps EnumProperties (entities) */
-inline thread_local stable_array<EnumProperties> *enum_properties_table =
     nullptr;
 
 /* T, as a parameter's type that does not take part in deducing T */
@@ -1171,23 +1156,6 @@ struct entity {
     entity_details &edit()
     {
         return rest.write();
-    }
-    /* an enumeration's properties (no_enum_properties before any are
-       published) */
-    const EnumProperties &enum_properties() const
-    {
-        uint32_t i = details().properties;
-        if (i == 0)
-            return no_enum_properties;
-        return (*enum_properties_table)[i - 1];
-    }
-    /* an enumeration: p replaces its properties (a new record: one
-       published is never changed) */
-    void publish(const EnumProperties &p)
-    {
-        uint32_t i = static_cast<uint32_t>(enum_properties_table->size());
-        enum_properties_table->append(p);
-        set(&entity_details::properties, i + 1);
     }
     /* edit().member = value, which makes no details (and no copy of shared
        ones) where the member already has the value, a default for most */
@@ -1566,8 +1534,6 @@ class entities
     /* made before records, which refer into it */
     stable_array<entity_details> detail_records;
     stable_array<entity_details> *outer_details = nullptr;
-    stable_array<EnumProperties> enum_records;
-    stable_array<EnumProperties> *outer_enum_records = nullptr;
     stable_array<entity, entity_index> records;
     stable_array<entity_declaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an
@@ -1833,10 +1799,6 @@ constexpr uint32_t constant_full_expression_limit = 1048576;
    has no rules for them yet) */
 bool fundamental_type_is_integral(fundamental_type t);
 bool fundamental_type_is_floating(fundamental_type t);
-/* [dcl.enum]/8: whether n is a value of the enumeration e, defined and
-   its underlying type not fixed: in the smallest bit-field that holds
-   every enumerator value (enum-specifier.cpp; [expr.static.cast]/10) */
-bool enumeration_holds(const struct entity &e, __int128 n);
 /* [conv.integral]/3: "the unique value of the destination type that is
    congruent to the source integer modulo 2^N": as an expression_meaning
    keeps it, sign-extended for a signed type ([conv.bool] for bool) */
@@ -2502,6 +2464,48 @@ struct designation_set {
 void gnu_asm_string_value(token_stream &tokens, token_index t,
                           owned_buffer &out);
 
+namespace sema
+{
+
+/*
+ * [dcl.enum]: the analysis of enumerations, which semantic_analysis owns
+ * (as clang's Sema owns SemaObjC and the like).  It keeps the
+ * EnumProperties records and publishes them; enum-specifier.cpp declares
+ * and completes an enumeration through it.
+ */
+class Enumeration
+{
+  public:
+    explicit Enumeration(semantic_analysis &context) : analysis(context)
+    {
+    }
+    /* what e's declarations determine so far */
+    const EnumProperties &properties(EnumIndex enumeration) const;
+    /* properties replace e's: a new record, as one published is never
+       changed */
+    void publish(EnumIndex enumeration, const EnumProperties &properties);
+    /* e without an underlying type: a definition analysis gave up in
+       leaves its enumeration incomplete */
+    void abandon(EnumIndex enumeration);
+    /* t's enumeration's underlying type: none if t is no enumeration type
+       or the enumeration is not complete */
+    fundamental_type underlying(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped(qualified_type t) const;
+    bool unscoped(qualified_type t) const;
+    /* [dcl.enum]/8: whether n is a value of the enumeration e, defined and
+       its underlying type not fixed: in the smallest bit-field that holds
+       every enumerator value ([expr.static.cast]/10) */
+    bool holds(EnumIndex enumeration, __int128 n) const;
+
+  private:
+    semantic_analysis &analysis;
+    stable_array<EnumProperties> records;
+};
+
+} // namespace sema
+
 class semantic_analysis
 {
   public:
@@ -2561,6 +2565,18 @@ class semantic_analysis
 
     types type_table;
     entities entity_table;
+    sema::Enumeration enumerations{*this};
+    /* what e's declarations determine */
+    const EnumProperties &properties(EnumIndex enumeration) const
+    {
+        return enumerations.properties(enumeration);
+    }
+    /* e as an enumeration, none if it is no enumeration */
+    optional<EnumIndex> as_enumeration(entity_index e) const;
+    /* the enumeration t is the type of, complete or not */
+    optional<EnumIndex> as_enumeration(qualified_type t) const;
+    /* the enumeration t, none if t is no complete enumeration */
+    optional<EnumIndex> enumeration_of(qualified_type t) const;
     /* [abi:mangling-scope]: per local class, enumeration or static local
        variable, its number among the function's earlier ones of its name,
        plus one (0: not counted yet).  The count scans the entities made
@@ -5596,19 +5612,6 @@ class semantic_analysis
        type an integral type promotes to */
     fundamental_type integral_promotion(const expression_meaning &m) const;
     fundamental_type promotion_of(fundamental_type t) const;
-    /* e as an enumeration, none if it is no enumeration */
-    optional<EnumIndex> as_enumeration(entity_index e) const;
-    /* the enumeration t is the type of, complete or not */
-    optional<EnumIndex> as_enumeration(qualified_type t) const;
-    /* the enumeration t, none if t is no complete enumeration */
-    optional<EnumIndex> enumeration_of(qualified_type t) const;
-    /* the properties of t's enumeration, complete or not;
-       no_enum_properties if t is no enumeration type */
-    const EnumProperties &enum_properties(qualified_type t) const;
-    /* whether t is a scoped, or an unscoped, enumeration type
-       ([dcl.enum]/2), complete or not */
-    bool scoped_enumeration(qualified_type t) const;
-    bool unscoped_enumeration(qualified_type t) const;
     /* a prvalue of enumeration type as its underlying type
        ([dcl.enum]/8: "the values of the enumeration are the values of the
        underlying type"): false if it has no enumeration type */

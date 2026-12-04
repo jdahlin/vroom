@@ -710,7 +710,8 @@ class c_lowering
     void debug_scope(entity_index e, common::Buffer *out) const;
     void debug_virtual_bases(entity_index e, cc::ast_qualified_type made,
                              token_index at);
-    cc::ast_qualified_type debug_enum_type(entity_index e, token_index at);
+    cc::ast_qualified_type debug_enum_type(EnumIndex enumeration,
+                                           token_index at);
     cc::ast_qualified_type debug_type(qualified_type t, token_index at);
     void debug_class_name(entity_index e, common::Buffer *out);
     void debug_type_name(qualified_type t, common::Buffer *out);

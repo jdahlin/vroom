@@ -410,23 +410,6 @@ unsigned signed_bits(__int128 v)
 
 } // namespace
 
-bool enumeration_holds(const struct entity &e, __int128 n)
-{
-    unsigned neg = e.enum_properties().negative_bits;
-    unsigned width = e.enum_properties().positive_bits;
-    __int128 low = 0;
-    if (neg) {
-        if (width + 1 > neg)
-            width = width + 1;
-        else
-            width = neg;
-        low = -(static_cast<__int128>(1) << (width - 1));
-        width = width - 1;
-    }
-    __int128 high = (static_cast<__int128>(1) << width) - 1;
-    return n >= low && n <= high;
-}
-
 /*
  * [dcl.enum]/1: "An enumeration is a distinct type ([basic.compound]) with
  * named constants.  Its name becomes an enum-name within its scope."
@@ -454,10 +437,9 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
        followed by the name of an enumerator" would be a false error) */
     if (r != analysis_result::well_formed && type &&
         type_table[type].kind == type_kind::enumeration) {
-        entity &x = entity_table[type_table[type].entity];
-        if (!x.defined) {
-            x.publish(x.enum_properties().incomplete());
-        }
+        EnumIndex enumeration = as_enumeration(type_table[type].entity).value();
+        if (!entity_table[enumeration.index()].defined)
+            enumerations.abandon(enumeration);
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
        declared in the scope it is in; a definition analysis gave up in
@@ -717,8 +699,8 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             hider = prior;
             prior = entity_table[prior].details().hidden_type;
         }
-        if (prior && entity_table[prior].kind == entity_kind::enumeration &&
-            (opaque || !entity_table[prior].defined)) {
+        optional<EnumIndex> prior_enumeration = as_enumeration(prior);
+        if (prior_enumeration && (opaque || !entity_table[prior].defined)) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
                ... shall be a redeclaration ...: the enum-key and the
@@ -728,9 +710,8 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             const entity &x = entity_table[prior];
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            bool other_underlying = x.enum_properties().complete() &&
-                                    x.enum_properties().underlying != fixed;
-            const EnumProperties &was = x.enum_properties();
+            const EnumProperties &was = properties(prior_enumeration.value());
+            bool other_underlying = was.complete() && was.underlying != fixed;
             if (!was.fixed_underlying || !is_fixed || was.scoped != scoped ||
                 other_underlying)
                 return ill_formed_at_token(name_at,
@@ -815,6 +796,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
+    EnumIndex enumeration = as_enumeration(e).value();
     EnumProperties declared;
     declared.scoped = scoped;
     declared.fixed_underlying = is_fixed;
@@ -822,7 +804,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     if (is_fixed)
         /* [conv.prom]/4: as its underlying type promotes */
         declared.promoted = promotion_of(fixed);
-    entity_table[e].publish(declared);
+    enumerations.publish(enumeration, declared);
     if (opaque)
         return analysis_result::well_formed;
 
@@ -921,7 +903,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 /* "If the expression has unscoped enumeration type, the
                    enumerator has the underlying type of that enumeration
                    type" */
-                if (enumeration_of(m.type) && unscoped_enumeration(m.type))
+                if (enumeration_of(m.type) && enumerations.unscoped(m.type))
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
                     if (fundamental_of(m.type) == fundamental_type::none &&
@@ -1150,7 +1132,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         complete.positive_bits = static_cast<uint8_t>(positive_bits);
         complete.negative_bits = static_cast<uint8_t>(negative_bits);
     }
-    z.publish(complete);
+    enumerations.publish(enumeration, complete);
     z.defined = true;
     for (entity_index en : enumerators_declared) {
         entity &y = entity_table[en];

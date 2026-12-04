@@ -155,15 +155,15 @@ void c_lowering::gather_enumerators()
     }
 }
 
-/* the enumeration e as -g describes it (made once) */
-cc::ast_qualified_type c_lowering::debug_enum_type(entity_index e,
+/* the enumeration as -g describes it (made once) */
+cc::ast_qualified_type c_lowering::debug_enum_type(EnumIndex enumeration,
                                                    token_index at)
 {
+    entity_index e = enumeration.index();
     if (debug_enums[e])
         return debug_enums[e];
-    const entity x = analysis.entity_table[e];
-    cc::ast_qualified_type underlying =
-        fundamental(x.enum_properties().underlying, at);
+    const EnumProperties &known = analysis.properties(enumeration);
+    cc::ast_qualified_type underlying = fundamental(known.underlying, at);
     gather_enumerators();
     owned_array<uint32_t> enumerators;
     for (entity_index i = first_enumerator[e]; i; i = next_enumerator[i]) {
@@ -179,7 +179,7 @@ cc::ast_qualified_type c_lowering::debug_enum_type(entity_index e,
     cc::ast_qualified_type made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
         enumerators.data(), static_cast<uint32_t>(enumerators.size()),
-        x.enum_properties().scoped);
+        known.scoped);
     debug_enums[e] = made;
     return made;
 }
@@ -193,11 +193,13 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     const struct type r = record(t);
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
-    case type_kind::enumeration:
-        if (!analysis.entity_table[r.entity].enum_properties().complete())
+    case type_kind::enumeration: {
+        optional<EnumIndex> enumeration = analysis.enumeration_of(t);
+        if (!enumeration)
             return 0;
-        made = debug_enum_type(r.entity, at);
+        made = debug_enum_type(enumeration.value(), at);
         break;
+    }
     case type_kind::pointer:
     case type_kind::lvalue_reference:
     case type_kind::rvalue_reference:

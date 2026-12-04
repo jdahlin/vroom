@@ -1897,15 +1897,16 @@ analysis_result semantic_analysis::scalar_list_initialization(
         VTRY(r, target_expression(clauses[0], type, e));
         if (e.type.unqualified() == type.unqualified())
             return initialize_with(list, e, type, direct, true).into(result);
-        const entity &en = entity_table[target.entity];
-        if (!direct || !en.enum_properties().fixed_underlying ||
-            en.enum_properties().underlying == fundamental_type::none)
+        const EnumProperties &en =
+            properties(as_enumeration(target.entity).value());
+        if (!direct || !en.fixed_underlying ||
+            en.underlying == fundamental_type::none)
             return initialize_with(list, e, type, direct, true).into(result);
         /* [dcl.init.list]/3.8: direct-list-initialization of an enumeration
            with a fixed underlying type from a single element convertible to
            the underlying type without narrowing */
         qualified_type underlying = qualified_type::make(
-            type_table.fundamental(en.enum_properties().underlying), cv_none);
+            type_table.fundamental(en.underlying), cv_none);
         VTRY_VALUE(u, initialize_with(list, e, underlying, false, true));
         result.evaluation = u.evaluation;
         result.value = u.value;

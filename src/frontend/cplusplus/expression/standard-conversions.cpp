@@ -317,29 +317,9 @@ optional<EnumIndex> semantic_analysis::as_enumeration(qualified_type t) const
 optional<EnumIndex> semantic_analysis::enumeration_of(qualified_type t) const
 {
     optional<EnumIndex> found = as_enumeration(t);
-    if (found &&
-        !entity_table[found.value().index()].enum_properties().complete())
+    if (found && !properties(found.value()).complete())
         return none_value;
     return found;
-}
-
-const EnumProperties &semantic_analysis::enum_properties(qualified_type t) const
-{
-    const struct type &record = type_table[t.unqualified()];
-    if (record.kind != type_kind::enumeration)
-        return no_enum_properties;
-    return entity_table[record.entity].enum_properties();
-}
-
-bool semantic_analysis::scoped_enumeration(qualified_type t) const
-{
-    return enum_properties(t).scoped;
-}
-
-bool semantic_analysis::unscoped_enumeration(qualified_type t) const
-{
-    return type_table[t.unqualified()].kind == type_kind::enumeration &&
-           !enum_properties(t).scoped;
 }
 
 /* the value is unchanged: an enumeration's value is kept as its
@@ -349,7 +329,7 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
     if (!enumeration_of(m.type))
         return false;
     m.type = qualified_type::make(
-        type_table.fundamental(enum_properties(m.type).underlying), cv_none);
+        type_table.fundamental(enumerations.underlying(m.type)), cv_none);
     m.zero_literal = false;
     converted(m, conversion_kind::integral);
     return true;
@@ -370,8 +350,11 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
  */
 bool semantic_analysis::promote_enumeration(expression_meaning &m)
 {
-    const EnumProperties &p = enum_properties(m.type);
-    if (!p.complete() || p.scoped)
+    optional<EnumIndex> enumeration = enumeration_of(m.type);
+    if (!enumeration)
+        return false;
+    const EnumProperties &p = properties(enumeration.value());
+    if (p.scoped)
         return false;
     enumeration_as_underlying(m);
     /* (a fixed one's bit-field promotes as [conv.prom]/5 says) */
@@ -387,7 +370,7 @@ void semantic_analysis::enumeration_operands(expression_meaning &a,
                                              bool comparison)
 {
     optional<EnumIndex> x = enumeration_of(a.type), y = enumeration_of(b.type);
-    if (comparison && x && x == y && scoped_enumeration(a.type)) {
+    if (comparison && x && x == y && enumerations.scoped(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);
         return;
@@ -955,7 +938,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
            can be converted to a prvalue of an integer type."; [conv.bool],
            [conv.fpint]/2 likewise.  A scoped one converts implicitly to
            nothing ([dcl.enum]/10) */
-        if (scoped_enumeration(m.type))
+        if (enumerations.scoped(m.type))
             return ill_formed(at, rule, "dcl.init");
         enumeration_as_underlying(m);
     }

@@ -150,7 +150,7 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
 qualified_type semantic_analysis::scoped_enumeration_among(
     const owned_array<entity_index> &fns, qualified_type other)
 {
-    if (!scoped_enumeration(other))
+    if (!enumerations.scoped(other))
         return qualified_type();
     const qualified_type wanted =
         qualified_type::make(other.unqualified(), cv_none);
@@ -1044,7 +1044,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     /* a built-in candidate of an unscoped enumeration
                        would be the other viable one: not told apart */
                     for (size_t k = 0; k < count && !any_class; k++) {
-                        if (unscoped_enumeration(operand(k).type))
+                        if (enumerations.unscoped(operand(k).type))
                             return not_supported_because(
                                 n, "temp.dep.candidate",
                                 "an operator declared after the template in "
@@ -2062,8 +2062,9 @@ analysis_result semantic_analysis::overloaded_operator(
             if (seq.kind == conversion_sequence::form::standard &&
                 seq.rank != 0 && !class_operand) {
                 fundamental_type promoted = integral_promotion(arguments[ai]);
-                if (enumeration_of(arguments[ai].type))
-                    promoted = enum_properties(arguments[ai].type).promoted;
+                if (optional<EnumIndex> enumeration =
+                        enumeration_of(arguments[ai].type))
+                    promoted = properties(enumeration.value()).promoted;
                 if (promoted != fundamental_type::none) {
                     conversion_sequence builtin = implicit_conversion_sequence(
                         arguments[ai],
@@ -2121,7 +2122,7 @@ analysis_result semantic_analysis::overloaded_operator(
         bool index = false;
         if (arguments.size() == 2) {
             index = is_integral(arguments[1].type) ||
-                    unscoped_enumeration(arguments[1].type);
+                    enumerations.unscoped(arguments[1].type);
         }
         if (!beats_builtin && op == preprocessing_op_or_punc::LEFT_BRACKET &&
             win.member && ft.parameter_count == 1 && index) {
@@ -2252,7 +2253,7 @@ analysis_result semantic_analysis::overloaded_operator(
         type_table[operands[0].type.unqualified()].kind ==
             type_kind::enumeration;
     for (const expression_meaning &operand : operands) {
-        if (!is_comparison(op) && scoped_enumeration(operand.type))
+        if (!is_comparison(op) && enumerations.scoped(operand.type))
             no_builtin = true;
     }
     if (!any_class && !no_builtin) {
@@ -2306,9 +2307,7 @@ analysis_result semantic_analysis::overloaded_operator(
         bool accepted_extension =
             !substituting &&
             (is_integral(result) ||
-             (result_enum && !entity_table[result_enum.value().index()]
-                                  .enum_properties()
-                                  .scoped));
+             (result_enum && !properties(result_enum.value()).scoped));
         if (fundamental_of(result) != fundamental_type::bool_ &&
             !accepted_extension)
             return ill_formed(n,
