@@ -2141,8 +2141,11 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (defines_variable)
         qualified_ns_allowed = gnu_visibility_flags;
     else if (is_function_type)
-        qualified_ns_allowed =
-            gnu_visibility_flags | gnu_noinline | gnu_always_inline | gnu_weak;
+        /* (noreturn repeated on the definition of a namespace's function:
+           llvm-objdump's [[noreturn]] void objdump::reportError,
+           [dcl.attr.noreturn]/1) */
+        qualified_ns_allowed = gnu_visibility_flags | gnu_noinline |
+                               gnu_always_inline | gnu_weak | gnu_noreturn;
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
