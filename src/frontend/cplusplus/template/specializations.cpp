@@ -2369,10 +2369,16 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
         return instantiation_kind::none;
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity_kind::class_type;
-         c = entity_table[c].enclosing)
+         c = entity_table[c].enclosing) {
         if (entity_table[c].details().explicitly_instantiated !=
             instantiation_kind::none)
             return entity_table[c].details().explicitly_instantiated;
+        /* /10: nor a member class template, so a member of its
+           specialization (R<G>::Add<V>'s constructor under extern
+           template struct R<G>) is implicitly instantiated */
+        if (entity_table[c].instantiation)
+            return instantiation_kind::none;
+    }
     return instantiation_kind::none;
 }
 
