@@ -1552,9 +1552,14 @@ analysis_result semantic_analysis::template_argument_for(
             continue;
         if (!dependent_entity_named(t, first))
             continue;
+        /* (a parameter's type that depends on another parameter,
+           SameType<void (U::*)(unsigned), &U::setHash>: the argument is
+           checked against it once an instantiation gives both,
+           [temp.arg.nontype]/2) */
         if (!is_integral(to) &&
             type_table[to.unqualified()].kind != type_kind::enumeration &&
-            type_table[to.unqualified()].kind != type_kind::class_type)
+            type_table[to.unqualified()].kind != type_kind::class_type &&
+            !depends_on_template_parameter(to))
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "a dependent argument for a non-integral, non-enumeration "
