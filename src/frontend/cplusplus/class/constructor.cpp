@@ -4756,12 +4756,11 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     if (r != analysis_result::well_formed)
         return r;
     /* [dcl.fct.default]/6: default arguments added to the class's
-       declaration's, not analysed */
+       declaration's (added_special_defaults, once the member is known) */
+    bool added_defaults = false;
     for (const parameter_meaning &p : function_parameters)
         if (p.default_argument)
-            return not_supported_because(
-                n, "dcl.fct.default",
-                "a default argument added by an out-of-class definition");
+            added_defaults = true;
     VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
     entity_index c = m.qualifier;
     if (!c || !m.has_id || m.aligned || (m.gnu_flags & (gnu_packed | gnu_used)))
@@ -4834,12 +4833,60 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
                                    "no translation unit shall contain more "
                                    "than one definition of any function",
                                    "basic.def.odr");
+    if (added_defaults && !conversion && !m.destructor) {
+        VTRY_SET(r, added_special_defaults(n, c, e));
+    }
     entity_table[e].defined = true;
     if (inline_specified)
         entity_table[e].inline_ = true;
     entity_table.add_declaration(e, n);
     last_declared = e;
     return special_member_body(n, body);
+}
+
+/*
+ * [dcl.fct.default]/6: "Except for member functions of templated classes,
+ * the default arguments in a member function definition that appears
+ * outside of the class definition are added to the set of default
+ * arguments provided by the member function declaration in the class
+ * definition; the program is ill-formed if a default constructor
+ * ([class.default.ctor]), copy or move constructor ([class.copy.ctor]), or
+ * copy or move assignment operator ([class.copy.assign]) is so declared."
+ * Those of the out-of-class definition n of constructor k of class c,
+ * analysed as the class's own in its scope (as member_redeclaration's).
+ */
+analysis_result semantic_analysis::added_special_defaults(SyntaxRef n,
+                                                          entity_index c,
+                                                          entity_index k)
+{
+    const struct type &f = type_table[entity_table[k].type.unqualified()];
+    bool was_default = trailing_default_arguments(k) == f.parameter_count;
+    bool was_copy = copy_or_move_constructor(c, k);
+    uint32_t first_before = entity_table[k].details().first_default;
+    uint32_t count_before = entity_table[k].details().default_arguments;
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value keep_declared(last_declared, k);
+        scoped_value<entity_index> in_class(current_scope, c);
+        scoped_value<bool> as_member(analysing_member_defaults, true);
+        r = default_arguments(n, k, entity_kind::function);
+    }
+    if (r != analysis_result::well_formed) {
+        entity_table[k].unknown_defaults = true;
+        return r;
+    }
+    if ((!was_default && trailing_default_arguments(k) == f.parameter_count) ||
+        (!was_copy && copy_or_move_constructor(c, k))) {
+        /* (the constructor stays what the class declared: [impl.clang]
+           its copies are the implicit copy constructor's) */
+        entity_table[k].set(&entity_details::first_default, first_before);
+        entity_table[k].set(&entity_details::default_arguments, count_before);
+        return ill_formed(n,
+                          "a default argument added outside the class shall "
+                          "not make a default, copy or move constructor",
+                          "dcl.fct.default");
+    }
+    return analysis_result::well_formed;
 }
 
 /* the prvalue of class type type whose result object the node

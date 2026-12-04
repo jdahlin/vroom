@@ -6968,6 +6968,8 @@ class semantic_analysis
     /* [dcl.meaning]/1: Class::Class or Class::~Class defined outside the
        class: the function-definition n without a decl-specifier-seq */
     analysis_result special_member_definition(SyntaxRef n, uint32_t at);
+    analysis_result added_special_defaults(SyntaxRef n, entity_index c,
+                                           entity_index k);
     analysis_result anonymous_union_member(entity_index c, SyntaxRef n,
                                            const specified &s, uint8_t access);
     analysis_result bind_anonymous_members(entity_index c, SyntaxRef n,
