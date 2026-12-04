@@ -2706,6 +2706,20 @@ analysis_result semantic_analysis::ctor_initializer(
                    analysed */
                     expression_meaning source;
                     VTRY(read, expression(init, source));
+                    /* (of a class derived from the base: its base class
+                       subobject, [over.match.ctor] picking the implicit
+                       copy constructor, [conv.ptr]/3 (CodeGenFunction's
+                       CodeGenTypeCache(cgm), cgm a CodeGenModule)) */
+                    if (record.kind == type_kind::class_type &&
+                        source.category != value_category::prvalue &&
+                        source.type.unqualified() != type.unqualified() &&
+                        type_table[source.type.unqualified()].kind ==
+                            type_kind::class_type &&
+                        derived_from(
+                            type_table[source.type.unqualified()].entity,
+                            record.entity))
+                        VTRY_SET(read, to_base(first_token(init), record.entity,
+                                               source));
                     const entity &base = entity_table[record.entity];
                     if (record.kind != type_kind::class_type ||
                         source.type.unqualified() != type.unqualified() ||

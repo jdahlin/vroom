@@ -652,7 +652,21 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
         return s;
     }
     entity_index member_class = 0;
-    if (!function_target(parameter, ft, member_class)) {
+    /* [over.over]/1: "a reference being initialized" to a pointer or a
+       pointer to member: the pointer the set's function gives is a
+       temporary ([dcl.init.ref]/5.4), which a const lvalue reference or an
+       rvalue reference binds (const Fn &: libc++'s pair) */
+    bool to_pointer_reference = false;
+    if ((p.kind == type_kind::lvalue_reference ||
+         p.kind == type_kind::rvalue_reference) &&
+        (is_pointer(p.operand) || is_member_pointer(p.operand)) &&
+        function_target(p.operand, ft, member_class)) {
+        if (p.kind == type_kind::lvalue_reference && p.operand.cv() != cv_const)
+            return s;
+        to_pointer_reference = true;
+    }
+    if (!to_pointer_reference &&
+        !function_target(parameter, ft, member_class)) {
         /* [over.over]/1: the targets are functions, pointers to them and
            to members.  A reference to a pointer or to a class is not
            followed here; a reference to any other type (const E &) takes
@@ -706,7 +720,11 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     s.target = parameter;
     if (function && differ_in_exceptions(entity_table[function].type, ft))
         s.identity = false;
-    if (p.kind != type_kind::pointer) {
+    if (to_pointer_reference) {
+        s.reference = true;
+        s.binds_rvalue = true;
+        s.rvalue_reference = p.kind == type_kind::rvalue_reference;
+    } else if (p.kind != type_kind::pointer) {
         s.reference = true;
         s.function_lvalue = true;
         s.rvalue_reference = p.kind == type_kind::rvalue_reference;
@@ -730,6 +748,13 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
 {
     qualified_type ft;
     entity_index member_class = 0;
+    /* (a reference to a pointer or pointer to member: the pointer's
+       target, overload_set_sequence) */
+    const struct type &tr = type_table[target.unqualified()];
+    if ((tr.kind == type_kind::lvalue_reference ||
+         tr.kind == type_kind::rvalue_reference) &&
+        (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
+        target = tr.operand;
     if (!function_target(target, ft, member_class))
         return expression(e, m);
     function_set set;

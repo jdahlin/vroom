@@ -2381,7 +2381,12 @@ analysis_result semantic_analysis::constructor_list_initialization(
     owned_array<expression_meaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {
         expression_meaning e;
-        if (!clauses[i].is(syntax_kind::braced_init_list)) {
+        /* [over.over]/1: an overload set's name stays the set, which each
+           constructor's parameter resolves (construct, as for C(...)) */
+        bool expands = clause_packs && i < clause_packs->size() &&
+                       (*clause_packs)[i] != no_expansion;
+        if (!clauses[i].is(syntax_kind::braced_init_list) &&
+            (expands || !overload_set_operand(clauses[i], e))) {
             VTRY(r, clause_expression(clauses, i, e));
         }
         arguments.append(e);
