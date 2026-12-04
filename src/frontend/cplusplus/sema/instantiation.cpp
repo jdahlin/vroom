@@ -1015,14 +1015,22 @@ void semantic_analysis::complete_instantiation(entity_index c)
            was made an incomplete class: the use that needs it complete
            names it again, where the template defines it now */
         const instantiation_record record = instantiations.at_index(index);
+        const template_ref class_template =
+            entity_table[record.template_entity].template_record;
+        /* [temp.class.spec.match]: a partial or explicit specialization
+           declared since it was named may define it, the primary
+           template being declared only (LLVM's
+           using PluginChainFinal = PluginChain<...>; before
+           PluginChain<P, Ts...>'s partial specialization) */
+        auto by_primary = [](const function_template &t) { return t.primary; };
+        templates_by_primary.update(function_templates, by_primary);
+        bool definable = function_templates[class_template].definition ||
+                         templates_by_primary.first(class_template);
         /* (a friend's, with no pattern chosen: a partial specialization
            may define it) */
         if (record.has_failure || !record.specialization ||
             (!record.unmatched &&
-             (!record.named_before_definition ||
-              !function_templates[entity_table[record.template_entity]
-                                      .template_record]
-                   .definition)))
+             (!record.named_before_definition || !definable)))
             return;
         owned_array<template_argument> again;
         for (uint32_t i = 0; i < record.argument_count; i++) {
@@ -1042,10 +1050,8 @@ void semantic_analysis::complete_instantiation(entity_index c)
         }
         entity_index done = 0;
         /* the outcome is kept on the instantiation record */
-        (void)instantiate_class(
-            current_declaration,
-            entity_table[record.template_entity].template_record, again.data(),
-            record.argument_count, done);
+        (void)instantiate_class(current_declaration, class_template,
+                                again.data(), record.argument_count, done);
         return;
     }
     instantiations.at_index(index).lazy = false;
