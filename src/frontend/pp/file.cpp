@@ -1,4 +1,5 @@
 /* vcc preprocessor: process-wide allocation, the per-file token skeleton, arenas */
+#include <bit>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -123,7 +124,7 @@ static inline bool token_starts_directive(const lex::Token *t)
                offsetof(lex::Token, kind),
            sizeof tag);
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    tag = __builtin_bswap16(tag);
+    tag = std::byteswap(tag);
 #endif
     return (tag & (0xffu | (lex::LEX_TOKEN_FLAG_LINE_START << 8))) ==
            (lex::LEX_TOKEN_HASH | (lex::LEX_TOKEN_FLAG_LINE_START << 8));

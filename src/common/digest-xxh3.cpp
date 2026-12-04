@@ -102,8 +102,7 @@ uint64_t digest_xxh3(const void *data, size_t len)
         if (len > 8) {
             uint64_t lo = rd64(in) ^ (rd64(s + 24) ^ rd64(s + 32));
             uint64_t hi = rd64(in + len - 8) ^ (rd64(s + 40) ^ rd64(s + 48));
-            return xavalanche(len + __builtin_bswap64(lo) + hi +
-                              fold64(lo, hi));
+            return xavalanche(len + std::byteswap(lo) + hi + fold64(lo, hi));
         }
         if (len >= 4) {
             uint64_t v =

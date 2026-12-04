@@ -3089,17 +3089,17 @@ UsingDeclarators using_declarators() const;
 struct AbstractDeclarator : SyntaxExtra<AbstractDeclarator> {
     using SyntaxExtra<AbstractDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AbstractDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AbstractDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AbstractDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AbstractDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AbstractDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AbstractDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AbstractDeclarator() = default;
     template <class V>
@@ -3120,17 +3120,17 @@ struct AbstractDeclarator : SyntaxExtra<AbstractDeclarator> {
 struct AdditiveExpression : SyntaxExtra<AdditiveExpression> {
     using SyntaxExtra<AdditiveExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AdditiveExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AdditiveExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AdditiveExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AdditiveExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AdditiveExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AdditiveExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AdditiveExpression() = default;
     template <class V>
@@ -3152,17 +3152,17 @@ struct AdditiveOperation : SyntaxExtra<AdditiveOperation> {
     using SyntaxExtra<AdditiveOperation>::SyntaxExtra;
     AdditiveOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AdditiveOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AdditiveOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AdditiveOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AdditiveOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AdditiveOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AdditiveOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* additive-expression + multiplicative-expression; additive-expression - multiplicative-expression */
@@ -3174,17 +3174,17 @@ struct AliasDeclaration : SyntaxExtra<AliasDeclaration> {
     using SyntaxExtra<AliasDeclaration>::SyntaxExtra;
     AliasDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AliasDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AliasDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AliasDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AliasDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AliasDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AliasDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -3197,17 +3197,17 @@ struct AlignmentSpecifier : SyntaxExtra<AlignmentSpecifier> {
     using SyntaxExtra<AlignmentSpecifier>::SyntaxExtra;
     AlignmentSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AlignmentSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AlignmentSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AlignmentSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AlignmentSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AlignmentSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AlignmentSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -3219,17 +3219,17 @@ struct AlignmentSpecifier : SyntaxExtra<AlignmentSpecifier> {
 struct AndExpression : SyntaxExtra<AndExpression> {
     using SyntaxExtra<AndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AndExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AndExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AndExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AndExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AndExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AndExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AndExpression() = default;
     template <class V>
@@ -3251,17 +3251,17 @@ struct AndOperation : SyntaxExtra<AndOperation> {
     using SyntaxExtra<AndOperation>::SyntaxExtra;
     AndOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AndOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AndOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AndOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AndOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AndOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AndOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* and-expression & equality-expression */
@@ -3273,17 +3273,17 @@ struct AnnotatedBaseSpecifier : SyntaxExtra<AnnotatedBaseSpecifier> {
     using SyntaxExtra<AnnotatedBaseSpecifier>::SyntaxExtra;
     AnnotatedBaseSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AnnotatedBaseSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AnnotatedBaseSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AnnotatedBaseSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AnnotatedBaseSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AnnotatedBaseSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AnnotatedBaseSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -3296,17 +3296,17 @@ struct AsmDeclaration : SyntaxExtra<AsmDeclaration> {
     using SyntaxExtra<AsmDeclaration>::SyntaxExtra;
     AsmDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AsmDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AsmDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AsmDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AsmDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AsmDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AsmDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -3318,17 +3318,17 @@ struct Assignment : SyntaxExtra<Assignment> {
     using SyntaxExtra<Assignment>::SyntaxExtra;
     Assignment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Assignment(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Assignment(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Assignment>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Assignment(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Assignment(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Assignment>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3337,17 +3337,17 @@ struct Assignment : SyntaxExtra<Assignment> {
 struct AssignmentExpression : SyntaxExtra<AssignmentExpression> {
     using SyntaxExtra<AssignmentExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AssignmentExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AssignmentExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AssignmentExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AssignmentExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AssignmentExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AssignmentExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AssignmentExpression() = default;
     template <class V>
@@ -3368,17 +3368,17 @@ struct AssignmentExpression : SyntaxExtra<AssignmentExpression> {
 struct Attribute : SyntaxExtra<Attribute> {
     using SyntaxExtra<Attribute>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Attribute(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Attribute(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Attribute>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Attribute(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Attribute(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Attribute>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Attribute() = default;
     template <class V>
@@ -3400,17 +3400,17 @@ struct AttributeArgumentClause : SyntaxExtra<AttributeArgumentClause> {
     using SyntaxExtra<AttributeArgumentClause>::SyntaxExtra;
     AttributeArgumentClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeArgumentClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeArgumentClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeArgumentClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeArgumentClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeArgumentClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeArgumentClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     BalancedTokenSeq balanced_token_seq() const;
@@ -3423,17 +3423,17 @@ struct AttributeDeclaration : SyntaxExtra<AttributeDeclaration> {
     using SyntaxExtra<AttributeDeclaration>::SyntaxExtra;
     AttributeDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -3443,17 +3443,17 @@ struct AttributeDeclaration : SyntaxExtra<AttributeDeclaration> {
 struct AttributeList : SyntaxExtra<AttributeList> {
     using SyntaxExtra<AttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AttributeList() = default;
     template <class V>
@@ -3475,17 +3475,17 @@ struct AttributeScopedToken : SyntaxExtra<AttributeScopedToken> {
     using SyntaxExtra<AttributeScopedToken>::SyntaxExtra;
     AttributeScopedToken() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeScopedToken(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeScopedToken(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeScopedToken>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeScopedToken(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeScopedToken(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeScopedToken>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3494,17 +3494,17 @@ struct AttributeScopedToken : SyntaxExtra<AttributeScopedToken> {
 struct AttributeSpecifier : SyntaxExtra<AttributeSpecifier> {
     using SyntaxExtra<AttributeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AttributeSpecifier() = default;
     template <class V>
@@ -3525,17 +3525,17 @@ struct AttributeSpecifier : SyntaxExtra<AttributeSpecifier> {
 struct AttributeSpecifierSeq : SyntaxExtra<AttributeSpecifierSeq> {
     using SyntaxExtra<AttributeSpecifierSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeSpecifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeSpecifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     AttributeSpecifierSeq() = default;
     template <class V>
@@ -3557,17 +3557,17 @@ struct AttributeSpecifiers : SyntaxExtra<AttributeSpecifiers> {
     using SyntaxExtra<AttributeSpecifiers>::SyntaxExtra;
     AttributeSpecifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeSpecifiers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifiers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifiers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeSpecifiers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeSpecifiers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeSpecifiers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3577,17 +3577,17 @@ struct AttributeUsingPrefix : SyntaxExtra<AttributeUsingPrefix> {
     using SyntaxExtra<AttributeUsingPrefix>::SyntaxExtra;
     AttributeUsingPrefix() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeUsingPrefix(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeUsingPrefix(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeUsingPrefix>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeUsingPrefix(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeUsingPrefix(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeUsingPrefix>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -3598,17 +3598,17 @@ struct AttributeWithArguments : SyntaxExtra<AttributeWithArguments> {
     using SyntaxExtra<AttributeWithArguments>::SyntaxExtra;
     AttributeWithArguments() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributeWithArguments(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeWithArguments(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeWithArguments>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributeWithArguments(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributeWithArguments(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributeWithArguments>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeArgumentClause attribute_argument_clause() const;
@@ -3621,17 +3621,17 @@ struct AttributedStatement : SyntaxExtra<AttributedStatement> {
     using SyntaxExtra<AttributedStatement>::SyntaxExtra;
     AttributedStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AttributedStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributedStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributedStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AttributedStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AttributedStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AttributedStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -3648,17 +3648,17 @@ struct Attributes : SyntaxExtra<Attributes> {
     using SyntaxExtra<Attributes>::SyntaxExtra;
     Attributes() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Attributes(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Attributes(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Attributes>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Attributes(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Attributes(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Attributes>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3668,17 +3668,17 @@ struct AwaitExpression : SyntaxExtra<AwaitExpression> {
     using SyntaxExtra<AwaitExpression>::SyntaxExtra;
     AwaitExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    AwaitExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AwaitExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AwaitExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    AwaitExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    AwaitExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<AwaitExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CastExpression cast_expression() const;
@@ -3690,17 +3690,17 @@ struct BalancedToken : SyntaxExtra<BalancedToken> {
     using SyntaxExtra<BalancedToken>::SyntaxExtra;
     BalancedToken() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BalancedToken(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedToken(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedToken>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BalancedToken(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedToken(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedToken>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     BalancedTokenSeq balanced_token_seq() const;
@@ -3711,17 +3711,17 @@ struct BalancedToken : SyntaxExtra<BalancedToken> {
 struct BalancedTokenSeq : SyntaxExtra<BalancedTokenSeq> {
     using SyntaxExtra<BalancedTokenSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BalancedTokenSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedTokenSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedTokenSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BalancedTokenSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedTokenSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedTokenSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     BalancedTokenSeq() = default;
     template <class V>
@@ -3744,17 +3744,17 @@ struct BalancedTokens : SyntaxExtra<BalancedTokens> {
     using SyntaxExtra<BalancedTokens>::SyntaxExtra;
     BalancedTokens() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BalancedTokens(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedTokens(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedTokens>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BalancedTokens(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BalancedTokens(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BalancedTokens>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3764,17 +3764,17 @@ struct BaseClause : SyntaxExtra<BaseClause> {
     using SyntaxExtra<BaseClause>::SyntaxExtra;
     BaseClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BaseClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BaseClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     BaseSpecifierList base_specifier_list() const;
@@ -3785,17 +3785,17 @@ struct BaseClause : SyntaxExtra<BaseClause> {
 struct BaseSpecifier : SyntaxExtra<BaseSpecifier> {
     using SyntaxExtra<BaseSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BaseSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BaseSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     BaseSpecifier() = default;
     template <class V>
@@ -3816,17 +3816,17 @@ struct BaseSpecifier : SyntaxExtra<BaseSpecifier> {
 struct BaseSpecifierList : SyntaxExtra<BaseSpecifierList> {
     using SyntaxExtra<BaseSpecifierList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BaseSpecifierList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifierList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifierList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BaseSpecifierList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifierList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifierList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     BaseSpecifierList() = default;
     template <class V>
@@ -3848,17 +3848,17 @@ struct BaseSpecifiers : SyntaxExtra<BaseSpecifiers> {
     using SyntaxExtra<BaseSpecifiers>::SyntaxExtra;
     BaseSpecifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BaseSpecifiers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifiers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifiers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BaseSpecifiers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BaseSpecifiers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BaseSpecifiers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -3867,17 +3867,17 @@ struct BaseSpecifiers : SyntaxExtra<BaseSpecifiers> {
 struct BlockDeclaration : SyntaxExtra<BlockDeclaration> {
     using SyntaxExtra<BlockDeclaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BlockDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BlockDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BlockDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BlockDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BlockDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BlockDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     BlockDeclaration() = default;
     template <class V>
@@ -3898,17 +3898,17 @@ struct BlockDeclaration : SyntaxExtra<BlockDeclaration> {
 struct BraceOrEqualInitializer : SyntaxExtra<BraceOrEqualInitializer> {
     using SyntaxExtra<BraceOrEqualInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BraceOrEqualInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BraceOrEqualInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BraceOrEqualInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BraceOrEqualInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BraceOrEqualInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BraceOrEqualInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     BraceOrEqualInitializer() = default;
     template <class V>
@@ -3930,17 +3930,17 @@ struct BracedInitList : SyntaxExtra<BracedInitList> {
     using SyntaxExtra<BracedInitList>::SyntaxExtra;
     BracedInitList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    BracedInitList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BracedInitList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BracedInitList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    BracedInitList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    BracedInitList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<BracedInitList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DesignatedInitializerList designated_initializer_list() const;
@@ -3953,17 +3953,17 @@ struct BracedInitList : SyntaxExtra<BracedInitList> {
 struct Capture : SyntaxExtra<Capture> {
     using SyntaxExtra<Capture>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Capture(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Capture(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Capture>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Capture(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Capture(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Capture>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Capture() = default;
     template <class V>
@@ -3984,17 +3984,17 @@ struct Capture : SyntaxExtra<Capture> {
 struct CaptureList : SyntaxExtra<CaptureList> {
     using SyntaxExtra<CaptureList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CaptureList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CaptureList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CaptureList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CaptureList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CaptureList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CaptureList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     CaptureList() = default;
     template <class V>
@@ -4017,17 +4017,17 @@ struct Captures : SyntaxExtra<Captures> {
     using SyntaxExtra<Captures>::SyntaxExtra;
     Captures() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Captures(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Captures(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Captures>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Captures(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Captures(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Captures>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -4036,17 +4036,17 @@ struct Captures : SyntaxExtra<Captures> {
 struct CastExpression : SyntaxExtra<CastExpression> {
     using SyntaxExtra<CastExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CastExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CastExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CastExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CastExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CastExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CastExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     CastExpression() = default;
     template <class V>
@@ -4068,17 +4068,17 @@ struct CastNotation : SyntaxExtra<CastNotation> {
     using SyntaxExtra<CastNotation>::SyntaxExtra;
     CastNotation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CastNotation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CastNotation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CastNotation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CastNotation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CastNotation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CastNotation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CastExpression cast_expression() const;
@@ -4093,17 +4093,17 @@ struct ClangAtomicTypeSpecifier : SyntaxExtra<ClangAtomicTypeSpecifier> {
     using SyntaxExtra<ClangAtomicTypeSpecifier>::SyntaxExtra;
     ClangAtomicTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangAtomicTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangAtomicTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangAtomicTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangAtomicTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangAtomicTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangAtomicTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
@@ -4114,17 +4114,17 @@ struct ClangBitCastExpression : SyntaxExtra<ClangBitCastExpression> {
     using SyntaxExtra<ClangBitCastExpression>::SyntaxExtra;
     ClangBitCastExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangBitCastExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangBitCastExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangBitCastExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangBitCastExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangBitCastExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangBitCastExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AssignmentExpression assignment_expression() const;
@@ -4137,17 +4137,17 @@ struct ClangBitIntTypeSpecifier : SyntaxExtra<ClangBitIntTypeSpecifier> {
     using SyntaxExtra<ClangBitIntTypeSpecifier>::SyntaxExtra;
     ClangBitIntTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangBitIntTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangBitIntTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangBitIntTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangBitIntTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangBitIntTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangBitIntTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -4159,17 +4159,17 @@ struct ClangConvertvectorExpression : SyntaxExtra<ClangConvertvectorExpression> 
     using SyntaxExtra<ClangConvertvectorExpression>::SyntaxExtra;
     ClangConvertvectorExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangConvertvectorExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangConvertvectorExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangConvertvectorExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangConvertvectorExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangConvertvectorExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangConvertvectorExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AssignmentExpression assignment_expression() const;
@@ -4182,17 +4182,17 @@ struct ClangPackIndexExpression : SyntaxExtra<ClangPackIndexExpression> {
     using SyntaxExtra<ClangPackIndexExpression>::SyntaxExtra;
     ClangPackIndexExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangPackIndexExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangPackIndexExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangPackIndexExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangPackIndexExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangPackIndexExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangPackIndexExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -4203,17 +4203,17 @@ struct ClangPackIndexSpecifier : SyntaxExtra<ClangPackIndexSpecifier> {
     using SyntaxExtra<ClangPackIndexSpecifier>::SyntaxExtra;
     ClangPackIndexSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangPackIndexSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangPackIndexSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangPackIndexSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangPackIndexSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangPackIndexSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangPackIndexSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -4224,17 +4224,17 @@ struct ClangSourceLocationExpression : SyntaxExtra<ClangSourceLocationExpression
     using SyntaxExtra<ClangSourceLocationExpression>::SyntaxExtra;
     ClangSourceLocationExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangSourceLocationExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangSourceLocationExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangSourceLocationExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangSourceLocationExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangSourceLocationExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangSourceLocationExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -4243,17 +4243,17 @@ struct ClangSourceLocationExpression : SyntaxExtra<ClangSourceLocationExpression
 struct ClangTypeTraitArgument : SyntaxExtra<ClangTypeTraitArgument> {
     using SyntaxExtra<ClangTypeTraitArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangTypeTraitArgument(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitArgument(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitArgument>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangTypeTraitArgument(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitArgument(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitArgument>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ClangTypeTraitArgument() = default;
     template <class V>
@@ -4274,17 +4274,17 @@ struct ClangTypeTraitArgument : SyntaxExtra<ClangTypeTraitArgument> {
 struct ClangTypeTraitArgumentList : SyntaxExtra<ClangTypeTraitArgumentList> {
     using SyntaxExtra<ClangTypeTraitArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangTypeTraitArgumentList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitArgumentList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitArgumentList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangTypeTraitArgumentList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitArgumentList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitArgumentList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ClangTypeTraitArgumentList() = default;
     template <class V>
@@ -4306,17 +4306,17 @@ struct ClangTypeTraitExpression : SyntaxExtra<ClangTypeTraitExpression> {
     using SyntaxExtra<ClangTypeTraitExpression>::SyntaxExtra;
     ClangTypeTraitExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangTypeTraitExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangTypeTraitExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTraitExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTraitExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ClangTypeTraitArgumentList clang_type_trait_argument_list() const;
@@ -4328,17 +4328,17 @@ struct ClangTypeTransformation : SyntaxExtra<ClangTypeTransformation> {
     using SyntaxExtra<ClangTypeTransformation>::SyntaxExtra;
     ClangTypeTransformation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClangTypeTransformation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTransformation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTransformation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClangTypeTransformation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClangTypeTransformation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClangTypeTransformation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
@@ -4349,17 +4349,17 @@ struct ClassHead : SyntaxExtra<ClassHead> {
     using SyntaxExtra<ClassHead>::SyntaxExtra;
     ClassHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClassHead(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassHead(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassHead>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClassHead(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassHead(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassHead>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -4372,17 +4372,17 @@ struct ClassHead : SyntaxExtra<ClassHead> {
 struct ClassHeadName : SyntaxExtra<ClassHeadName> {
     using SyntaxExtra<ClassHeadName>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClassHeadName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassHeadName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassHeadName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClassHeadName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassHeadName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassHeadName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ClassHeadName() = default;
     template <class V>
@@ -4403,17 +4403,17 @@ struct ClassHeadName : SyntaxExtra<ClassHeadName> {
 struct ClassOrDecltype : SyntaxExtra<ClassOrDecltype> {
     using SyntaxExtra<ClassOrDecltype>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClassOrDecltype(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassOrDecltype(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassOrDecltype>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClassOrDecltype(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassOrDecltype(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassOrDecltype>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ClassOrDecltype() = default;
     template <class V>
@@ -4435,17 +4435,17 @@ struct ClassSpecifier : SyntaxExtra<ClassSpecifier> {
     using SyntaxExtra<ClassSpecifier>::SyntaxExtra;
     ClassSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ClassSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ClassSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ClassSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ClassSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ClassHead class_head() const;
@@ -4457,17 +4457,17 @@ struct CommaExpression : SyntaxExtra<CommaExpression> {
     using SyntaxExtra<CommaExpression>::SyntaxExtra;
     CommaExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CommaExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CommaExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CommaExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CommaExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CommaExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CommaExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* expression , assignment-expression */
@@ -4478,17 +4478,17 @@ struct CommaExpression : SyntaxExtra<CommaExpression> {
 struct CompareExpression : SyntaxExtra<CompareExpression> {
     using SyntaxExtra<CompareExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CompareExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompareExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompareExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CompareExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompareExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompareExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     CompareExpression() = default;
     template <class V>
@@ -4510,17 +4510,17 @@ struct CompoundRequirement : SyntaxExtra<CompoundRequirement> {
     using SyntaxExtra<CompoundRequirement>::SyntaxExtra;
     CompoundRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CompoundRequirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompoundRequirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompoundRequirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CompoundRequirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompoundRequirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompoundRequirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -4535,17 +4535,17 @@ struct CompoundStatement : SyntaxExtra<CompoundStatement> {
     using SyntaxExtra<CompoundStatement>::SyntaxExtra;
     CompoundStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CompoundStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompoundStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompoundStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CompoundStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CompoundStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CompoundStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     StatementSeq statement_seq() const;
@@ -4556,17 +4556,17 @@ struct ConceptDefinition : SyntaxExtra<ConceptDefinition> {
     using SyntaxExtra<ConceptDefinition>::SyntaxExtra;
     ConceptDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConceptDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConceptDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConceptDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConceptDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConceptDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConceptDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstraintExpression constraint_expression() const;
@@ -4576,17 +4576,17 @@ struct ConceptDefinition : SyntaxExtra<ConceptDefinition> {
 struct Condition : SyntaxExtra<Condition> {
     using SyntaxExtra<Condition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Condition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Condition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Condition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Condition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Condition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Condition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Condition() = default;
     template <class V>
@@ -4608,17 +4608,17 @@ struct ConditionDeclaration : SyntaxExtra<ConditionDeclaration> {
     using SyntaxExtra<ConditionDeclaration>::SyntaxExtra;
     ConditionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConditionDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConditionDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -4632,17 +4632,17 @@ struct ConditionDeclaration : SyntaxExtra<ConditionDeclaration> {
 struct ConditionalExpression : SyntaxExtra<ConditionalExpression> {
     using SyntaxExtra<ConditionalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConditionalExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionalExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionalExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConditionalExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionalExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionalExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConditionalExpression() = default;
     template <class V>
@@ -4664,17 +4664,17 @@ struct ConditionalOperation : SyntaxExtra<ConditionalOperation> {
     using SyntaxExtra<ConditionalOperation>::SyntaxExtra;
     ConditionalOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConditionalOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionalOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionalOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConditionalOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConditionalOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConditionalOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* logical-or-expression ? expression : assignment-expression; logical-or-expression ? : assignment-expression */
@@ -4685,17 +4685,17 @@ struct ConditionalOperation : SyntaxExtra<ConditionalOperation> {
 struct ConstantExpression : SyntaxExtra<ConstantExpression> {
     using SyntaxExtra<ConstantExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstantExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstantExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstantExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstantExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstantExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstantExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConstantExpression() = default;
     template <class V>
@@ -4717,17 +4717,17 @@ struct ConstraintConjunction : SyntaxExtra<ConstraintConjunction> {
     using SyntaxExtra<ConstraintConjunction>::SyntaxExtra;
     ConstraintConjunction() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstraintConjunction(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintConjunction(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintConjunction>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstraintConjunction(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintConjunction(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintConjunction>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* constraint-logical-and-expression && primary-expression */
@@ -4739,17 +4739,17 @@ struct ConstraintDisjunction : SyntaxExtra<ConstraintDisjunction> {
     using SyntaxExtra<ConstraintDisjunction>::SyntaxExtra;
     ConstraintDisjunction() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstraintDisjunction(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintDisjunction(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintDisjunction>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstraintDisjunction(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintDisjunction(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintDisjunction>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* constraint-logical-or-expression || constraint-logical-and-expression */
@@ -4760,17 +4760,17 @@ struct ConstraintDisjunction : SyntaxExtra<ConstraintDisjunction> {
 struct ConstraintExpression : SyntaxExtra<ConstraintExpression> {
     using SyntaxExtra<ConstraintExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstraintExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstraintExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConstraintExpression() = default;
     template <class V>
@@ -4791,17 +4791,17 @@ struct ConstraintExpression : SyntaxExtra<ConstraintExpression> {
 struct ConstraintLogicalAndExpression : SyntaxExtra<ConstraintLogicalAndExpression> {
     using SyntaxExtra<ConstraintLogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstraintLogicalAndExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintLogicalAndExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintLogicalAndExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstraintLogicalAndExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintLogicalAndExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintLogicalAndExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConstraintLogicalAndExpression() = default;
     template <class V>
@@ -4822,17 +4822,17 @@ struct ConstraintLogicalAndExpression : SyntaxExtra<ConstraintLogicalAndExpressi
 struct ConstraintLogicalOrExpression : SyntaxExtra<ConstraintLogicalOrExpression> {
     using SyntaxExtra<ConstraintLogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConstraintLogicalOrExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintLogicalOrExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintLogicalOrExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConstraintLogicalOrExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConstraintLogicalOrExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConstraintLogicalOrExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConstraintLogicalOrExpression() = default;
     template <class V>
@@ -4853,17 +4853,17 @@ struct ConstraintLogicalOrExpression : SyntaxExtra<ConstraintLogicalOrExpression
 struct ConversionDeclarator : SyntaxExtra<ConversionDeclarator> {
     using SyntaxExtra<ConversionDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConversionDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConversionDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConversionDeclarator() = default;
     template <class V>
@@ -4885,17 +4885,17 @@ struct ConversionFunctionId : SyntaxExtra<ConversionFunctionId> {
     using SyntaxExtra<ConversionFunctionId>::SyntaxExtra;
     ConversionFunctionId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConversionFunctionId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionFunctionId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionFunctionId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConversionFunctionId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionFunctionId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionFunctionId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConversionTypeId conversion_type_id() const;
@@ -4905,17 +4905,17 @@ struct ConversionFunctionId : SyntaxExtra<ConversionFunctionId> {
 struct ConversionTypeId : SyntaxExtra<ConversionTypeId> {
     using SyntaxExtra<ConversionTypeId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConversionTypeId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionTypeId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionTypeId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConversionTypeId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionTypeId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionTypeId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ConversionTypeId() = default;
     template <class V>
@@ -4937,17 +4937,17 @@ struct ConversionTypeWithDeclarator : SyntaxExtra<ConversionTypeWithDeclarator> 
     using SyntaxExtra<ConversionTypeWithDeclarator>::SyntaxExtra;
     ConversionTypeWithDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ConversionTypeWithDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionTypeWithDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionTypeWithDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ConversionTypeWithDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ConversionTypeWithDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ConversionTypeWithDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConversionDeclarator conversion_declarator() const;
@@ -4959,17 +4959,17 @@ struct CoroutineReturnStatement : SyntaxExtra<CoroutineReturnStatement> {
     using SyntaxExtra<CoroutineReturnStatement>::SyntaxExtra;
     CoroutineReturnStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CoroutineReturnStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CoroutineReturnStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CoroutineReturnStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CoroutineReturnStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CoroutineReturnStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CoroutineReturnStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ExprOrBracedInitList expr_or_braced_init_list() const;
@@ -4981,17 +4981,17 @@ struct CtorInitializer : SyntaxExtra<CtorInitializer> {
     using SyntaxExtra<CtorInitializer>::SyntaxExtra;
     CtorInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CtorInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CtorInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CtorInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CtorInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CtorInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CtorInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     MemInitializerList mem_initializer_list() const;
@@ -5002,17 +5002,17 @@ struct CvQualifierSeq : SyntaxExtra<CvQualifierSeq> {
     using SyntaxExtra<CvQualifierSeq>::SyntaxExtra;
     CvQualifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    CvQualifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CvQualifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CvQualifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    CvQualifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    CvQualifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<CvQualifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CvQualifierSeq cv_qualifier_seq() const;
@@ -5022,17 +5022,17 @@ struct CvQualifierSeq : SyntaxExtra<CvQualifierSeq> {
 struct DeclSpecifier : SyntaxExtra<DeclSpecifier> {
     using SyntaxExtra<DeclSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DeclSpecifier() = default;
     template <class V>
@@ -5054,17 +5054,17 @@ struct DeclSpecifierSeq : SyntaxExtra<DeclSpecifierSeq> {
     using SyntaxExtra<DeclSpecifierSeq>::SyntaxExtra;
     DeclSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclSpecifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclSpecifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclSpecifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclSpecifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclSpecifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclSpecifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DeclSpecifierSeq decl_specifier_seq() const;
@@ -5075,17 +5075,17 @@ struct DeclSpecifierSeq : SyntaxExtra<DeclSpecifierSeq> {
 struct Declaration : SyntaxExtra<Declaration> {
     using SyntaxExtra<Declaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Declaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Declaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Declaration() = default;
     template <class V>
@@ -5106,17 +5106,17 @@ struct Declaration : SyntaxExtra<Declaration> {
 struct DeclarationSeq : SyntaxExtra<DeclarationSeq> {
     using SyntaxExtra<DeclarationSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclarationSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclarationSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclarationSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclarationSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclarationSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclarationSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DeclarationSeq() = default;
     template <class V>
@@ -5138,17 +5138,17 @@ struct DeclarationSeq : SyntaxExtra<DeclarationSeq> {
 struct DeclarationStatement : SyntaxExtra<DeclarationStatement> {
     using SyntaxExtra<DeclarationStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclarationStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclarationStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclarationStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclarationStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclarationStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclarationStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DeclarationStatement() = default;
     template <class V>
@@ -5170,17 +5170,17 @@ struct Declarations : SyntaxExtra<Declarations> {
     using SyntaxExtra<Declarations>::SyntaxExtra;
     Declarations() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Declarations(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declarations(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declarations>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Declarations(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declarations(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declarations>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5189,17 +5189,17 @@ struct Declarations : SyntaxExtra<Declarations> {
 struct Declarator : SyntaxExtra<Declarator> {
     using SyntaxExtra<Declarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Declarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Declarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Declarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Declarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Declarator() = default;
     template <class V>
@@ -5220,17 +5220,17 @@ struct Declarator : SyntaxExtra<Declarator> {
 struct DeclaratorId : SyntaxExtra<DeclaratorId> {
     using SyntaxExtra<DeclaratorId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclaratorId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclaratorId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclaratorId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclaratorId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclaratorId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclaratorId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DeclaratorId() = default;
     template <class V>
@@ -5252,17 +5252,17 @@ struct DeclaratorWithInitializer : SyntaxExtra<DeclaratorWithInitializer> {
     using SyntaxExtra<DeclaratorWithInitializer>::SyntaxExtra;
     DeclaratorWithInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeclaratorWithInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclaratorWithInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclaratorWithInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeclaratorWithInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeclaratorWithInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeclaratorWithInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Declarator declarator() const;
@@ -5276,17 +5276,17 @@ struct DecltypeSpecifier : SyntaxExtra<DecltypeSpecifier> {
     using SyntaxExtra<DecltypeSpecifier>::SyntaxExtra;
     DecltypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DecltypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DecltypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DecltypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DecltypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DecltypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DecltypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -5300,17 +5300,17 @@ struct DeductionGuide : SyntaxExtra<DeductionGuide> {
     using SyntaxExtra<DeductionGuide>::SyntaxExtra;
     DeductionGuide() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeductionGuide(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeductionGuide(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeductionGuide>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeductionGuide(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeductionGuide(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeductionGuide>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -5325,17 +5325,17 @@ struct DefaultAndCaptures : SyntaxExtra<DefaultAndCaptures> {
     using SyntaxExtra<DefaultAndCaptures>::SyntaxExtra;
     DefaultAndCaptures() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DefaultAndCaptures(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefaultAndCaptures(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefaultAndCaptures>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DefaultAndCaptures(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefaultAndCaptures(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefaultAndCaptures>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CaptureList capture_list() const;
@@ -5347,17 +5347,17 @@ struct DefiningTypeId : SyntaxExtra<DefiningTypeId> {
     using SyntaxExtra<DefiningTypeId>::SyntaxExtra;
     DefiningTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DefiningTypeId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DefiningTypeId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AbstractDeclarator abstract_declarator() const;
@@ -5368,17 +5368,17 @@ struct DefiningTypeId : SyntaxExtra<DefiningTypeId> {
 struct DefiningTypeSpecifier : SyntaxExtra<DefiningTypeSpecifier> {
     using SyntaxExtra<DefiningTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DefiningTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DefiningTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DefiningTypeSpecifier() = default;
     template <class V>
@@ -5400,17 +5400,17 @@ struct DefiningTypeSpecifierSeq : SyntaxExtra<DefiningTypeSpecifierSeq> {
     using SyntaxExtra<DefiningTypeSpecifierSeq>::SyntaxExtra;
     DefiningTypeSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DefiningTypeSpecifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeSpecifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeSpecifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DefiningTypeSpecifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DefiningTypeSpecifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DefiningTypeSpecifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -5424,17 +5424,17 @@ struct DeleteExpression : SyntaxExtra<DeleteExpression> {
     using SyntaxExtra<DeleteExpression>::SyntaxExtra;
     DeleteExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DeleteExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeleteExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeleteExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DeleteExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DeleteExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DeleteExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CastExpression cast_expression() const;
@@ -5446,17 +5446,17 @@ struct DesignatedInitializerClause : SyntaxExtra<DesignatedInitializerClause> {
     using SyntaxExtra<DesignatedInitializerClause>::SyntaxExtra;
     DesignatedInitializerClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DesignatedInitializerClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializerClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializerClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DesignatedInitializerClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializerClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializerClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     BraceOrEqualInitializer brace_or_equal_initializer() const;
@@ -5467,17 +5467,17 @@ struct DesignatedInitializerClause : SyntaxExtra<DesignatedInitializerClause> {
 struct DesignatedInitializerList : SyntaxExtra<DesignatedInitializerList> {
     using SyntaxExtra<DesignatedInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DesignatedInitializerList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializerList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializerList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DesignatedInitializerList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializerList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializerList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     DesignatedInitializerList() = default;
     template <class V>
@@ -5500,17 +5500,17 @@ struct DesignatedInitializers : SyntaxExtra<DesignatedInitializers> {
     using SyntaxExtra<DesignatedInitializers>::SyntaxExtra;
     DesignatedInitializers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DesignatedInitializers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DesignatedInitializers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DesignatedInitializers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DesignatedInitializers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5520,17 +5520,17 @@ struct Designator : SyntaxExtra<Designator> {
     using SyntaxExtra<Designator>::SyntaxExtra;
     Designator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Designator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Designator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Designator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Designator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Designator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Designator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5540,17 +5540,17 @@ struct DestructorTypeId : SyntaxExtra<DestructorTypeId> {
     using SyntaxExtra<DestructorTypeId>::SyntaxExtra;
     DestructorTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DestructorTypeId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DestructorTypeId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DestructorTypeId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DestructorTypeId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DestructorTypeId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DestructorTypeId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DecltypeSpecifier decltype_specifier() const;
@@ -5565,17 +5565,17 @@ struct DynamicExceptionSpecification : SyntaxExtra<DynamicExceptionSpecification
     using SyntaxExtra<DynamicExceptionSpecification>::SyntaxExtra;
     DynamicExceptionSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    DynamicExceptionSpecification(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DynamicExceptionSpecification(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DynamicExceptionSpecification>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    DynamicExceptionSpecification(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    DynamicExceptionSpecification(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<DynamicExceptionSpecification>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5585,17 +5585,17 @@ struct ElaboratedClassSpecifier : SyntaxExtra<ElaboratedClassSpecifier> {
     using SyntaxExtra<ElaboratedClassSpecifier>::SyntaxExtra;
     ElaboratedClassSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ElaboratedClassSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedClassSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedClassSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ElaboratedClassSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedClassSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedClassSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -5613,17 +5613,17 @@ struct ElaboratedEnumSpecifier : SyntaxExtra<ElaboratedEnumSpecifier> {
     using SyntaxExtra<ElaboratedEnumSpecifier>::SyntaxExtra;
     ElaboratedEnumSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ElaboratedEnumSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedEnumSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedEnumSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ElaboratedEnumSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedEnumSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedEnumSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -5634,17 +5634,17 @@ struct ElaboratedEnumSpecifier : SyntaxExtra<ElaboratedEnumSpecifier> {
 struct ElaboratedTypeSpecifier : SyntaxExtra<ElaboratedTypeSpecifier> {
     using SyntaxExtra<ElaboratedTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ElaboratedTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ElaboratedTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ElaboratedTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ElaboratedTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ElaboratedTypeSpecifier() = default;
     template <class V>
@@ -5666,17 +5666,17 @@ struct EmptyDeclaration : SyntaxExtra<EmptyDeclaration> {
     using SyntaxExtra<EmptyDeclaration>::SyntaxExtra;
     EmptyDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EmptyDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EmptyDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EmptyDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EmptyDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EmptyDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EmptyDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5686,17 +5686,17 @@ struct EnclosingNamespaceSpecifier : SyntaxExtra<EnclosingNamespaceSpecifier> {
     using SyntaxExtra<EnclosingNamespaceSpecifier>::SyntaxExtra;
     EnclosingNamespaceSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnclosingNamespaceSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnclosingNamespaceSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnclosingNamespaceSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnclosingNamespaceSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnclosingNamespaceSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnclosingNamespaceSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     EnclosingNamespaceSpecifier enclosing_namespace_specifier() const;
@@ -5707,17 +5707,17 @@ struct EnumBase : SyntaxExtra<EnumBase> {
     using SyntaxExtra<EnumBase>::SyntaxExtra;
     EnumBase() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumBase(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumBase(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumBase>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumBase(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumBase(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumBase>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeSpecifierSeq type_specifier_seq() const;
@@ -5728,17 +5728,17 @@ struct EnumHead : SyntaxExtra<EnumHead> {
     using SyntaxExtra<EnumHead>::SyntaxExtra;
     EnumHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumHead(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumHead(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumHead>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumHead(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumHead(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumHead>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -5753,17 +5753,17 @@ struct EnumHeadName : SyntaxExtra<EnumHeadName> {
     using SyntaxExtra<EnumHeadName>::SyntaxExtra;
     EnumHeadName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumHeadName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumHeadName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumHeadName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumHeadName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumHeadName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumHeadName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -5775,17 +5775,17 @@ struct EnumKey : SyntaxExtra<EnumKey> {
     using SyntaxExtra<EnumKey>::SyntaxExtra;
     EnumKey() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumKey(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumKey(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumKey>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumKey(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumKey(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumKey>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5795,17 +5795,17 @@ struct EnumSpecifier : SyntaxExtra<EnumSpecifier> {
     using SyntaxExtra<EnumSpecifier>::SyntaxExtra;
     EnumSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     EnumHead enum_head() const;
@@ -5818,17 +5818,17 @@ struct Enumerator : SyntaxExtra<Enumerator> {
     using SyntaxExtra<Enumerator>::SyntaxExtra;
     Enumerator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Enumerator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Enumerator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Enumerator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Enumerator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Enumerator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Enumerator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -5839,17 +5839,17 @@ struct Enumerator : SyntaxExtra<Enumerator> {
 struct EnumeratorDefinition : SyntaxExtra<EnumeratorDefinition> {
     using SyntaxExtra<EnumeratorDefinition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumeratorDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumeratorDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     EnumeratorDefinition() = default;
     template <class V>
@@ -5870,17 +5870,17 @@ struct EnumeratorDefinition : SyntaxExtra<EnumeratorDefinition> {
 struct EnumeratorList : SyntaxExtra<EnumeratorList> {
     using SyntaxExtra<EnumeratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumeratorList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumeratorList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     EnumeratorList() = default;
     template <class V>
@@ -5903,17 +5903,17 @@ struct EnumeratorWithValue : SyntaxExtra<EnumeratorWithValue> {
     using SyntaxExtra<EnumeratorWithValue>::SyntaxExtra;
     EnumeratorWithValue() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EnumeratorWithValue(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorWithValue(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorWithValue>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EnumeratorWithValue(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EnumeratorWithValue(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EnumeratorWithValue>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -5925,17 +5925,17 @@ struct Enumerators : SyntaxExtra<Enumerators> {
     using SyntaxExtra<Enumerators>::SyntaxExtra;
     Enumerators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Enumerators(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Enumerators(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Enumerators>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Enumerators(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Enumerators(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Enumerators>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -5945,17 +5945,17 @@ struct EqualInitializer : SyntaxExtra<EqualInitializer> {
     using SyntaxExtra<EqualInitializer>::SyntaxExtra;
     EqualInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EqualInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EqualInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     InitializerClause initializer_clause() const;
@@ -5966,17 +5966,17 @@ struct EqualInitializer : SyntaxExtra<EqualInitializer> {
 struct EqualityExpression : SyntaxExtra<EqualityExpression> {
     using SyntaxExtra<EqualityExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EqualityExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualityExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualityExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EqualityExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualityExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualityExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     EqualityExpression() = default;
     template <class V>
@@ -5998,17 +5998,17 @@ struct EqualityOperation : SyntaxExtra<EqualityOperation> {
     using SyntaxExtra<EqualityOperation>::SyntaxExtra;
     EqualityOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    EqualityOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualityOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualityOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    EqualityOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    EqualityOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<EqualityOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* equality-expression == relational-expression; equality-expression != relational-expression */
@@ -6020,17 +6020,17 @@ struct Erroneous : SyntaxExtra<Erroneous> {
     using SyntaxExtra<Erroneous>::SyntaxExtra;
     Erroneous() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Erroneous(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Erroneous(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Erroneous>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Erroneous(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Erroneous(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Erroneous>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6040,17 +6040,17 @@ struct ExceptionDeclaration : SyntaxExtra<ExceptionDeclaration> {
     using SyntaxExtra<ExceptionDeclaration>::SyntaxExtra;
     ExceptionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExceptionDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExceptionDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExceptionDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExceptionDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExceptionDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExceptionDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AbstractDeclarator abstract_declarator() const;
@@ -6064,17 +6064,17 @@ struct ExceptionDeclaration : SyntaxExtra<ExceptionDeclaration> {
 struct ExclusiveOrExpression : SyntaxExtra<ExclusiveOrExpression> {
     using SyntaxExtra<ExclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExclusiveOrExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExclusiveOrExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExclusiveOrExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExclusiveOrExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExclusiveOrExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExclusiveOrExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ExclusiveOrExpression() = default;
     template <class V>
@@ -6096,17 +6096,17 @@ struct ExclusiveOrOperation : SyntaxExtra<ExclusiveOrOperation> {
     using SyntaxExtra<ExclusiveOrOperation>::SyntaxExtra;
     ExclusiveOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExclusiveOrOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExclusiveOrOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExclusiveOrOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExclusiveOrOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExclusiveOrOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExclusiveOrOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* exclusive-or-expression ^ and-expression */
@@ -6118,17 +6118,17 @@ struct ExplicitInstantiation : SyntaxExtra<ExplicitInstantiation> {
     using SyntaxExtra<ExplicitInstantiation>::SyntaxExtra;
     ExplicitInstantiation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExplicitInstantiation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitInstantiation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitInstantiation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExplicitInstantiation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitInstantiation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitInstantiation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Declaration declaration() const;
@@ -6139,17 +6139,17 @@ struct ExplicitSpecialization : SyntaxExtra<ExplicitSpecialization> {
     using SyntaxExtra<ExplicitSpecialization>::SyntaxExtra;
     ExplicitSpecialization() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExplicitSpecialization(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitSpecialization(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitSpecialization>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExplicitSpecialization(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitSpecialization(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitSpecialization>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Declaration declaration() const;
@@ -6160,17 +6160,17 @@ struct ExplicitSpecifier : SyntaxExtra<ExplicitSpecifier> {
     using SyntaxExtra<ExplicitSpecifier>::SyntaxExtra;
     ExplicitSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExplicitSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExplicitSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExplicitSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExplicitSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -6182,17 +6182,17 @@ struct ExportDeclaration : SyntaxExtra<ExportDeclaration> {
     using SyntaxExtra<ExportDeclaration>::SyntaxExtra;
     ExportDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExportDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExportDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExportDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExportDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExportDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExportDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6201,17 +6201,17 @@ struct ExportDeclaration : SyntaxExtra<ExportDeclaration> {
 struct ExprOrBracedInitList : SyntaxExtra<ExprOrBracedInitList> {
     using SyntaxExtra<ExprOrBracedInitList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExprOrBracedInitList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExprOrBracedInitList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExprOrBracedInitList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExprOrBracedInitList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExprOrBracedInitList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExprOrBracedInitList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ExprOrBracedInitList() = default;
     template <class V>
@@ -6232,17 +6232,17 @@ struct ExprOrBracedInitList : SyntaxExtra<ExprOrBracedInitList> {
 struct Expression : SyntaxExtra<Expression> {
     using SyntaxExtra<Expression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Expression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Expression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Expression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Expression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Expression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Expression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Expression() = default;
     template <class V>
@@ -6263,17 +6263,17 @@ struct Expression : SyntaxExtra<Expression> {
 struct ExpressionList : SyntaxExtra<ExpressionList> {
     using SyntaxExtra<ExpressionList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExpressionList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExpressionList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExpressionList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExpressionList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExpressionList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExpressionList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ExpressionList() = default;
     template <class V>
@@ -6295,17 +6295,17 @@ struct ExpressionStatement : SyntaxExtra<ExpressionStatement> {
     using SyntaxExtra<ExpressionStatement>::SyntaxExtra;
     ExpressionStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ExpressionStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExpressionStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExpressionStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ExpressionStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ExpressionStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ExpressionStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -6317,17 +6317,17 @@ struct FoldExpression : SyntaxExtra<FoldExpression> {
     using SyntaxExtra<FoldExpression>::SyntaxExtra;
     FoldExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    FoldExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FoldExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FoldExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    FoldExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FoldExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FoldExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* ( cast-expression fold-operator ... fold-operator cast-expression ) */
@@ -6343,17 +6343,17 @@ struct ForRangeDeclaration : SyntaxExtra<ForRangeDeclaration> {
     using SyntaxExtra<ForRangeDeclaration>::SyntaxExtra;
     ForRangeDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ForRangeDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ForRangeDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ForRangeDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ForRangeDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ForRangeDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ForRangeDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -6367,17 +6367,17 @@ struct ForRangeDeclaration : SyntaxExtra<ForRangeDeclaration> {
 struct ForRangeInitializer : SyntaxExtra<ForRangeInitializer> {
     using SyntaxExtra<ForRangeInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ForRangeInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ForRangeInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ForRangeInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ForRangeInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ForRangeInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ForRangeInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ForRangeInitializer() = default;
     template <class V>
@@ -6398,17 +6398,17 @@ struct ForRangeInitializer : SyntaxExtra<ForRangeInitializer> {
 struct FunctionBody : SyntaxExtra<FunctionBody> {
     using SyntaxExtra<FunctionBody>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    FunctionBody(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionBody(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionBody>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    FunctionBody(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionBody(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionBody>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     FunctionBody() = default;
     template <class V>
@@ -6430,17 +6430,17 @@ struct FunctionDefinition : SyntaxExtra<FunctionDefinition> {
     using SyntaxExtra<FunctionDefinition>::SyntaxExtra;
     FunctionDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    FunctionDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    FunctionDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -6456,17 +6456,17 @@ struct FunctionTryBlock : SyntaxExtra<FunctionTryBlock> {
     using SyntaxExtra<FunctionTryBlock>::SyntaxExtra;
     FunctionTryBlock() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    FunctionTryBlock(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionTryBlock(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionTryBlock>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    FunctionTryBlock(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    FunctionTryBlock(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<FunctionTryBlock>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CompoundStatement compound_statement() const;
@@ -6479,17 +6479,17 @@ struct GlobalModuleFragment : SyntaxExtra<GlobalModuleFragment> {
     using SyntaxExtra<GlobalModuleFragment>::SyntaxExtra;
     GlobalModuleFragment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GlobalModuleFragment(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GlobalModuleFragment(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GlobalModuleFragment>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GlobalModuleFragment(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GlobalModuleFragment(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GlobalModuleFragment>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DeclarationSeq declaration_seq() const;
@@ -6500,17 +6500,17 @@ struct GnuAsmLabel : SyntaxExtra<GnuAsmLabel> {
     using SyntaxExtra<GnuAsmLabel>::SyntaxExtra;
     GnuAsmLabel() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAsmLabel(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmLabel(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmLabel>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAsmLabel(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmLabel(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmLabel>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement string_literal() const;
@@ -6521,17 +6521,17 @@ struct GnuAsmOperand : SyntaxExtra<GnuAsmOperand> {
     using SyntaxExtra<GnuAsmOperand>::SyntaxExtra;
     GnuAsmOperand() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAsmOperand(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmOperand(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmOperand>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAsmOperand(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmOperand(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmOperand>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -6543,17 +6543,17 @@ struct GnuAsmStatement : SyntaxExtra<GnuAsmStatement> {
     using SyntaxExtra<GnuAsmStatement>::SyntaxExtra;
     GnuAsmStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAsmStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAsmStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAsmStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAsmStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -6565,17 +6565,17 @@ struct GnuAttribute : SyntaxExtra<GnuAttribute> {
     using SyntaxExtra<GnuAttribute>::SyntaxExtra;
     GnuAttribute() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAttribute(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttribute(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttribute>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAttribute(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttribute(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttribute>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     GnuAttributeArguments gnu_attribute_arguments() const;
@@ -6585,17 +6585,17 @@ struct GnuAttribute : SyntaxExtra<GnuAttribute> {
 struct GnuAttributeArguments : SyntaxExtra<GnuAttributeArguments> {
     using SyntaxExtra<GnuAttributeArguments>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAttributeArguments(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeArguments(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeArguments>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAttributeArguments(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeArguments(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeArguments>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuAttributeArguments() = default;
     template <class V>
@@ -6616,17 +6616,17 @@ struct GnuAttributeArguments : SyntaxExtra<GnuAttributeArguments> {
 struct GnuAttributeList : SyntaxExtra<GnuAttributeList> {
     using SyntaxExtra<GnuAttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAttributeList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAttributeList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuAttributeList() = default;
     template <class V>
@@ -6648,17 +6648,17 @@ struct GnuAttributeSpecifier : SyntaxExtra<GnuAttributeSpecifier> {
     using SyntaxExtra<GnuAttributeSpecifier>::SyntaxExtra;
     GnuAttributeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAttributeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAttributeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeUsingPrefix attribute_using_prefix() const;
@@ -6670,17 +6670,17 @@ struct GnuAttributes : SyntaxExtra<GnuAttributes> {
     using SyntaxExtra<GnuAttributes>::SyntaxExtra;
     GnuAttributes() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuAttributes(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributes(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributes>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuAttributes(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuAttributes(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuAttributes>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6690,17 +6690,17 @@ struct GnuCompoundLiteral : SyntaxExtra<GnuCompoundLiteral> {
     using SyntaxExtra<GnuCompoundLiteral>::SyntaxExtra;
     GnuCompoundLiteral() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuCompoundLiteral(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuCompoundLiteral(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuCompoundLiteral>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuCompoundLiteral(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuCompoundLiteral(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuCompoundLiteral>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     BracedInitList braced_init_list() const;
@@ -6712,17 +6712,17 @@ struct GnuComputedGoto : SyntaxExtra<GnuComputedGoto> {
     using SyntaxExtra<GnuComputedGoto>::SyntaxExtra;
     GnuComputedGoto() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuComputedGoto(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuComputedGoto(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuComputedGoto>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuComputedGoto(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuComputedGoto(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuComputedGoto>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -6734,17 +6734,17 @@ struct GnuDeclarator : SyntaxExtra<GnuDeclarator> {
     using SyntaxExtra<GnuDeclarator>::SyntaxExtra;
     GnuDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6753,17 +6753,17 @@ struct GnuDeclarator : SyntaxExtra<GnuDeclarator> {
 struct GnuDesignation : SyntaxExtra<GnuDesignation> {
     using SyntaxExtra<GnuDesignation>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuDesignation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuDesignation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuDesignation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuDesignation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuDesignation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuDesignation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuDesignation() = default;
     template <class V>
@@ -6785,17 +6785,17 @@ struct GnuExtensionDeclaration : SyntaxExtra<GnuExtensionDeclaration> {
     using SyntaxExtra<GnuExtensionDeclaration>::SyntaxExtra;
     GnuExtensionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuExtensionDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuExtensionDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuExtensionDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuExtensionDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuExtensionDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuExtensionDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6805,17 +6805,17 @@ struct GnuExtensionExpression : SyntaxExtra<GnuExtensionExpression> {
     using SyntaxExtra<GnuExtensionExpression>::SyntaxExtra;
     GnuExtensionExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuExtensionExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuExtensionExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuExtensionExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuExtensionExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuExtensionExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuExtensionExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -6825,17 +6825,17 @@ struct GnuInitializerClauses : SyntaxExtra<GnuInitializerClauses> {
     using SyntaxExtra<GnuInitializerClauses>::SyntaxExtra;
     GnuInitializerClauses() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuInitializerClauses(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuInitializerClauses(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuInitializerClauses>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuInitializerClauses(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuInitializerClauses(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuInitializerClauses>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     GnuDesignation gnu_designation() const;
@@ -6845,17 +6845,17 @@ struct GnuInitializerClauses : SyntaxExtra<GnuInitializerClauses> {
 struct GnuInitializerList : SyntaxExtra<GnuInitializerList> {
     using SyntaxExtra<GnuInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuInitializerList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuInitializerList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuInitializerList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuInitializerList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuInitializerList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuInitializerList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuInitializerList() = default;
     template <class V>
@@ -6877,17 +6877,17 @@ struct GnuLabelAddress : SyntaxExtra<GnuLabelAddress> {
     using SyntaxExtra<GnuLabelAddress>::SyntaxExtra;
     GnuLabelAddress() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuLabelAddress(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuLabelAddress(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuLabelAddress>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuLabelAddress(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuLabelAddress(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuLabelAddress>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -6898,17 +6898,17 @@ struct GnuOffsetofExpression : SyntaxExtra<GnuOffsetofExpression> {
     using SyntaxExtra<GnuOffsetofExpression>::SyntaxExtra;
     GnuOffsetofExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuOffsetofExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuOffsetofExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuOffsetofExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuOffsetofExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuOffsetofExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuOffsetofExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -6921,17 +6921,17 @@ struct GnuOldDesignation : SyntaxExtra<GnuOldDesignation> {
     using SyntaxExtra<GnuOldDesignation>::SyntaxExtra;
     GnuOldDesignation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuOldDesignation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuOldDesignation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuOldDesignation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuOldDesignation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuOldDesignation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuOldDesignation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Designator gnu_designator_list() const;
@@ -6942,17 +6942,17 @@ struct GnuOldDesignation : SyntaxExtra<GnuOldDesignation> {
 struct GnuScopedAttribute : SyntaxExtra<GnuScopedAttribute> {
     using SyntaxExtra<GnuScopedAttribute>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuScopedAttribute(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuScopedAttribute(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuScopedAttribute>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuScopedAttribute(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuScopedAttribute(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuScopedAttribute>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuScopedAttribute() = default;
     template <class V>
@@ -6973,17 +6973,17 @@ struct GnuScopedAttribute : SyntaxExtra<GnuScopedAttribute> {
 struct GnuScopedAttributeList : SyntaxExtra<GnuScopedAttributeList> {
     using SyntaxExtra<GnuScopedAttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuScopedAttributeList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuScopedAttributeList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuScopedAttributeList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuScopedAttributeList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuScopedAttributeList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuScopedAttributeList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     GnuScopedAttributeList() = default;
     template <class V>
@@ -7005,17 +7005,17 @@ struct GnuTypeofSpecifier : SyntaxExtra<GnuTypeofSpecifier> {
     using SyntaxExtra<GnuTypeofSpecifier>::SyntaxExtra;
     GnuTypeofSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuTypeofSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuTypeofSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuTypeofSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuTypeofSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuTypeofSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuTypeofSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -7028,17 +7028,17 @@ struct GnuVaArgExpression : SyntaxExtra<GnuVaArgExpression> {
     using SyntaxExtra<GnuVaArgExpression>::SyntaxExtra;
     GnuVaArgExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    GnuVaArgExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuVaArgExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuVaArgExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    GnuVaArgExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    GnuVaArgExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<GnuVaArgExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AssignmentExpression assignment_expression() const;
@@ -7051,17 +7051,17 @@ struct Handler : SyntaxExtra<Handler> {
     using SyntaxExtra<Handler>::SyntaxExtra;
     Handler() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Handler(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Handler(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Handler>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Handler(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Handler(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Handler>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CompoundStatement compound_statement() const;
@@ -7072,17 +7072,17 @@ struct Handler : SyntaxExtra<Handler> {
 struct HandlerSeq : SyntaxExtra<HandlerSeq> {
     using SyntaxExtra<HandlerSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    HandlerSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    HandlerSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<HandlerSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    HandlerSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    HandlerSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<HandlerSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     HandlerSeq() = default;
     template <class V>
@@ -7104,17 +7104,17 @@ struct Handlers : SyntaxExtra<Handlers> {
     using SyntaxExtra<Handlers>::SyntaxExtra;
     Handlers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Handlers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Handlers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Handlers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Handlers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Handlers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Handlers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -7123,17 +7123,17 @@ struct Handlers : SyntaxExtra<Handlers> {
 struct IdExpression : SyntaxExtra<IdExpression> {
     using SyntaxExtra<IdExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    IdExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IdExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IdExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    IdExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IdExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IdExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     IdExpression() = default;
     template <class V>
@@ -7155,17 +7155,17 @@ struct IdentifierList : SyntaxExtra<IdentifierList> {
     using SyntaxExtra<IdentifierList>::SyntaxExtra;
     IdentifierList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    IdentifierList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IdentifierList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IdentifierList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    IdentifierList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IdentifierList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IdentifierList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     IdentifierList identifier_list() const;
@@ -7175,17 +7175,17 @@ struct IdentifierList : SyntaxExtra<IdentifierList> {
 struct InclusiveOrExpression : SyntaxExtra<InclusiveOrExpression> {
     using SyntaxExtra<InclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InclusiveOrExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InclusiveOrExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InclusiveOrExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InclusiveOrExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InclusiveOrExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InclusiveOrExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InclusiveOrExpression() = default;
     template <class V>
@@ -7207,17 +7207,17 @@ struct InclusiveOrOperation : SyntaxExtra<InclusiveOrOperation> {
     using SyntaxExtra<InclusiveOrOperation>::SyntaxExtra;
     InclusiveOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InclusiveOrOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InclusiveOrOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InclusiveOrOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InclusiveOrOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InclusiveOrOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InclusiveOrOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* inclusive-or-expression | exclusive-or-expression */
@@ -7229,17 +7229,17 @@ struct InitCapture : SyntaxExtra<InitCapture> {
     using SyntaxExtra<InitCapture>::SyntaxExtra;
     InitCapture() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitCapture(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitCapture(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitCapture>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitCapture(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitCapture(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitCapture>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Initializer initializer() const;
@@ -7250,17 +7250,17 @@ struct InitCapture : SyntaxExtra<InitCapture> {
 struct InitDeclarator : SyntaxExtra<InitDeclarator> {
     using SyntaxExtra<InitDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InitDeclarator() = default;
     template <class V>
@@ -7281,17 +7281,17 @@ struct InitDeclarator : SyntaxExtra<InitDeclarator> {
 struct InitDeclaratorList : SyntaxExtra<InitDeclaratorList> {
     using SyntaxExtra<InitDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitDeclaratorList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclaratorList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclaratorList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitDeclaratorList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclaratorList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclaratorList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InitDeclaratorList() = default;
     template <class V>
@@ -7314,17 +7314,17 @@ struct InitDeclarators : SyntaxExtra<InitDeclarators> {
     using SyntaxExtra<InitDeclarators>::SyntaxExtra;
     InitDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitDeclarators(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclarators(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclarators>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitDeclarators(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitDeclarators(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitDeclarators>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -7333,17 +7333,17 @@ struct InitDeclarators : SyntaxExtra<InitDeclarators> {
 struct InitStatement : SyntaxExtra<InitStatement> {
     using SyntaxExtra<InitStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InitStatement() = default;
     template <class V>
@@ -7364,17 +7364,17 @@ struct InitStatement : SyntaxExtra<InitStatement> {
 struct Initializer : SyntaxExtra<Initializer> {
     using SyntaxExtra<Initializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Initializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Initializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Initializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Initializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Initializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Initializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Initializer() = default;
     template <class V>
@@ -7395,17 +7395,17 @@ struct Initializer : SyntaxExtra<Initializer> {
 struct InitializerClause : SyntaxExtra<InitializerClause> {
     using SyntaxExtra<InitializerClause>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitializerClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitializerClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InitializerClause() = default;
     template <class V>
@@ -7427,17 +7427,17 @@ struct InitializerClauses : SyntaxExtra<InitializerClauses> {
     using SyntaxExtra<InitializerClauses>::SyntaxExtra;
     InitializerClauses() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitializerClauses(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerClauses(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerClauses>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitializerClauses(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerClauses(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerClauses>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -7446,17 +7446,17 @@ struct InitializerClauses : SyntaxExtra<InitializerClauses> {
 struct InitializerList : SyntaxExtra<InitializerList> {
     using SyntaxExtra<InitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    InitializerList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    InitializerList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    InitializerList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<InitializerList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     InitializerList() = default;
     template <class V>
@@ -7478,17 +7478,17 @@ struct IterationStatement : SyntaxExtra<IterationStatement> {
     using SyntaxExtra<IterationStatement>::SyntaxExtra;
     IterationStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    IterationStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IterationStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IterationStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    IterationStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    IterationStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<IterationStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ForRangeDeclaration for_range_declaration() const;
@@ -7499,17 +7499,17 @@ struct Jump : SyntaxExtra<Jump> {
     using SyntaxExtra<Jump>::SyntaxExtra;
     Jump() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Jump(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Jump(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Jump>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Jump(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Jump(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Jump>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ExprOrBracedInitList expr_or_braced_init_list() const;
@@ -7520,17 +7520,17 @@ struct Jump : SyntaxExtra<Jump> {
 struct JumpStatement : SyntaxExtra<JumpStatement> {
     using SyntaxExtra<JumpStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    JumpStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    JumpStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<JumpStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    JumpStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    JumpStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<JumpStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     JumpStatement() = default;
     template <class V>
@@ -7552,17 +7552,17 @@ struct LabeledStatement : SyntaxExtra<LabeledStatement> {
     using SyntaxExtra<LabeledStatement>::SyntaxExtra;
     LabeledStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LabeledStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LabeledStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LabeledStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LabeledStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LabeledStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LabeledStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -7575,17 +7575,17 @@ struct LabeledStatement : SyntaxExtra<LabeledStatement> {
 struct LambdaCapture : SyntaxExtra<LambdaCapture> {
     using SyntaxExtra<LambdaCapture>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LambdaCapture(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaCapture(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaCapture>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LambdaCapture(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaCapture(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaCapture>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     LambdaCapture() = default;
     template <class V>
@@ -7607,17 +7607,17 @@ struct LambdaDeclarator : SyntaxExtra<LambdaDeclarator> {
     using SyntaxExtra<LambdaDeclarator>::SyntaxExtra;
     LambdaDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LambdaDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LambdaDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -7633,17 +7633,17 @@ struct LambdaExpression : SyntaxExtra<LambdaExpression> {
     using SyntaxExtra<LambdaExpression>::SyntaxExtra;
     LambdaExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LambdaExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LambdaExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -7659,17 +7659,17 @@ struct LambdaIntroducer : SyntaxExtra<LambdaIntroducer> {
     using SyntaxExtra<LambdaIntroducer>::SyntaxExtra;
     LambdaIntroducer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LambdaIntroducer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaIntroducer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaIntroducer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LambdaIntroducer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LambdaIntroducer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LambdaIntroducer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     LambdaCapture lambda_capture() const;
@@ -7681,17 +7681,17 @@ struct LinkageSpecification : SyntaxExtra<LinkageSpecification> {
     using SyntaxExtra<LinkageSpecification>::SyntaxExtra;
     LinkageSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LinkageSpecification(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LinkageSpecification(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LinkageSpecification>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LinkageSpecification(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LinkageSpecification(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LinkageSpecification>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement string_literal() const;
@@ -7702,17 +7702,17 @@ struct LiteralOperatorId : SyntaxExtra<LiteralOperatorId> {
     using SyntaxExtra<LiteralOperatorId>::SyntaxExtra;
     LiteralOperatorId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LiteralOperatorId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LiteralOperatorId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LiteralOperatorId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LiteralOperatorId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LiteralOperatorId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LiteralOperatorId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -7723,17 +7723,17 @@ struct LiteralOperatorId : SyntaxExtra<LiteralOperatorId> {
 struct LogicalAndExpression : SyntaxExtra<LogicalAndExpression> {
     using SyntaxExtra<LogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LogicalAndExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalAndExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalAndExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LogicalAndExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalAndExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalAndExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     LogicalAndExpression() = default;
     template <class V>
@@ -7755,17 +7755,17 @@ struct LogicalAndOperation : SyntaxExtra<LogicalAndOperation> {
     using SyntaxExtra<LogicalAndOperation>::SyntaxExtra;
     LogicalAndOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LogicalAndOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalAndOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalAndOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LogicalAndOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalAndOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalAndOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* logical-and-expression && inclusive-or-expression */
@@ -7776,17 +7776,17 @@ struct LogicalAndOperation : SyntaxExtra<LogicalAndOperation> {
 struct LogicalOrExpression : SyntaxExtra<LogicalOrExpression> {
     using SyntaxExtra<LogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LogicalOrExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalOrExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalOrExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LogicalOrExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalOrExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalOrExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     LogicalOrExpression() = default;
     template <class V>
@@ -7808,17 +7808,17 @@ struct LogicalOrOperation : SyntaxExtra<LogicalOrOperation> {
     using SyntaxExtra<LogicalOrOperation>::SyntaxExtra;
     LogicalOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    LogicalOrOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalOrOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalOrOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    LogicalOrOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    LogicalOrOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<LogicalOrOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* logical-or-expression || logical-and-expression */
@@ -7830,17 +7830,17 @@ struct MemInitializer : SyntaxExtra<MemInitializer> {
     using SyntaxExtra<MemInitializer>::SyntaxExtra;
     MemInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* mem-initializer-id braced-init-list */
@@ -7853,17 +7853,17 @@ struct MemInitializer : SyntaxExtra<MemInitializer> {
 struct MemInitializerId : SyntaxExtra<MemInitializerId> {
     using SyntaxExtra<MemInitializerId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemInitializerId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializerId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializerId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemInitializerId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializerId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializerId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MemInitializerId() = default;
     template <class V>
@@ -7884,17 +7884,17 @@ struct MemInitializerId : SyntaxExtra<MemInitializerId> {
 struct MemInitializerList : SyntaxExtra<MemInitializerList> {
     using SyntaxExtra<MemInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemInitializerList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializerList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializerList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemInitializerList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializerList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializerList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MemInitializerList() = default;
     template <class V>
@@ -7916,17 +7916,17 @@ struct MemInitializers : SyntaxExtra<MemInitializers> {
     using SyntaxExtra<MemInitializers>::SyntaxExtra;
     MemInitializers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemInitializers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemInitializers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemInitializers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemInitializers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -7935,17 +7935,17 @@ struct MemInitializers : SyntaxExtra<MemInitializers> {
 struct MemberDeclaration : SyntaxExtra<MemberDeclaration> {
     using SyntaxExtra<MemberDeclaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MemberDeclaration() = default;
     template <class V>
@@ -7966,17 +7966,17 @@ struct MemberDeclaration : SyntaxExtra<MemberDeclaration> {
 struct MemberDeclarator : SyntaxExtra<MemberDeclarator> {
     using SyntaxExtra<MemberDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MemberDeclarator() = default;
     template <class V>
@@ -7997,17 +7997,17 @@ struct MemberDeclarator : SyntaxExtra<MemberDeclarator> {
 struct MemberDeclaratorList : SyntaxExtra<MemberDeclaratorList> {
     using SyntaxExtra<MemberDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberDeclaratorList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaratorList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaratorList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberDeclaratorList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaratorList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaratorList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MemberDeclaratorList() = default;
     template <class V>
@@ -8030,17 +8030,17 @@ struct MemberDeclaratorWithParts : SyntaxExtra<MemberDeclaratorWithParts> {
     using SyntaxExtra<MemberDeclaratorWithParts>::SyntaxExtra;
     MemberDeclaratorWithParts() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberDeclaratorWithParts(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaratorWithParts(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaratorWithParts>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberDeclaratorWithParts(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclaratorWithParts(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclaratorWithParts>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8055,17 +8055,17 @@ struct MemberDeclarators : SyntaxExtra<MemberDeclarators> {
     using SyntaxExtra<MemberDeclarators>::SyntaxExtra;
     MemberDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberDeclarators(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclarators(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclarators>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberDeclarators(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberDeclarators(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberDeclarators>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -8075,17 +8075,17 @@ struct MemberSimpleDeclaration : SyntaxExtra<MemberSimpleDeclaration> {
     using SyntaxExtra<MemberSimpleDeclaration>::SyntaxExtra;
     MemberSimpleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberSimpleDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberSimpleDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberSimpleDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberSimpleDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberSimpleDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberSimpleDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8100,17 +8100,17 @@ struct MemberSpecification : SyntaxExtra<MemberSpecification> {
     using SyntaxExtra<MemberSpecification>::SyntaxExtra;
     MemberSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MemberSpecification(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberSpecification(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberSpecification>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MemberSpecification(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MemberSpecification(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MemberSpecification>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     MemberDeclaration member_declaration() const;
@@ -8122,17 +8122,17 @@ struct ModuleDeclaration : SyntaxExtra<ModuleDeclaration> {
     using SyntaxExtra<ModuleDeclaration>::SyntaxExtra;
     ModuleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ModuleDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ModuleDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8146,17 +8146,17 @@ struct ModuleImportDeclaration : SyntaxExtra<ModuleImportDeclaration> {
     using SyntaxExtra<ModuleImportDeclaration>::SyntaxExtra;
     ModuleImportDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ModuleImportDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleImportDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleImportDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ModuleImportDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleImportDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleImportDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8170,17 +8170,17 @@ struct ModuleName : SyntaxExtra<ModuleName> {
     using SyntaxExtra<ModuleName>::SyntaxExtra;
     ModuleName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ModuleName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ModuleName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ModuleNameQualifier module_name_qualifier() const;
@@ -8192,17 +8192,17 @@ struct ModuleNameQualifier : SyntaxExtra<ModuleNameQualifier> {
     using SyntaxExtra<ModuleNameQualifier>::SyntaxExtra;
     ModuleNameQualifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ModuleNameQualifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleNameQualifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleNameQualifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ModuleNameQualifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModuleNameQualifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModuleNameQualifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ModuleNameQualifier module_name_qualifier() const;
@@ -8214,17 +8214,17 @@ struct ModulePartition : SyntaxExtra<ModulePartition> {
     using SyntaxExtra<ModulePartition>::SyntaxExtra;
     ModulePartition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ModulePartition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModulePartition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModulePartition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ModulePartition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ModulePartition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ModulePartition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ModuleNameQualifier module_name_qualifier() const;
@@ -8235,17 +8235,17 @@ struct ModulePartition : SyntaxExtra<ModulePartition> {
 struct MultiplicativeExpression : SyntaxExtra<MultiplicativeExpression> {
     using SyntaxExtra<MultiplicativeExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MultiplicativeExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MultiplicativeExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MultiplicativeExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MultiplicativeExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MultiplicativeExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MultiplicativeExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     MultiplicativeExpression() = default;
     template <class V>
@@ -8267,17 +8267,17 @@ struct MultiplicativeOperation : SyntaxExtra<MultiplicativeOperation> {
     using SyntaxExtra<MultiplicativeOperation>::SyntaxExtra;
     MultiplicativeOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    MultiplicativeOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MultiplicativeOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MultiplicativeOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    MultiplicativeOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    MultiplicativeOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<MultiplicativeOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* multiplicative-expression * pm-expression; multiplicative-expression / pm-expression; multiplicative-expression % pm-expression */
@@ -8289,17 +8289,17 @@ struct NamedNamespaceDefinition : SyntaxExtra<NamedNamespaceDefinition> {
     using SyntaxExtra<NamedNamespaceDefinition>::SyntaxExtra;
     NamedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NamedNamespaceDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamedNamespaceDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamedNamespaceDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NamedNamespaceDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamedNamespaceDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamedNamespaceDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NamespaceBody namespace_body() const;
@@ -8311,17 +8311,17 @@ struct NamespaceAliasDefinition : SyntaxExtra<NamespaceAliasDefinition> {
     using SyntaxExtra<NamespaceAliasDefinition>::SyntaxExtra;
     NamespaceAliasDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NamespaceAliasDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceAliasDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceAliasDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NamespaceAliasDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceAliasDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceAliasDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     QualifiedNamespaceSpecifier qualified_namespace_specifier() const;
@@ -8331,17 +8331,17 @@ struct NamespaceAliasDefinition : SyntaxExtra<NamespaceAliasDefinition> {
 struct NamespaceBody : SyntaxExtra<NamespaceBody> {
     using SyntaxExtra<NamespaceBody>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NamespaceBody(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceBody(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceBody>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NamespaceBody(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceBody(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceBody>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     NamespaceBody() = default;
     template <class V>
@@ -8362,17 +8362,17 @@ struct NamespaceBody : SyntaxExtra<NamespaceBody> {
 struct NamespaceDefinition : SyntaxExtra<NamespaceDefinition> {
     using SyntaxExtra<NamespaceDefinition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NamespaceDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NamespaceDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NamespaceDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NamespaceDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     NamespaceDefinition() = default;
     template <class V>
@@ -8394,17 +8394,17 @@ struct NestedNameSpecifier : SyntaxExtra<NestedNameSpecifier> {
     using SyntaxExtra<NestedNameSpecifier>::SyntaxExtra;
     NestedNameSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NestedNameSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedNameSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedNameSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NestedNameSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedNameSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedNameSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DecltypeSpecifier decltype_specifier() const;
@@ -8417,17 +8417,17 @@ struct NestedNamespaceDefinition : SyntaxExtra<NestedNamespaceDefinition> {
     using SyntaxExtra<NestedNamespaceDefinition>::SyntaxExtra;
     NestedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NestedNamespaceDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedNamespaceDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedNamespaceDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NestedNamespaceDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedNamespaceDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedNamespaceDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     EnclosingNamespaceSpecifier enclosing_namespace_specifier() const;
@@ -8439,17 +8439,17 @@ struct NestedRequirement : SyntaxExtra<NestedRequirement> {
     using SyntaxExtra<NestedRequirement>::SyntaxExtra;
     NestedRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NestedRequirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedRequirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedRequirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NestedRequirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NestedRequirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NestedRequirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstraintExpression constraint_expression() const;
@@ -8460,17 +8460,17 @@ struct NestedRequirement : SyntaxExtra<NestedRequirement> {
 struct NewDeclarator : SyntaxExtra<NewDeclarator> {
     using SyntaxExtra<NewDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NewDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NewDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     NewDeclarator() = default;
     template <class V>
@@ -8492,17 +8492,17 @@ struct NewExpression : SyntaxExtra<NewExpression> {
     using SyntaxExtra<NewExpression>::SyntaxExtra;
     NewExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NewExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NewExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NewInitializer new_initializer() const;
@@ -8515,17 +8515,17 @@ struct NewExpression : SyntaxExtra<NewExpression> {
 struct NewInitializer : SyntaxExtra<NewInitializer> {
     using SyntaxExtra<NewInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NewInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NewInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     NewInitializer() = default;
     template <class V>
@@ -8547,17 +8547,17 @@ struct NewPlacement : SyntaxExtra<NewPlacement> {
     using SyntaxExtra<NewPlacement>::SyntaxExtra;
     NewPlacement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NewPlacement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewPlacement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewPlacement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NewPlacement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewPlacement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewPlacement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ExpressionList expression_list() const;
@@ -8569,17 +8569,17 @@ struct NewTypeId : SyntaxExtra<NewTypeId> {
     using SyntaxExtra<NewTypeId>::SyntaxExtra;
     NewTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NewTypeId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewTypeId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewTypeId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NewTypeId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NewTypeId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NewTypeId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NewDeclarator new_declarator() const;
@@ -8591,17 +8591,17 @@ struct NoexceptExpression : SyntaxExtra<NoexceptExpression> {
     using SyntaxExtra<NoexceptExpression>::SyntaxExtra;
     NoexceptExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NoexceptExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoexceptExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoexceptExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NoexceptExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoexceptExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoexceptExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -8613,17 +8613,17 @@ struct NoexceptSpecifier : SyntaxExtra<NoexceptSpecifier> {
     using SyntaxExtra<NoexceptSpecifier>::SyntaxExtra;
     NoexceptSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NoexceptSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoexceptSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoexceptSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NoexceptSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoexceptSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoexceptSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -8635,17 +8635,17 @@ struct NoptrAbstractDeclarator : SyntaxExtra<NoptrAbstractDeclarator> {
     using SyntaxExtra<NoptrAbstractDeclarator>::SyntaxExtra;
     NoptrAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NoptrAbstractDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrAbstractDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrAbstractDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NoptrAbstractDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrAbstractDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrAbstractDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8658,17 +8658,17 @@ struct NoptrAbstractDeclarator : SyntaxExtra<NoptrAbstractDeclarator> {
 struct NoptrDeclarator : SyntaxExtra<NoptrDeclarator> {
     using SyntaxExtra<NoptrDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NoptrDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NoptrDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     NoptrDeclarator() = default;
     template <class V>
@@ -8690,17 +8690,17 @@ struct NoptrNewDeclarator : SyntaxExtra<NoptrNewDeclarator> {
     using SyntaxExtra<NoptrNewDeclarator>::SyntaxExtra;
     NoptrNewDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    NoptrNewDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrNewDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrNewDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    NoptrNewDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    NoptrNewDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<NoptrNewDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8713,17 +8713,17 @@ struct OpaqueEnumDeclaration : SyntaxExtra<OpaqueEnumDeclaration> {
     using SyntaxExtra<OpaqueEnumDeclaration>::SyntaxExtra;
     OpaqueEnumDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    OpaqueEnumDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OpaqueEnumDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OpaqueEnumDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    OpaqueEnumDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OpaqueEnumDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OpaqueEnumDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8738,17 +8738,17 @@ struct OperatorFunctionId : SyntaxExtra<OperatorFunctionId> {
     using SyntaxExtra<OperatorFunctionId>::SyntaxExtra;
     OperatorFunctionId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    OperatorFunctionId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OperatorFunctionId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OperatorFunctionId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    OperatorFunctionId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OperatorFunctionId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OperatorFunctionId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -8758,17 +8758,17 @@ struct OperatorTemplateId : SyntaxExtra<OperatorTemplateId> {
     using SyntaxExtra<OperatorTemplateId>::SyntaxExtra;
     OperatorTemplateId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    OperatorTemplateId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OperatorTemplateId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OperatorTemplateId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    OperatorTemplateId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OperatorTemplateId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OperatorTemplateId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -8779,17 +8779,17 @@ struct OrdinaryFunctionBody : SyntaxExtra<OrdinaryFunctionBody> {
     using SyntaxExtra<OrdinaryFunctionBody>::SyntaxExtra;
     OrdinaryFunctionBody() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    OrdinaryFunctionBody(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OrdinaryFunctionBody(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OrdinaryFunctionBody>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    OrdinaryFunctionBody(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    OrdinaryFunctionBody(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<OrdinaryFunctionBody>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CompoundStatement compound_statement() const;
@@ -8802,17 +8802,17 @@ struct PackDeclaratorId : SyntaxExtra<PackDeclaratorId> {
     using SyntaxExtra<PackDeclaratorId>::SyntaxExtra;
     PackDeclaratorId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PackDeclaratorId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PackDeclaratorId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PackDeclaratorId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PackDeclaratorId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PackDeclaratorId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PackDeclaratorId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     IdExpression id_expression() const;
@@ -8824,17 +8824,17 @@ struct ParameterClause : SyntaxExtra<ParameterClause> {
     using SyntaxExtra<ParameterClause>::SyntaxExtra;
     ParameterClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParameterClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParameterClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ParameterDeclarationList parameter_declaration_list() const;
@@ -8845,17 +8845,17 @@ struct ParameterDeclaration : SyntaxExtra<ParameterDeclaration> {
     using SyntaxExtra<ParameterDeclaration>::SyntaxExtra;
     ParameterDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParameterDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParameterDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AbstractDeclarator abstract_declarator() const;
@@ -8867,17 +8867,17 @@ struct ParameterDeclaration : SyntaxExtra<ParameterDeclaration> {
 struct ParameterDeclarationClause : SyntaxExtra<ParameterDeclarationClause> {
     using SyntaxExtra<ParameterDeclarationClause>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParameterDeclarationClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarationClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarationClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParameterDeclarationClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarationClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarationClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ParameterDeclarationClause() = default;
     template <class V>
@@ -8898,17 +8898,17 @@ struct ParameterDeclarationClause : SyntaxExtra<ParameterDeclarationClause> {
 struct ParameterDeclarationList : SyntaxExtra<ParameterDeclarationList> {
     using SyntaxExtra<ParameterDeclarationList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParameterDeclarationList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarationList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarationList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParameterDeclarationList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarationList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarationList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ParameterDeclarationList() = default;
     template <class V>
@@ -8931,17 +8931,17 @@ struct ParameterDeclarations : SyntaxExtra<ParameterDeclarations> {
     using SyntaxExtra<ParameterDeclarations>::SyntaxExtra;
     ParameterDeclarations() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParameterDeclarations(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarations(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarations>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParameterDeclarations(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParameterDeclarations(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParameterDeclarations>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -8951,17 +8951,17 @@ struct ParametersAndQualifiers : SyntaxExtra<ParametersAndQualifiers> {
     using SyntaxExtra<ParametersAndQualifiers>::SyntaxExtra;
     ParametersAndQualifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParametersAndQualifiers(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParametersAndQualifiers(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParametersAndQualifiers>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParametersAndQualifiers(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParametersAndQualifiers(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParametersAndQualifiers>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -8975,17 +8975,17 @@ struct ParenthesizedInitializer : SyntaxExtra<ParenthesizedInitializer> {
     using SyntaxExtra<ParenthesizedInitializer>::SyntaxExtra;
     ParenthesizedInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParenthesizedInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParenthesizedInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ExpressionList expression_list() const;
@@ -8997,17 +8997,17 @@ struct ParenthesizedNewInitializer : SyntaxExtra<ParenthesizedNewInitializer> {
     using SyntaxExtra<ParenthesizedNewInitializer>::SyntaxExtra;
     ParenthesizedNewInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParenthesizedNewInitializer(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedNewInitializer(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedNewInitializer>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParenthesizedNewInitializer(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedNewInitializer(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedNewInitializer>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ExpressionList expression_list() const;
@@ -9019,17 +9019,17 @@ struct ParenthesizedOrThis : SyntaxExtra<ParenthesizedOrThis> {
     using SyntaxExtra<ParenthesizedOrThis>::SyntaxExtra;
     ParenthesizedOrThis() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ParenthesizedOrThis(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedOrThis(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedOrThis>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ParenthesizedOrThis(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ParenthesizedOrThis(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ParenthesizedOrThis>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CompoundStatement compound_statement() const;
@@ -9046,17 +9046,17 @@ struct PlaceholderTypeSpecifier : SyntaxExtra<PlaceholderTypeSpecifier> {
     using SyntaxExtra<PlaceholderTypeSpecifier>::SyntaxExtra;
     PlaceholderTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PlaceholderTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PlaceholderTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PlaceholderTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PlaceholderTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PlaceholderTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PlaceholderTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeConstraint type_constraint() const;
@@ -9067,17 +9067,17 @@ struct PlaceholderTypeSpecifier : SyntaxExtra<PlaceholderTypeSpecifier> {
 struct PmExpression : SyntaxExtra<PmExpression> {
     using SyntaxExtra<PmExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PmExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PmExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PmExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PmExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PmExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PmExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     PmExpression() = default;
     template <class V>
@@ -9099,17 +9099,17 @@ struct PointerAbstractDeclarator : SyntaxExtra<PointerAbstractDeclarator> {
     using SyntaxExtra<PointerAbstractDeclarator>::SyntaxExtra;
     PointerAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PointerAbstractDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerAbstractDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerAbstractDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PointerAbstractDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerAbstractDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerAbstractDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -9119,17 +9119,17 @@ struct PointerConversionDeclarator : SyntaxExtra<PointerConversionDeclarator> {
     using SyntaxExtra<PointerConversionDeclarator>::SyntaxExtra;
     PointerConversionDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PointerConversionDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerConversionDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerConversionDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PointerConversionDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerConversionDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerConversionDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -9139,17 +9139,17 @@ struct PointerDeclarator : SyntaxExtra<PointerDeclarator> {
     using SyntaxExtra<PointerDeclarator>::SyntaxExtra;
     PointerDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PointerDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PointerDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     PtrDeclarator ptr_declarator() const;
@@ -9162,17 +9162,17 @@ struct PointerNewDeclarator : SyntaxExtra<PointerNewDeclarator> {
     using SyntaxExtra<PointerNewDeclarator>::SyntaxExtra;
     PointerNewDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PointerNewDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerNewDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerNewDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PointerNewDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerNewDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerNewDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -9182,17 +9182,17 @@ struct PointerToMemberOperation : SyntaxExtra<PointerToMemberOperation> {
     using SyntaxExtra<PointerToMemberOperation>::SyntaxExtra;
     PointerToMemberOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PointerToMemberOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerToMemberOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerToMemberOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PointerToMemberOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PointerToMemberOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PointerToMemberOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* pm-expression .* cast-expression; pm-expression ->* cast-expression */
@@ -9203,17 +9203,17 @@ struct PointerToMemberOperation : SyntaxExtra<PointerToMemberOperation> {
 struct PostfixExpression : SyntaxExtra<PostfixExpression> {
     using SyntaxExtra<PostfixExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PostfixExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PostfixExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PostfixExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PostfixExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PostfixExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PostfixExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     PostfixExpression() = default;
     template <class V>
@@ -9235,17 +9235,17 @@ struct PostfixOperation : SyntaxExtra<PostfixOperation> {
     using SyntaxExtra<PostfixOperation>::SyntaxExtra;
     PostfixOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PostfixOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PostfixOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PostfixOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PostfixOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PostfixOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PostfixOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
@@ -9270,17 +9270,17 @@ struct PostfixOperation : SyntaxExtra<PostfixOperation> {
 struct PrimaryExpression : SyntaxExtra<PrimaryExpression> {
     using SyntaxExtra<PrimaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PrimaryExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PrimaryExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PrimaryExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PrimaryExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PrimaryExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PrimaryExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     PrimaryExpression() = default;
     template <class V>
@@ -9302,17 +9302,17 @@ struct PrivateModuleFragment : SyntaxExtra<PrivateModuleFragment> {
     using SyntaxExtra<PrivateModuleFragment>::SyntaxExtra;
     PrivateModuleFragment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PrivateModuleFragment(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PrivateModuleFragment(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PrivateModuleFragment>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PrivateModuleFragment(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PrivateModuleFragment(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PrivateModuleFragment>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DeclarationSeq declaration_seq() const;
@@ -9322,17 +9322,17 @@ struct PrivateModuleFragment : SyntaxExtra<PrivateModuleFragment> {
 struct PtrAbstractDeclarator : SyntaxExtra<PtrAbstractDeclarator> {
     using SyntaxExtra<PtrAbstractDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PtrAbstractDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrAbstractDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrAbstractDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PtrAbstractDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrAbstractDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrAbstractDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     PtrAbstractDeclarator() = default;
     template <class V>
@@ -9353,17 +9353,17 @@ struct PtrAbstractDeclarator : SyntaxExtra<PtrAbstractDeclarator> {
 struct PtrDeclarator : SyntaxExtra<PtrDeclarator> {
     using SyntaxExtra<PtrDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PtrDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PtrDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     PtrDeclarator() = default;
     template <class V>
@@ -9385,17 +9385,17 @@ struct PtrOperator : SyntaxExtra<PtrOperator> {
     using SyntaxExtra<PtrOperator>::SyntaxExtra;
     PtrOperator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PtrOperator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrOperator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrOperator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PtrOperator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PtrOperator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PtrOperator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -9408,17 +9408,17 @@ struct PureSpecifier : SyntaxExtra<PureSpecifier> {
     using SyntaxExtra<PureSpecifier>::SyntaxExtra;
     PureSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    PureSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PureSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PureSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    PureSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    PureSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<PureSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -9428,17 +9428,17 @@ struct QualifiedClassHeadName : SyntaxExtra<QualifiedClassHeadName> {
     using SyntaxExtra<QualifiedClassHeadName>::SyntaxExtra;
     QualifiedClassHeadName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    QualifiedClassHeadName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedClassHeadName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedClassHeadName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    QualifiedClassHeadName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedClassHeadName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedClassHeadName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SimpleTemplateId class_name() const;
@@ -9451,17 +9451,17 @@ struct QualifiedClassName : SyntaxExtra<QualifiedClassName> {
     using SyntaxExtra<QualifiedClassName>::SyntaxExtra;
     QualifiedClassName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    QualifiedClassName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedClassName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedClassName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    QualifiedClassName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedClassName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedClassName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -9473,17 +9473,17 @@ struct QualifiedId : SyntaxExtra<QualifiedId> {
     using SyntaxExtra<QualifiedId>::SyntaxExtra;
     QualifiedId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    QualifiedId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    QualifiedId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -9498,17 +9498,17 @@ struct QualifiedNamespaceSpecifier : SyntaxExtra<QualifiedNamespaceSpecifier> {
     using SyntaxExtra<QualifiedNamespaceSpecifier>::SyntaxExtra;
     QualifiedNamespaceSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    QualifiedNamespaceSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedNamespaceSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedNamespaceSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    QualifiedNamespaceSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    QualifiedNamespaceSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<QualifiedNamespaceSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -9519,17 +9519,17 @@ struct QualifiedNamespaceSpecifier : SyntaxExtra<QualifiedNamespaceSpecifier> {
 struct RelationalExpression : SyntaxExtra<RelationalExpression> {
     using SyntaxExtra<RelationalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RelationalExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RelationalExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RelationalExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RelationalExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RelationalExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RelationalExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     RelationalExpression() = default;
     template <class V>
@@ -9551,17 +9551,17 @@ struct RelationalOperation : SyntaxExtra<RelationalOperation> {
     using SyntaxExtra<RelationalOperation>::SyntaxExtra;
     RelationalOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RelationalOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RelationalOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RelationalOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RelationalOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RelationalOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RelationalOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* relational-expression < compare-expression; relational-expression > compare-expression; relational-expression <= compare-expression; relational-expression >= compare-expression */
@@ -9572,17 +9572,17 @@ struct RelationalOperation : SyntaxExtra<RelationalOperation> {
 struct Requirement : SyntaxExtra<Requirement> {
     using SyntaxExtra<Requirement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Requirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Requirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Requirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Requirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Requirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Requirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Requirement() = default;
     template <class V>
@@ -9604,17 +9604,17 @@ struct RequirementBody : SyntaxExtra<RequirementBody> {
     using SyntaxExtra<RequirementBody>::SyntaxExtra;
     RequirementBody() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RequirementBody(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementBody(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementBody>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RequirementBody(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementBody(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementBody>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     RequirementSeq requirement_seq() const;
@@ -9627,17 +9627,17 @@ struct RequirementParameterList : SyntaxExtra<RequirementParameterList> {
     using SyntaxExtra<RequirementParameterList>::SyntaxExtra;
     RequirementParameterList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RequirementParameterList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementParameterList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementParameterList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RequirementParameterList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementParameterList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementParameterList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ParameterDeclarationClause parameter_declaration_clause() const;
@@ -9647,17 +9647,17 @@ struct RequirementParameterList : SyntaxExtra<RequirementParameterList> {
 struct RequirementSeq : SyntaxExtra<RequirementSeq> {
     using SyntaxExtra<RequirementSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RequirementSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RequirementSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequirementSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequirementSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     RequirementSeq() = default;
     template <class V>
@@ -9680,17 +9680,17 @@ struct Requirements : SyntaxExtra<Requirements> {
     using SyntaxExtra<Requirements>::SyntaxExtra;
     Requirements() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Requirements(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Requirements(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Requirements>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Requirements(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Requirements(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Requirements>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -9700,17 +9700,17 @@ struct RequiresClause : SyntaxExtra<RequiresClause> {
     using SyntaxExtra<RequiresClause>::SyntaxExtra;
     RequiresClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RequiresClause(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequiresClause(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequiresClause>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RequiresClause(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequiresClause(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequiresClause>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstraintLogicalOrExpression constraint_logical_or_expression() const;
@@ -9724,17 +9724,17 @@ struct RequiresExpression : SyntaxExtra<RequiresExpression> {
     using SyntaxExtra<RequiresExpression>::SyntaxExtra;
     RequiresExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    RequiresExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequiresExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequiresExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    RequiresExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    RequiresExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<RequiresExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     RequirementBody requirement_body() const;
@@ -9748,17 +9748,17 @@ struct ReturnTypeRequirement : SyntaxExtra<ReturnTypeRequirement> {
     using SyntaxExtra<ReturnTypeRequirement>::SyntaxExtra;
     ReturnTypeRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ReturnTypeRequirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ReturnTypeRequirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ReturnTypeRequirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ReturnTypeRequirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ReturnTypeRequirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ReturnTypeRequirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeConstraint type_constraint() const;
@@ -9772,17 +9772,17 @@ struct SelectionStatement : SyntaxExtra<SelectionStatement> {
     using SyntaxExtra<SelectionStatement>::SyntaxExtra;
     SelectionStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SelectionStatement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SelectionStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SelectionStatement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SelectionStatement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SelectionStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SelectionStatement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Condition condition() const;
@@ -9793,17 +9793,17 @@ struct SelectionStatement : SyntaxExtra<SelectionStatement> {
 struct ShiftExpression : SyntaxExtra<ShiftExpression> {
     using SyntaxExtra<ShiftExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ShiftExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ShiftExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ShiftExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ShiftExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ShiftExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ShiftExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     ShiftExpression() = default;
     template <class V>
@@ -9825,17 +9825,17 @@ struct ShiftOperation : SyntaxExtra<ShiftOperation> {
     using SyntaxExtra<ShiftOperation>::SyntaxExtra;
     ShiftOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ShiftOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ShiftOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ShiftOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ShiftOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ShiftOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ShiftOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* shift-expression << additive-expression; shift-expression >> additive-expression */
@@ -9847,17 +9847,17 @@ struct SimpleCapture : SyntaxExtra<SimpleCapture> {
     using SyntaxExtra<SimpleCapture>::SyntaxExtra;
     SimpleCapture() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleCapture(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleCapture(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleCapture>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleCapture(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleCapture(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleCapture>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     SyntaxElement identifier() const;
@@ -9868,17 +9868,17 @@ struct SimpleDeclaration : SyntaxExtra<SimpleDeclaration> {
     using SyntaxExtra<SimpleDeclaration>::SyntaxExtra;
     SimpleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -9894,17 +9894,17 @@ struct SimpleRequirement : SyntaxExtra<SimpleRequirement> {
     using SyntaxExtra<SimpleRequirement>::SyntaxExtra;
     SimpleRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleRequirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleRequirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleRequirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleRequirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleRequirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleRequirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     Expression expression() const;
@@ -9918,17 +9918,17 @@ struct SimpleTemplateId : SyntaxExtra<SimpleTemplateId> {
     using SyntaxExtra<SimpleTemplateId>::SyntaxExtra;
     SimpleTemplateId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleTemplateId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTemplateId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTemplateId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleTemplateId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTemplateId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTemplateId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TemplateArgumentList template_argument_list() const;
@@ -9941,17 +9941,17 @@ struct SimpleTypeName : SyntaxExtra<SimpleTypeName> {
     using SyntaxExtra<SimpleTypeName>::SyntaxExtra;
     SimpleTypeName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleTypeName(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTypeName(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTypeName>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleTypeName(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTypeName(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTypeName>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -9962,17 +9962,17 @@ struct SimpleTypeName : SyntaxExtra<SimpleTypeName> {
 struct SimpleTypeSpecifier : SyntaxExtra<SimpleTypeSpecifier> {
     using SyntaxExtra<SimpleTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SimpleTypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SimpleTypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SimpleTypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SimpleTypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     SimpleTypeSpecifier() = default;
     template <class V>
@@ -9994,17 +9994,17 @@ struct StandardAttributeSpecifier : SyntaxExtra<StandardAttributeSpecifier> {
     using SyntaxExtra<StandardAttributeSpecifier>::SyntaxExtra;
     StandardAttributeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    StandardAttributeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StandardAttributeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StandardAttributeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    StandardAttributeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StandardAttributeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StandardAttributeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeList attribute_list() const;
@@ -10016,17 +10016,17 @@ struct StandardAttributeSpecifier : SyntaxExtra<StandardAttributeSpecifier> {
 struct Statement : SyntaxExtra<Statement> {
     using SyntaxExtra<Statement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Statement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Statement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Statement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Statement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Statement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Statement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     Statement() = default;
     template <class V>
@@ -10047,17 +10047,17 @@ struct Statement : SyntaxExtra<Statement> {
 struct StatementSeq : SyntaxExtra<StatementSeq> {
     using SyntaxExtra<StatementSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    StatementSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StatementSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StatementSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    StatementSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StatementSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StatementSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     StatementSeq() = default;
     template <class V>
@@ -10080,17 +10080,17 @@ struct Statements : SyntaxExtra<Statements> {
     using SyntaxExtra<Statements>::SyntaxExtra;
     Statements() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Statements(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Statements(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Statements>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Statements(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Statements(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Statements>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -10100,17 +10100,17 @@ struct StaticAssertDeclaration : SyntaxExtra<StaticAssertDeclaration> {
     using SyntaxExtra<StaticAssertDeclaration>::SyntaxExtra;
     StaticAssertDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    StaticAssertDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StaticAssertDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StaticAssertDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    StaticAssertDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    StaticAssertDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<StaticAssertDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConstantExpression constant_expression() const;
@@ -10123,17 +10123,17 @@ struct SuffixedDeclarator : SyntaxExtra<SuffixedDeclarator> {
     using SyntaxExtra<SuffixedDeclarator>::SyntaxExtra;
     SuffixedDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    SuffixedDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SuffixedDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SuffixedDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    SuffixedDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    SuffixedDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<SuffixedDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -10144,17 +10144,17 @@ struct SuffixedDeclarator : SyntaxExtra<SuffixedDeclarator> {
 struct TemplateArgument : SyntaxExtra<TemplateArgument> {
     using SyntaxExtra<TemplateArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateArgument(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArgument(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArgument>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateArgument(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArgument(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArgument>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TemplateArgument() = default;
     template <class V>
@@ -10175,17 +10175,17 @@ struct TemplateArgument : SyntaxExtra<TemplateArgument> {
 struct TemplateArgumentList : SyntaxExtra<TemplateArgumentList> {
     using SyntaxExtra<TemplateArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateArgumentList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArgumentList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArgumentList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateArgumentList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArgumentList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArgumentList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TemplateArgumentList() = default;
     template <class V>
@@ -10207,17 +10207,17 @@ struct TemplateArguments : SyntaxExtra<TemplateArguments> {
     using SyntaxExtra<TemplateArguments>::SyntaxExtra;
     TemplateArguments() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateArguments(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArguments(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArguments>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateArguments(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateArguments(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateArguments>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -10227,17 +10227,17 @@ struct TemplateDeclaration : SyntaxExtra<TemplateDeclaration> {
     using SyntaxExtra<TemplateDeclaration>::SyntaxExtra;
     TemplateDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ConceptDefinition concept_definition() const;
@@ -10250,17 +10250,17 @@ struct TemplateHead : SyntaxExtra<TemplateHead> {
     using SyntaxExtra<TemplateHead>::SyntaxExtra;
     TemplateHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateHead(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateHead(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateHead>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateHead(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateHead(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateHead>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     RequiresClause requires_clause() const;
@@ -10271,17 +10271,17 @@ struct TemplateHead : SyntaxExtra<TemplateHead> {
 struct TemplateId : SyntaxExtra<TemplateId> {
     using SyntaxExtra<TemplateId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TemplateId() = default;
     template <class V>
@@ -10302,17 +10302,17 @@ struct TemplateId : SyntaxExtra<TemplateId> {
 struct TemplateParameter : SyntaxExtra<TemplateParameter> {
     using SyntaxExtra<TemplateParameter>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateParameter(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameter(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameter>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateParameter(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameter(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameter>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TemplateParameter() = default;
     template <class V>
@@ -10333,17 +10333,17 @@ struct TemplateParameter : SyntaxExtra<TemplateParameter> {
 struct TemplateParameterList : SyntaxExtra<TemplateParameterList> {
     using SyntaxExtra<TemplateParameterList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateParameterList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameterList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameterList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateParameterList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameterList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameterList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TemplateParameterList() = default;
     template <class V>
@@ -10366,17 +10366,17 @@ struct TemplateParameters : SyntaxExtra<TemplateParameters> {
     using SyntaxExtra<TemplateParameters>::SyntaxExtra;
     TemplateParameters() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TemplateParameters(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameters(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameters>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TemplateParameters(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TemplateParameters(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TemplateParameters>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -10386,17 +10386,17 @@ struct ThreeWayComparison : SyntaxExtra<ThreeWayComparison> {
     using SyntaxExtra<ThreeWayComparison>::SyntaxExtra;
     ThreeWayComparison() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ThreeWayComparison(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ThreeWayComparison(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ThreeWayComparison>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ThreeWayComparison(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ThreeWayComparison(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ThreeWayComparison>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     /* compare-expression <=> shift-expression */
@@ -10408,17 +10408,17 @@ struct ThrowExpression : SyntaxExtra<ThrowExpression> {
     using SyntaxExtra<ThrowExpression>::SyntaxExtra;
     ThrowExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    ThrowExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ThrowExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ThrowExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    ThrowExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    ThrowExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<ThrowExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AssignmentExpression assignment_expression() const;
@@ -10430,17 +10430,17 @@ struct TrailingAbstractDeclarator : SyntaxExtra<TrailingAbstractDeclarator> {
     using SyntaxExtra<TrailingAbstractDeclarator>::SyntaxExtra;
     TrailingAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TrailingAbstractDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingAbstractDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingAbstractDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TrailingAbstractDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingAbstractDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingAbstractDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NoptrAbstractDeclarator noptr_abstract_declarator() const;
@@ -10453,17 +10453,17 @@ struct TrailingReturnDeclarator : SyntaxExtra<TrailingReturnDeclarator> {
     using SyntaxExtra<TrailingReturnDeclarator>::SyntaxExtra;
     TrailingReturnDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TrailingReturnDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingReturnDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingReturnDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TrailingReturnDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingReturnDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingReturnDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     GnuAsmLabel gnu_asm_label() const;
@@ -10478,17 +10478,17 @@ struct TrailingReturnType : SyntaxExtra<TrailingReturnType> {
     using SyntaxExtra<TrailingReturnType>::SyntaxExtra;
     TrailingReturnType() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TrailingReturnType(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingReturnType(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingReturnType>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TrailingReturnType(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TrailingReturnType(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TrailingReturnType>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
@@ -10499,17 +10499,17 @@ struct TranslationUnit : SyntaxExtra<TranslationUnit> {
     using SyntaxExtra<TranslationUnit>::SyntaxExtra;
     TranslationUnit() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TranslationUnit(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TranslationUnit(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TranslationUnit>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TranslationUnit(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TranslationUnit(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TranslationUnit>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     DeclarationSeq declaration_seq() const;
@@ -10523,17 +10523,17 @@ struct TryBlock : SyntaxExtra<TryBlock> {
     using SyntaxExtra<TryBlock>::SyntaxExtra;
     TryBlock() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TryBlock(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TryBlock(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TryBlock>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TryBlock(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TryBlock(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TryBlock>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     CompoundStatement compound_statement() const;
@@ -10545,17 +10545,17 @@ struct TypeConstraint : SyntaxExtra<TypeConstraint> {
     using SyntaxExtra<TypeConstraint>::SyntaxExtra;
     TypeConstraint() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeConstraint(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeConstraint(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeConstraint>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeConstraint(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeConstraint(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeConstraint>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -10569,17 +10569,17 @@ struct TypeId : SyntaxExtra<TypeId> {
     using SyntaxExtra<TypeId>::SyntaxExtra;
     TypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AbstractDeclarator abstract_declarator() const;
@@ -10591,17 +10591,17 @@ struct TypeIdList : SyntaxExtra<TypeIdList> {
     using SyntaxExtra<TypeIdList>::SyntaxExtra;
     TypeIdList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeIdList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeIdList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeIdList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeIdList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeIdList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeIdList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -10611,17 +10611,17 @@ struct TypeParameter : SyntaxExtra<TypeParameter> {
     using SyntaxExtra<TypeParameter>::SyntaxExtra;
     TypeParameter() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeParameter(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeParameter(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeParameter>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeParameter(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeParameter(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeParameter>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     IdExpression id_expression() const;
@@ -10635,17 +10635,17 @@ struct TypeRequirement : SyntaxExtra<TypeRequirement> {
     using SyntaxExtra<TypeRequirement>::SyntaxExtra;
     TypeRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeRequirement(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeRequirement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeRequirement>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeRequirement(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeRequirement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeRequirement>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -10657,17 +10657,17 @@ struct TypeRequirement : SyntaxExtra<TypeRequirement> {
 struct TypeSpecifier : SyntaxExtra<TypeSpecifier> {
     using SyntaxExtra<TypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     TypeSpecifier() = default;
     template <class V>
@@ -10689,17 +10689,17 @@ struct TypeSpecifierSeq : SyntaxExtra<TypeSpecifierSeq> {
     using SyntaxExtra<TypeSpecifierSeq>::SyntaxExtra;
     TypeSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypeSpecifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeSpecifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeSpecifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypeSpecifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypeSpecifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypeSpecifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -10713,17 +10713,17 @@ struct TypenameSpecifier : SyntaxExtra<TypenameSpecifier> {
     using SyntaxExtra<TypenameSpecifier>::SyntaxExtra;
     TypenameSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    TypenameSpecifier(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypenameSpecifier(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypenameSpecifier>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    TypenameSpecifier(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    TypenameSpecifier(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<TypenameSpecifier>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -10737,17 +10737,17 @@ struct TypenameSpecifier : SyntaxExtra<TypenameSpecifier> {
 struct UnaryExpression : SyntaxExtra<UnaryExpression> {
     using SyntaxExtra<UnaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UnaryExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnaryExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnaryExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UnaryExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnaryExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnaryExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     UnaryExpression() = default;
     template <class V>
@@ -10769,17 +10769,17 @@ struct UnaryOperation : SyntaxExtra<UnaryOperation> {
     using SyntaxExtra<UnaryOperation>::SyntaxExtra;
     UnaryOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UnaryOperation(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnaryOperation(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnaryOperation>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UnaryOperation(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnaryOperation(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnaryOperation>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     TypeId type_id() const;
@@ -10803,17 +10803,17 @@ struct UnnamedNamespaceDefinition : SyntaxExtra<UnnamedNamespaceDefinition> {
     using SyntaxExtra<UnnamedNamespaceDefinition>::SyntaxExtra;
     UnnamedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UnnamedNamespaceDefinition(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnnamedNamespaceDefinition(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnnamedNamespaceDefinition>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UnnamedNamespaceDefinition(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnnamedNamespaceDefinition(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnnamedNamespaceDefinition>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NamespaceBody namespace_body() const;
@@ -10824,17 +10824,17 @@ struct Unparsed : SyntaxExtra<Unparsed> {
     using SyntaxExtra<Unparsed>::SyntaxExtra;
     Unparsed() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    Unparsed(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Unparsed(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Unparsed>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    Unparsed(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    Unparsed(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<Unparsed>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
 };
@@ -10843,17 +10843,17 @@ struct Unparsed : SyntaxExtra<Unparsed> {
 struct UnqualifiedId : SyntaxExtra<UnqualifiedId> {
     using SyntaxExtra<UnqualifiedId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UnqualifiedId(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnqualifiedId(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnqualifiedId>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UnqualifiedId(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UnqualifiedId(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UnqualifiedId>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     UnqualifiedId() = default;
     template <class V>
@@ -10875,17 +10875,17 @@ struct UsingDeclaration : SyntaxExtra<UsingDeclaration> {
     using SyntaxExtra<UsingDeclaration>::SyntaxExtra;
     UsingDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -10897,17 +10897,17 @@ struct UsingDeclarator : SyntaxExtra<UsingDeclarator> {
     using SyntaxExtra<UsingDeclarator>::SyntaxExtra;
     UsingDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingDeclarator(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclarator(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclarator>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingDeclarator(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclarator(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclarator>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     NestedNameSpecifier nested_name_specifier() const;
@@ -10919,17 +10919,17 @@ struct UsingDeclarator : SyntaxExtra<UsingDeclarator> {
 struct UsingDeclaratorList : SyntaxExtra<UsingDeclaratorList> {
     using SyntaxExtra<UsingDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingDeclaratorList(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclaratorList(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclaratorList>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingDeclaratorList(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclaratorList(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclaratorList>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     UsingDeclaratorList() = default;
     template <class V>
@@ -10951,17 +10951,17 @@ struct UsingDeclarators : SyntaxExtra<UsingDeclarators> {
     using SyntaxExtra<UsingDeclarators>::SyntaxExtra;
     UsingDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingDeclarators(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclarators(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclarators>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingDeclarators(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDeclarators(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDeclarators>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -10972,17 +10972,17 @@ struct UsingDirective : SyntaxExtra<UsingDirective> {
     using SyntaxExtra<UsingDirective>::SyntaxExtra;
     UsingDirective() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingDirective(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDirective(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDirective>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingDirective(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingDirective(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingDirective>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
@@ -10995,17 +10995,17 @@ struct UsingEnumDeclaration : SyntaxExtra<UsingEnumDeclaration> {
     using SyntaxExtra<UsingEnumDeclaration>::SyntaxExtra;
     UsingEnumDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    UsingEnumDeclaration(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingEnumDeclaration(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingEnumDeclaration>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    UsingEnumDeclaration(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    UsingEnumDeclaration(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<UsingEnumDeclaration>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     ElaboratedEnumSpecifier elaborated_enum_specifier() const;
@@ -11016,17 +11016,17 @@ struct VirtSpecifierSeq : SyntaxExtra<VirtSpecifierSeq> {
     using SyntaxExtra<VirtSpecifierSeq>::SyntaxExtra;
     VirtSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    VirtSpecifierSeq(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    VirtSpecifierSeq(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<VirtSpecifierSeq>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    VirtSpecifierSeq(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    VirtSpecifierSeq(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<VirtSpecifierSeq>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     GnuAttributeSpecifier gnu_attribute_specifier() const;
@@ -11038,17 +11038,17 @@ struct YieldExpression : SyntaxExtra<YieldExpression> {
     using SyntaxExtra<YieldExpression>::SyntaxExtra;
     YieldExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
-    YieldExpression(const SyntaxRef &r, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    YieldExpression(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<YieldExpression>(r)
     {
-        narrow(!r || accepts(r.kind()), file, line);
+        narrow(!r || accepts(r.kind()), at);
     }
-    YieldExpression(const SyntaxElement &e, const char *file = __builtin_FILE(),
-        int line = __builtin_LINE())
+    YieldExpression(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
         : SyntaxExtra<YieldExpression>(e)
     {
-        narrow(!e.is_token() && (!e || accepts(e.kind())), file, line);
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(syntax_kind k);
     AssignmentExpression assignment_expression() const;
