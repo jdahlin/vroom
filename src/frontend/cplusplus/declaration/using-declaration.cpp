@@ -425,10 +425,9 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
 analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
                                                     SyntaxRef id)
 {
-    nominated_scope q;
-    VTRY(r, nested_name_specifier(n.nested_name_specifier(), q));
+    VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
     qualified_type type;
-    VTRY_SET(r, conversion_type(id, type));
+    VTRY(r, conversion_type(id, type));
     entity_index c = defining_class;
     bool ambiguous = false;
     if (!c || is_namespace(q.entity) ||
@@ -552,8 +551,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         return not_supported_because(n, "namespace.udecl",
                                      "a using-declaration of a destructor");
     }
-    nominated_scope q;
-    VTRY(r, nested_name_specifier(n.nested_name_specifier(), q));
+    VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
     uint32_t name = tokens.identifier(t);
     /* [class.qual]/2: the name of the class in its own scope names its
        constructors: [namespace.udecl]/3 inheriting constructors */

@@ -268,8 +268,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
                 in_scope = true;
             }
         } else {
-            nominated_scope nominated;
-            VTRY(r6, nested_name_specifier(specifier, nominated));
+            VTRY_VALUE(nominated, nested_name_specifier(specifier));
             if (!nominated.entity ||
                 entity_table[nominated.entity].kind != entity_kind::class_type)
                 return not_supported_because(n, "basic.lookup.qual",

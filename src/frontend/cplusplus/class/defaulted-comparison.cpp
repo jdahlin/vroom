@@ -237,9 +237,8 @@ analysis_result semantic_analysis::three_way_step(
         constant = false;
     /* the variable c of type R, initialized by the comparison */
     entity_index v = make_automatic_variable(current_scope, 0, category);
-    initialized_value initial;
-    VTRY(r2, initialize_with(current_declaration, compared, category, false,
-                             false, initial));
+    VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
+                                        false, false));
     entity_table[v].definition = initial.node;
     uint32_t declaration = statement_node(semantic_kind::declaration_statement,
                                           at, v.index(), initial.node);
@@ -252,9 +251,8 @@ analysis_result semantic_analysis::three_way_step(
          binary_of(current_declaration, at,
                    preprocessing_op_or_punc::EXCLAMATION_EQUAL, SyntaxElement(),
                    variable, SyntaxElement(), zero, unequal));
-    initialized_value result;
-    VTRY(r4, initialize_with(current_declaration, returned, category, false,
-                             false, result));
+    VTRY_VALUE(result, initialize_with(current_declaration, returned, category,
+                                       false, false));
     statements.append(declaration);
     statements.append(statement_node(
         semantic_kind::if_statement, at, unequal.node,
@@ -287,9 +285,8 @@ analysis_result semantic_analysis::defaulted_three_way_end(
             "a comparison category type without the expected result member");
     expression_meaning value;
     VTRY(r, named_entity(at, e, value, false));
-    initialized_value result;
-    VTRY(r2, initialize_with(current_declaration, value, category, false, false,
-                             result));
+    VTRY_VALUE(result, initialize_with(current_declaration, value, category,
+                                       false, false));
     statements.append(
         statement_node(semantic_kind::return_statement, at, result.node));
     bool literal = constant;

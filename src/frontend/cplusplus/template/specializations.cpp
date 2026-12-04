@@ -118,9 +118,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             if (only && only.is(syntax_kind::class_specifier))
                 id = out_of_class_class_member(only, class_name, true);
             if (id) {
-                nominated_scope ns;
                 SyntaxRef head = only.class_specifier().class_head()[1][0];
-                VTRY(nr, nested_name_specifier(head.index(), ns));
+                VTRY_VALUE(ns, nested_name_specifier(head.index()));
                 if (is_class_entity(ns.entity) &&
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity))
@@ -149,8 +148,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
         if (tail.size() >= 2 && !tail[1].is_token()) {
             DeclaratorParts d(tail[1]);
             if (d.noptr && d.qualifier()) {
-                nominated_scope ns;
-                VTRY(nr, nested_name_specifier(d.qualifier().index(), ns));
+                VTRY_VALUE(ns, nested_name_specifier(d.qualifier().index()));
                 if (is_class_entity(ns.entity))
                     return define_member_template_of(ns.entity, n, inner, def,
                                                      false, true);
@@ -437,7 +435,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 else
                     q = q[0];
             }
-            VTRY(nr, nested_name_specifier(q[0].index(), ns));
+            VTRY(nr, nested_name_specifier(q[0].index()).into(ns));
             entity_index v = 0;
             if (is_class_entity(ns.entity)) {
                 define_waiting_members(ns.entity, member_name, false);
@@ -633,8 +631,7 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
             /* [temp.explicit]/3: class-key nested-name-specifier
                simple-template-id; the template is looked up in the
                scope the qualifier nominates ([basic.lookup.qual]) */
-            nominated_scope scope;
-            VTRY(q, nested_name_specifier(ec[id], scope));
+            VTRY_VALUE(scope, nested_name_specifier(ec[id]));
             if (!scope.entity ||
                 (!is_namespace(scope.entity) &&
                  entity_table[scope.entity].kind != entity_kind::class_type))

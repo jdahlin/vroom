@@ -1418,7 +1418,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                    specifiers[0][0].is(syntax_kind::nested_name_specifier) &&
                    specifiers[0][1].is_identifier()) {
             nominated_scope ns;
-            if (nested_name_specifier(specifiers[0][0].index(), ns) ==
+            if (nested_name_specifier(specifiers[0][0].index()).into(ns) ==
                 analysis_result::well_formed) {
                 uint32_t nm = tokens.identifier(specifiers[0][1].token());
                 entity_index held = 0;
@@ -2795,7 +2795,8 @@ analysis_result semantic_analysis::declare_with_initializer(
             r = deduced_initialization(declaration, given, false, false, false,
                                        declared_entity, type, value);
         else
-            r = initialize_with(declaration, given, type, false, false, value);
+            r = initialize_with(declaration, given, type, false, false)
+                    .into(value);
     } else if (placeholder) {
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);

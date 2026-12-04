@@ -549,7 +549,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         n[0][0].is(syntax_kind::nested_name_specifier) && n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == token_kind::identifier) {
         nominated_scope qscope;
-        if (nested_name_specifier(n[0][0], qscope, false) ==
+        if (nested_name_specifier(n[0][0], false).into(qscope) ==
                 analysis_result::well_formed &&
             !qscope.dependent) {
             entity_index scope = qscope.entity;
@@ -601,7 +601,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         n[0][0].is(syntax_kind::nested_name_specifier) && n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == token_kind::identifier) {
         nominated_scope qscope;
-        if (nested_name_specifier(n[0][0], qscope, false) ==
+        if (nested_name_specifier(n[0][0], false).into(qscope) ==
                 analysis_result::well_formed &&
             !qscope.dependent) {
             entity_index scope = qscope.entity;
@@ -2568,7 +2568,7 @@ analysis_result semantic_analysis::member_callee(
        again by its analysis) */
     size_t uses_before = name_uses.size();
     if (qualified) {
-        VTRY(r, nested_name_specifier(callee[0], scope));
+        VTRY(r, nested_name_specifier(callee[0]).into(scope));
         if (is_namespace(scope.entity) ||
             entity_table[scope.entity].kind != entity_kind::class_type) {
             name_uses.resize(uses_before);
@@ -2660,7 +2660,7 @@ analysis_result semantic_analysis::template_callee_parts(
             !callee[0].is(syntax_kind::nested_name_specifier))
             return analysis_result::well_formed;
         id = callee[callee.size() - 1];
-        VTRY(r, nested_name_specifier(callee[0], scope));
+        VTRY(r, nested_name_specifier(callee[0]).into(scope));
         qualified = true;
     }
     owned_array<SyntaxElement> written;
@@ -3645,7 +3645,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                 if (a.is_node())
                     at = a.index();
                 if (r == analysis_result::well_formed)
-                    r = initialize_with(at, e, parameter, false, false, value);
+                    r = initialize_with(at, e, parameter, false, false)
+                            .into(value);
             }
             if (r != analysis_result::well_formed)
                 return r;

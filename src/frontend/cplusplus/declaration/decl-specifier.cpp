@@ -2261,8 +2261,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
             (n.size() == 3 && n[0].is(syntax_kind::nested_name_specifier) &&
              n[1].is(standard_keyword::template_) &&
              n[2].is(syntax_kind::simple_template_id))) {
-            nominated_scope scope;
-            VTRY(r, nested_name_specifier(n[0], scope));
+            VTRY_VALUE(scope, nested_name_specifier(n[0]));
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
             if (!is_namespace(scope.entity) &&
@@ -2276,8 +2275,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
             n, "dcl.type.simple",
             "a qualified type specifier that is no name or template-id");
     }
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n[0], scope, true));
+    VTRY_VALUE(scope, nested_name_specifier(n[0], true));
     token_index t = n[1].token();
     if (scope.dependent) {
         /* [temp.res]/5: a qualified name in a context the parser assumes
@@ -2452,8 +2450,7 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
             return not_supported_because(
                 at, "basic.lookup.qual",
                 "a base specifier that is no plain or qualified name");
-        nominated_scope scope;
-        VTRY(r, nested_name_specifier(name[0], scope));
+        VTRY_VALUE(scope, nested_name_specifier(name[0]));
         id = name[1].token();
         found = lookup_qualified(scope.entity, tokens.identifier(id),
                                  lookup_filter::types);

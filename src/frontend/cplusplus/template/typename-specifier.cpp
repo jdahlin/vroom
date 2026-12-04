@@ -113,8 +113,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
            typename T::template X<U>), a dependent type known by how it
            is written; an instantiation looks the template up in the
            substituted class */
-        nominated_scope scope;
-        VTRY(r, nested_name_specifier(n[1], scope, true));
+        VTRY_VALUE(scope, nested_name_specifier(n[1], true));
         if (scope.dependent) {
             if (n.is(syntax_kind::type_requirement)) {
                 const struct type &qr = type_table[scope.dependent];
@@ -145,8 +144,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
             "a typename-specifier whose last name is not an identifier");
     token_index t = n[2].token();
     uint32_t name = tokens.identifier(t);
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n[1], scope, true));
+    VTRY_VALUE(scope, nested_name_specifier(n[1], true));
     if (scope.dependent) {
         type = dependent_member_type(scope.dependent, name);
         return analysis_result::well_formed;

@@ -808,7 +808,7 @@ entity_index semantic_analysis::plain_class_nominated(SyntaxRef nested)
            definition has the member's access (Outer::Private::member) */
         scoped_value<entity_index> access(
             access_class, qualifier_class(NestedNameSpecifier(nested)));
-        r = nested_name_specifier(nested, scope, false);
+        r = nested_name_specifier(nested, false).into(scope);
     }
     unsupported.resize(u);
     if (r != analysis_result::well_formed || scope.dependent || scope.global)

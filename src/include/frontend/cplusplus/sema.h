@@ -3916,10 +3916,9 @@ class semantic_analysis
            type (only when the caller allows one; entity is then 0) */
         type_index dependent = 0;
     };
-    analysis_result nested_name_specifier(NestedNameSpecifier n,
-                                          nominated_scope &scope,
-                                          bool dependent_allowed = false,
-                                          bool member_pointer = false);
+    Analysed<nominated_scope>
+    nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
+                          bool member_pointer = false);
     /* whether class c's scope, for unqualified lookup of name, is to be
        passed over: found only in a dependent base ([temp.dep]/3); unknown
        when a dependent base and another one both may have it */
@@ -9813,10 +9812,8 @@ class semantic_analysis
                                                owned_array<SyntaxRef> &bodies);
     /* [over.match.conv]: the conversion function of m's class that converts
        it to to (0 when none does); the call in m */
-    analysis_result conversion_function_call(SyntaxRef at,
-                                             expression_meaning &m,
-                                             qualified_type to, bool direct,
-                                             bool &converted);
+    Analysed<bool> conversion_function_call(SyntaxRef at, expression_meaning &m,
+                                            qualified_type to, bool direct);
     /* the operator-function-id node id as a declarator-id */
     analysis_result operator_function_id(OperatorFunctionId id,
                                          declarator_meaning &m);
@@ -9954,9 +9951,10 @@ class semantic_analysis
         SyntaxElement right_syntax, expression_meaning &right, bool &handled,
         expression_meaning &m);
     /* the initialization of type from the analysed expression m */
-    analysis_result initialize_with(SyntaxRef at, expression_meaning &m,
-                                    qualified_type type, bool direct, bool list,
-                                    initialized_value &result);
+    Analysed<initialized_value> initialize_with(SyntaxRef at,
+                                                expression_meaning &m,
+                                                qualified_type type,
+                                                bool direct, bool list);
     analysis_result same_type_copy(SyntaxRef at, expression_meaning &m,
                                    qualified_type type, constness evaluation,
                                    initialized_value &result);

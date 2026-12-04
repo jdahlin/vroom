@@ -144,7 +144,7 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
         r = deduced_initialization(n, m, named, direct, list, v, type, value);
     } else {
         entity_table[v].type = type;
-        r = initialize_with(n, m, type, direct, list, value);
+        r = initialize_with(n, m, type, direct, list).into(value);
     }
     if (r != analysis_result::well_formed)
         return r;
@@ -201,7 +201,8 @@ analysis_result semantic_analysis::array_binding_object(
             r = array_element(n, at, x, i);
         initialized_value value;
         if (r == analysis_result::well_formed)
-            VTRY_SET(r, initialize_with(n, x, element, direct, false, value));
+            VTRY_SET(r,
+                     initialize_with(n, x, element, direct, false).into(value));
         elements.append(value.node);
     }
     expression_meaning list;

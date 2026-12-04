@@ -654,11 +654,11 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                     at, "over.match.ref",
                     "a non-const reference with several conversion functions");
             if (implicit_ones > 1) {
-                bool made = false;
-                VTRY(c,
-                     conversion_function_call(
-                         at, m, qualified_type::make(t1.unqualified(), cv_none),
-                         false, made));
+                VTRY_VALUE(made,
+                           conversion_function_call(
+                               at, m,
+                               qualified_type::make(t1.unqualified(), cv_none),
+                               false));
                 if (!made || m.category != value_category::lvalue ||
                     !reference_compatible(t1, m.type))
                     return not_supported_because(
@@ -668,10 +668,10 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                 return reference_binding(at, m, reference);
             }
         }
-        bool converted = false;
-        VTRY(c, conversion_function_call(
-                    at, m, qualified_type::make(t1.unqualified(), cv_none),
-                    false, converted));
+        VTRY_VALUE(
+            converted,
+            conversion_function_call(
+                at, m, qualified_type::make(t1.unqualified(), cv_none), false));
         require_complete(y.entity);
         if (!converted && entity_table[y.entity].details().size &&
             !has_conversion_functions(y.entity))
@@ -797,8 +797,8 @@ analysis_result semantic_analysis::converted_temporary_binding(
         /* /5.1.2, /5.3.2: "can be converted to an lvalue [or rvalue] of
            type "cv3 T3"" by a conversion function ([over.match.ref]/1.1:
            explicit ones too in a direct-initialization) */
-        bool converted = false;
-        VTRY(c, conversion_function_call(at, m, made_type, direct, converted));
+        VTRY_VALUE(converted,
+                   conversion_function_call(at, m, made_type, direct));
         if (converted && rvalue_reference) {
             /* /5.3.2: the conversion must yield an rvalue "cv3 T3" with "cv1
                T1" reference-compatible with it; an lvalue result, or one
@@ -838,7 +838,8 @@ analysis_result semantic_analysis::converted_temporary_binding(
                           "dcl.init.ref");
     converting_binds++;
     initialized_value value;
-    analysis_result a = initialize_with(at, m, made_type, false, false, value);
+    analysis_result a =
+        initialize_with(at, m, made_type, false, false).into(value);
     converting_binds--;
     if (a != analysis_result::well_formed)
         return a;
@@ -973,7 +974,8 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
     declared_initializer = false;
     VTRY(r, target_expression(clause, type, m));
     binding_extends = extends;
-    analysis_result done = initialize_with(at, m, type, direct, list, result);
+    analysis_result done =
+        initialize_with(at, m, type, direct, list).into(result);
     binding_extends = false;
     return done;
 }
@@ -992,11 +994,9 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
  *   of the object being initialized is the (possibly converted) value of
  *   the initializer expression": scalar_initialization.
  */
-analysis_result semantic_analysis::initialize_with(SyntaxRef at,
-                                                   expression_meaning &m,
-                                                   qualified_type type,
-                                                   bool direct, bool list,
-                                                   initialized_value &result)
+Analysed<semantic_analysis::initialized_value>
+semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
+                                   qualified_type type, bool direct, bool list)
 {
     /* [ext:clang_atomic] an atomic object is initialized as an object of
        its value type (C23 6.7.11/11: "the initial value of the object
@@ -1015,26 +1015,36 @@ analysis_result semantic_analysis::initialize_with(SyntaxRef at,
                               "dcl.init");
         return initialize_with(
             at, m, qualified_type::make(value.unqualified(), type.cv()), direct,
-            list, result);
+            list);
     }
+    initialized_value result;
+    analysis_result r = analysis_result::well_formed;
     switch (type_table[type.unqualified()].kind) {
     case type_kind::lvalue_reference:
     case type_kind::rvalue_reference: {
         scoped_value<bool> binding(direct_reference_binding, direct);
-        return reference_initialization(at, m, type, result);
+        r = reference_initialization(at, m, type, result);
+        break;
     }
     case type_kind::class_type:
-        return class_initialization(at, m, type, direct, result);
+        r = class_initialization(at, m, type, direct, result);
+        break;
     case type_kind::ext_vector:
     case type_kind::vector:
-        return vector_initialization(at, m, type, result);
+        r = vector_initialization(at, m, type, result);
+        break;
     case type_kind::complex:
         /* [ext:gnu_complex] a complex value initialized from the same
            complex type */
-        return same_type_copy(at, m, type, m.evaluation, result);
+        r = same_type_copy(at, m, type, m.evaluation, result);
+        break;
     default:
-        return scalar_initialization(at, m, type, direct, list, result);
+        r = scalar_initialization(at, m, type, direct, list, result);
+        break;
     }
+    if (r != analysis_result::well_formed)
+        return r;
+    return result;
 }
 
 /* [ext:clang_ext_vector_type] the bytes of a vector's lanes, without the
@@ -1061,8 +1071,7 @@ semantic_analysis::vector_initialization(SyntaxRef at, expression_meaning &m,
     const struct type target = type_table[type.unqualified()];
     if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
         /* [dcl.init]/17.7: by a conversion function */
-        bool converted = false;
-        VTRY(c, conversion_function_call(at, m, type, false, converted));
+        VTRY(conversion, conversion_function_call(at, m, type, false).result());
     }
     const struct type source = type_table[m.type.unqualified()];
     bool bits = m.type.unqualified() != type.unqualified() &&
@@ -1256,9 +1265,8 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                 return not_supported_because(
                     at, "over.match.copy",
                     "a conversion function in this copy-initialization");
-            bool converted = false;
-            VTRY_SET(r, conversion_function_call(at, m, unqualified, direct,
-                                                 converted));
+            VTRY_VALUE(converted,
+                       conversion_function_call(at, m, unqualified, direct));
             if (!converted || m.type.unqualified() != type.unqualified())
                 return not_supported_because(
                     at, "over.match.copy",
@@ -1282,9 +1290,8 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
             conversion_function_for(m, unqualified, true, ambiguous, unknown);
         if (conv && entity_table[conv].explicit_ && !ambiguous && !unknown &&
             !sibling_constructor) {
-            bool converted = false;
-            VTRY_SET(r, conversion_function_call(at, m, unqualified, true,
-                                                 converted));
+            VTRY_VALUE(converted,
+                       conversion_function_call(at, m, unqualified, true));
             if (converted && m.type.unqualified() == type.unqualified())
                 same = true;
         }
@@ -1403,10 +1410,9 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
             at, "dcl.init", "a scalar initialization of this target type");
     if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
         /* [dcl.init]/17.7: by a conversion function */
-        bool converted = false;
         constness object = m.evaluation;
         bool object_glvalue = m.category != value_category::prvalue;
-        VTRY_SET(r, conversion_function_call(at, m, type, direct, converted));
+        VTRY_VALUE(converted, conversion_function_call(at, m, type, direct));
         /* [expr.const]/5: the call on a glvalue that is no constant
            expression is none either (libc++'s variant narrowing check of
            std::declval<R>() with R's operator unsigned); a class prvalue's
@@ -1510,7 +1516,7 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            r = initialize_with(list, m, type, true, false, result);
+            r = initialize_with(list, m, type, true, false).into(result);
         }
     } else if (designations.any) {
         r = designated_list_initialization(list, clauses, designations, type,
@@ -1684,8 +1690,8 @@ analysis_result semantic_analysis::list_initialization_of(
             expression_meaning e;
             VTRY(r, expression(clauses[0], e));
             if (is_vector_kind(type_table[e.type.unqualified()].kind))
-                return initialize_with(clauses[0], e, type, false, true,
-                                       result);
+                return initialize_with(clauses[0], e, type, false, true)
+                    .into(result);
         }
         /* the elements in order, the rest zero */
         return element_list_initialization(list, clauses, type, result);
@@ -1810,18 +1816,17 @@ analysis_result semantic_analysis::scalar_list_initialization(
         expression_meaning e;
         VTRY(r, target_expression(clauses[0], type, e));
         if (e.type.unqualified() == type.unqualified())
-            return initialize_with(list, e, type, direct, true, result);
+            return initialize_with(list, e, type, direct, true).into(result);
         const entity &en = entity_table[target.entity];
         if (!direct || !en.fixed_underlying ||
             en.details().underlying == fundamental_type::none)
-            return initialize_with(list, e, type, direct, true, result);
+            return initialize_with(list, e, type, direct, true).into(result);
         /* [dcl.init.list]/3.8: direct-list-initialization of an enumeration
            with a fixed underlying type from a single element convertible to
            the underlying type without narrowing */
         qualified_type underlying = qualified_type::make(
             type_table.fundamental(en.details().underlying), cv_none);
-        initialized_value u;
-        VTRY(ur, initialize_with(list, e, underlying, false, true, u));
+        VTRY_VALUE(u, initialize_with(list, e, underlying, false, true));
         result.evaluation = u.evaluation;
         result.value = u.value;
         expression_meaning converted;
@@ -1896,15 +1901,17 @@ analysis_result semantic_analysis::reference_list_initialization(
         bool related = reference_related(referenced, e.type, ambiguous);
         if (related)
             /* (3.9): initialized from the element */
-            return initialize_with(list, e, type, direct, true, result);
+            return initialize_with(list, e, type, direct, true).into(result);
         if (x.kind != type_kind::class_type && x.kind != type_kind::array) {
             /* (3.10): the prvalue initialized from the element, analysed
                already (narrowing checked) */
-            VTRY(r2, initialize_with(list, e, prvalue_type, false, true, made));
+            VTRY(
+                r2,
+                initialize_with(list, e, prvalue_type, false, true).into(made));
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            return initialize_with(list, m, type, true, false, result);
+            return initialize_with(list, m, type, true, false).into(result);
         }
         /* a class or an array initialized from it: the clause is analysed
            again by the list-initialization of the prvalue */
@@ -1917,7 +1924,7 @@ analysis_result semantic_analysis::reference_list_initialization(
     m.evaluation = made.evaluation;
     m.value = made.value;
     m.node = made.node;
-    return initialize_with(list, m, type, true, false, result);
+    return initialize_with(list, m, type, true, false).into(result);
 }
 
 /*
@@ -2344,7 +2351,7 @@ analysis_result semantic_analysis::class_list_initialization(
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
             same_or_derived_class(e, c))
-            return initialize_with(list, e, type, false, true, result);
+            return initialize_with(list, e, type, false, true).into(result);
         /* an element initialized from it: analysed again below */
     }
     size_t next = 0;
@@ -2541,9 +2548,8 @@ analysis_result semantic_analysis::constructor_list_initialization(
             !sibling_specialization_constructor(
                 type_table[type.unqualified()].entity,
                 type_table[arguments[0].type.unqualified()].entity)) {
-            bool converted = false;
-            VTRY(r, conversion_function_call(list, arguments[0], unqualified,
-                                             true, converted));
+            VTRY_VALUE(converted, conversion_function_call(list, arguments[0],
+                                                           unqualified, true));
             if (converted &&
                 arguments[0].type.unqualified() == type.unqualified()) {
                 result.node = arguments[0].node;
@@ -2876,14 +2882,14 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
         initialized_value one;
         if (members[i].empty_base) {
             if (i < arguments.size()) {
-                VTRY(r, initialize_with(at, arguments[i], element, false, false,
-                                        one));
+                VTRY(r, initialize_with(at, arguments[i], element, false, false)
+                            .into(one));
             }
             continue;
         }
         if (i < arguments.size()) {
-            VTRY(r,
-                 initialize_with(at, arguments[i], element, false, false, one));
+            VTRY(r, initialize_with(at, arguments[i], element, false, false)
+                        .into(one));
         } else {
             bool has_default =
                 static_cast<bool>(members[i].default_initializer);
@@ -3332,11 +3338,11 @@ analysis_result semantic_analysis::aggregate_element_clause(
         VTRY(r, expression(clause, e));
         if (e.type.unqualified() == element.unqualified()) {
             next++;
-            return initialize_with(at, e, element, false, true, one);
+            return initialize_with(at, e, element, false, true).into(one);
         }
         if (!subaggregate) {
             next++;
-            return initialize_with(at, e, element, false, true, one);
+            return initialize_with(at, e, element, false, true).into(one);
         }
         /* a conversion from another class (a constructor or conversion
            function) into a subaggregate */
@@ -3364,7 +3370,7 @@ analysis_result semantic_analysis::aggregate_element_clause(
                     "a subaggregate converted from another class");
             if (reached.kind != conversion_sequence::form::bad) {
                 next++;
-                return initialize_with(at, e, element, false, true, one);
+                return initialize_with(at, e, element, false, true).into(one);
             }
         }
     }
@@ -3383,7 +3389,7 @@ analysis_result semantic_analysis::aggregate_element_clause(
         }
         if (whole) {
             next++;
-            return initialize_with(at, e, element, false, true, one);
+            return initialize_with(at, e, element, false, true).into(one);
         }
     }
     if (!subaggregate) {

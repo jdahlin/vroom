@@ -1070,7 +1070,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 r = construct(n, type, list, object.node, value, false,
                               written);
             else if (list.size() == 1)
-                r = initialize_with(n, list[0], type, true, false, value);
+                r = initialize_with(n, list[0], type, true, false).into(value);
             else if (c &&
                      tokens.files.behavior.edition >=
                          standard_edition::cplusplus_20 &&

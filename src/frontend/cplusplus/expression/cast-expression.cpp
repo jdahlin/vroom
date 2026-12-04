@@ -155,8 +155,8 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
             type_table[m.type.unqualified()].kind == type_kind::class_type) {
             /* [expr.static.cast]/4: as direct-initialization, by a
                conversion function */
-            bool done = false;
-            VTRY(c, conversion_function_call(at, m, to, true, done));
+            VTRY(conversion,
+                 conversion_function_call(at, m, to, true).result());
         }
         VTRY(r, operand_value(at, m));
         const struct type &from_type = type_table[m.type.unqualified()];
@@ -243,11 +243,10 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
         /* [expr.static.cast]/4 with [dcl.init]/17.7: "the source type is a
            (possibly cv-qualified) class type, conversion functions are
            considered", then the second standard conversion sequence */
-        bool converted = false;
-        VTRY(r, conversion_function_call(at, m, to, true, converted));
+        VTRY_VALUE(converted, conversion_function_call(at, m, to, true));
         if (!converted)
             return no_cast(at, kinds);
-        VTRY_SET(r, operand_value(at, m));
+        VTRY(r, operand_value(at, m));
         return implicit_conversion(at, m, to, true);
     }
     if (kinds == cast_reinterpret && m.type.unqualified() == to.unqualified() &&
@@ -893,8 +892,9 @@ analysis_result semantic_analysis::reference_by_conversion_function(
                 "a non-const reference with several conversion functions");
     }
     return conversion_function_call(
-        at, m, qualified_type::make(referenced.unqualified(), cv_none), true,
-        converted);
+               at, m, qualified_type::make(referenced.unqualified(), cv_none),
+               true)
+        .into(converted);
 }
 
 /*

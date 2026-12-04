@@ -261,9 +261,8 @@ analysis_result semantic_analysis::assignment_of(
         qualified_type::make(assigned_type.unqualified(), cv_none);
     if (op == preprocessing_op_or_punc::EQUAL &&
         type_table[right.type.unqualified()].kind == type_kind::class_type) {
-        bool converted = false;
-        VTRY_SET(r,
-                 conversion_function_call(n, right, target, false, converted));
+        VTRY(conversion,
+             conversion_function_call(n, right, target, false).result());
     }
     VTRY_SET(r, operand_value(n, right));
     /* E1 op= E2: the type E1 op E2 is computed in */
@@ -417,11 +416,11 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                                          "an assignment from another type to a "
                                          "class not assigned bytewise");
         }
-        initialized_value converted;
-        VTRY(r, initialize_with(
-                    n, right,
-                    qualified_type::make(left.type.unqualified(), cv_none),
-                    false, false, converted));
+        VTRY_VALUE(converted,
+                   initialize_with(
+                       n, right,
+                       qualified_type::make(left.type.unqualified(), cv_none),
+                       false, false));
         right.type = qualified_type::make(left.type.unqualified(), cv_none);
         right.category = value_category::prvalue;
         right.node = converted.node;

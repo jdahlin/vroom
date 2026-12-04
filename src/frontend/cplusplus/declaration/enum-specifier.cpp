@@ -503,8 +503,7 @@ analysis_result semantic_analysis::enumeration_previously_declared(
 {
     previous_declaration = 0;
     /* "the class or namespace to which the nested-name-specifier refers" */
-    nominated_scope refers_to;
-    VTRY(r, this->nested_name_specifier(nested_name_specifier, refers_to));
+    VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
     entity_index class_or_namespace = refers_to.entity;
 
     lookup_result found =
@@ -1177,8 +1176,7 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             qualifier = n[1][0];
             identifier = n[1][1];
         }
-        nominated_scope q;
-        VTRY(r, nested_name_specifier(qualifier, q));
+        VTRY_VALUE(q, nested_name_specifier(qualifier));
         token_index t = identifier.token();
         lookup_result found = lookup_qualified(q.entity, tokens.identifier(t),
                                                lookup_filter::types);

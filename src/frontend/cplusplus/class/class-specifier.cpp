@@ -543,8 +543,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             return ill_formed(
                 n, "a qualified class definition inside a class or function",
                 "class.pre");
-        nominated_scope q;
-        VTRY(qr, nested_name_specifier(head_qualifier, q));
+        VTRY_VALUE(q, nested_name_specifier(head_qualifier));
         if (!is_namespace(q.entity)) {
             /* [class.nest]/3: "If class X is defined in a namespace scope,
                a nested class Y may be declared in class X and later defined
@@ -1411,8 +1410,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        nominated_scope q;
-        VTRY(r, nested_name_specifier(e[at], q));
+        VTRY_VALUE(q, nested_name_specifier(e[at]));
         token_index t = e[at + 1].token();
         lookup_result found = lookup_qualified(q.entity, tokens.identifier(t),
                                                lookup_filter::types);
@@ -1480,8 +1478,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         bool qualified = false;
         SyntaxElement id = e[at];
         if (count >= 3) {
-            nominated_scope q;
-            VTRY(r, nested_name_specifier(e[at], q));
+            VTRY_VALUE(q, nested_name_specifier(e[at]));
             scope = q.entity;
             qualified = true;
             id = e[at + static_cast<uint32_t>(count - 2)];

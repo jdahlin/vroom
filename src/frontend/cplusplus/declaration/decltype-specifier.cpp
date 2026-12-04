@@ -470,7 +470,7 @@ entity_index semantic_analysis::placeholder_template_named(SyntaxElement x)
             return 0;
         nominated_scope scope;
         size_t unsupported_before = unsupported.size();
-        analysis_result r = nested_name_specifier(x[0], scope, false);
+        analysis_result r = nested_name_specifier(x[0], false).into(scope);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed || !scope.entity)
             return 0;
@@ -721,7 +721,7 @@ void semantic_analysis::collect_written_casts(
         size_t unsupported_before = unsupported.size();
         SyntaxRef r = x;
         nominated_scope scope;
-        bool ok = nested_name_specifier(x[1], scope, true) ==
+        bool ok = nested_name_specifier(x[1], true).into(scope) ==
                       analysis_result::well_formed &&
                   scope.dependent;
         if (ok) {

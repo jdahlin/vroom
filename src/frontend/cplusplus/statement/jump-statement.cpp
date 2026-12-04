@@ -322,7 +322,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                           "shall be used only in a function whose return "
                           "type is cv void",
                           "stmt.return");
-    r = initialize_with(n, m, returns, false, false, result);
+    r = initialize_with(n, m, returns, false, false).into(result);
     operand_node = result.node;
     return r;
 }

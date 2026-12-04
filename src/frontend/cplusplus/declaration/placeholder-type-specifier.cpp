@@ -786,7 +786,7 @@ analysis_result semantic_analysis::deduced_initialization(
         entity_table[e].unnamed_type_linkage = true;
     }
     VTRY_SET(r, deduced_type_supported(n, type));
-    return initialize_with(n, m, type, direct, list, value);
+    return initialize_with(n, m, type, direct, list).into(value);
 }
 
 /*

@@ -146,8 +146,7 @@ analysis_result
 semantic_analysis::friend_member_template(entity_index c, TemplateDeclaration n,
                                           SyntaxElement elaborated)
 {
-    nominated_scope ns;
-    VTRY(r, nested_name_specifier(elaborated[1].index(), ns));
+    VTRY_VALUE(ns, nested_name_specifier(elaborated[1].index()));
     entity_index prior = 0;
     if (ns.entity && !ns.dependent && elaborated.size() == 3 &&
         elaborated[2].is_identifier() &&
@@ -200,8 +199,7 @@ analysis_result semantic_analysis::qualified_friend_class_template(
             return not_supported_because(
                 n, "temp.friend",
                 "a friend template with a decltype nested-name-specifier");
-    nominated_scope ns;
-    VTRY(r, nested_name_specifier(elaborated[1].index(), ns));
+    VTRY_VALUE(ns, nested_name_specifier(elaborated[1].index()));
     entity_index scope = ns.entity;
     if (!scope || ns.dependent ||
         (!is_namespace(scope) &&
@@ -516,7 +514,7 @@ bool semantic_analysis::redeclares_member_class(SyntaxElement elaborated,
     if (elaborated.size() != 3 || !elaborated[2].is_identifier())
         return false;
     nominated_scope ns;
-    return nested_name_specifier(elaborated[1].index(), ns) ==
+    return nested_name_specifier(elaborated[1].index()).into(ns) ==
                analysis_result::well_formed &&
            ns.entity == s;
 }
@@ -729,8 +727,7 @@ analysis_result semantic_analysis::friend_function_template(
                                   "temp.friend");
         }
         if (d.noptr && d.qualifier()) {
-            nominated_scope ns;
-            VTRY(nr, nested_name_specifier(d.qualifier().index(), ns));
+            VTRY_VALUE(ns, nested_name_specifier(d.qualifier().index()));
             /* ([temp.friend]/1 with [dcl.meaning]/1: or a function
                template of the namespace its qualified name nominates) */
             bool in_namespace = inner.is(syntax_kind::member_declaration) &&
