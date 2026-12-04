@@ -168,7 +168,7 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
                     kind == type_kind::rvalue_reference)
                     t = type_table[t.unqualified()].operand;
             }
-            uint32_t cv = t.cv();
+            Qualifiers cv = t.cv();
             if (!l.mutable_)
                 cv |= cv_const;
             return qualified_type::make(t.unqualified(), cv);

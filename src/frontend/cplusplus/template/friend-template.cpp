@@ -545,7 +545,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
                           analysis_result::well_formed)
         return 0;
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     friend_declarator = true;
     analysis_result r = declarator(inner, inner[lead + 1], type, m);
@@ -553,7 +553,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
     if (r != analysis_result::well_formed || m.qualifier != s || !m.has_id ||
         type_table[type.unqualified()].kind != type_kind::function)
         return 0;
-    uint32_t cv = function_cv;
+    Qualifiers cv = function_cv;
     if (m.destructor)
         return entity_table[s].details().destructor;
     if (conversion)
@@ -757,7 +757,7 @@ analysis_result semantic_analysis::friend_function_template(
                 if (in_namespace)
                     member_of = 0;
                 analysis_result dr;
-                uint32_t cv;
+                Qualifiers cv;
                 {
                     scoped_value in_scope(current_scope);
                     scoped_value outer_cv(function_cv);

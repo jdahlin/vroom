@@ -302,7 +302,7 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
        [conv.fctptr]/1 has no conversion in the reverse direction. */
     if (fp.kind == type_kind::function && tp.kind == type_kind::function)
         return of_form(sequence::form::bad);
-    bool cv_kept = !(pointee.cv() & ~target_pointee.cv());
+    bool cv_kept = !pointee.cv().without(target_pointee.cv());
     /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is an
        object type, can be converted to a prvalue of type "pointer to cv
        void"" (then a qualification conversion) */
@@ -784,9 +784,9 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
     bool lvalue = a.category == value_category::lvalue;
     /* a const lvalue reference or an rvalue reference: one that binds to
        an rvalue (or a temporary) */
-    uint32_t referred_cv = qualifiers_of(t1);
-    bool binds_rvalues = rvalue_reference || ((referred_cv & cv_const) &&
-                                              !(referred_cv & cv_volatile));
+    Qualifiers referred_cv = qualifiers_of(t1);
+    bool binds_rvalues = rvalue_reference || (referred_cv.has(cv_const) &&
+                                              !referred_cv.has(cv_volatile));
     if (a.bit_field_width && lvalue && !binds_rvalues)
         /* [dcl.init.ref]/5: a non-const lvalue reference "shall not be bound
            to a bit-field" (not analysed); a const one is bound to a
@@ -820,7 +820,7 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                cv-qualification as, or greater cv-qualification than, cv2;
                and if the reference is an rvalue reference, the initializer
                expression shall not be an lvalue" */
-            if (t2.cv() & ~t1.cv())
+            if (t2.cv().without(t1.cv()))
                 return of_form(sequence::form::bad);
             if ((!lvalue && !binds_rvalues) || (rvalue_reference && lvalue))
                 return of_form(sequence::form::bad);
@@ -883,10 +883,10 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                            type, also one of greater cv-qualification (SDUse's
                            operator const SDValue &() to insert(SDValue &&)) */
                         if ((same_class || derived) && yields_lvalue &&
-                            rvalue_reference && (res.type.cv() & ~t1.cv()))
+                            rvalue_reference && res.type.cv().without(t1.cv()))
                             return of_form(sequence::form::bad);
                         if ((same_class || derived) &&
-                            !(res.type.cv() & ~t1.cv())) {
+                            !res.type.cv().without(t1.cv())) {
                             if (yields_lvalue && !rvalue_reference)
                                 return found;
                             /* /5.4.4: an rvalue reference binds no lvalue
@@ -1046,7 +1046,7 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
             if (!binds_rvalues || x.kind == type_kind::function)
                 return of_form(sequence::form::bad);
             if (related &&
-                ((t2.cv() & ~t1.cv()) || (rvalue_reference && lvalue)))
+                (t2.cv().without(t1.cv()) || (rvalue_reference && lvalue)))
                 return of_form(sequence::form::bad);
             /* [conv]: no standard conversion makes an array of anything
                but an array (const char (&)[N] from an unsigned long: V8's
@@ -1205,7 +1205,7 @@ semantic_analysis::object_sequence(const expression_meaning &object,
         s.any_object = true;
         return s;
     }
-    if (object.type.cv() & ~x.member_cv)
+    if (object.type.cv().without(x.member_cv))
         return of_form(sequence::form::bad);
     s.reference = true;
     s.implicit_object = true;
@@ -1214,14 +1214,14 @@ semantic_analysis::object_sequence(const expression_meaning &object,
        function with a ref-qualifier is "lvalue reference to cv X" for &
        and "rvalue reference to cv X" for &&; /5: only a function declared
        without a ref-qualifier binds an rvalue to a non-const parameter */
-    if (x.member_cv & cv_ref_lvalue) {
+    if (x.member_cv.has(cv_ref_lvalue)) {
         if (s.binds_rvalue &&
-            (!(x.member_cv & cv_const) || (x.member_cv & cv_volatile)))
+            (!x.member_cv.has(cv_const) || x.member_cv.has(cv_volatile)))
             return of_form(sequence::form::bad);
         /* [over.ics.rank]/3.2.3 applies to it */
         s.implicit_object = false;
     }
-    if (x.member_cv & cv_ref_rvalue) {
+    if (x.member_cv.has(cv_ref_rvalue)) {
         if (!s.binds_rvalue)
             return of_form(sequence::form::bad);
         s.rvalue_reference = true;

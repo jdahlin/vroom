@@ -638,8 +638,9 @@ bool itanium_mangler::type_transformation(const struct type &r)
     bool done = source_name(analysis.entity_table[r.entity].name);
     if (done) {
         enc.write(terminal::I_template_args);
-        done = type(qualified_type::make(type_index_in(operand & 0xffffffffu),
-                                         static_cast<uint32_t>(operand >> 32)));
+        done = type(qualified_type::make(
+            type_index_in(operand & 0xffffffffu),
+            Qualifiers::from_raw(static_cast<uint8_t>(operand >> 32))));
         enc.write(terminal::E_end);
     }
     return done;
@@ -871,13 +872,13 @@ bool itanium_mangler::cv_qualified_type(qualified_type t)
        <CV-qualifiers> ::= [r] [V] [K]
 
    restrict, volatile, const, in that order */
-void itanium_mangler::cv_qualifiers(unsigned cv)
+void itanium_mangler::cv_qualifiers(Qualifiers cv)
 {
-    if (cv & cv_restrict)
+    if (cv.has(cv_restrict))
         enc.write(terminal::r_restrict_qualifier);
-    if (cv & cv_volatile)
+    if (cv.has(cv_volatile))
         enc.write(terminal::V_volatile_qualifier);
-    if (cv & cv_const)
+    if (cv.has(cv_const))
         enc.write(terminal::K_const_qualifier);
 }
 

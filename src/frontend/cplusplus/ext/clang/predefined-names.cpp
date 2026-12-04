@@ -292,10 +292,10 @@ static void spell_type(semantic_analysis &a, qualified_type t,
     const type &r = a.type_table[t.unqualified()];
     owned_buffer next;
     auto cv = [&](owned_buffer &to) {
-        if (t.cv() & cv_const)
+        if (t.cv().has(cv_const))
             append(to, "const");
-        if (t.cv() & cv_volatile) {
-            if (t.cv() & cv_const)
+        if (t.cv().has(cv_volatile)) {
+            if (t.cv().has(cv_const))
                 append(to, " ");
             append(to, "volatile");
         }
@@ -371,9 +371,9 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         break;
     }
     owned_buffer base;
-    if (t.cv() & cv_const)
+    if (t.cv().has(cv_const))
         append(base, "const ");
-    if (t.cv() & cv_volatile)
+    if (t.cv().has(cv_volatile))
         append(base, "volatile ");
     switch (r.kind) {
     case type_kind::fundamental:
@@ -972,13 +972,13 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
     append(name, "(");
     common::buffer_append(name.get(), list.data(), list.size());
     append(name, ")");
-    if (x.member_cv & cv_const)
+    if (x.member_cv.has(cv_const))
         append(name, " const");
-    if (x.member_cv & cv_volatile)
+    if (x.member_cv.has(cv_volatile))
         append(name, " volatile");
-    if (x.member_cv & cv_ref_lvalue)
+    if (x.member_cv.has(cv_ref_lvalue))
         append(name, " &");
-    if (x.member_cv & cv_ref_rvalue)
+    if (x.member_cv.has(cv_ref_rvalue))
         append(name, " &&");
     /* the return type: none for a constructor or destructor; a conversion
        function's is its target; a lambda's call operator's is auto */

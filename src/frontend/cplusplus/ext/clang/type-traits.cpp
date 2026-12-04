@@ -172,8 +172,8 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         uint32_t name =
             tokens.pp.identifier(written.data(), written.size()) + 1;
         /* the operand: its type and cv-qualifiers */
-        uint64_t operand =
-            (static_cast<uint64_t>(t.cv()) << 32) | t.unqualified().index();
+        uint64_t operand = (static_cast<uint64_t>(t.cv().raw()) << 32) |
+                           t.unqualified().index();
         type = qualified_type::make(
             dependent_type(type_transformations,
                            type_transformations_by_operand,
@@ -191,7 +191,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
        as its elements": removing them from the array removes them from its
        elements (std::remove_const_t<const char[2]> is char[2]) */
     auto strip = [&](auto &self, qualified_type q,
-                     uint32_t removed) -> qualified_type {
+                     Qualifiers removed) -> qualified_type {
         const struct type &a = type_table[q.unqualified()];
         if (a.kind == type_kind::array && !a.entity && !a.variable_bound) {
             qualified_type element = self(self, a.operand, removed);
@@ -199,12 +199,13 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
                 return q;
             if (a.bound_known)
                 return qualified_type::make(
-                    type_table.array_of(element, a.bound), q.cv() & ~removed);
+                    type_table.array_of(element, a.bound),
+                    q.cv().without(removed));
             return qualified_type::make(
                 type_table.array_of_unknown_bound_of(element),
-                q.cv() & ~removed);
+                q.cv().without(removed));
         }
-        return qualified_type::make(q.unqualified(), q.cv() & ~removed);
+        return qualified_type::make(q.unqualified(), q.cv().without(removed));
     };
     switch (which) {
     case transformation::remove_cv:
@@ -217,7 +218,8 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         type = strip(strip, t, cv_volatile);
         break;
     case transformation::remove_restrict:
-        type = qualified_type::make(t.unqualified(), t.cv() & ~cv_restrict);
+        type =
+            qualified_type::make(t.unqualified(), t.cv().without(cv_restrict));
         break;
     case transformation::remove_reference:
     case transformation::remove_cvref:
@@ -499,10 +501,10 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         break;
     /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
     case unary_trait_kind::is_const:
-        answer = (element_type(t).cv() & cv_const) != 0;
+        answer = element_type(t).cv().has(cv_const);
         break;
     case unary_trait_kind::is_volatile:
-        answer = (element_type(t).cv() & cv_volatile) != 0;
+        answer = element_type(t).cv().has(cv_volatile);
         break;
     /* [meta.unary.prop] is_signed: "If is_arithmetic_v<T> is true, the
        same result as T(-1) < T(0); otherwise, false" */
@@ -739,8 +741,8 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
                 known = false;
             return ok;
         }
-        return copy_constructible_from(
-            t.entity, value.category, (value.type.cv() & cv_const) != 0, known);
+        return copy_constructible_from(t.entity, value.category,
+                                       value.type.cv().has(cv_const), known);
     }
     return true;
 }
@@ -1463,7 +1465,7 @@ bool semantic_analysis::is_builtin_type_pack_element(uint32_t name) const
 
 analysis_result
 semantic_analysis::builtin_type_pack_element(SyntaxRef id, type_index &type,
-                                             optional<uint32_t &> cv)
+                                             optional<Qualifiers &> cv)
 {
     owned_array<SyntaxElement> written;
     owned_array<bool> expansion;

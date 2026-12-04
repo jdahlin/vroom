@@ -109,9 +109,9 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
         else if (record.variadic)
             common::buffer_string_append(out, "...");
         common::buffer_string_append(out, ")");
-        if (record.function_cv & cv_const)
+        if (record.function_cv.has(cv_const))
             common::buffer_string_append(out, " const");
-        if (record.function_cv & cv_volatile)
+        if (record.function_cv.has(cv_volatile))
             common::buffer_string_append(out, " volatile");
         if (record.function_ref == 1)
             common::buffer_string_append(out, " &");
@@ -129,15 +129,15 @@ static bool write_type_claim(const types &table, qualified_type t,
 {
     size_t size = out->n;
     unsigned wrappers = 0;
-    if (t.cv() & cv_const) {
+    if (t.cv().has(cv_const)) {
         common::buffer_string_append(out, "::vcc_claim::const_<");
         wrappers++;
     }
-    if (t.cv() & cv_volatile) {
+    if (t.cv().has(cv_volatile)) {
         common::buffer_string_append(out, "::vcc_claim::volatile_<");
         wrappers++;
     }
-    if (t.cv() & cv_restrict) {
+    if (t.cv().has(cv_restrict)) {
         common::buffer_string_append(out, "::vcc_claim::restrict_<");
         wrappers++;
     }

@@ -473,7 +473,7 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
             return analysis_result::well_formed;
         }
         /* a volatile object is not copied by an implicit constructor */
-        if (count == 1 && (arguments[0].type.cv() & cv_volatile))
+        if (count == 1 && arguments[0].type.cv().has(cv_volatile))
             return not_supported_because(
                 n, "dcl.init",
                 "a constructibility trait: initialization from a volatile "
@@ -612,9 +612,9 @@ bool semantic_analysis::trivially_constructed(qualified_type t,
             if (entity_table[k.entity].defaulted_nonconst_copy_constructor &&
                 !entity_table[k.entity].defaulted_copy_constructor &&
                 !entity_table[k.entity].defaulted_move_constructor)
-                return !rvalue && !(object.cv() & cv_const);
+                return !rvalue && !object.cv().has(cv_const);
             bool trivial = trivial_copy_selected(
-                k.entity, rvalue, (object.cv() & cv_const) != 0, known);
+                k.entity, rvalue, object.cv().has(cv_const), known);
             if (known)
                 return trivial;
             known = true;

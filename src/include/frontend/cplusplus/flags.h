@@ -28,6 +28,17 @@ template <typename E> class Flags
     {
     }
 
+    /* the bits, and a set from them: only for a record that packs a set
+       with other fields (qualified_type) */
+    constexpr Bits raw() const
+    {
+        return bits;
+    }
+    static constexpr Flags from_raw(Bits b)
+    {
+        return Flags(b);
+    }
+
     /* whether e is in the set */
     constexpr bool has(E e) const
     {

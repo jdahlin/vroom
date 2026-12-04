@@ -446,7 +446,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     bool variadic = false, closed = false;
     token_index clause_ellipsis = 0;
     owned_array<SyntaxElement> work;
-    uint32_t cv = cv_none, type_cv = cv_none, type_ref = 0;
+    Qualifiers cv = cv_none, type_cv = cv_none;
+    uint32_t type_ref = 0;
     bool may_qualify = in_member_declarator;
     /* [except.spec]/1: the noexcept-specifier */
     bool specified_exceptions = false, non_throwing = false;
@@ -472,12 +473,12 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                another function type: part of the type, valid where the
                type is a pointer to member's or a typedef-name's
                (checked where the function type is used) */
-            uint32_t *qualified = &cv;
+            Qualifiers *qualified = &cv;
             if (!may_qualify)
                 qualified = &type_cv;
             if (auto seq = c.cv_qualifier_seq()) {
                 bool all = true;
-                uint32_t added = 0;
+                Qualifiers added;
                 for (auto q : seq.elements()) {
                     standard_keyword k = standard_keyword::none;
                     if (q.is_token())
@@ -489,7 +490,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                     else
                         all = false;
                 }
-                if (all && !(*qualified & added)) {
+                if (all && !qualified->any(added)) {
                     *qualified |= added;
                     continue;
                 }
@@ -500,12 +501,12 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             standard_keyword kw = standard_keyword::none;
             if (c.is_token())
                 kw = c.keyword();
-            if (kw == standard_keyword::const_ && !(*qualified & cv_const)) {
+            if (kw == standard_keyword::const_ && !qualified->has(cv_const)) {
                 *qualified |= cv_const;
                 continue;
             }
             if (kw == standard_keyword::volatile_ &&
-                !(*qualified & cv_volatile)) {
+                !qualified->has(cv_volatile)) {
                 *qualified |= cv_volatile;
                 continue;
             }
@@ -514,7 +515,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             if (c.is(punct::AMPERSAND) || c.is(punct::AMPERSAND_AMPERSAND)) {
                 bool lvalue = c.is(punct::AMPERSAND);
                 if (may_qualify) {
-                    if (cv & (cv_ref_lvalue | cv_ref_rvalue))
+                    if (cv.any(cv_ref_lvalue | cv_ref_rvalue))
                         return not_supported_because(parameters, "dcl.fct",
                                                      "a second ref-qualifier");
                     if (lvalue)

@@ -61,7 +61,7 @@ semantic_analysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     size_t uses_before = name_uses.size();
     SyntaxElement written = name[1];
     if (written.is(syntax_kind::simple_template_id)) {
-        uint32_t cv = 0;
+        Qualifiers cv = cv_none;
         in_destructor_name = true;
         analysis_result r = template_type(written, scope, in_scope, type, cv);
         in_destructor_name = false;
@@ -104,7 +104,7 @@ semantic_analysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
         /* (a class template's name, which the injected-class-name of the
            class hides in its scope) */
         return analysis_result::well_formed;
-    uint32_t cv = 0;
+    Qualifiers cv = cv_none;
     VTRY(r,
          named_member_type(n, t, x.entity, "basic.lookup.classref", type, cv));
     name_uses.resize(uses_before);
@@ -242,7 +242,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
                         n, "basic.lookup.qual",
                         "an ambiguous, unknown or missing name before :: ~");
                 if (last) {
-                    uint32_t cv = 0;
+                    Qualifiers cv = cv_none;
                     VTRY(r7,
                          named_member_type(n, t, x.entity, "basic.lookup.qual",
                                            qualifier, cv));

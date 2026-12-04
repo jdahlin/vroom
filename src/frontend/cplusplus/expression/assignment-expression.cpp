@@ -253,7 +253,7 @@ analysis_result semantic_analysis::assignment_of(
             "an assignment to a left operand of an unhandled type");
     /* [basic.lval]/10: "An lvalue is modifiable unless its type is
        const-qualified or is a function type." */
-    if (left.category != value_category::lvalue || (left.type.cv() & cv_const))
+    if (left.category != value_category::lvalue || left.type.cv().has(cv_const))
         return ill_formed(n,
                           "the assignment operators require a modifiable "
                           "lvalue as their left operand",
@@ -456,7 +456,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     }
     /* [class.copy.assign]/2: the implicit operators take const X& and
        X&&, which bind no volatile X ([dcl.init.ref]/5) */
-    if (right.type.cv() & cv_volatile)
+    if (right.type.cv().has(cv_volatile))
         return ill_formed(n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
@@ -466,7 +466,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
        class's operator= template taking U&& binds better than its
        defaulted copy: an operator function, not followed */
     if (right.category != value_category::lvalue &&
-        !(right.type.cv() & cv_const) && subobject_moved_by_template(c))
+        !right.type.cv().has(cv_const) && subobject_moved_by_template(c))
         return not_supported_because(
             n, "class.copy.assign",
             "an implicit move assignment whose subobject is moved by an "
@@ -476,7 +476,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     /* [over.ics.rank]/3.2.3: an rvalue is assigned by a defaulted move
        assignment operator, whatever became of the copy */
     bool by_move = right.category != value_category::lvalue &&
-                   !(right.type.cv() & cv_const) &&
+                   !right.type.cv().has(cv_const) &&
                    entity_table[c].defaulted_move_assignment;
     if ((!by_move && copy_assignment_deleted(c)) || bytewise_const_member(c)) {
         /* [impl.clang] -fms-compatibility keeps the copy assignment
@@ -518,7 +518,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                               "over.match");
     }
     bool copied = (right.category == value_category::lvalue ||
-                   (right.type.cv() & cv_const)) &&
+                   right.type.cv().has(cv_const)) &&
                   copied_bitwise(c);
     if (!unevaluated && !assigned_bitwise(c) && !copied &&
         !(right.category != value_category::lvalue && moved_bitwise(c)))
@@ -528,12 +528,12 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     /* [over.match.viable]: the implicit object parameter of the copy
        assignment operator, which is not const, binds only to a non-const
        object; an rvalue binds to it too ([over.match.funcs]/5) */
-    if (left.type.cv() & cv_const)
+    if (left.type.cv().has(cv_const))
         return ill_formed(n,
                           "the copy assignment operator of a class cannot be "
                           "called on a const object",
                           "over.match.viable");
-    if (left.type.cv() & cv_volatile)
+    if (left.type.cv().has(cv_volatile))
         return not_supported_because(
             n, "class.copy.assign",
             "a class assignment to a volatile or non-lvalue left operand");

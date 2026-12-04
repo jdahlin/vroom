@@ -200,8 +200,7 @@ int semantic_analysis::compare_standard_conversions(
             y = yt.operand;
         }
         if (x.unqualified() == y.unqualified() && x.cv() != y.cv()) {
-            int c = prefer((x.cv() & y.cv()) == x.cv(),
-                           (x.cv() & y.cv()) == y.cv());
+            int c = prefer(!x.cv().without(y.cv()), !y.cv().without(x.cv()));
             if (c)
                 return c;
         }

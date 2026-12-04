@@ -344,7 +344,8 @@ void itanium_mangler::expr_primary_nullptr()
 
    the parameter at position (from 1); outer, [impl.clang] a
    requires-expression's in a template-head's requires-clause, written fL0p */
-void itanium_mangler::function_param(uint32_t position, uint32_t cv, bool outer)
+void itanium_mangler::function_param(uint32_t position, Qualifiers cv,
+                                     bool outer)
 {
     if (outer) {
         enc.write(terminal::fL_outer_function_param);
@@ -353,11 +354,11 @@ void itanium_mangler::function_param(uint32_t position, uint32_t cv, bool outer)
     } else {
         enc.write(terminal::fp_function_param);
     }
-    if (cv & cv_restrict)
+    if (cv.has(cv_restrict))
         enc.write(terminal::r_restrict_qualifier);
-    if (cv & cv_volatile)
+    if (cv.has(cv_volatile))
         enc.write(terminal::V_volatile_qualifier);
-    if (cv & cv_const)
+    if (cv.has(cv_const))
         enc.write(terminal::K_const_qualifier);
     if (position > 1)
         enc.number(position - 2);

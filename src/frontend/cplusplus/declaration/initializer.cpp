@@ -505,7 +505,7 @@ bool semantic_analysis::reference_related(qualified_type t1, qualified_type t2,
    to cv1 T1" via a standard conversion sequence": the same pointer type, a
    qualification conversion or a function pointer conversion (the
    derived-to-base pointer conversion is the class rules') */
-uint32_t semantic_analysis::qualifiers_of(qualified_type t) const
+Qualifiers semantic_analysis::qualifiers_of(qualified_type t) const
 {
     while (type_table[t.unqualified()].kind == type_kind::array)
         t = type_table[t.unqualified()].operand;
@@ -581,7 +581,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        temporary holding its value ([conv.lval]) */
     if (m.bit_field_width && m.category != value_category::prvalue) {
         if (r.kind == type_kind::lvalue_reference &&
-            (!(r.operand.cv() & cv_const) || (r.operand.cv() & cv_volatile)))
+            (!r.operand.cv().has(cv_const) || r.operand.cv().has(cv_volatile)))
             return ill_formed(at,
                               "a non-const lvalue reference shall not be "
                               "bound to a bit-field",
@@ -626,8 +626,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
            reference: analysed when the class has one conversion function,
            the candidate of both.  A function reference too: LLVM's
            Callable<int (&)(int)> converts by operator T const &() */
-        bool const_lvalue = !rvalue_reference && (t1.cv() & cv_const) &&
-                            !(t1.cv() & cv_volatile);
+        bool const_lvalue = !rvalue_reference && t1.cv().has(cv_const) &&
+                            !t1.cv().has(cv_volatile);
         if (!const_lvalue) {
             /* (an explicit one is a candidate of neither here) */
             uint32_t implicit_ones = 0;
@@ -716,8 +716,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
     /* "Otherwise, if the reference is an lvalue reference to a type that is
        not const-qualified or is volatile-qualified, the program is
        ill-formed." */
-    if (!rvalue_reference &&
-        (!(qualifiers_of(t1) & cv_const) || (qualifiers_of(t1) & cv_volatile)))
+    if (!rvalue_reference && (!qualifiers_of(t1).has(cv_const) ||
+                              qualifiers_of(t1).has(cv_volatile)))
         return ill_formed(at,
                           "an lvalue reference to a type that is not "
                           "const-qualified or is volatile-qualified binds "
@@ -742,7 +742,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        rvalue reference, the initializer expression shall not be an
        lvalue." */
     if (related) {
-        if (t2.cv() & ~t1.cv())
+        if (t2.cv().without(t1.cv()))
             return ill_formed(at,
                               "cv1 shall be the same cv-qualification as, or "
                               "greater cv-qualification than, cv2",
@@ -787,8 +787,8 @@ analysis_result semantic_analysis::converted_temporary_binding(
     /* /5.2: an lvalue reference to a non-const (or volatile) type binds to
        nothing converted, but to the lvalue a conversion function returns
        (/5.1.2) */
-    bool lvalue_only =
-        !rvalue_reference && (!(t1.cv() & cv_const) || (t1.cv() & cv_volatile));
+    bool lvalue_only = !rvalue_reference &&
+                       (!t1.cv().has(cv_const) || t1.cv().has(cv_volatile));
     if (converting_binds >= 16)
         return not_supported_because(
             at, "dcl.init.ref",
@@ -818,13 +818,13 @@ analysis_result semantic_analysis::converted_temporary_binding(
                                   "the initializer expression shall not be an "
                                   "lvalue",
                                   "dcl.init.ref");
-            if (m.type.cv() & ~t1.cv())
+            if (m.type.cv().without(t1.cv()))
                 return ill_formed(at,
                                   "cv1 shall be the same cv-qualification "
                                   "as, or greater cv-qualification than, cv2",
                                   "dcl.init.ref");
         }
-        if (converted && (m.type.cv() & ~t1.cv()))
+        if (converted && m.type.cv().without(t1.cv()))
             return not_supported_because(
                 at, "dcl.init.ref",
                 "a conversion function result more cv-qualified than the "
@@ -900,8 +900,8 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding between unrelated classes");
-    if (t2.cv() & ~t1.cv()) {
-        if (!rvalue_reference && !(t1.cv() & cv_const))
+    if (t2.cv().without(t1.cv())) {
+        if (!rvalue_reference && !t1.cv().has(cv_const))
             return ill_formed(at,
                               "an lvalue reference to a type that is not "
                               "const-qualified or is volatile-qualified binds "
@@ -914,7 +914,7 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
     }
     bool lvalue = m.category == value_category::lvalue;
     if (!rvalue_reference && !lvalue &&
-        (!(t1.cv() & cv_const) || (t1.cv() & cv_volatile)))
+        (!t1.cv().has(cv_const) || t1.cv().has(cv_volatile)))
         return ill_formed(at,
                           "an lvalue reference to a type that is not "
                           "const-qualified or is volatile-qualified binds "
@@ -1575,7 +1575,7 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     bool binds_temporary = false;
     if (target == type_kind::lvalue_reference)
         binds_temporary =
-            (type_table[type.unqualified()].operand.cv() & cv_const) != 0;
+            type_table[type.unqualified()].operand.cv().has(cv_const);
     else if (target == type_kind::rvalue_reference) {
         const struct type &referred =
             type_table[type_table[type.unqualified()].operand.unqualified()];

@@ -214,7 +214,7 @@ analysis_result semantic_analysis::requirement_satisfied(SyntaxElement r,
         /* [expr.prim.req.type]/1: "A type-requirement asserts the validity
            of a type" */
         type_index type = 0;
-        uint32_t cv = 0;
+        Qualifiers cv = cv_none;
         result = typename_type(r, type, cv);
         if (result == analysis_result::well_formed &&
             depends_on_template_parameter(qualified_type::make(type, cv_none)))
@@ -970,7 +970,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
         } else if (written.is(syntax_kind::simple_type_specifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
             type_index named = 0;
-            uint32_t cv = 0;
+            Qualifiers cv = cv_none;
             r = qualified_type_name(written, named, cv);
             if (r == analysis_result::well_formed)
                 type = qualified_type::make(named, cv);
@@ -1471,7 +1471,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
     words.append(function_template.number());
     for (const template_argument &a : values) {
         words.append(static_cast<uint64_t>(a.kind) |
-                     static_cast<uint64_t>(a.type.cv()) << 8);
+                     static_cast<uint64_t>(a.type.cv().raw()) << 8);
         words.append(a.type.unqualified().index());
         words.append(a.value);
         words.append(a.template_entity.index());

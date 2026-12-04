@@ -267,7 +267,7 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
                   entity_table[x.enclosing].kind == entity_kind::class_type;
     if (member) {
         x.nonstatic_member = false;
-        x.member_cv = 0;
+        x.member_cv = cv_none;
     } else if (x.enclosing) {
         return ill_formed(n,
                           "an allocation or deallocation function shall be a "

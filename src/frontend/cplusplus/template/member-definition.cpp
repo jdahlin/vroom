@@ -1806,7 +1806,7 @@ analysis_result semantic_analysis::define_member_template_of(
     if (r == analysis_result::well_formed)
         r = function_template_declarator(definition, lead, c, scope, s, m,
                                          type);
-    uint32_t cv = function_cv;
+    Qualifiers cv = function_cv;
     bool exceptions_specified = m.exceptions.written;
     leave_instantiation(context);
     bool constructor = (lead < definition.size() &&

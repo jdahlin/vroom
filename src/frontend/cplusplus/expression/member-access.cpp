@@ -264,10 +264,10 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         uint32_t object = m.node;
         /* "If E2 is declared to be a mutable member, then the type of E1.E2
            is vq12 T" */
-        uint32_t object_cv = m.type.cv();
+        Qualifiers object_cv = m.type.cv();
         if (x.mutable_member)
-            object_cv &= ~cv_const;
-        uint32_t cv = object_cv | x.type.cv();
+            object_cv -= cv_const;
+        Qualifiers cv = object_cv | x.type.cv();
         expression_meaning result;
         result.type = qualified_type::make(x.type.unqualified(), cv);
         /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
@@ -343,7 +343,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if ((m.type.cv() & ~x.member_cv) && !next_overload && !explicit_object)
+        if (m.type.cv().without(x.member_cv) && !next_overload &&
+            !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "
                                        "an object expression only if its "

@@ -39,21 +39,28 @@ using type_index = table_index<struct type_tag>;
 /* [basic.type.qualifier]/1: "a const-qualified version, a
    volatile-qualified version, and a const-volatile-qualified version";
    [ext:gnu_restrict]'s __restrict, on pointers only, a third */
-enum cv_qualifier : uint32_t {
-    cv_none = 0,
-    cv_const = 1,
-    cv_volatile = 2,
-    cv_restrict = 4,
+enum class Qualifier : uint8_t {
+    const_ = 1,
+    volatile_ = 2,
+    restrict = 4,
     /* [dcl.fct]/1: the ref-qualifier of a non-static member function,
        kept with its cv-qualifier-seq (entity::member_cv and the
        declarator's function_cv alone; never a type's qualifiers) */
-    cv_ref_lvalue = 8,
-    cv_ref_rvalue = 16,
+    ref_lvalue = 8,
+    ref_rvalue = 16,
 };
+template <> inline constexpr bool is_flag_enum<Qualifier> = true;
+using Qualifiers = Flags<Qualifier>;
+inline constexpr Qualifiers cv_none = {};
+inline constexpr Qualifier cv_const = Qualifier::const_;
+inline constexpr Qualifier cv_volatile = Qualifier::volatile_;
+inline constexpr Qualifier cv_restrict = Qualifier::restrict;
+inline constexpr Qualifier cv_ref_lvalue = Qualifier::ref_lvalue;
+inline constexpr Qualifier cv_ref_rvalue = Qualifier::ref_rvalue;
 
 /* the cv-qualifiers of a member function's cv-qualifier-seq and
    ref-qualifier: those that qualify `this` */
-inline uint32_t object_cv(uint32_t member_cv)
+inline Qualifiers object_cv(Qualifiers member_cv)
 {
     return member_cv & (cv_const | cv_volatile);
 }
@@ -82,17 +89,17 @@ inline entity_index entity_index_in(uint64_t field)
  */
 struct qualified_type {
     uint32_t bits = 0;
-    static qualified_type make(type_index type, uint32_t cv)
+    static qualified_type make(type_index type, Qualifiers cv)
     {
-        return {type.index() << 3 | cv};
+        return {type.index() << 3 | cv.raw()};
     }
     type_index unqualified() const
     {
         return type_index{bits >> 3};
     }
-    uint32_t cv() const
+    Qualifiers cv() const
     {
-        return bits & 7;
+        return Qualifiers::from_raw(static_cast<uint8_t>(bits & 7));
     }
     bool operator==(const qualified_type &other) const
     {
@@ -176,7 +183,8 @@ struct type {
        is not a member function declaration's own (whose cv-qualifier-seq
        is the entity's member_cv): the function type a pointer to member
        refers to, a typedef-name's */
-    uint8_t function_cv = 0, function_ref = 0;
+    Qualifiers function_cv;
+    uint8_t function_ref = 0;
     /* array: [dcl.array]/1 whether the constant-expression is present (if
        not, an "array of unknown bound of T") */
     bool bound_known = false;
@@ -231,9 +239,10 @@ class types
     type_index function(qualified_type result,
                         checked_span<const qualified_type> parameters,
                         bool variadic, bool non_throwing = false,
-                        uint32_t function_cv = 0, uint32_t function_ref = 0);
+                        Qualifiers function_cv = cv_none,
+                        uint32_t function_ref = 0);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
-    type_index function_qualified(type_index f, uint32_t function_cv,
+    type_index function_qualified(type_index f, Qualifiers function_cv,
                                   uint32_t function_ref);
     type_index of_entity(type_kind kind, entity_index entity);
     type_index pointer_to_member(entity_index class_entity,
@@ -1117,7 +1126,7 @@ struct entity {
     uint32_t definition = 0;
     /* a non-static member function: [class.mfct.non-static]/5 the
        cv-qualifier-seq of its declarator, which qualifies `this` */
-    uint32_t member_cv = 0;
+    Qualifiers member_cv;
     /* a non-static data member: its number among the class's and, once
        the class is complete, its offset in bytes ([class.mem]/19,
        [abi:class-types]) */
@@ -2001,7 +2010,7 @@ constness fold_unary(const implementation_defined_behavior &b,
 
 /* the cv-qualifiers of a type, an array's those of its elements
    ([basic.type.qualifier]/3) */
-uint32_t cv_of(const types &table, qualified_type t);
+Qualifiers cv_of(const types &table, qualified_type t);
 /* whether the function types a and b have the same parameter-type-list
    ([dcl.fct]/4) */
 bool same_parameters(const types &table, type_index a, type_index b);
@@ -2055,7 +2064,7 @@ struct expression_meaning {
        vector.  category is prvalue: a lane is no object a reference binds
        (clang reads it first), so every other use reads it */
     bool xvalue_lane = false;
-    uint8_t xvalue_lane_cv = 0;
+    Qualifiers xvalue_lane_cv;
     /* the expression in the semantic tree, with the conversions applied to
        it so far: 0 while it has none */
     uint32_t node = 0;
@@ -2729,7 +2738,7 @@ class semantic_analysis
        member_cv cv, 0 if none ([dcl.meaning]/1: the one a member declarator
        declares again) */
     entity_index
-    overload_of_type(entity_index first, qualified_type type, uint32_t cv,
+    overload_of_type(entity_index first, qualified_type type, Qualifiers cv,
                      bool ignore_exception_specification = false) const;
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
@@ -2756,7 +2765,7 @@ class semantic_analysis
         bool known = true;
         /* the selected one's parameter: X&& or X&, its cv */
         bool rvalue_reference = false;
-        uint8_t cv = 0;
+        Qualifiers cv;
     };
     copy_selection select_copy_constructor(entity_index c, bool rvalue,
                                            bool source_const) const;
@@ -3319,11 +3328,10 @@ class semantic_analysis
     /* the member a member explicit instantiation names (a destructor, a
        constructor, a static data member or a member function of class c),
        0 if none */
-    entity_index explicit_instantiation_target(const entity &c,
-                                               const declarator_meaning &m,
-                                               qualified_type type, uint32_t cv,
-                                               bool has_specifiers,
-                                               bool variable);
+    entity_index
+    explicit_instantiation_target(const entity &c, const declarator_meaning &m,
+                                  qualified_type type, Qualifiers cv,
+                                  bool has_specifiers, bool variable);
     /* [dcl.fct]/2: noptr-declarator parameters-and-qualifiers
        trailing-return-type (placeholder-type-specifier.cpp) */
     analysis_result trailing_return(SyntaxRef declaration, SyntaxRef n,
@@ -3970,7 +3978,8 @@ class semantic_analysis
     bool in_dependent_base_only(entity_index c, uint32_t name,
                                 bool &unknown) const;
     /* [temp.res]/3: typename-specifier, as a type */
-    analysis_result typename_type(SyntaxRef n, type_index &type, uint32_t &cv);
+    analysis_result typename_type(SyntaxRef n, type_index &type,
+                                  Qualifiers &cv);
     analysis_result missing_member(token_index t, entity_index scope);
     /* a dependent type of kind, one per name and value in list */
     type_index dependent_type(owned_array<entity_index> &list,
@@ -4246,7 +4255,7 @@ class semantic_analysis
                                  checked_span<const qualified_type> parameters,
                                  bool variadic, GnuFlags flags,
                                  bool non_throwing = false);
-    qualified_type builtin_pointer(fundamental_type f, uint32_t pointee_cv);
+    qualified_type builtin_pointer(fundamental_type f, Qualifiers pointee_cv);
     qualified_type builtin_scalar(fundamental_type f);
     bool library_type(const char *&p, qualified_type &t);
     entity_index library_function_builtin(uint32_t name, const char *spelling,
@@ -4350,7 +4359,7 @@ class semantic_analysis
     uint32_t function_empty_pack = 0;
     /* the cv-qualifier-seq of the function declarator analysed last
        ([dcl.fct]/6: only a member function's) */
-    uint32_t function_cv = 0;
+    Qualifiers function_cv;
     /* ... and whether its first parameter is an explicit object parameter */
     bool function_explicit_object = false;
     /* an explicit object member function is called only through an object
@@ -4618,7 +4627,7 @@ class semantic_analysis
     /* cv-qualifiers added to a type: to an array's elements
        ([basic.type.qualifier]/3), none to a reference or a function type
        ([dcl.ref]/1, [dcl.fct]/7) */
-    qualified_type add_cv(qualified_type t, uint32_t cv);
+    qualified_type add_cv(qualified_type t, Qualifiers cv);
     qualified_type qualified_argument(qualified_type p, qualified_type a);
     analysis_result pointer_qualifier(SyntaxRef op, token_index t,
                                       qualified_type &type);
@@ -5344,7 +5353,7 @@ class semantic_analysis
     /* [ext:clang_pack_indexing] */
     analysis_result pack_index(SyntaxRef n, uint32_t &element, bool &dependent);
     analysis_result pack_index_type(SyntaxRef n, qualified_type &type,
-                                    uint32_t &cv);
+                                    Qualifiers &cv);
     analysis_result pack_index_expression(SyntaxRef n, expression_meaning &m);
     analysis_result clang_bit_int_type(SyntaxRef n, bool is_unsigned,
                                        qualified_type &type);
@@ -5454,7 +5463,7 @@ class semantic_analysis
        __va_list_tag or the pointer to it a parameter or an argument is;
        cv is the cv-qualification of what the va_list designates (the
        object, the array's element or the pointee) */
-    bool is_va_list(qualified_type t, uint32_t &cv) const;
+    bool is_va_list(qualified_type t, Qualifiers &cv) const;
     bool is_integral(qualified_type t) const;
     bool is_floating(qualified_type t) const;
     bool is_arithmetic(qualified_type t) const;
@@ -6366,11 +6375,11 @@ class semantic_analysis
        for a typedef-name, its cv-qualifiers */
     analysis_result named_member_type(SyntaxRef n, token_index t,
                                       entity_index e, const char *citation,
-                                      type_index &type, uint32_t &cv,
+                                      type_index &type, Qualifiers &cv,
                                       bool allow_placeholder = false,
                                       entity_index naming = 0);
     analysis_result qualified_type_name(SyntaxRef n, type_index &type,
-                                        uint32_t &cv,
+                                        Qualifiers &cv,
                                         bool allow_placeholder = false);
     /* [dcl.enum]: an enum-specifier, the enumeration's type */
     analysis_result enum_specifier(SyntaxRef n, type_index &type);
@@ -7112,7 +7121,8 @@ class semantic_analysis
         entity_index claim_scope = 0;
         qualified_type declaration_deduced;
         bool placeholder_group = false, in_condition = false;
-        uint32_t function_cv = 0, function_empty_pack = 0;
+        Qualifiers function_cv;
+        uint32_t function_empty_pack = 0;
     };
     /* the invocations of constexpr functions analysed so far: an
        initializer that has one is the evaluator's to decide
@@ -7484,7 +7494,8 @@ class semantic_analysis
         bool explicit_declaration_names = false;
         SyntaxRef declaration = 0;
         token_index horizon = 0, callee = 0;
-        uint32_t function_cv = 0, instantiating = 0, class_instantiating = 0,
+        Qualifiers function_cv;
+        uint32_t instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0, unevaluated_operator = 0;
         /* (an instantiation inside a default argument records nothing
@@ -7755,7 +7766,7 @@ class semantic_analysis
                                      bool &dependent);
     bool is_builtin_type_pack_element(uint32_t name) const;
     analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type,
-                                              optional<uint32_t &> cv = {});
+                                              optional<Qualifiers &> cv = {});
     /* __make_integer_seq<B, T, N> */
     bool is_builtin_make_integer_seq(uint32_t name) const;
     analysis_result builtin_make_integer_seq(SyntaxRef id, type_index &type);
@@ -7790,10 +7801,10 @@ class semantic_analysis
     analysis_result alias_template_specialization(
         SyntaxRef id, template_ref at,
         const owned_array<template_argument> &arguments, type_index &type,
-        optional<uint32_t &> cv = {});
+        optional<Qualifiers &> cv = {});
     analysis_result alias_template_type(SyntaxRef id, template_ref at,
                                         type_index &type,
-                                        optional<uint32_t &> cv = {});
+                                        optional<Qualifiers &> cv = {});
     /* [temp.names]/3 (a template-id with all its arguments defaulted is
        written without them where a type-name is expected, clang): the type
        the held name named is, an alias template whose parameters all have
@@ -8400,7 +8411,7 @@ class semantic_analysis
        cv is null */
     analysis_result template_type(SyntaxRef id, entity_index scope,
                                   bool qualified, type_index &type,
-                                  optional<uint32_t &> cv = {});
+                                  optional<Qualifiers &> cv = {});
     analysis_result specialization_matching_in_progress(
         SyntaxRef at, template_ref class_template,
         const template_argument *arguments, uint32_t count);
@@ -8486,7 +8497,7 @@ class semantic_analysis
     uint32_t deduction_argument_failures = 0;
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
-    qualified_type remove_cv(qualified_type t, uint32_t cv);
+    qualified_type remove_cv(qualified_type t, Qualifiers cv);
     /* [temp.over]/1: the usable function templates (indices plus one) of
        a held name, in declaration order */
     void function_template_overloads(entity_index held,
@@ -8528,7 +8539,7 @@ class semantic_analysis
         SyntaxElement id;
         qualified_type type;
         entity_index owner;
-        uint32_t cv = 0;
+        Qualifiers cv;
     };
     analysis_result deduce_declared_template(
         SyntaxRef at, const owned_array<template_ref> &group,
@@ -8552,7 +8563,7 @@ class semantic_analysis
     bool declared_unknown_bound(entity_index v, token_index name) const;
     entity_index most_constrained_of_type(entity_index first,
                                           entity_index match,
-                                          qualified_type type, uint32_t cv);
+                                          qualified_type type, Qualifiers cv);
     void function_template_atoms(template_ref f, owned_array<uint64_t> &atoms);
     struct constraint_binding {
         uint32_t name = 0;
@@ -8945,7 +8956,7 @@ class semantic_analysis
     struct function_parameter_guard {
         semantic_analysis &self;
         owned_array<parameter_meaning> parameters;
-        uint32_t cv;
+        Qualifiers cv;
         uint32_t empty_pack;
         exception_specification exceptions;
         bool member_declarator;
@@ -9152,7 +9163,7 @@ class semantic_analysis
        its name and declared cv-qualifiers */
     struct requirement_parameter {
         uint32_t name = 0;
-        uint32_t cv = 0;
+        Qualifiers cv;
     };
     /* the type a type-id written in t's requires-clause names, analysed in
        t's template-parameter scope (what [abi:mangle.template-args] spells) */
@@ -9717,12 +9728,12 @@ class semantic_analysis
     bool conversion_may_yield_rvalue(entity_index c, qualified_type to);
     /* [basic.type.qualifier]/3: t's cv-qualifiers, an array's being its
        elements' */
-    uint32_t qualifiers_of(qualified_type t) const;
+    Qualifiers qualifiers_of(qualified_type t) const;
     /* whether object[index], object of class type, has no built-in
        candidate */
     entity_index
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
-                                 uint32_t object);
+                                 Qualifiers object);
     bool converts_to_vectors_only(qualified_type object);
     bool subscript_has_no_builtin(qualified_type object, qualified_type index);
     /* whether the class s has a non-explicit conversion function that may

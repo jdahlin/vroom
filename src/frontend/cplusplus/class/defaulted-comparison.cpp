@@ -592,7 +592,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
         return false;
     qualified_type type = s.type;
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(current_declaration, d, type, m);

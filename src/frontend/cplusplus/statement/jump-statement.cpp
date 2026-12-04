@@ -437,7 +437,7 @@ entity_index semantic_analysis::implicitly_movable(SyntaxElement operand)
         return 0;
     if (k.kind == type_kind::rvalue_reference)
         t = k.operand;
-    if (t.cv() & cv_volatile)
+    if (t.cv().has(cv_volatile))
         return 0;
     return e;
 }

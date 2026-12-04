@@ -80,7 +80,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         auto d_syntax = ft.declarator;
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
         entity_index saved_scope = current_scope;
-        uint32_t saved_cv = function_cv;
+        Qualifiers saved_cv = function_cv;
         owned_array<parameter_meaning> saved_parameters =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
@@ -159,7 +159,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             s.constexpr_ = t.constexpr_;
         }
         if (r == analysis_result::well_formed && !lambda && !guide) {
-            function_cv = 0;
+            function_cv = cv_none;
             stage = declarator_stage;
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
@@ -535,7 +535,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         bool specifiers = d_syntax[d_skip].is(syntax_kind::decl_specifier_seq);
         qualified_type type;
         declarator_meaning m;
-        function_cv = 0;
+        function_cv = cv_none;
         function_parameters.clear();
         r = constructor_template_declarator(
             ft.definition, d_syntax[d_skip + specifiers], type, m);
@@ -1498,7 +1498,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
            Derived being defined) */
         if (v && entity_table[v].kind == entity_kind::variable &&
             (entity_table[v].constexpr_ ||
-             ((cv_of(type_table, entity_table[v].type) & cv_const) &&
+             (cv_of(type_table, entity_table[v].type).has(cv_const) &&
               (is_integral(entity_table[v].type) ||
                type_table[entity_table[v].type.unqualified()].kind ==
                    type_kind::enumeration))))

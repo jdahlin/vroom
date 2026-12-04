@@ -349,7 +349,8 @@ analysis_result semantic_analysis::select_for_target(
     bool member_cv_target = member_class && !target_type.function_ref;
     if (member_cv_target)
         member_target = qualified_type::make(
-            type_table.function_qualified(ft.unqualified(), 0, 0), ft.cv());
+            type_table.function_qualified(ft.unqualified(), cv_none, 0),
+            ft.cv());
     for (entity_index f : set.functions) {
         const entity &x = entity_table[f];
         if (member_class) {
@@ -414,8 +415,9 @@ analysis_result semantic_analysis::select_for_target(
             if ((te.member_cv & (cv_const | cv_volatile)) != tf.function_cv)
                 continue;
             target = qualified_type::make(
-                type_table.function_qualified(ft.unqualified(), 0, 0), ft.cv());
-        } else if (member_class && (te.member_cv & (cv_const | cv_volatile)))
+                type_table.function_qualified(ft.unqualified(), cv_none, 0),
+                ft.cv());
+        } else if (member_class && te.member_cv.any(cv_const | cv_volatile))
             continue;
         /* [over.over]/2 with [conv.fctptr]: a noexcept template's
            specialization converts to a target that may throw, so deduce

@@ -27,7 +27,7 @@ namespace cplusplus
 
 /* a pointer to a fundamental type with the cv-qualifiers on the pointee */
 qualified_type semantic_analysis::builtin_pointer(fundamental_type f,
-                                                  uint32_t pointee_cv)
+                                                  Qualifiers pointee_cv)
 {
     qualified_type q =
         qualified_type::make(type_table.fundamental(f), pointee_cv);
@@ -159,7 +159,7 @@ bool semantic_analysis::library_type(const char *&p, qualified_type &t)
             while (p[1] >= '0' && p[1] <= '9')
                 p++;
         } else if (*p == 'C' || *p == 'D') {
-            uint32_t cv = cv_volatile;
+            Qualifiers cv = cv_volatile;
             if (*p == 'C')
                 cv = cv_const;
             t = qualified_type::make(t.unqualified(), t.cv() | cv);
@@ -683,7 +683,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
                 "a va_list builtin on a va_list of dependent type");
         /* (the lvalue-to-rvalue conversion argument passing applied is
            the lowering's no-op: the node under it is the object) */
-        uint32_t list_cv = 0;
+        Qualifiers list_cv = cv_none;
         if (!is_va_list(t, list_cv))
             return ill_formed(n,
                               "argument is of type that "
@@ -692,7 +692,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
         /* "binding reference of type '__builtin_va_list' to value of type
            'const __builtin_va_list' drops 'const' qualifier" */
         bool written = which != 4 || i == 0;
-        if (written && (list_cv & cv_const))
+        if (written && list_cv.has(cv_const))
             return ill_formed(n,
                               "a va_list argument that is written shall not "
                               "be const",
@@ -761,7 +761,7 @@ analysis_result semantic_analysis::overflow_builtin_result(
         return not_supported_builtin(n, "ext.gnu", called,
                                      "with a result of a type that is neither "
                                      "an integer nor an enumeration");
-    if ((pointee.cv() & cv_const) ||
+    if (pointee.cv().has(cv_const) ||
         (!enumeration_of(pointee) && !fundamental_type_is_integral(f)))
         return ill_formed(n,
                           "result argument to overflow builtin must be a "

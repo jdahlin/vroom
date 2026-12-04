@@ -1264,7 +1264,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 /* [basic.lookup.qual]/1: cv-qualifiers on a class or alias
                    template specialization in a nested-name-specifier are
                    ignored. */
-                uint32_t ignored_cv = 0;
+                Qualifiers ignored_cv = cv_none;
                 analysis_result r = template_type(part.name, scope.entity,
                                                   qualified, named, ignored_cv);
                 nested_template_id = false;

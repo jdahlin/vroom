@@ -177,10 +177,8 @@ template_ref semantic_analysis::class_template_for_deduction(entity_index e)
  * (a dependent argument's type a template's own, which deduction then
  * sees through).
  */
-analysis_result semantic_analysis::alias_template_type(SyntaxRef id,
-                                                       template_ref at,
-                                                       type_index &type,
-                                                       optional<uint32_t &> cv)
+analysis_result semantic_analysis::alias_template_type(
+    SyntaxRef id, template_ref at, type_index &type, optional<Qualifiers &> cv)
 {
     owned_array<template_argument> arguments;
     VTRY(r, template_id_arguments(id, at, arguments));
@@ -333,7 +331,7 @@ semantic_analysis::alias_mangled_expansion_of(entity_index e) const
 analysis_result semantic_analysis::alias_template_specialization(
     SyntaxRef id, template_ref at,
     const owned_array<template_argument> &arguments, type_index &type,
-    optional<uint32_t &> cv)
+    optional<Qualifiers &> cv)
 {
     const function_template ft = function_templates[at];
     analysis_result r = analysis_result::well_formed;

@@ -496,7 +496,7 @@ analysis_result semantic_analysis::member_pointer_cast(SyntaxRef at,
         return implicit_conversion(at, m, to, true);
     entity_index d = source.entity, b = target.entity;
     if (source.operand.unqualified() != target.operand.unqualified() ||
-        (source.operand.cv() & ~target.operand.cv()) || d == b ||
+        source.operand.cv().without(target.operand.cv()) || d == b ||
         entity_table[d].kind != entity_kind::class_type ||
         entity_table[b].kind != entity_kind::class_type)
         return not_supported_because(
@@ -566,8 +566,8 @@ bool semantic_analysis::casts_away_constness(qualified_type from,
     for (;;) {
         qualified_type a = type_table[from.unqualified()].operand;
         qualified_type b = type_table[to.unqualified()].operand;
-        uint32_t cva = a.cv();
-        uint32_t cvb = b.cv();
+        Qualifiers cva = a.cv();
+        Qualifiers cvb = b.cv();
         /* [basic.type.qualifier]/3: "An array type whose elements are
            cv-qualified is also considered to have the same
            cv-qualifications as its elements." */
@@ -581,11 +581,11 @@ bool semantic_analysis::casts_away_constness(qualified_type from,
             cvb |= b.cv();
             *unknown = *unknown || !first;
         }
-        if (cva & ~cvb)
+        if (cva.without(cvb))
             return true;
         if (cva != cvb && !const_above)
             return true;
-        if (!(cvb & cv_const))
+        if (!cvb.has(cv_const))
             const_above = false;
         first = false;
         const struct type ta = type_table[a.unqualified()];
@@ -656,14 +656,15 @@ analysis_result semantic_analysis::pointer_conversion(SyntaxRef at,
        cv-qualified is also considered to have the same cv-qualifications
        as its elements." */
     auto qualifiers = [&](qualified_type t) {
-        uint32_t cv = t.cv();
+        Qualifiers cv = t.cv();
         while (type_table[t.unqualified()].kind == type_kind::array) {
             t = type_table[t.unqualified()].operand;
             cv |= t.cv();
         }
         return cv;
     };
-    bool lesser = qualifiers(pointee) & ~qualifiers(target_pointee);
+    bool lesser =
+        qualifiers(pointee).without(qualifiers(target_pointee)) != cv_none;
     if (by_static && (m.type.unqualified() == to.unqualified() ||
                       qualification_convertible(m.type, to) ||
                       function_pointer_convertible(m.type, to) ||
@@ -823,7 +824,7 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
         return not_supported_because(at, "expr.cast",
                                      "a C-style or reinterpret cast along a "
                                      "virtual or ambiguous base path");
-    bool lesser = pointee.cv() & ~target_pointee.cv();
+    bool lesser = pointee.cv().without(target_pointee.cv()) != cv_none;
     if (lesser && !kinds.has(CastKind::const_))
         return ill_formed(at,
                           "the static_cast operator shall not cast away "
@@ -1055,7 +1056,7 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
             into.kind == type_kind::array && from.kind == type_kind::array &&
             into.operand.unqualified() == from.operand.unqualified() &&
             into.bound_known == from.bound_known && into.bound == from.bound &&
-            !(from.operand.cv() & ~into.operand.cv());
+            !from.operand.cv().without(into.operand.cv());
         bool converted_temporary = false;
         if (!related && !same && kinds.has(CastKind::static_) &&
             may_bind_temporary && !adds_qualifiers &&
@@ -1076,7 +1077,7 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
             kinds == CastKind::static_ && into.kind == type_kind::array &&
             from.kind == type_kind::array &&
             into.operand.unqualified() == from.operand.unqualified() &&
-            (from.operand.cv() & ~into.operand.cv()))
+            (from.operand.cv().without(into.operand.cv())))
             return ill_formed(at, "a static_cast that casts away constness",
                               "expr.static.cast");
         if (!converted_temporary && !adds_qualifiers && !related && !same &&

@@ -169,7 +169,7 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
             return true;
         while (type_table[t.unqualified()].kind == type_kind::array)
             t = type_table[t.unqualified()].operand;
-        if ((cv_of(type_table, m.type) & cv_const) &&
+        if (cv_of(type_table, m.type).has(cv_const) &&
             type_table[t.unqualified()].kind != type_kind::class_type)
             return true;
     }
@@ -249,7 +249,7 @@ bool semantic_analysis::inheriting_constructor_deleted(entity_index c,
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == type_kind::class_type)
             classes.append(type_table[t.unqualified()].entity);
-        else if (cv_of(type_table, m.type) & cv_const)
+        else if (cv_of(type_table, m.type).has(cv_const))
             return true;
     }
     for (entity_index k : classes)
@@ -419,7 +419,7 @@ bool semantic_analysis::bytewise_const_member(entity_index c) const
         /* an unnamed bit-field is no member that is assigned */
         if (!m.name && m.bit_field)
             continue;
-        if (cv_of(type_table, m.type) & cv_const)
+        if (cv_of(type_table, m.type).has(cv_const))
             return true;
     }
     owned_array<entity_index> classes;

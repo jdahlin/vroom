@@ -68,7 +68,7 @@ analysis_result semantic_analysis::function_template_declarator(
         r = gnu_attribute_specifier(definition[i], s);
     if (r == analysis_result::well_formed) {
         type = s.type;
-        function_cv = 0;
+        function_cv = cv_none;
         function_parameters.clear();
         /* [class.conv.fct]/1: a conversion function template's type is
            its conversion-type-id's, in the template-parameters' scope */

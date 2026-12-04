@@ -474,7 +474,7 @@ class itanium_mangler
     bool va_list_type(qualified_type t);
     bool placeholder_type(const struct type &r);
     bool cv_qualified_type(qualified_type t);
-    void cv_qualifiers(unsigned cv);
+    void cv_qualifiers(Qualifiers cv);
     void ref_qualifier(int ref);
     bool function_type(qualified_type t);
     bool bare_function_type(qualified_type t);
@@ -546,7 +546,8 @@ class itanium_mangler
                             uint64_t magnitude);
     void expr_primary_nullptr();
     bool expr_primary_end(bool negative, uint64_t magnitude);
-    void function_param(uint32_t position, uint32_t cv = 0, bool outer = false);
+    void function_param(uint32_t position, Qualifiers cv = cv_none,
+                        bool outer = false);
     void sizeof_pack(uint64_t position);
     bool expr_primary_of_variable(entity_index t, SyntaxElement name);
     bool expr_primary_of_pattern_member(entity_index member);

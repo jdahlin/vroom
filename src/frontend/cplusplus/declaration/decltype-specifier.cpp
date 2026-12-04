@@ -575,7 +575,7 @@ void semantic_analysis::collect_written_casts(
             t = m.type;
         } else if (x[1].size() == 2) {
             type_index q = 0;
-            uint32_t cv = 0;
+            Qualifiers cv = cv_none;
             if (x[0].is(syntax_kind::simple_template_id))
                 ok = template_type(x[0], 0, false, q) ==
                      analysis_result::well_formed;
@@ -664,7 +664,7 @@ void semantic_analysis::collect_written_casts(
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         size_t unsupported_before = unsupported.size();
         type_index named = 0;
-        uint32_t named_cv = 0;
+        Qualifiers named_cv = cv_none;
         analysis_result r = qualified_type_name(x[0], named, named_cv);
         unsupported.resize(unsupported_before);
         if (r == analysis_result::well_formed && named) {

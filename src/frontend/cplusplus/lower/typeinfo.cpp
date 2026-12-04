@@ -311,9 +311,9 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                         "noexcept function",
                         at);
         uint32_t qualifiers = 0;
-        if (to.cv() & cv_const)
+        if (to.cv().has(cv_const))
             qualifiers |= pointer_const;
-        if (to.cv() & cv_volatile)
+        if (to.cv().has(cv_volatile))
             qualifiers |= pointer_volatile;
         integer(2, qualifiers);
         if (!pointee(3, to.unqualified()))

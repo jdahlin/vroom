@@ -308,7 +308,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
             return not_supported_because(
                 n, "expr.dynamic.cast",
                 "a dynamic_cast with a non-class pointee");
-        if (from_pt.cv() & ~to_pt.cv())
+        if (from_pt.cv().without(to_pt.cv()))
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
         entity_index src = type_table[from_pt.unqualified()].entity;
@@ -383,7 +383,7 @@ semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
         return not_supported_because(
             n, "expr.dynamic.cast",
             "a dynamic_cast of or to a reference to no class");
-    if (m.type.cv() & ~referenced.cv())
+    if (m.type.cv().without(referenced.cv()))
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
     entity_index src = type_table[m.type.unqualified()].entity;
@@ -542,7 +542,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
     type_index named = 0;
     /* [dcl.type.simple]/1: nested-name-specifier(opt) type-name */
     entity_index class_named = 0;
-    uint32_t named_cv = 0;
+    Qualifiers named_cv = cv_none;
     template_ref deduced_ct = 0;
     if ((parenthesized || braced) &&
         n[0].is(syntax_kind::simple_type_specifier) && n[0].size() == 2 &&
@@ -776,7 +776,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             return r;
         }
     }
-    if (named_cv & ~cv_const)
+    if (named_cv.without(cv_const))
         return not_supported_because(
             n, "expr.type.conv",
             "a volatile type specifier in an explicit type conversion");
@@ -831,7 +831,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                    the substitution of its template-arguments" in its
                    type: the simple-type-specifier names that type */
                 type_index t = 0;
-                uint32_t cv = 0;
+                Qualifiers cv = cv_none;
                 VTRY(r, template_type(n[0], 0, false, t, cv));
                 if (cv)
                     return not_supported_because(n, "expr.type.conv",
@@ -1021,9 +1021,9 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             bool object = base->category == value_category::lvalue;
             /* clang: a lane of a vector rvalue is an xvalue
                (expression_meaning::xvalue_lane) */
-            uint8_t rvalue_cv = 0;
+            Qualifiers rvalue_cv = cv_none;
             if (base->category == value_category::xvalue)
-                rvalue_cv = static_cast<uint8_t>(base->type.cv());
+                rvalue_cv = base->type.cv();
             if (!object)
                 VTRY_SET(r, operand_value(n, *base));
             VTRY_SET(r, operand_value(n, *index));
@@ -1665,7 +1665,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         uint32_t class_name = entity_table[ct_rec.entity].name;
         entity_index saved_scope = current_scope;
         entity_index saved_class = defining_class;
-        uint32_t saved_cv = function_cv;
+        Qualifiers saved_cv = function_cv;
         owned_array<parameter_meaning> saved_params =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         entity_index param_scope =
@@ -1714,7 +1714,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             has_constructor = true;
             current_scope = param_scope;
             defining_class = 0;
-            function_cv = 0;
+            function_cv = cv_none;
             function_parameters.clear();
             qualified_type ctor_type = qualified_type::make(
                 type_table.fundamental(fundamental_type::void_), cv_none);
