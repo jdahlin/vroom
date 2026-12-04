@@ -119,12 +119,6 @@ VPRIV void toreg2(codegen_context *e, codegen_value *v, bool sgn)
     }
 }
 
-VPRIV void lfree(codegen_context *e, const codegen_lvalue *l)
-{
-    if (l->kind == CODEGEN_LVALUE_REGISTER)
-        tfree(e, l->register_number);
-}
-
 /* address of an lvalue into a new register (or a constant address) */
 VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
 {
@@ -160,24 +154,6 @@ VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
     }
 }
 
-/* lvalue from an address value */
-VPRIV codegen_lvalue lfromval(codegen_context *e, codegen_value v,
-                              uint32_t align)
-{
-    codegen_lvalue l = {0};
-
-    l.align = align;
-    if (v.kind == CODEGEN_VALUE_ADDRESS) {
-        l.kind = CODEGEN_LVALUE_SYMBOL;
-        l.reference = v.reference;
-        l.offset = static_cast<int64_t>(v.integer);
-        return l;
-    }
-    l.kind = CODEGEN_LVALUE_REGISTER;
-    l.register_number = static_cast<uint8_t>(toreg(e, &v));
-    return l;
-}
-
 VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
 {
     if (n <= 128) {
@@ -205,32 +181,5 @@ VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
         return;
     }
     a64_call_memory_function_emit(e, CODEGEN_LIBRARY_MEMCPY, dst, src, -1,
-                                  static_cast<int64_t>(n));
-}
-
-VPRIV void zero_mem(codegen_context *e, int dst, uint64_t n)
-{
-    if (n <= 256) {
-        uint64_t o = 0;
-
-        while (o < n) {
-            uint64_t k;
-            if (n - o >= 8) {
-                k = 8;
-            } else if (n - o >= 4) {
-                k = 4;
-            } else if (n - o >= 2) {
-                k = 2;
-            } else {
-                k = 1;
-            }
-
-            a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, ZR, dst,
-                                   static_cast<int64_t>(o));
-            o += k;
-        }
-        return;
-    }
-    a64_call_memory_function_emit(e, CODEGEN_LIBRARY_MEMSET, dst, -2, -1,
                                   static_cast<int64_t>(n));
 }

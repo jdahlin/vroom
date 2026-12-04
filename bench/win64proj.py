@@ -48,14 +48,14 @@ CLANG_LINK = [CL, TGT, f'--sysroot={SYSROOT}', f'-resource-dir={MRES}', '-rtlib=
               '--unwindlib=none', '-fuse-ld=lld', '-static']
 VCC_CC = [VPP, TGT, f'--sysroot={SYSROOT}']
 VCC_LINK = VCC_CC + ['-static']
-# the two vcc code generators, as bench/vcc-win64.py names them: at the
-# projects' -O2 the direct emitter (-fno-vir) and VIR (doc/OPTIMIZATION.md)
-VIR = {'vcc': ['-fno-vir'], 'vir': []}
+# vcc's two names, as bench/vcc-win64.py has them: both VIR now (the direct
+# emitter is gone, doc/OPTIMIZATION.md)
+VIR = {'vcc': [], 'vir': []}
 
 
 def vcc_cc(name):
     """vpp's command line for the code generator NAME (vcc, vir)"""
-    return VCC_CC + VIR.get(name, ['-fno-vir'])
+    return VCC_CC + VIR.get(name, [])
 
 
 def vcc_link(name):
@@ -75,7 +75,7 @@ def missing():
         return why
     for t in (VPP, VCCD, f'{BUILD}/vlink', SHIM):
         if not os.access(t, os.X_OK):
-            return f'no {t} (make -C src vcc)'
+            return f'no {t} (bench/vccbuild.py vcc)'
     if not shutil.which(CL) and not os.path.exists(CL):
         return f'no clang ({CL}) for the reference side'
     return None

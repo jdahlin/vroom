@@ -5,7 +5,7 @@
 # major as Homebrew's on the Mac and env/linux/Dockerfile, without what only
 # the kernel build and phase 1 need (libclang, bison, flex, libelf ...).
 #
-#   ci/setup-debian.sh          clang, lld, llvm tools, qemu, python3, ccache
+#   ci/setup-debian.sh          clang, lld, llvm tools, cmake, ninja, qemu, python3, ccache
 #   ci/setup-debian.sh wasm     ... and emsdk (emcc + node) in $EMSDK
 #   ci/setup-debian.sh win64    ... and Wine (Debian's) and the pinned llvm-mingw
 #                               sysroot in work/llvm-mingw (x86-64 only)
@@ -44,7 +44,7 @@ echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/trixie/ l
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
 	clang-$LLVM clang-tidy-$LLVM clang-tools-$LLVM libclang-$LLVM-dev python3-yaml lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev libc++-$LLVM-dev libc++abi-$LLVM-dev \
-	make python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
+	make cmake ninja-build python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
 fi
 # the harnesses find the tools through $LLVM (bench/hostenv.py) and PATH
 if [ -n "${GITHUB_ENV:-}" ]; then

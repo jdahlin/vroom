@@ -517,7 +517,7 @@ def win64_cross_build_through_the_shim():
     why = hostenv.mingw_missing()
     vccrt = os.environ.get('VCC_VCCRT') or f'{vd.BIN}/vccrt/libvccrt.a'
     if why: raise Skip(why)
-    if not os.path.exists(vccrt): raise Skip(f'no {vccrt} (make -C src vccrt)')
+    if not os.path.exists(vccrt): raise Skip(f'no {vccrt} (bench/vccbuild.py vccrt)')
     v = Vccd()
     try:
         d = f'{v.dir}/w'

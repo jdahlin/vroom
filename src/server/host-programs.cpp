@@ -89,8 +89,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
 
 #if !defined(__APPLE__) && !defined(HOST_INTERPRETER)
     vccd_request_message_write(
-        r, "%s: error: %s\n",
-        "host programs need --backend-sock on this system");
+        r, "%s: error: %s\n", "host programs are not supported on this system");
     return 1;
 #endif
     for (int i = 1; i < r->argc; i++) {

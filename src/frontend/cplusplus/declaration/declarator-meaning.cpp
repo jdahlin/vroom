@@ -981,7 +981,9 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
        type) */
     auto function_head_parsed = [&](SyntaxRef f) {
         for (auto c : f.elements())
-            if (c.is_node() && !c.is(syntax_kind::function_body) &&
+            if (c.is_node() &&
+                !c.is(syntax_kind::function_body,
+                      syntax_kind::function_try_block) &&
                 !parsed_completely(c.index()))
                 return false;
         return true;

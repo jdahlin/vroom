@@ -16,7 +16,7 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
     for (size_t i = live.size(); i-- > mark;) {
         const scope_record &r = live[i];
         if (r.kind == scope_record::subobjects) {
-            uint32_t destructions2 = statement(r.symbol);
+            uint32_t destructions2 = subobject_destructions(r.symbol);
             if (destructions2)
                 out.append(destructions2);
             continue;
@@ -72,9 +72,18 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
     qualified_type element;
     entity_index destructor = element_destructor(object_type, element);
     cc::ast_qualified_type t = type(object_type, at);
-    if (uint64_t count = element_count(object_type, element))
+    if (uint64_t count = element_count(object_type, element)) {
+        /* [except.ctor]/2: an element whose destructor throws leaves the
+           elements before it to the unwinding */
+        if (destructor_may_throw(object_type)) {
+            uint32_t guarded =
+                guarded_array_destruction(c_variable(c, s, t), object_type, at);
+            if (guarded || failure.what)
+                return guarded;
+        }
         return each_element(s, t, type(element, at), count, true, destructor,
                             at);
+    }
     uint32_t call = special_call(
         destructor, address_of(c_variable(c, s, t), pointer_to(t)), {}, at);
     if (!call)

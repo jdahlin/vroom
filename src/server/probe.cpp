@@ -121,49 +121,10 @@ static ssize_t probe_stdin_read(const struct vccd::Request *r, char *buf,
     }
 }
 
-VPRIV int backend_forward(const struct vccd::Request *r, const char *sock);
-
-/* all of fd into a malloc'ed *buf (*len bytes); nonzero on a read error */
-VPRIV int fd_read_all(int fd, char **buf, size_t *len)
-{
-    size_t cap = 0, n = 0;
-    char *b = nullptr;
-
-    for (;;) {
-        ssize_t k;
-
-        if (cap - n < 65536) {
-            size_t selected;
-            if (cap) {
-                selected = cap * 2;
-            } else {
-                selected = static_cast<size_t>(1 << 16);
-            }
-            char *nb = static_cast<char *>(realloc(b, cap = selected));
-
-            if (!nb)
-                break;
-            b = nb;
-        }
-        k = read(fd, b + n, cap - n);
-        if (k < 0 && errno == EINTR)
-            continue;
-        if (k <= 0) {
-            *buf = b, *len = n;
-            return k < 0;
-        }
-        n += static_cast<size_t>(k);
-    }
-    *buf = b, *len = n;
-    return 1;
-}
-
-/* compile r for real with src[0..n) (already read from its stdin) as stdin:
-   vcc, or the backend if there is one */
+/* compile r for real with src[0..n) (already read from its stdin) as stdin */
 VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
                               size_t n)
 {
-    vccd::Request r2 = *r;
     driver::Environment e = {.cwd = r->cwd,
                              .outfd = r->fds[1],
                              .errfd = r->fds[2],
@@ -204,13 +165,8 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
         close(p[1]);
         fd = p[0];
     }
-    if (vccd::backend_socket) {
-        r2.fds[0] = fd;
-        status = vccd::backend_forward(&r2, vccd::backend_socket);
-    } else {
-        e.infd = fd;
-        status = driver::job_run(r->argc, r->argv, &e);
-    }
+    e.infd = fd;
+    status = driver::job_run(r->argc, r->argv, &e);
     close(fd);
     return status;
 }

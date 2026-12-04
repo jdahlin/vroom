@@ -1,11 +1,13 @@
 # Optimization levels
 
-vcc has two code generators.  The **direct emitter** walks the AST and emits
-machine records, cleaning them up afterwards.  **VIR** (`PLAN-vir.md`,
-`SPEC-vir.md`) builds an SSA function from the same walker, optimizes it,
-allocates registers and lowers it to the same records.  VIR is tried first at every optimization level on the native targets.
-The direct emitter handles functions for which VIR cannot generate code.  There are no
-environment variables for optimization.
+vcc has one code generator, **VIR** (`PLAN-vir.md`, `SPEC-vir.md`): the
+shared walker builds an SSA function from the AST, VIR optimizes it,
+allocates registers and lowers it to machine records, which a few clean-up
+passes tidy.  Every function goes through VIR at every level; a function VIR
+cannot compile is an error naming the function and the reason
+(`vcc_cannot_compile_function`; the reasons are `codegen/vir/failure.h`).
+The direct emitter that used to compile those functions is gone.  There are
+no environment variables for optimization.
 
 The levels are resolved in the driver (`src/driver/optimization.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
@@ -18,7 +20,7 @@ options are per job, like every other option.
 |---|---|---|---|
 | `-O0` (default) | 0 | VIR with required construction passes | no |
 | `-O1`, `-Og`, `-O` | 1 | VIR with required construction passes and local optimizations | yes |
-| `-O2`, `-Os`, `-Oz` | 2 | VIR; the direct emitter of `-O1` for what VIR cannot build | yes |
+| `-O2`, `-Os`, `-Oz` | 2 | VIR with its optimization passes | yes |
 | `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2`, with the loop vectorizer | yes |
 
 `-Os` and `-Oz` also define `__OPTIMIZE_SIZE__`; vcc makes no size-specific
@@ -80,12 +82,10 @@ The frontend and walker also apply local optimizations when `cc_opts.opt >= 1`.
 
 ### -O2: VIR
 
-Every function goes through VIR first (`codegen/vir/try.c`).  A function VIR
-cannot build or lower is compiled by `-O1`'s direct emitter, so `-O2` code is
-never worse than "correct".  The reasons are in `codegen/vir/failure.h`;
-`bench/vir-failures.py` counts them over the suites, a kernel sample,
-PostgreSQL and SQLite.  The main ones today: inline assembly, records passed
-or returned by value, variadic functions and `__int128`.  `-g` changes no
+Every function goes through VIR (`codegen/vir/build-attempt.cpp`).  A
+function VIR cannot build or lower is an error; the reasons are in
+`codegen/vir/failure.h`, and `bench/vir-failures.py` counts them over the
+suites, a kernel sample, PostgreSQL and SQLite.  `-g` changes no
 code: both lowerings write a line-table row at each block and wherever the
 source location of VIR's instructions changes (`vir_loc`, SPEC-vir.md 22.7;
 `bench/vcc-dwarf.py -O 2`, `bench/vcc-opt-debug.py`).
@@ -173,11 +173,10 @@ Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 ## Options for one optimization
 
 Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
-up.  An option overrides the level whatever their order.  VIR is on by default. The optional VIR optimization passes run from `-O2`.
+up.  An option overrides the level whatever their order.  The optional VIR optimization passes run from `-O2`.
 
 | Option | From | What it does |
 |---|---|---|
-| `-fvir` | `-O0` | try VIR for each function. Use `-fno-vir` to select the direct emitter |
 | `-frotate-loops` | `-O2` | the lowering puts a loop's test at its bottom |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
 | `-fvectorize` (`-ftree-vectorize`) | `-O3` | the loop vectorizer |
@@ -192,27 +191,24 @@ every template the prefix uses at its end; a translation unit that declares
 what those instantiations should have seen fails, so the caller must compile it
 without the prefix (vbuild does).
 
-The direct emitter's own optimizations have no options of their own, apart
-from the ones clang has: `-fno-jump-tables`, `-fno-optimize-sibling-calls`,
-`-fomit-frame-pointer`.
+Besides these, the options clang has: `-fno-jump-tables`,
+`-fno-optimize-sibling-calls`, `-fomit-frame-pointer`.
 
 ## Developer options for VIR
 
 `-fvir-*` options are aids for testing and measuring VIR.  They are accepted
 by vpp, vcc and vccd jobs alike, but are not in vccd's capability table, so
-kbuild's probes do not see them.  They have no effect below `-O2`.
+kbuild's probes do not see them.  They work at every level.
 
 | Option | What it does |
 |---|---|
-| `-fno-vir-lower` | build VIR (and verify, dump, report it), then compile the function with the direct emitter |
 | `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
-| `-fvir-verify` | the verifier runs on every function built; a rejected one falls back, with a message |
+| `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
-| `-fvir-check` | the allocation checker runs on every function; a failure falls back, with a message |
-| `-fvir-stats` | per TU on stderr: functions through VIR and why the others were not (`bench/vir-failures.py`) |
+| `-fvir-check` | the allocation checker runs on every function; a failure is an error, with a message |
+| `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.c` |
-| `-fvir-functions=FILE` | only the functions named in FILE, one per line, are lowered (bisecting a miscompile) |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
 | `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.c`, `arch/x64/vir/moves.c`) |
@@ -222,10 +218,9 @@ kbuild's probes do not see them.  They have no effect below `-O2`.
 The harnesses take the level as an option: `bench/vcc-ctests.py -O1|-O2|-O3`
 (vcc's level; clang's reference stays at `-O2`) and `--vflags` for vcc-only
 flags, `bench/vir-failures.py --level`, `bench/sched-measure.py emit -O`.
-The code-shape harnesses written for the direct emitter check it alone:
-`bench/vcc-opt-rules.py` at -O0 and -O1 (it still compiles and runs -O2 and
--O3), `bench/vcc-tail-controls.py` with `-fno-vir`; VIR's gaps against their
-rules are in TODO.md.
+The code-shape checks of `bench/vcc-opt-rules.py` were written for the
+direct emitter and are off (it compiles and runs every level); VIR's gaps
+against their rules are in TODO.md.
 
 ## Measurements (2026-11-13, M1 Pro, shared machine under load)
 
@@ -246,6 +241,3 @@ the whole compile +9.5 % (+18 % cycles).  PLAN-vir.md's V7 proposes at most
 (`bench/vccd-kbuild.sh`, `-O2`, now through VIR) builds in 17.1 s at `-j 6`
 on the loaded machine and boots Debian (`bench/boot-test.py`); VIR lowers
 about half of its functions (inline assembly is most of the rest).
-
-`-fa64-walker` is a developer option, not an optimization: arm64 below `-O2`
-through the shared walker where it can (a trial, PLAN-walker-a64.md).

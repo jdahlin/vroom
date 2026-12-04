@@ -218,6 +218,11 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
     /* (a wrong number of arguments: the call has reported it) */
     if (args->n != AST_TYPE(c, cc::builtin_type(c, b))->n)
         return cc::node_error_new(c, loc);
+    /* (one whose instruction is a body of builtin-body.cpp: that body) */
+    uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
+                                              args->v, args->n, loc);
+    if (body)
+        return body;
     cc::id_list_append(c, args,
                        cc::node_integer_new(c, cc::builtin_stencil_row(b),
                                             cc::type_basic(cc::AST_TYPE_INT),
@@ -262,6 +267,19 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     snprintf(shaped, sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
+    /* (an integer operation x86-64 has no lane instruction for: lane by
+       lane) */
+    if (width && kind == 'i') {
+        unsigned bytes = static_cast<unsigned>(cc::type_size(c, element));
+        cc::ast_qualified_type lanes_result = t;
+        if (strstr(name, "reduce"))
+            lanes_result = element;
+        uint32_t body =
+            cc::x86_lanes_body_build(c, name + 10, args.v, args.n,
+                                     width / bytes, bytes, lanes_result, loc);
+        if (body)
+            return body;
+    }
     const cc::Builtin *found = cc::builtin_stencil_named(shaped);
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
@@ -337,11 +355,11 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
     } else {
         kind = 0;
     }
-    cc::id_list_append(c, args,
-                       cc::node_integer_new(c, kind | (explicit_length ? 8 : 0),
-                                            cc::type_basic(cc::AST_TYPE_INT),
-                                            loc));
-    return cc::builtin_node_new(c, cc::CC_BUILTIN_X86_PCMPSTR, rt, loc, args);
+    if (explicit_length)
+        kind |= 8;
+    return cc::x86_pcmpstr_body_build(
+        c, kind, static_cast<unsigned>(static_cast<uint8_t>(imm)), args->v, rt,
+        loc);
 }
 
 CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,

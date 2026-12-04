@@ -177,7 +177,6 @@ def main():
         variants = [
             ('O0', ['-O0'], False),
             ('O1', ['-O1'], True),
-            ('direct-O1', ['-O1', '-fno-vir'], True),
             ('O2', ['-O2'], True),
             ('O3', ['-O3'], True),
             ('no-cfi', ['-O2', '-fno-asynchronous-unwind-tables'], True),
@@ -194,12 +193,12 @@ def main():
                 if framed(body(text, function)) == omit:
                     raise RuntimeError(f'{name}: wrong frame policy for {function}')
             # VIR reads stack arguments from %rsp and aligns calls with subq.
-            vir = omit and '-fno-vir' not in flags
-            for function in ['fl_parameter', 'fl_stack', 'fl_call']:
+            vir = omit
+            for function in ['fl_parameter', 'fl_stack', 'fl_call', 'fl_raw', 'fl_clobber']:
                 if vir and framed(body(text, function)):
                     raise RuntimeError(f'{name}: VIR kept a frame in {function}')
-            for function in ['fl_frame', 'fl_return', 'fl_raw', 'fl_aligned', 'fl_setjmp', 'fl_alloca',
-                             'fl_clobber', 'fl_interrupt'] + ([] if vir else ['fl_parameter', 'fl_stack', 'fl_call']):
+            for function in ['fl_frame', 'fl_return', 'fl_aligned', 'fl_setjmp', 'fl_alloca',
+                             'fl_interrupt'] + ([] if vir else ['fl_parameter', 'fl_stack', 'fl_call', 'fl_raw', 'fl_clobber']):
                 if not framed(body(text, function)):
                     raise RuntimeError(f'{name}: required frame omitted in {function}')
             if not args.no_run:

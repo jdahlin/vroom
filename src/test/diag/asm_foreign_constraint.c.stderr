@@ -1,0 +1,7 @@
+asm_foreign_constraint.c:7:23: error: invalid output constraint '=t' in asm
+    7 |     __asm__("fsqrt" : "=t"(r) : "0"(x), "u"(x));
+      |                       ^
+asm_foreign_constraint.c:8:28: error: invalid input constraint 'a' in asm
+    8 |     __asm__("" : "=r"(s) : "a"(y), "D"(y));
+      |                            ^
+2 errors generated.

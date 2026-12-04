@@ -257,12 +257,25 @@ struct ast_builder_catch {
    describes).  Returns the statement. */
 uint32_t ast_builder_try(cc::Context *c, uint32_t body, uint32_t exception,
                          const cc::ast_builder_catch *handlers, uint32_t count);
+/* A handler type that is a filter of the types (_ZTI symbols): the handler is entered, with a negative
+   selector, when an exception none of the types matches reaches it, and no handler outside it is
+   searched; one any type matches unwinds on (an LSDA filter, Itanium C++ ABI 2.5.3; a dynamic
+   exception specification, whose handler calls __cxa_call_unexpected).  The handler must be the last
+   of the outermost try of the function. */
+uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
+                                  uint32_t count);
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Context *c);
 /* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */
 uint32_t ast_builder_end_catch_function(cc::Context *c);
 /* GNU C's __attribute__((section(name))): the section the symbol is
    placed in */
+/* s is an alias of the symbol named name (alias("name")) */
+void ast_builder_symbol_alias(cc::Context *c, uint32_t s, const char *name,
+                              size_t length);
+/* s's COMDAT group (ELF) is named name instead of s */
+void ast_builder_symbol_comdat(cc::Context *c, uint32_t s, const char *name,
+                               size_t length);
 void ast_builder_symbol_section(cc::Context *c, uint32_t s, const char *name,
                                 size_t length);
 /* GNU C's __attribute__((target(features))) on a function (x86-64): the

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-VIR register allocation (PLAN-vir.md V4, SPEC-vir.md 15): build/src/viralloc
+VIR register allocation (PLAN-vir.md V4, SPEC-vir.md 15): viralloc
 on the tests and on random functions, every allocation checked by
 vir_alloc_check.
 
@@ -20,6 +20,8 @@ vir_alloc_check.
 """
 import os, random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = f'{R}/src/test/vir-alloc'
@@ -31,7 +33,7 @@ def arg(name, default=None, conv=str):
     return default
 
 
-BIN = os.path.abspath(arg('--bin-dir', os.environ.get('VCC_BIN', f'{R}/build/src')))
+BIN = os.path.abspath(arg('--bin-dir', os.environ.get('VCC_BIN', BUILD)))
 VA = os.path.join(BIN, 'viralloc')
 ENV = dict(os.environ, UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1', ASAN_OPTIONS='detect_leaks=0')
 
@@ -419,7 +421,7 @@ def main():
     jobs = arg('-j', 6, int)
     n = arg('-n', None, int)
     seed = arg('--seed', 1, int)
-    keep = arg('--keep', f'{R}/build/src/vir-alloc-fail')
+    keep = arg('--keep', f'{BUILD}/vir-alloc-fail')
     bless = '--bless' in sys.argv and not sys.argv.remove('--bless')
     verbose = '-v' in sys.argv and not sys.argv.remove('-v')
     rest = sys.argv[1:]

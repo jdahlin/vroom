@@ -750,7 +750,7 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         return VIR_GROUP_WORD0(vir::VIR_GROUP_MEM, 0, 0, 0, 0, 0, 0);
     }
     {
-        uint32_t cl[4] = {0, 0, 0, 0}, n = 0;
+        uint32_t cl[8] = {0, 0, 0, 0, 0, 0, 0, 0}, n = 0;
 
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);
@@ -774,8 +774,11 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             if (!c)
                 VIR_PARSE_ERROR(
                     p, pt, "expected a group (none, int, f32, f64, mem, sret)");
-            if (n == 4)
-                VIR_PARSE_ERROR(p, pt, "at most 4 pieces in a group");
+            if (n == 8)
+                VIR_PARSE_ERROR(p, pt, "at most 8 pieces in a group");
+            if (n > 3 && c != cl[3])
+                VIR_PARSE_ERROR(p, pt,
+                                "pieces 4 to 7 have the class of piece 3");
             cl[n++] = c;
             p->position++;
             if (!vir::parse_punctuation_accept(p, ':'))
@@ -1391,6 +1394,22 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             }
             continue;
         }
+        if (in->op == vir::VIR_OP_BARRIER) {
+            bool kind = false;
+
+            for (uint32_t k = 1; k < sizeof vir::barrier_kind_names /
+                                         sizeof *vir::barrier_kind_names;
+                 k++)
+                if (vir::parse_token_is_identifier(
+                        t, vir::barrier_kind_names[k])) {
+                    in->flags = static_cast<uint16_t>(k);
+                    kind = true;
+                }
+            if (kind) {
+                p->position++;
+                continue;
+            }
+        }
         if (vir::parse_token_is_identifier(t, "tag")) {
             uint32_t v;
 
@@ -1721,22 +1740,36 @@ static void parse_insn(vir::ParseState *p, uint32_t rty)
         }
         VIR_PARSE_VECTOR_PUSH(w, flags);
         VIR_PARSE_VECTOR_PUSH(w, 0);
+        /* in a filter(@T...): the index of its marker word (0: not in one) */
+        uint32_t marker = 0;
         for (;;) {
             vir::ParseToken *t = vir::parse_token_current(p);
+            uint32_t word = 0;
 
-            if (vir::parse_token_is_identifier(t, "catchall")) {
+            if (marker && vir::parse_token_is_punctuation(t, ')')) {
                 p->position++;
-                VIR_PARSE_VECTOR_PUSH(w, 0);
-            } else if (vir::parse_token_is_identifier(t, "catch")) {
-                p->position++;
-                VIR_PARSE_VECTOR_PUSH(
-                    w, vir::parse_symbol_reference(
+                marker = 0;
+                continue;
+            } else if (marker || vir::parse_token_is_identifier(t, "catch")) {
+                if (!marker)
+                    p->position++;
+                word = vir::parse_symbol_reference(
                            p, vir::parse_token_kind_expect(
                                   p, vir::VIR_PARSE_TOKEN_SYM,
                                   "the caught type's symbol (@name)")) +
-                           1);
-            } else
+                       1;
+                if (marker)
+                    w.v[marker]++;
+            } else if (vir::parse_token_is_identifier(t, "filter")) {
+                p->position++;
+                vir::parse_punctuation_expect(p, '(');
+                marker = static_cast<uint32_t>(w.n);
+                word = vir::LANDINGPAD_FILTER;
+            } else if (vir::parse_token_is_identifier(t, "catchall"))
+                p->position++;
+            else
                 break;
+            VIR_PARSE_VECTOR_PUSH(w, word);
             w.v[1]++;
         }
         in.a = vir::extra_add(&p->function, w.v, w.n);

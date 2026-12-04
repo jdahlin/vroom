@@ -93,8 +93,6 @@ template <class Target> walk_state *walk_state_get_t(codegen_context *e)
     return W;
 }
 
-VPRIV void WALK_LOWER(ecx_free)(codegen_context *e);
-
 /* the walker's and the lowering's state of this ecx, given back (the TU is done) */
 template <class Target> static void walk_context_free_t(codegen_context *e)
 {
@@ -332,6 +330,8 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
                     el.bit_offset = static_cast<uint16_t>(f->off % 8);
                     el.width = f->width;
                     el.is_signed = codegen_type_is_signed(c, f->ty);
+                    el.record_offset = d->offset;
+                    el.record_size = r->size;
                     walk_bitfield_initialize_t<Target>(e, &el, f->ty, v[i]);
                     continue;
                 }
@@ -518,6 +518,43 @@ template <class Target> static uint32_t walk_eh_call_node_t(codegen_context *e)
         return 0;
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];
 }
+
+/*
+ * VIR at -O0: a local stored where declared (debug info sees it) whose every
+ * write stores its initializer's constant reads as that constant, so a branch
+ * it decides folds as the direct emitter's record clean-ups fold it (the
+ * kernel's WARN_ON_ONCE(!IS_ENABLED(...)): the dead call must not link).
+ */
+namespace codegen
+{
+template <class Target>
+static void walk_constant_local_bind_t(codegen_context *e, uint32_t s,
+                                       uint32_t init)
+{
+    cc::Context *c = e->compile_context;
+    const cc::sym *y = &c->syms[s];
+    uint8_t f = e->unit->symbol_flags[s];
+    cc::Value cv;
+
+    if ((f & (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) ||
+        !codegen_type_is_integer(c, y->ty) ||
+        walk_type_is_wide_t<Target>(c, y->ty) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) ||
+        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
+        (y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+        y->sc == cc::AST_STORAGE_REGISTER ||
+        codegen_symbol_attributes(c, s)->cleanup ||
+        codegen_expression_has_side_effects(c, init) ||
+        !cc::eval(c, init, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+        return;
+    cv.i = codegen_integer_truncate(c, cv.i, y->ty);
+    if ((f & CODEGEN_SYMBOL_CONSTANT_WRITTEN) &&
+        e->unit->constant_written_values[s] != cv.i)
+        return;
+    e->walk_state->constant_generations[s] = e->walk_state->generation;
+    e->walk_state->constant_values[s] = codegen_value_constant(cv.i);
+}
+} // namespace codegen
 
 template <class Target>
 static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
@@ -737,11 +774,11 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                 walk_lvalue_store_t<Target>(e, &l, y->ty, &z);
             }
         }
-        if constexpr (Target::is_vir) {
-            if (!x->b && !e->unit->options->autozero)
-                Target::op_undecl(e, &l, codegen_type_size(c, y->ty));
-        }
+        if (!x->b && !e->unit->options->autozero)
+            Target::op_undecl(e, &l, codegen_type_size(c, y->ty));
         walk_initializer_emit_t<Target>(e, &l, y->ty, x->b);
+        if (!e->unit->options->opt && x->b)
+            codegen::walk_constant_local_bind_t<Target>(e, s, x->b);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
         walk_state *W = e->walk_state;
@@ -1534,6 +1571,28 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
             Target::op_load(e, r, &l, 8, false);
             Target::op_spset(e, r);
+            /* left the normal way: a later entry (the next turn of a loop) has nothing of
+               this instance to free, and freeing to its sp would free an alloca made since */
+            for (uint32_t k = 0; k < x->c; k++) {
+                const cc::node *d = N(c->lists[x->b + k]);
+
+                if (d->op != cc::AST_NODE_DECLARATION ||
+                    c->syms[d->a].kind != cc::AST_SYMBOL_VARIABLE ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_TYPEDEF ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_STATIC ||
+                    c->syms[d->a].sc == cc::AST_STORAGE_EXTERN ||
+                    !(T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA))
+                    continue;
+                codegen_lvalue z = {.kind = CODEGEN_LVALUE_FRAME,
+                                    .align = 8,
+                                    .offset =
+                                        walk_local_slot_t<Target>(e, d->a) + 8};
+                codegen_value zero = codegen_value_constant(0);
+                int rz = Target::op_toreg(e, &zero);
+
+                Target::op_store(e, rz, &z, 8);
+                Target::op_tfree(e, rz);
+            }
         }
         codegen::walk_block_locals_free_t<Target>(e, x);
         return;
@@ -1739,6 +1798,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         if (W->inline_call) {
             /* an inlined call's return: the value to its slot, then past the body */
             walk_inline_call *I = W->inline_call;
+            bool cleaned = false;
 
             if (x->a && KIND(c, I->return_type) != cc::AST_TYPE_VOID) {
                 const cc::node *result = N(x->a);
@@ -1760,6 +1820,27 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                 } else {
                     codegen_value v = walk_value_emit_t<Target>(e, x->a);
 
+                    /* a local returned in memory with cleanups to run: they
+                       run first, and their changes are seen, as for the
+                       call itself (clang returns the local in place) */
+                    if (walk_type_is_in_memory_t<Target>(e, I->return_type) &&
+                        W->cleanup_count > I->cleanup_base &&
+                        result->op == cc::AST_NODE_VARIABLE &&
+                        codegen_symbol_is_local_variable(c, result->a)) {
+                        int r = walk_value_to_register_t<Target>(e, &v);
+                        codegen_lvalue keep = {
+                            .kind = CODEGEN_LVALUE_FRAME,
+                            .align = 8,
+                            .offset = walk_slot_temporary_t<Target>(e, 8, 8)};
+
+                        Target::op_store(e, r, &keep, 8);
+                        Target::op_tfree(e, r);
+                        walk_cleanups_run_t<Target>(e, I->cleanup_base);
+                        cleaned = true;
+                        r = Target::op_treg(e);
+                        Target::op_load(e, r, &keep, 8, false);
+                        v = walk_value_from_register_t<Target>(r);
+                    }
                     if (v.kind == CODEGEN_VALUE_CONSTANT &&
                         (!I->any_return ||
                          (I->constant_is_ok &&
@@ -1789,7 +1870,8 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
                 walk_value_free_t<Target>(e, &v);
             }
-            walk_cleanups_run_t<Target>(e, I->cleanup_base);
+            if (!cleaned)
+                walk_cleanups_run_t<Target>(e, I->cleanup_base);
             Target::op_jump(e, I->end_label);
             e->is_reachable = false;
             return;
@@ -1991,12 +2073,8 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
     /* VIR passes no 32-byte vector: a static function that does is inlined
        whatever its shape, as its call would take the caller out of VIR */
     bool wide = false;
-    if constexpr (Target::is_vir) {
-        wide = e->vir_try && CODEGEN_IS_X64(c) &&
-               y->sc == cc::AST_STORAGE_STATIC &&
-               walk_passes_wide_vector_t<Target>(c, y->ty);
-    }
-    (void)wide; /* (the direct emitter's instance) */
+    wide = e->vir_try && CODEGEN_IS_X64(c) && y->sc == cc::AST_STORAGE_STATIC &&
+           walk_passes_wide_vector_t<Target>(c, y->ty);
     if (!(y->flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)) {
         uint32_t lim = WALK_INLINE_NODE_MAX;
 
@@ -2012,9 +2090,7 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
                                       cc::AST_SYMBOL_FLAG_LINKONCE)) &&
                         y->sc != cc::AST_STORAGE_STATIC;
         bool vir_walk = false;
-        if constexpr (Target::is_vir) {
-            vir_walk = e->vir_try;
-        }
+        vir_walk = e->vir_try;
         if (external && (!vir_walk || (y->flags & cc::AST_SYMBOL_FLAG_WEAK)))
             return false;
         /* each copy keeps a by-value record in the caller's frame, one per
@@ -2025,103 +2101,90 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
             if (codegen_type_is_record(c, pt) && codegen_type_size(c, pt) > 256)
                 return false;
         }
-        if constexpr (Target::is_vir) {
-            /* VIR: per call site by the callee's size with the callees it inlines itself
+        /* VIR: per call site by the callee's size with the callees it inlines itself
 		   (codegen_inline_size, bottom-up as LLVM), so nested copies cannot grow exponentially; a
 		   static function called once is its only copy, so inlined up to a large body
 		   (clang's last-call-to-static bonus) */
-            if (e->vir_try && e->unit->inline_sizes) {
-                uint32_t caller;
-                if (e->walk_state->inline_call) {
-                    caller = e->walk_state->inline_call->function;
-                } else {
-                    caller = e->walk_state->function_symbol;
-                }
-                /* Keep the ordinary/context budget when the caller already
+        if (e->vir_try && e->unit->inline_sizes) {
+            uint32_t caller;
+            if (e->walk_state->inline_call) {
+                caller = e->walk_state->inline_call->function;
+            } else {
+                caller = e->walk_state->function_symbol;
+            }
+            /* Keep the ordinary/context budget when the caller already
 			 * exceeds the large-copy budget: even one copy can grow its
 			 * allocation unit and register pressure substantially. */
-                bool once;
-                uint32_t size;
+            bool once;
+            uint32_t size;
 
-                codegen_function_walk_ensure(e->unit, c, caller);
-                once = (e->unit->once[s] & 1) &&
-                       y->sc == cc::AST_STORAGE_STATIC &&
-                       !codegen_symbol_attributes(c, s)->used &&
-                       e->unit->function_node_counts[caller] <=
-                           WALK_INLINE_ONCE_MAX;
-                /* a call in no loop is run seldom, so only a small callee earns
+            codegen_function_walk_ensure(e->unit, c, caller);
+            once =
+                (e->unit->once[s] & 1) && y->sc == cc::AST_STORAGE_STATIC &&
+                !codegen_symbol_attributes(c, s)->used &&
+                e->unit->function_node_counts[caller] <= WALK_INLINE_ONCE_MAX;
+            /* a call in no loop is run seldom, so only a small callee earns
 			 * its copy there, as gcc and clang weigh a call by how often it
 			 * runs; `inline` functions (in C++ templates and in-class ones
 			 * too) and constant arguments keep the larger limits */
-                /* (a switch is on the loop stack too; the entries of the callers
+            /* (a switch is on the loop stack too; the entries of the callers
 			 * stay on it inside an inlined copy) */
-                bool in_loop = false;
+            bool in_loop = false;
 
-                for (const auto &loop : common::vspan(
-                         e->walk_state->loop, e->walk_state->loop_count))
-                    in_loop |= loop.continue_label != 0;
-                lim = WALK_INLINE_VIR_MAX;
-                if (once)
-                    lim = WALK_INLINE_ONCE_MAX;
-                else if (!(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
-                                       cc::AST_SYMBOL_FLAG_LINKONCE)) &&
-                         !in_loop)
-                    lim = WALK_INLINE_VIR_OUTSIDE_LOOP_MAX;
-                /* codegen_inline_size includes the same constant-argument sites bottom-up,
+            for (const auto &loop :
+                 common::vspan(e->walk_state->loop, e->walk_state->loop_count))
+                in_loop |= loop.continue_label != 0;
+            lim = WALK_INLINE_VIR_MAX;
+            if (once)
+                lim = WALK_INLINE_ONCE_MAX;
+            else if (!(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
+                                   cc::AST_SYMBOL_FLAG_LINKONCE)) &&
+                     !in_loop)
+                lim = WALK_INLINE_VIR_OUTSIDE_LOOP_MAX;
+            /* codegen_inline_size includes the same constant-argument sites bottom-up,
 			 * so selected nested copies are included in the caller's bound. */
-                if (once) {
-                    size = 0;
-                } else {
-                    size = codegen_inline_size(e->unit, c, s);
-                }
-                if (!once && size > lim &&
-                    size <= WALK_INLINE_CONSTANT_FACTOR * WALK_INLINE_VIR_MAX &&
-                    codegen_inline_has_constant_argument(e->unit, c, s, call))
-                    lim = WALK_INLINE_CONSTANT_FACTOR * WALK_INLINE_VIR_MAX;
-                codegen_function_prepass_request(e, s);
-                if (!once && !wide && size > lim)
-                    return false;
-                if (wide)
-                    lim = WALK_INLINE_ONCE_MAX;
+            if (once) {
+                size = 0;
+            } else {
+                size = codegen_inline_size(e->unit, c, s);
             }
+            if (!once && size > lim &&
+                size <= WALK_INLINE_CONSTANT_FACTOR * WALK_INLINE_VIR_MAX &&
+                codegen_inline_has_constant_argument(e->unit, c, s, call))
+                lim = WALK_INLINE_CONSTANT_FACTOR * WALK_INLINE_VIR_MAX;
+            codegen_function_prepass_request(e, s);
+            if (!once && !wide && size > lim)
+                return false;
+            if (wide)
+                lim = WALK_INLINE_ONCE_MAX;
         }
         codegen_function_prepass_request(e, s);
         if (e->unit->function_node_counts[s] > lim)
             return false; /* (a tiny static function too, as clang: an empty stub drops its arguments) */
-        /* (VIR's instance accepts crc32q's asm: walk.h is included once
-           in the unity build, so this is tested here, not through a macro of walk.h) */
-        if constexpr (Target::is_vir) {
-            if (!wide &&
-                !(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
-                              cc::AST_SYMBOL_FLAG_LINKONCE)) &&
-                !codegen_statement_is_tiny(c, y->body, true))
-                return false;
-        } else {
-            if (!(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
-                              cc::AST_SYMBOL_FLAG_LINKONCE)) &&
-                !codegen_statement_is_tiny(c, y->body, false))
-                return false;
-        }
+        if (!wide &&
+            !(y->flags &
+              (cc::AST_SYMBOL_FLAG_INLINE | cc::AST_SYMBOL_FLAG_LINKONCE)) &&
+            !codegen_statement_is_tiny(c, y->body, true))
+            return false;
     }
     codegen_function_walk_ensure(e->unit, c, s);
     if (e->unit->symbol_flags[s] & CODEGEN_SYMBOL_NO_INLINE)
         return false;
-    if constexpr (Target::is_vir) {
-        if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
-            return false; /* (calls setjmp: prepass.c) */
-    }
+    /* VIR names each address-taken label once per function: no copies */
+    if (e->vir_try &&
+        (e->unit->node_flags[y->body] & CODEGEN_NODE_LABEL_ADDRESS))
+        return false;
+    if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
+        return false; /* (calls setjmp: prepass.c) */
     if (s == e->walk_state->function_symbol || e->walk_state->depth >= 16)
         return false;
-    if constexpr (Target::is_vir) {
-        if (e->vir_try && e->unit->inline_sizes &&
-            codegen_recursion_group(e->unit, c, s) ==
-                codegen_recursion_group(
-                    e->unit, c,
-                    e->walk_state->inline_call
-                        ? e->walk_state->inline_call->function
-                        : e->walk_state->function_symbol))
-            return false; /* (its own recursion group: codegen_recursion_group) */
-    }
+    if (e->vir_try && e->unit->inline_sizes &&
+        codegen_recursion_group(e->unit, c, s) ==
+            codegen_recursion_group(e->unit, c,
+                                    e->walk_state->inline_call
+                                        ? e->walk_state->inline_call->function
+                                        : e->walk_state->function_symbol))
+        return false; /* (its own recursion group: codegen_recursion_group) */
     for (walk_inline_call *I = e->walk_state->inline_call; I; I = I->outer)
         if (I->function == s)
             return false;
@@ -2487,9 +2550,10 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
 		   copy) */
         if (pa[i].slot) {
             bool byref = Target::op_byref(e, p);
-            codegen_debug_local_add(e, p, pa[i].slot, !Target::is_vir, byref);
+            codegen_debug_local_add(e, p, pa[i].slot, false, byref);
         }
-        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
+        /* (a parameter in a lowering's variable, VIR's: op_params narrowed it) */
+        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) && pa[i].slot &&
             KIND(c, c->syms[p].ty) == cc::AST_TYPE_FLOAT) {
             /* the double narrowed to the float the parameter is, in place */
             codegen_lvalue l = {
@@ -2548,37 +2612,6 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
 }
 
 /* for the walker files compiled on their own */
-template bool walk_branch_entry_check_t<x64_walk_target>(cc::Context *c,
-                                                         uint32_t n);
-template bool walk_call_can_inline_t<x64_walk_target>(codegen_context *e,
-                                                      uint32_t s,
-                                                      uint32_t call);
-template codegen_value
-walk_call_inline_t<x64_walk_target>(codegen_context *e, uint32_t n, uint32_t s);
-template void walk_cleanups_run_t<x64_walk_target>(codegen_context *e, int to);
-template void walk_initializer_emit_t<x64_walk_target>(codegen_context *e,
-                                                       const codegen_lvalue *d,
-                                                       cc::ast_qualified_type t,
-                                                       uint32_t init);
-template uint32_t walk_label_new_t<x64_walk_target>(codegen_context *e);
-template void walk_label_place_t<x64_walk_target>(codegen_context *e,
-                                                  uint32_t label);
-template int64_t walk_slot_permanent_t<x64_walk_target>(codegen_context *e,
-                                                        uint64_t size,
-                                                        uint32_t align);
-template int64_t walk_slot_permanent_kind_t<x64_walk_target>(codegen_context *e,
-                                                             uint64_t size,
-                                                             uint32_t align,
-                                                             int kind);
-template int64_t walk_slot_temporary_t<x64_walk_target>(codegen_context *e,
-                                                        uint64_t size,
-                                                        uint32_t align);
-template walk_state *walk_state_get_t<x64_walk_target>(codegen_context *e);
-template void walk_statement_emit_t<x64_walk_target>(codegen_context *e,
-                                                     uint32_t n);
-template bool walk_symbol_constant_get_t<x64_walk_target>(codegen_context *e,
-                                                          uint32_t s,
-                                                          codegen_value *v);
 template bool walk_branch_entry_check_t<virbuild_walk_target>(cc::Context *c,
                                                               uint32_t n);
 template bool walk_call_can_inline_t<virbuild_walk_target>(codegen_context *e,
@@ -2609,158 +2642,8 @@ template void walk_statement_emit_t<virbuild_walk_target>(codegen_context *e,
 template bool
 walk_symbol_constant_get_t<virbuild_walk_target>(codegen_context *e, uint32_t s,
                                                  codegen_value *v);
-template bool walk_branch_entry_check_t<a64_walk_target>(cc::Context *c,
-                                                         uint32_t n);
-template bool walk_call_can_inline_t<a64_walk_target>(codegen_context *e,
-                                                      uint32_t s,
-                                                      uint32_t call);
-template codegen_value
-walk_call_inline_t<a64_walk_target>(codegen_context *e, uint32_t n, uint32_t s);
-template void walk_cleanups_run_t<a64_walk_target>(codegen_context *e, int to);
-template void walk_initializer_emit_t<a64_walk_target>(codegen_context *e,
-                                                       const codegen_lvalue *d,
-                                                       cc::ast_qualified_type t,
-                                                       uint32_t init);
-template uint32_t walk_label_new_t<a64_walk_target>(codegen_context *e);
-template void walk_label_place_t<a64_walk_target>(codegen_context *e,
-                                                  uint32_t label);
-template int64_t walk_slot_permanent_t<a64_walk_target>(codegen_context *e,
-                                                        uint64_t size,
-                                                        uint32_t align);
-template int64_t walk_slot_permanent_kind_t<a64_walk_target>(codegen_context *e,
-                                                             uint64_t size,
-                                                             uint32_t align,
-                                                             int kind);
-template int64_t walk_slot_temporary_t<a64_walk_target>(codegen_context *e,
-                                                        uint64_t size,
-                                                        uint32_t align);
-template walk_state *walk_state_get_t<a64_walk_target>(codegen_context *e);
-template void walk_statement_emit_t<a64_walk_target>(codegen_context *e,
-                                                     uint32_t n);
-template bool walk_symbol_constant_get_t<a64_walk_target>(codegen_context *e,
-                                                          uint32_t s,
-                                                          codegen_value *v);
 
 /* what code outside the walker calls: this instantiation's target */
-VPRIV __attribute__((unused)) void walk_label_place(codegen_context *e,
-                                                    uint32_t label)
-{
-    return walk_label_place_t<x64_walk_target>(e, label);
-}
-
-VPRIV __attribute__((unused)) walk_state *walk_state_get(codegen_context *e)
-{
-    return walk_state_get_t<x64_walk_target>(e);
-}
-
-VPRIV __attribute__((unused)) void walk_context_free(codegen_context *e)
-{
-    return walk_context_free_t<x64_walk_target>(e);
-}
-
-VPRIV __attribute__((unused)) int64_t walk_slot_temporary(codegen_context *e,
-                                                          uint64_t size,
-                                                          uint32_t align)
-{
-    return walk_slot_temporary_t<x64_walk_target>(e, size, align);
-}
-
-VPRIV __attribute__((unused)) int64_t walk_slot_permanent(codegen_context *e,
-                                                          uint64_t size,
-                                                          uint32_t align)
-{
-    return walk_slot_permanent_t<x64_walk_target>(e, size, align);
-}
-
-VPRIV __attribute__((unused)) int64_t walk_slot_permanent_kind(
-    codegen_context *e, uint64_t size, uint32_t align, int kind)
-{
-    return walk_slot_permanent_kind_t<x64_walk_target>(e, size, align, kind);
-}
-
-VPRIV __attribute__((unused)) uint32_t walk_label_new(codegen_context *e)
-{
-    return walk_label_new_t<x64_walk_target>(e);
-}
-
-VPRIV __attribute__((unused)) uint32_t walk_user_label_find(codegen_context *e,
-                                                            uint32_t l)
-{
-    return walk_user_label_find_t<x64_walk_target>(e, l);
-}
-
-VPRIV __attribute__((unused)) void
-walk_initializer_emit(codegen_context *e, const codegen_lvalue *d,
-                      cc::ast_qualified_type t, uint32_t init)
-{
-    return walk_initializer_emit_t<x64_walk_target>(e, d, t, init);
-}
-
-VPRIV __attribute__((unused)) void
-walk_call_slot_argument(codegen_context *e, uint32_t fn, int64_t slot)
-{
-    return walk_call_slot_argument_t<x64_walk_target>(e, fn, slot);
-}
-
-VPRIV __attribute__((unused)) void walk_cleanup_call(codegen_context *e,
-                                                     uint32_t s)
-{
-    return walk_cleanup_call_t<x64_walk_target>(e, s);
-}
-
-VPRIV __attribute__((unused)) void walk_cleanups_run(codegen_context *e, int to)
-{
-    return walk_cleanups_run_t<x64_walk_target>(e, to);
-}
-
-VPRIV __attribute__((unused)) uint32_t walk_eh_call_node(codegen_context *e)
-{
-    return walk_eh_call_node_t<x64_walk_target>(e);
-}
-
-VPRIV __attribute__((unused)) bool walk_branch_entry_check(cc::Context *c,
-                                                           uint32_t n)
-{
-    return walk_branch_entry_check_t<x64_walk_target>(c, n);
-}
-
-VPRIV __attribute__((unused)) void walk_goto_emit(codegen_context *e,
-                                                  uint32_t label)
-{
-    return walk_goto_emit_t<x64_walk_target>(e, label);
-}
-
-VPRIV __attribute__((unused)) void walk_statement_emit(codegen_context *e,
-                                                       uint32_t n)
-{
-    return walk_statement_emit_t<x64_walk_target>(e, n);
-}
-
-VPRIV __attribute__((unused)) bool
-walk_symbol_constant_get(codegen_context *e, uint32_t s, codegen_value *v)
-{
-    return walk_symbol_constant_get_t<x64_walk_target>(e, s, v);
-}
-
-VPRIV __attribute__((unused)) bool
-walk_call_can_inline(codegen_context *e, uint32_t s, uint32_t call)
-{
-    return walk_call_can_inline_t<x64_walk_target>(e, s, call);
-}
-
-VPRIV __attribute__((unused)) codegen_value walk_call_inline(codegen_context *e,
-                                                             uint32_t n,
-                                                             uint32_t s)
-{
-    return walk_call_inline_t<x64_walk_target>(e, n, s);
-}
-
-VPRIV __attribute__((unused)) void walk_function_emit(codegen_context *e,
-                                                      uint32_t s)
-{
-    return walk_function_emit_t<x64_walk_target>(e, s);
-}
-
 VPRIV void virbuild_walk_call_slot_argument(codegen_context *e, uint32_t fn,
                                             int64_t slot)
 {
@@ -2782,6 +2665,11 @@ VPRIV uint32_t virbuild_walk_eh_call_node(codegen_context *e)
     return walk_eh_call_node_t<virbuild_walk_target>(e);
 }
 
+VPRIV uint32_t virbuild_walk_label_new(codegen_context *e)
+{
+    return walk_label_new_t<virbuild_walk_target>(e);
+}
+
 VPRIV void virbuild_walk_function_emit(codegen_context *e, uint32_t s)
 {
     return walk_function_emit_t<virbuild_walk_target>(e, s);
@@ -2799,12 +2687,21 @@ VPRIV int64_t virbuild_walk_slot_temporary(codegen_context *e, uint64_t size,
     return walk_slot_temporary_t<virbuild_walk_target>(e, size, align);
 }
 
+VPRIV void virbuild_walk_initializer_emit(codegen_context *e,
+                                          const codegen_lvalue *d,
+                                          cc::ast_qualified_type t,
+                                          uint32_t init)
+{
+    walk_initializer_emit_t<virbuild_walk_target>(e, d, t, init);
+}
+
 VPRIV uint32_t virbuild_walk_user_label_find(codegen_context *e, uint32_t l)
 {
     return walk_user_label_find_t<virbuild_walk_target>(e, l);
 }
 
-VPRIV void a64w_walk_function_emit(codegen_context *e, uint32_t s)
+VPRIV int64_t walk_slot_permanent(codegen_context *e, uint64_t size,
+                                  uint32_t align)
 {
-    walk_function_emit_t<a64_walk_target>(e, s);
+    return walk_slot_permanent_t<virbuild_walk_target>(e, size, align);
 }

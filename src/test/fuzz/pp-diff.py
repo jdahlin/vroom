@@ -14,15 +14,17 @@ vpp -E -P instead (spacing, indentation, blank lines).
 Inputs that clang rejects (non-zero status) are skipped, as are inputs that
 use __DATE__, __TIME__ or __TIMESTAMP__.  Mismatches (vpp differs, fails, or
 crashes where clang succeeds) are listed and copied to OUT (default
-build/src/fuzz/diff/) with the vpp message next to them.
+BUILD/fuzz/diff/) with the vpp message next to them.
 """
 import argparse, hashlib, os, shutil, subprocess, sys, tempfile
 from multiprocessing import Pool
 
 H = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(os.path.dirname(os.path.dirname(H)))	# src/test/fuzz/ -> the checkout
+sys.path.insert(0, f'{R}/bench')
+from hostenv import BUILD
 CL = '/opt/homebrew/opt/llvm/bin/clang'
-VPP = f'{R}/build/src/vpp'
+VPP = f'{BUILD}/vpp'
 NAMES = ['main', 'a.h', 'b.h', 'sys/c.h']
 SKIP = (b'__DATE__', b'__TIME__', b'__TIMESTAMP__')
 TEXT = '--text' in sys.argv
@@ -92,13 +94,13 @@ def inputs(paths):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-j', type=int, default=4)
-    ap.add_argument('--out', default=f'{R}/build/src/fuzz/diff')
+    ap.add_argument('--out', default=f'{BUILD}/fuzz/diff')
     ap.add_argument('--show', type=int, default=10)
     ap.add_argument('--text', action='store_true')
     ap.add_argument('paths', nargs='+')
     a = ap.parse_args()
     if not os.access(VPP, os.X_OK):
-        sys.exit(f'pp-diff: {VPP} missing (make -C src vcc)')
+        sys.exit(f'pp-diff: {VPP} missing (bench/vccbuild.py vcc)')
     ins = list(inputs(a.paths))
     with Pool(a.j) as pool:
         res = pool.map(check, ins, chunksize=8)

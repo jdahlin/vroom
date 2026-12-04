@@ -801,6 +801,26 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                           cc::ast_qualified_type result,
                                           const uint32_t *args, uint32_t n,
                                           uint32_t loc);
+CC_PRIVATE uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind,
+                                           unsigned imm, const uint32_t *args,
+                                           cc::ast_qualified_type result,
+                                           uint32_t loc);
+CC_PRIVATE uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
+                                         const uint32_t *args, uint32_t n,
+                                         unsigned lanes, unsigned bytes,
+                                         cc::ast_qualified_type result,
+                                         uint32_t loc);
+CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
+                                       cc::ast_qualified_type result,
+                                       uint32_t loc);
+CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
+                                            const cc::Builtin *b,
+                                            const uint32_t *argv, uint32_t loc);
+CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
+                                               const cc::Builtin *b,
+                                               cc::ast_qualified_type ft,
+                                               cc::ast_qualified_type rt,
+                                               cc::IdList *args, uint32_t loc);
 CC_PRIVATE uint32_t x86_header_call_build(cc::Context *c, const char *name,
                                           size_t length, const uint32_t *args,
                                           uint32_t n, uint32_t loc);
@@ -939,7 +959,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                              const uint32_t *atd, uint32_t nargs);
 CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::diag_record *d,
                                    uint32_t id);
-CC_PRIVATE void asm_label_parse(cc::Context *c, attrs *a);
+CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, attrs *a);
+CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s);
 CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
                                            uint32_t str, uint32_t loc);
 /* declspec.c */

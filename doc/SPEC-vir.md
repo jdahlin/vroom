@@ -44,12 +44,27 @@ macOS. All are little-endian with 64-bit pointers; VIR 1.0 assumes both.
 
 1.3 Not in 1.0 (a function that needs one of these is not built as VIR and
 takes the ordinary path): calls to `returns_twice` functions, `setjmp`,
-`alloca` and VLAs, `__int128`/`_BitInt` values wider than 64 bits, x87
+`alloca` and VLAs, `_BitInt` values wider than 64 bits, `__int128` on Windows x64, x87
 `long double` and binary128 as values, C vector types (VIR's own vectors,
 section 7.5, are made by the loop vectorizer only), `_Float16`, tail calls,
 `naked` functions, interrupt calling conventions, and (until the step that
 splits the target's asm handling, X6) inline assembly other than an empty
 barrier.
+
+1.3.1 `__int128` (x86-64 SysV and arm64): VIR has no 128-bit type.  The
+builder splits each value into two `i64` halves (`virbuild_wide_*` in
+`codegen/vir/lower-value.cpp`): `add`/`sub` with the carry or borrow as an
+`icmp` of the low halves, `*` as `mul` + `umulhi` + the two cross products,
+shifts by a constant as shift/or of the halves, by a variable count with
+`select`s on `count < 64` and `count & 63 != 0`, compares from the halves;
+`/`, `%` and conversions to and from `float`/`double` call the runtime's
+helpers (`__divti3`, `__udivti3`, `__modti3`, `__umodti3`, `__floattidf`,
+`__fixdfti`, ...).  As an argument or result it is two INTEGER pieces of a
+16-aligned group: SysV's two registers or memory, AAPCS64's even-numbered
+pair of x registers (C.8-C.9) or a 16-aligned stack slot, a result in
+`rax:rdx` / `x0:x1`; the calls are a `call` of type `multi` with two
+`proj`s.  Both lowerings see only `i64`s.  Not yet: Windows x64 (by
+reference), with `long double` (its helpers).
 
 1.4 Non-goals of 1.0: an on-disk binary form, a stable C API for outside
 users, cross-function optimization, loop transformations.
@@ -334,6 +349,8 @@ other than to equal values, must clear its UB flags (R2).
 | 42 | `fsqrt` | f32 f64 | v:T | - | - | P/F | IEEE square root |
 | 43 | `fext` | f64 | v:f32 | - | - | P/F | Exact widening |
 | 44 | `ftrunc` | f32 | v:f64 | - | - | P/F | Rounded narrowing |
+| 98 | `hext` | f32/f64 | v:i32 | - | - | P/F | A half's bits (low 16) widened exactly (7.6) |
+| 99 | `htrunc` | i32 | v:f32/f64 | - | - | P/F | Rounded to a half, its bits zero-extended (7.6) |
 | 45 | `s2f` | f32 f64 | v:i32 or i64 | - | - | P/F | Signed integer to float, rounded |
 | 46 | `u2f` | f32 f64 | v:i32 or i64 | - | - | P/F | Unsigned integer to float, rounded |
 | 47 | `f2s` | i32 i64 | v:f32 or f64 | - | - | U | Truncation toward zero; NaN or a result out of range is immediate UB |
@@ -356,13 +373,21 @@ other than to equal values, must clear its UB flags (R2).
 | 64 | `call` | void, a piece type, or multi | v:ptr callee | @x signature | @x arguments | C | Section 9. Direct when `a` is a `symaddr` with addend 0 |
 | 65 | `va_start` | void | v:ptr va_list | - | - | W | Initialize the `va_list` at `a` |
 | 66 | `va_arg` | ptr | v:ptr va_list | @x one argument group | - | R,W,U | Address of the next variadic argument as that group passes it; advances the list |
-| 67 | `tlsaddr` | ptr | # emitter ref | # model (0 local-exec, 1 initial-exec, 2 general dynamic) | - | R | Address of a thread-local; based on its symbol |
+| 67 | `tlsaddr` | ptr | # emitter ref | # model (0 local-exec, 1 initial-exec, 2 general dynamic, 3 Darwin's TLV thunk) | - | R | Address of a thread-local; based on its symbol |
 | 68 | `asm` | void or multi | # asm template id | @x operands | - | C or less (8.6) | Inline assembly without label operands |
 | 69 | `barrier` | void | - | - | - | R,W | Reads and writes all exposed memory; no code |
 | 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)` |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
+| 98 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
+| 99 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
+| 100 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
+| 101 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
+| 102 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
+| 105 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
+| 104 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
+| 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
 | 80-86 | terminators | | | | | T | Section 8 |
-| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the eight bytes of `b`, least significant first. Zero-extended result, no initial or final complement. |
+| 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is
@@ -434,6 +459,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 79 | `vreduce` | `i32` `i64` | the vector of such lanes | - | - | P | The lanes' wrapping sum |
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
+| 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -443,6 +469,58 @@ preserve the lane's bits, including NaN payloads and signed zeros.
 slot is 16 bytes (15.2), and no v register keeps a vector across a call. A
 target may still report float registers as callee-saved (arm64's v8-v15, low
 halves only) for a function in which no vector is live across a call.
+
+### 7.6 Floating types without a VIR type
+
+Draft (2026-12-03).  VIR has `f32` and `f64` only; the C types beyond them are
+lowered by the builder (`codegen/vir/lower-soft-float.cpp`) onto existing types:
+
+7.6.1 IEEE binary128 (`long double` on arm64 Linux, `__float128`) is a 16-byte
+object in a slot, as a record.  By value it is an `i64x2` in class `v128` (one
+q register, AAPCS64 C.3-C.4); a homogeneous aggregate of binary128 members (or
+of 16-byte vectors) is up to four `v128` pieces.  Its arithmetic, comparisons
+and conversions are calls of the runtime's helpers (`__addtf3`, `__lttf2`,
+`__extenddftf2`, `__fixtfdi`, ...), negation and `fabs` a change of the sign
+bit, conversion to `_Bool` a test of the bits but the sign.  x86-64's x87
+`long double` is 7.6.3.
+
+7.6.2 A half (`_Float16`, `__bf16`) is an `i32` holding its bits in the low 16,
+the upper 16 zero.  By value it is the low 16 bits of an `f32` in class `f32`
+(an h register on arm64, the low lane of an xmm register on x86-64): `bitcast`
+at the call boundary, masked on entry.  Its arithmetic is `f32`'s: each operand
+widened, one `f32` operation, the result rounded back, as clang without
+FEAT_FP16.  `hext` widens a `_Float16` exactly to `f32` or `f64`, `htrunc`
+rounds an `f32` or `f64` to one (arm64: `fcvt`); x86-64 calls
+`__extendhfsf2`/`__truncsfhf2`/`__truncdfhf2` instead.  A `__bf16` widens by a
+shift into an `f32`'s high half and rounds through `__truncsfbf2` or
+`__truncdfbf2`.  Integer conversions go through `f32`.
+
+7.6.3 x86-64's x87 `long double` (80 bits: 64 of significand with an
+explicit integer bit, 15 of exponent, the sign; MinGW-w64's too) is a 16-byte
+object in a slot, its value in bytes 0-9, as on the direct emitter.  Its
+arithmetic is the target instruction `x87` (#108) on objects' addresses: `a`
+the object it writes (or reads, for a result in a register), `b` the other
+operand, `c` what it does (`VIR_X87_*`, include/vir/vir.h): `add` `sub` `mul`
+`div` (`*a = *a op *b`; the builder copies the left operand to a new object
+first), `neg` and `sqrt` (`*a = op *b`), `fromfloat` (`*a` = the `f32` or `f64`
+`b`), `fromint` (`*a` = the `i64` `b`, signed), `tofloat` (the `f32` or `f64`
+result), `toint` (a signed integer of 2, 4 or 8 bytes, bits 8-11 of `c`, the
+widths LLVM picks so that an out-of-range value gives clang's: a signed char or
+short as 16 bits, an unsigned one as 32, an unsigned int as 64; `b` 16 bytes of
+scratch for the control word), `compare` (`i32` 0 or 1, fcmp's condition in
+bits 8-11) and `test` (`*a != 0`, a NaN true).  An unsigned 64-bit conversion
+is the builder's: from 2^63 up less 2^63 and the top bit set after, and to x87
+2^64 added back when `fild` took the top bit as a sign.  Negation and `fabs`
+change bit 15 of the high word.  It reads and writes memory (R, W), so it
+stays in order with the loads and stores of the objects; the x87 register
+stack is empty before and after each one.  By value (System V) an argument is
+in memory (class X87, X87UP: MEMORY for an argument), a result in `st(0)` (a
+complex `long double` in `st(0)`, `st(1)`): a register group of one or two
+`v128` pieces with flag `vir::GROUP_X87` (bit 1 of a group's flags), which the
+x86-64 lowering moves between `xmm0`/`xmm1` and the x87 stack through 16 or
+32 bytes below `rsp`, after the call and before the return.  Conversions to
+and from binary128, the halves and `__int128` are calls of the runtime's
+helpers (`__extendxftf2`, `__fixxfti`, ...).
 
 ## 8. Control flow
 
@@ -491,6 +569,19 @@ instruction's results, in order (`void` for none, one result directly for one,
 operand is a memory operand, C without the "may not return" part; otherwise P
 with respect to memory but never removed or duplicated.
 
+In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
+the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
+the words in codegen/vir/preir.h): a descriptor also holds the register it
+fixed the operand to and the operand's kind (register, vector register,
+memory, immediate, zero), immediates and zero are constant inputs that need
+no register, an in-out output is an input with its output's register, and
+the list ends with the integer and float registers the statement clobbers,
+its outputs' among them.  An asm goto's register outputs go through slots:
+the lowering stores them on every way out, and the asmgoto has no results.
+On x86-64 a register letter (a b c d S D) fixes its register; constraint
+alternatives, flag outputs (`=@cc`), the x87 stack and `A` stay with the
+direct emitter.
+
 8.7 Loops may run forever, and an infinite loop without effects is defined
 behaviour (it must not be removed).
 
@@ -502,7 +593,7 @@ personality routine in `personality` and may use:
 |---|---|---|---|---|---|
 | 90 | `invoke` | v:ptr callee | sig | @x | A terminator: a `call` (section 9's values and flags) with two successors.  `extra[c]` = n, the n values, then the normal block and the unwind block.  Text: `invoke CALLEE %sig (VALUES) -> bN unwind bM [FLAGS]` |
 | 91 | `resume` | v:ptr | - | - | A terminator: continue unwinding with the exception (`_Unwind_Resume`) |
-| 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all.  Text: `landingpad [cleanup] [catch @T \| catchall]...` |
+| 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all, or a filter: `LANDINGPAD_FILTER` (bit 31) with its type count, then each type's symbol + 1 (the clause count counts words; selector negative when the filter matched no type).  Text: `landingpad [cleanup] [catch @T \| catchall \| filter(@T...)]...` |
 | 93 | `ehtypeid` | @sym | - | - | `i32`: the selector a landing pad has when the clause catching `@sym` matched |
 
 - A **landing pad** is a block with `VB_LPAD` (text: `lpad` after the block
@@ -535,13 +626,14 @@ and is opaque to passes. Layout at its extra offset:
 argument groups. A group is two words:
 
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits
-  each (8-23), flags (24-31: bit 0 unnamed/variadic argument);
+  each (8-23; pieces 4 to 7 have the class of piece 3), flags (24-31: bit 0
+  unnamed/variadic argument, bit 1 a result on the x87 stack, 7.6.3);
 - word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
 |---|---|---|
 | `VG_NONE` | Nothing passed (void result, empty record) | None |
-| `VG_REG` | `n` pieces in registers (1-4) | One value per piece |
+| `VG_REG` | `n` pieces in registers (1-8; AAPCS64's boolean vector result of 5 to 7 lanes is that many in x0-x6; 0 for an empty C record of size 0, which takes no register and no stack) | One value per piece |
 | `VG_MEM` | By value in the argument area, `size` bytes | One `ptr`: the bytes to copy (call) or their address (param) |
 | `VG_SRET` | Result returned in memory the caller provides | One `ptr`: the result object; the result group only |
 
@@ -816,8 +908,8 @@ them is run with two seeds and the outputs compared.
 13.6 Built-in externs, the only observable channel besides the exit status:
 `@vir.out_i64(i64)`, `@vir.out_f64(f64)`, `@vir.out_bytes(ptr, i64)`,
 `@malloc`, `@free`, `@abort`, `@exit`. Volatile accesses are logged as events.
-A call to any other extern, `asm`, `asmgoto`, `tlsaddr`, `frameaddr` and
-`retaddr` stop the run with `unsupported`, exit status 3.
+A call to any other extern, `asm`, `asmgoto`, `tlsaddr`, `frameaddr`,
+`retaddr`, `alloca`, `stacksave` and `stackrestore` stop the run with `unsupported`, exit status 3.
 
 13.7 Calls between functions of the unit pass group values directly; no
 register assignment is modelled. `va_start`/`va_arg` use an interpreter list
@@ -1155,13 +1247,17 @@ reload. One is kept across an edge only into a block with one predecessor, or
 into a loop header when its next use is inside the loop. No other value is
 rematerialized in 1.0.
 
-15.10 **Inline assembly** (after X6). The operands' classes, fixed registers,
+15.10 **Inline assembly**. The operands' classes, fixed registers,
 tied outputs and the clobber mask are constraints as in 15.6 step 1. An
 operand that allows both a register and memory takes a register if its value
 is in one or one is free; else memory through the value's slot; else a
 register by eviction. An early-clobber output takes a register no input of
 the instruction holds. Operands that cannot be satisfied with every other
 value evicted are an error.
+The compiler's builder (arm64, x86-64) fixes every register operand itself (8.6), so the
+allocator sees an asm as a call with its own convention: fixed operands, a
+fixed result (per `proj`), the clobber mask; the alternatives above are for
+a builder that leaves the choice to the allocator.
 
 15.12 **Shrink-wrapping** (on request: `vir_aopt.shrink`; numbered after 15.11, which
 follows). The **save point** S is the block that dominates every block that
@@ -1262,7 +1358,7 @@ requires that `virtest` never crashes.
 | Blocks | 2^24 |
 | Block parameters | 65,535 per block |
 | Slots | 2^24; size below 2^40 |
-| Signature groups | 65,535; pieces per group 4; memory group size below 2^28 |
+| Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |
 

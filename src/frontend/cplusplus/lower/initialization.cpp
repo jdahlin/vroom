@@ -781,6 +781,10 @@ uint32_t c_lowering::class_argument(uint32_t argument, qualified_type parameter,
 {
     if (passed_indirectly(parameter))
         return indirect_argument(argument, parameter, at);
+    /* a placement argument kept for the deallocation function: its saved bits */
+    for (size_t i = 0; i < saved_arguments.size(); i++)
+        if (saved_arguments[i] == argument)
+            return saved_argument(i);
     const semantic_node &x = node(argument);
     cc::ast_qualified_type t = type(x.type, at);
     uint32_t held = full_expression_temporary(t);
@@ -800,6 +804,11 @@ uint32_t c_lowering::class_argument(uint32_t argument, qualified_type parameter,
 uint32_t c_lowering::indirect_argument(uint32_t argument,
                                        qualified_type parameter, token_index at)
 {
+    /* a placement argument kept for the deallocation function: its temporary */
+    for (size_t i = 0; i < saved_arguments.size(); i++)
+        if (saved_arguments[i] == argument)
+            return address_of(saved_argument(i),
+                              pointer_to(type(parameter, at)));
     uint32_t held = temporary_object(argument);
     if (!held)
         return 0;

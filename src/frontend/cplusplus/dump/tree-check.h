@@ -401,7 +401,9 @@ struct tree_checker {
         case semantic_kind::exception_object:
             break;
         case semantic_kind::try_statement:
-            child(n, node.a, tree_sort::statement, false, "compound-statement");
+            /* (a function-try-block's: the function_body's a) */
+            child(n, node.a, tree_sort::statement, function_handlers(n),
+                  "compound-statement");
             list(n, tree_sort::statement, "handler");
             break;
         case semantic_kind::handler:
@@ -504,8 +506,16 @@ struct tree_checker {
                   "member initializations");
             child(n, node.c, tree_sort::statement, true,
                   "subobject destructions");
+            child(n, node.d, tree_sort::statement, true,
+                  "function-try-block handlers");
             break;
         }
+    }
+    /* whether try_statement n is a function_body's d */
+    bool function_handlers(uint32_t n) const
+    {
+        const semantic_node &t = analysis.semantics[n];
+        return t.kind == semantic_kind::try_statement && !t.a;
     }
 };
 

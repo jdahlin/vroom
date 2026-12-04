@@ -89,6 +89,18 @@ static void divisor64(uint64_t d)
         if (multiple!=UINT64_MAX) check64(multiple+1,d,&r);
     }
 }
+/* the walker's register budget as a target reports it: the free ones of
+ * an eight-register pool (x86-64's direct emitter, now deleted, had this
+ * pool; the check is the walker's, so any target's count will do) */
+struct pool_target {
+    static int op_nfree(codegen_context *e)
+    {
+        const int regs[]={RAX,RCX,RDX,RSI,RDI,R8,R9,R10};
+        int n=0;
+        for (unsigned j=0;j<8;j++) n += !(e->x64_context->temporaries_in_use & (1u<<regs[j]));
+        return n;
+    }
+};
 static void pressure(void)
 {
     codegen_unit emit={0};
@@ -106,7 +118,7 @@ static void pressure(void)
                 /* Independently model the peak: optional input materialization,
                  * a saved numerator when needed, and the large multiplier. */
                 unsigned peak=materialize + (add || rem) + 1;
-                assert(walker_divide_unsigned_constant_check<x64_walk_target>(&e,a,&r) == (count>=peak));
+                assert(walker_divide_unsigned_constant_check<pool_target>(&e,a,&r) == (count>=peak));
                 assert(a64_udivconst_ok(&e,a,&r) == (count>=peak));
             }
         }

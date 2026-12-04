@@ -20,7 +20,7 @@ For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1
 Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a native C program:
 
 ```sh
-make -C src -j 6 vcc
+python3 bench/vccbuild.py -j 6 vcc
 case "$(uname -s)" in
   Linux) export PATH="$PWD/build/linux/src:$PATH" ;;
   Darwin) export PATH="$PWD/build/src:$PATH" ;;
@@ -39,7 +39,7 @@ bench/vccd-kbuild.sh work/build-X -j 6
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
 ```
 
-Build the C and C++ source refactoring tool separately with `make -C src -j 6 vref`. It previews local renames, signature changes and statement extraction as unified diffs. [vref commands and supported forms](doc/vref.md)
+Build the C and C++ source refactoring tool separately with `bench/vccbuild.py -j 6 vref`. It previews local renames, signature changes and statement extraction as unified diffs. [vref commands and supported forms](doc/vref.md)
 
 ## Compiler status
 
@@ -60,7 +60,7 @@ bench/vir-test.py -j 6       # Check the IR parser, printer and verifier
 bench/vbench.py gate         # Compare instructions against the merge base (1% budget)
 ```
 
-Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For sanitizer builds, use `make -C src -j 6 vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For sanitizer builds, use `bench/vccbuild.py -j 6 vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
 
 ## Repository layout
 
@@ -81,7 +81,7 @@ Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For
 | [src/test/](src/test/) | test suites (own, plus vendored gcc c-torture, tcc tests2 and others) |
 | [src/test/fuzz/](src/test/fuzz/) | libFuzzer targets for the lexer, preprocessor and diagnostics |
 | [contrib/wasm/](contrib/wasm/) | vcc built as WebAssembly for the browser |
-| [contrib/phase1/](contrib/phase1/) | phase 1's clang-based tools (`vroomd`, `vroom-cc`) |
+| [contrib/phase1/](contrib/phase1/) | `vroom-ld`, the ld.lld wrapper the -O0 kernel build links with |
 | [bench/](bench/) | harnesses: parity against clang, test runners, benchmarks, kernel build and boot |
 | [ci/](ci/), [env/](env/) | CI scripts, kernel configs and the Linux/macOS environments |
 | [patches/](patches/) | kernel build patches |

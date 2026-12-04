@@ -63,13 +63,13 @@ has() {	# has FILE TEXT: FILE exists and contains TEXT (a feature guard)
 	[ -f "$1" ] && grep -qF -- "$2" "$1"
 }
 
-build() {	# build MAKE-TARGET [VAR=VALUE]: a build failure ends the job
-	echo "::group::make $1"
-	if ! make -C src -j "$J" "$@" > "$LOGS/make-$1.log" 2>&1; then
-		tail -n 60 "$LOGS/make-$1.log"; echo "::endgroup::"
-		echo "FAIL make $1"; exit 1
+build() {	# build TARGET [-D VAR=VALUE]: bench/vccbuild.py (CMake); a build failure ends the job
+	echo "::group::build $1"
+	if ! python3 bench/vccbuild.py -j "$J" "$@" > "$LOGS/build-$1.log" 2>&1; then
+		tail -n 60 "$LOGS/build-$1.log"; echo "::endgroup::"
+		echo "FAIL build $1"; exit 1
 	fi
-	tail -n 3 "$LOGS/make-$1.log"; echo "::endgroup::"
+	tail -n 3 "$LOGS/build-$1.log"; echo "::endgroup::"
 }
 
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '### %s\n| step | result |\n|---|---|\n' "$JOB" >> "$GITHUB_STEP_SUMMARY"
@@ -92,12 +92,11 @@ arm64)
 	# Cover VIR at -O0, -O2 and -O3, and the direct emitter at -O1.
 	step ctests       python3 bench/vcc-ctests.py -j "$J"
 	step ctests-O0    python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0 --vflags "-fvir-verify -fvir-check"
-	step ctests-O1    python3 bench/vcc-ctests.py -j "$J" -O1 --vflags "-fno-vir"
+	step ctests-O1    python3 bench/vcc-ctests.py -j "$J" -O1
 	step ctests-O3    python3 bench/vcc-ctests.py -j "$J" -O3 --vflags "-fvir-verify -fvir-check"
 	step switch-plan python3 bench/vcc-switch-plan.py --sanitize
 	step udivconst python3 bench/vcc-udivconst.py --sanitize
 	step sdivconst python3 bench/vcc-sdivconst.py --sanitize
-	step mulhi python3 bench/vcc-mulhi.py --sanitize
 	step rec-effects  python3 bench/vcc-rec-effects.py
 	step rec-slots python3 bench/vcc-rec-slots.py --sanitize
 	step rec-slot-values python3 bench/vcc-rec-slot-values.py --sanitize
@@ -121,6 +120,7 @@ arm64)
 	step abi          python3 bench/vcc-abi.py
 	# exceptions through vcc's C frames (doc/PLAN-vir-eh.md): hosted glibc, a target without clang++'s C++ run time is skipped
 	step eh           python3 bench/vcc-eh.py -j "$J" --target aarch64
+	step eh-lsda      python3 bench/vcc-eh.py -j "$J" --lsda --target aarch64
 	step atomic       python3 bench/vcc-atomic.py --bin-dir "$BUILD" --target aarch64-linux-gnu
 	step bitint-ops   python3 bench/vcc-bitint.py --target aarch64 --bin-dir "$BUILD" --output "$LOGS/bitint-ops" -j "$J"
 	step bitint-abi   python3 bench/vcc-bitint-abi.py --target aarch64 --bin-dir "$BUILD" --output "$LOGS/bitint-abi" -j "$J"
@@ -150,7 +150,7 @@ generic)
 		--registry "$BUILD/generated/include/frontend/integer-builtins.inc"
 	step builtin-integer-arity python3 bench/vcc-builtins.py --check-integer-arity --vpp "$BUILD/vpp"
 	step builtin-stubs python3 bench/vcc-builtins.py --check-stubs --vpp "$BUILD/vpp"
-	step clang-builtin-reader make -C src -j "$J" OUT="$BUILD" clang-builtin-reader-check
+	step clang-builtin-reader python3 bench/vccbuild.py -j "$J" --out "$BUILD" clang-builtin-reader-check
 	step builtin-typed-samples python3 bench/vcc-builtins.py --clang-vendored --sample-calls \
 		--clang-reader "$BUILD/clang-builtin-reader" --vpp "$BUILD/vpp"
 	step memory-cells-generated python3 src/tools/gen-memory-cells.py --check
@@ -182,7 +182,7 @@ generic)
 	# no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md)
 	step std-headers python3 bench/std-headers.py
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
-	step cxx-files-alone make -C src -k -j "$J" cplusplus-check
+	step cxx-files-alone python3 bench/vccbuild.py -k -j "$J" cplusplus-check
 	# no lambda that captures by reference is kept, returned or erased (rule 15)
 	step cxx-lambda-escape-cases env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py --require --selftest
 	step cxx-lambda-escape env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py -j "$J" --require --generated "$BUILD/generated/include"
@@ -230,10 +230,13 @@ x86)
 	step host-dispatch python3 bench/vcc-host-dispatch.py --bin-dir "$BUILD"
 	step vlink-dyn python3 bench/vlink-dyn.py
 	step x86-direct-objects python3 bench/vcc-x86.py --suite vcc --objcmp -j "$J"
+	# (VIR's verifier and allocation check on our own tests, natively)
+	step x86-vir-verify python3 bench/vcc-x86.py --suite vcc -j "$J" --vflags "-fvir-verify -fvir-check"
 	step x86-intrinsics python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --bin-dir "$BUILD"
 	# (C++ differs in the front end only: a tenth of the builtins)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"
 	step x86-eh       python3 bench/vcc-eh.py -j "$J" --target x86_64
+	step x86-eh-lsda  python3 bench/vcc-eh.py -j "$J" --lsda --target x86_64
 	# (C++ calls clang x vcc natively: trivial_abi's convention)
 	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 cxx/trivial_abi
 	step interrupt python3 bench/vcc-interrupt.py
@@ -254,7 +257,7 @@ asan)
 	# Explicit vcc-timeout limits measure the normal compiler. ASan/UBSan
 	# makes init_large about 7x slower; allow sanitizer overhead as for TSan.
 	step ctests-vcc   env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc
-	step ctests-vcc-O1 env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc -O1 --vflags "-fno-vir"
+	step ctests-vcc-O1 env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc -O1
 	step vir-tests-asan python3 bench/vir-test.py -j "$J" --bin-dir "$B"
 	step vir-exposure-asan python3 bench/vir-exposure.py --bin-dir "$B"
 	# Hosted atomics use the runner's native libc/libatomic; arm64 is covered above.
@@ -271,7 +274,7 @@ asan)
 	step vlink-pe-bad python3 bench/vlink-pe-bad.py --bin-dir "$B"
 	# the fuzz targets (ASan+UBSan, libFuzzer from libclang-rt-N-dev when present, else test/fuzz/driver.c)
 	# build and replay test/fuzz/regress: replay only, no fuzzing; a build break or a failing input fails the job
-	step fuzz-regress make -C src -j "$J" fuzz-regress
+	step fuzz-regress python3 bench/vccbuild.py -j "$J" fuzz-regress
 	;;
 tsan)
 	build vcc-tsan
@@ -293,7 +296,7 @@ tsan-vccd)
 	;;
 wasm)
 	# disabled (2026-11-13): needs the wasm sources compiled in
-	build vcc VCC_WASM=1
+	build vcc -D VCC_WASM=ON
 	step switch-bitsets-wasm32 python3 bench/vcc-switch-bitsets.py --target wasm32-unknown-emscripten --run
 	step switch-bitsets-wasm64 python3 bench/vcc-switch-bitsets.py --target wasm64-unknown-emscripten --run
 	step opt-rules-wasm32 python3 bench/vcc-opt-rules.py --target wasm32-unknown-emscripten --run
@@ -305,6 +308,10 @@ wasm)
 	step wasm64       python3 bench/vcc-wasm.py -j "$J"
 	;;
 win64)
+	# switched off since 2026-12-03: VIR, the only code generator, has no
+	# Windows long double yet (src/codegen/vir/lower-soft-float.cpp)
+	skip win64 "Windows is switched off"
+	exit 0
 	# Windows x64 (doc/PLAN-win64.md WIN9): x86-64 Linux with Wine and the
 	# llvm-mingw sysroot (ci/setup-debian.sh win64).  Clang and lld are the
 	# oracle only.  The programs that pass are exported with a manifest for

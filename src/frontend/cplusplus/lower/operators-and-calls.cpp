@@ -319,8 +319,10 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         cc::ast_qualified_type pointer = pointer_to(t);
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
+    /* (n.d: a member's store of its initialization, subobject_store: the
+       value is the member's, [dcl.init.aggr]/4.2, not a temporary) */
     bool destroyed =
-        !n.c && !is_glvalue(right) &&
+        !n.c && n.d != 1 && !is_glvalue(right) &&
         record(right.type).kind == type_kind::class_type &&
         analysis.entity_table[record(right.type).entity].details().destructor &&
         (right.kind == semantic_kind::initializer_list ||

@@ -1059,6 +1059,12 @@ static __attribute__((noinline)) uint32_t primary_unbound_parse(cc::Context *c,
     {
         const cc::Builtin *b = cc::builtin_lookup(id);
 
+        /* (an x86 builtin elsewhere: unknown, as clang) */
+        if (b && !CC_X86_64(c) && !strncmp(b->name, "__builtin_ia32_", 15))
+            b = nullptr;
+        /* (an arm builtin on x86-64 too) */
+        if (b && CC_X86_64(c) && !strncmp(b->name, "__builtin_arm_", 14))
+            b = nullptr;
         if (b && cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
             return cc::builtin_call_build(c, b, loc);
     }

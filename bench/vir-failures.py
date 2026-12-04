@@ -4,9 +4,9 @@
   bench/vir-failures.py [-j N] [-n N] [--sets LIST] [--bin-dir DIR] [--level -O2|-O3] [--top K]
 
 Compiles TUs with `vpp -S -O2 -fvir-stats` (doc/OPTIMIZATION.md): every
-function the VIR builder or lowering cannot handle is compiled by the direct
-emitter, and vcc prints per TU how many and why (src/codegen/vir/failure.h,
-build-attempt.c).  This sums that over a set of TUs and prints the reasons, most
+function the VIR builder or lowering cannot handle is an error (there is no
+other code generator), and vcc prints per TU how many and why
+(src/codegen/vir/failure.h, build-attempt.cpp).  This sums that over a set of TUs and prints the reasons, most
 frequent first, with one example function and what the reason leaves out.
 
 Sets (--sets, comma separated; default all that exist on this machine):
@@ -21,8 +21,11 @@ A set whose files are not on this machine is named as missing, not an error.
 -j N   parallel vpp processes (default 3)
 --keep-g       keep -g in postgres' flags (it builds with -g; VIR lowers the same functions
                with or without it, so -g is removed by default: line tables cost time)
---bin-dir DIR  tools from DIR (default build/src, or $VCC_BIN)
+--bin-dir DIR  tools from DIR (default hostenv.BUILD, or $VCC_BIN)
+--list REASON  also print every TU:function that fails for REASON
 --level L      the level, -O2 (default) or -O3 (with the vectorizer); x86-64 lowers the same way
+--target T     the suites for target T instead of aarch64-linux-gnu (x86_64-linux-gnu,
+               x86_64-w64-mingw32, ...): what x86-64's lowering cannot compile
 Counts are functions, not TUs.  A TU vpp rejects (exit status != 0) is listed
 as failed and counted only as far as vpp reported.
 """
@@ -49,6 +52,10 @@ SAMPLE = option('-n', 150, int)
 SETS = option('--sets', '', str)
 LEVEL = option('--level', '-O2', str)
 TOP = option('--top', 0, int)
+TARGET = option('--target', '', str)
+if TARGET == 'x86_64':
+    TARGET = 'x86_64-linux-gnu'
+LIST = option('--list', '', str)
 KEEPG = '--keep-g' in sys.argv
 if KEEPG:
     sys.argv.remove('--keep-g')
@@ -96,7 +103,10 @@ def set_suites():
                 fl = ct.exec_marks(src)[0]
             else:
                 fl = ['-fdollars-in-identifiers'] if name.startswith('76_dollars') else []
-            out.append((f'{s}/{name}', ct.BASE + ct.CLFL + fl + [path], os.path.dirname(path)))
+            base = ct.BASE
+            if TARGET:
+                base = [f'--target={TARGET}'] + [a for a in base if not a.startswith('--target=')]
+            out.append((f'{s}/{name}', base + ct.CLFL + fl + [path], os.path.dirname(path)))
     return (out, None) if out else (None, 'src/test has no C files')
 
 
@@ -148,7 +158,7 @@ ALL = {'suites': set_suites, 'kernel': set_kernel, 'postgres': set_postgres, 'sq
 
 # ---- running
 
-TOTAL = re.compile(r'^vcc vir: attempted=(\d+) lowered=(\d+) built=(\d+) fallback=(\d+)$')
+TOTAL = re.compile(r'^vcc vir: attempted=(\d+) lowered=(\d+) failed=(\d+)$')
 REASON = re.compile(r'^vcc vir-failure: reason=(\S+) count=(\d+) example=(\S*) detail=(.*)$')
 
 
@@ -179,20 +189,21 @@ def table(name, jobs, res):
     bad = [r for r in res if not r[2]]
     att = sum(r[2][0] for r in ok)
     low = sum(r[2][1] for r in ok)
-    blt = sum(r[2][2] for r in ok)
-    fb = sum(r[2][3] for r in ok)
+    fb = sum(r[2][2] for r in ok)
     cnt, ex, nt = Counter(), {}, Counter()
     for label, rc, tot, reasons, _, _ in ok:
         for reason, n, fn, detail in reasons:
             cnt[reason] += n
             nt[reason] += 1
             ex.setdefault(reason, (f'{label}:{fn}', detail))
+            if reason == LIST:
+                print(f'   {reason}: {label}:{fn} x{n}  [{detail}]')
     print(f'\n== {name}{" (-g removed from the flags)" if name == "postgres" and not KEEPG else ""}: {len(jobs)} TUs, {len(bad)} without a statistic '
           f'(vpp failed or timed out), {sum(1 for r in ok if r[1])} more exited nonzero after printing one')
     print(f'   functions: {att} attempted, {low} through VIR ({100 * low / max(att, 1):.1f} %), '
-          f'{fb} fell back to the direct emitter, {blt} built only')
+          f'{fb} failed (errors)')
     if not cnt:
-        print('   no fallbacks')
+        print('   no failures')
     else:
         w = max(len(k) for k in cnt)
         print(f'   {"reason":<{w}} {"functions":>9} {"TUs":>5}  example (TU:function)  [detail]')
@@ -200,17 +211,17 @@ def table(name, jobs, res):
             print(f'   {k:<{w}} {n:>9} {nt[k]:>5}  {ex[k][0]}' + (f'  [{ex[k][1]}]' if ex[k][1] else ''))
     for r in bad[:5]:
         print(f'   no statistic: {r[0]} (exit {r[1]}) {r[5].strip()[-160:]!r}')
-    return cnt, ex, (att, low, fb, blt)
+    return cnt, ex, (att, low, fb)
 
 
 def main():
     if not os.path.exists(VPP):
-        sys.exit(f'{VPP}: not built (make -C src -j 3 vcc OUT=DIR, then --bin-dir DIR)')
+        sys.exit(f'{VPP}: not built (bench/vccbuild.py --out DIR vcc, then --bin-dir DIR)')
     want = [s for s in SETS.split(',') if s] or list(ALL)
     unknown = [s for s in want if s not in ALL]
     if unknown:
         sys.exit(f'unknown set {unknown[0]}; sets: {", ".join(ALL)}')
-    missing, grand, gex, gt = [], Counter(), {}, [0, 0, 0, 0]
+    missing, grand, gex, gt = [], Counter(), {}, [0, 0, 0]
     for name in want:
         jobs, why = ALL[name]()
         if not jobs:
@@ -230,8 +241,8 @@ def main():
         for name, why in missing:
             print(f'set {name}: NOT RUN, not found on this machine: {why}')
     if grand and len(want) - len(missing) > 1:
-        att, low, fb, blt = gt
-        print(f'\n== all sets: {att} functions attempted, {low} through VIR ({100 * low / max(att, 1):.1f} %), {fb} fell back')
+        att, low, fb = gt
+        print(f'\n== all sets: {att} functions attempted, {low} through VIR ({100 * low / max(att, 1):.1f} %), {fb} failed')
         w = max(len(k) for k in grand)
         for k, n in grand.most_common(TOP or None):
             print(f'   {k:<{w}} {n:>9}  {gex[k][0]}' + (f'  [{gex[k][1]}]' if gex[k][1] else ''))

@@ -31,7 +31,9 @@
  */
 enum { WALK_ARGUMENT_INTEGER, WALK_ARGUMENT_SSE };
 struct walk_argument {
-    uint8_t eightbyte_count, classes[2];
+    /* its pieces: eightbytes, or (piece_bytes nonzero) a homogeneous
+       floating-point aggregate's members of that size (AAPCS64) */
+    uint8_t eightbyte_count, classes[4], piece_bytes;
     bool is_in_memory, is_x87, is_sse_up, is_vector, is_wide_record, is_unnamed;
     uint8_t bool_lane_count;
     /* x86-64: a result both in memory and "up" comes back in vector registers
@@ -311,19 +313,11 @@ enum {
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */
 #include "proto.h"
-#include "lowering.h"
 #ifndef VCC_CODEGEN_WALK_LOWERING_DECLARED
 #define VCC_CODEGEN_WALK_LOWERING_DECLARED
 #define WALK_LOWER_PREFIX virbuild_
 #include "lowering.h"
 #undef WALK_LOWER_PREFIX
-#define WALK_LOWER_PREFIX a64w_
-#define WALK_LOWER_NO_UNDECL
-#include "lowering.h"
-#undef WALK_LOWER_NO_UNDECL
-#undef WALK_LOWER_PREFIX
 #undef WALK_LOWER
-#define WALK_LOWER(name) x64_##name
 #endif
 #include "target.h"
-VPRIV void a64w_walk_function_emit(codegen_context *e, uint32_t s);

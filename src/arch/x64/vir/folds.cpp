@@ -43,6 +43,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_CRC32C64:
     case vir::VIR_OP_X86:
     case vir::VIR_OP_X86_GATHER:
+    case vir::VIR_OP_X87:
         return true;
     case vir::VIR_OP_ACAS:
     case vir::VIR_OP_AXADD:
@@ -65,8 +66,19 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_BRIF:
     case vir::VIR_OP_RET:
     case vir::VIR_OP_TRAP:
+    case vir::VIR_OP_DEBUGTRAP:
+    case vir::VIR_OP_ALLOCA:
+    case vir::VIR_OP_STACKSAVE:
+    case vir::VIR_OP_STACKRESTORE:
+    case vir::VIR_OP_FRAMEADDR:
+    case vir::VIR_OP_RETADDR:
+    case vir::VIR_OP_SETJMP:
+    case vir::VIR_OP_LONGJMP:
     case vir::VIR_OP_BARRIER:
+    case vir::VIR_OP_ASM:
+    case vir::VIR_OP_ASMGOTO:
     case vir::VIR_OP_PREFETCH:
+    case vir::VIR_OP_VA_START:
     case vir::VIR_OP_CALL:
     case vir::VIR_OP_INVOKE:
     case vir::VIR_OP_LANDINGPAD:

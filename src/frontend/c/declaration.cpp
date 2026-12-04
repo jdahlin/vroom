@@ -695,7 +695,12 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             }
         }
         c->ndops = first;
-        cc::asm_label_parse(c, &d.at);
+        uint32_t label_loc = cc::asm_label_parse(c, &d.at);
+        /* (clang: a register variable's register must be one the target has) */
+        if (ds.sc == cc::AST_STORAGE_REGISTER && d.at.asmname &&
+            !cc::asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
+            cc::report_error(c, label_loc, "unknown register name '%s' in asm",
+                             c->strs[d.at.asmname - 1].s);
         if (unlikely(file &&
                      (ds.sc == cc::AST_STORAGE_AUTO ||
                       (ds.sc == cc::AST_STORAGE_REGISTER && !d.at.asmname))) &&

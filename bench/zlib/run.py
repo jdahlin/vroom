@@ -26,7 +26,7 @@ Windows x64 (doc/PLAN-win64.md WIN8): zlib cross-built for x86_64-w64-mingw32
 into build/linux/win64-projects/zlib/b-NAME, everything of a build by one
 toolchain: `clang` is the reference (clang, lld, compiler-rt, clang's
 headers), `vcc` and `vir` are vcc's own (vpp -c with vcc's headers, var,
-vcc's driver linking with vlink and libvccrt.a; -fno-vir or VIR), `vccd` is
+vcc's driver linking with vlink and libvccrt.a; both VIR), `vccd` is
 zlib's own ./configure and Makefile with CC="vcc --target=..." (the shim)
 and AR=var against a private vccd, which compiles and links in process.
 vcc's side runs with a PATH that has no compiler, linker or object tool
@@ -239,7 +239,7 @@ def wbuild_configure(b, vccd):
     """zlib's ./configure and make with the vcc shim and var against the private vccd"""
     t = time.time()
     cc = [wp.SHIM, wp.TGT, f'--sysroot={wp.SYSROOT}']
-    env = wp.vcc_env('vcc', vccd, CHOST='x86_64-w64-mingw32', CC=' '.join(cc), CFLAGS='-O2 -fno-vir', AR=wp.VAR,
+    env = wp.vcc_env('vcc', vccd, CHOST='x86_64-w64-mingw32', CC=' '.join(cc), CFLAGS='-O2', AR=wp.VAR,
                      RANLIB=f'{wp.VAR} s', NM=os.path.join(wp.BUILD, 'vnm'))
     with open(os.path.join(b, 'cfg.log'), 'w') as log:
         if subprocess.run([os.path.join(SRC, 'configure'), '--static'], cwd=b, env=env, stdout=log,

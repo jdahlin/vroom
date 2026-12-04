@@ -86,6 +86,8 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             /* (a pad takes no parameters: 8.8; values reach it through slots) */
             if (V->blocks[b].first_parameter) {
                 V->failure_reason = VIRBUILD_FAILURE(exceptions);
+                snprintf(V->failure_detail, sizeof V->failure_detail,
+                         "a landing pad takes parameters");
                 return false;
             }
             f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;
@@ -123,7 +125,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
         if (!virbuild_to_vir_insn_emit(e, V->blocks[b].terminator, b))
             return false;
     }
-    if (V->indirect_count) {
+    if (V->indirect_count && V->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         if (!V->blocks[V->indirect_dispatch].is_reachable)
             virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         uint32_t list =

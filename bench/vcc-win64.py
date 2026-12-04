@@ -16,8 +16,7 @@ same way.  By default vcc's side is vcc's own toolchain (--own, below);
 --clang-as uses `vpp -S`, assembled by clang and linked by lld; --obj
 uses the direct `vpp -c` path, and --objcmp compares both with clang's
 assembler.  --ref-only builds and runs clang's side only (WIN0).  --vir:
-vcc's side through VIR (-O2's code generator, falling back per
-function to the direct emitter); without it vcc compiles with -fno-vir.  --seh: also check every vcc object's
+accepted, no effect (VIR is vcc's only code generator).  --seh: also check every vcc object's
 unwind data (seh_check below: each function's epilogue decoded as the
 Windows unwinder does, llvm-readobj --unwind against the bytes).
 --vasm-ref checks vcc's assembler and COFF writer alone (WIN4/WIN5): clang -S of each
@@ -148,6 +147,10 @@ WIN64_SKIP = {
     # set: UCRT's heap leaves it differently from run to run (seen 2026-11-14:
     # the reference printed 17742, the same image later nothing)
     'gcc/941014-2': 'reads uninitialized malloc memory: output depends on the heap',
+    # clang's caller passes a 4- or 8-byte vector argument of a variadic call by reference to a
+    # 16-byte copy, and its own va_arg reads the word as the value: clang's program prints
+    # garbage (vec_sum); vcc's sides agree with each other
+    'vcc/vir_va_arg_wide': "clang's va_arg of a short vector does not match its own calls",
 }
 # Why clang's own build does not run on Windows: each test whose reference is
 # excluded only for this target (it passes for x86_64-linux-gnu) has its
@@ -202,8 +205,8 @@ OBJDUMP = hostenv.llvm('llvm-objdump')
 READOBJ = hostenv.llvm('llvm-readobj')
 DWARFDUMP = hostenv.llvm('llvm-dwarfdump')
 def vir_flags():
-    """vcc's code generator at -O2: the direct emitter (-fno-vir), VIR with --vir"""
-    return [] if os.environ.get('VCC_WIN64_VIR') == '1' else ['-fno-vir']
+    """vcc's flags for its code generator: none (VIR is the only one)"""
+    return []
 
 
 DEBUG = any(f.startswith('-g') and f != '-g0' for f in BASE)	# VCC_CFLAGS=-g...: the linked image's DWARF is verified

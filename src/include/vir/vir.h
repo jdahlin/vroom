@@ -37,6 +37,9 @@
 
 namespace vir
 {
+/* a landingpad clause word with this bit is a filter: the low bits its type count, the next words its
+   types' symbols + 1 (SPEC-vir.md 8.8); the clause count counts words */
+constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
 
 /* ---- 4: types ---- */
 enum {
@@ -209,10 +212,63 @@ enum {
     VIR_OP_X86_DOT = 95,  /* vpdpbusd: a plus the byte products of b and c */
     VIR_OP_X86_GATHER =
         97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
+    /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
+    VIR_OP_HEXT = 98,   /* the half in a, exactly as an f32 or f64 */
+    VIR_OP_HTRUNC = 99, /* the f32 or f64 a rounded to a half, in an i32 */
+    VIR_OP_ALLOCA =
+        100, /* a bytes on the stack (rounded up to 16), below everything allocated so far; their address */
+    VIR_OP_STACKSAVE = 101, /* the stack pointer, for a later stackrestore */
+    VIR_OP_STACKRESTORE =
+        102, /* the stack pointer back to a stacksave's: frees what alloca took since */
+    VIR_OP_SETJMP =
+        103, /* __builtin_setjmp: the frame, the resume address and sp to the buffer at a; 0, or 1
+                when __builtin_longjmp comes back (every register then lost) */
+    VIR_OP_LONGJMP =
+        104, /* __builtin_longjmp to the buffer at a (a terminator) */
+    VIR_OP_HINT =
+        107, /* arm64: the hint or barrier instruction word a (nop, yield, wfe, wfi, sev, sevl,
+                clrex, isb, dmb, dsb); memory as a barrier */
+    VIR_OP_FPCONTROL =
+        106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
+    VIR_OP_DEBUGTRAP =
+        105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
+    VIR_OP_X87 =
+        108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
     VIR_OP_TARGET_FIRST =
         128, /* 128-255: target instructions introduced by lowering */
     VIR_OP_COUNT = 256
 };
+
+/* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
+enum {
+    VIR_X87_ADD = 0, /* *a = *a + *b (b an address) */
+    VIR_X87_SUB = 1,
+    VIR_X87_MUL = 2,
+    VIR_X87_DIV = 3,
+    VIR_X87_NEG = 4,        /* *a = -*b */
+    VIR_X87_SQRT = 5,       /* *a = sqrt(*b) */
+    VIR_X87_FROM_FLOAT = 6, /* *a = the f32 or f64 b */
+    VIR_X87_FROM_INT = 7,   /* *a = the i64 b, signed */
+    VIR_X87_TO_FLOAT =
+        8, /* the f32 or f64 result: *a rounded (b: 16 bytes of scratch) */
+    VIR_X87_TO_INT =
+        9, /* the result: *a truncated to a signed integer of 2, 4 or 8 bytes (bits 8-11; an i32 or i64, zero-extended), b 16 bytes of scratch */
+    VIR_X87_COMPARE =
+        10, /* the i32 result: *a ? *b as fcmp's condition in bits 8-11 */
+    VIR_X87_TEST = 11, /* the i32 result: *a != 0 (a NaN is true) */
+};
+/* bit 1 of a group's flags: a result in st(0) (and st(1)), each v128 piece
+   one x87 value's 16 bytes (x86-64, 7.6.3) */
+inline constexpr uint32_t GROUP_X87 = 2;
+/* an x87 instruction's operation and its condition or width (bits 8-11) */
+inline constexpr uint32_t x87_code(uint32_t c)
+{
+    return c & 0xff;
+}
+inline constexpr uint32_t x87_condition(uint32_t c)
+{
+    return (c >> 8) & 15;
+}
 
 /* ---- 7.2: instruction flags ---- */
 enum {
@@ -244,6 +300,17 @@ enum {
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
+/* VIR_OP_BARRIER's flags: what it holds besides ordering memory accesses */
+enum VirBarrierKind : uint16_t {
+    VIR_BARRIER_COMPILER = 0, /* nothing (an empty asm) */
+    VIR_BARRIER_INT3 = 1,     /* x86-64 int3 */
+    VIR_BARRIER_UD2 = 2,      /* x86-64 ud2, not a terminator */
+    VIR_BARRIER_PAUSE = 3,    /* x86-64 pause */
+    VIR_BARRIER_NOP = 4,      /* nop */
+};
+/* their names in VIR text, by kind ("" for VIR_BARRIER_COMPILER) */
+inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
+                                                     "nop"};
 #define VIR_INSN_FLAG_ALIGN_LOG2(fl) (((fl) >> 4) & 15)
 #define VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl)                                    \
     (((fl) >> 8) & 15) /* memcpy: the source's */
@@ -454,7 +521,9 @@ enum {
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
-#define VIR_GROUP_CLASS(w0, i) (((w0) >> (8 + 4 * (i))) & 15)
+/* (pieces 4 to 7 have piece 3's class) */
+#define VIR_GROUP_CLASS(w0, i)                                                 \
+    (((w0) >> (8 + 4 * ((i) - ((i) > 3) * ((i) - 3)))) & 15)
 #define VIR_GROUP_FLAGS(w0) ((w0) >> 24)
 #define VIR_GROUP_SIZE(w1) ((w1) & 0x0fffffffu)
 #define VIR_GROUP_ALIGN_LOG2(w1) ((w1) >> 28)
@@ -466,7 +535,14 @@ enum {
     ((uint32_t)(ngroups) | ((uint32_t)(variadic) << 16))
 #define VIR_SIGNATURE_GROUP_COUNT(w) ((w) & 0xffffu)
 #define VIR_SIGNATURE_IS_VARIADIC(w) (((w) >> 16) & 1)
-/* word 0 of a group: kind, n pieces, classes c[0..3], flags */
+/* bit 17: x86-64, Microsoft's convention (ms_abi, or Windows x64's own) */
+inline constexpr uint32_t VIR_SIGNATURE_MS = 1u << 17;
+inline constexpr bool signature_is_ms(uint32_t w)
+{
+    return ((w >> 17) & 1) != 0;
+}
+/* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
+   that of pieces 4 to 7), flags */
 #define VIR_GROUP_WORD0(kind, n, c0, c1, c2, c3, fl)                           \
     ((uint32_t)(kind) | ((uint32_t)(n) << 4) | ((uint32_t)(c0) << 8) |         \
      ((uint32_t)(c1) << 12) | ((uint32_t)(c2) << 16) |                         \

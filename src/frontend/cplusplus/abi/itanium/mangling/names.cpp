@@ -472,7 +472,8 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
  *                      ::= D2
  *
  * C1 and D1 are the complete object's, C2 and D2 the base object's, D0
- * the deleting destructor (variant 0).  The complete object constructor
+ * the deleting destructor (variant 0), C5 and D5 (variant 5) the COMDAT
+ * group's name when C1/D1 is an alias of C2/D2 ([impl.clang]).  The complete object constructor
  * of a class without virtual bases does what the base object constructor
  * does ([abi:mangling-special-ctor-dtor]); there are no allocating
  * constructors yet.
@@ -484,13 +485,20 @@ bool itanium_mangler::ctor_dtor_name(special_member which,
        ::= CI2 <type>": an inheriting constructor, by the base class whose
        constructor it was inherited from */
     bool complete = ctor_dtor_variant == 1;
+    bool group = ctor_dtor_variant == 5;
     if (which != special_member::constructor) {
-        if (complete)
+        if (group)
+            enc.write(terminal::D5_comdat_destructor);
+        else if (complete)
             enc.write(terminal::D1_complete_destructor);
         else if (ctor_dtor_variant == 0)
             enc.write(terminal::D0_deleting_destructor);
         else
             enc.write(terminal::D2_base_destructor);
+    } else if (inherited && group) {
+        enc.write(terminal::CI5_comdat_inheriting_constructor);
+    } else if (group) {
+        enc.write(terminal::C5_comdat_constructor);
     } else if (inherited && complete) {
         enc.write(terminal::CI1_complete_inheriting_constructor);
     } else if (inherited) {

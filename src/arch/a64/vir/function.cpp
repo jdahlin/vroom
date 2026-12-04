@@ -149,6 +149,26 @@ static void vl_target_after_blocks(void *ctx)
             L->fallok = false;
             virbuild_lower_block(&L->drv, b);
         }
+    /* labels whose address is taken with no goto * in the function: nothing jumps to them,
+       so each name is a brk behind the blocks, apart from the others (as distinct addresses) */
+    const virbuild_context *V = L->context->vir_builder;
+    if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
+        for (uint32_t k = 0; k < V->indirect_count; k++) {
+            codegen_context *e = L->context;
+            uint32_t entry = a64_label_new(e);
+
+            e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
+            a64_label_define_forced(e, entry);
+            a64_record *r = a64_record_emit(e, A64_OP_RAW);
+            r->offset = static_cast<int32_t>(e->raw.n);
+            codegen_reference_name_append(e->compile_context, &e->raw,
+                                          V->indirect_targets[k].reference);
+            common::vtext_char_append(&e->raw, ':');
+            r->reference = static_cast<uint32_t>(e->raw.n) -
+                           static_cast<uint32_t>(r->offset);
+            a64_record_emit(e, A64_OP_BRK)->immediate = 1;
+            e->is_reachable = false;
+        }
 }
 
 static __attribute__((noreturn)) void vl_target_fail(void *ctx, const char *why)
@@ -381,8 +401,11 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                 e, f,
                 static_cast<uint8_t *>(memset(
                     a64_vir_thread_state_instance.low32, 0, f->insn_count)));
+        /* (a variadic function's save areas are stored at the entry, in the frame) */
+        bool variadic_saves =
+            (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
-            !e->unit->cleanups_disabled &&
+            !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
             memset(a64_vir_thread_state_instance.needs_fallthrough, 0,
                    f->insn_count);
@@ -399,13 +422,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             ao.shrink = true;
             ao.no_frame = a64_vir_thread_state_instance.needs_fallthrough;
         }
-        /* (an invoke's projections are in its normal block, not after it, as the allocator wants them) */
-        for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == vir::VIR_OP_INVOKE &&
-                f->insns[i].type == vir::VIR_TYPE_MULTI) {
-                *why = VIRBUILD_FAILURE(exceptions_lowering);
-                return false;
-            }
         if (!vir::alloc(f, &V->loops, &regs, &ao, &V->allocation)) {
             *why = VIRBUILD_FAILURE(allocation_failed);
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s",
@@ -534,6 +550,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
     e->callee_saved_used = 0;
+    e->saves_d8_d15 = e->saves_x29 = false;
     e->loop_count = e->cleanup_count = 0;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
@@ -554,7 +571,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->local_register_candidate_count = 0;
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
-    e->vir_lowering = true;
     e->vir_try = true; /* efatal, eerror: back here */
     switch (_setjmp(e->bail_jump)) {
     case 0:
@@ -563,7 +579,6 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         *why = e->vir_failure_reason ? e->vir_failure_reason
                                      : VIRBUILD_FAILURE(lowering_failed);
         e->vir_try = false;
-        e->vir_lowering = false;
         return false;
     }
     /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
@@ -575,8 +590,23 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
         codegen::a64_canary_store_emit(e);
     }
+    /* __builtin_setjmp: a longjmp back leaves x19-x28 and d8-d15 as the code between had them,
+       so the function keeps the caller's in its frame */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_SETJMP) {
+            V->allocation.callee[0] |= (1ull << 29) - (1ull << 19);
+            V->allocation.callee[1] |= 0xff00;
+        }
+    /* alloca, VLAs: sp moves, so the frame is addressed from x29 (a64_function_finish) */
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        if (f->insns[k].op == vir::VIR_OP_ALLOCA ||
+            f->insns[k].op == vir::VIR_OP_STACKRESTORE)
+            e->dynamic_frame = true;
+    /* over-aligned slots: the prologue realigns sp (a64_function_finish); with sp moving too
+       the realigned frame's base is x28, which the allocation must have left alone */
     for (uint32_t k = 0; k < f->slot_count; k++)
-        if (f->slot[k].align > 16)
+        if (f->slot[k].align > 16 && e->dynamic_frame &&
+            (V->allocation.callee[0] >> A64_REGISTER_FRAME_BASE & 1))
             a64_vir_fail(&L, VIRBUILD_FAILURE(over_aligned_slot));
     codegen::virbuild_slots_place(e, f, L.slot_offsets,
                                   a64_frame_slot_allocate);
@@ -586,6 +616,31 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         for (uint32_t k = 0; k < V->allocation.spill_count; k++)
             if (V->allocation.slot_sizes[k] == want)
                 L.spill_offsets[k] = a64_frame_slot_allocate(e, want, want);
+    /* an asm's clobbers of d8-d15 (lower-asm.cpp): the prologue saves q8-q15,
+       with their unwind rules (a64_function_finish) */
+    uint64_t asm_clobbers[2] = {0, 0}; /* (integer, float) */
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (in.op == vir::VIR_OP_ASM || in.op == vir::VIR_OP_ASMGOTO) {
+            uint32_t at = in.b + 2 + f->extra[in.b] + 2 * f->extra[in.b + 1];
+
+            asm_clobbers[0] |= f->extra[at];
+            asm_clobbers[1] |= f->extra[at + 1];
+        }
+    if (asm_clobbers[1] & 0xff00u)
+        e->saves_d8_d15 = true;
+    /* fp (clang's rule): kept only where the function needs no frame record
+       (no call, nothing addressed from x29), which then saves it with the
+       callee-saved registers, addressed from sp; else the function falls
+       back */
+    bool clobbers_fp = asm_clobbers[0] >> 29 & 1;
+    /* (a function that calls has a frame record: the asm keeps x29 on the
+       stack around its text, so the record stays valid) */
+    L.fp_kept_on_stack = false;
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (clobbers_fp && vir::op_is_call(in.op))
+            L.fp_kept_on_stack = true;
+    if (L.fp_kept_on_stack)
+        clobbers_fp = false;
     for (int r = 8; r < 16; r++)
         if (V->allocation.callee[1] >> r & 1)
             L.callee_saved_float_offsets[r - 8] =
@@ -597,6 +652,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             e->label_reference_counts[L.labels[b]] |= CODEGEN_LABEL_EXTERNAL;
     }
     L.return_label = a64_label_new(e);
+    if (e->is_variadic && !CODEGEN_IS_DARWIN(c))
+        a64::vir_variadic_save_areas_store(&L);
     a64_vir_function_body_lower(&L);
     a64_label_define_forced(e, L.return_label);
     if (L.frame_is_at_risk &&
@@ -605,8 +662,12 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (int r = 19; r <= 28; r++)
         if (V->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;
+    if (clobbers_fp && (e->dynamic_frame || e->frame_alignment > 16 ||
+                        e->outgoing_argument_bytes_max ||
+                        e->frame_maximum + 8 * 12 + 16 > 480))
+        a64_vir_fail(&L, VIRBUILD_FAILURE(inline_assembly));
+    e->saves_x29 = clobbers_fp;
     a64_function_finish(e, s);
     e->vir_try = false;
-    e->vir_lowering = false;
     return true;
 }

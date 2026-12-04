@@ -3,12 +3,37 @@
 #include "common/attributes.h"
 #include "lowering-internal.h"
 
+namespace
+{
+/* log2 of the bytes of a value of type ty in a v register */
+/* str or ldr q v, [base, #offset], the address through x16 */
+void a64_vir_q_access(codegen_context *e, bool load, int v, int base,
+                      int64_t offset)
+{
+    a64_record_emit_immediate(e, A64_OP_ADDI, 1, R_X16, base, offset);
+    uint32_t op = 0x3d800000u;
+    if (load)
+        op = 0x3dc00000u;
+    a64_record_emit_word(e, op | static_cast<unsigned>(R_X16) << 5 |
+                                static_cast<unsigned>(v));
+}
+
+int a64_vir_float_size_log2(uint32_t ty)
+{
+    if (vir::type_is_vector(ty))
+        return 4;
+    if (ty == vir::VIR_TYPE_F64)
+        return 3;
+    return 2;
+}
+} // namespace
+
 VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               const vir::Insn *in)
 {
     codegen_context *e = L->context;
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[in->b]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[in->b]);
     a64_vir_argument *a;
     int32_t stk;
 
@@ -17,6 +42,8 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
     uint8_t gm = 0; /* the x registers the arguments are in */
+    bool reads_all =
+        false; /* x8 (a result in memory) or another register: the call reads x0-x8 */
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[in->b], common::vspan(a, ng), &stk);
@@ -30,12 +57,34 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 a64_vir_general_register(r) < 8)
                 gm |= static_cast<uint8_t>(1u << a64_vir_general_register(r));
             else if (!a64_vir_register_is_float(r))
-                gm = 0xff; /* (not an argument register: assume all) */
+                reads_all = true;
             continue;
         }
         {
             int sz = a64_size_log2(a[k].size), rs;
 
+            uint32_t value = L->operand_values[1 + k];
+            if (r == vir::VIR_REGISTER_NONE && a[k].size == 16 &&
+                !a64_vir_value_is_constant(f, value) &&
+                L->allocation->slot[value] != VIR_BLOCK_NONE) {
+                /* a spilled vector: its 16 bytes, a word at a time */
+                int64_t from = L->spill_offsets[L->allocation->slot[value]];
+                for (int32_t w = 0; w < 16; w += 8) {
+                    a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X16,
+                                           A64_REGISTER_FRAME, from + w);
+                    a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X16, SP,
+                                           a[k].stack_offset + w);
+                }
+                continue;
+            }
+            if (r == vir::VIR_REGISTER_NONE && a[k].size == 16)
+                a64_vir_fail(L, VIRBUILD_FAILURE(operand_without_location));
+            if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
+                a[k].size == 16) {
+                a64_vir_q_access(e, false, a64_vir_vector_register(r), SP,
+                                 a[k].stack_offset);
+                continue;
+            }
             if (r != vir::VIR_REGISTER_NONE && a64_vir_register_is_float(r) &&
                 sz >= 2) {
                 a64_record_emit_memory(e, A64_OP_STF, sz, 0,
@@ -114,13 +163,15 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record *c = a64_record_emit(e, A64_OP_BL);
 
         c->reference = k->a;
-        c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
+        if (!reads_all)
+            c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     } else {
         a64_record *c = a64_record_emit(e, A64_OP_BLR);
 
         c->rn = static_cast<uint8_t>(
             a64_vir_general_register(L->operand_registers[0]));
-        c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
+        if (!reads_all)
+            c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }
 }
 
@@ -129,31 +180,35 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
 {
     codegen_context *e = L->context;
     const vir::Function *f = L->function;
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+    uint32_t ng = a64::vir_signature_word_count(&f->extra[f->signature]),
+             word = a64::vir_parameter_word(f, in);
     a64_vir_argument *a;
     int32_t stk;
 
-    if (ng > A64_VIR_OPERAND_MAX || in->a >= ng)
+    if (ng > A64_VIR_OPERAND_MAX || word >= ng)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_parameter));
     a = static_cast<a64_vir_argument *>(
         __builtin_alloca(sizeof(a64_vir_argument) * ng));
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[f->signature], common::vspan(a, ng),
                              &stk);
-    if (a[in->a].reg != vir::VIR_REGISTER_NONE) {
-        if (res != vir::VIR_REGISTER_NONE && res != a[in->a].reg)
+    if (a[word].reg != vir::VIR_REGISTER_NONE) {
+        if (res != vir::VIR_REGISTER_NONE && res != a[word].reg)
             a64_vir_fail(L, VIRBUILD_FAILURE(parameter_not_in_register));
         return;
     }
     if (res == vir::VIR_REGISTER_NONE)
         return;
-    if (a64_vir_register_is_float(res)) {
-        a64_record_emit_memory(
-            e, A64_OP_LDF, in->type == vir::VIR_TYPE_F64 ? 3 : 2, 0,
-            a64_vir_vector_register(res), R_FP, 16 + a[in->a].stack_offset);
+    if (a64_vir_register_is_float(res) && vir::type_is_vector(in->type)) {
+        a64_vir_q_access(e, true, a64_vir_vector_register(res), R_FP,
+                         16 + a[word].stack_offset);
+    } else if (a64_vir_register_is_float(res)) {
+        a64_record_emit_memory(e, A64_OP_LDF, a64_vir_float_size_log2(in->type),
+                               0, a64_vir_vector_register(res), R_FP,
+                               16 + a[word].stack_offset);
     } else {
-        a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[in->a].size), 0,
+        a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(a[word].size), 0,
                                a64_vir_general_register(res), R_FP,
-                               16 + a[in->a].stack_offset);
+                               16 + a[word].stack_offset);
     }
 }

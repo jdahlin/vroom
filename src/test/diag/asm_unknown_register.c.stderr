@@ -1,0 +1,7 @@
+asm_unknown_register.c:5:29: error: unknown register name 'rax' in asm
+    5 |     register long x __asm__("rax") = a;
+      |                             ^
+asm_unknown_register.c:8:48: error: unknown register name 'xmm0' in asm
+    8 |     __asm__("" : "+r"(x), "+r"(y), "+r"(z) : : "xmm0", "x5", "v31", "unwind",
+      |                                                ^
+2 errors generated.

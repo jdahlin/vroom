@@ -198,15 +198,24 @@ struct virbuild_context {
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
 #define VIRBUILD_EXCEPTION_VARIABLE                                            \
-    256 /* a landing pad's exception, to its _Unwind_Resume */
+    263 /* a landing pad's exception, to its _Unwind_Resume */
 inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
-    192;                                              /* float names 192..254 */
-inline constexpr auto VIRBUILD_RESULT_VARIABLE = 255; /* the result variable */
-inline constexpr auto VIRBUILD_JUMP_VARIABLE = 257;
+    192; /* float names 192..254 */
+inline constexpr auto VIRBUILD_RESULT_VARIABLE =
+    255; /* the result variables: 255 + piece, 8 pieces */
+inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
 #define VIRBUILD_SELECTOR_VARIABLE                                             \
-    258 /* a landing pad's selector, for its catch scopes' dispatch */
+    265 /* a landing pad's selector, for its catch scopes' dispatch */
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
-    259 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+    266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+/* the locals and promoted fields a function may have as variables: a block's
+   parameters (one per variable at most) stay under VIR_MAX_BPARAM; the rest
+   stay in their slots */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
+    VIR_MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
+/* ... in a function built again after a failure: few enough that no
+   instruction has more operands than the allocator takes (512) */
+inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 
 #define VIRBUILD_ARRAY_GROW(p, n, cap, k)                                      \
@@ -224,6 +233,79 @@ inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
     } while (0)
 
 inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
+
+namespace codegen
+{
+/*
+ * An asm statement's operands in VIR (SPEC-vir.md 8.6; arm64): each output's
+ * and input's descriptor word holds its operand number in the template (bits
+ * 0-7), the register the builder fixed it to (8-15: a VIR register byte;
+ * VIR_REGISTER_NONE for an immediate), its kind (16-23: A64_ASM_OPERAND_*),
+ * and VIR_ASM_INOUT for the input that carries an in-out output's value.  The
+ * list ends with two words: the integer and the float registers it
+ * clobbers, its outputs' among them.  In the pre-IR the descriptors are at
+ * extra[b] (nout, nin, the descriptors, the two words) and the input values
+ * at extra[c] (nin, the values), as a call's; to-vir.cpp joins them.  An
+ * asmgoto's successors follow its values there: their count, the
+ * fallthrough block, a block per label.
+ */
+inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
+/* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
+   lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
+inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
+/* the limit of the function being built */
+inline uint32_t virbuild_local_variable_max(const codegen_context *e)
+{
+    if (e->vir_local_variable_max)
+        return e->vir_local_variable_max;
+    return VIRBUILD_LOCAL_VARIABLE_MAX;
+}
+/* an SVE operand (A64_ASM_OPERAND_SVE, its address in the register): its z
+   or p register's number, VIR_ASM_SVE_PREDICATE for a p, and whether the
+   lowering loads it before the template (VIR_ASM_SVE_READ) and stores it
+   after (VIR_ASM_INOUT) */
+inline constexpr uint32_t VIR_ASM_SVE_PREDICATE = 1u << 25;
+inline constexpr uint32_t VIR_ASM_SVE_READ = 1u << 26;
+/* an x87 operand (A64_ASM_OPERAND_X87, its address in the register): in
+   st(1) ("u") rather than st(0), read (VIR_ASM_SVE_READ: loaded before the
+   template), written (VIR_ASM_INOUT: stored after), its size (4, 8, 10);
+   VIR_ASM_X87_KEPT: an "f" input in st(0), which an output in st(0) does not
+   replace (clang: the asm pushes the output above it) */
+inline constexpr uint32_t VIR_ASM_X87_ST1 = 1u << 25;
+inline constexpr uint32_t VIR_ASM_X87_KEPT = 1u << 31;
+inline uint32_t vir_asm_x87_size(uint32_t d)
+{
+    return d >> 27 & 0xf;
+}
+inline uint32_t vir_asm_sve_number(uint32_t d)
+{
+    return d >> 27;
+}
+inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
+{
+    return index | reg << 8 | kind << 16;
+}
+inline uint32_t vir_asm_descriptor_index(uint32_t d)
+{
+    return d & 0xff;
+}
+inline uint8_t vir_asm_descriptor_register(uint32_t d)
+{
+    return static_cast<uint8_t>(d >> 8);
+}
+inline uint32_t vir_asm_descriptor_kind(uint32_t d)
+{
+    return d >> 16 & 0xff;
+}
+/* lower-asm.cpp */
+VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index);
+/* the fixed register of output k of asm instruction in */
+VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
+                                      const vir::Insn *in, uint32_t k);
+/* the asm's fixed operands and clobbers, for a lowering's fixed-register hook */
+VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                             vir::RegisterConstraint *x);
+} // namespace codegen
 
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
@@ -247,7 +329,9 @@ inline constexpr auto VIRBUILD_VARIABLE_TABLE_INITIAL = 1024;
             }                                                                  \
         if (x_->insn.op == vir::VIR_OP_CALL ||                                 \
             x_->insn.op == vir::VIR_OP_RET ||                                  \
-            x_->insn.op == vir::VIR_OP_INVOKE)                                 \
+            x_->insn.op == vir::VIR_OP_INVOKE ||                               \
+            x_->insn.op == vir::VIR_OP_ASM ||                                  \
+            x_->insn.op == vir::VIR_OP_ASMGOTO)                                \
             for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
                 uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
                 BODY_;                                                         \
@@ -380,6 +464,10 @@ VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
 VPRIV uint32_t virbuild_slot_address(codegen_context *e, uint32_t s,
                                      int64_t rel);
 VPRIV void virbuild_store_table_clear(codegen_context *e, bool exposed_only);
+namespace codegen
+{
+VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e);
+}
 VPRIV uint32_t virbuild_vector_type(codegen_context *e,
                                     cc::ast_qualified_type vt, int *lane);
 VPRIV void virbuild_vector_scalar(codegen_context *e, uint32_t op,
@@ -398,6 +486,28 @@ VPRIV void virbuild_vector_half(codegen_context *e, int ra, int at,
 VPRIV void virbuild_vector_dot(codegen_context *e, uint32_t vt, const int *r,
                                const codegen_lvalue *d);
 VPRIV uint32_t virbuild_wide_type(codegen_context *e, uint64_t bytes);
+namespace codegen
+{
+VPRIV void virbuild_wide_unpack(codegen_context *e, codegen_value v,
+                                uint32_t words[2]);
+VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
+                                               codegen_value v,
+                                               cc::ast_qualified_type from,
+                                               cc::ast_qualified_type to);
+VPRIV int virbuild_bool_vector_result(codegen_context *e,
+                                      cc::ast_qualified_type t, uint32_t *n);
+VPRIV uint32_t virbuild_bool_lane_load(codegen_context *e, int raddr,
+                                       uint32_t i);
+VPRIV uint32_t virbuild_bool_vector_result_pack16(codegen_context *e,
+                                                  int raddr);
+VPRIV uint32_t virbuild_bool_vector_result_pack(codegen_context *e, int raddr,
+                                                uint32_t n);
+VPRIV bool virbuild_small_vector_result(codegen_context *e,
+                                        cc::ast_qualified_type t, uint32_t *n,
+                                        uint32_t *es, uint32_t *stride);
+VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
+                                                 cc::ast_qualified_type t);
+} // namespace codegen
 VPRIV void virbuild_vector_binary(codegen_context *e, uint32_t op,
                                   uint32_t code, uint32_t vt, int lane, int ra,
                                   int rb, const codegen_lvalue *d, int at = 0);
@@ -463,7 +573,50 @@ VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, uint32_t ty,
 VPRIV uint32_t virbuild_vector_load(codegen_context *e, uint32_t vt, int lane,
                                     int r, int at);
 
+/* lower-soft-float.cpp: binary128 and the halves (SPEC-vir.md 7.6) */
+namespace codegen
+{
+VPRIV bool virbuild_type_is_soft_float(codegen_context *e,
+                                       cc::ast_qualified_type t);
+VPRIV codegen_value virbuild_soft_fconst(codegen_context *e, uint64_t bits);
+VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
+VPRIV codegen_value virbuild_soft_fneg(codegen_context *e,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, bool absolute);
+VPRIV codegen_value virbuild_soft_fsqrt(codegen_context *e,
+                                        cc::ast_qualified_type t,
+                                        codegen_value a);
+VPRIV codegen_value virbuild_soft_fcmp(codegen_context *e, int op,
+                                       cc::ast_qualified_type t,
+                                       codegen_value a, codegen_value b);
+VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
+                                      cc::ast_qualified_type from,
+                                      cc::ast_qualified_type to);
+} // namespace codegen
+
 /* pipeline.c */
 VPRIV bool virbuild_function_emit(codegen_context *e);
+
+struct walk_argument;
+namespace codegen
+{
+/* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */
+VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
+VPRIV uint32_t virbuild_half_piece_load(codegen_context *e,
+                                        const codegen_lvalue *at);
+VPRIV void virbuild_half_piece_store(codegen_context *e, uint32_t v,
+                                     const codegen_lvalue *at);
+VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
+                                    cc::ast_qualified_type rt,
+                                    const cc::ast_qualified_type *types,
+                                    const uint32_t *values, int n);
+/* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
+VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
+                                  cc::ast_qualified_type t);
+VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
+                               cc::ast_qualified_type t);
+} // namespace codegen
 
 #endif

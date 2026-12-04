@@ -123,7 +123,11 @@ static void sym_section_comdat(cc::Context *c, common::tbuf *b, uint32_t s,
     common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
                                 static_cast<int>(flags_length), flags,
                                 static_cast<int>(type_length), type);
-    codegen_symbol_name_append(c, b, s);
+    const attrs *a = codegen_symbol_attributes(c, s);
+    if (a->comdat)
+        common::vtext_string_append(b, c->strs[a->comdat - 1].s);
+    else
+        codegen_symbol_name_append(c, b, s);
     common::vtext_string_append(b, ",comdat\n");
 }
 

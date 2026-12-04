@@ -47,7 +47,7 @@ def main():
     ap.add_argument("-j", type=int, default=os.cpu_count())
     ap.add_argument("--kcflags", default="")
     ap.add_argument("--dotconfig", help="ready-made .config; skips allnoconfig/merge/olddefconfig")
-    ap.add_argument("--cc", help="CC and HOSTCC (e.g. build/src/vroom-cc)")
+    ap.add_argument("--cc", help="CC and HOSTCC (e.g. build/linux/src/vcc)")
     ap.add_argument("--ar", help="AR (e.g. build/src/var)")
     ap.add_argument("--shell", help="SHELL and CONFIG_SHELL for the whole build (e.g. /bin/dash; /bin/sh is bash)")
     ap.add_argument("--keep", action="store_true", help="do not remove the build directory")

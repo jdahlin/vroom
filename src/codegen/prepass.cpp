@@ -191,6 +191,16 @@ static bool codegen_valist_is_scalar(cc::Context *c)
     return T(c, c->t_valist)->kind != cc::AST_TYPE_ARRAY;
 }
 
+/* va_list operand n is a scalar: the target's va_list is one, or n is
+   Microsoft's (__builtin_ms_va_list, a char * on x86_64-linux-gnu too) */
+namespace
+{
+bool valist_operand_is_scalar(cc::Context *c, uint32_t n)
+{
+    return codegen_valist_is_scalar(c) || cc::valist_is_ms(c, N(n)->ty);
+}
+} // namespace
+
 static void codegen_prepass_written_mark(codegen_prepass_state *P, uint32_t n,
                                          bool addr)
 {
@@ -877,10 +887,11 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
     case cc::AST_NODE_LABEL_ADDRESS:
         P->E->label_flags[x->a] |=
             CODEGEN_LABEL_REFERENCED | CODEGEN_LABEL_BACKWARD;
+        P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_LABEL_ADDRESS;
         return false;
     case cc::
         AST_NODE_VA_ARG: /* va_arg reads and advances a scalar va_list through its address */
-        if (codegen_valist_is_scalar(c))
+        if (valist_operand_is_scalar(c, x->a))
             codegen_prepass_written_mark(P, x->a, true);
         lab = codegen_prepass_node_walk(P, x->a);
         break;
@@ -1020,6 +1031,9 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED))
             P->E->node_flags[c->syms[P->fn].body] |= CODEGEN_NODE_HAS_ALLOCA;
+        if (x->op == cc::AST_NODE_BUILTIN && x->aux == cc::CC_BUILTIN_SETJMP)
+            P->E->node_flags[c->syms[P->fn].body] |=
+                CODEGEN_NODE_CALLS_SETJMP | CODEGEN_NODE_BUILTIN_SETJMP;
         if (x->op == cc::AST_NODE_BUILTIN &&
             (x->aux == cc::CC_BUILTIN_ALLOCA ||
              x->aux == cc::CC_BUILTIN_ALLOCA_UNINITIALIZED ||
@@ -1051,7 +1065,7 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
                  i < x->c && i < (x->aux == cc::CC_BUILTIN_VA_COPY ? 2u : 1u);
                  i++)
                 if ((i == 0 && x->aux != cc::CC_BUILTIN_VA_END) ||
-                    codegen_valist_is_scalar(c))
+                    valist_operand_is_scalar(c, c->lists[x->b + i]))
                     codegen_prepass_written_mark(P, c->lists[x->b + i], true);
         break;
     case cc::AST_NODE_STATEMENT_EXPRESSION:

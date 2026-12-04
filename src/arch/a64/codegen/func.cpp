@@ -109,9 +109,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
         PUT(.opcode = A64_OP_ST, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
             .immediate = a64_frame_save_offset(csave, ncs - 1));
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(false, p, csave));
     if (ctor & 4)
@@ -120,9 +118,7 @@ static void a64_function_items_finish(codegen_context *e, uint32_t s,
     memcpy(in + n, e->records + rest,
            static_cast<size_t>(e->record_count - rest) * sizeof(a64_record));
     n += e->record_count - rest;
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         PUT(.opcode = A64_OP_WORD,
             .immediate = a64_preserved_pair_word(true, p, csave));
     for (int k = 0; k + 1 < ncs; k += 2)
@@ -550,13 +546,16 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                    !(e->callee_saved_used & csm) &&
                    !(u & ((1ull << 29) | (1ull << 30)));
             a64_frame_shape.is_stack_pointer_leaf =
-                !leaf && e->vir_lowering && !(fl & OPF_CALL) &&
-                !e->dynamic_frame && !bp && e->frame_alignment <= 16 &&
-                !e->outgoing_argument_bytes_max &&
-                !(u & ((1ull << 29) | (1ull << 30)));
+                !leaf && !(fl & OPF_CALL) && !e->dynamic_frame && !bp &&
+                e->frame_alignment <= 16 && !e->outgoing_argument_bytes_max &&
+                !(u & (1ull << 30)) && (!(u & (1ull << 29)) || e->saves_x29);
         }
     }
 
+    /* (-O0: an asm's fp clobber still needs the frame addressed from sp;
+       a64_vir_function_lower checked that nothing else needs x29) */
+    if (e->saves_x29 && e->unit->options->opt < 1)
+        a64_frame_shape.is_stack_pointer_leaf = true;
     A64_RECORD_PASS_BEGIN(e);
     a64_jump_tables_expand(e, s);
     A64_RECORD_PASS_END(e, A64_RECORD_PASS_JUMP_TABLES_EXPAND);
@@ -580,6 +579,13 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     for (int r = 19; r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[ncs++] = r;
+    if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
+        if (!a64_frame_shape.is_stack_pointer_leaf)
+            codegen_fatal_report(e, c->syms[s].loc,
+                                 "internal: an asm clobbers fp in a function "
+                                 "with a frame record");
+        cs[ncs++] = 29;
+    }
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
     ast_preserve preserve = codegen_symbol_attributes(c, s)->preserve;
@@ -593,6 +599,11 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     }
     if (preserve == AST_PRESERVE_ALL)
         a64_frame_shape.vector_save_bytes = 32 * A64_PRESERVED_VECTOR_PAIRS;
+    else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
+        a64_frame_shape.vector_save_bytes = 32 * 4;
+        leaf = false;
+        a64_frame_shape.is_stack_pointer_leaf = false;
+    }
     csave = ((ncs * 8 + 15) & ~15) + a64_frame_shape.vector_save_bytes;
     if (static_cast<uint64_t>(e->frame_maximum) >
             (uint64_t)INT64_MAX - e->frame_alignment ||
@@ -613,9 +624,9 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     if (a64_frame_shape.is_stack_pointer_leaf &&
         a64_frame_shape.frame_size > 496) /* (ldp/stp from sp reach 504) */
         a64_frame_shape.is_stack_pointer_leaf = false;
-    a64_frame_shape.no_move =
-        e->vir_lowering && !leaf && !a64_frame_shape.is_stack_pointer_leaf &&
-        total == 16 && !e->dynamic_frame && !bp && e->frame_alignment <= 16;
+    a64_frame_shape.no_move = !leaf && !a64_frame_shape.is_stack_pointer_leaf &&
+                              total == 16 && !e->dynamic_frame && !bp &&
+                              e->frame_alignment <= 16;
     /* shrink-wrapping: VIR's lowering marked where the prologue may go (A64_NOP_PROLOGUE); it goes
 	 * there when there is a plain frame to set up and the records in front need none of it */
     uint32_t kpro = UINT32_MAX;
@@ -647,16 +658,6 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                        e->records[kpro].condition != A64_NOP_PROLOGUE;
              kpro++)
             ;
-    /* -g: the direct emitter's parameters in slots of their own */
-    for (uint32_t i = 0; !e->vir_lowering && i < N(c->syms[s].body)->aux; i++) {
-        uint32_t p = c->lists[N(c->syms[s].body)->a + i];
-        const codegen_binding *bd = codegen_symbol_binding_get(e, p);
-
-        if (bd->kind == CODEGEN_BINDING_SLOT ||
-            bd->kind == CODEGEN_BINDING_INDIRECT)
-            codegen_debug_local_add(e, p, bd->slot, true,
-                                    bd->kind == CODEGEN_BINDING_INDIRECT);
-    }
     /* -g: the locals' offsets as the rewrite below makes them (DWARF registers 28, x29, sp) */
     if (bp)
         codegen_debug_frame_store(e, s, A64_REGISTER_FRAME_BASE,
@@ -806,9 +807,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
                     b, "\tstr\tx%d, [%s, #%d]\n", cs[ncs - 1],
                     a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
                     static_cast<int>(a64_frame_save_offset(csave, ncs - 1)));
-            for (int p = 0; a64_frame_shape.vector_save_bytes &&
-                            p < A64_PRESERVED_VECTOR_PAIRS;
-                 p++) {
+            for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++) {
                 common::vtext_format_append(b, "\tstp\tq%d, q%d, [x29, #%d]\n",
                                             8 + 2 * p, 9 + 2 * p,
                                             32 * p - static_cast<int>(csave));
@@ -890,9 +889,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         if (dj + 1 == e->debug_row_count)
             codegen_debug_row_append(e, b, s, dj);
     /* epilogue */
-    for (int p = 0;
-         a64_frame_shape.vector_save_bytes && p < A64_PRESERVED_VECTOR_PAIRS;
-         p++)
+    for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         common::vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",
                                     8 + 2 * p, 9 + 2 * p,
                                     32 * p - static_cast<int>(csave));
@@ -965,35 +962,6 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
-/*
- * The function's own scalar locals and params whose address is never
- * needed, most used first (loop depth counts 8x a level), live in
- * callee-saved registers x28 down for the whole function: no slot, a read
- * is a mov.  Those registers are then not expression temporaries here.
- */
-static void a64_local_registers_choose(codegen_context *e, uint32_t s, int max)
-{
-    unsigned k;
-    uint32_t cand[CODEGEN_LOCAL_REGISTER_MAX];
-
-    e->local_register_candidate_count = 0;
-    if (!max || e->is_variadic || e->unit->options->opt < 1)
-        return;
-    k = em_select_locals(e, s, common::vspan(cand, static_cast<unsigned>(max)),
-                         em_local_gpr_type);
-    for (unsigned i = 0; i < k; i++) {
-        int r = static_cast<int>(28 - i);
-
-        e->local_register_symbols[i] = cand[i];
-        e->local_register_numbers[i] = static_cast<uint8_t>(r);
-        e->temporaries_in_use |=
-            1u << (16 - i); /* tempregs[16 - i] == x(28 - i) */
-        e->temporaries_reserved |= 1u << (16 - i);
-        e->callee_saved_used |= 1u << r;
-    }
-    e->local_register_candidate_count = static_cast<int>(k);
-}
-
 namespace codegen
 {
 /* an access of the canary's slot, untagged: opt.cpp's slot cells neither forward nor drop it */
@@ -1062,318 +1030,4 @@ VPRIV void a64_canary_check_emit(codegen_context *e)
     a64_label_define_forced(e, ok);
 }
 
-/* the records of a store or check the function may turn out not to need (direct emitter) */
-VPRIV void a64_canary_span_begin(codegen_context *e)
-{
-    e->canary_spans[e->canary_span_count][0] = e->record_count;
-}
-
-VPRIV void a64_canary_span_end(codegen_context *e)
-{
-    e->canary_spans[e->canary_span_count++][1] = e->record_count;
-}
 } // namespace codegen
-
-/* true: out of temporaries with register variables, generate it again without */
-static bool emit_function1(codegen_context *e, uint32_t s, int nlreg)
-{
-    em_switch_values_reset(e);
-    cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const cc::node *body = N(y->body);
-    const cc::ctype *ft = T(c, y->ty);
-    cc::ast_qualified_type rty = ft->base;
-    codegen_function_instance F;
-    int ngrn = 0, nsaa = 0;
-
-    codegen_function_prepass_request(e, s);
-    e->frame_keeps_blocks =
-        (e->unit->node_flags[y->body] & CODEGEN_NODE_CALLS_SETJMP) != 0;
-    e->record_count = 0;
-    e->debug_row_count = 0;
-    codegen_debug_function_begin(e);
-    e->raw.n = 0;
-    e->label_count = 0;
-    e->known_value_count = 0, e->known_values_valid = 0,
-    e->known_value_state_count = 0, e->array_element_count = 0;
-    e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max =
-        e->compound_literal_top = 0;
-    e->slot_allocation_count = e->live_slot_count = 0;
-    e->frame_alignment = 16, e->temporaries_reserved = 0, e->vla_size_count = 0;
-    e->dynamic_frame = e->has_calls = false;
-    e->temporaries_in_use = 0;
-    e->callee_saved_used = 0;
-    e->loop_count = e->cleanup_count = 0;
-    a64_eh_function_begin(e);
-    e->case_count = 0;
-    e->jump_table_count = e->jump_table_label_count = 0;
-    e->is_reachable = true;
-    /* a retry (longjmp 2, value.c) or an efatal out of dry()'s gen leaves it raised:
-	 * this attempt, and every later function of this thread, would claim nothing */
-    e->dry_run_depth = 0;
-    e->top_symbol = s;
-    e->asm_statement_count = 0;
-    e->inline_depth = 0;
-    e->is_variadic = (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) != 0;
-    a64_local_registers_choose(e, s, nlreg);
-    memset(&F, 0, sizeof(F));
-    F.function = s;
-    F.instance = ++e->next_instance;
-    F.return_type = rty;
-    F.return_label = a64_label_new(e);
-    e->function_instance = &F;
-    switch (_setjmp(e->bail_jump)) {
-    case 0:
-        break;
-    case 2:
-        e->function_instance = nullptr;
-        return true;
-    default:
-        e->function_instance = nullptr;
-        return false;
-    }
-    e->canary_needed = e->unit->options->sprot == 3;
-    if (e->unit->options->sprot) {
-        e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
-        e->canary_span_count = 0;
-        codegen::a64_canary_span_begin(e);
-        codegen::a64_canary_store_emit(e);
-        codegen::a64_canary_span_end(e);
-    }
-    if (a64_abi_result_is_indirect(c, rty)) {
-        F.return_slot = a64_frame_slot_allocate(e, 8, 8);
-        a64_record_emit_memory(e, A64_OP_ST, 3, 0, 8, A64_REGISTER_FRAME,
-                               F.return_slot);
-    }
-    /* parameters */
-    e->next_vector_register = 0;
-    for (uint32_t i = 0; i < body->aux; i++) {
-        uint32_t p = c->lists[body->a + i];
-        cc::ast_qualified_type pt = c->syms[p].ty;
-        a64_abi_argument ab;
-        codegen_binding *bd = codegen_symbol_binding_get(e, p);
-        uint64_t sz = codegen_type_size(c, pt);
-
-        /* a K&R definition without a prototype gets a float as a double (default promotions) */
-        bool kfl =
-            (T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
-            KIND(c, pt) == cc::AST_TYPE_FLOAT;
-
-        a64_abi_argument_classify(
-            e, kfl ? codegen_type_primitive(cc::AST_TYPE_DOUBLE) : pt, &ngrn,
-            &nsaa, &ab);
-        if (kfl && ab.kind == A64_ABI_ARGUMENT_VECTOR_REGISTER) {
-            a64_record_emit_word(
-                e, 0x1e624000u |
-                       static_cast<unsigned>(ab.register_number) << 5 |
-                       ab.register_number); /* fcvt s, d */
-            ab.size = 4;
-        }
-        bd->instance = F.instance;
-        bd->register_number = 0xff;
-        if ((ab.kind == A64_ABI_ARGUMENT_REGISTER ||
-             ab.kind == A64_ABI_ARGUMENT_STACK) &&
-            lreg_of(e, p) >= 0) {
-            int r = lreg_of(e, p);
-
-            bd->kind = CODEGEN_BINDING_LOCAL_REGISTER;
-            bd->known_value_index = 0;
-            bd->value = codegen_value_register(r);
-            if (ab.kind == A64_ABI_ARGUMENT_REGISTER)
-                extend(e, r, ab.register_number, static_cast<int>(sz),
-                       codegen_type_is_signed(
-                           c, pt)); /* AAPCS64: high bits unspecified */
-            else
-                a64_record_emit_memory(
-                    e, A64_OP_LD, a64_size_log2(sz),
-                    sz < 8 && codegen_type_is_signed(c, pt) ? 1 : 0, r, R_FP,
-                    16 + ab.stack_offset);
-            continue;
-        }
-        switch (ab.kind) {
-        case A64_ABI_ARGUMENT_IGNORE:
-            bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = a64_frame_slot_allocate(e, 8, 8);
-            break;
-        case A64_ABI_ARGUMENT_BOOL_LANES: {
-            bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = a64_frame_slot_allocate(e, sz, 16);
-            int acc = treg(e), r = treg(e);
-            for (unsigned k = 0; k < T(c, pt)->n; k++) {
-                if (!(k % 8))
-                    a64_record_emit_move_immediate(e, 1, acc, 0);
-                if (k < ab.register_count)
-                    a64_record_emit_move(
-                        e, 0, r, static_cast<int>(ab.register_number + k));
-                else
-                    a64_record_emit_memory(
-                        e, A64_OP_LD, 0, 0, r, R_FP,
-                        static_cast<unsigned>(16 + ab.stack_offset) +
-                            (k - ab.register_count) * 8);
-                a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r, 0, 0);
-                a64_record_emit_three_registers_shifted(e, A64_OP_ORR, 1, acc,
-                                                        acc, r, 0, k % 8);
-                if (k % 8 == 7)
-                    a64_record_emit_memory(e, A64_OP_ST, 0, 0, acc,
-                                           A64_REGISTER_FRAME,
-                                           bd->slot + k / 8);
-            }
-            tfree(e, acc), tfree(e, r);
-            break;
-        }
-        case A64_ABI_ARGUMENT_REGISTER:
-            bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~static_cast<uint64_t>(7),
-                codegen_type_alignment(c, pt) > 8 ? 16 : 8);
-            for (int k = 0; k < ab.register_count; k++)
-                a64_record_emit_memory(e, A64_OP_ST,
-                                       codegen_type_is_aggregate(c, pt) ||
-                                               sz == 16
-                                           ? 3
-                                           : a64_size_log2(sz),
-                                       0, ab.register_number + k,
-                                       A64_REGISTER_FRAME, bd->slot + 8 * k);
-            break;
-        case A64_ABI_ARGUMENT_STACK:
-            bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~static_cast<uint64_t>(7),
-                codegen_type_alignment(c, pt) > 8 ? 16 : 8);
-            if (CODEGEN_IS_DARWIN(c) && sz < 8 &&
-                !codegen_type_is_aggregate(c, pt)) { /* Apple: packed */
-                a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(sz), 0,
-                                       R_X16, R_FP, 16 + ab.stack_offset);
-                a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(sz), 0,
-                                       R_X16, A64_REGISTER_FRAME, bd->slot);
-                break;
-            }
-            for (int k = 0; k < ab.register_count; k++) {
-                int lg;
-                if (ab.float_member_size &&
-                    ab.size - static_cast<uint32_t>(8 * k) < 8) {
-                    lg = 2;
-                } else {
-                    lg = 3;
-                } /* an Apple float HFA's last part */
-
-                a64_record_emit_memory(e, A64_OP_LD, lg, 0, R_X16, R_FP,
-                                       16 + ab.stack_offset + 8 * k);
-                a64_record_emit_memory(e, A64_OP_ST, lg, 0, R_X16,
-                                       A64_REGISTER_FRAME, bd->slot + 8 * k);
-            }
-            break;
-        case A64_ABI_ARGUMENT_REFERENCE_REGISTER:
-            bd->kind = CODEGEN_BINDING_INDIRECT;
-            bd->slot = a64_frame_slot_allocate(e, 8, 8);
-            a64_record_emit_memory(e, A64_OP_ST, 3, 0, ab.register_number,
-                                   A64_REGISTER_FRAME, bd->slot);
-            break;
-        case A64_ABI_ARGUMENT_REFERENCE_STACK:
-            bd->kind = CODEGEN_BINDING_INDIRECT;
-            bd->slot = a64_frame_slot_allocate(e, 8, 8);
-            a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X16, R_FP,
-                                   16 + ab.stack_offset);
-            a64_record_emit_memory(e, A64_OP_ST, 3, 0, R_X16,
-                                   A64_REGISTER_FRAME, bd->slot);
-            break;
-        case A64_ABI_ARGUMENT_VECTOR_REGISTER:
-            bd->kind = CODEGEN_BINDING_SLOT;
-            if (sz == 16) {
-                bd->slot = a64_frame_slot_allocate(e, 16, 16);
-            } else {
-                bd->slot = a64_frame_slot_allocate(e, 8, 8);
-            }
-            vr_store(e, static_cast<int>(ab.size), ab.register_number,
-                     A64_REGISTER_FRAME, bd->slot);
-            break;
-        case A64_ABI_ARGUMENT_HFA:
-            bd->kind = CODEGEN_BINDING_SLOT;
-            bd->slot = a64_frame_slot_allocate(
-                e, (sz + 7) & ~static_cast<uint64_t>(7),
-                codegen_type_alignment(c, pt) > 8 ? 16 : 8);
-            for (int k = 0; k < ab.register_count; k++)
-                vr_store(e, ab.float_member_size, ab.register_number + k,
-                         A64_REGISTER_FRAME,
-                         bd->slot + ab.float_member_size * k);
-            break;
-        }
-    }
-    for (uint32_t i = 0; i < body->aux; i++) { /* int (*a)[n]: n as on entry */
-        cc::ast_qualified_type pt = c->syms[c->lists[body->a + i]].ty;
-
-        if (unlikely(codegen_type_is_variably_modified(c, pt)))
-            vla_fix(e, pt, true);
-    }
-    if (e->is_variadic && CODEGEN_IS_DARWIN(c)) {
-        e->named_general_register_count = ngrn;
-        e->named_stack_bytes = nsaa;
-    } else if (e->is_variadic) {
-        e->named_general_register_count = ngrn;
-        e->named_stack_bytes = nsaa;
-        e->variadic_register_save_slot = a64_frame_slot_allocate(e, 64, 16);
-        for (int r = ngrn; r < 8; r++)
-            a64_record_emit_memory(e, A64_OP_ST, 3, 0, r, A64_REGISTER_FRAME,
-                                   e->variadic_register_save_slot + 8 * r);
-        if (c->o->general_regs_only) {
-            /* as clang: no FP/SIMD save area (the kernel may not touch v regs),
-			   __vr_offs 0 and __vr_top = __gr_top */
-            e->named_vector_register_count = 8;
-            e->variadic_vector_save_slot = e->variadic_register_save_slot - 64;
-        } else {
-            /* v0-v7: 16 bytes each (the low 8 hold a float or double) */
-            e->named_vector_register_count = e->next_vector_register;
-            e->variadic_vector_save_slot = a64_frame_slot_allocate(e, 128, 16);
-            for (int r = e->next_vector_register; r < 8; r++)
-                vr_store(e, 16, r, A64_REGISTER_FRAME,
-                         e->variadic_vector_save_slot + 16 * r);
-        }
-    }
-    em_tail_sites_find(e, s);
-    gen_stmt(e, y->body);
-    /* falling off the end of main returns 0 */
-    if (e->is_reachable && CODEGEN_IDENTIFIER_IS(y->name, "main"))
-        a64_record_emit_move_immediate(e, 0, 0, 0);
-    a64_eh_pads(e); /* (exceptions: the landing pads, jumped over) */
-    deflabel(e, F.return_label);
-    if (e->unit->options->sprot) {
-        e->canary_needed |=
-            e->dynamic_frame; /* (alloca'd memory below the frame) */
-        if (e->canary_needed && e->is_reachable)
-            codegen::a64_canary_check_emit(e);
-        else if (
-            !e->canary_needed) /* nothing to protect: the store and the checks go */
-            for (uint32_t n = 0; n < e->canary_span_count; n++)
-                for (uint32_t k = e->canary_spans[n][0];
-                     k < e->canary_spans[n][1]; k++)
-                    e->records[k] =
-                        VCC_LITERAL(a64_record, .opcode = A64_OP_NOP);
-    }
-    e->function_instance = nullptr;
-    if (unlikely(e->unit->stats)) {
-        double t = codegen_clock_seconds();
-
-        a64_function_finish(e, s);
-        e->unit->print_nanoseconds +=
-            static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9);
-    } else {
-        a64_function_finish(e, s);
-    }
-    return false;
-}
-
-VPRIV void emit_function(codegen_context *e, uint32_t s)
-{
-    /* out of temporaries: again without register variables and with more of them free in inlined calls */
-    e->inline_free_temporaries = CODEGEN_INLINE_FREE_FAST;
-    if (emit_function1(e, s, e->unit->local_register_count)) {
-        e->inline_free_temporaries = CODEGEN_INLINE_FREE_SAFE;
-        if (emit_function1(e, s, 0)) {
-            e->spill = 1; /* still out: spill (expr.c gen_binary) */
-            emit_function1(e, s, 0);
-        }
-    }
-    e->local_register_candidate_count = 0, e->temporaries_reserved = 0,
-    e->inline_free_temporaries = 0,
-    e->spill = 0; /* out of a function: no register variables */
-}

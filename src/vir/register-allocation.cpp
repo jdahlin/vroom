@@ -2,7 +2,8 @@
  * VIR register allocation (SPEC-vir.md 15.5-15.9): sweep 5 (backward:
  * liveness, next-use stack, live-in pool, lend, xcall, hints) and sweep 6
  * (forward: greedy assignment, farthest-next-use eviction, edge moves).
- * Inline assembly (15.10) is not handled: a function with asm operands fails.
+ * Inline assembly (15.10): the target fixes every register operand and result
+ * (arm64: the builder chose them).
  *
  * Preconditions besides canonical form (checked; vir_alloc fails otherwise):
  * block 0's `param`s come first, and the `proj`s of a call follow it
@@ -2125,12 +2126,6 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
     uint8_t *byte = a->register_bytes;
 
     vir::alloc_fix_get(a, i, &fx);
-    if ((in->op == vir::VIR_OP_ASM || in->op == vir::VIR_OP_ASMGOTO) && n)
-        return vir::alloc_failure_set(
-            a,
-            "inline assembly with operands (15.10) at "
-            "instruction %u is not supported",
-            i);
     for (uint32_t j = 0; j < n; j++) { /* pop in operand order */
         uint32_t w = ax.stk[--a->stack_count], v = ops[j];
 
@@ -2553,6 +2548,11 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             case vir::VIR_OP_VA_START:
             case vir::VIR_OP_FRAMEADDR:
             case vir::VIR_OP_RETADDR:
+            case vir::VIR_OP_SETJMP:
+            case vir::VIR_OP_LONGJMP:
+            case vir::VIR_OP_ALLOCA:
+            case vir::VIR_OP_STACKSAVE:
+            case vir::VIR_OP_STACKRESTORE:
             case vir::VIR_OP_TLSADDR:
                 need = true;
                 break;

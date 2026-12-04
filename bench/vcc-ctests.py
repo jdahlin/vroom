@@ -15,6 +15,7 @@ Suites (src/test/, see the README there):
                                          reference, vcc must exit 0 silently
          /* vcc-threads-same */          -S output must be the same with
                                          VCC_THREADS=1 and 8 (four builds)
+         /* vcc-skip-vflags: F */        not run when --vflags has F
          /* vcc-timeout: S */            vcc's compile must finish in S seconds
          /* vcc-ref-timeout: S */        clang reference limit (1..600; default 60)
                                          (default 60): a bound on compile time
@@ -314,7 +315,7 @@ def one(t):
     if st == 'xfail' or t[0] != 'vcc':
         return t, st, cat, why
     _, xf = exec_marks(open(t[2], 'rb').read().decode('latin-1'))
-    if st == 'skip':	# our tests must run on clang: a skip is a broken test
+    if st == 'skip' and cat != 'vflags':	# our tests must run on clang: a skip is a broken test
         return t, 'fail', 'test', f'{cat}: {why}'
     if xf and st == 'fail':
         return t, 'xfail', cat, f'{xf} [{why}]'
@@ -331,6 +332,10 @@ def one_(t):
         return t, 'skip', 'compiler-specific', GCC_SKIP[name]
     if suite == 'inline' and name in INLINE_SKIP:
         return t, 'skip', 'compiler-specific', INLINE_SKIP[name]
+    if suite == 'vcc':
+        m = re.search(r'/\*\s*vcc-skip-vflags:(.*?)\*/', src)
+        if m and set(m.group(1).split()) & set(VFLAGS):
+            return t, 'skip', 'vflags', ' '.join(m.group(1).split())
     flags = dg_flags(src) if suite == 'gcc' else [f for f in dg_flags(src) if INLINE_FLAGS.match(f)] if suite == 'inline' else exec_marks(src)[0] if suite == 'vcc' else []
     m = re.search(r'/\*\s*vcc-timeout:\s*(\d+)\s*\*/', src) if suite == 'vcc' else None
     tmo = int(m.group(1)) * TMO_SCALE if m else 60

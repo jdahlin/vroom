@@ -109,9 +109,8 @@ enum {
 };
 
 /* shared state */
-extern const char *backend_socket;
 extern const char *linker_backend;
-extern bool log_requests, own_preprocessor, own_compiler;
+extern bool log_requests;
 extern char self_executable[4096];
 extern uint64_t self_build_id;
 extern char tool_directory[4096];
@@ -156,15 +155,11 @@ VPRIV void generation_restart(void);
 VPRIV __attribute__((noreturn)) void server_drain_exit(int ls,
                                                        const char *sock);
 VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status);
-VPRIV int backend_forward(const struct vccd::Request *r, const char *sock);
-VPRIV int backend_forward_argv(const struct vccd::Request *r, int argc,
-                               char **argv);
 VPRIV int generation_enter(uint32_t pgrp);
 VPRIV int generation_mismatch_enter(void);
 VPRIV void generation_leave(void);
 VPRIV int request_handle(const struct vccd::Request *r, const char **kind);
 VPRIV int host_program_compile(const struct vccd::Request *r);
-VPRIV bool request_is_host_link(const struct vccd::Request *r);
 VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
                                 char **argv);
 VPRIV bool probe_ld_is_query(const struct vccd::Request *r);
@@ -180,7 +175,6 @@ VPRIV int queue_pop(void);
 VPRIV bool queue_push(int fd);
 VPRIV int queue_pop_try(void);
 VPRIV void worker_pool_job(void *arg);
-VPRIV int fd_read_all(int fd, char **buf, size_t *len);
 VPRIV bool fd_read_full(int fd, char *p, size_t n);
 VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r);
 VPRIV const char *request_environment_get(const struct vccd::Request *r,

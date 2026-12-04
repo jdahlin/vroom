@@ -590,7 +590,8 @@ void semantic_analysis::class_template_definition_checks(
             SyntaxRef f = m;
             SyntaxRef declarator, body;
             for (SyntaxElement c : f.elements())
-                if (c.is(syntax_kind::function_body))
+                if (c.is(syntax_kind::function_body,
+                         syntax_kind::function_try_block))
                     body = c;
                 else if (!declarator && c.is(syntax_kind::ptr_declarator,
                                              syntax_kind::noptr_declarator,

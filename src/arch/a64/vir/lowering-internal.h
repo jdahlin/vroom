@@ -77,6 +77,8 @@ struct a64_vir_context {
     uint32_t edit_first;          /* ... the first */
     bool
         frame_is_at_risk; /* x17 held data across a frame access: the frame must stay small */
+    bool fp_kept_on_stack; /* an asm that clobbers fp in a function with a
+                              frame record: x29 pushed before it, popped after */
     bool
         tail; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool
@@ -274,10 +276,23 @@ extern const uint8_t a64_vir_condition_swapped[10];
 VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
                                                         const char *why);
 #include "common/vector.h"
+namespace a64
+{
+/* the operand words of a call of signature w; parameter in's word */
+VPRIV uint32_t vir_signature_word_count(const uint32_t *w);
+VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in);
+/* a variadic function (AAPCS64, not Apple's): the unnamed x and q registers into their
+   save areas, first thing in the body; the va_list fields va_start writes */
+VPRIV void vir_variadic_save_areas_store(a64_vir_context *L);
+VPRIV void vir_va_list_initialise(codegen_context *e, int base, int64_t offset,
+                                  int t);
+} // namespace a64
 VPRIV
 uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                                   common::vspan_range<a64_vir_argument> out,
-                                  int32_t *stk);
+                                  int32_t *stk,
+                                  uint32_t *named_general = nullptr,
+                                  uint32_t *named_float = nullptr);
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
@@ -339,5 +354,16 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
 VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                               uint8_t res);
 VPRIV void a64_vir_function_body_lower(a64_vir_context *L);
+
+/* inline-assembly.cpp */
+namespace codegen
+{
+VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
+                             const vir::Insn *in, uint8_t res);
+VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d);
+VPRIV void a64_vir_pair_access(common::tbuf *rb, const char *op, uint32_t d);
+/* moves.cpp: a move between VIR register bytes of one class */
+VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src);
+} // namespace codegen
 
 #endif

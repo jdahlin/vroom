@@ -325,6 +325,24 @@ at E2 (needs clang++ and qemu, which CI has).
   tables on origin/main too (E1 makes `-fexceptions` turn them on); no
   nounwind inference, so landing pads are kept for calls clang proves
   cannot throw.
+- VIR only (2026-12-03, on top of the removal of the direct emitter's
+  fallback, #948): every function of `src/test/eh/` compiles through VIR
+  on both targets.  The builder splits an invoke's normal edge when its
+  successor takes block parameters (it refused); a slot read in a block a
+  landing pad reaches is not promoted (E3's "promoted local written in a
+  try body and read in a handler": the pad would need a parameter); arm64
+  takes the selector's `proj 1` (the refusal guarded the invoke result's
+  move on the normal edge, which the split now gives a block) and an
+  invoke with a two-register result (its projections start the normal
+  block, as on x86-64; refused only with moves on that edge); a C++ empty
+  class by value is a register group of size 0 (x86-64's verifier
+  rejected lambdas passed to templates).  Test `cxx_try_values.cpp`.
+  vcc-eh 120/120 (with `-fvir-verify -fvir-check` too), cxx-run all but
+  `asm-class-operand` (not exceptions), vcc-ctests -O0..-O3 with verify
+  and check 2294/2294, vcc-cfi 1715/1715.  Not done: the E8 list above
+  (function-try-blocks, exception specifications, constructors that
+  throw), the LSDA byte for byte against clang's, keeping promoted values
+  in registers across a pad (a parameter per unwinding invoke).
 - E8 (2026-11-24): the C++ front end's exceptions, first part.  Analysis
   (`exception/try-block.cpp`, `expression/throw-expression.cpp`):
   `try_statement`, `handler` (the exception-declaration's variable declared
@@ -363,3 +381,89 @@ at E2 (needs clang++ and qemu, which CI has).
   specifications, `std::uncaught_exceptions`-style bookkeeping, constructors
   that throw (members and bases destroyed), temporaries on unwind.
 
+- E8 (2026-12-03): function-try-blocks, exception specifications,
+  constructors and destructors that throw.  Analysis: a
+  function-try-block is a function body of any kind (free, member,
+  constructor with its ctor-initializer, destructor, friend, template);
+  its handlers are the `function_body`'s `d`, a `try_statement` without a
+  compound-statement, analysed in the parameters' scope
+  ([except.handle]/11), the names of the parameters not redeclared in a
+  handler ([basic.scope.block]/2), the body and each handler a jump region
+  ([except.pre]/2), a return in a constructor's handler ill-formed
+  ([except.handle]/13), before C++20 a constexpr one clang's
+  `-Wc++20-extensions`.  A new-expression of a placement form frees the
+  storage with the matching placement deallocation function when the
+  initialization throws ([expr.new]/27, /28), with the allocation call's
+  own arguments after the size (default arguments included), each
+  evaluated once into a record of the frame (a glvalue's address, another's
+  value, a class prvalue's temporary's address: the one object both
+  calls are passed, destroyed at the end of the full-expression, as
+  clang) that the allocation call reads and the guard points to.
+  Lowering: the member initializations, the body and a destructor's
+  subobject destructions in a try whose handlers end in `__cxa_rethrow`
+  for a constructor or destructor ([except.handle]/14); a destructor
+  guards its subobjects as a constructor does, clearing each guard as its
+  destruction begins ([except.ctor]/3: a destructor that throws destroys
+  the members and bases), a member array's elements each with a guard of
+  the elements before it, as an array part way through its initialization
+  ([intro.object]/2), and so are a local array's, a temporary array's
+  and a `delete[]`'s elements when their destructor may throw
+  ([except.ctor]/2: the elements before the one whose destructor threw
+  are still destroyed), a `delete` or `delete[]` then still freeing the
+  storage ([expr.delete]/7); a function with a dynamic exception specification
+  (C++14's `throw(T...)`) has its body in a try whose one handler is an
+  LSDA filter of the types allowed, as clang (`ast_builder_catch_filter`,
+  VIR's `landingpad ... filter(@T...)`, the exception specification table
+  after the type table's base): the search stops there only for a type the
+  specification does not allow, so an allowed exception nothing catches
+  terminates before any unwinding ([except.handle]/9); the pad's handler,
+  entered on a negative selector, calls `__cxa_call_unexpected`, which runs
+  std::unexpected() and substitutes `std::bad_exception` when the
+  specification lists it (`throw()` and `noexcept` terminate as before).
+  Tests: `src/test/eh/cxx_function_try.cpp`, `cxx_ctor_throw.cpp`,
+  `cxx_noexcept_terminate.cpp`, `cxx_dynamic_spec.cpp`,
+  `cxx_dynamic_spec_filter.cpp`, `cxx_placement_delete.cpp`,
+  `cxx_member_array_dtor.cpp`, `cxx_array_dtor.cpp`,
+  `cxx_placement_class_argument.cpp` (vcc-eh 192/192, both targets, -O0..3),
+  `src/test/cxx/run/except.pre-function-try-block.cpp`,
+  `class.base.init-aggregate-member-destructor.cpp` (found on the way: a
+  member initialized by `a{1}` had its value destroyed as a temporary).
+  Not done then (done below): a `trivial_abi` placement argument, a
+  static array's elements at exit, placement array new.
+- E8 (2026-12-03, second part): what the first part left, and the LSDA
+  against clang's.  A placement argument of a class passed in registers
+  whose copy or destruction is not trivial (`[[clang::trivial_abi]]`) is
+  built once into the saved record and its bits handed to both the
+  allocation and the placement deallocation function, each callee
+  destroying its parameter, as clang (`cxx_placement_trivial_abi.cpp`).
+  An array new-expression of a placement form ([expr.new]/25-28) finds the
+  matching placement `operator delete[]`, saves the placement arguments
+  after the element count (clang's order) and frees the storage with them
+  after destroying the elements built, with or without a cookie
+  (`cxx_placement_array_new.cpp`).  A static array (and a function-local
+  static one) whose element destructor throws at exit destroys the
+  elements before it, as clang's `__cxx_global_array_dtor` landing pad:
+  already so through the guarded array destruction, pinned by
+  `cxx_static_array_dtor.cpp` (exit called through a pointer in a
+  try-block, the only way to see it).  The LSDA comparison:
+  `bench/vcc-eh.py --lsda` (parser `bench/lsda.py`, in CI for both
+  targets) reads both compilers' `.gcc_except_table` per function at -O0
+  through `.eh_frame` and the relocations, and requires the same handlers
+  per function (catch types, catch (...), filters as sets); call-site
+  order, cleanup regions and terminate pads it reports with `-v` only.
+  It found two real differences, both fixed: C++14's `throw()` terminated
+  where [except.spec]/9 of C++14 calls std::unexpected() (clang: an empty
+  filter; `cxx_dynamic_spec.cpp` checks the handler ran), and every call
+  with cleanups live had a landing pad, also to functions that cannot
+  throw (`AST_SYMBOL_FLAG_NOTHROW`, clang's nounwind: non-throwing
+  functions, those the TU's inference finds cannot throw, the unwind
+  functions of non-throwing destructors; VIR makes a plain call).  Left,
+  documented in vcc-eh.py: a new-expression's and a temporary's guard is
+  live (null) from the start of the full-expression, so the allocation
+  call is inside a cleanup region where clang's is not; vcc infers more
+  non-throwing functions than clang at -O0 (clang only those emitted
+  before the call); a filter's types are sorted (as [except.spec]/4
+  compares them), clang's in source order; a noexcept function's handler
+  is a catch (...) where clang sometimes leaves a call-site gap.  vcc-eh
+  216/216 (both targets, -O0..3), `--lsda` 44/44 (34 with such
+  differences).

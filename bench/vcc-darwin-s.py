@@ -16,11 +16,13 @@ what is checked here is that the text says the same as the object.
 macOS only.
 """
 import concurrent.futures, os, re, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import BUILD
 
 B = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(B)
 T = f'{R}/src/test'
-VPP = os.environ.get('VCC_BIN', f'{R}/build/src') + '/vpp'
+VPP = os.environ.get('VCC_BIN', BUILD) + '/vpp'
 CLANG = 'clang'
 # text has no branch relaxation (func.c: every cbz/b.cond far in a huge function)
 NOIDENT = {'branch_far.c'}

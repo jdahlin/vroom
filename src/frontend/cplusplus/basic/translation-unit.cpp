@@ -1855,6 +1855,17 @@ analysis_result semantic_analysis::declare_local(
     entity_index conflicts = entity_table[scope].conflicts;
     if (conflicts) {
         entity_index other = entity_table.find(conflicts, name);
+        /* [basic.scope.block]/2: "If a declaration that is not a name-independent declaration and that binds a
+           name in the block scope S of a ... handler of a function-try-block potentially conflicts with a
+           declaration whose target scope is the parent scope of S, the program is ill-formed": the
+           outermost block of a handler whose scope conflicts with the parameters' */
+        entity_index outer = entity_table[conflicts].conflicts;
+        if (!other && outer && entity_table[outer].parameter_scope &&
+            !entity_table[conflicts].parameter_scope) {
+            other = entity_table.find(outer, name);
+            if (other)
+                conflicts = outer;
+        }
         if (other && entity_table[other].kind == entity_kind::none)
             return not_supported_because(
                 declaration, "basic.scope.block",

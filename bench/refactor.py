@@ -19,7 +19,7 @@ listed for hand work.
 
 Before any edit the tree must be clean; HEAD is built into
 build/refactor/base.  After the edits `check` runs:
-  1. make vcc (the unity build) and make cplusplus-check;
+  1. vccbuild.py vcc (the unity build) and cplusplus-check;
   2. the symbols each binary defines are the base's: a rewrite that renames
      nothing must not change one.  For a rename the map old -> new (written
      by `tidy` from its own edits, or --rename-map: "old new" per line) is
@@ -27,7 +27,7 @@ build/refactor/base.  After the edits `check` runs:
      the rename changed by accident, such as one a ## macro builds;
   3. bench/vcc-same.py --base build/refactor/base: every output byte-identical;
   4. bench/vcc-ctests.py --suite vcc, bench/common-test.py and the fuzz
-     targets' replay (make fuzz-regress).
+     targets' replay (vccbuild.py fuzz-regress).
 --commit commits the result with this command line in the message, so after
 a rebase the commit is made again by rerunning it, not merged.
 """
@@ -39,7 +39,8 @@ WORK = f'{R}/build/refactor'
 BASE = f'{WORK}/base'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD  # noqa: E402
-DB = f'{BUILD}/compile_commands.json'  # make -C src compile-commands VCC_UNITY=
+import vccbuild  # noqa: E402
+DB = f'{BUILD}/compile_commands.json'  # vccbuild.py --no-unity compile-commands
 # --unity: the unity build's TUs (a VPRIV function is static there, with
 # every caller in the TU), from src/tools/compile-commands.py
 UNITY_DB_DIR = f'{WORK}/unity-db'
@@ -84,8 +85,9 @@ def changed_files():
     return [l[3:] for l in out.splitlines()]
 
 
-def make(out, jobs, target='vcc'):
-    must(['make', '-C', SRC, f'-j{jobs}', target, f'OUT={out}'], stdout=subprocess.DEVNULL)
+def make(out, jobs, target='vcc', **kw):
+    if vccbuild.build([target], out, jobs, stdout=subprocess.DEVNULL, **kw):
+        sys.exit(f'refactor: building {target} into {out} failed')
 
 
 def symbols(bindir):
@@ -123,7 +125,7 @@ def read_map(path):
 def check(args, mapping):
     newdir = f'{WORK}/new'
     make(newdir, args.jobs)
-    must(['make', '-C', SRC, '-k', f'-j{args.jobs}', 'cplusplus-check', f'OUT={newdir}'], stdout=subprocess.DEVNULL)
+    make(newdir, args.jobs, 'cplusplus-check', keep_going=True)
     failed = []
     base_syms, new_syms = symbols(BASE), symbols(newdir)
     strip = None
@@ -158,9 +160,8 @@ def check(args, mapping):
         failed.append('vcc-ctests.py')
     if run(['python3', f'{R}/bench/common-test.py'], stdout=subprocess.DEVNULL).returncode:
         failed.append('common-test.py')
-    # (the fuzz targets compile vcc's sources themselves; vcc exits with its arenas mapped)
-    if run(['make', '-C', SRC, f'-j{args.jobs}', 'fuzz-regress', f'OUT={newdir}'], stdout=subprocess.DEVNULL,
-           stderr=subprocess.DEVNULL, env=dict(os.environ, ASAN_OPTIONS='detect_leaks=0')).returncode:
+    # (the fuzz targets compile vcc's sources themselves)
+    if vccbuild.build(['fuzz-regress'], newdir, args.jobs, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
         failed.append('fuzz-regress')
     if failed:
         sys.exit('refactor: check failed: ' + ', '.join(failed))
@@ -170,7 +171,7 @@ def check(args, mapping):
 def files_under(paths, unity=False):
     if unity:
         os.makedirs(UNITY_DB_DIR, exist_ok=True)
-        must(['python3', f'{SRC}/tools/compile-commands.py', f'{UNITY_DB_DIR}/compile_commands.json', 'vcc'])
+        make(UNITY_DB_DIR, None, 'compile-commands')
         with open(f'{UNITY_DB_DIR}/compile_commands.json') as f:
             db = json.load(f)
         # every TU: the unity ones live in the build tree, not under PATH
@@ -309,7 +310,7 @@ def tidy(args):
     if changed_files() and not args.dry_run:
         sys.exit('refactor: the tree has uncommitted changes: commit or set them aside first')
     if not os.path.exists(DB):
-        must(['make', '-C', SRC, 'compile-commands', 'VCC_UNITY='])
+        make(BUILD, None, 'compile-commands', unity=False)
     files = files_under(args.paths or [SRC], getattr(args, 'unity', False))
     if not files:
         sys.exit('refactor: no file of compile_commands.json under ' + ' '.join(args.paths))
@@ -506,7 +507,7 @@ def main():
         tidy(args)
     else:
         if not os.path.exists(f'{BASE}/vpp'):
-            sys.exit(f'refactor: no base build in {BASE}: run tidy, or make vcc OUT={BASE} at the base')
+            sys.exit(f'refactor: no base build in {BASE}: run tidy, or bench/vccbuild.py --out {BASE} vcc at the base')
         check(args, read_map(args.rename_map) if args.rename_map else {})
 
 

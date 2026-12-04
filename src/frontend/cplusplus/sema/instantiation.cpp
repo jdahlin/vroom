@@ -558,7 +558,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
             d_syntax[d_skip + specifiers + 1 +
                      (static_cast<bool>(trailing_constraint(ft.declaration)))]
                 .function_body();
-        r = analyse_function_body(ft.definition, body.compound_statement());
+        r = analyse_any_function_body(ft.definition, body);
     } else if (ft.definition.is(syntax_kind::lambda_expression)) {
         /* a generic lambda's ([expr.prim.lambda.closure]/3) */
         qualified_type type;

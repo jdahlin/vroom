@@ -1433,7 +1433,8 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
         "vextracti64x2",   "vextracti32x8",   "vextracti64x4",
         "vextractf32x4",   "vextractf64x2",   "vextractf32x8",
         "vextractf64x4",   "vbroadcasti32x4", "vbroadcasti64x2",
-        "vbroadcasti32x8", "vbroadcasti64x4",
+        "vbroadcasti32x8", "vbroadcasti64x4", "vpopcntb",
+        "vpopcntw",        "vpopcntd",        "vpopcntq",
     };
 
     for (auto &xop : o) {

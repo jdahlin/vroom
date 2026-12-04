@@ -72,7 +72,7 @@ def find_vpp(bin_dir):
         if os.path.exists(p):
             # each run's directory is its test's: the path must not be relative
             return os.path.abspath(p)
-    sys.exit('no vpp; make -C src vcc')
+    sys.exit('no vpp; bench/vccbuild.py vcc')
 
 
 def vpp_command(vpp, outputs, opts, path, extra=()):

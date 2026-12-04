@@ -282,6 +282,8 @@ enum {
         << 25, /* local pointer has a certified immutable initializer */
     AST_SYMBOL_FLAG_UNINITIALIZED_PENDING = 1u
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
+    AST_SYMBOL_FLAG_NOTHROW = 1u
+        << 30, /* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
 };
 
 struct sym {
@@ -460,11 +462,10 @@ enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
  * -fNAME and -fno-NAME, on by default at -O<LEVEL> and above.  The driver resolves the level
  * and the options into cc_options.optimize (driver/optimization.cpp); doc/OPTIMIZATION.md says
- * what each row does and what else a level contains.  Every row runs on VIR, so none has an
- * effect without `vir`. VIR is enabled at every optimization level.
+ * what each row does and what else a level contains.  Every function goes through VIR
+ * (codegen/vir/) at every level.
  */
 #define CC_OPTIMIZATIONS(X)                                                    \
-    X(vir, "vir", 0) /* functions go through VIR (codegen/vir/) */             \
     X(rotate_loops, "rotate-loops",                                            \
       2) /* the lowering puts a loop's test at its end */                      \
     X(shrink_wrap, "shrink-wrap",                                              \
@@ -495,10 +496,8 @@ enum { CC_CCMP_SELECT, CC_CCMP_ALL, CC_CCMP_NONE };
 
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
- * that goes through VIR, except build_only, functions, passes, ccmp, probe and map. */
+ * that goes through VIR, except passes, ccmp, probe and map. */
 struct VirAids {
-    bool
-        build_only; /* -fno-vir-lower: VIR is built (verified, printed), the direct emitter makes the code */
     bool
         verify; /* -fvir-verify: the verifier runs on every function built; a rejected one falls back */
     bool dump;  /* -fvir-dump: each function's VIR on stderr */
@@ -511,8 +510,6 @@ struct VirAids {
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
     bool
-        a64_walker; /* -fa64-walker: arm64 below -O2 through the shared walker where it can (a trial) */
-    bool
         ssa_dominators; /* -fvir-ssa-dominators: every function's SSA by the dominators (codegen/vir/ssa-dominators.cpp) */
     uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
@@ -522,8 +519,6 @@ struct VirAids {
         map_function; /* -fvir-map-function=NAME: x86-64, the map and probes in NAME alone */
     const char *
         passes; /* -fvir-passes=ITEMS: time, leave out or check the builder's passes (codegen/vir/pass-table.cpp) */
-    const char *
-        functions; /* -fvir-functions=FILE: only the functions named in FILE, one per line, are lowered */
 };
 
 } // namespace cc
