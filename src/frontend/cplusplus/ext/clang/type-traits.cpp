@@ -734,7 +734,7 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
             initialized_value made;
             bool ok = false;
             analysis_result r =
-                try_initialization(n, value, to, false, made, ok);
+                try_initialization(n, value, to, InitForm::copy, made, ok);
             if (r != analysis_result::well_formed)
                 known = false;
             return ok;
@@ -1145,7 +1145,8 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                                          n.first_token());
             initialized_value made;
             bool ok = false;
-            VTRY(r_init, try_initialization(n, value, u, false, made, ok));
+            VTRY(r_init,
+                 try_initialization(n, value, u, InitForm::copy, made, ok));
             if (!ok)
                 return not_supported_because(
                     n, "over.best.ics",

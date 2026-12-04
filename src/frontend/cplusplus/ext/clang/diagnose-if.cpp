@@ -235,7 +235,7 @@ condition_answer semantic_analysis::enable_if_answer(
                 initialized_value value;
                 followed =
                     argument.node &&
-                    initialize_with(at, argument, parameter, false, false)
+                    initialize_with(at, argument, parameter, InitForm::copy)
                             .into(value) == analysis_result::well_formed &&
                     value.node;
                 converted.append(value.node);

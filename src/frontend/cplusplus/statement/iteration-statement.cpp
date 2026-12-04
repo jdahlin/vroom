@@ -250,7 +250,8 @@ analysis_result semantic_analysis::exposition_variable(
         make_automatic_variable(current_scope, 0, qualified_type());
     initialized_value value;
     scoped_value<qualified_type> deduced(declaration_deduced, qualified_type());
-    VTRY(r, deduced_initialization(n, m, named, false, false, v, type, value));
+    VTRY(r,
+         deduced_initialization(n, m, named, InitForm::copy, v, type, value));
     entity_table[v].definition = value.node;
     declaration = statement_node(semantic_kind::declaration_statement, at,
                                  v.index(), value.node);

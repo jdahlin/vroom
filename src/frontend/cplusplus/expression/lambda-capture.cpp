@@ -1142,7 +1142,8 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
             items.append(inner);
             continue;
         }
-        VTRY_VALUE(value, initialize_with(at, object, element, true, false));
+        VTRY_VALUE(value,
+                   initialize_with(at, object, element, InitForm::direct));
         items.append(value.node);
     }
     expression_meaning list;
@@ -1200,9 +1201,8 @@ semantic_analysis::closure_object(lambda_context &l,
             type_table[member_type.unqualified()].kind == type_kind::array) {
             VTRY_SET(r, copy_array(l.at, c.at, e, member_type, value.node));
         } else if (r == analysis_result::well_formed) {
-            VTRY_SET(
-                r,
-                initialize_with(l.at, e, member_type, true, false).into(value));
+            VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::direct)
+                            .into(value));
         }
         elements.append(value.node);
     }

@@ -845,7 +845,7 @@ analysis_result semantic_analysis::converted_temporary_binding(
     converting_binds++;
     initialized_value value;
     analysis_result a =
-        initialize_with(at, m, made_type, false, false).into(value);
+        initialize_with(at, m, made_type, InitForm::copy).into(value);
     converting_binds--;
     if (a != analysis_result::well_formed)
         return a;
@@ -940,9 +940,10 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
 analysis_result semantic_analysis::initialize_from(SyntaxRef at,
                                                    SyntaxElement clause,
                                                    qualified_type &type,
-                                                   bool direct, bool list,
+                                                   InitForm form,
                                                    initialized_value &result)
 {
+    bool direct = is_direct(form);
     if (clause.is(syntax_kind::braced_init_list))
         return list_initialization(clause, type, direct, result);
     const struct type target = type_table[type.unqualified()];
@@ -980,8 +981,7 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
     declared_initializer = false;
     VTRY(r, target_expression(clause, type, m));
     binding_extends = extends;
-    analysis_result done =
-        initialize_with(at, m, type, direct, list).into(result);
+    analysis_result done = initialize_with(at, m, type, form).into(result);
     binding_extends = false;
     return done;
 }
@@ -1002,8 +1002,9 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
  */
 Analysed<semantic_analysis::initialized_value>
 semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
-                                   qualified_type type, bool direct, bool list)
+                                   qualified_type type, InitForm form)
 {
+    bool direct = is_direct(form);
     /* [ext:clang_atomic] an atomic object is initialized as an object of
        its value type (C23 6.7.11/11: "the initial value of the object
        ... is that of the expression (after conversion)"; not atomically) */
@@ -1020,8 +1021,7 @@ semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
                               "only from an expression of that class",
                               "dcl.init");
         return initialize_with(
-            at, m, qualified_type::make(value.unqualified(), type.cv()), direct,
-            list);
+            at, m, qualified_type::make(value.unqualified(), type.cv()), form);
     }
     initialized_value result;
     analysis_result r = analysis_result::well_formed;
@@ -1045,7 +1045,7 @@ semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
         r = same_type_copy(at, m, type, m.evaluation, result);
         break;
     default:
-        r = scalar_initialization(at, m, type, direct, list, result);
+        r = scalar_initialization(at, m, type, form, result);
         break;
     }
     if (r != analysis_result::well_formed)
@@ -1469,9 +1469,10 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
  */
 analysis_result
 semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
-                                         qualified_type type, bool direct,
-                                         bool list, initialized_value &result)
+                                         qualified_type type, InitForm form,
+                                         initialized_value &result)
 {
+    bool direct = is_direct(form);
     const struct type target = type_table[type.unqualified()];
     analysis_result r = analysis_result::well_formed;
     if (target.kind != type_kind::fundamental &&
@@ -1502,7 +1503,7 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
         return same_type_copy(at, m, type, constness::not_constant, result);
     }
     VTRY_SET(r, operand_value(at, m));
-    if (list &&
+    if (is_list(form) &&
         tokens.files.behavior.has(language_feature::list_initialization)) {
         bool narrows = false;
         VTRY_SET(r, narrowing(at, m, type, narrows));
@@ -1596,7 +1597,7 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            r = initialize_with(list, m, type, true, false).into(result);
+            r = initialize_with(list, m, type, InitForm::direct).into(result);
         }
     } else if (designations.any) {
         r = designated_list_initialization(list, clauses, designations, type,
@@ -1770,7 +1771,7 @@ analysis_result semantic_analysis::list_initialization_of(
             expression_meaning e;
             VTRY(r, expression(clauses[0], e));
             if (is_vector_kind(type_table[e.type.unqualified()].kind))
-                return initialize_with(clauses[0], e, type, false, true)
+                return initialize_with(clauses[0], e, type, InitForm::copy_list)
                     .into(result);
         }
         /* the elements in order, the rest zero */
@@ -1812,7 +1813,8 @@ analysis_result semantic_analysis::array_list_initialization(
     if (clauses.size() == 1 &&
         is_unparenthesized_string_literal(tokens, clauses[0]) &&
         character_type(fundamental_of(target.operand)))
-        return initialize_from(list, clauses[0], type, direct, true, result);
+        return initialize_from(list, clauses[0], type,
+                               initialization_form(direct, true), result);
     /* ... in parentheses: an extension */
     if (clauses.size() == 1 && !clauses[0].is_token() &&
         character_type(fundamental_of(target.operand))) {
@@ -1896,17 +1898,22 @@ analysis_result semantic_analysis::scalar_list_initialization(
         expression_meaning e;
         VTRY(r, target_expression(clauses[0], type, e));
         if (e.type.unqualified() == type.unqualified())
-            return initialize_with(list, e, type, direct, true).into(result);
+            return initialize_with(list, e, type,
+                                   initialization_form(direct, true))
+                .into(result);
         const EnumProperties &en = as_enumeration(target.entity)->properties();
         if (!direct || !en.fixed_underlying ||
             en.underlying == fundamental_type::none)
-            return initialize_with(list, e, type, direct, true).into(result);
+            return initialize_with(list, e, type,
+                                   initialization_form(direct, true))
+                .into(result);
         /* [dcl.init.list]/3.8: direct-list-initialization of an enumeration
            with a fixed underlying type from a single element convertible to
            the underlying type without narrowing */
         qualified_type underlying = qualified_type::make(
             type_table.fundamental(en.underlying), cv_none);
-        VTRY_VALUE(u, initialize_with(list, e, underlying, false, true));
+        VTRY_VALUE(u,
+                   initialize_with(list, e, underlying, InitForm::copy_list));
         result.evaluation = u.evaluation;
         result.value = u.value;
         expression_meaning converted;
@@ -1920,7 +1927,8 @@ analysis_result semantic_analysis::scalar_list_initialization(
         return analysis_result::well_formed;
     }
     /* (3.9) */
-    return initialize_from(list, clauses[0], type, direct, true, result);
+    return initialize_from(list, clauses[0], type,
+                           initialization_form(direct, true), result);
 }
 
 /*
@@ -1984,17 +1992,19 @@ analysis_result semantic_analysis::reference_list_initialization(
         bool related = reference_related(referenced, e.type, ambiguous);
         if (related)
             /* (3.9): initialized from the element */
-            return initialize_with(list, e, type, direct, true).into(result);
+            return initialize_with(list, e, type,
+                                   initialization_form(direct, true))
+                .into(result);
         if (x.kind != type_kind::class_type && x.kind != type_kind::array) {
             /* (3.10): the prvalue initialized from the element, analysed
                already (narrowing checked) */
-            VTRY(
-                r2,
-                initialize_with(list, e, prvalue_type, false, true).into(made));
+            VTRY(r2, initialize_with(list, e, prvalue_type, InitForm::copy_list)
+                         .into(made));
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            return initialize_with(list, m, type, true, false).into(result);
+            return initialize_with(list, m, type, InitForm::direct)
+                .into(result);
         }
         /* a class or an array initialized from it: the clause is analysed
            again by the list-initialization of the prvalue */
@@ -2007,7 +2017,7 @@ analysis_result semantic_analysis::reference_list_initialization(
     m.evaluation = made.evaluation;
     m.value = made.value;
     m.node = made.node;
-    return initialize_with(list, m, type, true, false).into(result);
+    return initialize_with(list, m, type, InitForm::direct).into(result);
 }
 
 /*
@@ -2035,7 +2045,8 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
     case InitializerParts::syntax_form::equals:
         if (SyntaxElement list = parts.braced_list())
             return list_initialization(list, type, false, result);
-        return initialize_from(init, parts.clause, type, false, false, result);
+        return initialize_from(init, parts.clause, type, InitForm::copy,
+                               result);
     case InitializerParts::syntax_form::parenthesized:
         if (!parts.list)
             return not_supported_because(
@@ -2137,7 +2148,8 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                               "expression",
                               "dcl.init");
         }
-        return initialize_from(init, parts.list, type, true, false, result);
+        return initialize_from(init, parts.list, type, InitForm::direct,
+                               result);
     case InitializerParts::syntax_form::none:
         break;
     }
@@ -2431,7 +2443,8 @@ analysis_result semantic_analysis::class_list_initialization(
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
             same_or_derived_class(e, c))
-            return initialize_with(list, e, type, false, true).into(result);
+            return initialize_with(list, e, type, InitForm::copy_list)
+                .into(result);
         /* an element initialized from it: analysed again below */
     }
     size_t next = 0;
@@ -2969,13 +2982,14 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
         initialized_value one;
         if (members[i].empty_base) {
             if (i < arguments.size()) {
-                VTRY(r, initialize_with(at, arguments[i], element, false, false)
-                            .into(one));
+                VTRY(r,
+                     initialize_with(at, arguments[i], element, InitForm::copy)
+                         .into(one));
             }
             continue;
         }
         if (i < arguments.size()) {
-            VTRY(r, initialize_with(at, arguments[i], element, false, false)
+            VTRY(r, initialize_with(at, arguments[i], element, InitForm::copy)
                         .into(one));
         } else {
             bool has_default =
@@ -3419,18 +3433,20 @@ analysis_result semantic_analysis::aggregate_element_clause(
                    is_unparenthesized_string_literal(tokens, clause) &&
                    character_type(fundamental_of(record.operand)))) {
         next++;
-        return initialize_from(at, clause, element, false, true, one);
+        return initialize_from(at, clause, element, InitForm::copy_list, one);
     }
     if (record.kind == type_kind::class_type) {
         expression_meaning e;
         VTRY(r, expression(clause, e));
         if (e.type.unqualified() == element.unqualified()) {
             next++;
-            return initialize_with(at, e, element, false, true).into(one);
+            return initialize_with(at, e, element, InitForm::copy_list)
+                .into(one);
         }
         if (!subaggregate) {
             next++;
-            return initialize_with(at, e, element, false, true).into(one);
+            return initialize_with(at, e, element, InitForm::copy_list)
+                .into(one);
         }
         /* a conversion from another class (a constructor or conversion
            function) into a subaggregate */
@@ -3458,7 +3474,8 @@ analysis_result semantic_analysis::aggregate_element_clause(
                     "a subaggregate converted from another class");
             if (reached.kind != conversion_sequence::form::bad) {
                 next++;
-                return initialize_with(at, e, element, false, true).into(one);
+                return initialize_with(at, e, element, InitForm::copy_list)
+                    .into(one);
             }
         }
     }
@@ -3477,12 +3494,13 @@ analysis_result semantic_analysis::aggregate_element_clause(
         }
         if (whole) {
             next++;
-            return initialize_with(at, e, element, false, true).into(one);
+            return initialize_with(at, e, element, InitForm::copy_list)
+                .into(one);
         }
     }
     if (!subaggregate) {
         next++;
-        return initialize_from(at, clause, element, false, true, one);
+        return initialize_from(at, clause, element, InitForm::copy_list, one);
     }
     if (record.kind == type_kind::array && !record.bound_known)
         /* a flexible array member */

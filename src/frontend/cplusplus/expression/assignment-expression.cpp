@@ -449,7 +449,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                    initialize_with(
                        n, right,
                        qualified_type::make(left.type.unqualified(), cv_none),
-                       false, false));
+                       InitForm::copy));
         right.type = qualified_type::make(left.type.unqualified(), cv_none);
         right.category = value_category::prvalue;
         right.node = converted.node;

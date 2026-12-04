@@ -1178,11 +1178,12 @@ analysis_result semantic_analysis::conditional_conversion(
     initialized_value made;
     if (!apply) {
         bool ok = false;
-        VTRY(r, try_initialization(n, operand, wanted, false, made, ok));
+        VTRY(r,
+             try_initialization(n, operand, wanted, InitForm::copy, made, ok));
         possible = ok;
         return analysis_result::well_formed;
     }
-    VTRY(r, initialize_with(n, operand, wanted, false, false).into(made));
+    VTRY(r, initialize_with(n, operand, wanted, InitForm::copy).into(made));
     possible = true;
     converted = operand;
     converted.node = made.node;
@@ -1453,7 +1454,7 @@ analysis_result semantic_analysis::conditional_operands(
             if (operand->category == value_category::prvalue)
                 continue;
             VTRY_VALUE(copy,
-                       initialize_with(n, *operand, common, false, false));
+                       initialize_with(n, *operand, common, InitForm::copy));
             operand->node = copy.node;
             operand->type = common;
             operand->category = value_category::prvalue;

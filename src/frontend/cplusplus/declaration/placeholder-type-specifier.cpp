@@ -423,8 +423,8 @@ analysis_result semantic_analysis::redeclared_placeholder_variable(
             return analysis_result::well_formed;
     }
     SyntaxElement clause;
-    bool direct = false, list = false;
-    if (!initializer_form(init, clause, direct, list))
+    InitForm form;
+    if (!initializer_form(init, clause, form))
         return analysis_result::well_formed;
     expression_meaning e;
     substitution_mark mark = mark_substitution();
@@ -541,23 +541,24 @@ analysis_result semantic_analysis::placeholder_constraint(
 }
 
 /* the assignment-expression of an initializer "= E", "( E )" or "{ E }"
-   (direct: not the first; list: the last), false for another form */
+   (form: copy, direct, direct_list), false for another form */
 bool semantic_analysis::initializer_form(SyntaxElement init,
-                                         SyntaxElement &clause, bool &direct,
-                                         bool &list) const
+                                         SyntaxElement &clause,
+                                         InitForm &form) const
 {
     InitializerParts parts(init);
-    direct = parts.form != InitializerParts::syntax_form::equals;
-    list = parts.form == InitializerParts::syntax_form::braced;
+    form = InitForm::direct;
     SyntaxElement only;
     switch (parts.form) {
     case InitializerParts::syntax_form::equals:
+        form = InitForm::copy;
         only = parts.clause;
         break;
     case InitializerParts::syntax_form::parenthesized:
         only = parts.list;
         break;
     case InitializerParts::syntax_form::braced:
+        form = InitForm::direct_list;
         /* { E }: one initializer-clause between the braces */
         if (parts.clause.size() == 3 &&
             !parts.clause[1].is(preprocessing_op_or_punc::RIGHT_BRACE))
@@ -614,8 +615,8 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
     /* [temp.spec]/6: an initializer is checked */
     flag_set checked(explicit_declaration_names, false);
     SyntaxElement clause;
-    bool direct = false, list = false;
-    if (!initializer_form(init, clause, direct, list)) {
+    InitForm form;
+    if (!initializer_form(init, clause, form)) {
         InitializerParts parts(init);
         bool done = false;
         if (parts.form == InitializerParts::syntax_form::equals &&
@@ -680,8 +681,8 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
     }
     expression_meaning m;
     VTRY(r, expression(clause, m));
-    return deduced_initialization(init, m, names_entity(clause), direct, list,
-                                  e, type, value);
+    return deduced_initialization(init, m, names_entity(clause), form, e, type,
+                                  value);
 }
 
 /*
@@ -808,7 +809,7 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
 /* ... the initializer's expression analysed as m (named: names_entity of
    it) */
 analysis_result semantic_analysis::deduced_initialization(
-    SyntaxRef n, expression_meaning &m, bool named, bool direct, bool list,
+    SyntaxRef n, expression_meaning &m, bool named, InitForm form,
     entity_index e, qualified_type &type, initialized_value &value)
 {
     qualified_type replacement;
@@ -848,7 +849,7 @@ analysis_result semantic_analysis::deduced_initialization(
         entity_table[e].unnamed_type_linkage = true;
     }
     VTRY_SET(r, deduced_type_supported(n, type));
-    return initialize_with(n, m, type, direct, list).into(value);
+    return initialize_with(n, m, type, form).into(value);
 }
 
 /*

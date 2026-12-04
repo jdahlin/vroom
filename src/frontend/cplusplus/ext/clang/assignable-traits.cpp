@@ -283,7 +283,9 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             expression_node(semantic_kind::constant, from, n.first_token());
         initialized_value made;
         bool ok = false;
-        VTRY(r, try_initialization(n, from, t, which != 2, made, ok));
+        VTRY(r, try_initialization(n, from, t,
+                                   initialization_form(which != 2, false), made,
+                                   ok));
         if (ok) {
             if (!made.node ||
                 semantics[made.node].kind != semantic_kind::bind_reference)

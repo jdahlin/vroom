@@ -228,14 +228,14 @@ bool semantic_analysis::same_or_derived_class(const expression_meaning &a,
    is no error (ok false, what it issued taken back) */
 analysis_result
 semantic_analysis::try_initialization(SyntaxRef n, expression_meaning &a,
-                                      qualified_type type, bool direct,
+                                      qualified_type type, InitForm form,
                                       initialized_value &made, bool &ok)
 {
     ok = false;
     substitution_mark mark = mark_substitution();
     substituting++;
     unevaluated++;
-    analysis_result r = initialize_with(n, a, type, direct, false).into(made);
+    analysis_result r = initialize_with(n, a, type, form).into(made);
     unevaluated--;
     substituting--;
     if (r == analysis_result::ill_formed && undo_substitution(mark))
@@ -325,8 +325,8 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
                 cv_none);
             initialized_value converted;
             bool made_one = false;
-            VTRY(r, try_initialization(n, arguments[i], parameter, true,
-                                       converted, made_one));
+            VTRY(r, try_initialization(n, arguments[i], parameter,
+                                       InitForm::direct, converted, made_one));
             if (made_one && nothrow)
                 return not_supported_because(
                     n, "dcl.init.aggr",
@@ -337,7 +337,8 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
         }
         initialized_value made;
         bool ok = false;
-        VTRY(r, try_initialization(n, arguments[i], m.type, false, made, ok));
+        VTRY(r, try_initialization(n, arguments[i], m.type, InitForm::copy,
+                                   made, ok));
         if (!ok)
             return analysis_result::well_formed;
         nodes.append(made.node);
@@ -540,7 +541,7 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
             return analysis_result::well_formed;
         ok = r == analysis_result::well_formed;
     } else {
-        r = try_initialization(n, arguments[0], t, true, made, ok);
+        r = try_initialization(n, arguments[0], t, InitForm::direct, made, ok);
     }
     if (!ok)
         return r;

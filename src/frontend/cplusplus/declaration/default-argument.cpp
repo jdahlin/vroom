@@ -361,7 +361,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             for (const parameter_meaning &parameter : function_parameters)
                 declared.append(parameter);
             analysis_result initialized = initialize_from(
-                p.declaration, p.default_argument, type, false, false, value);
+                p.declaration, p.default_argument, type, InitForm::copy, value);
             function_parameters.clear();
             for (const parameter_meaning &parameter : declared)
                 function_parameters.append(parameter);

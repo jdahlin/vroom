@@ -3859,7 +3859,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                 if (a.is_node())
                     at = a.index();
                 if (r == analysis_result::well_formed)
-                    r = initialize_with(at, e, parameter, false, false)
+                    r = initialize_with(at, e, parameter, InitForm::copy)
                             .into(value);
             }
             if (r != analysis_result::well_formed)
