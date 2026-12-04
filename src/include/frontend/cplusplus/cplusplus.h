@@ -438,56 +438,9 @@ struct lexer_options {
 /* [basic.fundamental]: the fundamental types, the ones a literal can have
    first */
 enum class fundamental_type : uint8_t {
-    none,
-    bool_,
-    char_,
-    char8_t_,
-    char16_t_,
-    char32_t_,
-    wchar_t_,
-    int_,
-    unsigned_int,
-    long_int,
-    unsigned_long_int,
-    long_long_int,
-    unsigned_long_long_int,
-    float_,
-    double_,
-    long_double,
-    std_nullptr_t,
-    /* an extended floating-point type ([basic.fundamental]/12): _Float16 */
-    float16,
-    /* [ext:clang_float16] clang's __bf16, brain floating point: a type that
-       no arithmetic is analysed for */
-    bfloat16,
-    /* an extended integer type ([basic.fundamental]/5): C23's _BitInt(N),
-       clang's extension in C++; N is in the token */
-    bit_precise_int,
-    unsigned_bit_precise_int,
-    /* the rest of [basic.fundamental], which no literal has */
-    void_,
-    signed_char,
-    unsigned_char,
-    short_int,
-    unsigned_short_int,
-    /* an extended signed integer type and its unsigned one
-       ([basic.fundamental]/2): GCC's __int128 */
-    int128,
-    unsigned_int128,
-    /* [ext:gnu_float128] GCC's __float128: IEEE binary128, a type of its
-       own that no arithmetic is analysed for */
-    float128,
-    /* [impl.clang] the type of clang's predeclared typedef-name
-       __builtin_va_list, <stdarg.h>'s va_list: on aarch64 Linux AAPCS64's
-       struct std::__va_list (B.3: __stack, __gr_top, __vr_top, __gr_offs,
-       __vr_offs), 32 bytes aligned to 8; no arithmetic type */
-    builtin_va_list,
-    /* [impl.clang] x86-64 System V's struct __va_list_tag (psABI 3.5.7:
-       gp_offset, fp_offset, overflow_arg_area, reg_save_area), 24 bytes
-       aligned to 8; there __builtin_va_list is an array of one of them
-       (implementation_defined_behavior::va_list_is_array), so a va_list
-       parameter is a pointer to it */
-    builtin_va_list_tag,
+#define FUNDAMENTAL_TYPE(name, spelling) name,
+#include "../../../frontend/cplusplus/basic/fundamental-types.inc"
+#undef FUNDAMENTAL_TYPE
 };
 
 const char *fundamental_type_name(fundamental_type type);

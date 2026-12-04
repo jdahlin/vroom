@@ -32,37 +32,9 @@ implementation_defined_behavior::for_edition(standard_edition edition,
 const char *fundamental_type_name(fundamental_type type)
 {
     static constexpr const char *names[] = {
-        "",
-        "bool",
-        "char",
-        "char8_t",
-        "char16_t",
-        "char32_t",
-        "wchar_t",
-        "int",
-        "unsigned int",
-        "long",
-        "unsigned long",
-        "long long",
-        "unsigned long long",
-        "float",
-        "double",
-        "long double",
-        "decltype(nullptr)",
-        "_Float16",
-        "__bf16",
-        "_BitInt",
-        "unsigned _BitInt",
-        "void",
-        "signed char",
-        "unsigned char",
-        "short",
-        "unsigned short",
-        "__int128",
-        "unsigned __int128",
-        "__float128",
-        "__builtin_va_list",
-        "__va_list_tag",
+#define FUNDAMENTAL_TYPE(name, spelling) spelling,
+#include "fundamental-types.inc"
+#undef FUNDAMENTAL_TYPE
     };
     return names[static_cast<int>(type)];
 }
