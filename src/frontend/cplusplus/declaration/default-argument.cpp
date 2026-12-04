@@ -199,6 +199,38 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         for (token_index t = first; t < end; t++)
             if (is_operator(tokens[t], preprocessing_op_or_punc::LEFT_BRACKET))
                 declares_names = true;
+        /* the names a lambda-declarator's parameter-declaration-clause
+           declares: the identifiers of the parenthesized group after a
+           lambda-introducer's ] */
+        auto lambda_parameter_name = [&](uint32_t name) {
+            for (token_index k = first; k + 1 < end; k++) {
+                if (!is_operator(tokens[k],
+                                 preprocessing_op_or_punc::RIGHT_BRACKET) ||
+                    !is_operator(tokens[k + 1],
+                                 preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                    continue;
+                int level = 0;
+                for (token_index j = k + 1; j < end; j++) {
+                    if (is_operator(tokens[j],
+                                    preprocessing_op_or_punc::LEFT_PARENTHESIS))
+                        level++;
+                    else if (is_operator(
+                                 tokens[j],
+                                 preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+                        if (--level == 0)
+                            break;
+                    } else if (tokens[j].kind == token_kind::identifier &&
+                               tokens.identifier(j) == name && j + 1 < end &&
+                               (is_operator(tokens[j + 1],
+                                            preprocessing_op_or_punc::COMMA) ||
+                                is_operator(tokens[j + 1],
+                                            preprocessing_op_or_punc::
+                                                RIGHT_PARENTHESIS)))
+                        return true;
+                }
+            }
+            return false;
+        };
         int depth = 0;
         int unevaluated_depth = -1;
         for (token_index t = first; t < end; t++) {
@@ -237,6 +269,13 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                 if (!prior.id ||
                     tokens.identifier(t) != tokens.identifier(prior.id))
                     continue;
+                /* [expr.prim.lambda.closure]: a lambda's own parameter of
+                   the same name hides the function's in its body (LLVM's
+                   MachineCFGPrinter: [](raw_string_ostream &OS, const
+                   MachineBasicBlock &Node) beside a parameter Node) */
+                if (declares_names &&
+                    lambda_parameter_name(tokens.identifier(t)))
+                    break;
                 if (declares_names)
                     return not_supported_because(
                         p.declaration, "dcl.fct.default",
