@@ -23,6 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "common/enum-set.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
@@ -155,8 +156,8 @@ struct implementation_defined_behavior {
     bool has(language_feature feature) const;
     /* the vendors whose extensions are on (clang and GNU's always, as in
        clang; Microsoft's with -fms-extensions) */
-    uint8_t extension_vendors = 1 << static_cast<int>(extension_vendor::gnu) |
-                                1 << static_cast<int>(extension_vendor::clang);
+    common::EnumSet<extension_vendor> extension_vendors{
+        extension_vendor::gnu, extension_vendor::clang};
     /* whether an extension is on */
     bool has(extension e) const;
 };

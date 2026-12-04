@@ -28,6 +28,29 @@ namespace cplusplus
 namespace
 {
 
+/* the keyword decl-specifiers of one decl-specifier-seq: each at most once
+   ([dcl.spec]/2), their combinations checked as sets */
+enum class SpecifierKeyword : uint8_t {
+    const_,
+    volatile_,
+    typedef_,
+    static_,
+    extern_,
+    mutable_,
+    register_,
+    thread_local_,
+    c11_thread_local,
+    inline_,
+    constexpr_,
+    consteval_,
+    constinit_,
+    virtual_,
+    friend_,
+    explicit_,
+    atomic_qualifier,
+};
+using SpecifierKeywords = common::EnumSet<SpecifierKeyword>;
+
 /*
  * The name at tokens[ahead ...]: ::_opt (name ::)* name, where a name is an
  * identifier or a simple-template-id (template_opt after a '::'), looked
@@ -1324,18 +1347,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     placeholder_allowed = false;
     simple_type_keywords k;
     uint32_t cv = cv_none;
-    unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
-             mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
-             friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
-             atomic_qualifier = 0, constinit_ = 0, thread_local_ = 0,
-             register_ = 0;
+    using enum SpecifierKeyword;
+    SpecifierKeywords seen{};
+    constexpr SpecifierKeywords storage_classes{
+        static_, extern_, register_, mutable_, thread_local_, c11_thread_local};
     token_index register_at = 0;
     type_index named = 0;
     bool declares_class = false, declares_enumeration = false;
     token_index named_at = 0, duplicate = 0;
     const char *duplicate_spelling = nullptr;
-    auto count = [&](unsigned &n, token_index t, const char *spelling) {
-        if (n++ && !duplicate) {
+    auto count = [&](SpecifierKeyword n, token_index t, const char *spelling) {
+        if (!seen.add(n) && !duplicate) {
             duplicate = t;
             duplicate_spelling = spelling;
         }
@@ -1993,22 +2015,21 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     }
     /* [dcl.spec]/2: "At most one of the constexpr, consteval, and
        constinit keywords shall appear in a decl-specifier-seq." */
-    if ((constexpr_ && consteval_) ||
-        (constinit_ && (constexpr_ || consteval_)))
+    if (seen.count({constexpr_, consteval_, constinit_}) > 1)
         return ill_formed(seq,
                           "at most one of the constexpr, consteval, and "
                           "constinit keywords shall appear in a "
                           "decl-specifier-seq",
                           "dcl.spec");
-    constexpr_ += consteval_;
+    if (seen[consteval_])
+        seen.add(constexpr_);
     if (linkage_direct_specifiers && !parameter) {
         linkage_direct_specifiers = false;
         /* [dcl.link]/7: "A declaration directly contained in a
            linkage-specification is treated as if it contains the extern
            specifier ... Such a declaration shall not specify a storage
            class." */
-        if (static_ || extern_ || register_ || mutable_ || thread_local_ ||
-            c11_thread_local)
+        if (seen.any(storage_classes))
             return ill_formed(seq,
                               "a declaration directly contained in a "
                               "linkage-specification shall not specify a "
@@ -2018,18 +2039,18 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     if (parameter) {
         /* [dcl.typedef]/1: typedef "shall not be used in the
            decl-specifier-seq of a parameter-declaration" */
-        if (typedef_)
+        if (seen[typedef_])
             return ill_formed(seq,
                               "the typedef specifier shall not be used in the "
                               "decl-specifier-seq of a parameter-declaration",
                               "dcl.typedef");
         /* [dcl.stc]/4: "nor any static function parameters" */
-        if (static_)
+        if (seen[static_])
             return ill_formed(seq, "there can be no static function parameters",
                               "dcl.stc");
         /* [dcl.stc]/5: "The extern specifier shall not be used in the
            declaration of a class member or function parameter." */
-        if (extern_)
+        if (seen[extern_])
             return ill_formed(seq,
                               "the extern specifier shall not be used in the "
                               "declaration of a function parameter",
@@ -2038,7 +2059,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
            declaration of a variable of namespace or block scope, ..., or
            to the declaration of a static data member" ([ext:clang_c11_
            thread_local] _Thread_local alike) */
-        if (c11_thread_local || thread_local_)
+        if (seen.any({c11_thread_local, thread_local_}))
             return ill_formed(seq,
                               "the thread_local specifier shall be applied "
                               "only to a variable of namespace or block "
@@ -2046,7 +2067,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                               "dcl.stc");
         /* [dcl.inline]/4: "The inline specifier shall not appear on ... the
            declaration of a function parameter." */
-        if (inline_)
+        if (seen[inline_])
             return ill_formed(seq,
                               "the inline specifier shall not appear on the "
                               "declaration of a function parameter",
@@ -2054,7 +2075,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         /* [dcl.constexpr]/1: constexpr "shall be applied only to the
            definition of a variable or variable template or the declaration
            of a function or function template" (consteval alike, /2) */
-        if (constexpr_)
+        if (seen[constexpr_])
             return ill_formed(seq,
                               "the constexpr specifier shall be applied only "
                               "to the definition of a variable or variable "
@@ -2063,7 +2084,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                               "dcl.constexpr");
         /* [dcl.constinit]/1: "applied only to a declaration of a variable
            with static or thread storage duration" */
-        if (constinit_)
+        if (seen[constinit_])
             return ill_formed(seq,
                               "the constinit specifier shall be applied only "
                               "to a declaration of a variable with static or "
@@ -2073,12 +2094,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
        given decl-specifier-seq, except that thread_local may appear with
        static or extern." */
-    if ((static_ && extern_) ||
-        (register_ && (static_ || extern_ || mutable_ || c11_thread_local ||
-                       thread_local_)) ||
-        (mutable_ &&
-         (static_ || extern_ || c11_thread_local || thread_local_)) ||
-        (c11_thread_local && thread_local_))
+    if (seen.count({static_, extern_, register_, mutable_}) > 1 ||
+        seen.count({thread_local_, c11_thread_local}) > 1 ||
+        (seen.any({thread_local_, c11_thread_local}) &&
+         seen.any({register_, mutable_})))
         return ill_formed(seq,
                           "at most one storage-class-specifier shall appear "
                           "in a given decl-specifier-seq",
@@ -2086,14 +2105,14 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.stc]/3: "When thread_local is applied to a variable of block
        scope the storage-class-specifier static is implied if no other
        storage-class-specifier appears in the decl-specifier-seq." */
-    if (thread_local_ && !static_ && !extern_ && at_block_scope() &&
+    if (seen[thread_local_] && !seen.any({static_, extern_}) &&
+        at_block_scope() &&
         entity_table[current_scope].kind != entity_kind::class_type)
-        static_ = 1;
+        seen.add(static_);
     /* [dcl.stc]/1: "If a storage-class-specifier appears in a
        decl-specifier-seq, there can be no typedef specifier in the same
        decl-specifier-seq" */
-    if (typedef_ && (static_ || extern_ || mutable_ || register_ ||
-                     c11_thread_local || thread_local_))
+    if (seen[typedef_] && seen.any(storage_classes))
         return ill_formed(seq,
                           "if a storage-class-specifier appears in a "
                           "decl-specifier-seq, there can be no typedef "
@@ -2102,7 +2121,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.typedef]/1: "The typedef specifier shall not be combined in a
        decl-specifier-seq with any other kind of specifier except a
        defining-type-specifier" */
-    if (typedef_ && inline_)
+    if (seen[typedef_] && seen[inline_])
         return ill_formed(seq,
                           "the typedef specifier shall not be combined in a "
                           "decl-specifier-seq with any other kind of "
@@ -2111,7 +2130,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
        the definition of a variable or variable template or the declaration
        of a function or function template." */
-    if (typedef_ && constexpr_)
+    if (seen[typedef_] && seen[constexpr_])
         return ill_formed(seq,
                           "the constexpr specifier shall be applied only to "
                           "the definition of a variable or the declaration "
@@ -2120,7 +2139,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [diff.cpp14.dcl.dcl]/1: register was a storage class of block variables
        and parameters, deprecated; C++17 removed it ([impl.clang] an error by
        default, a warning before) */
-    if (register_) {
+    if (seen[register_]) {
         if (!parameter &&
             entity_table[current_scope].kind == entity_kind::class_type)
             return ill_formed_at_token(
@@ -2166,27 +2185,27 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     s.has_type = type != 0;
     s.declares_class = declares_class;
     s.declares_enumeration = declares_enumeration;
-    s.typedef_ = typedef_;
-    s.static_ = static_;
-    s.register_ = register_ != 0;
-    s.extern_ = extern_;
+    s.typedef_ = seen[typedef_];
+    s.static_ = seen[static_];
+    s.register_ = seen[register_];
+    s.extern_ = seen[extern_];
     /* [basic.stc.thread]: thread_local's thread storage duration is
        _Thread_local's (the entity's c11_thread_local) */
-    s.c11_thread_local = c11_thread_local != 0 || thread_local_ != 0;
-    s.cxx_thread_local = thread_local_ != 0;
-    s.constinit_ = constinit_ != 0;
-    s.mutable_ = mutable_ != 0;
-    s.inline_ = inline_;
-    s.virtual_ = virtual_ != 0;
-    s.friend_ = friend_ != 0;
-    s.explicit_ = explicit_ != 0;
-    s.constexpr_ = constexpr_;
-    s.consteval_ = consteval_;
+    s.c11_thread_local = seen.any({c11_thread_local, thread_local_});
+    s.cxx_thread_local = seen[thread_local_];
+    s.constinit_ = seen[constinit_];
+    s.mutable_ = seen[mutable_];
+    s.inline_ = seen[inline_];
+    s.virtual_ = seen[virtual_];
+    s.friend_ = seen[friend_];
+    s.explicit_ = seen[explicit_];
+    s.constexpr_ = seen[constexpr_];
+    s.consteval_ = seen[consteval_];
     /* [ext:clang_atomic] C's _Atomic qualifier: the type the specifiers
        name made atomic, as _Atomic(T) (C23 6.7.4.1/3 "The type modified by
        the _Atomic qualifier shall not be an array type or a function
        type"); other cv-qualifiers stay on the atomic type */
-    if (atomic_qualifier && type) {
+    if (seen[atomic_qualifier] && type) {
         type_kind k2 = type_table[type].kind;
         if (k2 == type_kind::array || k2 == type_kind::function ||
             k2 == type_kind::atomic)
@@ -2202,7 +2221,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                  atomic_value_check(seq, qualified_type::make(type, cv_none)));
             type = type_table.atomic_of(qualified_type::make(type, cv_none));
         }
-    } else if (atomic_qualifier) {
+    } else if (seen[atomic_qualifier]) {
         return not_supported_because(seq, "ext.clang",
                                      "_Atomic with no type to apply to");
     }
