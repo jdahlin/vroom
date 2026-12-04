@@ -883,6 +883,21 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
                 (pointee == type_kind::template_parameter && pr.operand.cv()))
                 return false;
         }
+        /* (a pointer to a function of another parameter count, neither
+           variadic nor with a pack: R (*)() against Ad (*)(const M &),
+           clang's makeMatcherAutoMarshall overloads) */
+        if (k == type_kind::function && pr.kind == type_kind::pointer &&
+            table[pr.operand.unqualified()].kind == type_kind::function) {
+            const struct type &pf = table[pr.operand.unqualified()];
+            const struct type &af = table[ar.operand.unqualified()];
+            bool pack = false;
+            for (qualified_type x : table.parameters(pr.operand.unqualified()))
+                pack |=
+                    table[x.unqualified()].kind == type_kind::pack_expansion;
+            if (!pack && !pf.variadic && !af.variadic &&
+                pf.parameter_count != af.parameter_count)
+                return false;
+        }
         /* (a T** never matches a pointer to a class or function: no
            conversion adds a level of pointer) */
         if ((k == type_kind::class_type || k == type_kind::function ||
@@ -1984,6 +1999,14 @@ analysis_result semantic_analysis::deduce_from_overload_set(
     if (pr.kind == type_kind::lvalue_reference ||
         pr.kind == type_kind::rvalue_reference)
         referred = pr.operand;
+    /* [temp.deduct.call]/6 applies to a P of function, function pointer or
+       pointer-to-member-function type; an overload set for a P that is a
+       template parameter alone deduces nothing (a non-deduced context, as
+       clang: its default argument may give it, ExprMutationAnalyzer's
+       tryEachMatch<T, F = ...>) */
+    if (type_table[referred.unqualified()].kind ==
+        type_kind::template_parameter)
+        return analysis_result::well_formed;
     if (!function_target(referred, ft, member_class)) {
         if (!failed)
             return not_supported_because(

@@ -3122,8 +3122,13 @@ analysis_result semantic_analysis::template_call(
         size_t uses_before = name_uses.size();
         VTRY(r, passed_expression(a, e));
         /* (a function's name whose other declarations analysis did not
-           follow may be such a set too) */
-        if (e.entity && entity_table[e.entity].kind == entity_kind::function &&
+           follow may be such a set too; a cast has chosen one already:
+           static_cast<F &>(f), clang's SPECIFIC_MATCHER_OVERLOAD) */
+        bool names = a.is_token() || a.is(syntax_kind::qualified_id,
+                                          syntax_kind::unqualified_id,
+                                          syntax_kind::unary_expression);
+        if (names && e.entity &&
+            entity_table[e.entity].kind == entity_kind::function &&
             entity_table[e.entity].details().next_overload) {
             name_uses.resize(uses_before);
             return not_supported_because(
