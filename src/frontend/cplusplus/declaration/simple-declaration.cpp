@@ -812,17 +812,19 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
  * neither defines nor declares a class or enumeration here, and the
  * alias-declaration has no attributes.
  */
-analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
-                                              uint32_t &alignment,
+analysis_result semantic_analysis::alias_type(AliasDeclaration n,
+                                              alias_meaning &alias,
                                               bool may_define)
 {
+    alias = alias_meaning{};
+    alias.name = n.identifier().token();
+    qualified_type &type = alias.type;
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
        the attributes only those that change nothing vcc generates and
        [ext:gnu_attributes] aligned, mode, vector_size and clang's
        ext_vector_type */
     uint32_t type_at = 3;
     gnu_attributes g;
-    alignment = 0;
     if (n.size() == 6 && (attributes_without_effect(n[2]) ||
                           gnu_attributes_without_effect(n[2]))) {
         /* (GNU's too: libc++'s _LIBCPP_DEPRECATED_IN_CXX17, a diagnostic) */
@@ -910,7 +912,14 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
     return typedef_name_alignment(
         n, type, g.aligned,
         typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
-        alignment);
+        alias.alignment);
+}
+
+void semantic_analysis::set_alias_alignment(entity_index declared,
+                                            const alias_meaning &alias)
+{
+    if (alias.alignment)
+        entity_table[declared].set(&entity_details::alignment, alias.alignment);
 }
 
 /*
@@ -974,18 +983,14 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
     if (defining_class && !function_state.active)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
-    qualified_type type;
-    uint32_t alignment = 0;
-    VTRY(r, alias_type(n, type, alignment, true));
-    specified s;
-    s.typedef_ = true;
-    s.type = type;
-    s.has_type = true;
+    alias_meaning alias;
+    VTRY(r, alias_type(n, alias, true));
     entity_index declared = 0;
-    r = declare(n, n.first_token() + 1, entity_kind::typedef_name, type, s,
-                exception_specification{}, false, false, declared);
-    if (r == analysis_result::well_formed && alignment)
-        entity_table[declared].set(&entity_details::alignment, alignment);
+    r = declare(n, alias.name, entity_kind::typedef_name, alias.type,
+                alias.specifiers(), exception_specification{}, false, false,
+                declared);
+    if (r == analysis_result::well_formed)
+        set_alias_alignment(declared, alias);
     last_declared = declared;
     return r;
 }

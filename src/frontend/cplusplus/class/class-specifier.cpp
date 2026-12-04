@@ -2228,15 +2228,14 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
-            qualified_type type;
-            uint32_t alignment = 0;
-            analysis_result r = alias_type(a, type, alignment, true);
+            alias_meaning alias;
+            analysis_result r = alias_type(a, alias, true);
             if (r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
                    later use in the class finds that, not a name of an
                    enclosing class or its bases (LLVM's
                    SDNode::use_iterator::value_type before value_type *) */
-                uint32_t name = tokens.identifier(a.first_token() + 1);
+                uint32_t name = tokens.identifier(a.identifier().token());
                 if (r == analysis_result::unsupported && name &&
                     !entity_table.find(c, name)) {
                     entity_index held =
@@ -2246,15 +2245,10 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                 }
                 return r;
             }
-            specified s;
-            s.typedef_ = true;
-            s.type = type;
-            s.has_type = true;
-            VTRY_SET(r, member_typedef(c, a, a.first_token() + 1, type, s,
-                                       declarator_meaning(), access));
-            if (r == analysis_result::well_formed && alignment)
-                entity_table[last_declared].set(&entity_details::alignment,
-                                                alignment);
+            VTRY_SET(r, member_typedef(c, a, alias.name, alias.type,
+                                       alias.specifiers(), declarator_meaning(),
+                                       access));
+            set_alias_alignment(last_declared, alias);
             return r;
         },
         [&](TemplateDeclaration t) {

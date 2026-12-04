@@ -2911,11 +2911,13 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... the type its defining-type-id denotes; may_define: not the
-       declaration of a template, so it may define a class
-       ([dcl.typedef]/2) */
-    analysis_result alias_type(SyntaxRef n, qualified_type &type,
-                               uint32_t &alignment, bool may_define = false);
+    /* ... what it declares (alias_meaning); may_define: not the declaration of a template, so it may define a
+       class ([dcl.typedef]/2) */
+    struct alias_meaning;
+    analysis_result alias_type(AliasDeclaration n, alias_meaning &alias,
+                               bool may_define = false);
+    /* ... the alignment on the entity it declared */
+    void set_alias_alignment(entity_index declared, const alias_meaning &alias);
     analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
                                            uint64_t asked, uint32_t inherited,
                                            uint32_t &alignment);
@@ -3099,6 +3101,24 @@ class semantic_analysis
            declared object or member of that type, not a pointer to it,
            is aligned so (the type table has no type for the name) */
         uint32_t typedef_aligned = 0;
+    };
+    /* [dcl.typedef]/2: what an alias-declaration declares, analysed once
+       (alias_type): its identifier, the type its defining-type-id denotes
+       and the alignment its attributes ask for */
+    struct alias_meaning {
+        token_index name{};
+        qualified_type type;
+        /* 0: the type's own */
+        uint32_t alignment = 0;
+        /* as a typedef's decl-specifier-seq would give them */
+        specified specifiers() const
+        {
+            specified s;
+            s.typedef_ = true;
+            s.type = type;
+            s.has_type = true;
+            return s;
+        }
     };
     /* the alignment of typedef_aligned that applies to declared, the type
        a declarator made of specified (arrays keep it, a pointer,
@@ -7472,7 +7492,8 @@ class semantic_analysis
     bool template_id_name(SyntaxRef id, lookup_result &x, entity_index &named,
                           entity_index qualifier = 0) const;
     /* [temp.alias]/1: an alias template defined at namespace scope */
-    analysis_result alias_template_definition(SyntaxRef n, SyntaxRef alias);
+    analysis_result alias_template_definition(SyntaxRef n,
+                                              AliasDeclaration alias);
     /* [temp.alias]/2: the type a simple-template-id naming the alias
        template at denotes */
     /* [ext:clang_builtin_templates] __builtin_common_type<Template,
