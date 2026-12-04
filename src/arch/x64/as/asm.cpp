@@ -276,12 +276,12 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
             const char *n;
             uint8_t m;
         } mods[] = {
-            {"PLT", as::XM_PLT},         {"GOTPCREL", as::XM_GOTPCREL},
-            {"TPOFF", as::XM_TPOFF},     {"GOTTPOFF", as::XM_GOTTPOFF},
-            {"TLSGD", as::XM_TLSGD},     {"TLSLD", as::XM_TLSLD},
-            {"DTPOFF", as::XM_DTPOFF},   {"GOTOFF", as::XM_GOTOFF},
-            {"GOT", as::XM_GOT},         {"IMGREL", as::XM_IMGREL},
-            {"SECREL32", as::XM_SECREL},
+            {"plt", as::XM_PLT},         {"gotpcrel", as::XM_GOTPCREL},
+            {"tpoff", as::XM_TPOFF},     {"gottpoff", as::XM_GOTTPOFF},
+            {"tlsgd", as::XM_TLSGD},     {"tlsld", as::XM_TLSLD},
+            {"dtpoff", as::XM_DTPOFF},   {"gotoff", as::XM_GOTOFF},
+            {"got", as::XM_GOT},         {"imgrel", as::XM_IMGREL},
+            {"secrel32", as::XM_SECREL},
         };
         const char *m = at + 1, *me = m;
         const char *x = p;
@@ -289,9 +289,11 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
         while (me < q &&
                as::char_is_identifier(static_cast<unsigned char>(*me)))
             me++;
+        /* (MC's variant names are case-insensitive: sym@tpoff as GCC's
+           inline asm writes it, sym@TPOFF) */
         for (auto entry : mods)
-            if (static_cast<size_t>(me - m) == strlen(entry.n) &&
-                !memcmp(m, entry.n, static_cast<size_t>(me - m)))
+            if (as::text_equals_ignore_case(m, static_cast<size_t>(me - m),
+                                            entry.n))
                 *mod = entry.m;
         if (*mod == as::XM_NONE ||
             ((*mod == as::XM_IMGREL || *mod == as::XM_SECREL) &&
