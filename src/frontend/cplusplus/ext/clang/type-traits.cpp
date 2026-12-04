@@ -812,9 +812,8 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
 analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
     SyntaxRef n, preprocessing_op_or_punc op, expression_meaning &m)
 {
-    qualified_type t, u;
-    VTRY(r, type_id(n[2], t));
-    VTRY_SET(r, type_id(n[4], u));
+    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(u, type_id(n[4]));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -833,9 +832,9 @@ analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
         substituting++;
         unevaluated++;
         operator_from_three_way = false;
-        r = binary_operator_function(n, n.first_token(), op, SyntaxElement{},
-                                     left, SyntaxElement{}, right, handled,
-                                     result);
+        analysis_result r = binary_operator_function(
+            n, n.first_token(), op, SyntaxElement{}, left, SyntaxElement{},
+            right, handled, result);
         unevaluated--;
         substituting--;
         if (r == analysis_result::ill_formed) {
@@ -1001,8 +1000,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
     if (spelled(name, written.size(), "__can_pass_in_regs")) {
         if (n.size() != 4 || !n[2].is(syntax_kind::type_id))
             return ill_formed(n, "the trait takes one type", "ext.clang");
-        qualified_type t;
-        VTRY(r, type_id(n[2], t));
+        VTRY_VALUE(t, type_id(n[2]));
         if (depends_on_template_parameter(t))
             return not_supported_because(
                 n, "temp.dep.constexpr",
@@ -1081,14 +1079,14 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                                          n.first_token());
             initialized_value made;
             bool ok = false;
-            VTRY_SET(r, try_initialization(n, value, u, false, made, ok));
+            VTRY(r_init, try_initialization(n, value, u, false, made, ok));
             if (!ok)
                 return not_supported_because(
                     n, "over.best.ics",
                     "a nothrow-convertibility trait whose initialization "
                     "analysis does not form");
             bool throwing = false;
-            VTRY_SET(r, potentially_throwing(n, made.node, throwing));
+            VTRY(r_throw, potentially_throwing(n, made.node, throwing));
             const struct type &to = type_table[u.unqualified()];
             if (!throwing && to.kind == type_kind::class_type) {
                 /* [impl.clang] the converted object is destroyed in the
@@ -1113,8 +1111,8 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                             qualified_type::make(u.unqualified(), cv_none)),
                         cv_none);
                     bool nothrow_move = false;
-                    VTRY_SET(r, constructible_types(n, u, {&moved, 1}, true,
-                                                    nothrow_move));
+                    VTRY(r_move, constructible_types(n, u, {&moved, 1}, true,
+                                                     nothrow_move));
                     if (!nothrow_move)
                         throwing = true;
                 }
