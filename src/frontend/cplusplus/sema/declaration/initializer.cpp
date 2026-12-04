@@ -3080,9 +3080,14 @@ analysis_result semantic_analysis::omitted_element_value(
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
             !aggregate_built_in_place(made) &&
-            (!made || semantics[made].kind != semantic_kind::construct))
+            (!made || semantics[made].kind != semantic_kind::construct) &&
+            !(made && semantics[made].kind == semantic_kind::call &&
+              semantics[made].category == value_category::prvalue &&
+              semantics[made].type.unqualified() ==
+                  entity_table[member.entity].type.unqualified()))
             /* a class with constructors initialized in place by something
-               other than a constructor call: not analysed */
+               other than a constructor call or ([dcl.init]/17.6.1) a call
+               whose prvalue result is the member: not analysed */
             return not_supported_because(
                 list, "dcl.init.aggr",
                 "a class member default that needs construction in place");
