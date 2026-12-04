@@ -7805,7 +7805,8 @@ class semantic_analysis
                                      owned_array<qualified_type> &types,
                                      bool &dependent);
     bool is_builtin_type_pack_element(uint32_t name) const;
-    analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type);
+    analysis_result builtin_type_pack_element(SyntaxRef id, type_index &type,
+                                              optional<uint32_t &> cv = {});
     /* __make_integer_seq<B, T, N> */
     bool is_builtin_make_integer_seq(uint32_t name) const;
     analysis_result builtin_make_integer_seq(SyntaxRef id, type_index &type);
