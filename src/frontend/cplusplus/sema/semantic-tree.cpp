@@ -227,8 +227,7 @@ bool semantic_analysis::virtual_table_needed(entity_index c) const
     if (entity_table[c].details().explicitly_instantiated ==
         instantiation_kind::definition)
         return true;
-    for (entity_index k = entity_table[c].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c)) {
         const entity &x = entity_table[k];
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;

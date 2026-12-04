@@ -561,8 +561,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
         return overload_of_type(own_conversion_functions(s), type, cv);
     entity_index member = 0;
     if (no_type) {
-        for (entity_index o = entity_table[s].details().first_constructor; o;
-             o = entity_table[o].details().next_constructor)
+        for (entity_index o : constructors_of(s))
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()))
                 member = o;

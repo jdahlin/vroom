@@ -603,8 +603,7 @@ semantic_analysis::class_sequence(const expression_meaning &a,
     /* each one's constructor template (a function_templates index + 1),
        or 0 */
     owned_array<template_ref> template_of;
-    for (entity_index k = entity_table[c1].details().first_constructor; k;
-         k = entity_table[k].details().next_constructor) {
+    for (entity_index k : constructors_of(c1)) {
         constructors.append(k);
         template_of.append(0u);
     }

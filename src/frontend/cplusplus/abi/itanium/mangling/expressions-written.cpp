@@ -941,8 +941,7 @@ bool itanium_mangler::default_constructor_arguments(qualified_type t)
     const entity &c = analysis.entity_table[r.entity];
     if (c.kind != entity_kind::class_type)
         return true;
-    for (entity_index k = c.details().first_constructor; k;
-         k = analysis.entity_table[k].details().next_constructor) {
+    for (entity_index k : analysis.constructors_of(c)) {
         const entity &f = analysis.entity_table[k];
         const struct type &ft = analysis.type_table[f.type.unqualified()];
         if (ft.kind != type_kind::function || !ft.parameter_count ||

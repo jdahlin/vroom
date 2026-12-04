@@ -6292,8 +6292,7 @@ bool semantic_analysis::bases_construct_nothing(entity_index c) const
             if (entity_table[member].details().default_initializer)
                 return false;
         bool provided = false;
-        for (entity_index f = x.details().first_constructor; f;
-             f = entity_table[f].details().next_constructor) {
+        for (entity_index f : constructors_of(x)) {
             const entity &constructor = entity_table[f];
             const struct type &t = type_table[constructor.type.unqualified()];
             if (constructor.implicit ||

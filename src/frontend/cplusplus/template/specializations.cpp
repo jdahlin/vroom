@@ -2322,8 +2322,7 @@ entity_index semantic_analysis::explicit_instantiation_target(
         return c.details().destructor;
     if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
-        for (entity_index k = c.details().first_constructor; k;
-             k = entity_table[k].details().next_constructor)
+        for (entity_index k : constructors_of(c))
             if (entity_table[k].type == type && entity_table[k].member_cv == cv)
                 f = k;
         return f;

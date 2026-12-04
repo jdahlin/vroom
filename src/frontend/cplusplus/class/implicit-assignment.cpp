@@ -178,8 +178,7 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
     bool templated = has_user_constructor_template(k);
     entity_index copy{}, moving{};
     uint32_t copies = 0, movings = 0;
-    for (entity_index f = entity_table[k].details().first_constructor; f;
-         f = entity_table[f].details().next_constructor) {
+    for (entity_index f : constructors_of(k)) {
         if (!copy_or_move_constructor(k, f))
             continue;
         const struct type &p =

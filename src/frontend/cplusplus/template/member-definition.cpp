@@ -1010,9 +1010,7 @@ semantic_analysis::defined_special_member(entity_index specialization,
     entity_index d = entity_table[specialization].details().destructor;
     if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
         return d;
-    for (entity_index k =
-             entity_table[specialization].details().first_constructor;
-         k; k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(specialization))
         if (declared_by(k, o.definition) || declared_by(k, o.declaration))
             return k;
     return 0;

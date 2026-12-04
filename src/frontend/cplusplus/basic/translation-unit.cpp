@@ -385,8 +385,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
 bool semantic_analysis::const_default_constructible(entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (entity_index k = x.details().first_constructor; k;
-         k = entity_table[k].details().next_constructor)
+    for (entity_index k : constructors_of(x))
         if (!entity_table[k].implicit &&
             type_table[entity_table[k].type.unqualified()].parameter_count ==
                 entity_table[k].details().default_arguments)
