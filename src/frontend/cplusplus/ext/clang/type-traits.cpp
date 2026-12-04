@@ -98,6 +98,7 @@ enum class transformation : uint8_t {
     remove_cv,
     remove_const,
     remove_volatile,
+    remove_restrict,
     remove_cvref,
     remove_reference,
     remove_pointer,
@@ -127,6 +128,7 @@ static transformation transformation_named(const char *s, size_t n)
         {"__remove_cv", transformation::remove_cv},
         {"__remove_const", transformation::remove_const},
         {"__remove_volatile", transformation::remove_volatile},
+        {"__remove_restrict", transformation::remove_restrict},
         {"__remove_cvref", transformation::remove_cvref},
         {"__remove_reference_t", transformation::remove_reference},
         {"__remove_pointer", transformation::remove_pointer},
@@ -194,6 +196,9 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         break;
     case transformation::remove_volatile:
         type = qualified_type::make(t.unqualified(), t.cv() & ~cv_volatile);
+        break;
+    case transformation::remove_restrict:
+        type = qualified_type::make(t.unqualified(), t.cv() & ~cv_restrict);
         break;
     case transformation::remove_reference:
     case transformation::remove_cvref:
@@ -748,6 +753,58 @@ bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
     return true;
 }
 
+/* [impl.clang] the answers for an incomplete class that
+   incomplete_class_trait lets through: an array of one is no empty,
+   polymorphic, abstract or final class but an aggregate and of implicit
+   lifetime, and T[] is not destructible; an incomplete union is never
+   empty, polymorphic or abstract */
+bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
+                                                int64_t &value)
+{
+    auto kind = static_cast<unary_trait_kind>(which);
+    const struct type &outer = type_table[t.unqualified()];
+    qualified_type e = t;
+    while (type_table[e.unqualified()].kind == type_kind::array)
+        e = type_table[e.unqualified()].operand;
+    const struct type &ek = type_table[e.unqualified()];
+    if (ek.kind != type_kind::class_type ||
+        entity_table[ek.entity].kind != entity_kind::class_type)
+        return false;
+    complete_for_trait(ek.entity);
+    const entity &c = entity_table[ek.entity];
+    if (c.defined || c.details().size)
+        return false;
+    switch (kind) {
+    case unary_trait_kind::is_empty:
+    case unary_trait_kind::is_polymorphic:
+    case unary_trait_kind::is_abstract:
+        if (outer.kind != type_kind::array && !c.union_)
+            return false;
+        value = 0;
+        return true;
+    case unary_trait_kind::is_final:
+        if (outer.kind != type_kind::array)
+            return false;
+        value = 0;
+        return true;
+    case unary_trait_kind::is_aggregate:
+    case unary_trait_kind::is_implicit_lifetime:
+        if (outer.kind != type_kind::array)
+            return false;
+        value = 1;
+        return true;
+    case unary_trait_kind::is_destructible:
+    case unary_trait_kind::is_nothrow_destructible:
+    case unary_trait_kind::is_trivially_destructible:
+        if (outer.kind != type_kind::array || outer.bound_known)
+            return false;
+        value = 0;
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* [ext:clang_type_traits] __builtin_lt_synthesizes_from_spaceship(T, U)
    (and le, gt, ge): whether declval<T>() < declval<U>(), as an unevaluated
    operand, chooses a candidate rewritten from an operator<=>
@@ -985,7 +1042,8 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
         int64_t value = 0;
-        if (!unary_trait(which, t, value))
+        bool known = incomplete_class_answer(which, t, value);
+        if (!known && !unary_trait(which, t, value))
             return not_supported_because(
                 n, "ext.clang",
                 "a unary type trait with no answer for this type");
@@ -1464,6 +1522,16 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
                           "the length of __make_integer_seq is not negative",
                           "ext.clang");
     const function_template ft = function_templates[t];
+    /* [temp.arg]/1: the template is given the type and m.value values;
+       one with a single parameter that is no pack takes no value */
+    if (ft.parameter_count == 1 &&
+        !template_parameter_is_pack(ft.first_parameter) && m.value)
+        return ill_formed(id,
+                          "there shall be no more template-arguments than "
+                          "there are template-parameters unless one of the "
+                          "template-parameters declares a template parameter "
+                          "pack",
+                          "temp.arg");
     if (ft.parameter_count != 2 ||
         !template_parameter_is_pack(ft.first_parameter + 1))
         return not_supported_because(id, "ext.clang",

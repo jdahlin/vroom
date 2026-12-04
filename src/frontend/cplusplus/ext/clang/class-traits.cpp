@@ -432,8 +432,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
             all_deleted = false;
         if (!declared_defaulted(f) && !declared_deleted(f))
             user_provided = true;
-        if (!declared_deleted(f) &&
-            !type_table[entity_table[f].type.unqualified()].non_throwing)
+        if (!declared_deleted(f) && !declared_non_throwing(f))
             throwing = true;
     };
     for (entity_index f = x.details().first_constructor; f;
@@ -444,10 +443,14 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         auto parameters =
             type_table.parameters(entity_table[f].type.unqualified());
         if (parameters.size() == trailing_default_arguments(f)) {
-            if (parameters.size())
-                /* a default constructor with default arguments */
-                return false;
             note(f, GnuMember::default_constructor);
+            /* [impl.clang] one with default arguments is no trivial or
+               nothrow default constructor (clang's HasNoThrowConstructor
+               asks for no parameters) */
+            if (parameters.size() && kind == GnuMember::default_constructor) {
+                user_provided = true;
+                throwing = true;
+            }
             /* [impl.clang] X(...) = delete: its parameters are not the
                implicit declaration's, so it is never trivial */
             if (type_table[entity_table[f].type.unqualified()].variadic &&
@@ -1004,7 +1007,9 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         answer = !array && is_class && polymorphic_class(c);
         return true;
     case unary_trait_kind::is_aggregate:
-        answer = array || (is_class && is_aggregate(c));
+        /* [ext:clang_type_traits] a GNU or ext vector is one too */
+        answer = array || (is_class && is_aggregate(c)) ||
+                 kind == type_kind::vector || kind == type_kind::ext_vector;
         return true;
     case unary_trait_kind::is_empty:
         answer = !array && is_class && empty_class(c);
@@ -1079,7 +1084,24 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         }
         {
             bool throws = false;
-            answer = class_destructible(c, throws) && !destroys(c);
+            /* [ext:clang_type_traits] __has_trivial_destructor: a deleted
+               destructor is trivial (clang's hasTrivialDestructor) */
+            if (static_cast<unary_trait_kind>(which) ==
+                unary_trait_kind::has_trivial_destructor) {
+                entity_index d = entity_table[c].details().destructor;
+                if (d && declared_deleted(d)) {
+                    answer = true;
+                    owned_array<entity_index> classes;
+                    subobject_classes(c, classes);
+                    for (entity_index k : classes)
+                        if (destroys(k))
+                            answer = false;
+                } else {
+                    answer = !destroys(c);
+                }
+            } else {
+                answer = class_destructible(c, throws) && !destroys(c);
+            }
         }
         return true;
     /* [meta.unary.prop] is_destructible: "the expression declval<U&>().~U()

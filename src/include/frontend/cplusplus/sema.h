@@ -5008,6 +5008,7 @@ class semantic_analysis
                             GnuMemberFacts &facts, bool selected_only = false);
     bool gnu_member_trait(int which, entity_index c, bool &answer);
     bool incomplete_class_trait(int which, qualified_type t);
+    bool incomplete_class_answer(int which, qualified_type t, int64_t &value);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
     bool class_head_has_trivial_abi(SyntaxRef head) const;
