@@ -911,11 +911,14 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
                 continue;
         } else if (b.member_definition) {
             /* (a definition outside the class not yet declared in the
-               specialization: the ones of e's name) */
-            token_index n = member_definition_name(
-                template_member_definitions[b.member_definition - 1]);
-            if (b.c != entity_table[e].enclosing || !n ||
-                tokens.identifier(n) != entity_table[e].name)
+               specialization: the ones of e's name; [over.oper]/1: an
+               operator function's is its operator) */
+            const template_member_definition &d =
+                template_member_definitions[b.member_definition - 1];
+            uint32_t id =
+                member_definition_lookup_id(d, member_definition_name(d));
+            if (b.c != entity_table[e].enclosing || !id ||
+                id != entity_table[e].name)
                 continue;
         } else if (!declared_by(e, b.body) ||
                    b.c != entity_table[e].enclosing) {
