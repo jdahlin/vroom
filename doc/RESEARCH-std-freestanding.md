@@ -212,14 +212,19 @@ Left alone, and why:
 10. `<source_location>`: the calling file and line as a default argument
     (the syntax views' checks), in place of `__builtin_FILE`/`__builtin_LINE`.
     It is all compile-time, and vpp handles it against libc++.
+11. `<optional>`: a value or nothing, stored in place, in place of a
+    sentinel or an out-parameter with a bool.  Use `*`, `has_value` and
+    `value_or`: `value()` throws `bad_optional_access`, which under
+    `-fno-exceptions` is an abort (clang -O2 leaves no undefined symbol
+    for the others).  vpp compiles it against libc++.
 
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; vpp
 compiles it against libc++.  Not allowed yet: `<span>` (vpp refuses it),
 `<numeric>` (nothing uses it, though it would be harmless).
 
 Banned: `<vector>`, `<string>`, `<string_view>`, `<map>`, `<set>`,
-`<unordered_*>`, `<memory>`, `<functional>`, `<optional>`/`<variant>` (not
-allocating, but they want exceptions for `bad_*_access`), `<iostream>` and
+`<unordered_*>`, `<memory>`, `<functional>`, `<variant>` (not
+allocating, but it wants exceptions for `bad_variant_access`), `<iostream>` and
 the streams, `<regex>`, `<filesystem>`, `<thread>`, `<mutex>`, `<chrono>`,
 `<ranges>`, `<coroutine>`, `<stdexcept>`, and `<cstdio>`-style wrappers of C
 headers (use `<stdio.h>`).
