@@ -246,9 +246,10 @@ SEMANTIC_KIND(try_statement)
    type the handler matches ([except.handle]/3: the declared type without a reference and top-level
    cv, an array or function adjusted to a pointer) */
 SEMANTIC_KIND(handler)
-/* [dcl.attr.assume] [[assume(expression)]];: a: the expression
-   contextually converted to bool; not evaluated by code, a false value
-   in a constant evaluation is not constant ([dcl.attr.assume]/2) */
+/* [ext:clang_later_edition_features] (C++23's dcl.attr.assume)
+   [[assume(expression)]];: a: the expression contextually converted to
+   bool; not evaluated by code, a false value in a constant evaluation is
+   not constant (dcl.attr.assume/2) */
 SEMANTIC_KIND(assume_statement)
 /* ; */
 SEMANTIC_KIND(null_statement)
