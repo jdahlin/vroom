@@ -286,20 +286,19 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
 {
     if (base_has_conversion_functions(c))
         return false;
-    for (entity_index f : overloads_of(own_conversion_functions(c)))
-        if (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue))
-            return false;
-    return true;
+    return std::ranges::none_of(
+        overloads_of(own_conversion_functions(c)), [&](entity_index f) {
+            return entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue);
+        });
 }
 
 bool semantic_analysis::base_has_conversion_functions(entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (entity_index base_index : bases_of(x))
-        if (has_conversion_functions(
-                type_table[entity_table[base_index].type.unqualified()].entity))
-            return true;
-    return false;
+    return std::ranges::any_of(bases_of(x), [&](entity_index base_index) {
+        return has_conversion_functions(
+            type_table[entity_table[base_index].type.unqualified()].entity);
+    });
 }
 
 bool semantic_analysis::has_conversion_functions(entity_index c) const

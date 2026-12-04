@@ -50,8 +50,18 @@ EXEMPT = (
     'src/bin/vbuild/',
 )
 
+# names that stay banned even though their header is reachable through an
+# allowed one (<algorithm> brings the iterator concepts): streams and
+# allocation
+BANNED = re.compile(r'std::(?:istream_iterator|ostream_iterator|'
+                    r'istreambuf_iterator|ostreambuf_iterator|'
+                    r'back_insert_iterator|front_insert_iterator|insert_iterator|'
+                    r'back_inserter|front_inserter|inserter)\b')
 INCLUDE = re.compile(r'^\s*#\s*include\s*<([^>.]+)>', re.M)
 SUFFIXES = ('.c', '.cpp', '.h', '.hpp', '.inc')
+
+
+BAD_NAMES = []
 
 
 def includes():
@@ -68,6 +78,12 @@ def includes():
             path = os.path.join(d, f)
             with open(path, encoding='utf-8', errors='replace') as fh:
                 text = fh.read()
+            for m in BANNED.finditer(text):
+                line = text.count('\n', 0, m.start()) + 1
+                print(f'{os.path.relpath(path, ROOT)}:{line}: {m.group(0)} '
+                      'streams or allocates (doc/RESEARCH-std-freestanding.md)',
+                      file=sys.stderr)
+                BAD_NAMES.append(1)
             for m in INCLUDE.finditer(text):
                 line = text.count('\n', 0, m.start()) + 1
                 yield os.path.relpath(path, ROOT), line, m.group(1).strip()
@@ -87,7 +103,7 @@ def main():
                   '(bench/std-headers.py ALLOWED, doc/RESEARCH-std-freestanding.md)',
                   file=sys.stderr)
             bad += 1
-    return 1 if bad else 0
+    return 1 if bad or BAD_NAMES else 0
 
 
 if __name__ == '__main__':

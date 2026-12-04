@@ -368,10 +368,9 @@ bool semantic_analysis::template_beside_deleted_copy(entity_index c) const
     const entity &x = entity_table[c];
     if (!x.details().constructor_template && !x.details().constructor_templates)
         return false;
-    for (entity_index k : constructors_of(x))
-        if (entity_table[k].deleted && copy_or_move_constructor(c, k))
-            return true;
-    return false;
+    return std::ranges::any_of(constructors_of(x), [&](entity_index k) {
+        return entity_table[k].deleted && copy_or_move_constructor(c, k);
+    });
 }
 
 /*
