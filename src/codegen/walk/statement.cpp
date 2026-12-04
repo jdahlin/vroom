@@ -565,7 +565,7 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
 
     walk_array_elements_clear_t<Target>(e, s);
 
-    if (!x->aux && unlikely(codegen_type_is_variably_modified(c, y->ty)))
+    if (!x->aux && codegen_type_is_variably_modified(c, y->ty)) [[unlikely]]
         walk_vla_sizes_evaluate_t<Target>(e, y->ty, false);
     if (y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
         y->sc == cc::AST_STORAGE_EXTERN || y->sc == cc::AST_STORAGE_TYPEDEF)
@@ -1517,7 +1517,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         x->op != cc::AST_NODE_BLOCK)
         return; /* unreachable and no label or case in it: nothing to generate */
     e->current_location = x->loc;
-    if (unlikely(e->unit->options->debug) && x->op != cc::AST_NODE_BLOCK)
+    if (e->unit->options->debug && x->op != cc::AST_NODE_BLOCK) [[unlikely]]
         Target::op_dbgrow(e, x->loc);
     switch (x->op) {
     case cc::AST_NODE_BLOCK: {
@@ -2575,7 +2575,7 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     for (uint32_t i = 0; i < body->aux; i++) { /* int (*a)[n]: n as on entry */
         cc::ast_qualified_type pt = c->syms[c->lists[body->a + i]].ty;
 
-        if (unlikely(codegen_type_is_variably_modified(c, pt)))
+        if (codegen_type_is_variably_modified(c, pt)) [[unlikely]]
             walk_vla_sizes_evaluate_t<Target>(e, pt, true);
     }
     W->cleanup_node_count = 0;

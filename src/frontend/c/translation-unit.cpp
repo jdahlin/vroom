@@ -34,7 +34,7 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
 {
     char *r;
     n = (n + 15) & ~static_cast<size_t>(15);
-    if (unlikely(c->hp + n > c->hend))
+    if (c->hp + n > c->hend) [[unlikely]]
         cc::report_fatal(c, c->prevloc,
                          "translation unit too large (front-end heap full)");
     r = c->hp;
@@ -423,14 +423,14 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         cc::keyword_map = cc::keyword_map_gnu;
     } /* the TU's keywords (this thread parses it) */
     cc::translation_unit_init(c, p, o);
-    if (unlikely(getenv("VCC_TEST_DELAYED_BUG") !=
-                 nullptr)) /* test hook: vcc-driver.py */
+    if (getenv("VCC_TEST_DELAYED_BUG") != nullptr)
+        [[unlikely]] /* test hook: vcc-driver.py */
         cc::report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
     c->drb = nullptr, c->ndrb = c->cdrb = 0;
     if (cc::replay_coverage_is_active())
         cc::replay_coverage_boundary(c), c->ndrb = 0; /* (allocates) */
     cc::replay_region_begin(c);
-    if (unlikely(o->field_uses))
+    if (o->field_uses) [[unlikely]]
         cc::field_uses_begin(c, o->field_uses);
     if (!setjmp(c->bail)) {
         driver::declaration_cache_begin(c);
@@ -438,7 +438,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         c->ntk = 1;
         cc::translation_unit_parse(c);
         cc::lazy_body_closure(c);
-        if (unlikely(c->npweak))
+        if (c->npweak) [[unlikely]]
             cc::pragma_weak_finish(c);
         /* clang: a tentative definition of a never completed struct/union/enum */
         for (uint32_t i = 1; i < c->nsym; i++) {
@@ -464,7 +464,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         }
         cc::unused_statics_report(c);
         cc::unused_typedefs_report(c);
-        if (unlikely(o->lint))
+        if (o->lint) [[unlikely]]
             cc::lint_naming_report(c);
     }
     cc::report_delayed_bug_check(c);
@@ -472,7 +472,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
         cc::layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += codegen_unit_emit(c, o);
-    if (unlikely(c->field_uses))
+    if (c->field_uses) [[unlikely]]
         cc::field_uses_finish(c);
     errors = c->errors;
     if (c->drb)
@@ -496,13 +496,13 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
             c, &r,
             cc::CC_RECOVERY_TOP_LEVEL); /* after a parse error: on with the next declaration */
     for (;;) {
-        if (unlikely(c->dr_on))
+        if (c->dr_on) [[unlikely]]
             cc::replay_region_close(
                 c); /* (a recording open; before a snapshot can be taken) */
         driver::declaration_cache_boundary(c);
-        if (unlikely(c->drb))
+        if (c->drb) [[unlikely]]
             cc::replay_coverage_boundary(c);
-        if (unlikely(c->dr) && cc::replay_boundary(c))
+        if (c->dr && cc::replay_boundary(c)) [[unlikely]]
             continue; /* replayed: at a boundary again */
         if (cc::token_is(c, lex::LEX_TOKEN_EOF))
             break;
@@ -514,7 +514,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
             cc::next(c);
             continue;
         }
-        if (unlikely(cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))) {
+        if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE)) [[unlikely]] {
             cc::report_error(c, cc::tok(c)->loc,
                              "extraneous closing brace ('}')");
             cc::next(c);

@@ -17,7 +17,7 @@ VPRIV void output_reserve(pp::Context *p, size_t n)
     size_t nc;
     char *np;
 
-    if (likely(p->output_length + n <= p->output_capacity))
+    if (p->output_length + n <= p->output_capacity) [[likely]]
         return;
     if (!p->output && pp::output_spare && pp::output_spare_capacity >= n) {
         p->output = pp::output_spare,
@@ -97,8 +97,9 @@ static __attribute__((noinline, cold)) size_t identifier_ucn_to_utf8(char *s,
 }
 VPRIV void output_newline(pp::Context *p)
 {
-    if (unlikely(p->recording.on) &&
+    if (p->recording.on &&
         !p->recording.levels[p->recording.level_count - 1].text_started)
+        [[unlikely]]
         pp::header_cache_text_start(p, 1);
     pp::output_append_character(p, '\n');
 }
@@ -228,7 +229,7 @@ VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req)
     }
     if (p->output_line == line)
         ;
-    else if (unlikely(p->markers_on)) {
+    else if (p->markers_on) [[unlikely]] {
         if (line - p->output_line <= 8)
             for (uint32_t i = p->output_line; i < line; i++)
                 pp::output_newline(p);
@@ -254,7 +255,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
 
     if (!p->output_text_mode)
         return;
-    if (unlikely(p->markers_on)) {
+    if (p->markers_on) [[unlikely]] {
         const pp::FileEntry *e;
 
         if (from && from->lex_file == &p->builtin_file) {
@@ -751,8 +752,8 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
     const char *sp;
     char fc;
 
-    if (unlikely(p->output_text_mode > 1) &&
-        t->kind != pp::PP_TOKEN_KIND_DIRECTIVE_LINE) {
+    if ((p->output_text_mode > 1) &&
+        t->kind != pp::PP_TOKEN_KIND_DIRECTIVE_LINE) [[unlikely]] {
         pp::pp_context *fc2 = &p->contexts[p->context_depth - 1];
 
         if (fc2->type == pp::PP_CONTEXT_FILE &&
@@ -766,8 +767,9 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         p->comment_starts_line =
             0; /* taken by a comment printed now, else by this token */
     }
-    if (unlikely(p->recording.on) &&
-        !p->recording.levels[p->recording.level_count - 1].text_started) {
+    if (p->recording.on &&
+        !p->recording.levels[p->recording.level_count - 1].text_started)
+        [[unlikely]] {
         if (!sol)
             PP_HEADER_CACHE_REGION_REJECT(
                 p); /* its separator depends on what was printed before */
@@ -822,7 +824,7 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         return;
     }
     fc = t->s[0]; /* a token never starts with a splice */
-    if (unlikely(p->embed_space_pending) && !p->directive_on_line) {
+    if (p->embed_space_pending && !p->directive_on_line) [[unlikely]] {
         /* after #embed's data clang prints the next token after one space, on the same line */
         p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
         if (p->embed_tail !=
@@ -878,9 +880,9 @@ spaced:
     if (sp != p->output + p->output_length)
         memcpy(p->output + p->output_length, sp, l);
     if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
-        unlikely(memchr(p->output + p->output_length, '\\', l) != nullptr))
+        (memchr(p->output + p->output_length, '\\', l) != nullptr)) [[unlikely]]
         l = pp::identifier_ucn_to_utf8(p->output + p->output_length, l);
-    if (unlikely(t->ctr) && p->recording.on)
+    if (t->ctr && p->recording.on) [[unlikely]]
         for (uint16_t r = t->ctr; r;
              r = p->recording.counter_provenance[r].next_run) {
             const pp::HeaderCacheCounterProvenance *c =
@@ -921,7 +923,7 @@ int text_render(pp::Context *p, const char **out, size_t *len)
         p->output_text_mode = 1;
     } /* 2: -C */
     p->output_line = 1;
-    if (unlikely(p->options->markers)) {
+    if (p->options->markers) [[unlikely]] {
         p->markers_on = 1;
         pp::line_marker_file_set(p, p->files[0].spelled_path,
                                  p->files[0].is_system);
@@ -935,7 +937,7 @@ int text_render(pp::Context *p, const char **out, size_t *len)
         p->header_cache_on = 0; /* cached text is C-spaced */
     for (;;) {
         pp::token_next_resetting_temporary(p, &t);
-        if (unlikely(p->options->dump_defines) && !p->define_events_printed)
+        if (p->options->dump_defines && !p->define_events_printed) [[unlikely]]
             pp::macro_define_events_flush(
                 p); /* the predefined macros before the first token */
         if (t.kind == lex::LEX_TOKEN_EOF)

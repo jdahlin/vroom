@@ -865,7 +865,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 continue;
             }
             n = a64_encode_record(i, wb + at, &pt[npt].fixup, nullptr, 0);
-            if (unlikely(i->opcode == A64_OP_MRS)) {
+            if (i->opcode == A64_OP_MRS) [[unlikely]] {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
                     strlen(R->compile_context->strs[i->reference].s), 0);
@@ -885,9 +885,8 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
             }
             at += n;
         }
-        if (unlikely(
-                at >
-                A64_BRANCH_IMMEDIATE19_MAX)) /* a label can be out of a conditional branch's reach */
+        if (at > A64_BRANCH_IMMEDIATE19_MAX)
+            [[unlikely]] /* a label can be out of a conditional branch's reach */
             at += a64_commit_relax(common::vspan(in, h->record_count), wb, at,
                                    loff, pt, npt);
         obj::elf_code(o, frag);
@@ -1043,7 +1042,7 @@ VPRIV int a64_function_commit(codegen_commit_context *R,
                 }
             }
             n = a64_encode_record(i, w, &f, nullptr, 0);
-            if (unlikely(i->opcode == A64_OP_MRS)) {
+            if (i->opcode == A64_OP_MRS) [[unlikely]] {
                 int r = a64_sysreg(
                     R->compile_context->strs[i->reference].s,
                     strlen(R->compile_context->strs[i->reference].s), 0);

@@ -39,12 +39,12 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
 static __attribute__((noinline)) void token_next_slow(pp::Context *p,
                                                       pp::ptok *t)
 {
-    if (unlikely(!p->output_mode))
+    if (!p->output_mode) [[unlikely]]
         pp::header_cache_mode_set(p, 2);
     p->token_unrecorded = 0;
     pp::token_next_resetting_temporary(p, t);
     p->tokens_delivered++;
-    if (unlikely(p->recording.on) && !p->token_unrecorded)
+    if (p->recording.on && !p->token_unrecorded) [[unlikely]]
         pp::header_cache_token_record(p, t);
 }
 
@@ -78,14 +78,14 @@ void token_next(pp::Context *p, pp::ptok *t)
                                         c->tokens, c->source, c->location);
             if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
                 t->flags |= pp::PP_TOKEN_FLAG_NO_EXPAND;
-            if (unlikely(p->recording.on) && !c->unrecorded)
+            if (p->recording.on && !c->unrecorded) [[unlikely]]
                 pp::header_cache_token_record(p, t);
             return;
         }
     }
     /* a plain token with nothing owed and no macro: inline, no frame (the rest are tail calls) */
-    if (likely(p->output_mode && !p->recording.on && c->index < c->count &&
-               !(c->first_flags | p->owed_spacing))) {
+    if (p->output_mode && !p->recording.on && c->index < c->count &&
+        !(c->first_flags | p->owed_spacing)) [[likely]] {
         uintptr_t m;
 
         if (c->type == pp::PP_CONTEXT_TOKENS) {

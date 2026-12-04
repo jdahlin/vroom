@@ -17,7 +17,7 @@ CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
         while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
     }
     c->args_rp = cc::tok(c)->loc;
-    if (unlikely(!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN))) {
+    if (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) [[unlikely]] {
         /* clang: a call without its ')' is invalid; the last argument says so */
         if (args->n && AST_NODE_IS_ERROR(args->v[args->n - 1]))
             cc::recovery_skip_close(c, lex::LEX_TOKEN_RIGHT_PAREN);
@@ -145,7 +145,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 cc::next(c);
                 break;
             }
-            if (unlikely(c->field_uses))
+            if (c->field_uses) [[unlikely]]
                 cc::field_uses_path_record(c, cc::FU_OFFSETOF, ti, path, d);
             for (auto entry : common::vspan(path, d)) {
                 const cc::field *f = &c->tags[ti].f[entry];
@@ -227,7 +227,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     if (handled)
         return math;
 
-    if (unlikely(b->body)) {
+    if (b->body) [[unlikely]] {
         const struct cc::BodyBinding *k = cc::builtin_body_find(c, b);
 
         if (k) {

@@ -170,7 +170,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     fa = ds.at.fnabi;
                 }
 
-                if (unlikely(fa)) {
+                if (fa) [[unlikely]] {
                     int conv;
                     if (fa ==
                         (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
@@ -214,7 +214,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     q);
             } else if (pk == cc::AST_TYPE_FUNCTION) {
                 t = cc::type_pointer(c, t);
-            } else if (unlikely(pk == cc::AST_TYPE_VOID)) {
+            } else if (pk == cc::AST_TYPE_VOID) [[unlikely]] {
                 if (!d.name && !ptys.n &&
                     !cc::token_is(c, lex::LEX_TOKEN_COMMA) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(t))
@@ -255,7 +255,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 ((d.at.nonnull | ds.at.nonnull) ? cc::AST_SYMBOL_FLAG_NONNULL
                                                 : 0) |
                 (ds.invalid ? cc::AST_SYMBOL_FLAG_INVALID : 0);
-            if (unlikely(ds.invalid))
+            if (ds.invalid) [[unlikely]]
                 cc::report_delayed_bug(c, d.loc,
                                        "an invalid parameter without an error");
             c->syms[s].body =
@@ -272,7 +272,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         }
         c->in_proto--;
     }
-    if (unlikely(voidat)) /* the list parsed: "(int, void)", "(void, int)" */
+    if (voidat) [[unlikely]] /* the list parsed: "(int, void)", "(void, int)" */
         cc::report_error(
             c, voidat,
             "'void' must be the first and only parameter if specified");
@@ -371,7 +371,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
                            "array size is negative");
             v = 1;
         }
-        if (unlikely(v == 0))
+        if (v == 0) [[unlikely]]
             CC_REPORT_EXTENSION(c, "zero-length-array", cc::warning_group_gnu,
                                 cc::node_range(c, n).b,
                                 "zero size arrays are an extension");
@@ -528,7 +528,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
                !cc::token_keyword(cc::tok(c))) {
         d->name = cc::tok(c)->id;
         d->loc = cc::tok(c)->loc;
-        if (unlikely(c->field_uses))
+        if (c->field_uses) [[unlikely]]
             cc::field_uses_name_keep(c);
         if (!abstract_ok) /* an error before the declaration ends declares it, invalid (cc_recovery_restore) */
             c->decl_name = d->name, c->decl_loc = d->loc,
@@ -564,8 +564,8 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
             if (static_cast<uint32_t>(ns) == scap)
                 sufs = cc::declarator_operations_grow(
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
-            if (unlikely(!cc::declarator_parameter_list_parse(c, &sufs[ns],
-                                                              nullptr)))
+            if (!cc::declarator_parameter_list_parse(c, &sufs[ns], nullptr))
+                [[unlikely]]
                 d->invalid = true;
             /* Grouping a name adds no operators: (f)(int x) still defines x.
 			 * A pointer/array/function inside the group does take precedence. */

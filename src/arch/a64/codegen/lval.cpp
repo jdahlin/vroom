@@ -24,8 +24,7 @@ static int bf_bytes(int bits)
 VPRIV bool is_atomic_lv(codegen_context *e, const codegen_lvalue *l,
                         cc::ast_qualified_type t)
 {
-    return unlikely(T(e->compile_context, t)->flags &
-                    cc::AST_TYPE_FLAG_ATOMIC) &&
+    return (T(e->compile_context, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
            l->kind != CODEGEN_LVALUE_GLOBAL_REGISTER && !l->is_bitfield;
 }
 

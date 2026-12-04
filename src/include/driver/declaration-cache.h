@@ -52,7 +52,7 @@ static inline void declaration_cache_boundary(cc::Context *c)
     driver::DeclarationCacheState *d = c->dc;
     uint32_t n;
 
-    if (likely(!d || d->dead))
+    if (!d || d->dead) [[likely]]
         return;
     if (pp::top_events(c->p, &n) && n == d->events && !d->stale)
         return;

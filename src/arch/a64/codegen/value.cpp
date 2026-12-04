@@ -126,8 +126,8 @@ VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
 
     switch (l->kind) {
     case CODEGEN_LVALUE_SYMBOL:
-        if (unlikely(
-                codegen_reference_is_weak(e->compile_context, l->reference))) {
+        if (codegen_reference_is_weak(e->compile_context, l->reference))
+            [[unlikely]] {
             r = treg(e);
             a64_reference_address_emit(e, r, l->reference, l->offset);
             return codegen_value_register(r);

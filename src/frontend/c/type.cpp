@@ -146,7 +146,7 @@ CC_PRIVATE uint32_t type_intern(cc::Context *c, const cc::ctype *t)
         if (!e) {
             uint32_t idx;
 
-            if (unlikely(c->dr_on))
+            if (c->dr_on) [[unlikely]]
                 return cc::replay_type_intern(
                     c, t); /* (a region's own table: first use of t in it) */
             idx = c->nty++;
@@ -189,7 +189,7 @@ CC_PRIVATE uint32_t type_new(cc::Context *c, int kind)
     memset(&c->ty[idx], 0, sizeof(cc::ctype));
     c->ty[idx].kind = static_cast<uint8_t>(kind);
     c->ty[idx].canon = idx;
-    if (unlikely(c->dr_on))
+    if (c->dr_on) [[unlikely]]
         cc::replay_type_new_log(
             c, idx); /* (frontend/c/replay.cpp: the type log) */
     return idx;
@@ -268,9 +268,8 @@ CC_PRIVATE cc::ast_qualified_type type_pointer(cc::Context *c,
     uint32_t i = c->ptrc[base];
 
     /* the cache may be stale (a restored snapshot): the entry must still be the pointer */
-    if (likely(
-            i >= c->ptr_lo &&
-            i < c->nty)) { /* (ptr_lo: 1, or a recorded region's first type) */
+    if (i >= c->ptr_lo && i < c->nty)
+        [[likely]] { /* (ptr_lo: 1, or a recorded region's first type) */
         const cc::ctype *p = &c->ty[i];
 
         if (p->kind == cc::AST_TYPE_POINTER && !p->flags && !p->ext &&
@@ -380,7 +379,7 @@ type_function(cc::Context *c, cc::ast_qualified_type ret,
         if (!e) {
             uint32_t idx;
 
-            if (unlikely(c->dr_on))
+            if (c->dr_on) [[unlikely]]
                 return cc::replay_type_function(
                     c, ret, par, n,
                     flags); /* (a region's own table: first use) */

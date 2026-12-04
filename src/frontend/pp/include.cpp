@@ -256,7 +256,7 @@ static inline bool include_answer_is_valid(const pp::Context *p,
 /* the search path prefix the lookup depended on is an input of the open regions */
 static inline void include_search_prefix_record(pp::Context *p, uint32_t used)
 {
-    if (unlikely(p->recording.on))
+    if (p->recording.on) [[unlikely]]
         for (int i = 0; i < p->recording.level_count; i++)
             if (p->recording.levels[i].ndirs < used)
                 p->recording.levels[i].ndirs = used;
@@ -339,7 +339,7 @@ VPRIV const lex::File *include_find(pp::Context *p, const pp::pp_context *from,
                                              sdir, path, ie, &used);
 
     pp::include_search_prefix_record(p, used);
-    if (unlikely(p->recording.on) && used)
+    if (p->recording.on && used) [[unlikely]]
         pp::include_lookup_record(p, from, name, nlen, angled, next, f, *sdir,
                                   *path);
     return f;
@@ -755,18 +755,18 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 
     sys = pp::include_system_kind(p, sdir);
     if (fi->guard_macro && pp::macro_guard_is_defined(p, fi->guard_macro) &&
-        !(unlikely(p->options->show_includes || p->output_text_mode) &&
-          !pp::include_guard_is_known(p, f))) {
+        !((p->options->show_includes || p->output_text_mode) &&
+          !pp::include_guard_is_known(p, f))) [[unlikely]] {
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
         return;
     }
     oi = pp::once_file_find(p, f);
-    if (unlikely(p->recording.on) &&
+    if (p->recording.on &&
         p->recording.once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX &&
         (oi < 0 ||
          oi < static_cast<int>(p->recording.levels[p->recording.level_count - 1]
-                                   .once_files_at_start)))
+                                   .once_files_at_start))) [[unlikely]]
         p->recording.once_marks[p->recording.once_mark_count++] =
             VCC_LITERAL(pp::HeaderCacheOnceMark, f, oi >= 0);
     if (oi >= 0) {
@@ -774,7 +774,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
             pp::dependency_add(p, path, sys);
         return;
     }
-    if (unlikely(p->output_text_mode) && f != &p->builtin_file)
+    if (p->output_text_mode && f != &p->builtin_file) [[unlikely]]
         pp::output_file_change(p, from, 1);
     if (f != &p->builtin_file && from &&
         pp::header_cache_region_is_allowed(p)) {
@@ -792,7 +792,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                                      from->lex_file == &p->builtin_file));
 
         if (k && pp::header_cache_entry_serve(p, k)) {
-            if (unlikely(pp::coverage_enabled) && p->output_mode == 2)
+            if (pp::coverage_enabled && p->output_mode == 2) [[unlikely]]
                 pp::coverage_hit_begin(p, d0);
             if (top) {
                 pp::top_event_record(p, p->header_cache_last_entry, b0, c0, 0,
@@ -831,15 +831,15 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         }
     }
     p->file_context_count++;
-    if (unlikely(p->options->show_includes) && from && f != &p->builtin_file &&
-        from->lex_file != &p->builtin_file)
+    if (p->options->show_includes && from && f != &p->builtin_file &&
+        from->lex_file != &p->builtin_file) [[unlikely]]
         pp::include_show(p, path);
     pp::file_entry_add(p, c, f, path);
     p->files[c->file_index].comment_position = f->src;
     p->files[c->file_index].is_system = sys;
     p->files[c->file_index].guard_open =
         fi->guard_macro && !pp::macro_guard_is_defined(p, fi->guard_macro);
-    if (unlikely(p->markers_on) && f != &p->builtin_file)
+    if (p->markers_on && f != &p->builtin_file) [[unlikely]]
         pp::line_marker_file_enter(p, &p->files[c->file_index]);
     if (from && from->lex_file != &p->builtin_file && from->index) {
         p->files[c->file_index].included_from =
@@ -847,7 +847,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     } else {
         p->files[c->file_index].included_from = 0;
     }
-    if (unlikely(fi->unbalanced)) {
+    if (fi->unbalanced) [[unlikely]] {
         /* clang's message at the directive; the file is not processed */
         const lex::Token *t = &f->tok[fi->unbalanced_token];
 
@@ -907,8 +907,8 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
             while (i < e &&
                    c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_GREATER)
                 i++;
-        if (unlikely(i < e &&
-                     c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_LESS))
+        if (i < e && c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_LESS)
+            [[unlikely]]
             pp::directive_extra_token_warn(p, c, b - 1, i);
     }
     if (site &&
@@ -924,7 +924,7 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
             !pp::include_answer_key(ie)[dl] &&
             !memcmp(pp::include_answer_key(ie), fp, dl)) {
             pp::include_search_prefix_record(p, ie->used);
-            if (unlikely(p->recording.on) && ie->used)
+            if (p->recording.on && ie->used) [[unlikely]]
                 pp::include_lookup_record(
                     p, c, pp::include_answer_key(ie) + dl + 1,
                     ie->key_length - dl - 1,

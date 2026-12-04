@@ -1278,7 +1278,7 @@ replay_symbol_read(cc::Context *c, int ns, uint32_t id, uint32_t s)
 
     if (!r->open)
         return;
-    if (unlikely(!r->chk && ((r->fail & F_OWN) || own_fail(c, r, false)))) {
+    if (!r->chk && ((r->fail & F_OWN) || own_fail(c, r, false))) [[unlikely]] {
         rec_doomed(c, r->fail | own_fail(c, r, false));
         return;
     }
@@ -2116,7 +2116,7 @@ static bool rel_ready(drent *e)
 {
     uint8_t s = std::atomic_load_explicit(&e->rst, std::memory_order_acquire);
 
-    if (likely(s == 2))
+    if (s == 2) [[likely]]
         return true;
     if (s == 0 && std::atomic_compare_exchange_strong_explicit(
                       &e->rst, &s, 1, std::memory_order_acq_rel,
@@ -4096,7 +4096,7 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
                 if (!ok)
                     continue;
             }
-            if (dr_mode == 1 && unlikely(!rel_ready(e)))
+            if (dr_mode == 1 && !rel_ready(e)) [[unlikely]]
                 continue;
             count(cc::S_HIT, e->ntok);
             std::atomic_fetch_add_explicit(&e->hits, 1,

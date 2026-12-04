@@ -1557,7 +1557,7 @@ static int wbinary(ecx *e, uint32_t n)
         warith(e, op, ty, 0);
         return k;
     }
-    if (unlikely(vstack_guard_low()))
+    if (vstack_guard_low()) [[unlikely]]
         efatal(e, x->loc, "expression nested too deeply");
     if (is_vec(c, ty) || is_vec(c, lt)) {
         wexpr(e, x->a, true);
@@ -2126,7 +2126,7 @@ static int wexpr1(ecx *e, uint32_t n, bool want)
     cc *c = e->c;
     const node *x = N(n);
 
-    if (unlikely(em_bitint(c, x->ty)))
+    if (em_bitint(c, x->ty)) [[unlikely]]
         efatal(e, x->loc,
                "_BitInt runtime code generation is not supported yet");
     int k = wty(c, x->ty);

@@ -9,10 +9,10 @@ namespace cc
 /* at '{': "{}" before C23 (clang -pedantic) */
 static inline void initializer_empty_extension_check(cc::Context *c)
 {
-    if (unlikely(cc::extension_is_enabled(c, "c23-extensions",
-                                          cc::warning_group_pedantic)) &&
+    if ((cc::extension_is_enabled(c, "c23-extensions",
+                                  cc::warning_group_pedantic)) &&
         c->o->std != 23 &&
-        cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE)
+        cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE) [[unlikely]]
         cc::report_extension(c, "c23-extensions", cc::warning_group_pedantic,
                              cc::tok(c)->loc,
                              "use of an empty initializer is a C23 extension");
@@ -403,8 +403,8 @@ static pp::diag_span initializer_braces_skip(cc::Context *c)
 static void initializer_string_fit_check(cc::Context *c,
                                          cc::ast_qualified_type arr, uint32_t s)
 {
-    if (unlikely(c->constexpr_init) && cc::type_is_array(c, arr) &&
-        AST_NODE(s)->op == cc::AST_NODE_STRING) {
+    if (c->constexpr_init && cc::type_is_array(c, arr) &&
+        AST_NODE(s)->op == cc::AST_NODE_STRING) [[unlikely]] {
         const cstr *str = &c->strs[AST_NODE(s)->a];
         cc::ast_qualified_type from = AST_TYPE(c, AST_NODE(s)->ty)->base,
                                to = AST_TYPE(c, arr)->base;
@@ -575,7 +575,7 @@ static void initializer_list_element_parse(cc::Context *c,
         cc::conversion_bitfield_constant_check(
             c, &c->tags[AST_TYPE(c, l->ty)->aux].f[pos],
             cc::conversion_decay(c, v), 0);
-    if (unlikely(c->constexpr_init))
+    if (c->constexpr_init) [[unlikely]]
         cc::constexpr_conversion_check(c, cc::conversion_decay(c, v), et);
     cc::initializer_list_set(
         c, l, pos,
@@ -650,7 +650,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             cc::token_skip_balanced(c);
             return l->n;
         }
-        if (unlikely(c->field_uses))
+        if (c->field_uses) [[unlikely]]
             cc::field_uses_path_record(c, cc::FU_DESIGNATOR,
                                        AST_TYPE(c, l->ty)->aux, path, d);
         cc::next(c);
@@ -775,7 +775,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             } else {
                 if (!(cc::type_is_array(c, et) || cc::type_is_record(c, et) ||
                       cc::type_is_vector(c, et))) {
-                    if (unlikely(c->constexpr_init))
+                    if (c->constexpr_init) [[unlikely]]
                         cc::constexpr_conversion_check(
                             c, cc::conversion_decay(c, v), et);
                     v = cc::conversion_apply(c, cc::conversion_decay(c, v), et);

@@ -93,9 +93,8 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
         p->diagnostic_tail = d;
     }
     pp::expansion_notes_adjust(p, top, d);
-    if (unlikely(p->options->dsink) && d == top &&
-        d->level == pp::DIAG_LEVEL_WARNING && p->options->dsink->dedup &&
-        diag_sink_is_duplicate(p, d)) {
+    if (p->options->dsink && d == top && d->level == pp::DIAG_LEVEL_WARNING &&
+        p->options->dsink->dedup && diag_sink_is_duplicate(p, d)) [[unlikely]] {
         d->dup = 1;
         p->options->dsink->ndup++;
         return;
@@ -198,8 +197,8 @@ void diag_summary_print(pp::Context *p)
     else if (p->warning_count)
         n = snprintf(b, sizeof(b), "%d warning%s generated.\n",
                      p->warning_count, p->warning_count > 1 ? "s" : "");
-    if (unlikely(p->options->dsink && p->options->dsink->ndup) &&
-        n < static_cast<int>(sizeof(b)))
+    if ((p->options->dsink && p->options->dsink->ndup) &&
+        n < static_cast<int>(sizeof(b))) [[unlikely]]
         n += snprintf(b + n, sizeof(b) - static_cast<size_t>(n),
                       "%u header warning%s left out: printed by another TU of "
                       "this build.\n",
@@ -244,10 +243,10 @@ void diag_finish(pp::Context *p)
     p->diagnostic_finished = true;
     pp::diag_vcc_flush(p);
     pp::diag_json_record_flush(p);
-    if (unlikely(p->options->diag_patch || p->options->fix_apply))
+    if (p->options->diag_patch || p->options->fix_apply) [[unlikely]]
         pp::diag_fixit_output(p);
-    if (unlikely(p->options->dsink && p->options->dsink->record &&
-                 p->diagnostic_head))
+    if (p->options->dsink && p->options->dsink->record && p->diagnostic_head)
+        [[unlikely]]
         pp::diag_sink_records_send(p);
     if (p->options->diag_format == pp::DIAG_FORMAT_SARIF ||
         p->options->sarif_file) {
@@ -260,7 +259,7 @@ void diag_finish(pp::Context *p)
             write_file(p, p->options->sarif_file, &b);
         free(b.p);
     }
-    if (unlikely(p->options->html_file != nullptr)) {
+    if (p->options->html_file != nullptr) [[unlikely]] {
         common::Buffer b = {nullptr};
 
         pp::diag_html_page_write(p, &b);

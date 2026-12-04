@@ -71,7 +71,7 @@ CC_PRIVATE void id_list_init(cc::IdList *v)
 
 CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x)
 {
-    if (unlikely(v->n == v->cap)) {
+    if (v->n == v->cap) [[unlikely]] {
         uint32_t *nv = static_cast<uint32_t *>(
             cc::heap_allocate(c, v->cap * 2 * sizeof(uint32_t)));
 

@@ -82,8 +82,8 @@ VPRIV void header_cache_serve_token(pp::Context *p, pp::pp_context *c,
     if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
         t->flags |= pp::
             PP_TOKEN_FLAG_NO_EXPAND; /* handed out as recorded: expanded already */
-    if (unlikely(c->next_counter_run < e->counter_run_count &&
-                 e->counter_runs[c->next_counter_run].off == c->index))
+    if (c->next_counter_run < e->counter_run_count &&
+        e->counter_runs[c->next_counter_run].off == c->index) [[unlikely]]
         pp::header_cache_counter_spell(p, e, &c->next_counter_run, c->index,
                                        c->counter_base, t);
     c->index++;
@@ -146,8 +146,8 @@ void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::ptok *t)
         t->flags |= pp::PP_TOKEN_FLAG_NO_EXPAND;
     while (z->ci < e->counter_run_count && e->counter_runs[z->ci].off < k)
         z->ci++;
-    if (unlikely(z->ci < e->counter_run_count &&
-                 e->counter_runs[z->ci].off == k))
+    if (z->ci < e->counter_run_count && e->counter_runs[z->ci].off == k)
+        [[unlikely]]
         pp::header_cache_counter_spell(p, e, &z->ci, k, z->cbase, t);
 }
 /* e's delta: its children's in order, then its own */

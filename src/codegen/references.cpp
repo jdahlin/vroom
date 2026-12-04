@@ -53,7 +53,7 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
                                       std::memory_order_relaxed))
             return;
         if (y->kind == cc::AST_SYMBOL_FUNCTION) {
-            if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_LAZY))
+            if (y->flags & cc::AST_SYMBOL_FLAG_LAZY) [[unlikely]]
                 codegen_fatal_report(e, y->loc,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
@@ -78,7 +78,7 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
         } else {
             return;
         }
-        if (unlikely(codegen_symbol_attributes(c, s)->alias))
+        if (codegen_symbol_attributes(c, s)->alias) [[unlikely]]
             return; /* a .set in the tail (codegen_unit_emit keeps its target), not storage */
         if (!std::atomic_exchange(&E->claimed[s], 1))
             codegen_work_enqueue(E, s);

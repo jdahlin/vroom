@@ -194,7 +194,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
                 s, k, cc::float_precision_bits(c, ty));
             unsigned ex = static_cast<unsigned>(q >> 112) & 0x7fff;
 
-            if (unlikely(ex == 0x7fff || !(q << 1)))
+            if (ex == 0x7fff || !(q << 1)) [[unlikely]]
                 cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
             return cc::node_float128_new(c, q, ty, t->loc);
         }
@@ -203,7 +203,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
         d = AST_TYPE_KIND(c, ty) == cc::AST_TYPE_FLOAT
                 ? static_cast<double>(strtof(buf, nullptr))
                 : strtod(buf, nullptr); /* one rounding */
-        if (unlikely(isinf(d) || d == 0))
+        if (isinf(d) || d == 0) [[unlikely]]
             cc::literal_range_warn(c, t, s, k, ty, isinf(d));
         return cc::node_float_new(c, d, ty, t->loc);
     }
@@ -331,7 +331,7 @@ CC_PRIVATE uint32_t literal_number_parse(cc::Context *c, const pp::ptok *t)
     bool dec = true, u = false;
     int l = 0;
 
-    if (unlikely(t->flags & lex::LEX_TOKEN_FLAG_SPLICED))
+    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) [[unlikely]]
         return cc::literal_number_parse_slow(c, t);
     if (s[0] == '0' && e - s > 1) {
         if ((s[1] | 32) != 'x' || e - s > 18)
@@ -656,12 +656,12 @@ CC_PRIVATE uint32_t literal_string_build(
         size_t sl = t->len;
         const char *s = t->s, *e;
 
-        if (unlikely(t->flags & lex::LEX_TOKEN_FLAG_SPLICED))
+        if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) [[unlikely]]
             s = pp::token_spell(
                 t, tmp = static_cast<char *>(malloc(t->len + 1)), &sl);
         e = s + sl - 1;
         /* each source byte gives at most 4 bytes */
-        if (unlikely(buf + n + sl * 4 + 16 > c->hend)) {
+        if (buf + n + sl * 4 + 16 > c->hend) [[unlikely]] {
             cc::report_fatal(
                 c, t->loc, "translation unit too large (front-end heap full)");
         }
@@ -904,7 +904,7 @@ CC_PRIVATE i128 literal_character_value(cc::Context *c, const pp::ptok *t,
             nch++;
         }
     }
-    if (unlikely(nch > 1)) {
+    if (nch > 1) [[unlikely]] {
         if (kind == lex::LEX_TOKEN_CHARACTER) {
             /* clang: 4 characters are -Wfour-char-constants (off); more is too long as well */
             if (nch != 4)

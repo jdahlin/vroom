@@ -10,7 +10,7 @@ CC_PRIVATE uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id)
 {
     uint32_t **pg = &dir[id >> CC_DIRECTORY_BITS];
 
-    if (unlikely(!*pg)) {
+    if (!*pg) [[unlikely]] {
         *pg = static_cast<uint32_t *>(
             cc::heap_allocate(c, CC_DIRECTORY_PAGE * sizeof(uint32_t)));
         memset(*pg, 0, CC_DIRECTORY_PAGE * sizeof(uint32_t));
@@ -111,17 +111,18 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
     if (!y->name)
         return;
 #ifdef VCC_REFACTOR
-    if (unlikely(c->o->refactor) && y->kind == AST_SYMBOL_VARIABLE &&
-        c->depth && !(y->flags & AST_SYMBOL_FLAG_GLOBAL) &&
-        y->sc != AST_STORAGE_EXTERN)
+    if (c->o->refactor && y->kind == AST_SYMBOL_VARIABLE && c->depth &&
+        !(y->flags & AST_SYMBOL_FLAG_GLOBAL) && y->sc != AST_STORAGE_EXTERN)
+        [[unlikely]]
         pp::pp_refactor_binding(
             c->p, c->o->outfd, y->flags & AST_SYMBOL_FLAG_PARAMETER ? 'P' : 'V',
             y->loc, y->loc, y->name, false);
-    if (unlikely(c->o->refactor) && !c->depth && y->kind == AST_SYMBOL_VARIABLE)
+    if (c->o->refactor && !c->depth && y->kind == AST_SYMBOL_VARIABLE)
+        [[unlikely]]
         pp::pp_refactor_binding(c->p, c->o->outfd, 'D', y->loc, y->loc, y->name,
                                 false);
-    if (unlikely(c->o->refactor) && !c->depth &&
-        y->kind == AST_SYMBOL_FUNCTION && y->sc == AST_STORAGE_STATIC)
+    if (c->o->refactor && !c->depth && y->kind == AST_SYMBOL_FUNCTION &&
+        y->sc == AST_STORAGE_STATIC) [[unlikely]]
         pp::pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
                                 false);
 #endif
@@ -166,16 +167,14 @@ CC_PRIVATE uint32_t symbol_lookup(cc::Context *c, uint32_t id)
 {
     uint32_t s = cc::scope_get(c->odir, id);
 
-    return unlikely(c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 0, id, s)
-                                         : s;
+    return (c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 0, id, s) : s;
 }
 
 CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
 {
     uint32_t s = cc::scope_get(c->tdir, id);
 
-    return unlikely(c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 1, id, s)
-                                         : s;
+    return (c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 1, id, s) : s;
 }
 
 /*
@@ -192,7 +191,7 @@ ms_valist_typedef(cc::Context *c, uint32_t id)
     if (c->o->target != pp::PP_LINUX_X86_64 ||
         memcmp(common::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
-    if (unlikely(c->dr_on))
+    if (c->dr_on) [[unlikely]]
         cc::replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
     s = cc::symbol_new(c, cc::AST_SYMBOL_TYPEDEF, id,

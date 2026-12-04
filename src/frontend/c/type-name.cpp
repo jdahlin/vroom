@@ -311,8 +311,9 @@ static common::Buffer *type_name_buffer(cc::Context *c)
 {
     cc::TypeName *s;
 
-    if (unlikely(!c->tyb) &&
+    if (!c->tyb &&
         !(c->tyb = static_cast<cc::TypeName *>(malloc(8 * sizeof(*c->tyb)))))
+        [[unlikely]]
         abort();
     s = &c->tyb[c->tyk++ & 7];
     common::buffer_fixed(&s->buffer, s->bytes, sizeof(s->bytes));

@@ -56,8 +56,8 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
     uint64_t h = pp::header_cache_chunk_hash(a, bytes, esz);
     pp::HeaderCacheChunk *mine = nullptr;
 
-    if (unlikely(!std::atomic_load_explicit(&pp::header_cache_chunk_table,
-                                            std::memory_order_acquire)))
+    if (!std::atomic_load_explicit(&pp::header_cache_chunk_table,
+                                   std::memory_order_acquire)) [[unlikely]]
         pthread_once(&pp::header_cache_chunk_once,
                      pp::header_cache_chunk_table_init);
     const pp::HeaderCacheChunk **cc = &p->chunk_cache_by_hash[h >> 52];

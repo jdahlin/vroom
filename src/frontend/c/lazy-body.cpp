@@ -56,7 +56,7 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
 
     int off = __atomic_load_n(&cc::lazy_body_disabled, __ATOMIC_RELAXED);
 
-    if (unlikely(off < 0)) /* (threads race to set it: same value) */
+    if (off < 0) [[unlikely]] /* (threads race to set it: same value) */
         __atomic_store_n(&cc::lazy_body_disabled,
                          off = getenv("VCC_EAGER") != nullptr,
                          __ATOMIC_RELAXED);
@@ -97,9 +97,8 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::ptok *t)
         const char *q = t->s;
         uint32_t n = t->len;
 
-        if (likely(
-                n <=
-                3)) { /* punctuators, most numbers: no memcpy call (a stub on Darwin) */
+        if (n <= 3)
+            [[likely]] { /* punctuators, most numbers: no memcpy call (a stub on Darwin) */
             if (n)
                 d[0] = q[0];
             if (n > 1)

@@ -20,7 +20,7 @@ VPRIV void *shared_allocate(size_t n)
     char *b0 = __atomic_load_n(&pp::shared_region_base, __ATOMIC_ACQUIRE);
     size_t off;
 
-    if (unlikely(!b0)) {
+    if (!b0) [[unlikely]] {
         char *b = static_cast<char *>(
                  pp::address_space_reserve(PP_SHARED_REGION_SIZE)),
              *z = nullptr;
@@ -235,7 +235,7 @@ VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
     void *fi = __atomic_load_n(&w->pp, __ATOMIC_ACQUIRE), *z = nullptr;
 
     *fresh = false;
-    if (likely(fi != nullptr))
+    if (fi != nullptr) [[likely]]
         return static_cast<const pp::Skeleton *>(fi);
     fi = pp::skeleton_build(f);
     if (!__atomic_compare_exchange_n(&w->pp, &z, fi, 0, __ATOMIC_ACQ_REL,

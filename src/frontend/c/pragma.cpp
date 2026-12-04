@@ -136,7 +136,7 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
         s++;
     if (e - s >= 4 && !memcmp(s, "weak", 4) &&
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
-        if (unlikely(c->dr_on))
+        if (c->dr_on) [[unlikely]]
             cc::replay_pragma_log(c, 1);
         cc::pragma_weak_parse(c, s + 4, e, t->s, t->loc);
         return;
@@ -179,7 +179,7 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
     }
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
-        if (unlikely(c->dr_on))
+        if (c->dr_on) [[unlikely]]
             cc::replay_pragma_log(c, 2);
         s += 9;
         while (s < e && (*s == ' ' || *s == '\t'))
@@ -189,7 +189,7 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
     }
     if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))
         return;
-    if (unlikely(c->dr_on))
+    if (c->dr_on) [[unlikely]]
         cc::replay_pragma_log(c, 2);
     cc::pragma_pack_parse(c, s + 4, e);
 }

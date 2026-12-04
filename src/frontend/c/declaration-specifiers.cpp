@@ -555,8 +555,8 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 static __attribute__((noinline)) void
 declaration_specifiers_tag_body_end(cc::Context *c, int kind)
 {
-    if (likely(cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) || c->in_tyname ||
-        cc::declaration_specifiers_is_valid_after_tag(c))
+    if (cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) || c->in_tyname ||
+        cc::declaration_specifiers_is_valid_after_tag(c)) [[likely]]
         return;
     cc::declaration_specifiers_tag_semicolon_recover(c, kind);
 }
@@ -693,8 +693,8 @@ again:
                 cc::symbol_is_typedef_identifier(c, t->id)) {
                 uint32_t ts = cc::symbol_lookup(c, t->id);
 
-                if (unlikely(c->syms[ts].flags &
-                             cc::AST_SYMBOL_FLAG_DEPRECATED))
+                if (c->syms[ts].flags & cc::AST_SYMBOL_FLAG_DEPRECATED)
+                    [[unlikely]]
                     cc::deprecated_use_report(c, t->loc, t->id,
                                               &c->attr[c->syms[ts].attrs],
                                               c->syms[ts].loc);
@@ -900,17 +900,17 @@ again:
         case cc::KW___fp16:
         case cc::KW___float128:
             if (have_named) {
-                if (unlikely(ds->tagdecl) && !base) {
+                if (ds->tagdecl && !base) [[unlikely]] {
                     cc::declaration_specifiers_clash_report(c, ds, 0);
                     continue;
                 }
                 goto done;
             }
-            if (unlikely(base || (kw == cc::KW_short && nlong)) &&
-                cc::declaration_specifiers_base_clash(c, base, kw, nlong,
-                                                      ds->baseloc, t->loc))
+            if ((base || (kw == cc::KW_short && nlong)) &&
+                cc::declaration_specifiers_base_clash(
+                    c, base, kw, nlong, ds->baseloc, t->loc)) [[unlikely]]
                 break;
-            if (unlikely((sgn | nlong) && kw != cc::KW_int)) {
+            if ((sgn | nlong) && kw != cc::KW_int) [[unlikely]] {
                 int w = cc::declaration_specifiers_width_sign_report(
                     c, sgn, nlong, kw, ds);
 
@@ -928,14 +928,14 @@ again:
             break;
         case cc::KW_long:
             if (have_named) {
-                if (unlikely(ds->tagdecl) && !base) {
+                if (ds->tagdecl && !base) [[unlikely]] {
                     cc::declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
                 goto done;
             }
-            if (unlikely(base) && cc::declaration_specifiers_late_width_sign(
-                                      c, base, nlong, true, t->loc, ds))
+            if (base && cc::declaration_specifiers_late_width_sign(
+                            c, base, nlong, true, t->loc, ds)) [[unlikely]]
                 break;
             if (!nlong++)
                 ds->longloc = t->loc;
@@ -945,14 +945,14 @@ again:
         case cc::KW___signed__:
         case cc::KW___signed:
             if (have_named) {
-                if (unlikely(ds->tagdecl) && !base) {
+                if (ds->tagdecl && !base) [[unlikely]] {
                     cc::declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
                 goto done;
             }
-            if (unlikely(base) && cc::declaration_specifiers_late_width_sign(
-                                      c, base, nlong, false, t->loc, ds))
+            if (base && cc::declaration_specifiers_late_width_sign(
+                            c, base, nlong, false, t->loc, ds)) [[unlikely]]
                 break;
             ds->sgnloc = t->loc;
             sgn = 1;
@@ -960,14 +960,14 @@ again:
             break;
         case cc::KW_unsigned:
             if (have_named) {
-                if (unlikely(ds->tagdecl) && !base) {
+                if (ds->tagdecl && !base) [[unlikely]] {
                     cc::declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
                 goto done;
             }
-            if (unlikely(base) && cc::declaration_specifiers_late_width_sign(
-                                      c, base, nlong, false, t->loc, ds))
+            if (base && cc::declaration_specifiers_late_width_sign(
+                            c, base, nlong, false, t->loc, ds)) [[unlikely]]
                 break;
             ds->sgnloc = t->loc;
             sgn = -1;
@@ -1000,13 +1000,13 @@ again:
             attrs pre = {0}, post = {0};
             bool body;
 
-            if (unlikely(base) && !have_named) {
+            if (base && !have_named) [[unlikely]] {
                 cc::declaration_specifiers_clash_report(c, ds, base);
                 continue;
             }
             if (have_named || base)
                 goto done;
-            if (unlikely(sgn | nlong)) {
+            if (sgn | nlong) [[unlikely]] {
                 cc::declaration_specifiers_width_sign_report(c, sgn, nlong, kw,
                                                              ds);
                 sgn = nlong = 0;
@@ -1057,8 +1057,9 @@ again:
                         c->ty[c->tags[ti].ty].flags |=
                             cc::AST_TYPE_FLAG_TRANSPARENT;
                     cc::declaration_specifiers_tag_body_end(c, kind);
-                    if (unlikely(cc::extension_is_enabled(
-                            c, "gnu-empty-struct", cc::warning_group_gnu))) {
+                    if (cc::extension_is_enabled(c, "gnu-empty-struct",
+                                                 cc::warning_group_gnu))
+                        [[unlikely]] {
                         const cc::tag *r2 = &c->tags[ti];
                         bool named2 = false;
 
@@ -1112,8 +1113,9 @@ again:
     }
 done:
     /* any: also a base, width, sign, _Complex or named type */
-    if (unlikely(!any) && cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
-        (q || atomic || ds->sc || ds->inline_ || ds->noreturn || ds->thread)) {
+    if (!any && cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+        (q || atomic || ds->sc || ds->inline_ || ds->noreturn || ds->thread))
+        [[unlikely]] {
         cc::ast_qualified_type it =
             cc::declaration_specifiers_implicit_int_name(c, ds);
 
@@ -1164,7 +1166,7 @@ done:
         ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AST_TYPE_FLOAT128
                                              : cc::AST_TYPE_LONG_DOUBLE);
     } else {
-        if (unlikely(!any)) {
+        if (!any) [[unlikely]] {
             if (c23auto && !nlong && !sgn && !cplx) {
                 /* C23: 'auto' without a type specifier infers the type, as __auto_type */
                 ds->auto_type = true;
@@ -1175,8 +1177,8 @@ done:
         ds->ty = cc::declaration_specifiers_integer_type(c, nlong, sgn, base,
                                                          ds->loc);
     }
-    if (unlikely(c23auto) && !ds->auto_type &&
-        !ds->sc) /* C23 "auto int x": the storage class */
+    if (c23auto && !ds->auto_type && !ds->sc)
+        [[unlikely]] /* C23 "auto int x": the storage class */
         ds->sc = cc::AST_STORAGE_AUTO, ds->sckw = cc::KW_auto;
     if (cplx) {
         if (!base && !nlong && !sgn && !have_named)

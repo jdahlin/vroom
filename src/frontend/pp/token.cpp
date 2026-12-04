@@ -154,7 +154,7 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
     for (;;) {
         pp::pp_context *c = &p->contexts[p->context_depth - 1];
 
-        if (likely(c->index < c->count)) {
+        if (c->index < c->count) [[likely]] {
             if (c->type == pp::PP_CONTEXT_TOKENS) {
                 *t = c->tokens[c->index++];
             } else if (c->type == pp::PP_CONTEXT_LEXED) {
@@ -174,8 +174,8 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             } else {
                 const lex::Token *v = &c->lexed_tokens[c->index];
 
-                if (unlikely((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-                             v->kind == lex::LEX_TOKEN_HASH)) {
+                if ((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                    v->kind == lex::LEX_TOKEN_HASH) [[unlikely]] {
                     if (pp::directive_run(p, c, t))
                         return;
                     continue;
@@ -203,7 +203,7 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
                 p->owed_spacing |= c->entry->owed_spacing_at_end;
             if (c->top_level == 2)
                 pp::top_event_record(p, c->entry, 0, 0, 1, 1);
-            if (unlikely(pp::coverage_enabled))
+            if (pp::coverage_enabled) [[unlikely]]
                 pp::coverage_hit_end(p);
             p->context_depth--;
             continue;
@@ -213,21 +213,22 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             return;
         }
         if (c->type == pp::PP_CONTEXT_FILE) {
-            if (unlikely(p->output_text_mode > 1))
+            if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
                 pp::token_eof_make(t);
                 return;
             }
-            if (unlikely(p->recording.on) &&
+            if (p->recording.on &&
                 p->context_depth ==
                     p->recording.levels[p->recording.level_count - 1].depth)
+                [[unlikely]]
                 pp::header_cache_region_end(p);
-            if (unlikely(p->diagnostic_transition_count))
+            if (p->diagnostic_transition_count) [[unlikely]]
                 pp::diag_pragma_file_end(p, c->file_index);
             p->file_context_count--;
             p->context_depth--;
-            if (unlikely(p->output_text_mode))
+            if (p->output_text_mode) [[unlikely]]
                 pp::output_file_change(p, pp::file_context_current(p), 0);
             continue;
         }
@@ -238,9 +239,9 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
         if (c->type == pp::PP_CONTEXT_TOKENS && c->trailing_space)
             p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         p->context_depth--;
-        if (unlikely(p->line_start_name_active) &&
+        if (p->line_start_name_active &&
             p->context_depth <= p->line_start_context_depth &&
-            !p->collecting_arguments)
+            !p->collecting_arguments) [[unlikely]]
             p->line_start_name_active =
                 0; /* the line's first expansion printed nothing */
     }
@@ -262,9 +263,9 @@ VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::ptok *t)
         if (c->type == pp::PP_CONTEXT_TOKENS && c->trailing_space)
             p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
         p->context_depth--;
-        if (unlikely(p->line_start_name_active) &&
+        if (p->line_start_name_active &&
             p->context_depth <= p->line_start_context_depth &&
-            !p->collecting_arguments)
+            !p->collecting_arguments) [[unlikely]]
             p->line_start_name_active =
                 0; /* the line's first expansion printed nothing */
         c--;
@@ -324,7 +325,7 @@ token_expanded_next_slow(pp::Context *p, pp::ptok *t, uintptr_t e)
             (t->flags & pp::PP_TOKEN_FLAG_NO_EXPAND))
             return;
         e = pp::macro_read_token(p, t, 0);
-        if (likely(!e))
+        if (!e) [[likely]]
             return;
     }
 }

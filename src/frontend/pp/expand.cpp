@@ -127,9 +127,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
         pp::pp_context *c = &p->contexts[p->context_depth - 1];
 
         /* runs of plain tokens straight into sv */
-        if (likely(c->index < c->count &&
-                   !(c->first_flags | p->owed_spacing)) &&
-            c->type != pp::PP_CONTEXT_SERVED) {
+        if ((c->index < c->count && !(c->first_flags | p->owed_spacing)) &&
+            c->type != pp::PP_CONTEXT_SERVED) [[likely]] {
             bool stop_comma = !(va && k + 1 >= np);
             uint32_t i = c->index, e = c->count;
 
@@ -138,8 +137,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 pp::ptok *w = p->scratch_tokens + p->scratch_token_count;
 
                 /* (no room for the rest of the context: token by token below) */
-                if (unlikely(p->scratch_token_count + (e - i) >
-                             PP_SCRATCH_TOKENS_MAX))
+                if (p->scratch_token_count + (e - i) > PP_SCRATCH_TOKENS_MAX)
+                    [[unlikely]]
                     e = i;
                 for (; i < e; i++) {
                     uint8_t kd = pt[i].kind;
@@ -183,8 +182,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                                kd == lex::LEX_TOKEN_HASH) {
                         break;
                     }
-                    if (unlikely(p->scratch_token_count ==
-                                 PP_SCRATCH_TOKENS_MAX)) {
+                    if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX)
+                        [[unlikely]] {
                         PP_FATAL(p, 0, "macro expansion too large");
                     }
                     pp::token_fill_from_lexer(
@@ -197,7 +196,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 continue;
         }
         pp::token_raw_fast_next(p, &t);
-        if (unlikely(t.kind == lex::LEX_TOKEN_EOF)) {
+        if (t.kind == lex::LEX_TOKEN_EOF) [[unlikely]] {
             PP_ERROR(p, name->loc,
                      "unterminated function-like macro invocation");
             p->scratch_token_count = base;
@@ -223,7 +222,7 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
             a->starts[++k] =
                 static_cast<uint32_t>(p->scratch_token_count - base);
             continue;
-        } else if (unlikely(t.kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE)) {
+        } else if (t.kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE) [[unlikely]] {
             PP_WARN(p, t.loc, "directive in macro arguments ignored");
             continue;
         }
@@ -265,7 +264,7 @@ done:
         p->scratch_token_count = base;
         return false;
     }
-    if (unlikely(p->output_text_mode))
+    if (p->output_text_mode) [[unlikely]]
         for (pp::ptok *q = p->scratch_tokens + base, *qe = q + end; q < qe;
              q++) { /* clang -E prints an argument on its invocation's line */
             if (q->flags &
@@ -276,9 +275,10 @@ done:
                            (pp::token_column(p, q->loc) > 1
                                 ? lex::LEX_TOKEN_FLAG_SPACE_BEFORE
                                 : 0);
-            if (unlikely(p->output_text_mode > 1) &&
+            if ((p->output_text_mode > 1) &&
                 (q->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
                 !(q->flags & pp::PP_TOKEN_FLAG_FROM_MACRO) && q->s[-1] == '/')
+                [[unlikely]]
                 q->flags &=
                     ~lex::
                         LEX_TOKEN_FLAG_SPACE_BEFORE; /* -C: right after a comment (which is dropped) */
@@ -347,8 +347,8 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
         /* runs of tokens that are not macros: as pp_token_expanded_next() returns them, straight into sv */
         if (c->type == pp::PP_CONTEXT_TOKENS && c->index < c->count &&
             !(c->first_flags | p->owed_spacing) && !p->recording.on &&
-            likely(p->scratch_token_count + (c->count - c->index) <=
-                   PP_SCRATCH_TOKENS_MAX)) {
+            (p->scratch_token_count + (c->count - c->index) <=
+             PP_SCRATCH_TOKENS_MAX)) [[likely]] {
             const pp::ptok *pt = c->tokens;
             pp::ptok *w = p->scratch_tokens + p->scratch_token_count;
             uint32_t i = c->index, e = c->count;
@@ -426,7 +426,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::ptok *t,
         common::arena_alloc(&p->temporary_region, cap + 16));
     *w++ = '"';
     for (uint32_t i = 0; i < n; i++) {
-        uint16_t rc = unlikely(t[i].ctr) && p->recording.on ? t[i].ctr : 0;
+        uint16_t rc = t[i].ctr && p->recording.on ? t[i].ctr : 0;
 
         if (i && (t[i].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
                                 lex::LEX_TOKEN_FLAG_LINE_START)))
@@ -767,7 +767,7 @@ static pp::ptok paste_tokens(pp::Context *p, const pp::ptok *l,
     } else {
         t.id = 0;
     }
-    if (unlikely(r->ctr) && p->recording.on)
+    if (r->ctr && p->recording.on) [[unlikely]]
         t.ctr = pp::header_cache_counter_provenance_chain(
             p, l->ctr, 0,
             pp::header_cache_counter_provenance_chain(p, r->ctr, ll, 0));
@@ -803,12 +803,12 @@ static size_t tokens_append_unpasted(pp::Context *p, const pp::ptok *t,
     size_t first = p->scratch_token_count;
     pp::ptok *w = p->scratch_tokens + first;
 
-    if (unlikely(n > PP_SCRATCH_TOKENS_MAX - p->scratch_token_count)) {
+    if (n > PP_SCRATCH_TOKENS_MAX - p->scratch_token_count) [[unlikely]] {
         PP_FATAL(p, 0, "macro expansion too large");
     }
     for (uint32_t i = 0; i < n; i++) {
         w[i] = t[i];
-        if (unlikely(t[i].kind == lex::LEX_TOKEN_HASH_HASH))
+        if (t[i].kind == lex::LEX_TOKEN_HASH_HASH) [[unlikely]]
             w[i].flags |= pp::PP_TOKEN_FLAG_NO_PASTE;
     }
     p->scratch_token_count = first + n;
@@ -849,15 +849,15 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
             ngs = true;
         if (!special)
             goto plain; /* no __VA_OPT__, no '#' */
-        if (unlikely(cur->kind == lex::LEX_TOKEN_IDENTIFIER &&
-                     cur->id == cc::KW_VA_OPT && va)) {
+        if (cur->kind == lex::LEX_TOKEN_IDENTIFIER &&
+            cur->id == cc::KW_VA_OPT && va) [[unlikely]] {
             i = pp::va_opt_expand(p, m, a, i, to, base, eloc, &ngs, false);
             continue;
         }
-        if (unlikely(cur->kind == lex::LEX_TOKEN_HASH &&
-                     m->kind == pp::PP_MACRO_FUNCTION_LIKE && i + 1 < to &&
-                     body[i + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                     body[i + 1].id == cc::KW_VA_OPT && va)) {
+        if (cur->kind == lex::LEX_TOKEN_HASH &&
+            m->kind == pp::PP_MACRO_FUNCTION_LIKE && i + 1 < to &&
+            body[i + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
+            body[i + 1].id == cc::KW_VA_OPT && va) [[unlikely]] {
             i = pp::va_opt_expand(p, m, a, i + 1, to, base, eloc, &ngs, true);
             continue;
         }
@@ -880,7 +880,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
         if (!k) {
             pp::ptok *w;
 
-            if (unlikely(p->scratch_token_count == PP_SCRATCH_TOKENS_MAX)) {
+            if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]] {
                 PP_FATAL(p, 0, "macro expansion too large");
             }
             w = &p->scratch_tokens[p->scratch_token_count++];
@@ -1091,7 +1091,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
                 continue;
             for (uint32_t j = 0; j < an; j++) {
                 w[j] = at[j];
-                if (unlikely(at[j].kind == lex::LEX_TOKEN_HASH_HASH))
+                if (at[j].kind == lex::LEX_TOKEN_HASH_HASH) [[unlikely]]
                     w[j].flags |= pp::PP_TOKEN_FLAG_NO_PASTE;
             }
             w->flags = (w->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
@@ -1249,11 +1249,11 @@ macro_text_position_note(pp::Context *p, pp::ptok *t)
         t->flags &=
             ~lex::
                 LEX_TOKEN_FLAG_SPACE_BEFORE; /* clang: a line break is no leading space */
-    if (unlikely(p->output_text_mode > 1) &&
+    if ((p->output_text_mode > 1) &&
         !(t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO) &&
         p->files[fc->file_index].comment_position &&
         t->s >= p->files[fc->file_index].comment_position &&
-        t->s < fc->source + fc->lex_file->size) {
+        t->s < fc->source + fc->lex_file->size) [[unlikely]] {
         pp::comments_flush(
             p, fc,
             t->s); /* -C: the comments before it, not those in its arguments */
@@ -1283,8 +1283,9 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
     pp::MacroArguments a;
     pp::ptok rp;
 
-    if (unlikely(p->output_text_mode) && !p->in_directive &&
+    if (p->output_text_mode && !p->in_directive &&
         p->contexts[p->context_depth - 1].type == pp::PP_CONTEXT_FILE)
+        [[unlikely]]
         pp::macro_text_position_note(p, t);
     uint8_t nf = t->flags & (lex::LEX_TOKEN_FLAG_LINE_START |
                              lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
@@ -1340,7 +1341,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
 #ifdef VCC_REFACTOR
     pp_refactor_macro(p, t, &rp);
 #endif
-    if (unlikely(p->output_text_mode > 1))
+    if (p->output_text_mode > 1) [[unlikely]]
         pp::comments_skip_to(
             p, &rp); /* -C: comments in macro arguments are dropped */
     if (!m->body_count) {

@@ -70,8 +70,6 @@ struct InternCache {
     } e[1u << VINTERN_CACHE_BITS];
 };
 
-#define unlikely_vi(x) __builtin_expect(!!(x), 0)
-
 common::InternCache *intern_local(void);
 
 #ifdef VLEX_STATS
@@ -114,7 +112,7 @@ intern_fast(common::InternCache *c, const char *s, size_t len)
     uint64_t w0, w1;
     uint32_t h;
 
-    if (unlikely_vi(len > 16)) {
+    if (len > 16) [[unlikely]] {
         VI_STAT(2);
         return common::intern_long(s, len);
     }
