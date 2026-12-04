@@ -15,26 +15,22 @@
 #ifndef VCC_COMMON_BYTES_H
 #define VCC_COMMON_BYTES_H
 
+#include <bit>
 #include <stdint.h>
 #include <string.h>
 
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-#define VBYTES_BIG_HOST_ 1
-#else
-#define VBYTES_BIG_HOST_ 0
-#endif
-
-static inline uint16_t vbytes_swap_u16_(uint16_t v)
+/* v as stored in little-endian (big-endian) byte order, and back */
+template <class T> static inline T vbytes_little_(T v)
 {
-    return __builtin_bswap16(v);
+    if constexpr (std::endian::native == std::endian::big)
+        return std::byteswap(v);
+    return v;
 }
-static inline uint32_t vbytes_swap_u32_(uint32_t v)
+template <class T> static inline T vbytes_big_(T v)
 {
-    return __builtin_bswap32(v);
-}
-static inline uint64_t vbytes_swap_u64_(uint64_t v)
-{
-    return __builtin_bswap64(v);
+    if constexpr (std::endian::native == std::endian::little)
+        return std::byteswap(v);
+    return v;
 }
 
 #define VBYTES_ACCESS_(bits)                                                   \
@@ -42,22 +38,22 @@ static inline uint64_t vbytes_swap_u64_(uint64_t v)
     {                                                                          \
         uint##bits##_t v;                                                      \
         memcpy(&v, p, sizeof v);                                               \
-        return VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v;               \
+        return vbytes_little_(v);                                              \
     }                                                                          \
     static inline uint##bits##_t vbytes_load_u##bits##_be(const void *p)       \
     {                                                                          \
         uint##bits##_t v;                                                      \
         memcpy(&v, p, sizeof v);                                               \
-        return VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v);               \
+        return vbytes_big_(v);                                                 \
     }                                                                          \
     static inline void vbytes_store_u##bits(void *p, uint##bits##_t v)         \
     {                                                                          \
-        v = VBYTES_BIG_HOST_ ? vbytes_swap_u##bits##_(v) : v;                  \
+        v = vbytes_little_(v);                                                 \
         memcpy(p, &v, sizeof v);                                               \
     }                                                                          \
     static inline void vbytes_store_u##bits##_be(void *p, uint##bits##_t v)    \
     {                                                                          \
-        v = VBYTES_BIG_HOST_ ? v : vbytes_swap_u##bits##_(v);                  \
+        v = vbytes_big_(v);                                                    \
         memcpy(p, &v, sizeof v);                                               \
     }
 

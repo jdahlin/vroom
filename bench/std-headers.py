@@ -34,6 +34,7 @@ ALLOWED = {
     'array': 'fixed-size arrays with a size',
     'algorithm': 'std::sort with a comparator, std::min/max/clamp, searches',
     'atomic': 'std::atomic and std::atomic_ref of lock-free sizes',
+    'source_location': 'std::source_location: the calling line as a default argument',
 }
 
 # directories whose files are not part of vcc: test inputs, the compiled

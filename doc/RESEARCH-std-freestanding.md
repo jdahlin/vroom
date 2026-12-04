@@ -215,9 +215,13 @@ Left alone, and why:
 9. `<atomic>`: `std::atomic`/`std::atomic_ref` **of lock-free sizes only**.
    It is the same memory model as today, and it is the largest C-side
    benefit once code moves to C++.
+10. `<source_location>`: the calling file and line as a default argument
+    (the syntax views' checks), in place of `__builtin_FILE`/`__builtin_LINE`.
+    It is all compile-time, and vpp handles it against libc++.
 
-Not allowed yet: `<span>` (vpp refuses it), C++23 additions (vpp's
-`[dcl.enum]`), `<numeric>` (nothing uses it, though it would be harmless).
+C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; vpp
+compiles it against libc++.  Not allowed yet: `<span>` (vpp refuses it),
+`<numeric>` (nothing uses it, though it would be harmless).
 
 Banned: `<vector>`, `<string>`, `<string_view>`, `<map>`, `<set>`,
 `<unordered_*>`, `<memory>`, `<functional>`, `<optional>`/`<variant>` (not

@@ -38,6 +38,8 @@
 #ifndef VCC_CPLUSPLUS_SYNTAX_H
 #define VCC_CPLUSPLUS_SYNTAX_H
 
+#include <source_location>
+
 #include "common/fail.h"
 #include "frontend/cplusplus/parse.h"
 #include "common/span.h"
@@ -311,11 +313,12 @@ class SyntaxElement : public SyntaxRef
        index, which would silently be 0 where the old child index was the
        token's */
 #ifdef VCC_CHECK_SYNTAX_VIEWS
-    node_index index(const char *file = __builtin_FILE(),
-                     int line = __builtin_LINE()) const
+    node_index
+    index(std::source_location at = std::source_location::current()) const
     {
         if (c.is_token())
-            vbug(file, line, "SyntaxElement::index() of a token: use token()");
+            vbug(at.file_name(), static_cast<int>(at.line()),
+                 "SyntaxElement::index() of a token: use token()");
         return SyntaxRef::index();
     }
 #else
@@ -702,12 +705,13 @@ struct SyntaxExtraBase : SyntaxRef {
     }
 
   protected:
-    void narrow(bool accepted, const char *file, int line)
+    void narrow(bool accepted, std::source_location at)
     {
         if (accepted)
             return;
 #ifdef VCC_CHECK_SYNTAX_VIEWS
-        vbug(file, line, "a node converted to a view of another kind");
+        vbug(at.file_name(), static_cast<int>(at.line()),
+             "a node converted to a view of another kind");
 #endif
         n = 0;
     }
