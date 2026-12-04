@@ -1197,7 +1197,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     instantiation_context context;
     enter_instantiation(context, scope, o.declaration);
     template_member_scope = scope;
-    declaration_access = 0;
+    declaration_access = Access::public_;
     instantiating = 0;
     class_instantiating = 0;
     /* [class.access]/6: the whole definition, its return type and

@@ -173,7 +173,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                         [analysis.class_bases[x.details().first_base]];
                 entity_index be = record(b.type).entity;
                 single =
-                    !b.virtual_base && b.access == 0 &&
+                    !b.virtual_base && b.access == Access::public_ &&
                     (analysis.empty_class(be) ||
                      (analysis.dynamic_of(be) != nullptr) == (d != nullptr));
             }
@@ -350,7 +350,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                    ([abi:vtable-components]), a negative number of bytes */
                 int64_t offset = static_cast<int64_t>(b.details().offset);
                 uint64_t bits = 0;
-                if (b.access == 0)
+                if (b.access == Access::public_)
                     bits |= base_public;
                 if (b.virtual_base) {
                     bits |= base_virtual;

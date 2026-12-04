@@ -31,14 +31,15 @@ bool semantic_analysis::structural_class(entity_index c) const
         return false;
     for (entity_index base_index : bases_of(k)) {
         const entity &b = entity_table[base_index];
-        if (b.access || !structural_member_type(b.type))
+        if (b.access != Access::public_ || !structural_member_type(b.type))
             return false;
     }
     for (entity_index member : members_of(k)) {
         const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
-        if (m.access || m.mutable_member || !structural_member_type(m.type))
+        if (m.access != Access::public_ || m.mutable_member ||
+            !structural_member_type(m.type))
             return false;
     }
     return true;

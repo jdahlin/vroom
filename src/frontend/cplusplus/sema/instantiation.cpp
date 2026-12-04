@@ -1383,7 +1383,7 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
     instantiation_context context;
     enter_instantiation(context, entity_table[ft.entity].enclosing,
                         definition.declaration);
-    declaration_access = 0;
+    declaration_access = Access::public_;
     instantiating = 0;
     class_instantiating = index + 1;
     postpone_member_bodies = context.defining_class != 0;

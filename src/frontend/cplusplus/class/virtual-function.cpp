@@ -93,8 +93,8 @@ bool semantic_analysis::virtual_assignment_may_be_overridden_implicitly(
 bool semantic_analysis::base_step_accessible(entity_index step)
 {
     entity_index c = entity_table[step].enclosing;
-    return !entity_table[step].access || current_class() == c ||
-           in_friend_of(c);
+    return entity_table[step].access == Access::public_ ||
+           current_class() == c || in_friend_of(c);
 }
 
 /*
@@ -890,8 +890,9 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             d.deallocation = 0;
             d.deallocation_sized = false;
         }
-        if (d.deallocation && (entity_table[d.deallocation].access ||
-                               entity_table[d.deallocation].deleted))
+        if (d.deallocation &&
+            (entity_table[d.deallocation].access != Access::public_ ||
+             entity_table[d.deallocation].deleted))
             /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted
                or inaccessible from the destructor" (access from the

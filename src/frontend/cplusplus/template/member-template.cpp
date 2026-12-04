@@ -76,8 +76,9 @@ analysis_result semantic_analysis::allocation_template_form(
  * template-head function-definition in the member-specification of class
  * c: the template declared, its definition kept for instantiation.
  */
-analysis_result semantic_analysis::member_function_template(
-    entity_index c, SyntaxRef n, SyntaxRef definition, uint8_t access)
+analysis_result
+semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
+                                            SyntaxRef definition, Access access)
 {
     owned_array<SyntaxRef> parameters;
     /* (the template-head's rules are a namespace-scope template's) */
@@ -930,7 +931,7 @@ analysis_result semantic_analysis::bound_member_call(
            access to the member through it was checked above (a public
            using-declaration of a private base's member template,
            googletest's FlatTuple::Get) */
-        uint8_t using_access = 0;
+        Access using_access = Access::public_;
         bool by_using =
             entity_table.bound_by_using_access(named_in, x.name, using_access);
         /* the using-declaration may be in a class between the object's and
@@ -946,7 +947,7 @@ analysis_result semantic_analysis::bound_member_call(
                     pending_classes[k], x.name, using_access);
             for (uint32_t i = 0; i < w.details().base_count && !by_using; i++) {
                 entity_index b = class_bases[w.details().first_base + i];
-                if (entity_table[b].access == 0)
+                if (entity_table[b].access == Access::public_)
                     pending_classes.append(
                         type_table[entity_table[b].type.unqualified()].entity);
             }

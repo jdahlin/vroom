@@ -155,7 +155,7 @@ bool semantic_analysis::declares_unnamed_class(SyntaxRef seq) const
 analysis_result semantic_analysis::anonymous_union_member(entity_index c,
                                                           SyntaxRef n,
                                                           const specified &s,
-                                                          uint8_t access)
+                                                          Access access)
 {
     const struct type record = type_table[s.type.unqualified()];
     /* [class.union.anon]/3: an anonymous union declared in a namespace
@@ -332,7 +332,7 @@ analysis_result semantic_analysis::bind_anonymous_members(entity_index c,
             }
             continue;
         }
-        if (member.access)
+        if (member.access != Access::public_)
             /* [class.union.anon]/1: "an anonymous union shall not have
                private or protected members" */
             return ill_formed(n,
@@ -826,10 +826,10 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     /* [class.access]/3: "Members of a class defined with the keyword class
        are private by default.  Members of a class defined with the keywords
        struct or union are public by default." */
-    uint8_t access = 0;
+    Access access = Access::public_;
     if (key == standard_keyword::class_)
-        access = 2;
-    uint8_t outer_access = declaration_access;
+        access = Access::private_;
+    Access outer_access = declaration_access;
     defining_class = c;
     /* [temp.spec]/6: a member-specification is checked */
     flag_set checked(explicit_declaration_names, false);
@@ -896,7 +896,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        definition waits for the specialization's (nested_class_awaits) */
     struct awaiting_member_class {
         SyntaxRef declaration;
-        uint8_t access;
+        Access access;
     };
     owned_array<awaiting_member_class> awaiting;
     {
@@ -908,13 +908,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             if (member.is_token()) {
                 switch (member.keyword()) {
                 case standard_keyword::public_:
-                    access = 0;
+                    access = Access::public_;
                     continue;
                 case standard_keyword::protected_:
-                    access = 1;
+                    access = Access::protected_;
                     continue;
                 case standard_keyword::private_:
-                    access = 2;
+                    access = Access::private_;
                     continue;
                 default:
                     break;
@@ -1767,14 +1767,14 @@ bool semantic_analysis::is_aggregate(entity_index c) const
         return false;
     for (entity_index base_index : bases_of(x)) {
         const entity &b2 = entity_table[base_index];
-        if (b2.virtual_base || b2.access)
+        if (b2.virtual_base || b2.access != Access::public_)
             return false;
     }
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
         if (m.base_subobject)
             continue; /* its access is the base-specifier's, checked above */
-        if (m.access)
+        if (m.access != Access::public_)
             return false;
         /* C++11's [dcl.init.aggr]/1: "no brace-or-equal-initializers for
            non-static data members" */
@@ -1876,18 +1876,18 @@ bool semantic_analysis::accessible_here(entity_index member,
                                         entity_index object_class) const
 {
     const entity &x = entity_table[member];
-    uint8_t access = x.access;
+    Access access = x.access;
     entity_index naming_class = x.enclosing;
     /* [namespace.udecl]/19: a synonym created by a member using-declaration
        has the accessibility of the using-declaration in the naming class */
     if (object_class && object_class != x.enclosing) {
-        uint8_t ua = 0;
+        Access ua = Access::public_;
         if (entity_table.bound_by_using_access(object_class, x.name, ua)) {
             access = ua;
             naming_class = object_class;
         }
     }
-    if (!access)
+    if (access == Access::public_)
         return true;
     /* [class.copy.assign]/12: an implicit assignment operator's call of a
        subobject's (checked where it was declared, subobject_assignment) */
@@ -1923,7 +1923,7 @@ bool semantic_analysis::accessible_here(entity_index member,
     auto as_member_of = [&](entity_index member_class) -> bool {
         if (member_class == naming_class)
             return true;
-        if (access != 1)
+        if (access != Access::protected_)
             return false;
         bool ambiguous = false;
         if (!base_step(member_class, naming_class, ambiguous))
@@ -2010,7 +2010,7 @@ bool semantic_analysis::accessible_here(entity_index member,
             (object_class != r.c && !base_step(object_class, r.c, ambiguous)))
             continue;
         entity_index here = current_class();
-        if (!r.access ||
+        if (r.access == Access::public_ ||
             (here && (here == r.c || base_step(here, r.c, ambiguous))))
             return true;
     }
@@ -2031,7 +2031,7 @@ bool semantic_analysis::accessible_here(entity_index member,
  */
 bool semantic_analysis::accessible_named_in(entity_index naming,
                                             entity_index declared,
-                                            uint8_t access) const
+                                            Access access) const
 {
     /* [temp.spec]/6 and [impl.clang] the classes clang does not check, as
        accessible_here */
@@ -2063,15 +2063,15 @@ bool semantic_analysis::accessible_named_in(entity_index naming,
 
 /* [class.access.base]/1: the access of a member of class declared (access
    access there) as a member of its derived class naming, by the most
-   accessible path ([class.paths]/1); 3 when it is inaccessible as one
+   accessible path ([class.paths]/1); inaccessible when it is not one
    ("private members of the base class remain inaccessible") */
-uint8_t semantic_analysis::access_as_member_of(entity_index naming,
-                                               entity_index declared,
-                                               uint8_t access) const
+Access semantic_analysis::access_as_member_of(entity_index naming,
+                                              entity_index declared,
+                                              Access access) const
 {
     if (naming == declared)
         return access;
-    uint8_t best = 3;
+    Access best = Access::inaccessible;
     const entity &n = entity_table[naming];
     for (entity_index base_index : bases_of(n)) {
         const entity &b = entity_table[base_index];
@@ -2079,17 +2079,17 @@ uint8_t semantic_analysis::access_as_member_of(entity_index naming,
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
-        uint8_t inner = access_as_member_of(of, declared, access);
+        Access inner = access_as_member_of(of, declared, access);
         /* "If a class is declared to be a base class for another class
            using the public access specifier, the public members of the
            base class are accessible as public members of the derived class
            and protected members of the base class are accessible as
            protected members of the derived class"; protected: "as
            protected members"; private: "as private members" */
-        uint8_t through = 3;
-        if (inner < 2)
+        Access through = Access::inaccessible;
+        if (inner < Access::private_)
             through = inner;
-        if (inner < 2 && b.access > inner)
+        if (inner < Access::private_ && b.access > inner)
             through = b.access;
         if (through < best)
             best = through;
@@ -2098,13 +2098,13 @@ uint8_t semantic_analysis::access_as_member_of(entity_index naming,
 }
 
 /* [class.access.base]/5.1-5.3: whether a member with access access as a
-   member of class naming (3: inaccessible) can be named here */
+   member of class naming (possibly inaccessible) can be named here */
 bool semantic_analysis::accessible_at_here(entity_index naming,
-                                           uint8_t access) const
+                                           Access access) const
 {
-    if (access == 0)
+    if (access == Access::public_)
         return true;
-    if (access > 2)
+    if (access == Access::inaccessible)
         return false;
     if (in_friend_of(naming))
         return true;
@@ -2121,7 +2121,8 @@ bool semantic_analysis::accessible_at_here(entity_index naming,
             if (here == naming)
                 return true;
             bool ambiguous = false;
-            if (access == 1 && base_step(here, naming, ambiguous))
+            if (access == Access::protected_ &&
+                base_step(here, naming, ambiguous))
                 return true;
         }
     return false;
@@ -2140,7 +2141,7 @@ bool semantic_analysis::accessible_at_here(entity_index naming,
  */
 bool semantic_analysis::nested_class_awaits(entity_index c,
                                             SyntaxRef declaration,
-                                            uint8_t access)
+                                            Access access)
 {
     SyntaxRef only = sole_decl_specifier(declaration);
     if (!only || !only.is(syntax_kind::class_specifier))
@@ -2204,7 +2205,7 @@ bool semantic_analysis::nested_class_awaits(entity_index c,
  */
 analysis_result
 semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
-                                      uint8_t access,
+                                      Access access,
                                       owned_array<SyntaxRef> &bodies)
 {
     return m.visit(Overloaded{
@@ -2219,7 +2220,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                member-declaration */
             declaration_access = access;
             analysis_result r = using_declaration(u);
-            declaration_access = 0;
+            declaration_access = Access::public_;
             return r;
         },
         [&](UsingEnumDeclaration u) {
@@ -2228,7 +2229,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                access in force */
             declaration_access = access;
             analysis_result r = using_enum_declaration(u, c);
-            declaration_access = 0;
+            declaration_access = Access::public_;
             return r;
         },
         [&](AliasDeclaration a) {
@@ -2279,7 +2280,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
             declaration_access = access;
             type_index type = 0;
             analysis_result r = enum_specifier(e, type);
-            declaration_access = 0;
+            declaration_access = Access::public_;
             return r;
         },
         [&](MemberDeclaration other) {
@@ -2297,7 +2298,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
  * member of any other kind.
  */
 analysis_result semantic_analysis::member_declaration_with_specifiers(
-    entity_index c, SyntaxRef node, uint8_t access,
+    entity_index c, SyntaxRef node, Access access,
     owned_array<SyntaxRef> &bodies)
 {
     /* [ext:gnu_attributes] before it all (libc++'s _LIBCPP_HIDE_FROM_ABI
@@ -2537,7 +2538,7 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
         r = decl_specifier_seq(first, s, false);
     }
     sole_elaborated = 0;
-    declaration_access = 0;
+    declaration_access = Access::public_;
     for (uint32_t i = 0;
          i < lead - alignas_count && r == analysis_result::well_formed; i++)
         VTRY_SET(r, gnu_attribute_specifier(node[i], s));
@@ -2698,7 +2699,7 @@ semantic_analysis::member_declarator_constraint(entity_index c, SyntaxRef n,
  * class c from node[first] on, after its decl-specifier-seq s.
  */
 analysis_result semantic_analysis::member_declarators(
-    entity_index c, SyntaxRef n, const specified &s, uint8_t access,
+    entity_index c, SyntaxRef n, const specified &s, Access access,
     uint32_t first, owned_array<SyntaxRef> &bodies)
 {
     analysis_result r = analysis_result::well_formed;
@@ -2896,7 +2897,7 @@ semantic_analysis::explicit_object_member(entity_index c, SyntaxRef declaration,
  */
 analysis_result semantic_analysis::member_declarator(
     entity_index c, SyntaxRef declaration, SyntaxElement d, const specified &s,
-    uint8_t access, bool definition, bool initialized)
+    Access access, bool definition, bool initialized)
 {
     /* an explicit object parameter makes the member static-like */
     bool is_static = s.static_;
@@ -3744,7 +3745,7 @@ analysis_result semantic_analysis::member_declarator(
 analysis_result semantic_analysis::member_typedef(entity_index c,
                                                   SyntaxRef declaration,
                                                   const TypedefMeaning &t,
-                                                  uint8_t access)
+                                                  Access access)
 {
     token_index id = t.name;
     qualified_type type = t.type;

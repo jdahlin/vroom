@@ -2376,7 +2376,7 @@ analysis_result semantic_analysis::named_member_type(
             n, citation, "a qualified name that finds no analysed type");
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
-    uint8_t introduced = 0;
+    Access introduced = Access::public_;
     entity_index through = 0;
     if (naming && entity_table.bound_by_using_access(
                       naming, entity_table[e].name, introduced))
@@ -2415,12 +2415,12 @@ semantic_analysis::base_member_type_access(token_index t, entity_index e,
 {
     entity_index naming = found.naming_class;
     entity_index declared = found.found_in;
-    uint8_t access = entity_table[e].access;
+    Access access = entity_table[e].access;
     bool ambiguous = false;
     if (entity_table[e].kind == entity_kind::class_type &&
         (e == naming || base_step(naming, e, ambiguous))) {
         declared = e;
-        access = 0;
+        access = Access::public_;
     }
     if (declared == naming ||
         entity_table[declared].kind != entity_kind::class_type ||

@@ -206,7 +206,8 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
             count = movings;
         }
     }
-    if (count != 1 || declared_deleted(chosen) || entity_table[chosen].access)
+    if (count != 1 || declared_deleted(chosen) ||
+        entity_table[chosen].access != Access::public_)
         return false;
     if (!type_table[entity_table[chosen].type.unqualified()].non_throwing)
         non_throwing = false;
@@ -342,7 +343,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         } else if (r.kind == type_kind::rvalue_reference && of_k) {
             moving = overload;
             movings++;
-            if (x.access)
+            if (x.access != Access::public_)
                 nonpublic_move = true;
         } else if (r.kind == type_kind::class_type ||
                    (r.kind == type_kind::lvalue_reference &&
@@ -459,7 +460,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         return assignment_use::deleted;
     if (!type_table[f.type.unqualified()].non_throwing)
         non_throwing = false;
-    if (f.access == 2) {
+    if (f.access == Access::private_) {
         if (grants(k, c))
             return assignment_use::usable;
         return assignment_use::deleted;
@@ -467,7 +468,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     /* [class.protected]: a protected operator of a base is accessible to
        the derived class's implicit one; of a member's class it is not
        told apart from that here */
-    if (f.access == 1) {
+    if (f.access == Access::protected_) {
         bool ambiguous = false;
         bool member = false;
         const entity &derived = entity_table[c];
@@ -486,7 +487,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             return assignment_use::deleted;
         }
     }
-    if (f.access)
+    if (f.access != Access::public_)
         return assignment_use::unknown;
     return assignment_use::usable;
 }
@@ -498,8 +499,10 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
 analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
                                                                SyntaxRef n)
 {
-    bool copy = entity_table[c].details().defaulted_copy_access;
-    bool move = entity_table[c].details().defaulted_move_access;
+    bool copy =
+        entity_table[c].details().defaulted_copy_access != Access::public_;
+    bool move =
+        entity_table[c].details().defaulted_move_access != Access::public_;
     if (!copy && !move)
         return analysis_result::well_formed;
     entity_index head =
@@ -726,8 +729,9 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     if (x.union_ || x.kind != entity_kind::class_type ||
         !tokens.files.behavior.has(language_feature::rvalue_references))
         return analysis_result::well_formed;
-    bool restricted = named || x.details().defaulted_copy_access ||
-                      x.details().defaulted_move_access;
+    bool restricted = named ||
+                      x.details().defaulted_copy_access != Access::public_ ||
+                      x.details().defaulted_move_access != Access::public_;
     owned_array<entity_index> subobjects;
     subobject_classes(c, subobjects);
     for (entity_index k : subobjects)

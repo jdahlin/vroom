@@ -59,7 +59,7 @@ class Enum
     /* the entity's own facts (inline below semantic_analysis) */
     bool defined() const;
     qualified_type type() const;
-    uint8_t access() const;
+    Access access() const;
     /* its own scope, for a name looked up in it: where enumeration code
        meets the rest of the analysis */
     entity_index as_scope() const
@@ -129,7 +129,7 @@ inline qualified_type Enum::type() const
 {
     return analysis->entity_table[id.index()].type;
 }
-inline uint8_t Enum::access() const
+inline Access Enum::access() const
 {
     return analysis->entity_table[id.index()].access;
 }

@@ -485,10 +485,10 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
     entity_table[c].set(&entity_details::base_count, 0);
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement specifier = specifiers[si];
-        uint8_t access = 0;
+        Access access = Access::public_;
         bool is_virtual = false;
         if (key == standard_keyword::class_)
-            access = 2;
+            access = Access::private_;
         SyntaxElement name = specifier;
         if (specifier.is(syntax_kind::base_specifier)) {
             auto b = specifier;
@@ -502,13 +502,13 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                         "no keyword (such as an attribute)");
                 switch (b[k].keyword()) {
                 case standard_keyword::public_:
-                    access = 0;
+                    access = Access::public_;
                     break;
                 case standard_keyword::protected_:
-                    access = 1;
+                    access = Access::protected_;
                     break;
                 case standard_keyword::private_:
-                    access = 2;
+                    access = Access::private_;
                     break;
                 case standard_keyword::virtual_:
                     is_virtual = true;
@@ -1027,7 +1027,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
         entity_index of =
             type_table[entity_table[base_index].type.unqualified()].entity;
         entity_index one = class_member_lookup(of, name, ambiguous, filter);
-        bool public_base = !entity_table[base_index].access;
+        bool public_base = entity_table[base_index].access == Access::public_;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -1131,8 +1131,8 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
             continue;
         }
         step = nonvirtual_step(c, base);
-        if (check_access && entity_table[step].access && current_class() != c &&
-            !in_friend_of(c)) {
+        if (check_access && entity_table[step].access != Access::public_ &&
+            current_class() != c && !in_friend_of(c)) {
             entity_index cur = current_class();
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
@@ -1144,7 +1144,8 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
             /* [class.access.base]: a protected base is accessible in a
                derived class. */
             bool derived_ambiguous = false;
-            if (!accessible && cur && entity_table[step].access == 1 &&
+            if (!accessible && cur &&
+                entity_table[step].access == Access::protected_ &&
                 base_step(cur, c, derived_ambiguous) && !derived_ambiguous)
                 accessible = true;
             if (!accessible) {
@@ -1340,7 +1341,7 @@ semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
         if (type_table[entity_table[b].type.unqualified()].entity != to)
             continue;
         /* (only the ambiguity is overlooked: a public base) */
-        if (entity_table[b].access)
+        if (entity_table[b].access != Access::public_)
             return {};
         if (entity_table[b].virtual_base)
             return virtual_base_of(from, to);
@@ -1356,7 +1357,8 @@ analysis_result semantic_analysis::base_pointer_access(token_index at,
                                                        entity_index c,
                                                        entity_index step)
 {
-    if (!entity_table[step].access || current_class() == c || in_friend_of(c))
+    if (entity_table[step].access == Access::public_ || current_class() == c ||
+        in_friend_of(c))
         return analysis_result::well_formed;
     if (current_class())
         return not_supported_because(current_declaration, "class.access.base",
@@ -1557,7 +1559,7 @@ bool semantic_analysis::virtual_base_accessible(entity_index c,
     bool inside = current_class() == c || in_friend_of(c);
     const entity &x = entity_table[c];
     for (entity_index b : bases_of(x)) {
-        if (entity_table[b].access && !inside)
+        if (entity_table[b].access != Access::public_ && !inside)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
         if (of == v && entity_table[b].virtual_base)
@@ -1573,7 +1575,7 @@ bool semantic_analysis::public_path_to(entity_index c, entity_index v) const
 {
     const entity &x = entity_table[c];
     for (entity_index b : bases_of(x)) {
-        if (entity_table[b].access)
+        if (entity_table[b].access != Access::public_)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
         if (of == v && entity_table[b].virtual_base)
