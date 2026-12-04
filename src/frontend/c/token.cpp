@@ -86,11 +86,11 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
                                                                 pp::ptok *t)
 {
     do {
-        if (unlikely(driver::declaration_cache_is_stale(c)))
+        if (driver::declaration_cache_is_stale(c)) [[unlikely]]
             driver::declaration_cache_materialize(
                 c); /* (the pragma acts on the real state) */
         cc::pragma_parse(c, t);
-        if (unlikely(c->lz_on))
+        if (c->lz_on) [[unlikely]]
             cc::token_fetch_lazy(c, t);
         else
             pp::token_next(c->p, t);
@@ -246,7 +246,7 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
     uint32_t e;
     pp::diag_fixit fx;
 
-    if (likely(c->tk[0].kind == lex::LEX_TOKEN_SEMICOLON)) {
+    if (c->tk[0].kind == lex::LEX_TOKEN_SEMICOLON) [[likely]] {
         cc::next(c);
         return false;
     }

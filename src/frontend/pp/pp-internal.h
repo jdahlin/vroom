@@ -55,9 +55,6 @@
 #endif
 #endif
 
-#define unlikely(x) __builtin_expect(!!(x), 0)
-#define likely(x) __builtin_expect(!!(x), 1)
-
 namespace pp
 {
 
@@ -810,7 +807,7 @@ static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)
 {
     uintptr_t **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
-    if (unlikely(!*pg)) {
+    if (!*pg) [[unlikely]] {
         *pg = static_cast<uintptr_t *>(common::arena_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t));
@@ -848,7 +845,7 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
         *isnew = false;
         return &p->recording.touches[static_cast<uint32_t>(*s)];
     }
-    if (unlikely(p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX)) {
+    if (p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX) [[unlikely]] {
         PP_HEADER_CACHE_REGION_REJECT(p);
         *isnew = false;
         return nullptr;
@@ -897,7 +894,7 @@ static inline uintptr_t macro_read_token(pp::Context *p, const pp::ptok *t,
 {
     uintptr_t e = pp::macro_table_get(p, t->id);
 
-    if (unlikely(p->recording.on)) {
+    if (p->recording.on) [[unlikely]] {
         if (t->ctr)
             pp::header_cache_counter_read_record(p, t, e);
         else
@@ -911,7 +908,7 @@ static inline uintptr_t macro_read(pp::Context *p, uint32_t id)
 {
     uintptr_t e = pp::macro_table_get(p, id);
 
-    if (unlikely(p->recording.on))
+    if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 0);
     return e;
 }
@@ -921,7 +918,7 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 {
     uintptr_t e = pp::macro_table_get(p, id);
 
-    if (unlikely(p->recording.on))
+    if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
     return e != 0;
 }
@@ -931,7 +928,7 @@ static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id)
 {
     uintptr_t e = pp::macro_table_get(p, id);
 
-    if (unlikely(p->recording.on))
+    if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 2);
     return e != 0;
 }
@@ -976,7 +973,7 @@ static inline void token_fill_from_lexer(pp::ptok *t, const lex::Token *v,
  */
 static inline char *token_spell_to_padded(char *dst, const pp::ptok *t)
 {
-    if (likely(!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED) && t->len <= 16)) {
+    if (!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED) && t->len <= 16) [[likely]] {
         memcpy(dst, t->s, 16);
         return dst + t->len;
     }
@@ -985,7 +982,7 @@ static inline char *token_spell_to_padded(char *dst, const pp::ptok *t)
 
 static inline void scratch_token_push(pp::Context *p, const pp::ptok *t)
 {
-    if (unlikely(p->scratch_token_count == PP_SCRATCH_TOKENS_MAX))
+    if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]]
         PP_FATAL(p, 0, "macro expansion too large");
     p->scratch_tokens[p->scratch_token_count++] = *t;
 }
@@ -994,7 +991,7 @@ static inline pp::pp_context *context_push(pp::Context *p)
 {
     pp::pp_context *c;
 
-    if (unlikely(p->context_depth == PP_CONTEXT_MAX))
+    if (p->context_depth == PP_CONTEXT_MAX) [[unlikely]]
         PP_FATAL(p, 0, "macro expansion or #include nesting too deep");
     c = &p->contexts[p->context_depth++];
     memset(c, 0, offsetof(pp::pp_context, lex_file));
@@ -1005,8 +1002,8 @@ static inline pp::pp_context *context_push(pp::Context *p)
 static inline __attribute__((always_inline)) bool
 token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
 {
-    if (likely(c->index < c->count && !(c->first_flags | p->owed_spacing))) {
-        if (likely(c->type == pp::PP_CONTEXT_TOKENS)) {
+    if (c->index < c->count && !(c->first_flags | p->owed_spacing)) [[likely]] {
+        if (c->type == pp::PP_CONTEXT_TOKENS) [[likely]] {
             *t = c->tokens[c->index++];
             return true;
         }
@@ -1025,8 +1022,8 @@ token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
         if (c->type == pp::PP_CONTEXT_FILE) {
             const lex::Token *v = &c->lexed_tokens[c->index];
 
-            if (likely(!((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-                         v->kind == lex::LEX_TOKEN_HASH))) {
+            if (!((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+                  v->kind == lex::LEX_TOKEN_HASH)) [[likely]] {
                 c->index++;
                 pp::token_fill_from_lexer(t, v, c->source,
                                           c->location + v->off);
@@ -1041,8 +1038,8 @@ token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
 static inline __attribute__((always_inline)) void
 token_raw_fast_next(pp::Context *p, pp::ptok *t)
 {
-    if (likely(
-            pp::token_raw_plain_next(p, &p->contexts[p->context_depth - 1], t)))
+    if (pp::token_raw_plain_next(p, &p->contexts[p->context_depth - 1], t))
+        [[likely]]
         return;
     pp::token_raw_pop(p, t);
 }
@@ -1061,8 +1058,8 @@ token_expanded_next(pp::Context *p, pp::ptok *t)
         (t->flags & pp::PP_TOKEN_FLAG_NO_EXPAND))
         return;
     e = pp::macro_read_token(p, t, 0);
-    if (likely(!e)) {
-        if (unlikely(p->options->asm_mode) && t->s[0] == '$')
+    if (!e) [[likely]] {
+        if (p->options->asm_mode && t->s[0] == '$') [[unlikely]]
             pp::dollar_split(p, t);
         return;
     }

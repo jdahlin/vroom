@@ -17,14 +17,15 @@ static inline void pointer_void_arithmetic_check(cc::Context *c,
     static const char *const g[] = {"pointer-arith", "gnu", "pedantic",
                                     nullptr};
 
-    if (unlikely(AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) ==
-                 cc::AST_TYPE_SVE_BUILTIN)) {
+    if (AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) == cc::AST_TYPE_SVE_BUILTIN)
+        [[unlikely]] {
         cc::report_error(c, loc,
                          "arithmetic on a pointer to sizeless type '%s'",
                          cc::tyname(c, AST_TYPE(c, pt)->base));
         return;
     }
-    if (unlikely(AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) == cc::AST_TYPE_VOID))
+    if (AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) == cc::AST_TYPE_VOID)
+        [[unlikely]]
         CC_REPORT_EXTENSION(
             c, "gnu-pointer-arith", g, loc,
             two ? "arithmetic on pointers to void is a GNU extension"
@@ -389,7 +390,7 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
         AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, AST_NODE(l)->ty));
     uint32_t n;
 
-    if (unlikely(!cc::node_require_lvalue(c, l, loc)))
+    if (!cc::node_require_lvalue(c, l, loc)) [[unlikely]]
         return cc::node_error_new(c,
                                   loc); /* clang: the assignment is invalid */
     cc::array_bounds_warn(c, l, false);
@@ -672,7 +673,7 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
             c, cc::AST_NODE_MEMBER,
             cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)), loc);
 
-        if (unlikely(f->invalid))
+        if (f->invalid) [[unlikely]]
             return cc::node_error_new(c, loc);
 
         AST_NODE(m)->a = base;
@@ -683,7 +684,7 @@ static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
             (f->bitfield ? cc::AST_NODE_FLAG_BITFIELD : 0));
         base = m;
         bt = AST_NODE(m)->ty;
-        if (unlikely(f->depr) && i == d - 1)
+        if (f->depr && i == d - 1) [[unlikely]]
             cc::deprecated_use_report(c, c->prevloc, f->name, &c->attr[f->depr],
                                       f->loc);
         if (cc::type_is_record(c, bt))
@@ -699,9 +700,8 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
     cc::ast_qualified_type bt = AST_NODE(base)->ty;
     const cc::ctype *t = AST_TYPE(c, bt);
 
-    if (likely(t->kind == cc::AST_TYPE_STRUCT ||
-               t->kind == cc::AST_TYPE_UNION) &&
-        likely(c->tags[t->aux].flags & cc::AST_RECORD_FLAG_COMPLETE)) {
+    if ((t->kind == cc::AST_TYPE_STRUCT || t->kind == cc::AST_TYPE_UNION) &&
+        (c->tags[t->aux].flags & cc::AST_RECORD_FLAG_COMPLETE)) [[likely]] {
         const cc::tag *r = &c->tags[t->aux];
 
         for (uint32_t i = 0; i < r->nfield; i++) {
@@ -710,9 +710,9 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
             if (f->name == name) {
                 uint32_t m;
 
-                if (unlikely(f->invalid))
+                if (f->invalid) [[unlikely]]
                     return cc::node_error_new(c, loc);
-                if (unlikely(f->depr))
+                if (f->depr) [[unlikely]]
                     cc::deprecated_use_report(c, c->prevloc, f->name,
                                               &c->attr[f->depr], f->loc);
                 m = cc::node_new(
@@ -903,9 +903,9 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
 {
     cc::sym *y = &c->syms[s];
 
-    if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_DEPRECATED) &&
-        !(y->flags &
-          cc::AST_SYMBOL_FLAG_OVERLOAD)) { /* an overload set: the member a call picks */
+    if ((y->flags & cc::AST_SYMBOL_FLAG_DEPRECATED) &&
+        !(y->flags & cc::AST_SYMBOL_FLAG_OVERLOAD))
+        [[unlikely]] { /* an overload set: the member a call picks */
         cc::deprecated_use_report(c, loc, id, &c->attr[y->attrs], y->loc);
         y = &c->syms[s];
     }
@@ -917,14 +917,14 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
             AST_NODE(n)->aux |= cc::AST_NUMBER_ENUMERATOR;
         return n;
     }
-    if (unlikely(y->kind == cc::AST_SYMBOL_BODY_ARGUMENT)) {
+    if (y->kind == cc::AST_SYMBOL_BODY_ARGUMENT) [[unlikely]] {
         /* a builtin body's parameter: a copy of the argument's node */
         uint32_t n = cc::node_new(c, cc::AST_NODE_NONE, y->ty, loc);
 
         *AST_NODE(n) = *AST_NODE(y->body);
         return n;
     }
-    if (unlikely(y->kind == cc::AST_SYMBOL_TYPEDEF))
+    if (y->kind == cc::AST_SYMBOL_TYPEDEF) [[unlikely]]
         cc::report_fatal(c, loc,
                          "unexpected type name '%.*s': expected expression",
                          CC_IDENTIFIER(id));
@@ -934,7 +934,7 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
         AST_NODE(n)->a = s;
         AST_NODE(n)->flags =
             y->kind == cc::AST_SYMBOL_VARIABLE ? cc::AST_NODE_FLAG_LVALUE : 0;
-        if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_INVALID))
+        if (y->flags & cc::AST_SYMBOL_FLAG_INVALID) [[unlikely]]
             AST_NODE(n)->flags |= cc::AST_NODE_FLAG_ERROR;
         /* (clang: a function's references from its own body do not use it) */
         if ((!c->unevaluated || c->bcp) &&
@@ -942,7 +942,7 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
               cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) &&
             s != c->fn)
             y->flags |= cc::AST_SYMBOL_FLAG_USED;
-        if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_UNINITIALIZED_PENDING)) {
+        if (y->flags & cc::AST_SYMBOL_FLAG_UNINITIALIZED_PENDING) [[unlikely]] {
             if (cc::tok(c)->kind == lex::LEX_TOKEN_PERIOD)
                 y->flags &= static_cast<uint32_t>(
                     ~cc::
@@ -958,7 +958,7 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
         }
         y->flags |= cc::AST_SYMBOL_FLAG_REFERENCED;
         y->nref += y->nref != 0xffff;
-        if (unlikely(y->next) && y->depth)
+        if (y->next && y->depth) [[unlikely]]
             c->syms[y->next].flags |= cc::
                 AST_SYMBOL_FLAG_REFERENCED; /* a block-scope extern: the global */
         return n;
@@ -1213,14 +1213,15 @@ CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
                                         "pedantic", nullptr};
         bool mac = cc::tok(c)->flags & pp::PP_TOKEN_FLAG_FROM_MACRO;
 
-        if (unlikely(c->in_body)) {
+        if (c->in_body) [[unlikely]] {
             /* (a builtin's body is vcc's own text: no extension to report) */
         } else if (!(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO))
             CC_REPORT_EXTENSION(c, "gnu-statement-expression",
                                 cc::warning_group_gnu, cc::tok(c)->loc,
                                 "use of GNU statement expression extension");
-        else if (unlikely(cc::extension_is_enabled(
-                     c, "gnu-statement-expression-from-macro-expansion", g))) {
+        else if (cc::extension_is_enabled(
+                     c, "gnu-statement-expression-from-macro-expansion", g))
+            [[unlikely]] {
             c->dms =
                 "{"; /* (clang: the '(' from a macro; the caret at the invocation) */
             cc::report_extension(
@@ -1236,8 +1237,8 @@ CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
         return n;
     }
     n = cc::expr(c);
-    if (likely(cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) &&
-        !AST_NODE_IS_ERROR(n)) {
+    if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN) && !AST_NODE_IS_ERROR(n))
+        [[likely]] {
         /* the parentheses around it, as distances (no location fix-up in the caches) */
         uint32_t b = c->span[n].e ? c->span[n].b : AST_NODE(n)->loc,
                  e = c->span[n].e ? c->span[n].e : AST_NODE(n)->loc,
@@ -1282,10 +1283,10 @@ static uint32_t primary_parse(cc::Context *c)
         uint32_t id = t->id, s;
         int kw = cc::token_keyword(t);
 
-        if (unlikely(kw))
+        if (kw) [[unlikely]]
             return cc::primary_keyword_parse(c, kw, loc);
-        if (unlikely(c->o->std == 23 && cc::identifier_length(id) == 2 &&
-                     !memcmp(cc::identifier_string(id), "u8", 2))) {
+        if (c->o->std == 23 && cc::identifier_length(id) == 2 &&
+            !memcmp(cc::identifier_string(id), "u8", 2)) [[unlikely]] {
             /* C23 u8'a': the lexer gives u8 and 'a' (C17 tokens) */
             pp::ptok *q = cc::token_peek(c, 1);
 
@@ -1298,13 +1299,13 @@ static uint32_t primary_parse(cc::Context *c)
         }
         s = cc::symbol_lookup(c, id);
 #ifdef VCC_REFACTOR
-        if (unlikely(c->o->refactor) && s)
+        if (c->o->refactor && s) [[unlikely]]
             pp::pp_refactor_binding(c->p, c->o->outfd, 'R', loc, c->syms[s].loc,
                                     id,
                                     t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO);
 #endif
         cc::next(c);
-        if (likely(s))
+        if (s) [[likely]]
             return cc::primary_symbol_build(c, s, id, loc);
         return cc::primary_unbound_parse(c, id, loc);
     }
@@ -1474,7 +1475,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
     for (;; cc::node_span_set(c, n, b0)) {
         uint32_t loc = cc::tok(c)->loc;
 
-        if (unlikely(AST_NODE_IS_ERROR(n)))
+        if (AST_NODE_IS_ERROR(n)) [[unlikely]]
             return cc::postfix_error_parse(c, n);
         switch (cc::tok(c)->kind) {
         case lex::LEX_TOKEN_LEFT_SQUARE: {
@@ -1490,7 +1491,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
             cc::next(c);
             ix = cc::expr(c);
             cc::token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
-            if (unlikely(AST_NODE_IS_ERROR(ix))) {
+            if (AST_NODE_IS_ERROR(ix)) [[unlikely]] {
                 n = cc::node_error_new(c, loc);
                 continue;
             }
@@ -1576,7 +1577,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
             {
                 uint32_t id = cc::tok(c)->id, nloc = cc::tok(c)->loc;
 
-                if (unlikely(c->field_uses))
+                if (c->field_uses) [[unlikely]]
                     cc::field_uses_name_keep(c);
                 cc::next(c);
                 if (cc::type_is_vector(c, AST_NODE(n)->ty) &&
@@ -1612,7 +1613,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                         c->span[n] = b;
                 }
                 n = cc::member(c, n, id, loc);
-                if (unlikely(c->field_uses))
+                if (c->field_uses) [[unlikely]]
                     cc::field_uses_member(c, n, id);
             }
             continue;
@@ -1623,7 +1624,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
             {
                 uint32_t id = cc::tok(c)->id;
 
-                if (unlikely(c->field_uses))
+                if (c->field_uses) [[unlikely]]
                     cc::field_uses_name_keep(c);
                 cc::next(c);
                 if (cc::type_is_record(c, AST_NODE(n)->ty)) {
@@ -1647,7 +1648,7 @@ postfix_operators_parse(cc::Context *c, uint32_t n)
                         c->span[n] = b;
                     n = cc::member(c, n, id, loc);
                 }
-                if (unlikely(c->field_uses))
+                if (c->field_uses) [[unlikely]]
                     cc::field_uses_member(c, n, id);
             }
             continue;

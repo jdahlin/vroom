@@ -208,7 +208,7 @@ static uint32_t statement_condition_parse(cc::Context *c, const char *kw)
 {
     uint32_t e, open = cc::tok(c)->loc;
 
-    if (unlikely(!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)))
+    if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
         cc::token_expect_left_paren_fail(c, kw);
     cc::next(c);
     e = cc::conversion_decay(c, cc::expr(c));
@@ -588,7 +588,7 @@ statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
    (unless e was invalid), then the rest of the part skipped up to a ';' or the ')' */
 static void statement_for_semicolon_expect(cc::Context *c, uint32_t e)
 {
-    if (likely(cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)))
+    if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) [[likely]]
         return;
     if (!e || !AST_NODE_IS_ERROR(e))
         cc::token_expect_semicolon(c, "in 'for' statement specifier");
@@ -1097,7 +1097,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
 
         cc::next(c);
         open = cc::tok(c)->loc;
-        if (unlikely(!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)))
+        if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
             cc::token_expect_left_paren_fail(c, "for");
         cc::next(c);
         if (c->o->std != 89)
@@ -1164,7 +1164,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         if (c->o->std != 89)
             cc::scope_open(c);
         open = cc::tok(c)->loc;
-        if (unlikely(!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)))
+        if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
             cc::token_expect_left_paren_fail(c, "switch");
         cc::next(c);
         cnd = cc::expr(c);
@@ -1311,8 +1311,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 "non-void function '%.*s' should return a value",
                 CC_IDENTIFIER(c->syms[c->fn].name));
         }
-        if (unlikely(e && AST_NODE_IS_ERROR(e)) &&
-            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON))
+        if ((e && AST_NODE_IS_ERROR(e)) &&
+            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently */
         else
@@ -1392,9 +1392,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         int er = c->errors;
         uint32_t e = cc::expr(c);
 
-        if (likely(!AST_NODE_IS_ERROR(e) &&
-                   c->errors ==
-                       er)) { /* (an invalid expression: reported already) */
+        if (!AST_NODE_IS_ERROR(e) && c->errors == er)
+            [[likely]] { /* (an invalid expression: reported already) */
             bool cmp = !c->in_stmtexpr && cc::unused_comparison_check(c, e);
 
             if (!c->in_stmtexpr)
@@ -1408,8 +1407,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                                           cc::AST_NODE_FLAG_FROM_MACRO))))
                 cc::unused_value_check(c, e, false);
         }
-        if (unlikely(!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) &&
-            AST_NODE_IS_ERROR(e))
+        if (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) && AST_NODE_IS_ERROR(e))
+            [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently to the ';' */
         else

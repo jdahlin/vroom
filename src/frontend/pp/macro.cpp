@@ -176,12 +176,10 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     } else {
         m = nullptr;
     }
-    if (!m ||
-        unlikely(
-            m->flags &
-            pp::PP_MACRO_FLAG_UNKNOWN_TOKEN)) /* -Winvalid-pp-token (a cached site knows it has none) */
+    if (!m || (m->flags & pp::PP_MACRO_FLAG_UNKNOWN_TOKEN))
+        [[unlikely]] /* -Winvalid-pp-token (a cached site knows it has none) */
         for (uint32_t i = b + 1; i < e; i++)
-            if (unlikely(vt[i].kind == lex::LEX_TOKEN_UNKNOWN))
+            if (vt[i].kind == lex::LEX_TOKEN_UNKNOWN) [[unlikely]]
                 pp::token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                          c->location + vt[i].off);
     if (!m) {
@@ -226,8 +224,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                              z); /* the same definition, built by another TU */
             m = n;
         } else {
-            m = unlikely(p->keep_macro_text) ? nullptr
-                                             : pp::macro_canonical_get(n);
+            m = p->keep_macro_text ? nullptr : pp::macro_canonical_get(n);
             if (!m)
                 m = n;
         }
@@ -249,10 +246,9 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
                  "'#' is not followed by a macro parameter");
         return;
     }
-    if (unlikely((m->flags & pp::PP_MACRO_FLAG_VARIADIC) &&
-                 p->options->nwargs) &&
+    if (((m->flags & pp::PP_MACRO_FLAG_VARIADIC) && p->options->nwargs) &&
         c->lex_file != &p->builtin_file &&
-        pp::warning_is_possible(p, pp::PP_WARNING_VARIADIC_MACRO))
+        pp::warning_is_possible(p, pp::PP_WARNING_VARIADIC_MACRO)) [[unlikely]]
         pp::macro_named_variadic_warn(p, c, vt, b, e);
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
@@ -260,8 +256,8 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         const pp::Macro *om =
             reinterpret_cast<const pp::Macro *>(o & ~static_cast<uintptr_t>(1));
 
-        if (unlikely(o && !(o & 1) && om != m && !om->builtin &&
-                     !pp::macro_is_same(om, m))) {
+        if (o && !(o & 1) && om != m && !om->builtin &&
+            !pp::macro_is_same(om, m)) [[unlikely]] {
             uint32_t nloc = c->location + vt[b].off;
             pp::diag_span r = {nloc, nloc + vt[b].len};
             pp::diag_info d = {"warning", nloc, &r, 0, nullptr, 0, nullptr, 0};
@@ -277,7 +273,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         }
     }
     pp::macro_define_record(p, m->name, m);
-    if (unlikely(p->options->dump_defines))
+    if (p->options->dump_defines) [[unlikely]]
         pp::macro_define_event_record(p, m->name, m,
                                       c->lex_file == &p->builtin_file);
 }

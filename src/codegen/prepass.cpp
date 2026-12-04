@@ -661,8 +661,8 @@ static void codegen_inline_search(codegen_unit *E, cc::Context *c, uint32_t r)
 static void codegen_inline_sizes_ensure(codegen_unit *E, cc::Context *c,
                                         uint32_t s)
 {
-    if (likely(std::atomic_load_explicit(&E->inline_sized[s],
-                                         std::memory_order_acquire)))
+    if (std::atomic_load_explicit(&E->inline_sized[s],
+                                  std::memory_order_acquire)) [[likely]]
         return;
     VLOCK(E->inline_size_mutex);
     codegen_inline_search(E, c, s);
@@ -697,7 +697,7 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc::Context *c,
     uint8_t st =
         std::atomic_load_explicit(&E->walked[s], std::memory_order_acquire);
 
-    if (likely(st == 2))
+    if (st == 2) [[likely]]
         return;
     st = 0;
     if (std::atomic_compare_exchange_strong(&E->walked[s], &st, 1)) {

@@ -2235,9 +2235,8 @@ static codegen_value walk_binary_emit_t(codegen_context *e, uint32_t n)
         return walk_arithmetic_emit_t<Target>(
             e, op, x->ty, a, walk_value_from_register_t<Target>(rb));
     }
-    if (unlikely(codegen_type_is_vector(c, x->ty) ||
-                 codegen_type_is_vector(c, lt) ||
-                 codegen_type_is_vector(c, rt))) {
+    if (codegen_type_is_vector(c, x->ty) || codegen_type_is_vector(c, lt) ||
+        codegen_type_is_vector(c, rt)) [[unlikely]] {
         a = walk_value_emit_t<Target>(e, x->a);
         b = walk_right_operand_emit_t<Target>(
             e, &a, x->b,
@@ -2702,9 +2701,9 @@ static codegen_value walk_assignment_emit_inner_t(codegen_context *e,
         l = walk_lvalue_emit_t<Target>(e, x->a);
         return walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
     }
-    if (x->aux && unlikely(T(c, lt)->flags & cc::AST_TYPE_FLAG_ATOMIC))
+    if (x->aux && (T(c, lt)->flags & cc::AST_TYPE_FLAG_ATOMIC)) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);
-    if (x->aux && unlikely(codegen_type_is_vector(c, lt))) {
+    if (x->aux && codegen_type_is_vector(c, lt)) [[unlikely]] {
         /* v op= w: the right side first, the lanes into a temporary, its bytes into v */
         cc::ast_qualified_type rt = N(x->b)->ty;
         codegen_value b = walk_value_emit_t<Target>(e, x->b), a;
@@ -2790,7 +2789,7 @@ static codegen_value walk_assignment_emit_inner_t(codegen_context *e,
         int r = walk_value_to_register_t<Target>(e, &v);
 
         walk_lvalue_store_register_t<Target>(e, &l, lt, r);
-        if (unlikely(T(c, lt)->flags & cc::AST_TYPE_FLAG_ATOMIC))
+        if (T(c, lt)->flags & cc::AST_TYPE_FLAG_ATOMIC) [[unlikely]]
             Target::op_atomic(e, WALK_ATOMIC_FENCE, 8, -1, -1,
                               -1); /* a sequentially consistent store */
         if (l.is_bitfield) {
@@ -2996,7 +2995,7 @@ static codegen_value walk_increment_emit_kept_t(codegen_context *e, uint32_t n,
 
     (void)d, (void)ot;
     walk_scalar_check_t<Target>(e, x->a, t);
-    if (unlikely(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC))
+    if (T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);
     l = walk_lvalue_emit_t<Target>(e, x->a);
     if (post && walk_type_is_in_memory_t<Target>(e, t)) {
@@ -3064,7 +3063,7 @@ static codegen_value walk_unary_emit_t(codegen_context *e, uint32_t n)
 
     if (operand)
         return walk_value_emit_t<Target>(e, operand);
-    if (unlikely(codegen_type_is_vector(c, x->ty))) {
+    if (codegen_type_is_vector(c, x->ty)) [[unlikely]] {
         a = walk_value_emit_t<Target>(e, x->a);
         if (x->aux == lex::LEX_TOKEN_PLUS)
             return a;
@@ -3548,8 +3547,8 @@ walk_call_emit_t(codegen_context *e, uint32_t n)
             if (args != argbuf)
                 free(args);
             return walk_call_inline_t<Target>(e, n, s);
-        } else if (unlikely(codegen_symbol_attributes(c, s)->error_fn) &&
-                   e->is_reachable) {
+        } else if (codegen_symbol_attributes(c, s)->error_fn && e->is_reachable)
+            [[unlikely]] {
             /* a call to an error() function folding did not remove (__compiletime_assert_N,
 			   __bad_copy_to): clang -O2 removed it with value ranges vcc lacks.  The kernel's
 			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
@@ -5638,7 +5637,7 @@ codegen_value walk_value_emit_t(codegen_context *e, uint32_t n)
     if (codegen_type_is_bitint_big(c, t))
         return Target::op_bigcvt(e, walk_value_emit_inner_t<Target>(e, n), t,
                                  t);
-    if (likely(!codegen_type_is_bitint(c, t)))
+    if (!codegen_type_is_bitint(c, t)) [[likely]]
         return walk_value_emit_inner_t<Target>(e, n);
     codegen_value v = walk_value_emit_inner_t<Target>(e, n);
     return walk_bitint_value_normalize_t<Target>(e, v, t);
@@ -5650,7 +5649,7 @@ static codegen_value walk_value_emit_inner_t(codegen_context *e, uint32_t n)
     cc::Context *c = e->compile_context;
     const cc::node *x = N(n);
 
-    if (unlikely(port::stack_guard_low()))
+    if (port::stack_guard_low()) [[unlikely]]
         codegen_fatal_report(e, x->loc, "expression nested too deeply");
     switch (x->op) {
     case cc::AST_NODE_BITINT_NUMBER:

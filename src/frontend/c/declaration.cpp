@@ -36,8 +36,8 @@ CC_PRIVATE __attribute__((noinline, cold)) void
 deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
                       const attrs *a, uint32_t dloc)
 {
-    if (unlikely(
-            a->unavail)) { /* clang: an error, also inside an unavailable function */
+    if (a->unavail)
+        [[unlikely]] { /* clang: an error, also inside an unavailable function */
         if (a->deprmsg)
             cc::report_error(c, loc, "'%.*s' is unavailable: %s",
                              CC_IDENTIFIER(name), c->strs[a->deprmsg - 1].s);
@@ -108,7 +108,8 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::sym *s,
         cc::report_error(
             c, a->tlsloc,
             "'tls_model' attribute only applies to thread-local variables");
-    if (unlikely(a->dll == cc::CC_DLLIMPORT) && s->sc == cc::AST_STORAGE_STATIC)
+    if ((a->dll == cc::CC_DLLIMPORT) && s->sc == cc::AST_STORAGE_STATIC)
+        [[unlikely]]
         cc::report_error(
             c, s->loc,
             "'%.*s' must have external linkage when declared 'dllimport'",
@@ -200,7 +201,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     }
     if (at.vecsize)
         t = cc::declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
-    if (unlikely(at.fnabi)) {
+    if (at.fnabi) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
         int conv;
         if (at.fnabi == (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
@@ -276,7 +277,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else {
             c->syms[s].tdef = 0;
         }
-        if (unlikely(at.depr)) { /* only what a typedef's use needs */
+        if (at.depr) [[unlikely]] { /* only what a typedef's use needs */
             attrs da = {0};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
@@ -378,14 +379,15 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             return head;
         }
     }
-    if (prev && unlikely(c->syms[prev].flags & cc::AST_SYMBOL_FLAG_INVALID) &&
-        c->syms[prev].kind != kind)
+    if (prev && (c->syms[prev].flags & cc::AST_SYMBOL_FLAG_INVALID) &&
+        c->syms[prev].kind != kind) [[unlikely]]
         prev =
             0; /* a placeholder left by parser recovery (cc_recovery_restore): replaced */
-    if (unlikely(prev && kind == cc::AST_SYMBOL_FUNCTION &&
-                 cc::type_is_function(c, c->syms[prev].ty) &&
-                 cc::type_is_function(c, t)) &&
-        AST_TYPE(c, c->syms[prev].ty)->ext != AST_TYPE(c, t)->ext) {
+    if ((prev && kind == cc::AST_SYMBOL_FUNCTION &&
+         cc::type_is_function(c, c->syms[prev].ty) &&
+         cc::type_is_function(c, t)) &&
+        AST_TYPE(c, c->syms[prev].ty)->ext != AST_TYPE(c, t)->ext)
+        [[unlikely]] {
         /* x86-64 ms_abi / sysv_abi: a redeclaration without one keeps the earlier's (clang) */
         if (!AST_TYPE(c, t)->ext)
             t = cc::ty_fnabi(c, t, AST_TYPE(c, c->syms[prev].ty)->ext);
@@ -499,7 +501,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         c->toplevel[c->ntoplevel++] = s;
     if (kind == cc::AST_SYMBOL_FUNCTION && at.overloadable)
         cc::mangle_overload_name_set(c, s);
-    if (unlikely(c->npweak))
+    if (c->npweak) [[unlikely]]
         cc::pragma_weak_declared(c, s);
     return s;
 }
@@ -578,7 +580,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
    declaration starts here, the rest is skipped through the next ';' */
 static void declaration_semicolon_expect(cc::Context *c, bool file)
 {
-    if (likely(cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)))
+    if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) [[likely]]
         return;
     if (cc::token_expect_semicolon(c, file ? "after top level declarator"
                                            : "at end of declaration") &&
@@ -603,8 +605,8 @@ static void wide_return_note(cc::Context *c, uint32_t s,
 {
     cc::ast_qualified_type result = AST_TYPE(c, c->syms[s].ty)->base;
 
-    if (likely(!cc::type_is_vector(c, result) ||
-               cc::type_size(c, result) <= 16))
+    if (!cc::type_is_vector(c, result) || cc::type_size(c, result) <= 16)
+        [[likely]]
         return;
     uint32_t loc = ds->loc;
 
@@ -701,10 +703,9 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             !cc::asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
             cc::report_error(c, label_loc, "unknown register name '%s' in asm",
                              c->strs[d.at.asmname - 1].s);
-        if (unlikely(file &&
-                     (ds.sc == cc::AST_STORAGE_AUTO ||
+        if ((file && (ds.sc == cc::AST_STORAGE_AUTO ||
                       (ds.sc == cc::AST_STORAGE_REGISTER && !d.at.asmname))) &&
-            d.name) {
+            d.name) [[unlikely]] {
             /* (GNU: a global register variable, "register AST_TYPE x asm("reg")", is fine) */
             /* (clang: the declaration is invalid; a function's at the declaration's start) */
             if (cc::type_is_function(c, t))
@@ -802,9 +803,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             ds.invalid = true;
         }
         s = cc::declaration_bind(c, &ds, &d, t, file);
-        if (unlikely(c->o->debug) && !file && c->fn &&
-            ds.sc == cc::AST_STORAGE_STATIC &&
-            c->syms[s].kind == cc::AST_SYMBOL_VARIABLE)
+        if (c->o->debug && !file && c->fn && ds.sc == cc::AST_STORAGE_STATIC &&
+            c->syms[s].kind == cc::AST_SYMBOL_VARIABLE) [[unlikely]]
             cc::debug_owner_note(c, s, c->fn);
         if (ds.constexpr_) {
             if (c->syms[s].kind != cc::AST_SYMBOL_VARIABLE)
@@ -826,7 +826,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                                  "constexpr cannot be combined with extern or "
                                  "thread-local storage");
         }
-        if (unlikely(ds.invalid | d.invalid)) {
+        if (ds.invalid | d.invalid) [[unlikely]] {
             c->syms[s].flags |= cc::
                 AST_SYMBOL_FLAG_INVALID; /* its type was an error: uses say nothing more */
             cc::report_delayed_bug(c, d.loc,
@@ -837,7 +837,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             d.npsyms == AST_TYPE(c, c->syms[s].ty)->n) {
             c->syms[s].psyms = d.psyms + 1, c->syms[s].plb = d.plb,
             c->syms[s].ple = d.ple;
-            for (uint32_t i = 0; unlikely(c->nnparam) && i < d.npsyms;
+            for (uint32_t i = 0; (c->nnparam) && i < d.npsyms;
                  i++) /* a nonnull parameter: checked at calls */
                 if (c->syms[c->lists[d.psyms + i]].flags &
                     cc::AST_SYMBOL_FLAG_NONNULL)
@@ -852,9 +852,9 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             if (!file)
                 cc::report_fatal(c, cc::tok(c)->loc,
                                  "function definition is not allowed here");
-            if (unlikely(c->syms[s].attrs &&
-                         c->attr[c->syms[s].attrs].dll == cc::CC_DLLIMPORT) &&
-                !ds.inline_)
+            if ((c->syms[s].attrs &&
+                 c->attr[c->syms[s].attrs].dll == cc::CC_DLLIMPORT) &&
+                !ds.inline_) [[unlikely]]
                 cc::report_error(c, d.loc,
                                  "dllimport cannot be applied to non-inline "
                                  "function definition");
@@ -865,16 +865,14 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 cc::function_definition_parse(c, s, &d);
             return;
         }
-        if (unlikely(file && d.has_func) && cc::type_is_function(c, t) &&
+        if ((file && d.has_func) && cc::type_is_function(c, t) &&
             !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
             !cc::token_is(c, lex::LEX_TOKEN_COMMA) &&
             !cc::token_is(c, lex::LEX_TOKEN_EQUAL) && !cc::token_at_asm(c) &&
             !cc::token_is_keyword(c, cc::KW___attribute__) &&
             !cc::token_is_keyword(c, cc::KW___attribute) &&
-            !cc::token_is_declaration_start(
-                c,
-                cc::tok(
-                    c))) { /* a declaration next: the ';' is missing (cc_declaration_semicolon_expect) */
+            !cc::token_is_declaration_start(c, cc::tok(c)))
+            [[unlikely]] { /* a declaration next: the ';' is missing (cc_declaration_semicolon_expect) */
             /* clang: "int f(int x) return x; }": the '{' is missing */
             cc::report_error(
                 c, cc::tok(c)->loc,
@@ -903,14 +901,14 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 
             if (ds.sc == cc::AST_STORAGE_TYPEDEF || cc::type_is_function(c, t))
                 cc::report_error(c, d.loc, "illegal initializer");
-            else if (unlikely(y->attrs &&
-                              c->attr[y->attrs].dll == cc::CC_DLLIMPORT))
+            else if (y->attrs && c->attr[y->attrs].dll == cc::CC_DLLIMPORT)
+                [[unlikely]]
                 cc::report_error(c, d.loc, "definition of dllimport data");
             if (!file && ds.sc == cc::AST_STORAGE_EXTERN)
                 cc::report_error(c, d.loc,
                                  "declaration of block scope identifier with "
                                  "linkage cannot have an initializer");
-            if (unlikely(AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA)) {
+            if (AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA) [[unlikely]] {
                 /* only = {} (C23, a GNU extension before): zero it at run time (emit gen_vla_decl) */
                 if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE) &&
                     cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE) {
@@ -981,8 +979,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(it),
                                        AST_QUALIFIED_TYPE_QUALIFIERS(y->ty));
             }
-            if (unlikely(cc::type_is_record(c, it) &&
-                         !cc::type_complete(c, it))) {
+            if (cc::type_is_record(c, it) && !cc::type_complete(c, it))
+                [[unlikely]] {
                 y->flags |= cc::
                     AST_SYMBOL_FLAG_INVALID; /* initializer said so: its uses are silent */
                 cc::report_delayed_bug(
@@ -1054,9 +1052,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 ds.sc != cc::AST_STORAGE_EXTERN &&
                 ds.sc != cc::AST_STORAGE_TYPEDEF) {
                 if (file &&
-                    unlikely(y->attrs &&
-                             c->attr[y->attrs].dll == cc::CC_DLLIMPORT &&
-                             !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED))) {
+                    (y->attrs && c->attr[y->attrs].dll == cc::CC_DLLIMPORT &&
+                     !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED))) [[unlikely]] {
                     if (y->sc == cc::AST_STORAGE_NONE) {
                         y->sc = cc::AST_STORAGE_EXTERN;
                     }

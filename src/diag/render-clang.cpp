@@ -423,7 +423,7 @@ static void esc(common::Buffer *b, const char *s, size_t n)
 VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
                                         const pp::diag_record *d)
 {
-    if (likely(!p->options->diag_parseable))
+    if (!p->options->diag_parseable) [[likely]]
         return;
     for (uint32_t i = 0; i < d->nfix; i++) {
         const char *nb, *ne;

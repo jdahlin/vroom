@@ -66,7 +66,7 @@ static inline void directive_extra_tokens_check(pp::Context *p,
     default:
         return;
     }
-    if (unlikely(i < d->end_token))
+    if (i < d->end_token) [[unlikely]]
         pp::directive_extra_token_at_warn(p, c, d, i);
 }
 
@@ -131,8 +131,8 @@ static void conditional_group_skip(pp::Context *p, pp::pp_context *c,
         }
         c->index = d->end_token;
         c->next_directive = k + 1;
-        if (unlikely(p->output_text_mode >
-                     1)) /* -C: nothing skipped is printed */
+        if (p->output_text_mode > 1)
+            [[unlikely]] /* -C: nothing skipped is printed */
             p->files[c->file_index].comment_position = pp::comment_line_end(
                 c->source + c->lexed_tokens[c->index - 1].off +
                 c->lexed_tokens[c->index - 1].len);
@@ -404,9 +404,8 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             pp::pragma_word_match(&r, e, "system_header")) {
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
-            const pp::pp_context *fc = unlikely(p->markers_on) && sloc
-                                           ? pp::file_context_current(p)
-                                           : nullptr;
+            const pp::pp_context *fc =
+                p->markers_on && sloc ? pp::file_context_current(p) : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
                 !pp::location_is_in_main_file(p, loc)) {
@@ -527,7 +526,7 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         }
     }
     pp::context_pop_to(p, d);
-    if (unlikely(p->output_text_mode)) {
+    if (p->output_text_mode) [[unlikely]] {
         /* clang's FileChanged(RenameFile): the next line is line v, and a line in progress ends */
         if (p->markers_on) {
             pp::line_marker_file_rename(p, m->name, m->name_length, m->line);
@@ -568,10 +567,11 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
 
     c->index = e;
     c->next_directive++;
-    if (unlikely(p->output_text_mode > 1))
+    if (p->output_text_mode > 1) [[unlikely]]
         pp::directive_comments_flush(p, c, d->hash_token, e);
-    if (unlikely(p->markers_on) && c->lex_file == &p->builtin_file &&
+    if (p->markers_on && c->lex_file == &p->builtin_file &&
         c->lexed_tokens[d->hash_token].off >= p->options->predef_cmdl)
+        [[unlikely]]
         pp::line_marker_builtin_count(
             p); /* the command line's first -D/-U/-include */
     switch (d->kind) {
@@ -596,7 +596,7 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
             k = c->skeleton->directives[k].next_in_group;
         c->index = c->skeleton->directives[k].end_token;
         c->next_directive = k + 1;
-        if (unlikely(p->output_text_mode > 1))
+        if (p->output_text_mode > 1) [[unlikely]]
             p->files[c->file_index].comment_position = pp::comment_line_end(
                 c->source + c->lexed_tokens[c->index - 1].off +
                 c->lexed_tokens[c->index - 1].len);
@@ -617,7 +617,7 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
-                unlikely(p->options->dump_defines) &&
+                (p->options->dump_defines) &&
                 (c->lex_file != &p->builtin_file ||
                  c->lexed_tokens[b + 1].off >= p->options->predef_cmdl ||
                  (pp::macro_table_get(p, c->lexed_tokens[b + 1].id) &
@@ -634,7 +634,7 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
     case pp::PP_DIRECTIVE_INCLUDE:
     case pp::PP_DIRECTIVE_INCLUDE_NEXT:
     case pp::PP_DIRECTIVE_IMPORT:
-        if (unlikely(p->collecting_arguments)) {
+        if (p->collecting_arguments) [[unlikely]] {
             pp::diag_info n = {
                 "note", p->collecting_location, nullptr, 0, nullptr, 0, nullptr,
                 0};
@@ -765,7 +765,7 @@ pass:
         out->len = l->off + l->len - f->off;
         out->loc = loc;
         out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
-        if (unlikely(p->output_text_mode)) {
+        if (p->output_text_mode) [[unlikely]] {
             /* clang -E re-lexes the line as tokens: one space where there was
 		 * any, and one before the end of the line if a blank or comment is */
             size_t n = 0,

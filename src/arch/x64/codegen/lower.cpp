@@ -43,7 +43,7 @@ VPRIV record *x64_record_emit(codegen_context *e, int op)
             sink.registers[3] = X64_REGISTER_NONE;
         return &sink;
     }
-    if (unlikely(X->record_count == X->record_capacity))
+    if (X->record_count == X->record_capacity) [[unlikely]]
         codegen_fatal_report(e, e->current_location, "function too large");
     r = &X->records[X->record_count++];
     memset(r, 0, sizeof *r);

@@ -1971,7 +1971,7 @@ static inline int X(cc::Context *c, cc::ast_qualified_type t)
 static inline void codegen_log_append(codegen_context *e, uint32_t tag,
                                       uint32_t v)
 {
-    if (unlikely(e->round_log_count + 2 > CODEGEN_LOG_CAPACITY)) {
+    if (e->round_log_count + 2 > CODEGEN_LOG_CAPACITY) [[unlikely]] {
         fputs("vcc: emit log full\n", stderr);
         abort();
     }

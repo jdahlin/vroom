@@ -708,7 +708,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.claimed[s] = 1;
             E.queue[E.queue_tail++] = s;
         }
-        if (unlikely(codegen_symbol_attributes(c, s)->alias)) {
+        if (codegen_symbol_attributes(c, s)->alias) [[unlikely]] {
             /* an alias keeps its target, static or not */
             uint32_t t = cc::symbol_global_find(
                 c, c->strs[codegen_symbol_attributes(c, s)->alias - 1].s);

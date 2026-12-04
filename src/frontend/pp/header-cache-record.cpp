@@ -20,7 +20,7 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 {
     uint64_t **pg = &p->recording_stamps[id >> PP_MACRO_PAGE_BITS];
 
-    if (unlikely(!*pg)) {
+    if (!*pg) [[unlikely]] {
         *pg = static_cast<uint64_t *>(common::arena_alloc(
             &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uint64_t)));
         memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uint64_t));
@@ -110,7 +110,7 @@ header_cache_counter_read_record(pp::Context *p, const pp::ptok *t, uintptr_t e)
 /* #define / #undef / pop_macro */
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
 {
-    if (unlikely(p->recording.on))
+    if (p->recording.on) [[unlikely]]
         pp::header_cache_touch_write(p, id);
     pp::macro_table_set(p, id, m);
 }
@@ -135,8 +135,8 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::ptok *t)
 
     if (t->kind == lex::LEX_TOKEN_EOF)
         return;
-    if (unlikely(r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
-                 (t->loc && t->loc < L->location_base_at_start))) {
+    if (r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
+        (t->loc && t->loc < L->location_base_at_start)) [[unlikely]] {
         PP_HEADER_CACHE_REGION_REJECT(p);
         return;
     }
@@ -153,7 +153,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::ptok *t)
         memset(r->spellings + r->spelling_bytes + t->len, 0, 16);
         r->spelling_bytes += t->len + 16;
     }
-    if (unlikely(t->ctr)) {
+    if (t->ctr) [[unlikely]] {
         if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
             PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint16_t q = t->ctr; q; q = r->counter_provenance[q].next_run) {

@@ -309,7 +309,7 @@ CC_PRIVATE void replay_tag_write_log(cc::Context *c, uint32_t ti);
 /* a write to tag ti (or its record type) after its creation: replay.c's provenance must see it */
 #define CC_REPLAY_TAG_WRITE_LOG(c, ti)                                         \
     do {                                                                       \
-        if (unlikely((c)->dr != NULL))                                         \
+        if (c->dr != NULL) [[unlikely]]                                        \
             cc::replay_tag_write_log((c), (ti));                               \
     } while (0)
 CC_PRIVATE void replay_region_begin(cc::Context *c);
@@ -334,7 +334,7 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
 static inline bool extension_is_enabled(cc::Context *c, const char *flag,
                                         const char *const *groups)
 {
-    if (likely(c->ext_off > 0) && !*c->nenable)
+    if ((c->ext_off > 0) && !*c->nenable) [[likely]]
         return false;
     return cc::extension_enabled_slow(c, flag, groups);
 }
@@ -346,13 +346,13 @@ extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
 /* an cc_report_extension that costs a load and a test while it is off */
 #define CC_REPORT_EXTENSION(c, flag, groups, loc, ...)                         \
     do {                                                                       \
-        if (unlikely(cc::extension_is_enabled((c), (flag), (groups))))         \
+        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]]            \
             cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
     } while (0)
 /* ... at a token spelled ms (from a macro: the caret at the invocation, the notes at the body) */
 #define CC_REPORT_EXTENSION_MICROSOFT(c, ms, flag, groups, loc, ...)           \
     do {                                                                       \
-        if (unlikely(cc::extension_is_enabled((c), (flag), (groups)))) {       \
+        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
             (c)->dms = (ms);                                                   \
             cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
         }                                                                      \
@@ -360,7 +360,7 @@ extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
 /* ... the token at loc (from the source, not a macro: tf its flags) with a fix-it removing it */
 #define CC_REPORT_EXTENSION_DELETE(c, ms, tf, flag, groups, loc, ...)          \
     do {                                                                       \
-        if (unlikely(cc::extension_is_enabled((c), (flag), (groups)))) {       \
+        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
             (c)->dms = (ms);                                                   \
             if (!((tf) & pp::PP_TOKEN_FLAG_FROM_MACRO))                        \
                 (c)->dfx = VCC_LITERAL(pp::diag_fixit, (loc),                  \
@@ -1139,11 +1139,11 @@ static inline int token_keyword(const pp::ptok *t)
 static inline __attribute__((always_inline)) void token_fetch(cc::Context *c,
                                                               pp::ptok *t)
 {
-    if (unlikely(c->lz_on))
+    if (c->lz_on) [[unlikely]]
         cc::token_fetch_lazy(c, t);
     else
         pp::token_next(c->p, t);
-    if (unlikely(t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE))
+    if (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE) [[unlikely]]
         cc::token_fetch_directive(c, t);
 }
 
@@ -1172,7 +1172,7 @@ _Static_assert(offsetof(cc::Context, prevflags) ==
 static inline __attribute__((always_inline)) void next(cc::Context *c)
 {
     memcpy(&c->prev8, &c->tk[0].loc, 8);
-    if (unlikely(c->ntk > 1))
+    if (c->ntk > 1) [[unlikely]]
         cc::token_next_shift(c);
     else
         cc::token_fetch(c, &c->tk[0]);
@@ -1199,7 +1199,7 @@ static inline __attribute__((always_inline)) bool token_accept(cc::Context *c,
 static inline __attribute__((always_inline)) void
 token_expect(cc::Context *c, int kind, const char *what)
 {
-    if (unlikely(c->tk[0].kind != kind))
+    if (c->tk[0].kind != kind) [[unlikely]]
         cc::token_expect_fail(c, what);
     cc::next(c);
 }
@@ -1218,7 +1218,7 @@ token_expect_left_paren(cc::Context *c)
 static inline __attribute__((always_inline)) void
 token_expect_here(cc::Context *c, int kind, const char *what)
 {
-    if (unlikely(c->tk[0].kind != kind))
+    if (c->tk[0].kind != kind) [[unlikely]]
         cc::token_expect_here_fail(c, what);
     cc::next(c);
 }
@@ -1227,7 +1227,7 @@ token_expect_here(cc::Context *c, int kind, const char *what)
 static inline __attribute__((always_inline)) void
 token_expect_match(cc::Context *c, int k, uint32_t open)
 {
-    if (unlikely(c->tk[0].kind != k))
+    if (c->tk[0].kind != k) [[unlikely]]
         cc::recovery_expect_match_fail(c, k, open);
     else
         cc::next(c);
@@ -1237,7 +1237,7 @@ token_expect_match(cc::Context *c, int k, uint32_t open)
 static inline __attribute__((always_inline)) void
 token_expect_close(cc::Context *c, int k, uint32_t open, uint32_t e)
 {
-    if (likely(c->tk[0].kind == k))
+    if (c->tk[0].kind == k) [[likely]]
         cc::next(c);
     else if (AST_NODE_IS_ERROR(e))
         cc::recovery_skip_close(c, k);
@@ -1266,7 +1266,7 @@ static inline bool symbol_is_typedef_identifier(cc::Context *c, uint32_t id)
     if (s) {
         return c->syms[s].kind == cc::AST_SYMBOL_TYPEDEF;
     } else {
-        return unlikely(common::intern_ents[id].len == 20) &&
+        return (common::intern_ents[id].len == 20) &&
                cc::ms_valist_typedef(c, id);
     }
 }
@@ -1311,12 +1311,12 @@ static inline uint32_t conversion_decay(cc::Context *c, uint32_t n)
     cc::ast_qualified_type t = AST_NODE(n)->ty;
     int k = AST_TYPE_KIND(c, t);
 
-    if (unlikely(AST_NODE(n)->op == cc::AST_NODE_INDEX))
+    if (AST_NODE(n)->op == cc::AST_NODE_INDEX) [[unlikely]]
         cc::array_bounds_warn(c, n,
                               false); /* returns at once for anything else */
 
-    if (likely(k != cc::AST_TYPE_ARRAY && k != cc::AST_TYPE_FUNCTION &&
-               !(AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)))
+    if (k != cc::AST_TYPE_ARRAY && k != cc::AST_TYPE_FUNCTION &&
+        !(AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)) [[likely]]
         return n;
     return cc::conversion_decay_slow(c, n, t, k);
 }
@@ -1360,7 +1360,7 @@ static inline bool token_starts_postfix(uint8_t kind)
 
 static inline uint32_t postfix_parse(cc::Context *c, uint32_t n)
 {
-    if (likely(!cc::token_starts_postfix(cc::tok(c)->kind)))
+    if (!cc::token_starts_postfix(cc::tok(c)->kind)) [[likely]]
         return n;
     return cc::postfix_operators_parse(c, n);
 }

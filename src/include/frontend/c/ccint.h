@@ -11,9 +11,6 @@
 #include "common/intern.h"
 #include "frontend/c/keywords.h"
 
-#define unlikely(x) __builtin_expect(!!(x), 0)
-#define likely(x) __builtin_expect(!!(x), 1)
-
 /* ---------------- per-TU state ---------------- */
 
 inline constexpr auto CC_DIRECTORY_BITS = 11;

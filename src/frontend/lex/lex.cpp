@@ -31,9 +31,6 @@
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
 
-#define likely(x) __builtin_expect(!!(x), 1)
-#define unlikely(x) __builtin_expect(!!(x), 0)
-
 namespace lex
 {
 
@@ -721,7 +718,7 @@ static inline size_t splices_skip(const char *s, size_t p)
 static inline size_t character_next(const char *s, size_t p)
 {
     p++;
-    if (unlikely(s[p] == '\\'))
+    if (s[p] == '\\') [[unlikely]]
         p = lex::splices_skip(s, p);
     return p;
 }
@@ -841,9 +838,9 @@ static size_t number_end(const char *s, size_t p, unsigned *fl)
             p++;
             continue;
         }
-        if (unlikely(
-                (uint8_t)c >= 0x80 ||
-                (c == '\\' && lex::identifier_extended_length(s, p, false)))) {
+        if ((uint8_t)c >= 0x80 ||
+            (c == '\\' && lex::identifier_extended_length(s, p, false)))
+            [[unlikely]] {
             size_t l = lex::identifier_extended_length(s, p, false);
 
             if (l) {
@@ -851,7 +848,7 @@ static size_t number_end(const char *s, size_t p, unsigned *fl)
                 continue;
             }
         }
-        if (unlikely(c == '\\')) {
+        if (c == '\\') [[unlikely]] {
             size_t q = lex::splices_skip(s, p);
             char d = s[q];
 
@@ -879,7 +876,7 @@ static size_t number_end(const char *s, size_t p, unsigned *fl)
 static inline size_t identifier_end(const char *s, size_t p, unsigned *fl)
 {
     p = lex::number_run_end(s, p);
-    while (unlikely(s[p] == '\\' || (uint8_t)s[p] >= 0x80)) {
+    while (s[p] == '\\' || (uint8_t)s[p] >= 0x80) [[unlikely]] {
         size_t q = lex::splices_skip(s, p), l;
 
         if (q != p && lex::identifier_byte_table[static_cast<uint8_t>(s[q])]) {
@@ -1189,7 +1186,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
 #define PUNCT(k, K, e)                                                         \
     do {                                                                       \
         p = (e);                                                               \
-        if (unlikely(p - st != (k)))                                           \
+        if (p - st != k) [[unlikely]]                                          \
             fl |= lex::LEX_TOKEN_FLAG_SPLICED;                                 \
         EMIT(K);                                                               \
     } while (0)
@@ -1198,7 +1195,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
 #define IDENT_REST()                                                           \
     do {                                                                       \
         p = lex::number_run_end(s, p);                                         \
-        if (unlikely(s[p] == '\\' || (uint8_t)s[p] >= 0x80))                   \
+        if (s[p] == '\\' || (uint8_t)s[p] >= 0x80) [[unlikely]]                \
             p = lex::identifier_end(s, p, &fl);                                \
     } while (0)
 
@@ -1206,8 +1203,8 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
 #define EMIT_IDENT()                                                           \
     do {                                                                       \
         uint32_t i_ = 0;                                                       \
-        if (unlikely(lex::identifiers_not_interned))                           \
-            ;                                                                  \
+        if (lex::identifiers_not_interned)                                     \
+            [[unlikely]];                                                      \
         else if (fl & lex::LEX_TOKEN_FLAG_SPLICED)                             \
             i_ = lex::identifier_dirty_intern(s, st, p);                       \
         else if (gap == st)                                                    \
@@ -1244,9 +1241,8 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 */
     size_t gap = 0;
 
-    if (unlikely(
-            !std::atomic_load_explicit((std::atomic<const void *> *)&disp[0],
-                                       std::memory_order_acquire))) {
+    if (!std::atomic_load_explicit((std::atomic<const void *> *)&disp[0],
+                                   std::memory_order_acquire)) [[unlikely]] {
         static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
         pthread_mutex_lock(&lock);
@@ -1328,13 +1324,13 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 #define CHUNK 8
 #define ENSURE(w)                                                              \
     do {                                                                       \
-        if (unlikely((w) >= cl_end)) {                                         \
+        if (w >= cl_end) [[unlikely]] {                                        \
             size_t f_ = (w) - 1 > cl_end && (w) > 0 ? (w) - 1 : cl_end;        \
             cl_end = lex::blocks_classify(s, n, nblk, f_, f_ + CHUNK, m);      \
         }                                                                      \
     } while (0)
 
-    if (unlikely(lex::identifiers_not_interned == 2)) {
+    if (lex::identifiers_not_interned == 2) [[unlikely]] {
         lex::blocks_classify(s, n, nblk, 0, nb, m);
         return 0;
     }
@@ -1358,7 +1354,7 @@ fast:
 #ifdef VLEX_SCALAR
     DISPATCH(); /* reference build (test/fuzz/lexref.c): every token by its handler */
 #endif
-    if (unlikely(gap != p))
+    if (gap != p) [[unlikely]]
         DISPATCH(); /* a token directly after a splice */
     ENSURE((p >> 6) + 1);
     {
@@ -1479,7 +1475,7 @@ fast:
 #endif
         }
         fl = pend;
-        if (likely(t != t0)) {
+        if (t != t0) [[likely]] {
             /* the end of the last token */
             const unsigned last =
                 static_cast<unsigned>(t[-1].off + t[-1].len - p);
@@ -1539,8 +1535,8 @@ l_ident:
 l_prefix:
     p++;
     IDENT_REST();
-    if (unlikely(s[p] == '"' || s[p] == '\'' || s[p] == '\\') &&
-        (q = lex::literal_prefixed_end(s, n, st, p, &fl, &kind))) {
+    if ((s[p] == '"' || s[p] == '\'' || s[p] == '\\') &&
+        (q = lex::literal_prefixed_end(s, n, st, p, &fl, &kind))) [[unlikely]] {
         p = q;
         EMIT((uint8_t)kind);
     }
@@ -2435,7 +2431,7 @@ const lex::File *file_get(const char *path, size_t len)
     bool ins;
     lex::CacheEntry *e;
 
-    if (unlikely(lex::file_get_hook != nullptr))
+    if (lex::file_get_hook != nullptr) [[unlikely]]
         return lex::file_get_hook(path, len);
     e = lex::cache_entry_get(path, len, lex::LEX_CACHE_LOADING, &ins);
 
@@ -2456,10 +2452,10 @@ const lex::File *file_get(const char *path, size_t len)
         if (st == lex::LEX_CACHE_OK || st == lex::LEX_CACHE_MISSING) {
             uint32_t cur = lex::vcache_epoch();
 
-            if (likely(std::atomic_load_explicit(
-                           &e->epoch, std::memory_order_relaxed) == cur) &&
-                likely(!std::atomic_load_explicit(&e->racy,
-                                                  std::memory_order_relaxed))) {
+            if ((std::atomic_load_explicit(&e->epoch,
+                                           std::memory_order_relaxed) == cur) &&
+                (!std::atomic_load_explicit(
+                    &e->racy, std::memory_order_relaxed))) [[likely]] {
                 if (st == lex::LEX_CACHE_OK) {
                     return &e->f;
                 } else {

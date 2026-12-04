@@ -741,7 +741,7 @@ VPRIV void x64_function_print(codegen_context *e, common::tbuf *b, uint32_t s)
         common::vtext_char_append(b, '\n');
     }
 
-    if (unlikely(e->unit->options->debug)) {
+    if (e->unit->options->debug) [[unlikely]] {
         /* the function's own line (its body's '{', column 0), as clang */
         uint32_t f, l, cl;
 

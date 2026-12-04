@@ -250,7 +250,7 @@ int diag_warning_level(pp::Context *p, const char *flag, bool on,
     bool w;
     int st = diag_warning_state_compute(p, flag, on, groups, &w, false);
 
-    if (unlikely(p->diagnostic_transition_count) && loc != UINT32_MAX && !w)
+    if (p->diagnostic_transition_count && loc != UINT32_MAX && !w) [[unlikely]]
         st = diag_pragma_level(p, st, flag, groups, loc);
     if (!st || (loc != UINT32_MAX && pp::location_is_in_system_header(p, loc)))
         return -1;
@@ -269,7 +269,7 @@ int diag_error_level(pp::Context *p, const char *flag,
     bool w;
     int st = diag_warning_state_compute(p, flag, true, groups, &w, true);
 
-    if (unlikely(p->diagnostic_transition_count) && loc != UINT32_MAX)
+    if (p->diagnostic_transition_count && loc != UINT32_MAX) [[unlikely]]
         st = diag_pragma_level(p, st, flag, groups, loc);
     if (!st || (st != 2 && (w || (loc != UINT32_MAX &&
                                   pp::location_is_in_system_header(p, loc)))))

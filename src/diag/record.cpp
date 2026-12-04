@@ -122,9 +122,9 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
     char msg[2048];
     int n = vsnprintf(msg, sizeof(msg), fmt, ap);
 
-    if (unlikely(n > 0 &&
-                 memchr(msg, '\x01',
-                        (size_t)n < sizeof(msg) ? (size_t)n : sizeof(msg) - 1)))
+    if (n > 0 && memchr(msg, '\x01',
+                        (size_t)n < sizeof(msg) ? (size_t)n : sizeof(msg) - 1))
+        [[unlikely]]
         diag_message_vector_suffix_append(msg,
                                           sizeof(msg)); /* (the same length) */
     memset(d, 0, sizeof(*d));
@@ -227,8 +227,8 @@ void diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt,
 void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
                            uint32_t e, const char *s, int app)
 {
-    if (unlikely(!(app & DIAG_APPLICABILITY_NAME) &&
-                 pp::fixit_is_in_macro(p, b, e)))
+    if (!(app & DIAG_APPLICABILITY_NAME) && pp::fixit_is_in_macro(p, b, e))
+        [[unlikely]]
         return;
     app &= ~DIAG_APPLICABILITY_NAME;
     if (d->nfix == d->cfix) {

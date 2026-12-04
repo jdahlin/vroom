@@ -248,7 +248,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             pp::ptok n;
             bool paren;
 
-            if (unlikely(pp::location_is_object_macro(p, e->lookahead.loc))) {
+            if (pp::location_is_object_macro(p, e->lookahead.loc))
+                [[unlikely]] {
                 pp::diag_info d = {
                     "warning", e->lookahead.loc, nullptr, 0, nullptr,
                     0,         "defined",        7};

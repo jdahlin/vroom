@@ -83,7 +83,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
         s = cc::overload_pick(c, AST_NODE(fn)->a, &args, loc);
         AST_NODE(fn)->a = s;
         AST_NODE(fn)->ty = c->syms[s].ty;
-        if (unlikely(c->syms[s].flags & cc::AST_SYMBOL_FLAG_DEPRECATED))
+        if (c->syms[s].flags & cc::AST_SYMBOL_FLAG_DEPRECATED) [[unlikely]]
             cc::deprecated_use_report(c, AST_NODE(fn)->loc, c->syms[s].name,
                                       &c->attr[c->syms[s].attrs],
                                       c->syms[s].loc);
@@ -91,8 +91,8 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
             c->syms[s].flags |= cc::AST_SYMBOL_FLAG_USED;
         c->syms[s].flags |= cc::AST_SYMBOL_FLAG_REFERENCED;
     }
-    if (unlikely(AST_NODE_IS_ERROR(
-            fn))) { /* an invalid declaration (or expression): silent */
+    if (AST_NODE_IS_ERROR(fn))
+        [[unlikely]] { /* an invalid declaration (or expression): silent */
         if (!have_args)
             cc::builtin_arguments_parse(c, &args);
         return cc::node_error_new(c, loc);

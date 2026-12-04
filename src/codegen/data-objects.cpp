@@ -33,7 +33,7 @@ static void codegen_data_store(codegen_context *e, uint64_t off, uint64_t v,
     for (int i = 0; i < n; i++)
         e->data.p[off + static_cast<uint64_t>(i)] =
             static_cast<char>(v >> (8 * i));
-    if (unlikely(n && off < e->relocation_end))
+    if (n && off < e->relocation_end) [[unlikely]]
         for (uint32_t j = 0; j < e->relocation_count;
              j++) /* overwritten: the relocation goes */
             if (e->relocations[j].offset < off + static_cast<uint64_t>(n) &&

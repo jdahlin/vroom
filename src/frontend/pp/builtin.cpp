@@ -398,8 +398,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t)
                               p->base_file_name_length);
         break;
     case pp::PP_BUILTIN_COUNTER:
-        if (unlikely(p->options->nwargs) &&
-            pp::warning_is_possible(p, pp::PP_WARNING_C2Y))
+        if (p->options->nwargs &&
+            pp::warning_is_possible(p, pp::PP_WARNING_C2Y)) [[unlikely]]
             pp::counter_extension_warn(
                 p,
                 t->loc); /* (the kernel's __UNIQUE_ID: keep the common case one test) */

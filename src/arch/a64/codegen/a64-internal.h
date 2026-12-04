@@ -14,10 +14,10 @@ static inline void a64_register_name_append(common::tbuf *b, int r, int x)
     } else {
         p[0] = 'w';
     }
-    if (likely(r < 10)) {
+    if (r < 10) [[likely]] {
         p[1] = static_cast<char>('0' + r);
         b->n += 2;
-    } else if (likely(r < 31)) {
+    } else if (r < 31) [[likely]] {
         p[1] = static_cast<char>('0' + r / 10);
         p[2] = static_cast<char>('0' + r % 10);
         b->n += 3;
@@ -38,7 +38,7 @@ static inline a64_record *a64_record_emit(codegen_context *e, int op)
 {
     a64_record *i;
 
-    if (unlikely(e->record_count == e->record_capacity)) {
+    if (e->record_count == e->record_capacity) [[unlikely]] {
         fputs("vcc: function too large\n", stderr);
         abort();
     }
@@ -262,11 +262,11 @@ VPRIV void rp_print(codegen_unit *E);
 /* a counter increment behind the statistics flag: without the switch, one untaken branch */
 #define A64_RECORD_PASS_BEGIN(e)                                               \
     do {                                                                       \
-        if (unlikely((e)->unit->record_statistics))                            \
+        if (e->unit->record_statistics) [[unlikely]]                           \
             rp_snap(e);                                                        \
     } while (0)
 #define A64_RECORD_PASS_END(e, p)                                              \
     do {                                                                       \
-        if (unlikely((e)->unit->record_statistics))                            \
+        if (e->unit->record_statistics) [[unlikely]]                           \
             rp_count(e, p);                                                    \
     } while (0)

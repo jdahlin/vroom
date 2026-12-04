@@ -90,13 +90,13 @@ report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...)
    "expanded from macro" notes at the body token so spelled) */
 static void report_macro_notes_take(cc::Context *c, pp::diag_record *d)
 {
-    if (unlikely(c->dms != nullptr)) {
+    if (c->dms != nullptr) [[unlikely]] {
         if (*c->dms)
             pp::diag_record_macro_set(d, c->dms,
                                       static_cast<uint32_t>(strlen(c->dms)));
         c->dms = nullptr;
     }
-    if (unlikely(c->dfx.s != nullptr)) {
+    if (c->dfx.s != nullptr) [[unlikely]] {
         pp::diag_record_fixit_add(c->p, d, c->dfx.b, c->dfx.e, c->dfx.s,
                                   pp::DIAG_APPLICABILITY_MACHINE);
         c->dfx.s = nullptr;

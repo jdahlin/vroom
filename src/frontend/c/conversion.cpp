@@ -38,8 +38,9 @@ CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
 {
     uint32_t r;
 
-    if (unlikely(kind == cc::AST_CAST_FLOAT_TO_INTEGER) &&
+    if ((kind == cc::AST_CAST_FLOAT_TO_INTEGER) &&
         (r = cc::conversion_float_to_integer_fold(c, n, to)) != UINT32_MAX)
+        [[unlikely]]
         return r;
     r = cc::node_new(c, cc::AST_NODE_CAST, to, AST_NODE(n)->loc);
 
@@ -279,9 +280,8 @@ CC_PRIVATE uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
     uint32_t sl = c->cv_loc;
 
     c->cv_what = static_cast<uint8_t>(what), c->cv_loc = loc;
-    if (unlikely(c->constexpr_init &&
-                 what == cc::CC_CONVERSION_CONTEXT_INITIALIZER) &&
-        !AST_NODE_IS_ERROR(n))
+    if ((c->constexpr_init && what == cc::CC_CONVERSION_CONTEXT_INITIALIZER) &&
+        !AST_NODE_IS_ERROR(n)) [[unlikely]]
         cc::constexpr_conversion_check(c, n, to);
     if (what) {
         n = cc::conversion_check(c, n, to);

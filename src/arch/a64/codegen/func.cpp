@@ -513,7 +513,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
         uint64_t u;
         const uint32_t csm = (1u << 29) - (1u << 19); /* x19-x28 */
 
-        if (unlikely(e->unit->record_statistics))
+        if (e->unit->record_statistics) [[unlikely]]
             rp_count(e, A64_RECORD_PASS_FUNCTION);
         if (!e->unit->cleanups_disabled) {
             A64_RECORD_PASS_BEGIN(e);
@@ -711,7 +711,7 @@ VPRIV void a64_function_finish(codegen_context *e, uint32_t s)
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", align);
     uint32_t dj = 0; /* -g: the next row */
 
-    if (unlikely(e->unit->options->debug) && !(leaf && !ncs && !bp)) {
+    if (e->unit->options->debug && !(leaf && !ncs && !bp)) [[unlikely]] {
         /* (none without prologue instructions, as clang) the function's own line, then its first statement's with prologue_end (as clang) */
         uint32_t f, l, cl;
 

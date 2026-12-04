@@ -622,7 +622,7 @@ cast_parenthesized_parse(cc::Context *c, uint32_t loc)
             uint32_t td = c->tn_tdef, r;
 
             n = cc::cast_expression_parse(c);
-            if (unlikely(bad))
+            if (bad) [[unlikely]]
                 return cc::node_error_new(c, loc);
             r = cc::explicit_cast_build(c, n, ty, loc);
             /* an explicit cast to a typedef in a body: its name on the node's free b (-Wformat) */
@@ -766,7 +766,7 @@ static inline void binary_range_compare_check(cc::Context *c, uint32_t n,
                   (cc::type_size(c, tb) < cw ||
                    AST_TYPE_KIND(c, tb) == cc::AST_TYPE_BOOL);
 
-        if (likely(!na && !nb))
+        if (!na && !nb) [[likely]]
             return;
         if (na && cc::eval(c, x->b, &v) && v.kind == cc::CC_VALUE_INTEGER)
             cc::expression_range_compare_warn(c, n, 1, loc);
@@ -811,7 +811,7 @@ static __attribute__((noinline)) uint32_t binary_operators_parse(cc::Context *c,
             c->cnd -= lg;
             c->dead -= dead;
         }
-        if (unlikely(AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r))) {
+        if (AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r)) [[unlikely]] {
             l = cc::node_error_new(c, loc);
             if (mac)
                 AST_NODE(l)->flags |= cc::AST_NODE_FLAG_FROM_MACRO;
@@ -825,12 +825,12 @@ static __attribute__((noinline)) uint32_t binary_operators_parse(cc::Context *c,
                 cc::expression_logical_constant_check(c, op, l, r, loc);
             else if (lex::token_is_comparison(op) && !mac) {
                 cc::binary_self_compare_check(c, op, l, r, loc);
-                if (unlikely(cc::type_is_pointer(c, AST_NODE(l)->ty) ||
-                             cc::type_is_pointer(c, AST_NODE(r)->ty) ||
-                             cc::type_is_array(c, AST_NODE(l)->ty) ||
-                             cc::type_is_array(c, AST_NODE(r)->ty) ||
-                             cc::type_is_function(c, AST_NODE(l)->ty) ||
-                             cc::type_is_function(c, AST_NODE(r)->ty)))
+                if (cc::type_is_pointer(c, AST_NODE(l)->ty) ||
+                    cc::type_is_pointer(c, AST_NODE(r)->ty) ||
+                    cc::type_is_array(c, AST_NODE(l)->ty) ||
+                    cc::type_is_array(c, AST_NODE(r)->ty) ||
+                    cc::type_is_function(c, AST_NODE(l)->ty) ||
+                    cc::type_is_function(c, AST_NODE(r)->ty)) [[unlikely]]
                     cc::binary_pointer_compare_check(c, op, l, r);
             }
             cc::expression_runtime_warn(c, op, l, r, loc);
@@ -856,7 +856,7 @@ static uint32_t binary_parse(cc::Context *c, int minp)
     uint32_t b = cc::tok(c)->loc, l = cc::cast_expression_parse(c);
     int p = cc::binary_precedence(cc::tok(c)->kind);
 
-    if (likely(!p || p < minp))
+    if (!p || p < minp) [[likely]]
         return l;
     return cc::binary_operators_parse(c, minp, l, b);
 }
@@ -906,7 +906,7 @@ CC_PRIVATE uint32_t conditional_parse(cc::Context *c)
 {
     uint32_t cnd = cc::binary_parse(c, 1);
 
-    if (likely(!cc::token_is(c, lex::LEX_TOKEN_QUESTION)))
+    if (!cc::token_is(c, lex::LEX_TOKEN_QUESTION)) [[likely]]
         return cnd;
     {
         uint32_t b = cc::node_range(c, cnd).b,
@@ -960,7 +960,7 @@ static __attribute__((noinline)) uint32_t assignment_rest_parse(cc::Context *c,
 
         c->uv_asg = 0;
         r = cc::assignment_parse(c);
-        if (unlikely(pend)) {
+        if (pend) [[unlikely]] {
             c->syms[pend].flags &= static_cast<uint32_t>(
                 ~cc::
                     AST_SYMBOL_FLAG_UNINITIALIZED_PENDING); /* (after the right side: "z = z + 1" reads z first) */
@@ -990,7 +990,7 @@ CC_PRIVATE uint32_t assignment_parse(cc::Context *c)
     uint32_t l = cc::conditional_parse(c);
     int op = cc::assignment_operator(cc::tok(c)->kind);
 
-    if (likely(!op))
+    if (!op) [[likely]]
         return l;
     return cc::assignment_rest_parse(c, l, op);
 }
@@ -1004,7 +1004,7 @@ static __attribute__((noinline)) uint32_t comma_rest_parse(cc::Context *c,
 
         cc::next(c);
         r = cc::assignment_parse(c);
-        if (unlikely(AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r))) {
+        if (AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r)) [[unlikely]] {
             l = cc::node_error_new(c, loc);
             continue;
         }
@@ -1023,7 +1023,7 @@ CC_PRIVATE uint32_t expr(cc::Context *c)
 {
     uint32_t l = cc::assignment_parse(c);
 
-    if (likely(!cc::token_is(c, lex::LEX_TOKEN_COMMA)))
+    if (!cc::token_is(c, lex::LEX_TOKEN_COMMA)) [[likely]]
         return l;
     return cc::comma_rest_parse(c, l);
 }

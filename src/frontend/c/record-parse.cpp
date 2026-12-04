@@ -70,7 +70,7 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
     c->tags[ti].flags |= cc::AST_RECORD_FLAG_BEING_DEFINED;
     c->in_struct++;
-    if (unlikely(c->field_uses))
+    if (c->field_uses) [[unlikely]]
         cc::field_uses_def(c, ti);
     cc::token_expect(c, lex::LEX_TOKEN_LEFT_BRACE, "'{'");
     cc::RecoveryPoint rv;
@@ -224,7 +224,7 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
             f.ty = t;
             f.tdef = cc::typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             f.counted_by = d.at.counted_by;
-            f.depr = unlikely(d.at.depr) ? cc::attribute_new(c, &d.at) : 0;
+            f.depr = d.at.depr ? cc::attribute_new(c, &d.at) : 0;
             if (cc::type_is_function(c, t))
                 cc::report_error(c, d.loc,
                                  "field '%.*s' declared as a function",
@@ -262,13 +262,13 @@ __attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
             }
             x->fp[base + nf] = d.at.packed;
             x->fs[base + nf] = f;
-            if (unlikely(c->field_uses) && f.name)
+            if (c->field_uses && f.name) [[unlikely]]
                 cc::field_uses_decl(c, ti, nf, f.name, d.loc);
             x->n = base + ++nf;
             if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
                 break;
         }
-        if (unlikely(!cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)))
+        if (!cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) [[unlikely]]
             cc::record_member_semicolon_expect(c);
     }
     CC_RECOVERY_POP(c, &rv);
@@ -481,8 +481,8 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
                                 "previous definition is here");
             }
         }
-        if (!fixed && unlikely(v < INT32_MIN || v > INT32_MAX) &&
-            c->o->std != 23) {
+        if (!fixed && (v < INT32_MIN || v > INT32_MAX) && c->o->std != 23)
+            [[unlikely]] {
             char b[48];
 
             cc::format_i128(b, sizeof b, v);
@@ -503,7 +503,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, attrs *after,
                                ? cc::type_basic(CC_I64(c, false))
                                : cc::type_basic(CC_I64(c, true)),
                            loc2);
-        if (unlikely(ea.depr))
+        if (ea.depr) [[unlikely]]
             cc::attribute_apply_symbol(c, &c->syms[s], &ea);
         c->syms[s].val = static_cast<int64_t>(v);
         cc::symbol_bind(c, s);
