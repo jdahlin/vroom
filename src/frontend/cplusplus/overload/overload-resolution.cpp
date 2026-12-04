@@ -547,8 +547,10 @@ analysis_result semantic_analysis::best_viable_function(
               n >= first + entity_table[c.function]
                                .details()
                                .unknown_defaults_through);
+        /* (the parameters before the first declared with one have none) */
         if (assumed)
-            defaults = count;
+            defaults = count -
+                       entity_table[c.function].details().unknown_defaults_from;
         viability v = viability::viable;
         /* [over.match.viable]/2: "If there are m arguments in the list, all
            candidate functions having exactly m parameters are viable.  A

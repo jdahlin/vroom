@@ -829,6 +829,11 @@ struct entity_details {
        unordered_map(n, hf = hasher(), eql = key_equal()) for a hasher with
        no default constructor, called with hf) */
     uint32_t unknown_defaults_through = 0;
+    /* ... the position of its first parameter declared with a default
+       argument: those before it have none, known or not ([dcl.fct.default]/4:
+       llvm-libc++'s unordered_map(n, hf = hasher(), eql = key_equal()) is
+       no default constructor, whatever its defaults are) */
+    uint32_t unknown_defaults_from = 0;
     /* a class: the copy assignment operators it declares
        ([class.copy.assign]/1) not deleted on their first declaration */
     uint32_t user_copy_assignments = 0;

@@ -427,6 +427,12 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             if (r != analysis_result::well_formed) {
                 unsupported.resize(unsupported_before);
                 r = analysis_result::well_formed;
+                uint32_t written_from = 0;
+                while (written_from < p.count &&
+                       !function_parameters[written_from].default_argument)
+                    written_from++;
+                entity_table[p.function].set(
+                    &entity_details::unknown_defaults_from, written_from);
                 /* the defaults of the last parameters alone, fewer each
                    time, until they are analysed: those before stay
                    unknown */
