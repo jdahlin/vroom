@@ -160,8 +160,9 @@ struct walk_state {
         *eh_pad; /* per node (VIR: per block) */
     uint32_t eh_pad_capacity;
     uint8_t eh_fn, eh_in_pads;
-    uint32_t eh_action
-        [WALK_CLEANUP_MAX]; /* VIR's lowering: per landing pad node, its call site action (eh_vir) */
+    uint32_t *
+        eh_action; /* VIR's lowering: per landing pad node (per block, as eh_pad), its call site action (eh_vir) */
+    uint32_t eh_action_capacity;
     uint8_t eh_vir;
     codegen_eh_lsda
         eh_lsda; /* the catch types and actions (codegen/eh-table.cpp) */

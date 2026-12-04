@@ -588,18 +588,17 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         memset(&W->eh_lsda, 0, sizeof W->eh_lsda);
         W->eh_in_pads = 0;
         W->eh_fn = (f->flags & vir::VIR_FUNCTION_FLAG_EH) != 0;
-        if (W->eh_fn && f->block_count + 1 >= WALK_CLEANUP_MAX) {
-            snprintf(V->failure_detail, sizeof V->failure_detail, "blocks=%u",
-                     f->block_count);
-            *why = VIRBUILD_FAILURE(exceptions_lowering);
-            e->vir_try = false;
-            return false;
-        }
+        /* (per block, no limit: a function of thousands of invokes) */
         if (W->eh_fn) {
             W->eh_pad = static_cast<uint32_t *>(
                 common::vector_reserve(W->eh_pad, &W->eh_pad_capacity,
                                        f->block_count + 1, sizeof *W->eh_pad));
             memset(W->eh_pad, 0, (f->block_count + 1) * sizeof *W->eh_pad);
+            W->eh_action = static_cast<uint32_t *>(common::vector_reserve(
+                W->eh_action, &W->eh_action_capacity, f->block_count + 1,
+                sizeof *W->eh_action));
+            memset(W->eh_action, 0,
+                   (f->block_count + 1) * sizeof *W->eh_action);
         }
     }
     if (ms && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
