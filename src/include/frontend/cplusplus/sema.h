@@ -344,6 +344,37 @@ enum class entity_kind : uint8_t {
     block_scope,
 };
 
+class semantic_analysis;
+
+/*
+ * An entity_index known to be an entity of kind K: the index of an
+ * enumeration is an EnumIndex, which a function that needs an enumeration
+ * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
+ * kind) makes one, so a function taking an EnumIndex checks nothing.
+ */
+template <entity_kind K> class EntityIndexOf
+{
+  public:
+    EntityIndexOf() = default;
+    entity_index index() const
+    {
+        return value;
+    }
+    explicit operator bool() const
+    {
+        return static_cast<bool>(value);
+    }
+    friend bool operator==(EntityIndexOf, EntityIndexOf) = default;
+
+  private:
+    friend class semantic_analysis;
+    explicit EntityIndexOf(entity_index checked) : value(checked)
+    {
+    }
+    entity_index value{};
+};
+using EnumIndex = EntityIndexOf<entity_kind::enumeration>;
+
 /*
  * What [abi:mangle.template-arg] spells of a value-dependent argument
  * (entity_kind::dependent_value), in the entity's value: the form in the
@@ -5565,8 +5596,12 @@ class semantic_analysis
        type an integral type promotes to */
     fundamental_type integral_promotion(const expression_meaning &m) const;
     fundamental_type promotion_of(fundamental_type t) const;
-    /* the enumeration t, 0 if t is no complete enumeration */
-    entity_index enumeration_of(qualified_type t) const;
+    /* e as an enumeration, none if it is no enumeration */
+    optional<EnumIndex> as_enumeration(entity_index e) const;
+    /* the enumeration t is the type of, complete or not */
+    optional<EnumIndex> as_enumeration(qualified_type t) const;
+    /* the enumeration t, none if t is no complete enumeration */
+    optional<EnumIndex> enumeration_of(qualified_type t) const;
     /* the properties of t's enumeration, complete or not;
        no_enum_properties if t is no enumeration type */
     const EnumProperties &enum_properties(qualified_type t) const;

@@ -299,13 +299,28 @@ semantic_analysis::integral_promotion(const expression_meaning &m) const
     return to;
 }
 
-entity_index semantic_analysis::enumeration_of(qualified_type t) const
+optional<EnumIndex> semantic_analysis::as_enumeration(entity_index e) const
 {
-    const struct type record = type_table[t.unqualified()];
-    if (record.kind != type_kind::enumeration ||
-        !entity_table[record.entity].enum_properties().complete())
-        return 0;
-    return record.entity;
+    if (entity_table[e].kind != entity_kind::enumeration)
+        return none_value;
+    return EnumIndex(e);
+}
+
+optional<EnumIndex> semantic_analysis::as_enumeration(qualified_type t) const
+{
+    const struct type &record = type_table[t.unqualified()];
+    if (record.kind != type_kind::enumeration)
+        return none_value;
+    return as_enumeration(record.entity);
+}
+
+optional<EnumIndex> semantic_analysis::enumeration_of(qualified_type t) const
+{
+    optional<EnumIndex> found = as_enumeration(t);
+    if (found &&
+        !entity_table[found.value().index()].enum_properties().complete())
+        return none_value;
+    return found;
 }
 
 const EnumProperties &semantic_analysis::enum_properties(qualified_type t) const
@@ -331,8 +346,7 @@ bool semantic_analysis::unscoped_enumeration(qualified_type t) const
    underlying type's is */
 bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
 {
-    entity_index e = enumeration_of(m.type);
-    if (!e)
+    if (!enumeration_of(m.type))
         return false;
     m.type = qualified_type::make(
         type_table.fundamental(enum_properties(m.type).underlying), cv_none);
@@ -372,7 +386,7 @@ void semantic_analysis::enumeration_operands(expression_meaning &a,
                                              expression_meaning &b,
                                              bool comparison)
 {
-    entity_index x = enumeration_of(a.type), y = enumeration_of(b.type);
+    optional<EnumIndex> x = enumeration_of(a.type), y = enumeration_of(b.type);
     if (comparison && x && x == y && scoped_enumeration(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);
@@ -897,7 +911,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             m.type = to;
             return analysis_result::well_formed;
         }
-        entity_index e = enumeration_of(m.type);
+        optional<EnumIndex> e = enumeration_of(m.type);
         if (target.kind == type_kind::enumeration || !e) {
             if (!enumeration_of(to) && target.kind == type_kind::enumeration)
                 return not_supported_because(

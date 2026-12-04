@@ -276,8 +276,8 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            resulting value is the same as converting the original value to
            the underlying type of the enumeration ([conv.fpint]), and
            subsequently to the enumeration type." */
-        entity_index e = enumeration_of(to);
-        if (!e)
+        optional<EnumIndex> enumeration = enumeration_of(to);
+        if (!enumeration)
             return not_supported_because(
                 at, "dcl.enum",
                 "a cast to an enumeration type that is not known");
@@ -321,11 +321,13 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            no core constant expression ([expr.const]/5); the evaluator's
            conversion has the same rule for an operand known only there */
         fundamental_type from = fundamental_of(m.type);
-        if (!enum_properties(to).fixed_underlying && entity_table[e].defined &&
+        if (!enum_properties(to).fixed_underlying &&
+            entity_table[enumeration.value().index()].defined &&
             m.evaluation == constness::constant &&
             fundamental_type_is_integral(from)) {
             __int128 n = integer_value(tokens.files.behavior, from, m.value);
-            if (!enumeration_holds(entity_table[e], n))
+            if (!enumeration_holds(entity_table[enumeration.value().index()],
+                                   n))
                 m.evaluation = constness::not_constant;
         }
         convert_arithmetic(m, enum_properties(to).underlying);

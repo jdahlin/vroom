@@ -2298,7 +2298,7 @@ analysis_result semantic_analysis::overloaded_operator(
            resolution for an operator @, its return type shall be cv bool" */
         qualified_type result =
             qualified_type::make(type.operand.unqualified(), cv_none);
-        entity_index result_enum = enumeration_of(result);
+        optional<EnumIndex> result_enum = enumeration_of(result);
         /* [impl.clang] an integral or unscoped enumeration type is accepted
            too (V8's `int operator==`), with a warning there: != converts it
            to bool below, == keeps it.  Not in a substitution, where clang
@@ -2306,8 +2306,9 @@ analysis_result semantic_analysis::overloaded_operator(
         bool accepted_extension =
             !substituting &&
             (is_integral(result) ||
-             (result_enum &&
-              !entity_table[result_enum].enum_properties().scoped));
+             (result_enum && !entity_table[result_enum.value().index()]
+                                  .enum_properties()
+                                  .scoped));
         if (fundamental_of(result) != fundamental_type::bool_ &&
             !accepted_extension)
             return ill_formed(n,
