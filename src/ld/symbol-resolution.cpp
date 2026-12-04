@@ -133,10 +133,10 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
                              o->path, o->string_table + y->st_name);
         else if (y->st_shndx == ld::SHN_UNDEF) {
             if (bind != ld::STB_WEAK &&
-                !atomic_load_explicit(&gs->strong_reference,
-                                      memory_order_relaxed))
-                atomic_store_explicit(&gs->strong_reference, 1,
-                                      memory_order_relaxed);
+                !std::atomic_load_explicit(&gs->strong_reference,
+                                           std::memory_order_relaxed))
+                std::atomic_store_explicit(&gs->strong_reference, 1,
+                                           std::memory_order_relaxed);
         } else
             /* lld Symbol::compare: a strong definition beats a common one, which beats a weak one */
             ld::atomic_u64_min(
@@ -213,8 +213,8 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
             s->dsym = ds->idx;
             s->type = y->st_info & 15;
             s->size = y->st_size;
-            atomic_store_explicit(&ctx->dso.dsos.v[ds->dso]->used, true,
-                                  memory_order_relaxed);
+            std::atomic_store_explicit(&ctx->dso.dsos.v[ds->dso]->used, true,
+                                       std::memory_order_relaxed);
         }
         return;
     }

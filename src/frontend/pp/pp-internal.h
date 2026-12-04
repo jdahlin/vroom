@@ -27,7 +27,7 @@
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -102,9 +102,9 @@ struct IncludeAnswer;
 
 struct Skeleton {
     const pp::DirectiveSpan *directives;
-    _Atomic(const pp::Macro *)
+    std::atomic<const pp::Macro *>
         *macros; /* per directive: the #define's macro, built once */
-    _Atomic(const pp::IncludeAnswer *) *
+    std::atomic<const pp::IncludeAnswer *> *
         include_answers; /* per directive: #include "x" / <x>, its last answer */
     uint32_t directive_count;
     uint32_t guard_macro;      /* controlling macro id, 0 if none */
@@ -510,7 +510,7 @@ static inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
 VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
-extern _Atomic size_t shared_region_used;
+extern std::atomic<size_t> shared_region_used;
 VPRIV void *shared_allocate(size_t n);
 VPRIV const char *shared_base(void);
 VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh);

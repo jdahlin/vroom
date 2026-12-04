@@ -20,7 +20,7 @@
 #include "common/literal.h"
 #include <pthread.h>
 #include <sched.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,7 +44,7 @@ struct TaskLoop {
     port::TaskItemFn *fn;
     void *arg;
     size_t n;
-    atomic_size_t next;
+    std::atomic<size_t> next;
     /* items taken per claim of next: 1, or for VTASK_SMALL_ITEMS about
        VTASK_CLAIM_NS of them (one atomic add per item was 42% of linking
        V8's mksnapshot, its threads contending for the index) */
@@ -342,8 +342,8 @@ static void loop_run(port::TaskLoop *l)
 {
     size_t i;
 
-    while ((i = atomic_fetch_add_explicit(&l->next, l->chunk,
-                                          memory_order_relaxed)) < l->n) {
+    while ((i = std::atomic_fetch_add_explicit(
+                &l->next, l->chunk, std::memory_order_relaxed)) < l->n) {
         size_t end = l->n;
         if (l->chunk < end - i)
             end = i + l->chunk;
@@ -473,7 +473,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     l.arg = arg;
     l.n = n;
     l.chunk = chunk;
-    atomic_init(&l.next, i);
+    std::atomic_init(&l.next, i);
     l.want = helpers;
     l.active = 0;
     pthread_cond_init(&l.done, nullptr);

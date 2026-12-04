@@ -280,10 +280,10 @@ static void header_cache_entry_apply(pp::Context *p,
     if (p->output_mode != 2 || !e->has_content)
         p->owed_spacing =
             e->owed_spacing_at_end; /* (tokens: when the replay is done) */
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.hit, 1,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.bytes_replayed,
-                              e->total_length, memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.hit, 1,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.bytes_replayed,
+                                   e->total_length, std::memory_order_relaxed);
 }
 
 static void header_cache_miss_explain(const pp::Context *p,
@@ -353,10 +353,10 @@ static void header_cache_miss_explain(const pp::Context *p,
 /* replay a matching entry for this #include; true if done */
 VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
 {
-    static _Atomic int dbg_ = -1;
+    static std::atomic<int> dbg_ = -1;
     int dbg;
     const pp::HeaderCacheEntry *h =
-        atomic_load_explicit(&k->head, memory_order_acquire);
+        std::atomic_load_explicit(&k->head, std::memory_order_acquire);
 
     p->child_verdict_generation++; /* (child entry verdicts are for one state) */
     for (const pp::HeaderCacheEntry *e = h; e; e = e->next_variant)
@@ -364,9 +364,10 @@ VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
             pp::header_cache_entry_apply(p, e);
             return true;
         }
-    if ((dbg = atomic_load_explicit(&dbg_, memory_order_relaxed)) < 0)
-        atomic_store_explicit(&dbg_, dbg = getenv("VPP_HC_DEBUG") != nullptr,
-                              memory_order_relaxed);
+    if ((dbg = std::atomic_load_explicit(&dbg_, std::memory_order_relaxed)) < 0)
+        std::atomic_store_explicit(&dbg_,
+                                   dbg = getenv("VPP_HC_DEBUG") != nullptr,
+                                   std::memory_order_relaxed);
     if (dbg && h)
         pp::header_cache_miss_explain(p, k, h);
     return false;

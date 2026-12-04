@@ -237,8 +237,8 @@ struct HeaderCacheKey {
     uint32_t signature, file_depth;
     int32_t search_directory;
     uint8_t is_system;
-    _Atomic(pp::HeaderCacheEntry *) head;
-    _Atomic uint32_t variant_count;
+    std::atomic<pp::HeaderCacheEntry *> head;
+    std::atomic<uint32_t> variant_count;
 };
 
 /* recording, per TU */
@@ -308,10 +308,10 @@ inline constexpr auto PP_HEADER_CACHE_COUNTER_READ_MAX = 65536u;
 /* ---------------- header cache: shared table ---------------- */
 
 struct HeaderCacheStatisticsCounters {
-    _Atomic unsigned long hit, miss, rec, uncacheable, full, bytes_replayed,
-        bytes_rec, mem;
-    _Atomic unsigned long nru, nrv, ndl, nfe, nvalid, nchecked;
-    _Atomic unsigned long b_rd, b_dl, b_once, b_fe, b_text, b_seg,
+    std::atomic<unsigned long> hit, miss, rec, uncacheable, full,
+        bytes_replayed, bytes_rec, mem;
+    std::atomic<unsigned long> nru, nrv, ndl, nfe, nvalid, nchecked;
+    std::atomic<unsigned long> b_rd, b_dl, b_once, b_fe, b_text, b_seg,
         b_ent; /* bytes stored, by kind */
 };
 

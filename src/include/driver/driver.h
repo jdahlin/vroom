@@ -74,10 +74,10 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 int tokens_compare(const char *ours, size_t on, const char *refpath);
 /* -c phase totals (ns): cc_run (pp + parse + codegen; driver_emit_nanoseconds: codegen
  * + assembler alone), finishing and writing objects; object bytes */
-extern _Atomic unsigned long long compile_nanoseconds, emit_nanoseconds,
+extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes;
 /* -c totals: tokens the parser took from pp_token_next, tokens skipped (decl cache) */
-extern _Atomic unsigned long long tokens_taken, tokens_skipped;
+extern std::atomic<unsigned long long> tokens_taken, tokens_skipped;
 
 /* per-thread instruction/cycle totals by phase (vperf.h), summed over the
  * jobs this thread ran: cc_run (pp + parse + sema + codegen), codegen_unit_emit alone

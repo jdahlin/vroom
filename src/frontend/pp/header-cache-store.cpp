@@ -14,17 +14,19 @@ VPRIV void *header_cache_allocate(pp::Context *p, size_t n)
 }
 
 constexpr auto PP_HEADER_CACHE_CHUNK_TABLE_BITS = 22;
-static _Atomic(const pp::HeaderCacheChunk *) *_Atomic header_cache_chunk_table;
+static std::atomic<std::atomic<const pp::HeaderCacheChunk *> *>
+    header_cache_chunk_table;
 static pthread_once_t header_cache_chunk_once = PTHREAD_ONCE_INIT;
 
 static void header_cache_chunk_table_init(void)
 {
-    atomic_store_explicit(&pp::header_cache_chunk_table,
-                          static_cast<_Atomic(const pp::HeaderCacheChunk *) *>(
-                              pp::address_space_reserve(
-                                  sizeof(_Atomic(const pp::HeaderCacheChunk *))
-                                  << PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
-                          memory_order_release);
+    std::atomic_store_explicit(
+        &pp::header_cache_chunk_table,
+        static_cast<std::atomic<const pp::HeaderCacheChunk *> *>(
+            pp::address_space_reserve(
+                sizeof(std::atomic<const pp::HeaderCacheChunk *>)
+                << PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
+        std::memory_order_release);
 }
 
 static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
@@ -54,18 +56,18 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
     uint64_t h = pp::header_cache_chunk_hash(a, bytes, esz);
     pp::HeaderCacheChunk *mine = nullptr;
 
-    if (unlikely(!atomic_load_explicit(&pp::header_cache_chunk_table,
-                                       memory_order_acquire)))
+    if (unlikely(!std::atomic_load_explicit(&pp::header_cache_chunk_table,
+                                            std::memory_order_acquire)))
         pthread_once(&pp::header_cache_chunk_once,
                      pp::header_cache_chunk_table_init);
     const pp::HeaderCacheChunk **cc = &p->chunk_cache_by_hash[h >> 52];
-    _Atomic(const pp::HeaderCacheChunk *) *tab;
+    std::atomic<const pp::HeaderCacheChunk *> *tab;
 
     if (*cc && (*cc)->h == h && (*cc)->n == n && (*cc)->element_size == esz &&
         !memcmp(pp::header_chunk_data((*cc)), a, bytes))
         return *cc;
-    tab = atomic_load_explicit(&pp::header_cache_chunk_table,
-                               memory_order_relaxed);
+    tab = std::atomic_load_explicit(&pp::header_cache_chunk_table,
+                                    std::memory_order_relaxed);
 
     for (uint32_t i = static_cast<uint32_t>(
                       h >> (64 - PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
@@ -73,7 +75,7 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
          k < 64;
          i = (i + 1) & ((1u << PP_HEADER_CACHE_CHUNK_TABLE_BITS) - 1), k++) {
         const pp::HeaderCacheChunk *e =
-            atomic_load_explicit(&tab[i], memory_order_acquire);
+            std::atomic_load_explicit(&tab[i], std::memory_order_acquire);
 
         if (!e) {
             if (!mine) {
@@ -86,9 +88,9 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
                 memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
                 memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
             }
-            if (atomic_compare_exchange_strong_explicit(&tab[i], &e, mine,
-                                                        memory_order_acq_rel,
-                                                        memory_order_acquire))
+            if (std::atomic_compare_exchange_strong_explicit(
+                    &tab[i], &e, mine, std::memory_order_acq_rel,
+                    std::memory_order_acquire))
                 return *cc = mine;
         }
         if (e->h == h && e->n == n && e->element_size == esz &&

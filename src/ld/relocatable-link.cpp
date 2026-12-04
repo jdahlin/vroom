@@ -535,7 +535,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     eh->e_shentsize = sizeof(ld::elf_section_header);
     eh->e_shnum = static_cast<uint16_t>(ctx->relocatable.section_header_count);
     eh->e_shstrndx = static_cast<uint16_t>(ctx->relocatable.shstrtab_index);
-    if (atomic_load(&ctx->diagnostics.error_count)) {
+    if (std::atomic_load(&ctx->diagnostics.error_count)) {
         munmap(ctx->relocatable.image, fsize);
         return 1;
     }
@@ -549,7 +549,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         ld::object_unmap(object);
     ld::global_table_free(ctx);
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
-    if (rc || atomic_load(&ctx->diagnostics.error_count)) {
+    if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
     } else {
         return 0;

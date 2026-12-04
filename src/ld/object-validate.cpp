@@ -237,8 +237,8 @@ VPRIV void object_parse(void *arg, size_t i)
     }
     uint16_t m0 = 0;
 
-    if (!atomic_compare_exchange_strong(&ctx->inputs.machine, &m0,
-                                        eh->e_machine) &&
+    if (!std::atomic_compare_exchange_strong(&ctx->inputs.machine, &m0,
+                                             eh->e_machine) &&
         m0 != eh->e_machine) {
         const char *selected;
         if (eh->e_machine == 62) {

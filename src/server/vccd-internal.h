@@ -24,7 +24,7 @@
 #if defined(__GLIBC__) && !defined(__APPLE__)
 #define posix_spawn_file_actions_addchdir posix_spawn_file_actions_addchdir_np
 #endif
-#include <stdatomic.h>
+#include <atomic>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -117,16 +117,16 @@ extern char tool_directory[4096];
 extern int queue_fds[VCCD_QUEUE_SIZE];
 extern unsigned queue_head, queue_tail;
 extern pthread_mutex_t queue_lock;
-extern _Atomic int active_count;
-extern _Atomic unsigned long flush_count;
+extern std::atomic<int> active_count;
+extern std::atomic<unsigned long> flush_count;
 extern int restart_argc, listen_fd;
 extern char **restart_argv;
 extern const char *socket_path;
-extern _Atomic int generation_restart_pending;
-extern atomic_ulong probe_count, probe_compile_count, forward_count,
-    spawn_count, preprocess_count, compile_count, failure_count, fallback_count,
-    archive_count, link_count, host_count, objcopy_count, recipe_count,
-    recipe_declined_count;
+extern std::atomic<int> generation_restart_pending;
+extern std::atomic<unsigned long> probe_count, probe_compile_count,
+    forward_count, spawn_count, preprocess_count, compile_count, failure_count,
+    fallback_count, archive_count, link_count, host_count, objcopy_count,
+    recipe_count, recipe_declined_count;
 
 /* functions that cross a file */
 VPRIV const char *request_input_find(const struct vccd::Request *r);

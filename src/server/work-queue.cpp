@@ -32,7 +32,7 @@ VPRIV bool queue_push(int fd)
     close(fd);
     return false;
 }
-_Atomic int active_count;
+std::atomic<int> active_count;
 VPRIV int queue_pop(void)
 {
     int fd;
@@ -41,7 +41,7 @@ VPRIV int queue_pop(void)
     while (vccd::queue_head == vccd::queue_tail)
         pthread_cond_wait(&vccd::queue_condition, &vccd::queue_lock);
     fd = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
-    atomic_fetch_add(
+    std::atomic_fetch_add(
         &vccd::active_count,
         1); /* under the lock: vccd_server_drain_exit never sees it in neither place */
     return fd;
@@ -54,7 +54,7 @@ VPRIV int queue_pop_try(void)
     VLOCK(vccd::queue_lock);
     if (vccd::queue_head == vccd::queue_tail)
         return -1;
-    atomic_fetch_add(&vccd::active_count, 1);
+    std::atomic_fetch_add(&vccd::active_count, 1);
     return vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
 }
 

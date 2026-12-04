@@ -17,7 +17,7 @@
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stdarg.h>
-#include <stdatomic.h>
+#include <atomic>
 
 #include "frontend/lex/lex.h"
 
@@ -507,7 +507,8 @@ void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::ptok *t);
 const char *token_spell(const pp::ptok *t, char *buf, size_t *len);
 
 /* VPP_TIME counters (include.cpp): include lookups, guard skips */
-extern _Atomic unsigned long include_lookup_count, include_guard_skip_count;
+extern std::atomic<unsigned long> include_lookup_count,
+    include_guard_skip_count;
 
 } // namespace pp
 #endif

@@ -23,7 +23,7 @@
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
 #include <pthread.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,25 +78,26 @@ struct Snapshot {
 struct SnapshotNode {
     const void *element;
     unsigned counter;
-    driver::SnapshotNode *_Atomic children;
+    std::atomic<driver::SnapshotNode *> children;
     driver::SnapshotNode *sibling;
     driver::SnapshotNode *parent;
-    _Atomic uint32_t visits;
-    driver::Snapshot *_Atomic snapshot;
+    std::atomic<uint32_t> visits;
+    std::atomic<driver::Snapshot *> snapshot;
 };
 
 struct SnapshotRoot;
-static struct SnapshotRoot {
+struct SnapshotRoot {
     uint64_t signature;
     driver::SnapshotNode node;
     driver::SnapshotRoot *next;
-} *_Atomic snapshot_roots;
+};
+static std::atomic<SnapshotRoot *> snapshot_roots;
 
-static _Atomic uint64_t snapshot_memory_used, snapshot_memory_limit;
-static _Atomic unsigned long snapshot_take_count, snapshot_restore_count,
+static std::atomic<uint64_t> snapshot_memory_used, snapshot_memory_limit;
+static std::atomic<unsigned long> snapshot_take_count, snapshot_restore_count,
     snapshot_region_count;
 static int snapshot_disabled;
-static _Atomic uint64_t snapshot_tokens_skipped;
+static std::atomic<uint64_t> snapshot_tokens_skipped;
 
 /* ---------------- the arrays of a cc ---------------- */
 
@@ -320,11 +321,11 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
 
 static bool snapshot_memory_reserve(size_t n)
 {
-    uint64_t m = atomic_fetch_add_explicit(&driver::snapshot_memory_used, n,
-                                           memory_order_relaxed);
+    uint64_t m = std::atomic_fetch_add_explicit(&driver::snapshot_memory_used,
+                                                n, std::memory_order_relaxed);
 
-    return m + n <= atomic_load_explicit(&driver::snapshot_memory_limit,
-                                         memory_order_relaxed);
+    return m + n <= std::atomic_load_explicit(&driver::snapshot_memory_limit,
+                                              std::memory_order_relaxed);
 }
 
 static void *snapshot_allocate(size_t n)
@@ -343,7 +344,7 @@ snapshot_ancestor_find(const driver::SnapshotNode *n)
 {
     for (n = n->parent; n; n = n->parent) {
         const driver::Snapshot *s =
-            atomic_load_explicit(&n->snapshot, memory_order_acquire);
+            std::atomic_load_explicit(&n->snapshot, std::memory_order_acquire);
 
         if (s)
             return s;
@@ -549,16 +550,17 @@ static driver::SnapshotNode *snapshot_root_get(uint64_t sig)
     driver::SnapshotRoot *r, *h;
 
     for (;;) {
-        h = atomic_load_explicit(&driver::snapshot_roots, memory_order_acquire);
+        h = std::atomic_load_explicit(&driver::snapshot_roots,
+                                      std::memory_order_acquire);
         for (r = h; r; r = r->next)
             if (r->signature == sig)
                 return &r->node;
         r = static_cast<driver::SnapshotRoot *>(calloc(1, sizeof(*r)));
         r->signature = sig;
         r->next = h;
-        if (atomic_compare_exchange_strong_explicit(&driver::snapshot_roots, &h,
-                                                    r, memory_order_acq_rel,
-                                                    memory_order_acquire))
+        if (std::atomic_compare_exchange_strong_explicit(
+                &driver::snapshot_roots, &h, r, std::memory_order_acq_rel,
+                std::memory_order_acquire))
             return &r->node;
         free(r);
     }
@@ -571,7 +573,7 @@ static driver::SnapshotNode *snapshot_node_child(driver::SnapshotNode *n,
     driver::SnapshotNode *h, *x;
 
     for (;;) {
-        h = atomic_load_explicit(&n->children, memory_order_acquire);
+        h = std::atomic_load_explicit(&n->children, std::memory_order_acquire);
         for (x = h; x; x = x->sibling)
             if (x->element == e && x->counter == ctr)
                 return x;
@@ -582,9 +584,9 @@ static driver::SnapshotNode *snapshot_node_child(driver::SnapshotNode *n,
         x->counter = ctr;
         x->parent = n;
         x->sibling = h;
-        if (atomic_compare_exchange_strong_explicit(&n->children, &h, x,
-                                                    memory_order_acq_rel,
-                                                    memory_order_acquire))
+        if (std::atomic_compare_exchange_strong_explicit(
+                &n->children, &h, x, std::memory_order_acq_rel,
+                std::memory_order_acquire))
             return x;
         free(x);
     }
@@ -596,8 +598,8 @@ static void snapshot_environment_read(void)
 {
     const char *m = getenv("VCC_DC_MAX_MB");
 
-    atomic_store(&driver::snapshot_memory_limit, (uint64_t)(m ? atoll(m) : 256)
-                                                     << 20);
+    std::atomic_store(&driver::snapshot_memory_limit,
+                      (uint64_t)(m ? atoll(m) : 256) << 20);
     driver::snapshot_disabled = getenv("VCC_NODC") != nullptr;
 }
 
@@ -621,9 +623,9 @@ void declaration_cache_begin(cc::Context *c)
 void declaration_cache_end(cc::Context *c)
 {
     if (c->dc)
-        atomic_fetch_add_explicit(&driver::snapshot_tokens_skipped,
-                                  pp::skipped_token_count(c->p),
-                                  memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&driver::snapshot_tokens_skipped,
+                                       pp::skipped_token_count(c->p),
+                                       std::memory_order_relaxed);
     free(c->dc);
     c->dc = nullptr;
 }
@@ -631,13 +633,13 @@ void declaration_cache_end(cc::Context *c)
 void declaration_cache_materialize(cc::Context *c)
 {
     driver::DeclarationCacheState *d = c->dc;
-    const driver::Snapshot *s =
-        atomic_load_explicit(&d->target->snapshot, memory_order_acquire);
+    const driver::Snapshot *s = std::atomic_load_explicit(
+        &d->target->snapshot, std::memory_order_acquire);
 
     d->stale = false;
     driver::snapshot_restore(c, s, d->location_base);
-    atomic_fetch_add_explicit(&driver::snapshot_restore_count, 1,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&driver::snapshot_restore_count, 1,
+                                   std::memory_order_relaxed);
 }
 
 static void snapshot_mark_dead(cc::Context *c)
@@ -690,27 +692,29 @@ void declaration_cache_boundary_slow(cc::Context *c)
             d->position = E->pos;
             d->node = driver::snapshot_node_child(d->node, E->e,
                                                   d->open_event.ctr, true);
-            atomic_fetch_add_explicit(&d->node->visits, 1,
-                                      memory_order_relaxed);
+            std::atomic_fetch_add_explicit(&d->node->visits, 1,
+                                           std::memory_order_relaxed);
             if (!d->stale && !c->dr_on &&
-                atomic_load_explicit(&d->node->visits, memory_order_relaxed) >=
-                    2 &&
-                !atomic_load_explicit(&d->node->snapshot,
-                                      memory_order_acquire) &&
+                std::atomic_load_explicit(&d->node->visits,
+                                          std::memory_order_relaxed) >= 2 &&
+                !std::atomic_load_explicit(&d->node->snapshot,
+                                           std::memory_order_acquire) &&
                 !c->errors && !c->ndiag && !pp::error_count(c->p) &&
-                atomic_load_explicit(&driver::snapshot_memory_used,
-                                     memory_order_relaxed) <
-                    atomic_load_explicit(&driver::snapshot_memory_limit,
-                                         memory_order_relaxed)) {
+                std::atomic_load_explicit(&driver::snapshot_memory_used,
+                                          std::memory_order_relaxed) <
+                    std::atomic_load_explicit(&driver::snapshot_memory_limit,
+                                              std::memory_order_relaxed)) {
                 driver::Snapshot *s = driver::snapshot_take(c, d->node,
                                                             d->location_base),
                                  *z = nullptr;
 
-                if (s && atomic_compare_exchange_strong_explicit(
-                             &d->node->snapshot, &z, s, memory_order_release,
-                             memory_order_relaxed))
-                    atomic_fetch_add_explicit(&driver::snapshot_take_count, 1,
-                                              memory_order_relaxed);
+                if (s &&
+                    std::atomic_compare_exchange_strong_explicit(
+                        &d->node->snapshot, &z, s, std::memory_order_release,
+                        std::memory_order_relaxed))
+                    std::atomic_fetch_add_explicit(&driver::snapshot_take_count,
+                                                   1,
+                                                   std::memory_order_relaxed);
             }
         }
         /* tk[0] is the first token of a replayed region whose state is known: skip it */
@@ -718,12 +722,14 @@ void declaration_cache_boundary_slow(cc::Context *c)
             driver::SnapshotNode *x = driver::snapshot_node_child(
                 d->node, d->open_event.e, d->open_event.ctr, false);
 
-            if (x && atomic_load_explicit(&x->snapshot, memory_order_acquire) &&
+            if (x &&
+                std::atomic_load_explicit(&x->snapshot,
+                                          std::memory_order_acquire) &&
                 pp::top_region_skip(c->p)) {
                 d->stale = true;
                 d->target = x;
-                atomic_fetch_add_explicit(&driver::snapshot_region_count, 1,
-                                          memory_order_relaxed);
+                std::atomic_fetch_add_explicit(&driver::snapshot_region_count,
+                                               1, std::memory_order_relaxed);
                 cc::token_fetch_out_of_line(
                     c, &c->tk[0]); /* (a pragma restores first) */
                 continue;
@@ -740,11 +746,12 @@ void declaration_cache_statistics_format(char *buf, size_t n)
     snprintf(buf, n,
              "decl cache: %lu restores, %lu regions (%.1f M tokens) skipped, "
              "%lu snapshots, %.1f MB",
-             atomic_load(&driver::snapshot_restore_count),
-             atomic_load(&driver::snapshot_region_count),
-             (double)atomic_load(&driver::snapshot_tokens_skipped) / 1e6,
-             atomic_load(&driver::snapshot_take_count),
-             (double)atomic_load(&driver::snapshot_memory_used) / (1 << 20));
+             std::atomic_load(&driver::snapshot_restore_count),
+             std::atomic_load(&driver::snapshot_region_count),
+             (double)std::atomic_load(&driver::snapshot_tokens_skipped) / 1e6,
+             std::atomic_load(&driver::snapshot_take_count),
+             (double)std::atomic_load(&driver::snapshot_memory_used) /
+                 (1 << 20));
 }
 
 } // namespace driver

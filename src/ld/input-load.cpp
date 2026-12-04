@@ -147,17 +147,17 @@ VPRIV void global_table_init(ld::Context *ctx)
         cap *= 2;
     ctx->symbols.slot_mask = cap - 1;
     ctx->symbols.slot_names =
-        static_cast<_Atomic(const char *) *>(ld::region_large_alloc(
+        static_cast<std::atomic<const char *> *>(ld::region_large_alloc(
             static_cast<size_t>(cap) * sizeof(*ctx->symbols.slot_names)));
     ctx->symbols.slot_words =
-        static_cast<_Atomic(uint64_t) *>(ld::region_large_alloc(
+        static_cast<std::atomic<uint64_t> *>(ld::region_large_alloc(
             static_cast<size_t>(cap) * sizeof(*ctx->symbols.slot_words)));
     ctx->symbols.names = static_cast<const char **>(ld::region_large_alloc(
         static_cast<size_t>(cap) * sizeof(*ctx->symbols.names)));
     ctx->symbols.globals =
         static_cast<ld::GlobalSymbol *>(ld::region_large_alloc(
             static_cast<size_t>(cap) * sizeof(ld::GlobalSymbol)));
-    atomic_store(&ctx->symbols.count, 0);
+    std::atomic_store(&ctx->symbols.count, 0);
 }
 
 VPRIV void global_table_free(ld::Context *ctx)

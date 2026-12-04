@@ -236,7 +236,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
                                                    static_cast<size_t>(len));
         }
         if (ok < 0) {
-            atomic_fetch_add(&vccd::probe_compile_count, 1);
+            std::atomic_fetch_add(&vccd::probe_compile_count, 1);
             return vccd::probe_stdin_compile(r, src, static_cast<size_t>(len));
         }
         if (!ok) {

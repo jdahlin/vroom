@@ -114,7 +114,7 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
             close(r.fds[i]);
     port::task_blocking_end();
     vccd::request_log(&r, kind, status, t0);
-    atomic_fetch_sub(&vccd::active_count, 1);
+    std::atomic_fetch_sub(&vccd::active_count, 1);
 }
 
 VPRIV void *worker_main(void *arg)
@@ -151,7 +151,7 @@ VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
         {
             VLOCK(vccd::queue_lock);
             idle = vccd::queue_head == vccd::queue_tail &&
-                   !atomic_load(&vccd::active_count);
+                   !std::atomic_load(&vccd::active_count);
         }
         if (idle)
             exit(0);

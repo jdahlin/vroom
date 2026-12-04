@@ -13,12 +13,12 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
 {
     bool any = false;
 
-    for (uint32_t g = 0; g < atomic_load(&ctx->symbols.count) && !any; g++)
+    for (uint32_t g = 0; g < std::atomic_load(&ctx->symbols.count) && !any; g++)
         any = ctx->symbols.globals[g].common &&
               ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT;
     if (!any)
         return;
-    for (uint32_t g = 0; g < atomic_load(&ctx->symbols.count); g++)
+    for (uint32_t g = 0; g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].common &&
             ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT)
             ctx->symbols.globals[g].size = 0, ctx->symbols.globals[g].value = 1,

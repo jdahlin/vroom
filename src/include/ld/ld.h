@@ -15,7 +15,7 @@
 #ifndef VCC_LD_H
 #define VCC_LD_H
 #include <stdarg.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -31,14 +31,28 @@ namespace ld
  */
 struct Diagnostics {
     FILE *error_stream;
-    const char *program;    /* "vld", "vobjcopy", "vnm" */
-    atomic_int error_count; /* errors reported, also past the limit */
-    int error_limit;        /* errors printed at most; 0: no limit */
+    const char *program;          /* "vld", "vobjcopy", "vnm" */
+    std::atomic<int> error_count; /* errors reported, also past the limit */
+    int error_limit;              /* errors printed at most; 0: no limit */
     bool
         limit_is_announced; /* at the limit: "too many errors emitted, stopping now" (lld) */
     bool
         blank_line_after_multiline; /* lld: a blank line after a multi-line diagnostic */
     bool last_was_multiline;
+
+    /* a fresh run of PROGRAM writing to STREAM (stderr when null) */
+    void reset(FILE *stream, const char *name, int limit)
+    {
+        error_stream = stream;
+        if (!stream)
+            error_stream = stderr;
+        program = name;
+        error_count.store(0, std::memory_order_relaxed);
+        error_limit = limit;
+        limit_is_announced = false;
+        blank_line_after_multiline = false;
+        last_was_multiline = false;
+    }
 };
 __attribute__((format(printf, 3, 0))) void
 diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,

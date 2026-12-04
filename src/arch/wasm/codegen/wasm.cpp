@@ -315,7 +315,7 @@ static int wprio_cmp(const void *a, const void *b)
 /* destructors, as clang: per priority, .Lcall_dtors[.N](void *) calls them in
    reverse order and .Lregister_call_dtors[.N], last in .init_array[.N] (after
    the constructors of that priority), registers it with __cxa_atexit */
-VPRIV void wasm_tail(cc *c, tbuf *t, _Atomic uint8_t *claimed)
+VPRIV void wasm_tail(cc *c, tbuf *t, std::atomic<uint8_t> *claimed)
 {
     uint64_t *d = NULL;
     uint32_t n = 0, cap = 0;

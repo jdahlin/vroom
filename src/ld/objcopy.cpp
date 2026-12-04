@@ -682,6 +682,15 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
     return 0;
 }
 
+/* the output file, unless an error was reported: 1 then */
+static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
+                                int mode)
+{
+    if (objcopy_diagnostics.error_count.load())
+        return 1;
+    return objcopy_file_write(dirfd, objcopy_options.output_path, b, n, mode);
+}
+
 /* -I binary: the file as .data with _binary_<name>_start/_end/_size, laid out as llvm-objcopy */
 static int objcopy_binary_input(int dirfd)
 {
@@ -765,10 +774,7 @@ static int objcopy_binary_input(int dirfd)
         .sh_name = (uint32_t)objcopy_string_table_find(&t, ".data"),
         .sh_type = ld::SHT_PROGBITS, .sh_flags = ld::SHF_WRITE | ld::SHF_ALLOC,
         .sh_offset = datoff, .sh_size = dsz, .sh_addralign = 1);
-    return atomic_load(&objcopy_diagnostics.error_count)
-               ? 1
-               : objcopy_file_write(dirfd, objcopy_options.output_path, b,
-                                    total, 0666);
+    return objcopy_output_write(dirfd, b, total, 0666);
 }
 
 /* what objcopy_run owns besides plain allocations: the generated contents of
@@ -1280,10 +1286,7 @@ static int objcopy_run(int dirfd)
                 continue;
             memcpy(b + lma[k] - min, s->data, s->size);
         }
-        int rc = atomic_load(&objcopy_diagnostics.error_count)
-                     ? 1
-                     : objcopy_file_write(dirfd, objcopy_options.output_path, b,
-                                          total, 0777);
+        int rc = objcopy_output_write(dirfd, b, total, 0777);
         if (b)
             munmap(b, total);
         return rc;
@@ -1552,10 +1555,10 @@ static int objcopy_run(int dirfd)
             .sh_info = s->info, .sh_addralign = s->alignment,
             .sh_entsize = s->entry_size);
     }
-    int rc = atomic_load(&objcopy_diagnostics.error_count)
-                 ? 1
-                 : objcopy_file_write(dirfd, objcopy_options.output_path, b,
-                                      total, rel ? 0666 : 0777);
+    int mode = 0777;
+    if (rel)
+        mode = 0666;
+    int rc = objcopy_output_write(dirfd, b, total, mode);
     munmap(b, total);
     return rc;
 }
@@ -1569,9 +1572,7 @@ static void objcopy_name_list_append(const char ***v, uint32_t *n,
 
 int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
 {
-    objcopy_diagnostics =
-        VCC_LITERAL(struct ld::Diagnostics, .error_stream = err ? err : stderr,
-                    .program = "vobjcopy");
+    objcopy_diagnostics.reset(err, "vobjcopy", 0);
     memset(&objcopy_options, 0, sizeof objcopy_options);
     const char *files[2];
     int nf = 0;
@@ -1685,7 +1686,7 @@ int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
     if (nf < 1)
         objcopy_error_report("no input file");
     int rc = 1;
-    if (!atomic_load(&objcopy_diagnostics.error_count)) {
+    if (!std::atomic_load(&objcopy_diagnostics.error_count)) {
         objcopy_options.input_path = files[0];
         if (nf > 1) {
             objcopy_options.output_path = files[1];
@@ -1706,7 +1707,7 @@ int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
     free(objcopy_options.add_sections);
     free(objcopy_options.set_section_flags);
     free(objcopy_options.rename_sections);
-    return rc || atomic_load(&objcopy_diagnostics.error_count);
+    return rc || std::atomic_load(&objcopy_diagnostics.error_count);
 }
 
 /* ================= nm ================= */
@@ -2124,9 +2125,7 @@ static void nm_symbols_print(FILE *out, nm_symbol *v, uint32_t m,
 
 int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
 {
-    objcopy_diagnostics =
-        VCC_LITERAL(struct ld::Diagnostics, .error_stream = err ? err : stderr,
-                    .program = "vnm");
+    objcopy_diagnostics.reset(err, "vnm", 0);
     bool nosort = false, numeric = false, size = false, undef = false,
          defd = false, ext = false, dyn = false;
     bool fname =
@@ -2181,7 +2180,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
     }
     if (!nf)
         files[nf++] = "a.out";
-    if (atomic_load(&objcopy_diagnostics.error_count)) {
+    if (std::atomic_load(&objcopy_diagnostics.error_count)) {
         free(files);
         return 1;
     }
@@ -2372,7 +2371,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
     }
     free(in);
     free(files);
-    return atomic_load(&objcopy_diagnostics.error_count) ? 1 : 0;
+    return objcopy_diagnostics.error_count.load() != 0;
 }
 
 } // namespace ld

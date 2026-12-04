@@ -12,8 +12,8 @@
 namespace vccd
 {
 
-atomic_ulong probe_count, probe_compile_count, forward_count, spawn_count,
-    preprocess_count, compile_count, failure_count, fallback_count,
+std::atomic<unsigned long> probe_count, probe_compile_count, forward_count,
+    spawn_count, preprocess_count, compile_count, failure_count, fallback_count,
     archive_count, link_count, host_count, objcopy_count, recipe_count,
     recipe_declined_count;
 VPRIV void counters_print(void)
@@ -24,17 +24,21 @@ VPRIV void counters_print(void)
             "%lu forwarded in all, %lu spawned, %lu ar, %lu links, %lu "
             "nm/objcopy, %lu recipes run, %lu passed to sh; "
             "%lu builds (cache flushes)\n",
-            atomic_load(&vccd::probe_count),
-            atomic_load(&vccd::probe_compile_count),
-            atomic_load(&vccd::preprocess_count),
-            atomic_load(&vccd::compile_count),
-            atomic_load(&vccd::failure_count),
-            atomic_load(&vccd::fallback_count), atomic_load(&vccd::host_count),
-            atomic_load(&vccd::forward_count), atomic_load(&vccd::spawn_count),
-            atomic_load(&vccd::archive_count), atomic_load(&vccd::link_count),
-            atomic_load(&vccd::objcopy_count), atomic_load(&vccd::recipe_count),
-            atomic_load(&vccd::recipe_declined_count),
-            atomic_load(&vccd::flush_count));
+            std::atomic_load(&vccd::probe_count),
+            std::atomic_load(&vccd::probe_compile_count),
+            std::atomic_load(&vccd::preprocess_count),
+            std::atomic_load(&vccd::compile_count),
+            std::atomic_load(&vccd::failure_count),
+            std::atomic_load(&vccd::fallback_count),
+            std::atomic_load(&vccd::host_count),
+            std::atomic_load(&vccd::forward_count),
+            std::atomic_load(&vccd::spawn_count),
+            std::atomic_load(&vccd::archive_count),
+            std::atomic_load(&vccd::link_count),
+            std::atomic_load(&vccd::objcopy_count),
+            std::atomic_load(&vccd::recipe_count),
+            std::atomic_load(&vccd::recipe_declined_count),
+            std::atomic_load(&vccd::flush_count));
     { /* the shared caches, as vpp --batch prints them */
         char hs[512];
         rusage ru;

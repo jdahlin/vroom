@@ -31,7 +31,7 @@
  */
 #include "common/literal.h"
 #include <pthread.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stddef.h>
 
 #include "cc-internal.h"
@@ -526,10 +526,10 @@ struct drrel {
 };
 
 struct drent {
-    drent *_Atomic next;
-    _Atomic uint32_t
+    std::atomic<drent *> next;
+    std::atomic<uint32_t>
         hits; /* successful validations (tries go by most hits first) */
-    _Atomic uint8_t
+    std::atomic<uint8_t>
         rst; /* the relocation lists: 0 not built, 1 being built, 2 built, 3 unmapped (rel_ready) */
     const void *he;
     unsigned ctr;
@@ -600,8 +600,8 @@ struct drent {
 
 constexpr auto DR_NB = 65536;
 constexpr auto DR_VARIANTS = 8;
-static drent *_Atomic dr_tab[DR_NB];
-static _Atomic uint64_t dr_mem, dr_max;
+static std::atomic<drent *> dr_tab[DR_NB];
+static std::atomic<uint64_t> dr_mem, dr_max;
 static int dr_mode =
     -1; /* 0 off, 1 record + replay (VCC_DR), 2 record only (VCC_DRREC) */
 static int dr_check;
@@ -659,8 +659,8 @@ constexpr auto NEVER_N = 65536;
 constexpr auto NEVER_AFTER = 2;
 constexpr auto DR_SEEN = 2;
 static struct never {
-    _Atomic uint64_t key;
-    _Atomic uint32_t n, seen;
+    std::atomic<uint64_t> key;
+    std::atomic<uint32_t> n, seen;
 } never_tab[NEVER_N];
 
 static uint64_t never_key(const void *he, unsigned ctr, uint32_t pack,
@@ -677,8 +677,8 @@ static never *never_slot(uint64_t k, bool make)
 {
     for (uint32_t i = 0, j = static_cast<uint32_t>(k >> 40) & (NEVER_N - 1);
          i < 16; i++, j = (j + 1) & (NEVER_N - 1)) {
-        uint64_t x = atomic_load_explicit(&never_tab[j].key,
-                                          memory_order_acquire),
+        uint64_t x = std::atomic_load_explicit(&never_tab[j].key,
+                                               std::memory_order_acquire),
                  z = 0;
 
         if (x == k)
@@ -687,7 +687,8 @@ static never *never_slot(uint64_t k, bool make)
             continue;
         if (!make)
             return nullptr;
-        if (atomic_compare_exchange_strong(&never_tab[j].key, &z, k) || z == k)
+        if (std::atomic_compare_exchange_strong(&never_tab[j].key, &z, k) ||
+            z == k)
             return &never_tab[j];
     }
     return nullptr;
@@ -699,7 +700,7 @@ static void never_note(const void *he, unsigned ctr, uint32_t pack,
     never *v = never_slot(never_key(he, ctr, pack, sig), true);
 
     if (v)
-        atomic_fetch_add_explicit(&v->n, n, memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&v->n, n, std::memory_order_relaxed);
 }
 
 /* 0: record; S_NEVER: failed too often; S_FIRST: not seen often enough yet (this sight counted) */
@@ -710,9 +711,12 @@ static int never_record(const void *he, unsigned ctr, uint32_t pack,
 
     if (!v)
         return 0; /* (table full here: record) */
-    if (atomic_load_explicit(&v->n, memory_order_relaxed) >= NEVER_AFTER)
+    if (std::atomic_load_explicit(&v->n, std::memory_order_relaxed) >=
+        NEVER_AFTER)
         return cc::S_NEVER;
-    return atomic_fetch_add_explicit(&v->seen, 1, memory_order_relaxed) + 1 <
+    return std::atomic_fetch_add_explicit(&v->seen, 1,
+                                          std::memory_order_relaxed) +
+                       1 <
                    DR_SEEN
                ? cc::S_FIRST
                : 0;
@@ -822,12 +826,13 @@ struct drrec {
 };
 
 /* stats */
-static _Atomic uint64_t st_n[cc::S_N], st_tok[cc::S_N], st_fail[cc::F_N],
+static std::atomic<uint64_t> st_n[cc::S_N], st_tok[cc::S_N], st_fail[cc::F_N],
     st_failtok[cc::F_N], st_bytes, st_ents;
 
-#define ADD(x, v) atomic_fetch_add_explicit(&(x), (v), memory_order_relaxed)
+#define ADD(x, v)                                                              \
+    std::atomic_fetch_add_explicit(&(x), (v), std::memory_order_relaxed)
 
-static _Atomic uint64_t tk_val, tk_apply, tk_close, tk_w;
+static std::atomic<uint64_t> tk_val, tk_apply, tk_close, tk_w;
 static inline uint64_t ticks(void)
 {
     uint64_t v;
@@ -870,9 +875,9 @@ static inline char *replay_content_bytes(tcont *p)
 }
 
 constexpr auto TC_NB = 65536;
-static tcont *_Atomic tc_tab[TC_NB];
+static std::atomic<tcont *> tc_tab[TC_NB];
 static pthread_mutex_t tc_mu = PTHREAD_MUTEX_INITIALIZER;
-static _Atomic uint64_t tc_bytes, tc_n;
+static std::atomic<uint64_t> tc_bytes, tc_n;
 
 static const void *tc_intern(const char *b, uint32_t n)
 {
@@ -883,21 +888,22 @@ static const void *tc_intern(const char *b, uint32_t n)
     for (auto entry : common::vspan(b, n))
         h = (h ^ static_cast<unsigned char>(entry)) * 0x100000001b3ull;
     j = static_cast<uint32_t>(h >> 40) & (TC_NB - 1);
-    for (x = atomic_load_explicit(&tc_tab[j], memory_order_acquire); x;
-         x = x->next)
+    for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
+         x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
             return x;
     pthread_mutex_lock(&tc_mu);
-    for (x = atomic_load_explicit(&tc_tab[j], memory_order_acquire); x;
-         x = x->next)
+    for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
+         x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
             break;
     if (!x) {
         x = static_cast<tcont *>(malloc(sizeof(*x) + n));
         x->h = h, x->n = n;
         memcpy(replay_content_bytes(x), b, n);
-        x->next = atomic_load_explicit(&tc_tab[j], memory_order_relaxed);
-        atomic_store_explicit(&tc_tab[j], x, memory_order_release);
+        x->next =
+            std::atomic_load_explicit(&tc_tab[j], std::memory_order_relaxed);
+        std::atomic_store_explicit(&tc_tab[j], x, std::memory_order_release);
         ADD(tc_bytes, sizeof(*x) + n);
         ADD(tc_n, 1);
     }
@@ -2108,13 +2114,13 @@ static bool rel_build(drent *e)
  * thread is building them (that hit parses) */
 static bool rel_ready(drent *e)
 {
-    uint8_t s = atomic_load_explicit(&e->rst, memory_order_acquire);
+    uint8_t s = std::atomic_load_explicit(&e->rst, std::memory_order_acquire);
 
     if (likely(s == 2))
         return true;
-    if (s == 0 &&
-        atomic_compare_exchange_strong_explicit(
-            &e->rst, &s, 1, memory_order_acq_rel, memory_order_acquire)) {
+    if (s == 0 && std::atomic_compare_exchange_strong_explicit(
+                      &e->rst, &s, 1, std::memory_order_acq_rel,
+                      std::memory_order_acquire)) {
         uint64_t t0 = ticks(), b = 0;
         bool ok = rel_build(e);
 
@@ -2125,7 +2131,10 @@ static bool rel_ready(drent *e)
         if (!ok)
             ADD(st_fail[cc::F_UNMAPPED], 1);
         ADD(tk_close, ticks() - t0);
-        atomic_store_explicit(&e->rst, ok ? 2 : 3, memory_order_release);
+        uint8_t state = 3;
+        if (ok)
+            state = 2;
+        e->rst.store(state, std::memory_order_release);
         return ok;
     }
     return false;
@@ -2894,7 +2903,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     if (dr_check) { /* (VCC_DRCHECK: the lists at publish, so that every recording checks they map) */
         if (!rel_build(e))
             x.bad = true;
-        atomic_store_explicit(&e->rst, 2, memory_order_relaxed);
+        std::atomic_store_explicit(&e->rst, 2, std::memory_order_relaxed);
     }
     e->xs = xs.v, e->nxs = xs.n, e->xt = xt.v, e->nxt = xt.n, e->xa = xa.v,
     e->nxa = xa.n, e->xy = xy.v, e->nxy = xy.n;
@@ -2920,28 +2929,32 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     for (auto entry : e->wmask)
         e->bytes += (entry + 1) * 8;
     if (!fail) {
-        uint64_t m =
-            atomic_fetch_add_explicit(&dr_mem, e->bytes, memory_order_relaxed);
+        uint64_t m = std::atomic_fetch_add_explicit(&dr_mem, e->bytes,
+                                                    std::memory_order_relaxed);
 
-        if (m + e->bytes > atomic_load_explicit(&dr_max, memory_order_relaxed))
+        if (m + e->bytes >
+            std::atomic_load_explicit(&dr_max, std::memory_order_relaxed))
             fail |= 1u << cc::F_BUDGET;
     }
     if (!fail) {
         uint32_t h = key_hash(e->he, e->ctr, e->pack, e->sig), nv = 0;
-        drent *head = atomic_load_explicit(&dr_tab[h], memory_order_acquire);
+        drent *head =
+            std::atomic_load_explicit(&dr_tab[h], std::memory_order_acquire);
 
         for (drent *q = head; q;
-             q = atomic_load_explicit(&q->next, memory_order_acquire))
+             q = std::atomic_load_explicit(&q->next, std::memory_order_acquire))
             nv += q->he == e->he && q->ctr == e->ctr && q->pack == e->pack &&
                   q->sig == e->sig;
         if (nv >= DR_VARIANTS)
             fail |= 1u << cc::F_VARIANTS;
         else {
-            atomic_store_explicit(&e->next, head, memory_order_relaxed);
-            while (!atomic_compare_exchange_weak_explicit(&dr_tab[h], &head, e,
-                                                          memory_order_release,
-                                                          memory_order_acquire))
-                atomic_store_explicit(&e->next, head, memory_order_relaxed);
+            std::atomic_store_explicit(&e->next, head,
+                                       std::memory_order_relaxed);
+            while (!std::atomic_compare_exchange_weak_explicit(
+                &dr_tab[h], &head, e, std::memory_order_release,
+                std::memory_order_acquire))
+                std::atomic_store_explicit(&e->next, head,
+                                           std::memory_order_relaxed);
             count(cc::S_PUB, tok);
             ADD(st_bytes, e->bytes);
             ADD(st_ents, 1);
@@ -3041,7 +3054,7 @@ static bool pair_wp(un *u, int k, uint32_t a, uint32_t b, bool *found,
     return true;
 }
 
-static _Atomic uint64_t st_known;
+static std::atomic<uint64_t> st_known;
 static bool pair(un *u, int k, uint64_t a64, uint64_t b64);
 
 /* pair a record's references that tc_intern did not take as values (types not builtin, refs not 0) */
@@ -3716,7 +3729,7 @@ static void apply(cc::Context *c, const drent *e, uint32_t baseB)
 
 /* ---------------- VCC_DRCHECK: replay against parse ---------------- */
 
-static _Atomic uint64_t st_chk, st_chkbad;
+static std::atomic<uint64_t> st_chk, st_chkbad;
 
 static void chk_report(cc::Context *c, const char *what, uint32_t i, int field,
                        uint64_t want, uint64_t got)
@@ -3724,7 +3737,7 @@ static void chk_report(cc::Context *c, const char *what, uint32_t i, int field,
     const char *nm = "?";
     uint32_t nl = 1, line = 0, col = 0;
 
-    if (atomic_fetch_add(&st_chkbad, 1) > 100000)
+    if (std::atomic_fetch_add(&st_chkbad, 1) > 100000)
         return;
     pp::location_describe(c->p, c->prevloc, &nm, &nl, &line, &col);
     fprintf(stderr,
@@ -4054,13 +4067,15 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
         drent *vs[DR_VARIANTS];
         uint32_t vh[DR_VARIANTS], nv = 0;
 
-        for (drent *e = atomic_load_explicit(&dr_tab[h], memory_order_acquire);
-             e && nv < DR_VARIANTS;
-             e = atomic_load_explicit(&e->next, memory_order_acquire)) {
+        for (drent *e = std::atomic_load_explicit(&dr_tab[h],
+                                                  std::memory_order_acquire);
+             e && nv < DR_VARIANTS; e = std::atomic_load_explicit(
+                                        &e->next, std::memory_order_acquire)) {
             if (e->he != he || e->ctr != ctr || e->pack != pack ||
                 e->sig != sig)
                 continue;
-            uint32_t hv = atomic_load_explicit(&e->hits, memory_order_relaxed),
+            uint32_t hv = std::atomic_load_explicit(&e->hits,
+                                                    std::memory_order_relaxed),
                      j = nv++;
 
             for (; j > 0 && vh[j - 1] < hv; j--)
@@ -4084,7 +4099,8 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
             if (dr_mode == 1 && unlikely(!rel_ready(e)))
                 continue;
             count(cc::S_HIT, e->ntok);
-            atomic_fetch_add_explicit(&e->hits, 1, memory_order_relaxed);
+            std::atomic_fetch_add_explicit(&e->hits, 1,
+                                           std::memory_order_relaxed);
             if (dr_mode == 2)
                 return false; /* (VCC_DRREC: would replay; parsed, not recorded) */
             if (dr_check) {
@@ -4121,8 +4137,8 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
         count(cc::S_NEVER, 0);
         return false;
     }
-    if (atomic_load_explicit(&dr_mem, memory_order_relaxed) >=
-        atomic_load_explicit(&dr_max, memory_order_relaxed)) {
+    if (std::atomic_load_explicit(&dr_mem, std::memory_order_relaxed) >=
+        std::atomic_load_explicit(&dr_max, std::memory_order_relaxed)) {
         count(
             cc::S_FULL,
             0); /* (the entries' budget is spent: a recording could not publish) */
@@ -4235,7 +4251,10 @@ static void dr_env(void)
         schema_check();
         vm_init();
     }
-    atomic_store(&dr_max, (uint64_t)(m ? atoll(m) : 512) << 20);
+    uint64_t megabytes = 512;
+    if (m)
+        megabytes = static_cast<uint64_t>(atoll(m));
+    dr_max.store(megabytes << 20);
 }
 
 CC_PRIVATE void replay_region_begin(cc::Context *c)
@@ -4293,8 +4312,8 @@ void replay_restored(cc::Context *c)
     }
 }
 
-#define M(x) ((double)atomic_load(&(x)) / 1e6)
-#define K(x) ((unsigned long long)atomic_load(&(x)))
+#define M(x) ((double)std::atomic_load(&(x)) / 1e6)
+#define K(x) ((unsigned long long)std::atomic_load(&(x)))
 
 void replay_statistics(char *buf, size_t n)
 {

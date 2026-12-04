@@ -515,7 +515,7 @@ VPRIV void codegen_inline_sizes_init(codegen_unit *E, cc::Context *c,
     E->call_edge_counts = static_cast<uint32_t *>(calloc(n, 4));
     E->recursion_groups = static_cast<uint32_t *>(calloc(n, 4));
     E->inline_sizes = static_cast<uint16_t *>(calloc(n, 2));
-    E->inline_sized = static_cast<_Atomic(uint8_t) *>(calloc(n, 1));
+    E->inline_sized = static_cast<std::atomic<uint8_t> *>(calloc(n, 1));
     if (!E->inline_parameter_reads || !E->call_edge_offsets ||
         !E->call_edge_counts || !E->recursion_groups || !E->inline_sizes ||
         !E->inline_sized)
@@ -653,15 +653,16 @@ static void codegen_inline_search(codegen_unit *E, cc::Context *c, uint32_t r)
             }
         }
         for (uint32_t k = sp; k < top; k++)
-            atomic_store_explicit(&E->inline_sized[G->stack[k]], 1,
-                                  memory_order_release);
+            std::atomic_store_explicit(&E->inline_sized[G->stack[k]], 1,
+                                       std::memory_order_release);
     }
 }
 
 static void codegen_inline_sizes_ensure(codegen_unit *E, cc::Context *c,
                                         uint32_t s)
 {
-    if (likely(atomic_load_explicit(&E->inline_sized[s], memory_order_acquire)))
+    if (likely(std::atomic_load_explicit(&E->inline_sized[s],
+                                         std::memory_order_acquire)))
         return;
     VLOCK(E->inline_size_mutex);
     codegen_inline_search(E, c, s);
@@ -693,12 +694,13 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n);
 VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc::Context *c,
                                         uint32_t s)
 {
-    uint8_t st = atomic_load_explicit(&E->walked[s], memory_order_acquire);
+    uint8_t st =
+        std::atomic_load_explicit(&E->walked[s], std::memory_order_acquire);
 
     if (likely(st == 2))
         return;
     st = 0;
-    if (atomic_compare_exchange_strong(&E->walked[s], &st, 1)) {
+    if (std::atomic_compare_exchange_strong(&E->walked[s], &st, 1)) {
         codegen_prepass_state P = {.E = E,
                                    .c = c,
                                    .fn = s,
@@ -748,10 +750,11 @@ VPRIV void codegen_function_walk_ensure(codegen_unit *E, cc::Context *c,
             E->walk_nanoseconds +=
                 static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9),
                 E->walk_total++;
-        atomic_store_explicit(&E->walked[s], 2, memory_order_release);
+        std::atomic_store_explicit(&E->walked[s], 2, std::memory_order_release);
         return;
     }
-    while (atomic_load_explicit(&E->walked[s], memory_order_acquire) != 2)
+    while (std::atomic_load_explicit(&E->walked[s],
+                                     std::memory_order_acquire) != 2)
         ; /* another thread is walking it: a few microseconds */
 }
 
@@ -1145,8 +1148,9 @@ static int codegen_prepass_node_walk(codegen_prepass_state *P, uint32_t n)
         if (y->kind == cc::AST_SYMBOL_VARIABLE &&
             y->sc == cc::AST_STORAGE_STATIC &&
             codegen_symbol_attributes(c, x->a)->used &&
-            !atomic_load_explicit(&P->E->claimed[x->a], memory_order_relaxed) &&
-            !atomic_exchange(&P->E->claimed[x->a], 1))
+            !std::atomic_load_explicit(&P->E->claimed[x->a],
+                                       std::memory_order_relaxed) &&
+            !std::atomic_exchange(&P->E->claimed[x->a], 1))
             codegen_work_enqueue(P->E, x->a);
         break;
     }

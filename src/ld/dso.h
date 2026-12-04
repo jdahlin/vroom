@@ -19,7 +19,7 @@ struct Dso {
     const char **vername;   /* verdef index -> name (NULL: none) */
     uint32_t nver;
     bool as_needed;
-    _Atomic bool used; /* some symbol resolved to it */
+    std::atomic<bool> used; /* some symbol resolved to it */
 };
 
 /* name -> first default-version definition among the shared objects */

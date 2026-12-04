@@ -224,7 +224,7 @@ static void header_cache_tokens_collect(pp::Context *p,
 static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
                                        const pp::HeaderCacheKey *k)
 {
-    static _Atomic int pub_ = -1;
+    static std::atomic<int> pub_ = -1;
     size_t rd = PP_ROUND_UP_16(e->guard_reads.n * sizeof(pp::HeaderCacheRead)) +
                 PP_ROUND_UP_16(e->undefined_reads.n * 4) +
                 PP_ROUND_UP_16(e->value_reads.n * sizeof(pp::HeaderCacheRead)) +
@@ -246,24 +246,24 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
               PP_ROUND_UP_16(strlen(e->files[i].spath) + 1);
     tx = e->own_tokens ? PP_ROUND_UP_16(e->own_length * sizeof(*e->own_tokens))
                        : PP_ROUND_UP_16(e->own_length + 1);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_rd, rd,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_dl, dl,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_once, on,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_fe, fe,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_text, tx,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_seg, sg,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.b_ent,
-                              PP_ROUND_UP_16(sizeof(pp::HeaderCacheEntry)),
-                              memory_order_relaxed);
-    if ((pub = atomic_load_explicit(&pub_, memory_order_relaxed)) < 0)
-        atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != nullptr,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_rd, rd,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_dl, dl,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_once, on,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_fe, fe,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_text, tx,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_seg, sg,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_ent,
+                                   PP_ROUND_UP_16(sizeof(pp::HeaderCacheEntry)),
+                                   std::memory_order_relaxed);
+    if ((pub = std::atomic_load_explicit(&pub_, std::memory_order_relaxed)) < 0)
+        std::atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != nullptr,
+                                   std::memory_order_relaxed);
     if (pub) {
         char b[600];
         int n = snprintf(b, sizeof(b), "hc-pub %s %zu %zu %zu %zu %zu %zu\n",
@@ -328,15 +328,15 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
                 VCC_LITERAL(pp::HeaderCacheRead, t->id, 0,
                             pp::macro_table_get(p, t->id) & ~(uintptr_t)1);
     }
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.nru, nru,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.nrv, nrv,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.ndl, ndl,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.nfe,
-                              p->file_count - L->files_at_start,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.nru, nru,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.nrv, nrv,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.ndl, ndl,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.nfe,
+                                   p->file_count - L->files_at_start,
+                                   std::memory_order_relaxed);
     e->guard_reads = pp::header_cache_vector_store(p, rg, nrg, sizeof(*rg));
     e->undefined_reads = pp::header_cache_vector_store(p, ru, nru, sizeof(*ru));
     e->value_reads = pp::header_cache_vector_store(p, rv, nrv, sizeof(*rv));
@@ -538,8 +538,8 @@ VPRIV void header_cache_region_end(pp::Context *p)
         if (r->level_count - 1 >= r->uncacheable_levels)
             r->uncacheable_levels =
                 r->level_count; /* the enclosing regions saw it too */
-        atomic_fetch_add_explicit(&pp::header_cache_statistics.uncacheable, 1,
-                                  memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&pp::header_cache_statistics.uncacheable,
+                                       1, std::memory_order_relaxed);
         if (getenv("VPP_HC_DEBUG")) {
             char b[512];
             int n = snprintf(b, sizeof(b),
@@ -557,13 +557,13 @@ VPRIV void header_cache_region_end(pp::Context *p)
                  (sizeof(pp::HeaderCacheFile) + 64) +
              sizeof(pp::HeaderCacheEntry);
         if (pp::header_cache_memory_limit &&
-            atomic_load_explicit(&pp::header_cache_statistics.mem,
-                                 memory_order_relaxed) +
+            std::atomic_load_explicit(&pp::header_cache_statistics.mem,
+                                      std::memory_order_relaxed) +
                     sz >
                 pp::header_cache_memory_limit) {
             /* full: the enclosing entries would need this one as a child */
-            atomic_fetch_add_explicit(&pp::header_cache_statistics.full, 1,
-                                      memory_order_relaxed);
+            std::atomic_fetch_add_explicit(&pp::header_cache_statistics.full, 1,
+                                           std::memory_order_relaxed);
             r->uncacheable_levels = r->level_count;
         } else {
             p->entry_bytes = 0;
@@ -574,26 +574,30 @@ VPRIV void header_cache_region_end(pp::Context *p)
                 selected = p->output_length;
             }
             e = pp::header_cache_entry_publish(p, L, selected);
-            atomic_fetch_add_explicit(&pp::header_cache_statistics.mem,
-                                      p->entry_bytes, memory_order_relaxed);
-            atomic_fetch_add_explicit(&pp::header_cache_statistics.bytes_rec,
-                                      e->own_length, memory_order_relaxed);
-            if (atomic_load_explicit(&k->variant_count, memory_order_relaxed) >=
+            std::atomic_fetch_add_explicit(&pp::header_cache_statistics.mem,
+                                           p->entry_bytes,
+                                           std::memory_order_relaxed);
+            std::atomic_fetch_add_explicit(
+                &pp::header_cache_statistics.bytes_rec, e->own_length,
+                std::memory_order_relaxed);
+            if (std::atomic_load_explicit(&k->variant_count,
+                                          std::memory_order_relaxed) >=
                 PP_HEADER_CACHE_VARIANT_MAX) {
                 /* not listed (too many variants), but a child of the enclosing entries */
-                atomic_fetch_add_explicit(&pp::header_cache_statistics.full, 1,
-                                          memory_order_relaxed);
+                std::atomic_fetch_add_explicit(
+                    &pp::header_cache_statistics.full, 1,
+                    std::memory_order_relaxed);
             } else {
                 linked = true;
-                atomic_fetch_add_explicit(&pp::header_cache_statistics.rec, 1,
-                                          memory_order_relaxed);
-                atomic_fetch_add_explicit(&k->variant_count, 1,
-                                          memory_order_relaxed);
-                e->next_variant =
-                    atomic_load_explicit(&k->head, memory_order_relaxed);
-                while (!atomic_compare_exchange_weak_explicit(
-                    &k->head, &e->next_variant, e, memory_order_release,
-                    memory_order_relaxed))
+                std::atomic_fetch_add_explicit(&pp::header_cache_statistics.rec,
+                                               1, std::memory_order_relaxed);
+                std::atomic_fetch_add_explicit(&k->variant_count, 1,
+                                               std::memory_order_relaxed);
+                e->next_variant = std::atomic_load_explicit(
+                    &k->head, std::memory_order_relaxed);
+                while (!std::atomic_compare_exchange_weak_explicit(
+                    &k->head, &e->next_variant, e, std::memory_order_release,
+                    std::memory_order_relaxed))
                     ;
             }
         }

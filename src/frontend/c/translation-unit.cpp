@@ -1,5 +1,5 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
-#include <stdatomic.h>
+#include <atomic>
 
 #include "cc-internal.h"
 

@@ -76,12 +76,13 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
     const ld::InputSection *is = &ctx->inputs.sections.v[i];
 
     if (is->kind == ld::LD_SECTION_KIND_NONE || is->object == LD_NONE ||
-        atomic_load_explicit(&ctx->relocations.got_seen, memory_order_relaxed))
+        std::atomic_load_explicit(&ctx->relocations.got_seen,
+                                  std::memory_order_relaxed))
         return;
     for (auto &rela : is->rela_range())
         if (x64_ld_relocation_needs_got(ctx, ctx->inputs.objects.v[is->object],
                                         is, &rela)) {
-            atomic_store(&ctx->relocations.got_seen, true);
+            std::atomic_store(&ctx->relocations.got_seen, true);
             return;
         }
 }
@@ -155,10 +156,10 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case R_X86_64_REX_GOTPCRELX:
             if (x64_ld_relocation_needs_got(ctx, o, is, rl)) {
                 if (symi < o->first_global_index)
-                    atomic_store_explicit(&o->local_needs_got[symi], 1,
-                                          memory_order_relaxed);
+                    std::atomic_store_explicit(&o->local_needs_got[symi], 1,
+                                               std::memory_order_relaxed);
                 else
-                    atomic_store(
+                    std::atomic_store(
                         &ctx->symbols
                              .globals[o->global_slots[symi -
                                                       o->first_global_index]]

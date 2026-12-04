@@ -5,7 +5,7 @@
 #ifndef VCC_DIRCACHE_H
 #define VCC_DIRCACHE_H
 #include <stddef.h>
-#include <stdatomic.h>
+#include <atomic>
 
 namespace pp
 {
@@ -17,7 +17,7 @@ namespace pp
 int directory_exists(const char *path, size_t len);
 void directory_cache_flush(
     void); /* forget every directory (a new build); none in flight */
-extern _Atomic unsigned long directory_probe_count; /* VPP_TIME */
+extern std::atomic<unsigned long> directory_probe_count; /* VPP_TIME */
 
 } // namespace pp
 #endif

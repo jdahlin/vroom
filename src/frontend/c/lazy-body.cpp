@@ -1,6 +1,6 @@
 /* vcc front end: lazy bodies (see lztok in ccint.h) */
 #include "common/literal.h"
-#include <stdatomic.h>
+#include <atomic>
 
 #include "cc-internal.h"
 #include "common/span.h"
@@ -10,7 +10,7 @@ namespace cc
 
 /* ---------------- lazy bodies ---------------- */
 
-static _Atomic uint64_t lazy_body_kept_functions, lazy_body_kept_tokens,
+static std::atomic<uint64_t> lazy_body_kept_functions, lazy_body_kept_tokens,
     lazy_body_parsed_functions, lazy_body_parsed_tokens,
     lazy_body_header_cache_functions;
 static int lazy_body_disabled = -1;
@@ -32,13 +32,13 @@ CC_PRIVATE void
 lazy_body_replayed(common::vspan_range<const cc::LazyFunction> L)
 {
     for (auto &function : L) {
-        atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
-                                  memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
-                                  function.z.close - function.z.open + 1,
-                                  memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
-                                  memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
+                                       std::memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
+                                       function.z.close - function.z.open + 1,
+                                       std::memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
+                                       std::memory_order_relaxed);
     }
 }
 
@@ -133,13 +133,13 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
         L->hc = 1;
         c->syms[s].flags |=
             cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
-        atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
-                                  memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
-                                  L->z.close - L->z.open + 1,
-                                  memory_order_relaxed);
-        atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
-                                  memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
+                                       std::memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
+                                       L->z.close - L->z.open + 1,
+                                       std::memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
+                                       std::memory_order_relaxed);
         c->prevloc = L->z.rloc;
         c->prevflags = L->z.rflags;
         cc::token_fetch(c, &c->tk[0]);
@@ -164,10 +164,10 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
     }
     L->ntk = c->nlzt - L->tk;
     c->syms[s].flags |= cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
-    atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens, L->ntk,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens, L->ntk,
+                                   std::memory_order_relaxed);
     if (eof) {
         /* an unterminated body: parse it now, for clang's diagnostics */
         cc::lazy_body_parse(c, i);
@@ -219,11 +219,11 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     c->rec = rec;
     if (!cc::token_is(c, lex::LEX_TOKEN_EOF))
         cc::report_error(c, cc::tok(c)->loc, "expected end of function body");
-    atomic_fetch_add_explicit(&cc::lazy_body_parsed_functions, 1,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&cc::lazy_body_parsed_tokens,
-                              L->hc ? L->z.close - L->z.open + 1 : L->ntk,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&cc::lazy_body_parsed_functions, 1,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&cc::lazy_body_parsed_tokens,
+                                   L->hc ? L->z.close - L->z.open + 1 : L->ntk,
+                                   std::memory_order_relaxed);
     c->lz_on = false;
     c->lz_hc = false;
     c->lz_wm = 0;

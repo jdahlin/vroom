@@ -2619,7 +2619,7 @@ VPRIV void rp_snap(codegen_context *e)
  */
 VPRIV void rp_count(codegen_context *e, int pass)
 {
-    _Atomic uint64_t *c = e->unit->record_pass_counts[pass];
+    std::atomic<uint64_t> *c = e->unit->record_pass_counts[pass];
     uint64_t ch = 0, rm = 0, ad = 0;
 
     if (pass != A64_RECORD_PASS_FUNCTION) {
@@ -2638,10 +2638,10 @@ VPRIV void rp_count(codegen_context *e, int pass)
             ad = e->record_count - rp_n;
         }
     }
-    atomic_fetch_add_explicit(&c[0], 1, memory_order_relaxed);
-    atomic_fetch_add_explicit(&c[1], ch, memory_order_relaxed);
-    atomic_fetch_add_explicit(&c[2], rm, memory_order_relaxed);
-    atomic_fetch_add_explicit(&c[3], ad, memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&c[0], 1, std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&c[1], ch, std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&c[2], rm, std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&c[3], ad, std::memory_order_relaxed);
 }
 
 /* one line per pass: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */

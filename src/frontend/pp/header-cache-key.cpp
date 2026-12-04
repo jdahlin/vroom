@@ -5,7 +5,7 @@ constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
 
 namespace pp
 {
-static _Atomic(pp::HeaderCacheKey *)
+static std::atomic<pp::HeaderCacheKey *>
     header_cache_key_table[1u << PP_HEADER_CACHE_KEY_TABLE_BITS];
 size_t header_cache_memory_limit;
 
@@ -121,8 +121,8 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                   k = 0;
          k < (1u << PP_HEADER_CACHE_KEY_TABLE_BITS);
          i = (i + 1) & ((1u << PP_HEADER_CACHE_KEY_TABLE_BITS) - 1), k++) {
-        pp::HeaderCacheKey *e = atomic_load_explicit(
-            &pp::header_cache_key_table[i], memory_order_acquire);
+        pp::HeaderCacheKey *e = std::atomic_load_explicit(
+            &pp::header_cache_key_table[i], std::memory_order_acquire);
 
         if (!e) {
             if (!make)
@@ -141,9 +141,9 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                 mine->search_directory = sdir;
                 mine->is_system = sys;
             }
-            if (atomic_compare_exchange_strong_explicit(
+            if (std::atomic_compare_exchange_strong_explicit(
                     &pp::header_cache_key_table[i], &e, mine,
-                    memory_order_acq_rel, memory_order_acquire))
+                    std::memory_order_acq_rel, std::memory_order_acquire))
                 return mine;
         }
         if (e->hash == h && e->f == f && e->signature == sig &&
