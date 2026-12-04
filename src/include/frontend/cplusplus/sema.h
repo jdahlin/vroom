@@ -4733,6 +4733,11 @@ class semantic_analysis
     };
     owned_array<UsingAssignment> using_assignments;
     entity_index using_naming_class(token_index t) const;
+    /* C::operator T: the conversion function of C to T */
+    analysis_result qualified_conversion_function(QualifiedId n,
+                                                  SyntaxElement conversion,
+                                                  entity_index c,
+                                                  expression_meaning &m);
     analysis_result class_member_value(SyntaxRef n, token_index t,
                                        entity_index e, expression_meaning &m);
     /* [expr.prim.id]: the expression that names the entity e, found by

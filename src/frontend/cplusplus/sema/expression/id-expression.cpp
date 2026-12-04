@@ -549,6 +549,8 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         VTRY(or_, operator_function_id(function, function_name));
         t = function_name.id;
         name = tokens.identifier(t);
+    } else if (auto conversion = n[1].conversion_function_id()) {
+        return qualified_conversion_function(n, conversion, scope.entity, m);
     } else {
         return ill_formed(n,
                           "a qualified-id ending in neither an "
@@ -1017,6 +1019,54 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     }
     m.node = expression_node(semantic_kind::entity, m, t, e.index());
     return analysis_result::well_formed;
+}
+
+} // namespace cplusplus
+
+namespace cplusplus
+{
+
+/*
+ * [class.conv.fct]/1, [class.qual]/1: C::operator T names the conversion
+ * function to T of the class C (or one of its bases), found by lookup in C;
+ * a member named so is a qualified member (Base::operator bool() in a
+ * derived class's member function: [class.mfct.non-static]/2, no virtual
+ * call, [class.virtual]/16).
+ */
+analysis_result semantic_analysis::qualified_conversion_function(
+    QualifiedId n, SyntaxElement conversion, entity_index c,
+    expression_meaning &m)
+{
+    if (is_namespace(c) || entity_table[c].kind != entity_kind::class_type)
+        return ill_formed(n,
+                          "a conversion-function-id shall name a member of "
+                          "a class",
+                          "class.conv.fct");
+    qualified_type target;
+    VTRY(r, conversion_type(conversion.index(), target));
+    require_complete(c);
+    owned_array<entity_index> functions, templates;
+    if (!visible_conversion_functions(c, functions, templates) ||
+        templates.size())
+        return not_supported_because(n, "class.conv.fct",
+                                     "a qualified conversion function name "
+                                     "in a class with conversion templates");
+    entity_index found;
+    for (entity_index f : functions) {
+        if (type_table[entity_table[f].type.unqualified()].operand != target)
+            continue;
+        if (found)
+            return not_supported_because(n, "class.conv.fct",
+                                         "a qualified conversion function "
+                                         "name with several functions");
+        found = f;
+    }
+    if (!found)
+        return ill_formed(n,
+                          "a qualified name shall name a member of the "
+                          "class its nested-name-specifier nominates",
+                          "basic.lookup.qual");
+    return class_member_value(n, conversion.first_token(), found, m);
 }
 
 } // namespace cplusplus
