@@ -124,8 +124,7 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
                 type_table[entity_table[base_index].type.unqualified()].entity,
                 explicit_counts))
             return true;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[f].conversion_function) {
             if (explicit_counts || !member_function_template_of(f) ||
                 implicit_conversion_template(f))
@@ -226,8 +225,7 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
         if (converts_to_callable(
                 type_table[entity_table[base].type.unqualified()].entity))
             return true;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[f].conversion_function) {
             /* [impl.clang] a conversion function template makes no
                surrogate call function ([over.call.object]/2 lists the
@@ -368,8 +366,7 @@ bool semantic_analysis::call_surrogates_lose(
                 type_table[entity_table[base_index].type.unqualified()].entity,
                 calls))
             return false;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[f].conversion_function || !x.details().lambda ||
             !x.details().call_operator ||
             entity_table[x.details().call_operator].member_cv != cv_const)
@@ -392,8 +389,7 @@ bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
         if (converts_to_lvalue_reference(
                 type_table[entity_table[base].type.unqualified()].entity))
             return true;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[f].conversion_function)
             return true;
         /* (the result's type is the referenced type, its category lvalue) */
@@ -408,8 +404,7 @@ bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
    stands for it among the candidates */
 bool semantic_analysis::declares_assignment_of_itself(entity_index head) const
 {
-    for (entity_index f = head; f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(head)) {
         entity_index c = entity_table[f].enclosing;
         if (entity_table[f].kind == entity_kind::function &&
             (copy_assignment_operator(f, c) || move_assignment_operator(f, c)))
@@ -746,8 +741,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         implicit_members = true;
                 }
             }
-            for (entity_index o = found.entity; o;
-                 o = entity_table[o].details().next_overload) {
+            for (entity_index o : overloads_of(found.entity)) {
                 if (entity_table[o].explicit_object)
                     explicit_members = true;
                 else

@@ -2415,11 +2415,10 @@ analysis_result semantic_analysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (entity_index cf = entity_table[record.entity]
-                                                   .details()
-                                                   .first_constructor;
-                             cf;
-                             cf = entity_table[cf].details().next_overload) {
+                        for (entity_index cf :
+                             overloads_of(entity_table[record.entity]
+                                              .details()
+                                              .first_constructor)) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np =

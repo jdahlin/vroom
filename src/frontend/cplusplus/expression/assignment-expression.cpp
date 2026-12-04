@@ -502,8 +502,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                              lookup_filter::any);
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
-            for (entity_index o = declared.entity; o;
-                 o = entity_table[o].details().next_overload)
+            for (entity_index o : overloads_of(declared.entity))
                 if (entity_table[o].kind == entity_kind::function &&
                     !entity_table[o].constraint_unsatisfied &&
                     !entity_table[o].trivial_assignment &&

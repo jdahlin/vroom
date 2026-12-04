@@ -107,8 +107,7 @@ void semantic_analysis::declare_implicit_allocation_function(
         return;
     }
     entity_index last = first;
-    for (entity_index k = first; k;
-         k = entity_table[k].details().next_overload) {
+    for (entity_index k : overloads_of(first)) {
         last = k;
         if (k != e && entity_table[k].type == x.type)
             /* the program declared it already: the same function */

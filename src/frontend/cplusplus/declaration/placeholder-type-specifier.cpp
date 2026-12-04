@@ -168,8 +168,7 @@ bool semantic_analysis::other_function_of_placeholder(entity_index prior,
 {
     const entity &first = entity_table[prior];
     if (first.kind == entity_kind::function) {
-        for (entity_index o = prior; o;
-             o = entity_table[o].details().next_overload)
+        for (entity_index o : overloads_of(prior))
             if (entity_table[o].kind != entity_kind::function ||
                 same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()))
@@ -271,8 +270,7 @@ analysis_result semantic_analysis::placeholder_declaration(
         scope = m.namespace_qualifier;
     entity_index prior = entity_table.find(scope, tokens.identifier(m.id));
     if (!placeholder) {
-        for (entity_index f = prior; f;
-             f = entity_table[f].details().next_overload) {
+        for (entity_index f : overloads_of(prior)) {
             if (entity_table[f].kind != entity_kind::function ||
                 !entity_table[f].placeholder_return)
                 continue;
@@ -309,8 +307,7 @@ analysis_result semantic_analysis::placeholder_declaration(
        a placeholder "shall also use that placeholder" */
     if (prior && kind == entity_kind::function &&
         entity_table[prior].kind == entity_kind::function) {
-        for (entity_index f = prior; f;
-             f = entity_table[f].details().next_overload) {
+        for (entity_index f : overloads_of(prior)) {
             const entity &x = entity_table[f];
             if (x.kind != entity_kind::function || !x.placeholder_return ||
                 !same_parameters(type_table, x.type.unqualified(),

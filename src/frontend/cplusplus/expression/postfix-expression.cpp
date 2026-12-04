@@ -2053,8 +2053,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             owned_array<entity_index> earlier;
             for (entity_index d : declared) {
                 bool late = false, before = false;
-                for (entity_index o = d; o;
-                     o = entity_table[o].details().next_overload) {
+                for (entity_index o : overloads_of(d)) {
                     uint32_t at = entity_table[o].first_declaration;
                     if (at && entity_table.declaration(at).node.first_token() >
                                   lookup_horizon)
@@ -3452,8 +3451,7 @@ analysis_result semantic_analysis::template_call(
        found */
     if (!template_id)
         for (entity_index d : directed)
-            for (entity_index o = d; o;
-                 o = entity_table[o].details().next_overload)
+            for (entity_index o : overloads_of(d))
                 others.append(o);
     /* ([namespace.udir]/6: where lookup found the template first, those
        of a using-directive's namespace, an unnamed one's, are overloads

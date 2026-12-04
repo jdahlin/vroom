@@ -296,8 +296,7 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     bool mixed_set = false;
     if (x.kind == entity_kind::function && !x.nonstatic_member &&
         at == overloaded_callee)
-        for (entity_index o = x.details().next_overload; o;
-             o = entity_table[o].details().next_overload)
+        for (entity_index o : overloads_of(x.details().next_overload))
             if (entity_table[o].nonstatic_member ||
                 entity_table[o].explicit_object)
                 mixed_set = true;
@@ -487,8 +486,7 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
            (overload resolution selects the static overloads) */
         if (entity_table[e].kind == entity_kind::function) {
             entity_index static_fn = 0;
-            for (entity_index o = e; o;
-                 o = entity_table[o].details().next_overload)
+            for (entity_index o : overloads_of(e))
                 if (!entity_table[o].nonstatic_member) {
                     static_fn = o;
                     break;

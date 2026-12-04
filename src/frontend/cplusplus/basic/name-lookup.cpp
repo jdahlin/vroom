@@ -221,7 +221,7 @@ const char *semantic_analysis::unknown_scope_subclause(entity_index s) const
    being instantiated */
 bool semantic_analysis::all_past_horizon(entity_index e) const
 {
-    for (entity_index o = e; o; o = entity_table[o].details().next_overload) {
+    for (entity_index o : overloads_of(e)) {
         uint32_t d = entity_table[o].first_declaration;
         if (entity_table[o].kind != entity_kind::function || !d ||
             entity_table.declaration(d).node.first_token() <= lookup_horizon)
@@ -598,8 +598,7 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
        of instantiation, [temp.dep.candidate], is not told apart) */
     if (lookup_horizon && r.entity && is_namespace(r.found_in)) {
         bool late = false, early = false, functions = true;
-        for (entity_index o = r.entity; o;
-             o = entity_table[o].details().next_overload) {
+        for (entity_index o : overloads_of(r.entity)) {
             uint32_t d = entity_table[o].first_declaration;
             if (d &&
                 entity_table.declaration(d).node.first_token() > lookup_horizon)
@@ -1161,9 +1160,8 @@ bool semantic_analysis::argument_dependent_lookup(
                 visible = true;
         if (!visible)
             continue;
-        for (entity_index o =
-                 entity_table.find(entity_table[e].enclosing, name);
-             o; o = entity_table[o].details().next_overload)
+        for (entity_index o :
+             overloads_of(entity_table.find(entity_table[e].enclosing, name)))
             if (o == e)
                 visible = false;
         for (entity_index other : found)

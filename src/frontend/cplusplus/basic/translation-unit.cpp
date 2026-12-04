@@ -1096,8 +1096,7 @@ analysis_result semantic_analysis::declare(
                function names with external linkage, and variable names with
                external linkage have a language linkage": a function with
                internal linkage has none */
-            for (entity_index o = prior; o;
-                 o = entity_table[o].details().next_overload)
+            for (entity_index o : overloads_of(prior))
                 if (c_language && !s.static_ && !in_unnamed &&
                     !(s.gnu_flags & gnu_overloadable) &&
                     entity_table[o].c_language_linkage &&
@@ -1314,8 +1313,7 @@ analysis_result semantic_analysis::declare(
            the new function goes in front of it, and this scope's name to
            the new head */
         bool shared = false;
-        for (entity_index o = overloads; o;
-             o = entity_table[o].details().next_overload)
+        for (entity_index o : overloads_of(overloads))
             if (entity_table[o].named_by_using)
                 shared = true;
         entity_index e = entity_table.make(kind, name, scope);

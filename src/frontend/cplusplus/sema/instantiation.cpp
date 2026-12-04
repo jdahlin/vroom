@@ -1790,8 +1790,7 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
     int written = definition_parameter_count(o.definition);
-    for (entity_index e = first; e;
-         e = entity_table[e].details().next_overload) {
+    for (entity_index e : overloads_of(first)) {
         if (written >= 0 && entity_table[e].kind == entity_kind::function &&
             type_table[entity_table[e].type.unqualified()].kind ==
                 type_kind::function &&
@@ -1973,8 +1972,8 @@ uint64_t semantic_analysis::bound_signature(uint64_t key) const
 {
     entity_index scope{static_cast<uint32_t>(key >> 32)};
     uint64_t signature = 0;
-    for (entity_index e = entity_table.find(scope, static_cast<uint32_t>(key));
-         e; e = entity_table[e].details().next_overload)
+    for (entity_index e :
+         overloads_of(entity_table.find(scope, static_cast<uint32_t>(key))))
         signature = signature * 1099511628211ULL + e.index() + 1;
     return signature;
 }

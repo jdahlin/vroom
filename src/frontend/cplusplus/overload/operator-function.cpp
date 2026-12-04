@@ -585,8 +585,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
     if (found.unknown && !(found.unknown_entity &&
                            member_function_template_of(found.unknown_entity)))
         return false;
-    for (entity_index o = found.entity; o;
-         o = entity_table[o].details().next_overload) {
+    for (entity_index o : overloads_of(found.entity)) {
         if (entity_table[o].kind != entity_kind::function)
             return false;
         /* (a base's: its own class's, weighed for the subobject below) */
