@@ -98,6 +98,7 @@ enum class transformation : uint8_t {
     remove_cv,
     remove_const,
     remove_volatile,
+    remove_restrict,
     remove_cvref,
     remove_reference,
     remove_pointer,
@@ -127,6 +128,7 @@ static transformation transformation_named(const char *s, size_t n)
         {"__remove_cv", transformation::remove_cv},
         {"__remove_const", transformation::remove_const},
         {"__remove_volatile", transformation::remove_volatile},
+        {"__remove_restrict", transformation::remove_restrict},
         {"__remove_cvref", transformation::remove_cvref},
         {"__remove_reference_t", transformation::remove_reference},
         {"__remove_pointer", transformation::remove_pointer},
@@ -185,7 +187,8 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
                    k->fundamental == fundamental_type::void_;
     switch (which) {
     case transformation::remove_cv:
-        type = qualified_type::make(t.unqualified(), cv_none);
+        /* [impl.clang] __restrict is no cv-qualifier: kept */
+        type = qualified_type::make(t.unqualified(), t.cv() & cv_restrict);
         break;
     case transformation::remove_const:
         type = qualified_type::make(t.unqualified(), t.cv() & ~cv_const);
@@ -193,13 +196,17 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
     case transformation::remove_volatile:
         type = qualified_type::make(t.unqualified(), t.cv() & ~cv_volatile);
         break;
+    case transformation::remove_restrict:
+        type = qualified_type::make(t.unqualified(), t.cv() & ~cv_restrict);
+        break;
     case transformation::remove_reference:
     case transformation::remove_cvref:
         type = t;
         if (reference)
             type = k->operand;
         if (which == transformation::remove_cvref)
-            type = qualified_type::make(type.unqualified(), cv_none);
+            type = qualified_type::make(type.unqualified(),
+                                        type.cv() & cv_restrict);
         break;
     case transformation::remove_pointer:
         type = t;
@@ -301,6 +308,54 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
     const struct type *record = &type_table[t.unqualified()];
     type_kind kind = record->kind;
     fundamental_type f = fundamental_of(t);
+    /* [ext:clang_type_traits] __is_bitwise_cloneable: whether an object
+       may be copied by its bytes (clang's isBitwiseCloneableType): every
+       complete type but void, a dynamic class included; unless
+       AddressSanitizer may pad a class's members (not followed) */
+    if (which == static_cast<int>(unary_trait_kind::is_bitwise_cloneable)) {
+        qualified_type e = t;
+        while (type_table[e.unqualified()].kind == type_kind::array)
+            e = type_table[e.unqualified()].operand;
+        if (type_table[e.unqualified()].kind == type_kind::class_type &&
+            tokens.files.behavior.address_field_padding)
+            return false;
+        value =
+            !(kind == type_kind::fundamental && f == fundamental_type::void_);
+        return true;
+    }
+    /* [ext:clang_type_traits] the class-property traits of _Atomic(T)
+       and _Complex T, as clang answers them: an atomic type is
+       destructible and literal and nothing else; a complex type is as a
+       scalar, but an aggregate, and without unique object
+       representations */
+    if ((kind == type_kind::atomic || kind == type_kind::complex) &&
+        which >= static_cast<int>(unary_trait_kind::is_abstract) &&
+        which != static_cast<int>(unary_trait_kind::is_complete_type) &&
+        which != static_cast<int>(unary_trait_kind::is_implicit_lifetime)) {
+        auto w = static_cast<unary_trait_kind>(which);
+        bool scalar_like = w == unary_trait_kind::is_trivially_destructible ||
+                           w == unary_trait_kind::is_destructible ||
+                           w == unary_trait_kind::is_nothrow_destructible ||
+                           w == unary_trait_kind::is_literal;
+        bool complex_false =
+            w == unary_trait_kind::is_abstract ||
+            w == unary_trait_kind::is_polymorphic ||
+            w == unary_trait_kind::is_empty ||
+            w == unary_trait_kind::is_final ||
+            w == unary_trait_kind::has_virtual_destructor ||
+            w == unary_trait_kind::has_unique_object_representations;
+        bool known = scalar_like || complex_false ||
+                     w == unary_trait_kind::is_aggregate ||
+                     (w >= unary_trait_kind::is_trivial &&
+                      w <= unary_trait_kind::has_nothrow_move_assign);
+        if (!known)
+            return false;
+        if (kind == type_kind::atomic)
+            value = scalar_like;
+        else
+            value = !complex_false;
+        return true;
+    }
     if (kind == type_kind::atomic || kind == type_kind::complex ||
         kind == type_kind::none || kind == type_kind::placeholder ||
         kind == type_kind::pack_expansion ||
@@ -474,6 +529,56 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         if (!class_property_trait(which, t, answer))
             return false;
         break;
+    /* [basic.types]/9: scalar types, implicit-lifetime classes
+       ([class.prop]/9: an aggregate whose destructor is not
+       user-provided, or a class with a trivial eligible constructor and a
+       trivial, non-deleted destructor), arrays, and their cv versions */
+    /* (answered above) */
+    case unary_trait_kind::is_bitwise_cloneable:
+        return false;
+    case unary_trait_kind::is_implicit_lifetime: {
+        if (kind == type_kind::array) {
+            answer = true;
+            break;
+        }
+        if (kind != type_kind::class_type) {
+            answer = !is_void && !reference && kind != type_kind::function;
+            break;
+        }
+        auto ask = [&](unary_trait_kind k, bool &a) {
+            return class_property_trait(static_cast<int>(k), t, a);
+        };
+        bool aggregate = false, destructor = false;
+        if (!ask(unary_trait_kind::is_aggregate, aggregate) ||
+            !ask(unary_trait_kind::is_trivially_destructible, destructor))
+            return false;
+        if (aggregate) {
+            /* [dcl.fct.def.default]/5: user-provided is user-declared and
+               not defaulted or deleted on its first declaration */
+            entity_index c = type_table[t.unqualified()].entity;
+            entity_index d = entity_table[c].details().destructor;
+            answer = !d || entity_table[d].implicit || declared_defaulted(d) ||
+                     declared_deleted(d);
+            break;
+        }
+        if (!destructor)
+            break;
+        /* [class.prop]/9: a trivial eligible (not deleted) default, copy
+           or move constructor */
+        entity_index c = type_table[t.unqualified()].entity;
+        bool trivial = false;
+        for (GnuMember k :
+             {GnuMember::default_constructor, GnuMember::copy_constructor,
+              GnuMember::move_constructor}) {
+            GnuMemberFacts facts;
+            if (!gnu_special_member(c, k, facts))
+                return false;
+            if (facts.exists && !facts.deleted && facts.trivial)
+                trivial = true;
+        }
+        answer = trivial;
+        break;
+    }
     /* [meta.unary.prop.query] rank: the number of dimensions */
     case unary_trait_kind::array_rank:
         value = 0;
@@ -598,6 +703,154 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
     return true;
 }
 
+/* [ext:clang_type_traits] a trait of a class's properties (from
+   __is_abstract on in unary-traits.inc) needs the class complete, as
+   [meta.unary.prop]'s preconditions say; clang makes an incomplete one an
+   error, except where it answers without looking: __is_abstract,
+   __is_polymorphic and __is_empty of a union, those and __is_aggregate
+   and __is_final of an array, and the destructible traits of an array of
+   unknown bound */
+bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
+{
+    auto kind = static_cast<unary_trait_kind>(which);
+    if (which < static_cast<int>(unary_trait_kind::is_abstract) ||
+        kind == unary_trait_kind::is_complete_type)
+        return false;
+    bool looks_past_union = kind == unary_trait_kind::is_abstract ||
+                            kind == unary_trait_kind::is_polymorphic ||
+                            kind == unary_trait_kind::is_empty;
+    bool looks_past_array = looks_past_union ||
+                            kind == unary_trait_kind::is_implicit_lifetime ||
+                            kind == unary_trait_kind::is_aggregate ||
+                            kind == unary_trait_kind::is_final;
+    bool destructible = kind == unary_trait_kind::is_trivially_destructible ||
+                        kind == unary_trait_kind::is_destructible ||
+                        kind == unary_trait_kind::is_nothrow_destructible;
+    const struct type &outer = type_table[t.unqualified()];
+    if (outer.kind == type_kind::array) {
+        if (looks_past_array)
+            return false;
+        if (destructible && !outer.bound_known)
+            return false;
+    }
+    qualified_type e = t;
+    while (type_table[e.unqualified()].kind == type_kind::array)
+        e = type_table[e.unqualified()].operand;
+    const struct type &ek = type_table[e.unqualified()];
+    if (ek.kind != type_kind::class_type)
+        return false;
+    complete_for_trait(ek.entity);
+    const auto &c = entity_table[ek.entity];
+    if (c.defined || c.details().size)
+        return false;
+    if (c.union_ && looks_past_union)
+        return false;
+    /* (with -fms-extensions a class-head's sealed is not analysed yet: a
+       class defined with it would look incomplete) */
+    if (tokens.files.behavior.microsoft_extensions)
+        return false;
+    return true;
+}
+
+/* [impl.clang] the answers for an incomplete class that
+   incomplete_class_trait lets through: an array of one is no empty,
+   polymorphic, abstract or final class but an aggregate and of implicit
+   lifetime, and T[] is not destructible; an incomplete union is never
+   empty, polymorphic or abstract */
+bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
+                                                int64_t &value)
+{
+    auto kind = static_cast<unary_trait_kind>(which);
+    const struct type &outer = type_table[t.unqualified()];
+    qualified_type e = t;
+    while (type_table[e.unqualified()].kind == type_kind::array)
+        e = type_table[e.unqualified()].operand;
+    const struct type &ek = type_table[e.unqualified()];
+    if (ek.kind != type_kind::class_type ||
+        entity_table[ek.entity].kind != entity_kind::class_type)
+        return false;
+    complete_for_trait(ek.entity);
+    const entity &c = entity_table[ek.entity];
+    if (c.defined || c.details().size)
+        return false;
+    switch (kind) {
+    case unary_trait_kind::is_empty:
+    case unary_trait_kind::is_polymorphic:
+    case unary_trait_kind::is_abstract:
+        if (outer.kind != type_kind::array && !c.union_)
+            return false;
+        value = 0;
+        return true;
+    case unary_trait_kind::is_final:
+        if (outer.kind != type_kind::array)
+            return false;
+        value = 0;
+        return true;
+    case unary_trait_kind::is_aggregate:
+    case unary_trait_kind::is_implicit_lifetime:
+        if (outer.kind != type_kind::array)
+            return false;
+        value = 1;
+        return true;
+    case unary_trait_kind::is_destructible:
+    case unary_trait_kind::is_nothrow_destructible:
+    case unary_trait_kind::is_trivially_destructible:
+        if (outer.kind != type_kind::array || outer.bound_known)
+            return false;
+        value = 0;
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* [ext:clang_type_traits] __builtin_lt_synthesizes_from_spaceship(T, U)
+   (and le, gt, ge): whether declval<T>() < declval<U>(), as an unevaluated
+   operand, chooses a candidate rewritten from an operator<=>
+   ([over.match.oper]/3.4, /8); false where it is ill-formed or no
+   operator function is chosen (the built-in operators) */
+analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
+    SyntaxRef n, preprocessing_op_or_punc op, expression_meaning &m)
+{
+    qualified_type t, u;
+    VTRY(r, type_id(n[2], t));
+    VTRY_SET(r, type_id(n[4], u));
+    if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
+        return not_supported_because(
+            n, "temp.dep.constexpr",
+            "a synthesizes-from-spaceship trait of a dependent type");
+    expression_meaning left = declval_meaning(t);
+    expression_meaning right = declval_meaning(u);
+    left.node = expression_node(semantic_kind::constant, left, n.first_token());
+    right.node =
+        expression_node(semantic_kind::constant, right, n.first_token());
+    bool value = false;
+    if (fundamental_of(left.type) != fundamental_type::void_ &&
+        fundamental_of(right.type) != fundamental_type::void_) {
+        expression_meaning result;
+        bool handled = false;
+        substitution_mark mark = mark_substitution();
+        substituting++;
+        unevaluated++;
+        operator_from_three_way = false;
+        r = binary_operator_function(n, n.first_token(), op, SyntaxElement{},
+                                     left, SyntaxElement{}, right, handled,
+                                     result);
+        unevaluated--;
+        substituting--;
+        if (r == analysis_result::ill_formed) {
+            if (!undo_substitution(mark))
+                return r;
+        } else if (r != analysis_result::well_formed) {
+            return r;
+        } else {
+            value = handled && operator_from_three_way;
+        }
+    }
+    m = integer_constant(fundamental_type::bool_, value, n.first_token());
+    return analysis_result::well_formed;
+}
+
 /* [ext:clang_type_traits] clang-type-trait-expression: a prvalue of type
    bool, a constant.  The traits analysis answers so far:
      __is_convertible(From, To) (and __is_convertible_to): [meta.rel]
@@ -622,6 +875,28 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
     bool nothrow_convertible =
         spelled(name, written.size(), "__is_nothrow_convertible");
     convertible = convertible || nothrow_convertible;
+    struct SpaceshipTrait {
+        const char *name;
+        preprocessing_op_or_punc op;
+    };
+    static constexpr SpaceshipTrait spaceship_traits[] = {
+        {"__builtin_lt_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::LESS},
+        {"__builtin_le_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::LESS_EQUAL},
+        {"__builtin_gt_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::GREATER},
+        {"__builtin_ge_synthesizes_from_spaceship",
+         preprocessing_op_or_punc::GREATER_EQUAL},
+    };
+    for (const SpaceshipTrait &trait : spaceship_traits) {
+        if (!spelled(name, written.size(), trait.name))
+            continue;
+        if (n.size() == 6 && n[2].is(syntax_kind::type_id) &&
+            n[4].is(syntax_kind::type_id))
+            return clang_synthesizes_from_spaceship(n, trait.op, m);
+        return ill_formed(n, "the trait takes two types", "ext.clang");
+    }
     if (spelled(name, written.size(), "__is_constructible"))
         return clang_constructible_trait(n, false, false, m);
     if (spelled(name, written.size(), "__is_nothrow_constructible"))
@@ -719,6 +994,34 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         m = integer_constant(fundamental_type::bool_, answer, n.first_token());
         return analysis_result::well_formed;
     }
+    /* [ext:clang_type_traits] __can_pass_in_regs(T): of an unqualified
+       complete class type, whether it is passed in registers ([abi:calls]:
+       not non-trivial for the purposes of calls); anything else is
+       ill-formed */
+    if (spelled(name, written.size(), "__can_pass_in_regs")) {
+        if (n.size() != 4 || !n[2].is(syntax_kind::type_id))
+            return ill_formed(n, "the trait takes one type", "ext.clang");
+        qualified_type t;
+        VTRY(r, type_id(n[2], t));
+        if (depends_on_template_parameter(t))
+            return not_supported_because(
+                n, "temp.dep.constexpr",
+                "__can_pass_in_regs of a dependent type");
+        const struct type &k = type_table[t.unqualified()];
+        if (k.kind != type_kind::class_type || t.cv())
+            return ill_formed(n,
+                              "__can_pass_in_regs of a type that is not an "
+                              "unqualified class type",
+                              "ext.clang");
+        complete_for_trait(k.entity);
+        if (!entity_table[k.entity].defined &&
+            !entity_table[k.entity].details().size)
+            return ill_formed(n, "a type trait of an incomplete class",
+                              "ext.clang");
+        m = integer_constant(fundamental_type::bool_,
+                             passes_in_registers(k.entity), n.first_token());
+        return analysis_result::well_formed;
+    }
     /* ( type-id ): a trait of the type's category */
     if (!same && !convertible && n.size() == 4 &&
         n[2].is(syntax_kind::type_id)) {
@@ -732,8 +1035,12 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "a unary type trait of a dependent type");
+        if (incomplete_class_trait(which, t))
+            return ill_formed(n, "a type trait of an incomplete class",
+                              "ext.clang");
         int64_t value = 0;
-        if (!unary_trait(which, t, value))
+        bool known = incomplete_class_answer(which, t, value);
+        if (!known && !unary_trait(which, t, value))
             return not_supported_because(
                 n, "ext.clang",
                 "a unary type trait with no answer for this type");
@@ -763,13 +1070,57 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "over.best.ics",
                 "a convertibility trait whose conversion could not be decided");
-        /* a class's conversion functions and constructors may throw: not
-           followed */
+        /* [meta.rel] is_nothrow_convertible: the copy-initialization
+           To to = declval<From>() is "known not to throw any exceptions":
+           the constructor or conversion function it calls, and what that
+           calls, are analysed for it ([except.spec]) */
         if (nothrow_convertible && answer &&
-            (class_or_referenced_class(t) || class_or_referenced_class(u)))
-            return not_supported_because(
-                n, "over.best.ics",
-                "a nothrow-convertibility trait involving a class type");
+            (class_or_referenced_class(t) || class_or_referenced_class(u))) {
+            expression_meaning value = declval_meaning(t);
+            value.node = expression_node(semantic_kind::constant, value,
+                                         n.first_token());
+            initialized_value made;
+            bool ok = false;
+            VTRY_SET(r, try_initialization(n, value, u, false, made, ok));
+            if (!ok)
+                return not_supported_because(
+                    n, "over.best.ics",
+                    "a nothrow-convertibility trait whose initialization "
+                    "analysis does not form");
+            bool throwing = false;
+            VTRY_SET(r, potentially_throwing(n, made.node, throwing));
+            const struct type &to = type_table[u.unqualified()];
+            if (!throwing && to.kind == type_kind::class_type) {
+                /* [impl.clang] the converted object is destroyed in the
+                   expression clang asks about: a destructor that may throw
+                   makes it false */
+                bool throws = false;
+                if (class_destructible(to.entity, throws) && throws)
+                    throwing = true;
+                /* [dcl.init]/17.6.3 before C++17: a source of another
+                   class is converted to a temporary of To, which To's
+                   copy or move constructor then initializes the object
+                   from (P0135R1 made it the result object) */
+                const struct type &from =
+                    type_table[referenced_type(t).unqualified()];
+                bool same_class = from.kind == type_kind::class_type &&
+                                  same_or_derived_class(value, to.entity);
+                if (!throwing && !same_class &&
+                    !tokens.files.behavior.has(
+                        language_feature::guaranteed_copy_elision)) {
+                    qualified_type moved = qualified_type::make(
+                        type_table.rvalue_reference_to(
+                            qualified_type::make(u.unqualified(), cv_none)),
+                        cv_none);
+                    bool nothrow_move = false;
+                    VTRY_SET(r, constructible_types(n, u, {&moved, 1}, true,
+                                                    nothrow_move));
+                    if (!nothrow_move)
+                        throwing = true;
+                }
+            }
+            answer = !throwing;
+        }
     }
     m = integer_constant(fundamental_type::bool_, answer, n.first_token());
     return analysis_result::well_formed;
@@ -1209,6 +1560,16 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
                           "the length of __make_integer_seq is not negative",
                           "ext.clang");
     const function_template ft = function_templates[t];
+    /* [temp.arg]/1: the template is given the type and m.value values;
+       one with a single parameter that is no pack takes no value */
+    if (ft.parameter_count == 1 &&
+        !template_parameter_is_pack(ft.first_parameter) && m.value)
+        return ill_formed(id,
+                          "there shall be no more template-arguments than "
+                          "there are template-parameters unless one of the "
+                          "template-parameters declares a template parameter "
+                          "pack",
+                          "temp.arg");
     if (ft.parameter_count != 2 ||
         !template_parameter_is_pack(ft.first_parameter + 1))
         return not_supported_because(id, "ext.clang",

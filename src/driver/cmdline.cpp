@@ -68,7 +68,8 @@ static bool cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6);
+           !strncmp(a, "-fcxx-", 6) ||
+           !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on

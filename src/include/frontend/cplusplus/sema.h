@@ -2704,6 +2704,7 @@ class semantic_analysis
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
     constness literal_type(qualified_type t) const;
+    constness implicit_default_constexpr(entity_index c) const;
     constness literal_class(entity_index c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
@@ -5083,15 +5084,39 @@ class semantic_analysis
     bool unary_trait(int which, qualified_type t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, qualified_type t, bool &answer);
+    analysis_result
+    clang_synthesizes_from_spaceship(SyntaxRef n, preprocessing_op_or_punc op,
+                                     expression_meaning &m);
+    void member_declaring_fields(entity_index c,
+                                 owned_array<entity_index> &out) const;
+    enum class GnuMember {
+        default_constructor,
+        copy_constructor,
+        move_constructor,
+        copy_assignment,
+        move_assignment
+    };
+    struct GnuMemberFacts {
+        bool exists = false, trivial = false, nothrow = false;
+        bool deleted = false;
+    };
+    bool gnu_special_member(entity_index c, GnuMember kind,
+                            GnuMemberFacts &facts, bool selected_only = false);
+    bool gnu_member_trait(int which, entity_index c, bool &answer);
+    bool incomplete_class_trait(int which, qualified_type t);
+    bool selected_equality(entity_index c, entity_index &f);
+    bool incomplete_class_answer(int which, qualified_type t, int64_t &value);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
     bool class_head_has_trivial_abi(SyntaxRef head) const;
     bool names_trivial_abi(SyntaxElement attributes) const;
     void require_parameter_destructors(const uint32_t *parameters,
                                        size_t count);
-    bool unique_representation(qualified_type t, bool &answer);
+    bool unique_representation(qualified_type t, bool &answer,
+                               bool check_copyable = true);
     bool class_or_referenced_class(qualified_type t) const;
-    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent);
+    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent,
+                             bool check_copyable = true);
     bool layout_compatible(qualified_type a, qualified_type b, bool &known);
     analysis_result clang_layout_compatible_trait(SyntaxRef n,
                                                   expression_meaning &m);
@@ -7353,6 +7378,10 @@ class semantic_analysis
        (a default template argument whose expression uses the operator:
        [temp.deduct]/7, [implimits] bounds it) */
     unsigned overloaded_operator_depth = 0;
+    /* the last overloaded operator chose a candidate rewritten from an
+       operator<=> ([over.match.oper]/8): clang's
+       __builtin_*_synthesizes_from_spaceship */
+    bool operator_from_three_way = false;
     /* the state enter_instantiation saves and leave_instantiation puts
        back */
     struct instantiation_context {
@@ -9909,6 +9938,8 @@ class semantic_analysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
+    bool subobject_assigned_by_defaults(entity_index c);
+    bool subobject_moved_by_template(entity_index c);
     bool copied_bitwise(entity_index c);
     bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */

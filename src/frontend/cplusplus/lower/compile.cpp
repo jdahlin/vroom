@@ -390,7 +390,9 @@ static bool compile_arguments(const cplusplus_compile_options *o,
         else if (!strncmp(a, "-fcxx-", 6)) {
             dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
             return false;
-        } else if (!strcmp(a, "-fms-extensions"))
+        } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
+            behavior.address_field_padding = strtoul(a + 33, nullptr, 10) > 0;
+        else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fms-compatibility"))
             behavior.microsoft_extensions = behavior.microsoft_compatibility =
@@ -465,6 +467,7 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     if (!compile_arguments(o, behavior, settings, request, prefix, prefix_lazy,
                            prefix_early))
         return 1;
+    behavior.pedantic_errors = settings.pedantic_errors;
     owned_buffer out, messages;
     int status = 0;
     if (request.has(dump_output::selftest)) {

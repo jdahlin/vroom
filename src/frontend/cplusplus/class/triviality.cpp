@@ -110,6 +110,11 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         /* (one whose requires-clause is not satisfied is none, but
            without a template there is no other to be trivial) */
     }
+    /* a defaulted copy or move constructor is user-declared too (its
+       entity is kept as the implicit one) */
+    if (x.defaulted_copy_constructor || x.defaulted_nonconst_copy_constructor ||
+        x.defaulted_move_constructor)
+        user_declared = true;
     /* a constructor template may be the default constructor; beside
        X() = default it is not the one default-initialization selects
        ([over.match.best]/2.4: "F1 is not a function template

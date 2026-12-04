@@ -624,6 +624,24 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"param_typestate", 0},
     {"test_typestate", 0},
     {"reentrant_capability", 0},
+    /* clang's hints and diagnostics-only attributes: accepted with no
+       effect on what vcc analyses or generates (subject and arguments
+       unchecked).  Those that change a type, linkage, layout or the
+       calling convention (address_space, matrix_type, uuid, trivial_abi,
+       stdcall, ...) stay refused: ignoring them would give wrong code */
+    {"consumable_auto_cast_state", 0},
+    {"set_typestate", 0},
+    {"callback", 0},
+    {"speculative_load_hardening", 0},
+    {"no_speculative_load_hardening", 0},
+    {"no_split_stack", 0},
+    {"cfi_canonical_jump_table", 0},
+    {"malloc_span", 0},
+    {"noderef", 0},
+    {"reinitializes", 0},
+    {"modular_format", 0},
+    {"cf_returns_retained", 0},
+    {"cf_consumed", 0},
     /* clang's require_constant_initialization: "This attribute specifies
        that the variable to which it is attached is intended to have a
        constant initializer" (constinit's rule, as the declarator's) */

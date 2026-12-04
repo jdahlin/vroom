@@ -3154,6 +3154,14 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
 {
     /* (a copy: a probe below may make entities, which moves the table) */
     const entity x = entity_table[c];
+    /* [ext.clang] before C++11 a declared move constructor or assignment
+       (&& an extension) does not delete the implicit copy members as
+       [class.copy.ctor]/6 says: not analysed */
+    if (!tokens.files.behavior.has(language_feature::rvalue_references) &&
+        (declares_move_constructor(c) || declares_move_assignment(c)))
+        return not_supported_because(
+            n, "ext.clang",
+            "a move constructor or assignment declared before C++11");
     for (uint32_t i = 0; i < x.member_count; i++) {
         const entity &m = entity_table[class_members[x.first_member + i]];
         qualified_type t = m.type;

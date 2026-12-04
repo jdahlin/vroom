@@ -664,7 +664,8 @@ analysis_result semantic_analysis::overloaded_operator(
                found */
             if (op == preprocessing_op_or_punc::EQUAL && found.found_in &&
                 found.found_in != c && !entity_table.find(c, name) &&
-                !declares_assignment_of_itself(found.entity))
+                (!declares_assignment_of_itself(found.entity) ||
+                 assigned_bitwise(c)))
                 found = lookup_result{};
             entity_index templates = 0;
             if (found.unknown && !found.ambiguous && !found.entity &&
@@ -1383,6 +1384,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
+            !(operands[1].type.cv() & (cv_const | cv_volatile)) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {
@@ -1403,6 +1405,13 @@ analysis_result semantic_analysis::overloaded_operator(
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
                 !(operands[0].type.cv() & (cv_const | cv_volatile));
+            /* their parameters, const X& and X&&, bind no volatile X
+               ([dcl.init.ref]/5) */
+            if (operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                (operands[1].type.cv() & cv_volatile))
+                implicit_viable = false;
             /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
                better conversion sequence than list-initialization sequence
                L2 if L1 converts to std::initializer_list<X> for some X and
@@ -2102,6 +2111,10 @@ analysis_result semantic_analysis::overloaded_operator(
     bool from_three_way =
         c.rewritten &&
         x.details().implemented == preprocessing_op_or_punc::SPACESHIP;
+    /* (the outermost operator's: the rewritten (x <=> y) @ 0 resolves an
+       operator of its own) */
+    if (overloaded_operator_depth == 1)
+        operator_from_three_way = from_three_way;
     if (from_three_way && !any_class)
         /* an enumeration's built-in candidates against a rewritten one */
         return not_supported_because(
