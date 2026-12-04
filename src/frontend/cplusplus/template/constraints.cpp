@@ -312,7 +312,7 @@ analysis_result semantic_analysis::requires_expression(RequiresExpression n,
         first = 0;
         count = requirements.size();
     }
-    entity_index outer = current_scope;
+    scoped_value in_requires(current_scope);
     bool satisfied = true;
     analysis_result result = analysis_result::well_formed;
     substituting++;
@@ -339,7 +339,6 @@ analysis_result semantic_analysis::requires_expression(RequiresExpression n,
         result = requirement_satisfied(requirements[i], satisfied);
     unevaluated--;
     substituting--;
-    current_scope = outer;
     if (result != analysis_result::well_formed)
         return result;
     m = integer_constant(fundamental_type::bool_, satisfied, n.first_token());
@@ -489,30 +488,26 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
        Otherwise, the lvalue-to-rvalue conversion is performed if necessary,
        and E shall be a constant expression of type bool." */
     substitution_mark mark = mark_substitution();
-    entity_index saved_scope = current_scope;
-    token_index saved_horizon = lookup_horizon;
-    current_scope = scope;
-    lookup_horizon = horizon;
-    substituting++;
     expression_meaning value;
     analysis_result r = analysis_result::well_formed;
     scoped_value<token_index> first_of_atom(atom_first, first_token(e));
     scoped_value<token_index> end_of_atom(atom_end, element_end(e));
-    /* [temp.constr.atomic]/3: its parameter mapping names a parameter whose
-       argument failed to substitute: not satisfied */
-    if (mentions_invalid_parameter(e)) {
+    {
+        scoped_value in_scope(current_scope, scope);
+        scoped_value at_horizon(lookup_horizon, horizon);
+        substituting++;
+        /* [temp.constr.atomic]/3: its parameter mapping names a parameter
+           whose argument failed to substitute: not satisfied */
+        if (mentions_invalid_parameter(e)) {
+            substituting--;
+            satisfied = false;
+            return analysis_result::well_formed;
+        }
+        r = expression(e, value);
+        if (r == analysis_result::well_formed)
+            r = operand_value(at, value);
         substituting--;
-        current_scope = saved_scope;
-        lookup_horizon = saved_horizon;
-        satisfied = false;
-        return analysis_result::well_formed;
     }
-    r = expression(e, value);
-    if (r == analysis_result::well_formed)
-        r = operand_value(at, value);
-    substituting--;
-    current_scope = saved_scope;
-    lookup_horizon = saved_horizon;
     if (r == analysis_result::ill_formed && undo_substitution(mark))
         return analysis_result::well_formed;
     bool boolean = false;
@@ -955,8 +950,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    entity_index saved_scope = current_scope;
-    current_scope = scope;
+    scoped_value in_scope(current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
        its argument: back to a parameter, which is what is mangled */
     owned_array<entity_index> rebound;
@@ -998,7 +992,6 @@ bool semantic_analysis::constraint_type_in(entity_index t,
     }
     for (size_t k = rebound.size(); k-- > 0;)
         entity_table[rebound[k]] = saved[k];
-    current_scope = saved_scope;
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     unsupported.resize(unsupported_before);
@@ -1066,13 +1059,12 @@ bool semantic_analysis::constraint_partial_member_alias(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    entity_index saved_scope = current_scope;
-    self.current_scope =
+    scoped_value in_partial(
+        self.current_scope,
         entity_table[template_parameter_entities[partial.first_parameter]]
-            .enclosing;
+            .enclosing);
     specified spelled;
     analysis_result r = self.decl_specifier_seq(aliased[0], spelled, false);
-    self.current_scope = saved_scope;
     self.expressions.resize(expressions_before);
     self.name_uses.resize(uses_before);
     self.unsupported.resize(unsupported_before);
@@ -1103,8 +1095,7 @@ bool semantic_analysis::constraint_requirement_parameters_in(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    entity_index saved_scope = current_scope;
-    current_scope = scope;
+    scoped_value in_scope(current_scope, scope);
     analysis_result r = analysis_result::well_formed;
     {
         function_parameter_guard saved(*this);
@@ -1119,7 +1110,6 @@ bool semantic_analysis::constraint_requirement_parameters_in(
             names.append(q);
         }
     }
-    current_scope = saved_scope;
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     unsupported.resize(unsupported_before);

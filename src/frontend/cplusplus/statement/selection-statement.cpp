@@ -209,12 +209,9 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         statement_scope = open_scope(0, false);
     analysis_result result = analysis_result::well_formed;
     uint32_t init = 0, body = 0, otherwise = 0;
-    if (parts.has_init) {
-        bool claimable = declarations_claimable;
-        declarations_claimable = false;
-        result = statement(parts.init, init);
-        declarations_claimable = claimable;
-    }
+    if (parts.has_init)
+        result = with_value(declarations_claimable, false,
+                            [&] { return statement(parts.init, init); });
     expression_meaning m;
     analysis_result c = condition(parts.condition, is_switch, m);
     result = worse(result, c);

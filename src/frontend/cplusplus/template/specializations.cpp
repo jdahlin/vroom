@@ -525,16 +525,16 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
     /* the definition: the function-definition's declarator declares the
        specialization again (declare_specialization), its body analysed
        as any function's */
-    entity_index saved_scope = current_scope;
-    uint32_t saved_cv = function_cv;
-    instantiating = index + 1;
-    declarator_template_id = true;
     scoped_value<bool> of_specialization(specialization_declarator, true);
-    r = function_definition(inner);
-    declarator_template_id = false;
-    instantiating = 0;
-    function_cv = saved_cv;
-    current_scope = saved_scope;
+    {
+        scoped_value in_scope(current_scope);
+        scoped_value cv(function_cv);
+        instantiating = index + 1;
+        declarator_template_id = true;
+        r = function_definition(inner);
+        declarator_template_id = false;
+        instantiating = 0;
+    }
     if (r == analysis_result::well_formed &&
         last_declared != instantiations.at_index(index).specialization)
         return not_supported_because(
@@ -1365,13 +1365,11 @@ analysis_result semantic_analysis::named_specialization(
     qualified_type type;
     analysis_result r = analysis_result::well_formed;
     if (has_spec) {
-        bool outer_explicit = explicit_allowed;
-        explicit_allowed = outer_explicit || conversion;
+        scoped_value allowed(explicit_allowed, explicit_allowed || conversion);
         /* a friend's deduction would instantiate a template whose
            argument is the class being defined: not yet */
         placeholder_allowed = !friend_of;
         r = decl_specifier_seq(tail[0], s, false);
-        explicit_allowed = outer_explicit;
     }
     uint32_t cv = 0;
     if (r == analysis_result::well_formed) {

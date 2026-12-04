@@ -46,8 +46,8 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
     block_variables = owned_array<entity_index>();
-    entity_index enclosing_scope = current_scope;
-    SyntaxRef declaration = current_declaration;
+    scoped_value in_scope(current_scope);
+    scoped_value in_declaration(current_declaration);
     /* (a generic lambda's conversion function template is not
        declared) */
     entity_index call = entity_table[c].details().call_operator;
@@ -58,8 +58,6 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
     function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
-    current_scope = enclosing_scope;
-    current_declaration = declaration;
     return r;
 }
 

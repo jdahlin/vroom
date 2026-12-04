@@ -855,15 +855,16 @@ analysis_result semantic_analysis::unary(SyntaxRef n, expression_meaning &m)
     /* [expr.unary.op]/4: "A pointer to member is only formed when an
        explicit & is used and its operand is a qualified-id not enclosed in
        parentheses." */
-    SyntaxRef outer_operand = member_pointer_operand;
-    member_pointer_operand = 0;
-    if (o == preprocessing_op_or_punc::AMPERSAND &&
-        n[1].is(syntax_kind::qualified_id))
-        member_pointer_operand = n[1].index();
-    /* [ext:clang_atomic] &a of an atomic object a: its address */
-    atomic_object_operand = o == preprocessing_op_or_punc::AMPERSAND;
-    analysis_result r = expression(n[1], m);
-    member_pointer_operand = outer_operand;
+    analysis_result r;
+    {
+        scoped_value operand(member_pointer_operand, {});
+        if (o == preprocessing_op_or_punc::AMPERSAND &&
+            n[1].is(syntax_kind::qualified_id))
+            member_pointer_operand = n[1].index();
+        /* [ext:clang_atomic] &a of an atomic object a: its address */
+        atomic_object_operand = o == preprocessing_op_or_punc::AMPERSAND;
+        r = expression(n[1], m);
+    }
     if (r != analysis_result::well_formed)
         return r;
     if (m.node && semantics[m.node].kind == semantic_kind::member_pointer)

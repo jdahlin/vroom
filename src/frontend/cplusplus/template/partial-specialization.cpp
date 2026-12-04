@@ -867,16 +867,16 @@ analysis_result semantic_analysis::substitute_specialization(
             deduced[i]);
     substitution_mark mark = mark_substitution();
     owned_array<template_argument> again;
-    token_index saved_horizon = lookup_horizon;
-    lookup_horizon = s.declaration.first_token();
     substituting++;
     partial_arguments++;
     declaring_specializations++;
-    analysis_result r = template_id_arguments_in(id, s.primary, scope, again);
+    analysis_result r =
+        with_value(lookup_horizon, s.declaration.first_token(), [&] {
+            return template_id_arguments_in(id, s.primary, scope, again);
+        });
     partial_arguments--;
     declaring_specializations--;
     substituting--;
-    lookup_horizon = saved_horizon;
     if (r == analysis_result::ill_formed && undo_substitution(mark))
         return analysis_result::well_formed;
     if (r != analysis_result::well_formed)

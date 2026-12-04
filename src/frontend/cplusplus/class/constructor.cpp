@@ -537,8 +537,6 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         }
     } bound = {source_location_at, source_location_at};
     source_location_at = at;
-    entity_index outer_member = initialized_member;
-    initialized_member = e;
     uint32_t locations_before = source_location_uses;
     /* [class.mem]/6: a default member initializer needed while it is
        being analysed (clang: "initializer for 'n' needed") */
@@ -552,10 +550,10 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         scoped_value<token_index> horizon(
             lookup_horizon,
             member_initializer_horizon(entity_table[e].enclosing));
+        scoped_value member(initialized_member, e);
         r = initializer(init, type, value);
     }
     entity_table[e].initializer_active = false;
-    initialized_member = outer_member;
     if (r == analysis_result::ill_formed)
         member_initializer_failed = true;
     if (r != analysis_result::well_formed)
@@ -4296,11 +4294,10 @@ analysis_result semantic_analysis::implicit_definitions(entity_index c,
         entity_table[entity_table[c].details().destructor].implicit)
         implicit.append(entity_table[c].details().destructor);
     for (entity_index f : implicit) {
-        entity_index saved_deferred = needs_deferred_by;
+        scoped_value deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;
         analysis_result r = define_defaulted_special_member(c, f, n);
-        needs_deferred_by = saved_deferred;
         if (r != analysis_result::well_formed)
             return r;
     }

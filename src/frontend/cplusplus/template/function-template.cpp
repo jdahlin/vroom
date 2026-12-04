@@ -49,8 +49,7 @@ analysis_result semantic_analysis::function_template_declarator(
         declares_special_member(member_of, definition[lead + specifiers]);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    entity_index outer = current_scope;
-    current_scope = scope;
+    scoped_value in_scope(current_scope, scope);
     /* [dcl.spec.auto]/3: a declared return type with a placeholder,
        deduced per specialization (instantiate) */
     placeholder_allowed = true;
@@ -62,10 +61,8 @@ analysis_result semantic_analysis::function_template_declarator(
         SyntaxRef conversion;
         if (member_of)
             conversion = conversion_function_id_of(definition);
-        bool outer_explicit = explicit_allowed;
-        explicit_allowed = outer_explicit || conversion;
+        scoped_value allowed(explicit_allowed, explicit_allowed || conversion);
         r = decl_specifier_seq(definition[lead], s, false);
-        explicit_allowed = outer_explicit;
     }
     for (uint32_t i = 0; i < lead && r == analysis_result::well_formed; i++)
         r = gnu_attribute_specifier(definition[i], s);
@@ -131,7 +128,6 @@ analysis_result semantic_analysis::function_template_declarator(
         if (r == analysis_result::well_formed)
             r = misplaced_function_qualifiers(definition, type, member_of != 0);
     }
-    current_scope = outer;
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     return r;

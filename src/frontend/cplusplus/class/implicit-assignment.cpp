@@ -793,14 +793,12 @@ analysis_result semantic_analysis::named_assignment_operators(entity_index c,
     owned_array<entity_index> enclosing_block_variables =
         static_cast<owned_array<entity_index> &&>(block_variables);
     block_variables = owned_array<entity_index>();
-    entity_index enclosing_scope = current_scope;
-    SyntaxRef enclosing_declaration = current_declaration;
+    scoped_value in_scope(current_scope);
+    scoped_value in_declaration(current_declaration);
     analysis_result r = implicit_assignment_definitions(c, at);
     function_state = std::move(enclosing_function);
     block_variables =
         static_cast<owned_array<entity_index> &&>(enclosing_block_variables);
-    current_scope = enclosing_scope;
-    current_declaration = enclosing_declaration;
     return r;
 }
 

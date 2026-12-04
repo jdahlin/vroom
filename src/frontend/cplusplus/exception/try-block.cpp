@@ -250,7 +250,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         return not_supported_because(n, "except.pre",
                                      "a handler of unexpected shape");
     SyntaxElement declaration = n[2];
-    entity_index outer = current_scope;
+    scoped_value in_handler(current_scope);
     open_scope(conflicts, false);
     analysis_result result = analysis_result::well_formed;
     entity_index variable = 0;
@@ -266,18 +266,15 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             else if (spec && !name)
                 name = i + 1;
         }
-        if (!spec) {
-            current_scope = outer;
+        if (!spec)
             return not_supported_because(
                 n, "except.pre",
                 "an exception-declaration with no type specifiers");
-        }
         specified s;
         result = decl_specifier_seq(declaration[spec - 1], s, false);
         if (result == analysis_result::well_formed && name) {
             size_t first = block_variables.size();
-            bool claimable = declarations_claimable;
-            declarations_claimable = false;
+            scoped_value claimable(declarations_claimable, false);
             declarator_meaning probe;
             qualified_type t = s.type;
             result = declarator(declaration, declaration[name - 1], t, probe);
@@ -302,19 +299,16 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             } else {
                 caught = t;
             }
-            declarations_claimable = claimable;
         } else if (result == analysis_result::well_formed) {
             caught = s.type;
         }
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
         if (result == analysis_result::well_formed && !variable &&
-            type_table[caught.unqualified()].kind == type_kind::class_type) {
-            current_scope = outer;
+            type_table[caught.unqualified()].kind == type_kind::class_type)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
-        }
         if (result == analysis_result::well_formed &&
             abstract_class(decayed(caught)))
             result = ill_formed(declaration,
@@ -338,7 +332,6 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         result = worse(result, compound_statement(CompoundStatement(n[4]),
                                                   handler_scope, body));
     }
-    current_scope = outer;
     (void)variable;
     built = statement_node(semantic_kind::handler, n.first_token(), declared, 0,
                            body);

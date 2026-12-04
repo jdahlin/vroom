@@ -301,8 +301,6 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                 depth--;
             }
         } at_call = {++call_site_depth};
-        entity_index outer_function = default_argument_function;
-        default_argument_function = f;
         scoped_value<entity_index> entities_from(
             default_argument_entities_from,
             static_cast<entity_index>(entity_table.size() & 0xffffffffu));
@@ -316,9 +314,10 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         scoped_value<unsigned> recording_substitution(
             default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
-        analysis_result r = initialize_from(p.declaration, p.default_argument,
-                                            type, false, false, value);
-        default_argument_function = outer_function;
+        analysis_result r = with_value(default_argument_function, f, [&] {
+            return initialize_from(p.declaration, p.default_argument, type,
+                                   false, false, value);
+        });
         if (r != analysis_result::well_formed)
             return r;
         /* an argument that made no node (__builtin_source_location(), whose
@@ -377,7 +376,6 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
     flag_set checked(explicit_declaration_names, false);
     analysis_result result = analysis_result::well_formed;
     owned_array<pending_default_arguments> kept;
-    entity_index scope = current_scope;
     /* [class.mem]/6: "A complete-class context of a nested class is also a
        complete-class context of any enclosing class": the default
        arguments of a class nested in a class being defined wait for the
@@ -400,7 +398,7 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
         function_parameters.clear();
         for (uint32_t i = 0; i < p.count; i++)
             function_parameters.append(member_default_parameters[p.first + i]);
-        current_scope = owner;
+        scoped_value in_owner(current_scope, owner);
         analysing_member_defaults = true;
         analysis_result r;
         if (entity_table[owner].instantiation) {
@@ -455,7 +453,6 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                 entity_table[p.function].unknown_defaults = true;
         }
         analysing_member_defaults = false;
-        current_scope = scope;
         result = worse(result, r);
     }
     pending_defaults.clear();

@@ -1127,18 +1127,17 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     enter_instantiation(context, outer, d.declaration);
     /* [temp.deduct]/8: defining a member class specialization is outside the
        immediate context of any enclosing substitution or instantiation */
-    unsigned saved_substituting = substituting;
-    substituting = 0;
-    instantiating = 0;
-    class_instantiating = 0;
-    bool outer_postpone = postpone_member_bodies;
-    if (templated_class(outer) || !entity_table[outer].defined)
-        postpone_member_bodies = true;
-    type_index type = 0;
-    /* a failure leaves the class incomplete, for its use to report */
-    (void)class_specifier(ClassSpecifier(d.specifier), type);
-    postpone_member_bodies = outer_postpone;
-    substituting = saved_substituting;
+    {
+        scoped_value outside(substituting, 0u);
+        instantiating = 0;
+        class_instantiating = 0;
+        scoped_value postpone(postpone_member_bodies);
+        if (templated_class(outer) || !entity_table[outer].defined)
+            postpone_member_bodies = true;
+        type_index type = 0;
+        /* a failure leaves the class incomplete, for its use to report */
+        (void)class_specifier(ClassSpecifier(d.specifier), type);
+    }
     leave_instantiation(context);
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
        definitions of this member class that were skipped while it was

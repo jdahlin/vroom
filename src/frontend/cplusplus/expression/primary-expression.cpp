@@ -250,7 +250,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
         if (!function_state.active)
             return not_supported_because(
                 n, "ext.gnu", "a statement expression outside a function");
-        entity_index outer = current_scope;
+        scoped_value outer(current_scope);
         open_scope(0, false);
         owned_array<SyntaxElement> items;
         for (auto c : n[1].elements()) {
@@ -301,7 +301,6 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
             m.category = value_category::prvalue;
             m.evaluation = constness::not_constant;
         }
-        current_scope = outer;
         if (result != analysis_result::well_formed)
             return result;
         m.node = expression_node(semantic_kind::statement_expression, m,

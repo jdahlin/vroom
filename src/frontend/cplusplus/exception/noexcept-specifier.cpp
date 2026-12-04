@@ -246,7 +246,6 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
 {
     analysis_result result = analysis_result::well_formed;
     owned_array<pending_noexcept> kept;
-    entity_index scope = current_scope;
     if (defining_class && defining_class != c &&
         entity_table[defining_class].kind == entity_kind::class_type &&
         entity_table[c].enclosing == defining_class)
@@ -256,7 +255,6 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
             kept.append(p);
             continue;
         }
-        current_scope = c;
         function_parameters.clear();
         bool non_throwing = false;
         /* [temp.inst]/15: a specialization's exception specification is
@@ -268,10 +266,10 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
         substitution_mark mark = mark_substitution();
         analysis_result r = analysis_result::well_formed;
         {
+            scoped_value in_class(current_scope, c);
             diagnostics_suppressed_if hush(diagnostics, specialization);
             r = noexcept_specifier(p.specifier, false, non_throwing);
         }
-        current_scope = scope;
         if (specialization && r != analysis_result::well_formed) {
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);

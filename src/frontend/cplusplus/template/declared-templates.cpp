@@ -1807,14 +1807,11 @@ analysis_result semantic_analysis::template_id_arguments(
     /* [temp.class.spec]/8: the checks of a specialized argument apply to
        the list partial_arguments was raised for, not to a template-id in
        one of its arguments */
-    uint32_t taken = partial_arguments_taken;
-    bool specialized = specialized_arguments;
-    specialized_arguments = partial_arguments > partial_arguments_taken;
+    scoped_value taken(partial_arguments_taken);
+    scoped_value specialized(specialized_arguments,
+                             partial_arguments > partial_arguments_taken);
     partial_arguments_taken = partial_arguments;
-    analysis_result r = template_id_arguments_scoped(id, ct, arguments);
-    partial_arguments_taken = taken;
-    specialized_arguments = specialized;
-    return r;
+    return template_id_arguments_scoped(id, ct, arguments);
 }
 
 analysis_result semantic_analysis::template_id_arguments_scoped(

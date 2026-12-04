@@ -1634,6 +1634,9 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
     /* the head: ( ptr-declarator ) or the declarator-id, or none in an
        abstract declarator; then the suffixes */
     entity_index scope_before = current_scope;
+    /* the scope a qualified declarator-id changes is back however this
+       function returns */
+    scoped_value in_qualifier(current_scope);
     uint32_t i = 0;
     bool has_head = false;
     SyntaxElement head = {};
@@ -1786,16 +1789,6 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
         uint32_t child;
         bool has_bound;
     };
-    /* the scope a qualified declarator-id changed is back when the
-       suffixes are done, however this function returns */
-    struct scope_restore {
-        entity_index &scope;
-        entity_index saved;
-        ~scope_restore()
-        {
-            scope = saved;
-        }
-    } restore = {current_scope, scope_before};
     owned_array<suffix> suffixes;
     while (i < d.size()) {
         auto c = d[i];

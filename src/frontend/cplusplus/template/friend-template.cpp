@@ -469,16 +469,14 @@ void semantic_analysis::befriend_member(uint32_t k, entity_index s)
             deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
-    entity_index saved_scope = current_scope, saved_class = defining_class;
-    SyntaxRef saved_declaration = current_declaration;
-    uint32_t saved_cv = function_cv;
-    bool saved_friend = friend_allowed;
-    current_scope = scope;
-    defining_class = 0;
-    friend_allowed = true;
     entity_index member = 0;
     bool member_class = false;
     {
+        scoped_value in_scope(current_scope, scope);
+        scoped_value no_class(defining_class, {});
+        scoped_value declaration(current_declaration);
+        scoped_value cv(function_cv);
+        scoped_value allowed(friend_allowed, true);
         scoped_value<entity_index> member_scope(template_member_scope, scope);
         /* [class.friend]/9: "A name nominated by a friend declaration
            shall be accessible in the scope of the class containing the
@@ -490,11 +488,6 @@ void semantic_analysis::befriend_member(uint32_t k, entity_index s)
         else
             member = redeclared_member_function(f.member, s);
     }
-    current_scope = saved_scope;
-    defining_class = saved_class;
-    current_declaration = saved_declaration;
-    function_cv = saved_cv;
-    friend_allowed = saved_friend;
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
     if (member)
@@ -733,7 +726,6 @@ analysis_result semantic_analysis::friend_function_template(
             if (is_class_entity(ns.entity) || in_namespace) {
                 entity_index target = ns.entity;
                 owned_array<SyntaxRef> parameters;
-                entity_index saved_class = defining_class;
                 analysis_result hr = with_value(defining_class, {}, [&] {
                     return template_head_parameters(n, parameters, true, true,
                                                     true, true);
@@ -747,25 +739,24 @@ analysis_result semantic_analysis::friend_function_template(
                 specified s;
                 declarator_meaning m;
                 qualified_type type;
-                entity_index saved_scope = current_scope;
-                uint32_t saved_cv = function_cv;
-                bool saved_friend = friend_allowed;
                 scoped_value<entity_index> member_scope(template_member_scope,
                                                         scope);
                 scoped_value<bool> declarator_of_friend(friend_declarator,
                                                         in_namespace);
-                defining_class = 0;
-                friend_allowed = true;
                 entity_index member_of = target;
                 if (in_namespace)
                     member_of = 0;
-                analysis_result dr = function_template_declarator(
-                    inner, lead, member_of, scope, s, m, type);
-                uint32_t cv = function_cv;
-                current_scope = saved_scope;
-                defining_class = saved_class;
-                function_cv = saved_cv;
-                friend_allowed = saved_friend;
+                analysis_result dr;
+                uint32_t cv;
+                {
+                    scoped_value in_scope(current_scope);
+                    scoped_value outer_cv(function_cv);
+                    scoped_value no_class(defining_class, {});
+                    scoped_value allowed(friend_allowed, true);
+                    dr = function_template_declarator(inner, lead, member_of,
+                                                      scope, s, m, type);
+                    cv = function_cv;
+                }
                 if (dr != analysis_result::well_formed)
                     return dr;
                 entity_index named_in = m.qualifier;
@@ -814,11 +805,6 @@ analysis_result semantic_analysis::friend_function_template(
             }
         }
     }
-    entity_index saved_scope = current_scope, saved_class = defining_class;
-    bool saved_friend = friend_allowed;
-    current_scope = enclosing_namespace(c);
-    defining_class = c;
-    friend_allowed = true;
     last_function_template = 0;
     /* /9: "Such a constrained friend function template declaration does
        not declare the same function template as a declaration in any
@@ -826,10 +812,13 @@ analysis_result semantic_analysis::friend_function_template(
        a template of its own */
     scoped_value<bool> distinct(distinct_friend_template, enclosing_constraint);
     size_t records = function_templates.size();
-    analysis_result r = function_template_definition(n, inner);
-    current_scope = saved_scope;
-    defining_class = saved_class;
-    friend_allowed = saved_friend;
+    analysis_result r;
+    {
+        scoped_value in_scope(current_scope, enclosing_namespace(c));
+        scoped_value in_class(defining_class, c);
+        scoped_value allowed(friend_allowed, true);
+        r = function_template_definition(n, inner);
+    }
     if (r != analysis_result::well_formed)
         return r;
     /* (a declaration too: its specializations' declarations are analysed

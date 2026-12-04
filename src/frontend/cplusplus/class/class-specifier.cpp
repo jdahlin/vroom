@@ -898,10 +898,6 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         entity_index{static_cast<uint32_t>(entity_table.size())};
     size_t nested_start = nested_bodies.size();
     auto spec = n.class_specifier().member_specification();
-    token_index outer_members_first = defining_members_first;
-    token_index outer_members_end = defining_members_end;
-    owned_array<SyntaxRef> *outer_bodies = defining_bodies;
-    entity_index outer_bodies_class = defining_bodies_class;
     /* [temp.inst]/3: the member classes of a specialization whose
        definition waits for the specialization's (nested_class_awaits) */
     struct awaiting_member_class {
@@ -909,73 +905,72 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         uint8_t access;
     };
     owned_array<awaiting_member_class> awaiting;
-    defining_bodies = &bodies;
-    defining_bodies_class = c;
-    defining_members_first = spec.first_token();
-    defining_members_end = spec.end_token();
-    for (auto member : spec.elements()) {
-        if (member.is_token()) {
-            switch (member.keyword()) {
-            case standard_keyword::public_:
-                access = 0;
+    {
+        scoped_value members_first(defining_members_first, spec.first_token());
+        scoped_value members_end(defining_members_end, spec.end_token());
+        scoped_value in_bodies(defining_bodies, &bodies);
+        scoped_value bodies_class(defining_bodies_class, c);
+        for (auto member : spec.elements()) {
+            if (member.is_token()) {
+                switch (member.keyword()) {
+                case standard_keyword::public_:
+                    access = 0;
+                    continue;
+                case standard_keyword::protected_:
+                    access = 1;
+                    continue;
+                case standard_keyword::private_:
+                    access = 2;
+                    continue;
+                default:
+                    break;
+                }
+                if (member.is(preprocessing_op_or_punc::COLON))
+                    continue;
+                result =
+                    worse(result, not_supported_because(
+                                      n, "class.mem",
+                                      "a token in a member-specification that "
+                                      "is no access specifier or colon"));
                 continue;
-            case standard_keyword::protected_:
-                access = 1;
-                continue;
-            case standard_keyword::private_:
-                access = 2;
-                continue;
-            default:
-                break;
             }
-            if (member.is(preprocessing_op_or_punc::COLON))
-                continue;
-            result = worse(result, not_supported_because(
-                                       n, "class.mem",
-                                       "a token in a member-specification that "
-                                       "is no access specifier or colon"));
-            continue;
-        }
-        auto declaration = member.member_declaration();
-        if (!declaration) {
-            /* a node the grammar does not place here (unparsed, an
+            auto declaration = member.member_declaration();
+            if (!declaration) {
+                /* a node the grammar does not place here (unparsed, an
                explicit instantiation kept as an error) */
-            result =
-                worse(result, not_supported_because(
-                                  member, syntax_kind_subclause(member.kind()),
-                                  "an element of a member-specification that "
-                                  "is no member-declaration"));
-            continue;
-        }
-        if (entity_table[c].instantiation &&
-            nested_class_awaits(c, SyntaxRef(declaration), access)) {
-            awaiting.append(
-                awaiting_member_class{SyntaxRef(declaration), access});
-            continue;
-        }
-        entity_index before_member =
-            entity_index{static_cast<uint32_t>(entity_table.size())};
-        analysis_result declared =
-            member_declaration(c, declaration, access, bodies);
-        /* [temp.inst]/3: a specialization's member class is declared, not
+                result = worse(result,
+                               not_supported_because(
+                                   member, syntax_kind_subclause(member.kind()),
+                                   "an element of a member-specification that "
+                                   "is no member-declaration"));
+                continue;
+            }
+            if (entity_table[c].instantiation &&
+                nested_class_awaits(c, SyntaxRef(declaration), access)) {
+                awaiting.append(
+                    awaiting_member_class{SyntaxRef(declaration), access});
+                continue;
+            }
+            entity_index before_member =
+                entity_index{static_cast<uint32_t>(entity_table.size())};
+            analysis_result declared =
+                member_declaration(c, declaration, access, bodies);
+            /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
-        if (declared == analysis_result::ill_formed &&
-            entity_table[c].instantiation)
-            for (entity_index e = before_member;
-                 e.index() < entity_table.size(); e++)
-                if (entity_table[e].enclosing == c &&
-                    entity_table[e].kind == entity_kind::none)
-                    declared =
-                        not_supported_because(declaration, "temp.inst",
-                                              "an invalid nested class of a "
-                                              "class template specialization");
-        result = worse(result, declared);
+            if (declared == analysis_result::ill_formed &&
+                entity_table[c].instantiation)
+                for (entity_index e = before_member;
+                     e.index() < entity_table.size(); e++)
+                    if (entity_table[e].enclosing == c &&
+                        entity_table[e].kind == entity_kind::none)
+                        declared = not_supported_because(
+                            declaration, "temp.inst",
+                            "an invalid nested class of a "
+                            "class template specialization");
+            result = worse(result, declared);
+        }
     }
-    defining_members_first = outer_members_first;
-    defining_members_end = outer_members_end;
-    defining_bodies = outer_bodies;
-    defining_bodies_class = outer_bodies_class;
 
     /* [class.mem]/7: complete at the closing }, where its bases and
        members get their offsets and the class its size
@@ -2511,28 +2506,25 @@ analysis_result semantic_analysis::member_declaration_with_specifiers(
         first.size() == 1 &&
         first[0].is(syntax_kind::elaborated_type_specifier))
         sole_elaborated = first[0].index();
-    bool outer_virtual_allowed = virtual_allowed;
-    virtual_allowed = true;
-    bool outer_mutable_allowed = mutable_allowed;
-    mutable_allowed = true;
-    placeholder_allowed = true;
-    /* [temp.inst]/2: a member function declaration can name an
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value virtual_(virtual_allowed, true);
+        scoped_value mutable_(mutable_allowed, true);
+        placeholder_allowed = true;
+        /* [temp.inst]/2: a member function declaration can name an
        incomplete specialization as its return type. */
-    bool saved_member_return = member_return_type;
-    member_return_type = false;
-    if (node.is(syntax_kind::member_declaration,
-                syntax_kind::function_definition) &&
-        count == 3) {
-        SyntaxElement d = node[lead + 1];
-        if (d.is(syntax_kind::member_declarator_list) && d.size() == 1)
-            d = d[0];
-        if (DeclaratorParts(d).parameters())
-            member_return_type = true;
+        scoped_value return_type(member_return_type, false);
+        if (node.is(syntax_kind::member_declaration,
+                    syntax_kind::function_definition) &&
+            count == 3) {
+            SyntaxElement d = node[lead + 1];
+            if (d.is(syntax_kind::member_declarator_list) && d.size() == 1)
+                d = d[0];
+            if (DeclaratorParts(d).parameters())
+                member_return_type = true;
+        }
+        r = decl_specifier_seq(first, s, false);
     }
-    analysis_result r = decl_specifier_seq(first, s, false);
-    member_return_type = saved_member_return;
-    virtual_allowed = outer_virtual_allowed;
-    mutable_allowed = outer_mutable_allowed;
     sole_elaborated = 0;
     declaration_access = 0;
     for (uint32_t i = 0;
@@ -3921,15 +3913,14 @@ semantic_analysis::member_function_definition(entity_index c,
         function_cv = 0;
         in_member_declarator = true;
         reanalysing_member_declarator = true;
-        entity_index saved_class = defining_class;
-        defining_class = c;
         /* [ext:gnu_attributes] a constructor's conditions on its
            parameters are the declaration's: these are dropped */
         scoped_value<bool> deferral(enable_if_deferral_allowed, true);
         size_t pending = pending_enable_ifs.size();
-        analysis_result r = declarator(definition, tail[at], type, m);
+        analysis_result r = with_value(defining_class, c, [&] {
+            return declarator(definition, tail[at], type, m);
+        });
         pending_enable_ifs.resize(pending);
-        defining_class = saved_class;
         reanalysing_member_declarator = false;
         in_member_declarator = false;
         if (r != analysis_result::well_formed)
@@ -3956,12 +3947,11 @@ semantic_analysis::member_function_definition(entity_index c,
     entity_index saved_class = defining_class;
     defining_class = c;
     specified s;
-    bool outer_virtual_allowed = virtual_allowed;
-    virtual_allowed = true;
     placeholder_allowed = true;
     reanalysing_member_declarator = true;
-    analysis_result r = decl_specifier_seq(seq, s, false);
-    virtual_allowed = outer_virtual_allowed;
+    analysis_result r = with_value(virtual_allowed, true, [&] {
+        return decl_specifier_seq(seq, s, false);
+    });
     qualified_type type = s.type;
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
@@ -4228,10 +4218,9 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         }
     }
     if (contains_placeholder(type)) {
-        qualified_type saved = declaration_deduced;
-        declaration_deduced = qualified_type();
-        analysis_result r = deduced_initializer(init, e, type, value);
-        declaration_deduced = saved;
+        analysis_result r = with_value(declaration_deduced, {}, [&] {
+            return deduced_initializer(init, e, type, value);
+        });
         if (r != analysis_result::well_formed)
             return r;
         if (!declared_names.empty() && declared_names.back().entity == e)

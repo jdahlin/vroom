@@ -1355,12 +1355,11 @@ constness semantic_analysis::end_full_expression(constant_evaluation &state,
         state.destructions.resize(state.destructions.size() - 1);
         if (c != constness::constant)
             continue;
-        constant_value held = result;
+        scoped_value returned_value(result);
         uint32_t jump = state.jump;
         state.jump = jump_none;
         c = destroy_object(state, d.object, d.type);
         state.jump = static_cast<uint8_t>(jump);
-        result = held;
     }
     return c;
 }
@@ -1383,12 +1382,11 @@ constness semantic_analysis::leave_scope(constant_evaluation &state,
             continue;
         /* the value a return statement gave stays while they run */
         bool destroyed_returned = false;
-        constant_value held = result;
+        scoped_value returned_value(result);
         uint32_t jump = state.jump;
         state.jump = jump_none;
         c = destroy_object(state, d.object, d.type);
         state.jump = static_cast<uint8_t>(jump);
-        result = held;
         (void)destroyed_returned;
     }
     restore(state, objects, kept_elements(state, elements, returned, result));

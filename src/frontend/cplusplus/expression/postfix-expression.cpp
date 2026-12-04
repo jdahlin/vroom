@@ -2183,14 +2183,10 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         /* (restored, not cleared: this call may be in the callee's name of
            another, a default template argument of its qualifier,
            [temp.arg]/4, which must stay that call's callee) */
-        token_index outer_callee = overloaded_callee;
-        bool outer_has_arguments = callee_has_arguments;
-        overloaded_callee = callee_name(callee);
-        callee_has_arguments = !arguments.empty();
+        scoped_value named_callee(overloaded_callee, callee_name(callee));
+        scoped_value has_arguments(callee_has_arguments, !arguments.empty());
         member_template_name = 0;
         r = expression(callee, f);
-        overloaded_callee = outer_callee;
-        callee_has_arguments = outer_has_arguments;
     }
     if (entity_index held = member_template_name) {
         member_template_name = 0;
