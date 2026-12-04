@@ -213,7 +213,7 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
     if (t.kind == type_kind::pointer_to_member) {
         /* [conv.mem]/1: "A null pointer constant ([conv.ptr]) can be
            converted to a pointer-to-member type"; /2, a pointer to member
-           of a base, is not ranked here ([over.ics.rank]/4.4.3) */
+           of a base, below */
         if (null_pointer_constant)
             return s;
         if (f.kind != type_kind::pointer_to_member) {
@@ -228,6 +228,31 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
         }
         if (f.operand.unqualified() != t.operand.unqualified())
             return of_form(sequence::form::bad);
+        /* [conv.mem]/2: "A prvalue of type "pointer to member of B of type
+           cv T", where B is a class type, can be converted to a prvalue of
+           type "pointer to member of D of type cv T", where D is a complete
+           class derived from B"; ill-formed for an inaccessible, ambiguous
+           or virtual base (not claimed: unknown).  LLVM's LVElement maps
+           &LVElement::getIsDiscarded, a member of its base LVObject */
+        if (f.operand.cv() == t.operand.cv() && f.entity && t.entity &&
+            f.entity != t.entity &&
+            entity_table[f.entity].kind == entity_kind::class_type &&
+            entity_table[t.entity].kind == entity_kind::class_type) {
+            require_complete(t.entity);
+            bool ambiguous = false;
+            if (!entity_table[t.entity].details().size)
+                return of_form(sequence::form::unknown);
+            if (!base_step(t.entity, f.entity, ambiguous))
+                return of_form(sequence::form::bad);
+            owned_array<entity_index> steps;
+            if (ambiguous || !nonvirtual_path(t.entity, f.entity, steps))
+                return of_form(sequence::form::unknown);
+            /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
+               and /4.4.5 order D* to B*: the derived class first */
+            s.base_from = t.entity;
+            s.base_to = f.entity;
+            return s;
+        }
         return of_form(sequence::form::unknown);
     }
     if (t.kind != type_kind::pointer) {

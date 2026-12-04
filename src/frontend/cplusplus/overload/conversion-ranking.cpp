@@ -236,6 +236,19 @@ int semantic_analysis::compare_standard_conversions(
             return prefer(a_derived, b_derived);
         }
     }
+    /* /4.4.3: "conversion of A::* to B::* is better than conversion of
+       A::* to C::*" (a pointer to member keeps its derived class in
+       base_from), /4.4.4: "conversion of B* to A* is better than
+       conversion of C* to A*": the less derived source */
+    if (a.base_to && a.base_to == b.base_to && a.base_from && b.base_from &&
+        a.base_from != b.base_from) {
+        bool ambiguous = false;
+        bool a_derived =
+            base_step(a.base_from, b.base_from, ambiguous) != nullptr;
+        bool b_derived =
+            base_step(b.base_from, a.base_from, ambiguous) != nullptr;
+        return prefer(b_derived, a_derived);
+    }
     return 0;
 }
 
