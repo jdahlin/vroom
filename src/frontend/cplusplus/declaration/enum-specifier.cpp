@@ -412,8 +412,8 @@ unsigned signed_bits(__int128 v)
 
 bool enumeration_holds(const struct entity &e, __int128 n)
 {
-    unsigned neg = e.details().negative_bits;
-    unsigned width = e.details().positive_bits;
+    unsigned neg = e.enum_properties().negative_bits;
+    unsigned width = e.enum_properties().positive_bits;
     __int128 low = 0;
     if (neg) {
         if (width + 1 > neg)
@@ -455,8 +455,9 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
     if (r != analysis_result::well_formed && type &&
         type_table[type].kind == type_kind::enumeration) {
         entity &x = entity_table[type_table[type].entity];
-        if (!x.defined)
-            x.set(&entity_details::underlying, fundamental_type::none);
+        if (!x.defined) {
+            x.publish(x.enum_properties().incomplete());
+        }
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
        declared in the scope it is in; a definition analysis gave up in
@@ -620,9 +621,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         }
         /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
            generated ([[maybe_unused]], [[deprecated]]) */
-        if (c.is_node() && class_head_attributes_without_effect(c))
+        if (c.is(syntax_kind::attribute_specifier_seq,
+                 syntax_kind::attribute_specifier,
+                 syntax_kind::alignment_specifier,
+                 syntax_kind::gnu_attribute_specifier)) {
+            VTRY(r, enum_head_attributes(c));
             continue;
-        /* another attribute-specifier-seq, another enum-head-name */
+        }
+        /* another enum-head-name */
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
     }
@@ -707,10 +713,10 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
             const entity &x = entity_table[prior];
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            bool other_underlying =
-                x.details().underlying != fundamental_type::none &&
-                x.details().underlying != fixed;
-            if (!x.fixed_underlying || !is_fixed || x.scoped != scoped ||
+            bool other_underlying = x.enum_properties().complete() &&
+                                    x.enum_properties().underlying != fixed;
+            const EnumProperties &was = x.enum_properties();
+            if (!was.fixed_underlying || !is_fixed || was.scoped != scoped ||
                 other_underlying)
                 return ill_formed_at_token(name_at,
                                            "each redeclaration of an "
@@ -756,8 +762,6 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     if (!redeclared)
         e = entity_table.make(entity_kind::enumeration, name, scope);
     entity &x = entity_table[e];
-    x.scoped = scoped;
-    x.fixed_underlying = is_fixed;
     /* [class.access.spec]/4: "When a member is redeclared within its class
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
@@ -794,12 +798,16 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
-    entity_table[e].set(&entity_details::underlying, fixed);
-    if (opaque) {
-        /* [conv.prom]/4: a fixed underlying type promotes as itself */
-        entity_table[e].set(&entity_details::promoted, fixed);
+    EnumProperties declared;
+    declared.scoped = scoped;
+    declared.fixed_underlying = is_fixed;
+    declared.underlying = fixed;
+    if (is_fixed)
+        /* [conv.prom]/4: as its underlying type promotes */
+        declared.promoted = promotion_of(fixed);
+    entity_table[e].publish(declared);
+    if (opaque)
         return analysis_result::well_formed;
-    }
 
     owned_array<entity_index> enumerators_declared;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
@@ -897,7 +905,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                    enumerator has the underlying type of that enumeration
                    type" */
                 entity_index other = enumeration_of(m.type);
-                if (other && !entity_table[other].scoped)
+                if (other && unscoped_enumeration(m.type))
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
                     if (fundamental_of(m.type) == fundamental_type::none &&
@@ -1067,7 +1075,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     if (!any)
         positive_bits = 1;
     fundamental_type underlying = fixed;
-    fundamental_type promoted = fixed;
+    fundamental_type promoted = declared.promoted;
     if (!is_fixed) {
         unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
         unsigned long_width =
@@ -1109,14 +1117,14 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier,
        each enumerator has the type of its enumeration." */
     entity &z = entity_table[e];
-    z.set(&entity_details::underlying, underlying);
-    z.set(&entity_details::promoted, promoted);
+    EnumProperties complete = declared;
+    complete.underlying = underlying;
+    complete.promoted = promoted;
     if (!is_fixed) {
-        z.set(&entity_details::positive_bits,
-              static_cast<uint8_t>(positive_bits));
-        z.set(&entity_details::negative_bits,
-              static_cast<uint8_t>(negative_bits));
+        complete.positive_bits = static_cast<uint8_t>(positive_bits);
+        complete.negative_bits = static_cast<uint8_t>(negative_bits);
     }
+    z.publish(complete);
     z.defined = true;
     for (entity_index en : enumerators_declared) {
         entity &y = entity_table[en];

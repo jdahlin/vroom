@@ -221,7 +221,7 @@ uint32_t c_lowering::constant(const semantic_node &n)
                     ast_unqualified_type(t), cc::AST_CAST_NULL_POINTER);
     fundamental_type f = r.fundamental;
     if (r.kind == type_kind::enumeration)
-        f = analysis.entity_table[r.entity].details().underlying;
+        f = analysis.entity_table[r.entity].enum_properties().underlying;
     else if (r.kind != type_kind::fundamental)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,

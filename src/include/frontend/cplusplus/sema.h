@@ -695,6 +695,52 @@ struct enable_if_condition {
    evaluator cannot tell */
 enum class condition_answer : uint8_t { holds, fails, unknown };
 
+/* an attribute of an attribute-specifier-seq, alignment-specifier or GNU
+   attribute specifier, and analysis's rule for it */
+struct AttributeUse {
+    SyntaxRef at;
+    AttributeRule rule;
+};
+
+/*
+ * [dcl.enum]: what an enumeration's declarations determine.  Its
+ * enum-specifier (enum-specifier.cpp) works a record out and publishes it
+ * whole (entity::publish) at two points: the enum-head (enum-key, enum-base)
+ * and the closing brace; nothing else writes one, and a published record is
+ * never changed (a copy of the entity, an instantiation's, keeps it).
+ */
+struct EnumProperties {
+    /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
+       is fixed ([dcl.enum]/5) */
+    bool scoped = false, fixed_underlying = false;
+    /* its underlying type once it is complete (none before: [dcl.enum]/6, a
+       fixed one is complete after its enum-base) */
+    fundamental_type underlying = fundamental_type::none;
+    /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
+       promotion, else the first of int, unsigned int, ... holding its
+       values), none while it is incomplete */
+    fundamental_type promoted = fundamental_type::none;
+    /* its underlying type not fixed: the bits of its values' range
+       ([dcl.enum]/8): of the largest enumerator value and of the most
+       negative one (0: none negative) */
+    uint8_t positive_bits = 0, negative_bits = 0;
+
+    /* [dcl.enum]/6: complete once its underlying type is known */
+    bool complete() const
+    {
+        return underlying != fundamental_type::none;
+    }
+    /* these properties with no underlying type: a definition analysis gave
+       up in leaves its enumeration incomplete */
+    EnumProperties incomplete() const
+    {
+        EnumProperties p = *this;
+        p.underlying = fundamental_type::none;
+        p.promoted = fundamental_type::none;
+        return p;
+    }
+};
+
 /*
  * The members of an entity that few entities set (under 2% of a large
  * translation unit's records set any one of them): made on the entity's first
@@ -930,17 +976,9 @@ struct entity_details {
     /* ... or one of the allocation and deallocation functions
        ([basic.stc.dynamic]/1) */
     allocation_function allocation = allocation_function::none;
-    /* an enumeration ([dcl.enum]): its underlying type once it is
-       complete (none before), whether it is scoped ([dcl.enum]/2) and
-       whether its underlying type is fixed ([dcl.enum]/5) */
-    fundamental_type underlying = fundamental_type::none;
-    /* ... and, its underlying type not fixed, the bits of its values'
-       range ([dcl.enum]/8): of the largest enumerator value and of the
-       most negative one (0: none negative) */
-    uint8_t positive_bits = 0, negative_bits = 0;
-    /* ... and, its underlying type not fixed, the type it promotes to
-       ([conv.prom]/4) */
-    fundamental_type promoted = fundamental_type::none;
+    /* an enumeration: its EnumProperties (enum_properties_table) plus one,
+       0 before its first is published */
+    uint32_t properties = 0;
     /* a function template's specialization, a member function of a class
        template's specialization or such a class: the subject of an
        explicit instantiation ([temp.explicit]/2) declaration (extern) or
@@ -953,6 +991,13 @@ inline constexpr entity_details no_entity_details{};
 
 /* where the thread's translation unit makes details (entities) */
 inline thread_local stable_array<entity_details> *entity_details_table =
+    nullptr;
+
+/* what an entity with no EnumProperties published reads */
+inline constexpr EnumProperties no_enum_properties{};
+
+/* where the thread's translation unit keeps EnumProperties (entities) */
+inline thread_local stable_array<EnumProperties> *enum_properties_table =
     nullptr;
 
 /* T, as a parameter's type that does not take part in deducing T */
@@ -1085,6 +1130,23 @@ struct entity {
     entity_details &edit()
     {
         return rest.write();
+    }
+    /* an enumeration's properties (no_enum_properties before any are
+       published) */
+    const EnumProperties &enum_properties() const
+    {
+        uint32_t i = details().properties;
+        if (i == 0)
+            return no_enum_properties;
+        return (*enum_properties_table)[i - 1];
+    }
+    /* an enumeration: p replaces its properties (a new record: one
+       published is never changed) */
+    void publish(const EnumProperties &p)
+    {
+        uint32_t i = static_cast<uint32_t>(enum_properties_table->size());
+        enum_properties_table->append(p);
+        set(&entity_details::properties, i + 1);
     }
     /* edit().member = value, which makes no details (and no copy of shared
        ones) where the member already has the value, a default for most */
@@ -1320,9 +1382,6 @@ struct entity {
        bases ([namespace.udecl]/3), whose constructors it inherits at its
        closing }; no aggregate ([dcl.init.aggr]/1.1) */
     bool inherits_constructors : 1 = false;
-    /* an enumeration: whether it is scoped ([dcl.enum]/2) and whether its
-       underlying type is fixed ([dcl.enum]/5) */
-    bool scoped : 1 = false, fixed_underlying : 1 = false;
     /* a non-static member function: [class.virtual]/2 a virtual function
        (declared virtual, or overriding one), pure ([class.abstract]/2),
        and its slot in the virtual table of its class (the index of its
@@ -1462,6 +1521,8 @@ class entities
     /* made before records, which refer into it */
     stable_array<entity_details> detail_records;
     stable_array<entity_details> *outer_details = nullptr;
+    stable_array<EnumProperties> enum_records;
+    stable_array<EnumProperties> *outer_enum_records = nullptr;
     stable_array<entity, entity_index> records;
     stable_array<entity_declaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an
@@ -4171,6 +4232,18 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    /* the attributes of an attribute-specifier-seq, alignment-specifier
+       or GNU attribute specifier c, each with its rule */
+    void attribute_uses(SyntaxElement c, owned_array<AttributeUse> &out) const;
+    /* [dcl.attr.grammar]/5: each attribute of c may appertain to subject
+       (ill-formed if not, under the rule's subclause) and analysis knows
+       it (unsupported if not); the GNU flags they record go into flags */
+    analysis_result attributes_appertain(SyntaxElement c,
+                                         AttributeSubject subject,
+                                         uint64_t &flags);
+    /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
+       generated depends on (a layout or symbol attribute is refused) */
+    analysis_result enum_head_attributes(SyntaxElement c);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
     bool has_visibility_attribute(SyntaxElement c) const;
@@ -5434,6 +5507,13 @@ class semantic_analysis
     fundamental_type promotion_of(fundamental_type t) const;
     /* the enumeration t, 0 if t is no complete enumeration */
     entity_index enumeration_of(qualified_type t) const;
+    /* the properties of t's enumeration, complete or not;
+       no_enum_properties if t is no enumeration type */
+    const EnumProperties &enum_properties(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped_enumeration(qualified_type t) const;
+    bool unscoped_enumeration(qualified_type t) const;
     /* a prvalue of enumeration type as its underlying type
        ([dcl.enum]/8: "the values of the enumeration are the values of the
        underlying type"): false if it has no enumeration type */
@@ -8165,12 +8245,24 @@ class semantic_analysis
     };
     owned_array<template_member_definition> template_member_definitions;
     /* the enum-key and enum-base of the enum-head whose name is the token
-       name, as text */
-    void enum_head_text(token_index name, owned_buffer &out) const;
-    /* whether class_definition declares an enumeration of the enum-key and
-       enum-base the definition naming it at the token name writes */
-    bool declares_member_enum(SyntaxRef class_definition,
-                              token_index name) const;
+       name, as written */
+    struct WrittenEnumHead {
+        bool scoped = false;
+        /* the enum-base's tokens as text, empty without one */
+        owned_buffer base;
+        /* ... the type they name when they are simple-type-specifier
+           keywords alone ([dcl.type.simple]): int for a scoped
+           enumeration without an enum-base ([dcl.enum]/5) */
+        fundamental_type keyword_base = fundamental_type::none;
+    };
+    void written_enum_head(token_index name, WrittenEnumHead &out) const;
+    /* [dcl.enum]/3, [temp.mem.enum]/1: how the enum-head of the definition
+       naming a member enumeration at the token name compares with the one
+       class_definition declares (unknown: no declaration found, or
+       enum-bases spelled differently that name a dependent type) */
+    enum class EnumHeadMatch : uint8_t { same, different, unknown };
+    EnumHeadMatch member_enum_head_match(SyntaxRef class_definition,
+                                         token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
     void record_renamed_parameters(const template_member_definition &o,

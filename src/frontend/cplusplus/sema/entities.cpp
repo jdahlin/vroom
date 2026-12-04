@@ -17,12 +17,15 @@ namespace cplusplus
 entities::~entities()
 {
     entity_details_table = outer_details;
+    enum_properties_table = outer_enum_records;
 }
 
 entities::entities()
 {
     outer_details = entity_details_table;
     entity_details_table = &detail_records;
+    outer_enum_records = enum_properties_table;
+    enum_properties_table = &enum_records;
     records.append(entity());
     declarations.append(entity_declaration());
     slots.resize(64);
