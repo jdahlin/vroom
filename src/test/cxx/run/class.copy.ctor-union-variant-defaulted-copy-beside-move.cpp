@@ -39,8 +39,14 @@ int main()
     Storage<Match> a(0, Handle(&x), &x);
     if (!a.engaged || a.value.value != &x)
         return 1;
+    Storage<Match> b = a;
+    if (!b.engaged || b.value.value != &x)
+        return 3;
     Storage<Match> c;
     if (c.engaged)
         return 2;
+    Storage<Match> d = c;
+    if (d.engaged)
+        return 4;
     return 0;
 }

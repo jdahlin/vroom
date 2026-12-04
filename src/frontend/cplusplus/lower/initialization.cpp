@@ -104,11 +104,15 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         ft.parameter_count == 1 && !vtt) {
         const struct type &p0 = record(parameters[0]);
         entity_index klass = analysis.entity_table[n.entity_b()].enclosing;
+        /* [class.copy.ctor]/11: a copy constructor's triviality is its own:
+           X(const X&) = default beside a user-provided X(X&&) is trivial */
+        bool bytes_copied = analysis.trivial_copy_constructor(klass);
+        if (p0.kind == type_kind::lvalue_reference)
+            bytes_copied = analysis.copy_copies_bytes(klass);
         if ((p0.kind == type_kind::lvalue_reference ||
              p0.kind == type_kind::rvalue_reference) &&
             record(p0.operand).kind == type_kind::class_type &&
-            record(p0.operand).entity == klass &&
-            analysis.trivial_copy_constructor(klass)) {
+            record(p0.operand).entity == klass && bytes_copied) {
             cc::ast_qualified_type t = ast_unqualified_type(type_of(object));
             /* [intro.object]/8: an empty class's byte may be another
                member's ([[no_unique_address]], libc++'s unique_ptr
