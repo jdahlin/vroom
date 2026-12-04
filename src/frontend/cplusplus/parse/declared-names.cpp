@@ -84,6 +84,14 @@ declared_names::find(scope_index in, uint32_t name, unsigned depth,
         return nullptr;
     for (const scope::searched &other : s.searched_with) {
         const declaration *d = find(other.region, name, depth + 1, concrete);
+        /* a base that is a nested class read in its enclosing class's
+           first pass has its members only in its snapshot (class_body:
+           names_only): a member of a class derived from it names them
+           (llvm-strings' CharSet::MultiByteStateless : Base<UTF32> with
+           CharT) */
+        if (!d && scopes[other.region].kind == scope_kind::class_ &&
+            scopes[other.region].complete)
+            d = find(scopes[other.region].complete, name, depth + 1, concrete);
         if (d) {
             if (other.concrete && concrete)
                 concrete.value() = true;
