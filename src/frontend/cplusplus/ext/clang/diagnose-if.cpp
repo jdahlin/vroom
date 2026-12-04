@@ -64,7 +64,7 @@ bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
     uint32_t independent = independent_errors;
     uint32_t dependent = dependent_errors;
     size_t unsupported_before = unsupported.size();
-    entity_index outer = current_scope;
+    scoped_value in_outer(current_scope);
     analysis_result r = analysis_result::well_formed;
     {
         diagnostics_suppressed hush(diagnostics);
@@ -95,7 +95,6 @@ bool semantic_analysis::analyse_with_parameters(SyntaxRef declaration,
             r = enable_if_condition_added(d.source, chain.value());
         }
     }
-    current_scope = outer;
     independent_errors = independent;
     dependent_errors = dependent;
     unsupported.resize(unsupported_before);

@@ -10,6 +10,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <type_traits>
 #include <utility>
 
 #include "frontend/cplusplus/cplusplus.h"
@@ -293,13 +294,22 @@ struct complete_class_context {
 };
 
 /* RAII: a variable (of the parser or the analysis) set to value for as
-   long as the object lives, its earlier value restored after */
-template <typename T> struct scoped_value {
-    T &variable;
-    T was;
-    scoped_value(T &variable, T value) : variable(variable), was(variable)
+   long as the object lives, its earlier value restored after, by every
+   path out of the block (llvm::SaveAndRestore).  The value converts to the
+   variable's type (T is deduced from the variable alone), and a guard
+   discarded as a statement, restored at once, is an error under -Werror */
+template <typename T> class scoped_value
+{
+  public:
+    [[nodiscard]] scoped_value(T &variable, std::type_identity_t<T> value)
+        : variable(variable), was(variable)
     {
         variable = value;
+    }
+    /* only keeps the earlier value: the block sets the variable itself */
+    [[nodiscard]] explicit scoped_value(T &variable)
+        : variable(variable), was(variable)
+    {
     }
     ~scoped_value()
     {
@@ -307,8 +317,21 @@ template <typename T> struct scoped_value {
     }
     scoped_value(const scoped_value &) = delete;
     scoped_value &operator=(const scoped_value &) = delete;
+
+  private:
+    T &variable;
+    T was;
 };
 using flag_set = scoped_value<bool>;
+
+/* call() with variable set to value, then restored: the expression form
+   of scoped_value for one call */
+template <typename T, typename F>
+inline auto with_value(T &variable, std::type_identity_t<T> value, F &&call)
+{
+    scoped_value<T> set(variable, value);
+    return call();
+}
 
 /* [lex.operators]: whether a token is the operator or punctuator op, in
    either of its spellings ([lex.digraph]) */

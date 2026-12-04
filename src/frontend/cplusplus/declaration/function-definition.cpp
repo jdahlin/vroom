@@ -417,6 +417,9 @@ analysis_result semantic_analysis::analyse_function_body(
     SyntaxElement handlers)
 {
     entity_index f = last_declared;
+    /* the body's own declarations (a local alias, a variable) are not the
+       function: its definition's caller asks which function it defined */
+    scoped_value defined(last_declared);
     if (skip_unneeded_member_body) {
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
@@ -443,9 +446,6 @@ analysis_result semantic_analysis::analyse_function_body(
         f && !entity_table[f].details().held_because)
         entity_table[f].set(&entity_details::held_because,
                             unsupported[before].subclause);
-    /* the body's own declarations (a local alias, a variable) are not the
-       function: its definition's caller asks which function it defined */
-    last_declared = f;
     return result;
 }
 

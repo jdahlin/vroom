@@ -105,11 +105,8 @@ analysis_result semantic_analysis::member_template_declaration(
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
     if (inner.is(syntax_kind::alias_declaration) && is_namespace(top)) {
-        entity_index saved = current_scope;
-        current_scope = c;
-        analysis_result r = alias_template_definition(n, inner);
-        current_scope = saved;
-        return r;
+        scoped_value saved(current_scope, c);
+        return alias_template_definition(n, inner);
     }
     /* [temp.class]/1: a member class template (template<...> struct X
        { ... };), a class template declared in the class's scope */
@@ -139,15 +136,10 @@ analysis_result semantic_analysis::member_template_declaration(
     }
     /* [temp.deduct.guide]: a deduction guide for a member class template */
     if (inner.is(syntax_kind::deduction_guide) && is_namespace(top)) {
-        entity_index saved = current_scope;
-        entity_index saved_class = defining_class;
-        current_scope = c;
-        defining_class = 0;
-        analysis_result r =
-            deduction_guide(n.template_declaration(), inner.deduction_guide());
-        defining_class = saved_class;
-        current_scope = saved;
-        return r;
+        scoped_value in_class(current_scope, c);
+        scoped_value not_defining(defining_class, {});
+        return deduction_guide(n.template_declaration(),
+                               inner.deduction_guide());
     }
     if ((!inner.is(syntax_kind::function_definition,
                    syntax_kind::member_declaration)) ||
@@ -184,8 +176,7 @@ analysis_result semantic_analysis::member_template_declaration(
                     declared_var = true;
         }
         if (initialized_var || declared_var) {
-            entity_index saved = current_scope;
-            current_scope = c;
+            scoped_value saved(current_scope, c);
             /* [temp.class.spec]/1: a partial specialization of a member
                variable template, its declarator a template-id */
             analysis_result r;
@@ -193,7 +184,6 @@ analysis_result semantic_analysis::member_template_declaration(
                 r = variable_partial_specialization(n, inner, id, 0);
             else
                 r = variable_template_definition(n, inner);
-            current_scope = saved;
             return r;
         }
     }
@@ -202,11 +192,8 @@ analysis_result semantic_analysis::member_template_declaration(
     if (inner.is(syntax_kind::member_declaration)) {
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(syntax_kind::elaborated_type_specifier)) {
-            entity_index saved = current_scope;
-            current_scope = c;
-            analysis_result r = class_template_declaration(n, only);
-            current_scope = saved;
-            return r;
+            scoped_value saved(current_scope, c);
+            return class_template_declaration(n, only);
         }
     }
     /* [temp.mem]/1: a member function template only declared (defined
@@ -558,8 +545,6 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         }
     } bound = {source_location_at, source_location_at};
     source_location_at = at;
-    entity_index outer_member = initialized_member;
-    initialized_member = e;
     uint32_t locations_before = source_location_uses;
     /* [class.mem]/6: a default member initializer needed while it is
        being analysed (clang: "initializer for 'n' needed") */
@@ -573,10 +558,10 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         scoped_value<token_index> horizon(
             lookup_horizon,
             member_initializer_horizon(entity_table[e].enclosing));
+        scoped_value member(initialized_member, e);
         r = initializer(init, type, value);
     }
     entity_table[e].initializer_active = false;
-    initialized_member = outer_member;
     if (r == analysis_result::ill_formed)
         member_initializer_failed = true;
     if (r != analysis_result::well_formed)
@@ -2277,10 +2262,8 @@ analysis_result semantic_analysis::ctor_initializer(
                 if (!base) {
                     if (!found_name) {
                         /* [class.base.init]/2: skip the parameter scope. */
-                        entity_index saved_scope = current_scope;
-                        current_scope = c;
-                        found_name = lookup(name);
-                        current_scope = saved_scope;
+                        found_name = with_value(current_scope, c,
+                                                [&] { return lookup(name); });
                         /* a constructor template's own type parameter
                            ([temp.local]), which no class scope holds */
                         entity_index own = 0;
@@ -2465,10 +2448,9 @@ analysis_result semantic_analysis::ctor_initializer(
                 else if (braced) {
                     bool base = entity_table[e].base_subobject;
                     initialized_value listed;
-                    bool saved_constructing_base = constructing_base;
-                    constructing_base = base;
-                    r = list_initialization(braced, type, true, listed);
-                    constructing_base = saved_constructing_base;
+                    r = with_value(constructing_base, base, [&] {
+                        return list_initialization(braced, type, true, listed);
+                    });
                     if (r != analysis_result::well_formed)
                         return r;
                     if (semantics[listed.node].kind ==
@@ -4340,11 +4322,10 @@ analysis_result semantic_analysis::implicit_definitions(entity_index c,
         entity_table[entity_table[c].details().destructor].implicit)
         implicit.append(entity_table[c].details().destructor);
     for (entity_index f : implicit) {
-        entity_index saved_deferred = needs_deferred_by;
+        scoped_value deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;
         analysis_result r = define_defaulted_special_member(c, f, n);
-        needs_deferred_by = saved_deferred;
         if (r != analysis_result::well_formed)
             return r;
     }

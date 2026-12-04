@@ -1121,22 +1121,17 @@ analysis_result semantic_analysis::substituted_parameter_type(
             "a non-type template parameter of an unhandled form");
     entity_index scope = argument_scope(ft.first_parameter, position, before,
                                         template_lexical_outer(ft));
-    entity_index saved = current_scope;
-    token_index saved_horizon = lookup_horizon;
-    current_scope = scope;
-    lookup_horizon = ft.declaration.first_token();
+    scoped_value in_scope(current_scope, scope);
+    scoped_value horizon(lookup_horizon, ft.declaration.first_token());
     uint32_t pack_count = 0;
     bool expanded_pack =
         form.pack &&
         expansion_count(node[0].first_token(), node[0].end_token(), pack_count);
-    if (expanded_pack && pack_element >= pack_count) {
-        current_scope = saved;
-        lookup_horizon = saved_horizon;
+    if (expanded_pack && pack_element >= pack_count)
         return ill_formed(node,
                           "too many template arguments for expanded non-type "
                           "template parameter pack",
                           "temp.arg");
-    }
     analysis_result r = analysis_result::well_formed;
     qualified_type t;
     {
@@ -1150,8 +1145,6 @@ analysis_result semantic_analysis::substituted_parameter_type(
             r = declarator(node, form.declarator, t, dm);
         }
     }
-    current_scope = saved;
-    lookup_horizon = saved_horizon;
     if (r != analysis_result::well_formed)
         return r;
     type = qualified_type::make(t.unqualified(), cv_none);
@@ -2308,8 +2301,6 @@ analysis_result semantic_analysis::default_template_arguments(
     owned_array<template_argument> &arguments, const owned_array<bool> &set)
 {
     const function_template ft = function_templates[template_index];
-    entity_index saved = current_scope;
-    token_index saved_horizon = lookup_horizon;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         if (set[i])
             continue;
@@ -2414,8 +2405,8 @@ analysis_result semantic_analysis::default_template_arguments(
             template_parameter_default_names[ft.first_parameter + i];
         entity_index scope = argument_scope(names, i, arguments.data(),
                                             template_lexical_outer(ft));
-        current_scope = scope;
-        lookup_horizon = ft.declaration.first_token();
+        scoped_value in_scope(current_scope, scope);
+        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */
         token_index given =
@@ -2425,8 +2416,6 @@ analysis_result semantic_analysis::default_template_arguments(
         template_argument a;
         analysis_result r = template_argument_for(
             at, template_index, i, form.default_argument, arguments.data(), a);
-        current_scope = saved;
-        lookup_horizon = saved_horizon;
         if (r != analysis_result::well_formed)
             return r;
         arguments[i] = a;

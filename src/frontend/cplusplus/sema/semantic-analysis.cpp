@@ -395,8 +395,7 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
     d.node = n;
     current_declaration = n;
     size_t unsupported_before = unsupported.size();
-    size_t outer_refusals = declaration_refusals;
-    declaration_refusals = unsupported_before;
+    scoped_value refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
     size_t scopes_before = unknown_scopes_pending.size();
     analysed_declaration *outer_analysing = analysing;
@@ -485,7 +484,6 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
             scope.set(&entity_details::unknown_by, cause);
     }
     unknown_scopes_pending.resize(scopes_before);
-    declaration_refusals = outer_refusals;
     declarations.append(d);
     return d.result;
 }

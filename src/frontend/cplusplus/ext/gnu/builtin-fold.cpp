@@ -8,6 +8,7 @@
  * arguments are not constants, or that clang does not fold, is not a
  * constant expression.
  */
+#include <bit>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"

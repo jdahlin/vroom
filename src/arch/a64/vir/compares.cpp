@@ -1,4 +1,5 @@
 /* arm64 lowering of VIR: compares, their conditions and the branches that read them (cmp, ccmp, cbz, tbz, folds into a branch). */
+#include <bit>
 
 #include "common/literal.h"
 #include "lowering-internal.h"
@@ -295,7 +296,7 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         a64_vir_register_is_kept(L, L->operand_registers[0], j)) {
         L->zero_test_register =
             a64_vir_general_register(L->operand_registers[0]);
-        L->test_bit = __builtin_ctzll(m);
+        L->test_bit = std::countr_zero(static_cast<uint64_t>(m));
         return true;
     }
     a64_record_emit_immediate(L->context, A64_OP_ANDSI, x, ZR,

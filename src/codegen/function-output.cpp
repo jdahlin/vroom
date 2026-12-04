@@ -9,6 +9,7 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
+#include <bit>
 #include "common/literal.h"
 #include "codegen-internal.h"
 
@@ -217,8 +218,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
         sh = static_cast<codegen_symbol_header *>(
             codegen_item_room_need(e, sizeof *sh));
         *sh = VCC_LITERAL(codegen_symbol_header, .symbol = s,
-                          .alignment_log2 =
-                              (uint8_t)__builtin_ctz(align ? align : 1),
+                          .alignment_log2 = (uint8_t)std::countr_zero(
+                              static_cast<unsigned>(align ? align : 1)),
                           .is_function = fn);
         if (global) {
             if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
@@ -261,8 +262,8 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
     } else {
         selected_3 = 1;
     }
-    common::vtext_unsigned_append(
-        b, static_cast<uint64_t>(__builtin_ctz(selected_3)));
+    common::vtext_unsigned_append(b, static_cast<uint64_t>(std::countr_zero(
+                                         static_cast<unsigned>(selected_3))));
     if (CODEGEN_IS_WIN64(c)) {
         common::vtext_char_append(b,
                                   '\n'); /* (COFF: the .def record, no .type) */

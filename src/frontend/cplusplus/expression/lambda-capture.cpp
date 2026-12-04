@@ -509,14 +509,12 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         if (by_reference)
             type = reference_to(type, false);
         entity_table[v].type = type;
-        qualified_type outer_deduced = declaration_deduced;
-        entity_index outer_variable = deducing_variable;
-        declaration_deduced = qualified_type();
-        deducing_variable = v;
         initialized_value value;
         analysis_result r = analysis_result::well_formed;
         size_t own_end = lambda_captures.size();
         {
+            scoped_value deduced(declaration_deduced, qualified_type());
+            scoped_value variable(deducing_variable, v);
             expansion_scope scope(*this, pack, k);
             /* ([dcl.fct.default]/7: the initializer is in the default
                argument, not in the lambda's body) */
@@ -526,8 +524,6 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
             r = deduced_initializer(n[i + 1], v, type, value);
         }
         enclosing_captures_before(l, own_end);
-        declaration_deduced = outer_deduced;
-        deducing_variable = outer_variable;
         if (r != analysis_result::well_formed)
             return r;
         qualified_type member = type;

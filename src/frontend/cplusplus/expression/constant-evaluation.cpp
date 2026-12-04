@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include <bit>
 #include <algorithm>
 #include <math.h>
 
@@ -341,7 +342,7 @@ bool long_double_encode(uint8_t fraction_bits, double d,
         f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
     } else if (fraction) {
         /* a subnormal double is a normal number in the wider format */
-        int top = 63 - __builtin_clzll(fraction);
+        int top = 63 - std::countl_zero(static_cast<uint64_t>(fraction));
         e = static_cast<uint64_t>(top - 1074 + 16383);
         f = (static_cast<unsigned __int128>(fraction)
              << (fraction_bits - top)) &
@@ -1367,12 +1368,11 @@ constness semantic_analysis::end_full_expression(constant_evaluation &state,
         state.destructions.resize(state.destructions.size() - 1);
         if (c != constness::constant)
             continue;
-        constant_value held = result;
+        scoped_value returned_value(result);
         uint32_t jump = state.jump;
         state.jump = jump_none;
         c = destroy_object(state, d.object, d.type);
         state.jump = static_cast<uint8_t>(jump);
-        result = held;
     }
     return c;
 }
@@ -1395,12 +1395,11 @@ constness semantic_analysis::leave_scope(constant_evaluation &state,
             continue;
         /* the value a return statement gave stays while they run */
         bool destroyed_returned = false;
-        constant_value held = result;
+        scoped_value returned_value(result);
         uint32_t jump = state.jump;
         state.jump = jump_none;
         c = destroy_object(state, d.object, d.type);
         state.jump = static_cast<uint8_t>(jump);
-        result = held;
         (void)destroyed_returned;
     }
     restore(state, objects, kept_elements(state, elements, returned, result));

@@ -6,6 +6,7 @@
  */
 #ifndef VCC_COMMON_TEXT_BUFFER_H
 #define VCC_COMMON_TEXT_BUFFER_H
+#include <bit>
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -106,7 +107,7 @@ static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
 {
     int n;
     if (v) {
-        n = (35 - __builtin_clz(v)) >> 2;
+        n = (35 - std::countl_zero(static_cast<unsigned>(v))) >> 2;
     } else {
         n = 1;
     }
@@ -143,7 +144,8 @@ static inline void vtext_name_append(common::tbuf *b, const char s[8])
     memcpy(b->p + b->n, &w, 8);
     z = (w - 0x0101010101010101ull) & ~w & 0x8080808080808080ull;
     if (z) {
-        b->n += static_cast<size_t>(__builtin_ctzll(z) >> 3);
+        b->n += static_cast<size_t>(
+            std::countr_zero(static_cast<uint64_t>(z)) >> 3);
     } else {
         b->n += 8;
     }

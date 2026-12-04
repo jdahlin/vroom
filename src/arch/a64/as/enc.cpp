@@ -7,6 +7,7 @@
  * instruction the way LLVM's AArch64AsmParser chooses them, so the
  * encodings are the ones clang produces.
  */
+#include <bit>
 #include "arch/a64/a64.h"
 #include <string.h>
 #include <strings.h>
@@ -170,15 +171,20 @@ int a64_logimm(uint64_t imm, int is64)
     unsigned cto, i;
     imm &= mask;
     if (shifted_mask(imm)) {
-        i = static_cast<unsigned>(__builtin_ctzll(imm));
-        cto = static_cast<unsigned>(__builtin_ctzll(~(imm >> i)));
+        i = static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(imm)));
+        cto = static_cast<unsigned>(
+            std::countr_zero(static_cast<uint64_t>(~(imm >> i))));
     } else {
         imm |= ~mask;
         if (!shifted_mask(~imm))
             return -1;
-        unsigned clo = static_cast<unsigned>(__builtin_clzll(~imm));
+        unsigned clo = static_cast<unsigned>(
+            std::countl_zero(static_cast<uint64_t>(~imm)));
         i = 64 - clo;
-        cto = clo + static_cast<unsigned>(__builtin_ctzll(~imm)) - (64 - size);
+        cto = clo +
+              static_cast<unsigned>(
+                  std::countr_zero(static_cast<uint64_t>(~imm))) -
+              (64 - size);
     }
     unsigned immr = (size - i) & (size - 1);
     uint64_t nimms = ~static_cast<uint64_t>(size - 1) << 1;

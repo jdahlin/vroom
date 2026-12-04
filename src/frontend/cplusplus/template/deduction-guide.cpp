@@ -73,9 +73,8 @@ analysis_result semantic_analysis::deduction_guide(TemplateDeclaration t,
        candidate, as every guide was before: no refusal of its own, which
        would refuse the headers that only declare it */
     size_t unsupported_before = unsupported.size();
-    entity_index outer = current_scope;
+    scoped_value in_outer(current_scope);
     analysis_result r = deduction_guide_candidate(t, n);
-    current_scope = outer;
     if (r == analysis_result::unsupported) {
         unsupported.resize(unsupported_before);
         return analysis_result::well_formed;
@@ -106,9 +105,8 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     qualified_type type;
-    current_scope = scope;
-    analysis_result r = deduction_guide_type(n, type);
-    current_scope = outer;
+    analysis_result r = with_value(
+        current_scope, scope, [&] { return deduction_guide_type(n, type); });
     if (r != analysis_result::well_formed)
         return r;
     if (index != function_templates.size()) {
@@ -143,6 +141,7 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
     VTRY(named, deduction_guide(n));
     size_t unsupported_before = unsupported.size();
     entity_index outer = current_scope;
+    scoped_value in_outer(current_scope);
     analysis_result r = analysis_result::well_formed;
     lookup_result x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), lookup_filter::any);
@@ -154,11 +153,9 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
         r = template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first);
         qualified_type type;
-        if (r == analysis_result::well_formed) {
-            current_scope = scope;
-            r = deduction_guide_type(n, type);
-            current_scope = outer;
-        }
+        if (r == analysis_result::well_formed)
+            r = with_value(current_scope, scope,
+                           [&] { return deduction_guide_type(n, type); });
         if (r == analysis_result::well_formed) {
             if (index != function_templates.size())
                 index = static_cast<uint32_t>(function_templates.size());
@@ -173,7 +170,6 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
             function_templates.append(record);
         }
     }
-    current_scope = outer;
     if (r == analysis_result::unsupported) {
         unsupported.resize(unsupported_before);
         return analysis_result::well_formed;
@@ -225,8 +221,8 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
         size_t unsupported_before = unsupported.size();
-        entity_index saved_scope = current_scope;
-        entity_index saved_class = defining_class;
+        scoped_value in_scope(current_scope);
+        scoped_value in_class(defining_class);
         uint32_t saved_cv = function_cv;
         owned_array<parameter_meaning> saved_params =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
@@ -234,8 +230,6 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
             diagnostics_suppressed_if hush(diagnostics, true);
             (void)implicit_guide_member(ct, mem);
         }
-        current_scope = saved_scope;
-        defining_class = saved_class;
         function_cv = saved_cv;
         function_parameters =
             static_cast<owned_array<parameter_meaning> &&>(saved_params);
@@ -415,7 +409,7 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     type = entity_table[c].type;
     function_cv = 0;
     function_parameters.clear();
-    entity_index saved_scope = current_scope;
+    scoped_value saved_scope(current_scope);
     /* [over.match.class.deduct]/1.1: the guide is the primary template's
        constructor.  For arguments that choose an explicit or partial
        specialization, that class declares none of the primary's names: the
@@ -435,7 +429,6 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     forming_guide_type = true;
     analysis_result res = function(ft.declarator, type);
     forming_guide_type = false;
-    current_scope = saved_scope;
     return res;
 }
 

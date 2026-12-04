@@ -1647,12 +1647,11 @@ analysis_result semantic_analysis::define_member_class_template_of(
        its class is */
     if (only.class_specifier().class_head()[1][1].is(
             syntax_kind::simple_template_id)) {
-        entity_index saved_class = defining_class;
-        defining_class = 0;
         member_partial_class = c;
-        r = class_specialization_definition(inner, only, parameters);
+        r = with_value(defining_class, {}, [&] {
+            return class_specialization_definition(inner, only, parameters);
+        });
         member_partial_class = 0;
-        defining_class = saved_class;
         leave_instantiation(context);
         if (r != analysis_result::well_formed)
             return member_definition_unsupported(declaration, recorded,

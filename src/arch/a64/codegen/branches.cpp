@@ -1,4 +1,5 @@
 /* vcc arm64 code generator: labels and branches, with the known-value edges they carry */
+#include <bit>
 #include "../../../codegen/codegen-internal.h"
 
 VPRIV uint32_t a64_label_new(codegen_context *e)
@@ -56,7 +57,7 @@ VPRIV void a64_label_edge_add(codegen_context *e, uint32_t l)
     }
     st = &e->known_value_states[e->label_known_values_index[l] - 1];
     for (uint16_t m = st->valid; m; m &= m - 1) {
-        int k = __builtin_ctz(m);
+        int k = std::countr_zero(static_cast<unsigned>(m));
 
         if (!(e->known_values_valid >> k & 1) ||
             st->values[k] != e->known_values[k])

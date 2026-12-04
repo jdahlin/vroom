@@ -48,11 +48,9 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
         return not_supported_because(n, "temp.param",
                                      "an alias template parameter with no "
                                      "default after a defaulted one");
-    entity_index saved_scope = current_scope;
-    current_scope = scope;
     size_t unsupported_before = unsupported.size();
-    r = alias_type(alias).result();
-    current_scope = saved_scope;
+    r = with_value(current_scope, scope,
+                   [&] { return alias_type(alias).result(); });
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,
        typename Q<T>::template X<U> of a dependent Q): it is analysed with
@@ -410,14 +408,12 @@ analysis_result semantic_analysis::alias_template_specialization(
                        entity_table[ft.entity].enclosing,
                        {forwarded.data(), forwarded.size()});
     entity_index saved_scope = current_scope;
-    token_index saved_horizon = lookup_horizon;
-    bool saved_expanding = expanding;
-    current_scope = scope;
-    lookup_horizon = ft.declaration.first_token();
-    expanding = false;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
+        scoped_value in_scope(current_scope, scope);
+        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+        scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
             substituted_alias, {scope, entity_table[ft.entity].enclosing,
                                 ft.declaration.first_token()});
@@ -444,6 +440,9 @@ analysis_result semantic_analysis::alias_template_specialization(
     }
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
+        scoped_value in_scope(current_scope, scope);
+        scoped_value horizon(lookup_horizon, ft.declaration.first_token());
+        scoped_value not_expanding(expanding, false);
         scoped_value<alias_locus> locus(
             substituted_alias, {scope, entity_table[ft.entity].enclosing,
                                 ft.declaration.first_token()});
@@ -457,9 +456,6 @@ analysis_result semantic_analysis::alias_template_specialization(
             mangled = qualified_type();
         unsupported.resize(refusals);
     }
-    current_scope = saved_scope;
-    lookup_horizon = saved_horizon;
-    expanding = saved_expanding;
     if (opaque) {
         /* [temp.alias]/2: equivalent to the associated type, which
            [impl.clang] clang mangles; where it is not formed here, the

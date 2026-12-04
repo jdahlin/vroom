@@ -1,4 +1,5 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
+#include <bit>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
@@ -751,7 +752,7 @@ static void slots(codegen_context *e)
             /* (a load made a mov writes the same register); OP_ALL may write any */
             w = (opt_scratch.rr[k] == GPRS ? GPRS : opt_scratch.ww[k]) & GPRS;
             for (; w; w &= w - 1)
-                ver[__builtin_ctzll(w)]++;
+                ver[std::countr_zero(static_cast<uint64_t>(w))]++;
             if (SL.rc[k] < 0) {
                 if (i->opcode == A64_OP_ST || i->opcode == A64_OP_STX ||
                     i->opcode == A64_OP_STLO || i->opcode == A64_OP_STP ||
@@ -860,7 +861,8 @@ static inline unsigned umax(unsigned a, unsigned b)
 static inline unsigned zbits(uint64_t v)
 {
     if (v) {
-        return 64 - static_cast<unsigned>(__builtin_clzll(v));
+        return 64 - static_cast<unsigned>(
+                        std::countl_zero(static_cast<uint64_t>(v)));
     } else {
         return 0;
     }
@@ -1120,7 +1122,7 @@ static bool xredundant(const xf *f, const a64_record *i)
 static inline void xkill(xf *f, record_register_mask w)
 {
     for (w &= COPYOK; w; w &= w - 1) {
-        int r = __builtin_ctzll(w);
+        int r = std::countr_zero(static_cast<uint64_t>(w));
 
         f->z[r] = XS(f)[r] = XU;
     }
@@ -1901,7 +1903,7 @@ static bool fold1(codegen_context *e, uint32_t k)
 
         if (!m || (m & (m + 1)) || i->rd >= 31 || (d = fdefof(e, k, i->rn)) < 0)
             return false;
-        n = 64 - __builtin_clzll(m);
+        n = 64 - std::countl_zero(static_cast<uint64_t>(m));
         fdef f = fclass(&in[d]);
 
         if ((f.kind != FD_LSR && f.kind != FD_ASR) || in[d].size != i->size ||
@@ -1935,8 +1937,8 @@ static bool fold1(codegen_context *e, uint32_t k)
             /* (x & (2^n - 1)) << k, an extension << k: ubfiz/sbfiz */
             int bits = f.kind == FD_EXT
                            ? f.bits
-                           : 64 - __builtin_clzll(
-                                      static_cast<uint64_t>(di->immediate)),
+                           : 64 - std::countl_zero(static_cast<uint64_t>(
+                                      static_cast<uint64_t>(di->immediate))),
                 sg;
 
             if (f.kind == FD_EXT && f.sh)
@@ -2119,10 +2121,10 @@ static void fmulk(codegen_context *e, uint32_t k)
             fdone(e, static_cast<uint32_t>(d), k);
             return;
         }
-        sh = __builtin_ctzll(c);
+        sh = std::countr_zero(static_cast<uint64_t>(c));
         c >>= sh;
         if (c > 1 && !((c - 1) & (c - 2)) && sh < w) { /* (2^n + 1) << sh */
-            n = __builtin_ctzll(c - 1);
+            n = std::countr_zero(static_cast<uint64_t>(c - 1));
             if (!sh) {
                 *i = VCC_LITERAL(a64_record, .opcode = A64_OP_ADD,
                                  .size = i->size, .rd = i->rd, .rn = (uint8_t)a,
@@ -2131,8 +2133,9 @@ static void fmulk(codegen_context *e, uint32_t k)
                 return;
             }
         } else if (!sh && c > 3 && !(c & (c + 1)) &&
-                   64 - __builtin_clzll(c) < w) { /* 2^n - 1 */
-            n = 64 - __builtin_clzll(c);
+                   64 - std::countl_zero(static_cast<uint64_t>(c)) <
+                       w) { /* 2^n - 1 */
+            n = 64 - std::countl_zero(static_cast<uint64_t>(c));
         } else {
             continue;
         }

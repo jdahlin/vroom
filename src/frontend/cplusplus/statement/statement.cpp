@@ -973,15 +973,16 @@ analysis_result semantic_analysis::substatement(SyntaxElement s,
         return compound_statement(s, conflicts, built);
     if (!s.is(syntax_kind::simple_declaration))
         return statement(s, built);
-    entity_index outer = current_scope;
-    bool claimable = declarations_claimable;
-    open_scope(conflicts, false);
-    /* a claim just after it would be outside the implied block */
-    declarations_claimable = false;
     uint32_t declaration = 0;
-    analysis_result r = statement(s, declaration);
-    declarations_claimable = claimable;
-    current_scope = outer;
+    analysis_result r = analysis_result::well_formed;
+    {
+        scoped_value in_block(current_scope);
+        scoped_value claimable(declarations_claimable);
+        open_scope(conflicts, false);
+        /* a claim just after it would be outside the implied block */
+        declarations_claimable = false;
+        r = statement(s, declaration);
+    }
     /* the compound-statement it is as if it were rewritten to */
     built = statement_node(semantic_kind::block, first_token(s));
     semantics.set_list(built, {&declaration, 1});
@@ -1075,13 +1076,11 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
                            "stmt.pre");
         size_t first = block_variables.size();
         if (r == analysis_result::well_formed) {
-            bool claimable = declarations_claimable;
-            declarations_claimable = false;
+            scoped_value unclaimable(declarations_claimable, false);
             in_condition = true;
             r = declare_with_initializer(at, at[lead + 1], at[lead + 2], true,
                                          s, false);
             in_condition = false;
-            declarations_claimable = claimable;
         }
         if (r != analysis_result::well_formed) {
             block_variables.resize(first);

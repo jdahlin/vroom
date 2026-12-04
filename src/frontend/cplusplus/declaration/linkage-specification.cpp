@@ -64,10 +64,8 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
         }
         inner.append(x);
     }
-    bool saved = c_language;
-    bool saved_braces = linkage_without_braces;
-    c_language = c;
-    linkage_without_braces = !braces;
+    scoped_value language(c_language, c);
+    scoped_value without_braces(linkage_without_braces, !braces);
     analysis_result result = analysis_result::well_formed;
     for (SyntaxRef d : inner) {
         current_declaration = d;
@@ -87,8 +85,6 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
             hold_names(d);
         result = worse(result, r);
     }
-    c_language = saved;
-    linkage_without_braces = saved_braces;
     current_declaration = n;
     return result;
 }

@@ -7,6 +7,7 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
+#include <bit>
 #include "common/literal.h"
 #include "../../../as/as-internal.h"
 #include "common/span.h"
@@ -918,7 +919,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         if (!ops[1].hassym) {
             uint64_t imm = static_cast<uint64_t>(ops[1].imm);
             unsigned sh = 0, maxsh = x ? 48 : 16;
-            while (imm > 0xffff && __builtin_ctzll(imm) >= 16) {
+            while (imm > 0xffff &&
+                   std::countr_zero(static_cast<uint64_t>(imm)) >= 16) {
                 sh += 16;
                 imm >>= 16;
             }

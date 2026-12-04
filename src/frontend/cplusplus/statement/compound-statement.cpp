@@ -51,10 +51,9 @@ analysis_result semantic_analysis::compound_statement(CompoundStatement n,
                                                       entity_index conflicts,
                                                       uint32_t &built)
 {
-    entity_index outer = current_scope;
+    scoped_value outer(current_scope);
     open_scope(conflicts, false);
     analysis_result r = block_items(n, built);
-    current_scope = outer;
     return r;
 }
 
@@ -77,8 +76,8 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
     analysis_result result = analysis_result::well_formed;
     scoped_value<entity_index> defaults_scope(block_defaults_scope,
                                               current_scope);
-    token_index place = claim_place;
-    entity_index place_scope = claim_scope;
+    scoped_value place(claim_place);
+    scoped_value place_scope(claim_scope);
     owned_array<uint32_t> statements;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement s = items[i];
@@ -112,8 +111,6 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
         result = worse(result, statement(s, one));
         statements.append(one);
     }
-    claim_place = place;
-    claim_scope = place_scope;
     block_defaults_restore(current_scope);
     built = block_statement(n.first_token(), statements);
     return result;

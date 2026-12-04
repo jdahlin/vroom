@@ -1762,8 +1762,8 @@ analysis_result semantic_analysis::default_initialize_variable(
         initialized_value value;
         /* a constructor body instantiated here leaves the claims of what
            follows their place */
-        token_index place = claim_place;
-        entity_index claims = claim_scope;
+        scoped_value place(claim_place);
+        scoped_value claims(claim_scope);
         VTRY(r, construct(declaration, object, none, 0, value));
         /* (an implicit constructor's default member initializers may use
            a member before its lifetime, which the evaluator does not
@@ -1821,8 +1821,6 @@ analysis_result semantic_analysis::default_initialize_variable(
                 entity_table[e].constexpr_ = true;
             }
         }
-        claim_place = place;
-        claim_scope = claims;
         entity_table[e].definition = value.node;
         constructed = true;
     }
@@ -2196,13 +2194,13 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* (/6: added to the class's set, analysed as its own in the class's
            scope) */
         entity_index defined = last_declared;
+        scoped_value keep_declared(last_declared);
         scoped_value<entity_index> in_class(current_scope, m.qualifier);
         scoped_value<bool> as_member(analysing_member_defaults, true);
         analysis_result added =
             default_arguments(declaration, defined, entity_kind::function);
         if (added != analysis_result::well_formed)
             entity_table[defined].unknown_defaults = true;
-        last_declared = defined;
         return added;
     }
     /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a

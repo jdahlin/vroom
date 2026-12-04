@@ -140,13 +140,10 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             stage = constructor_stage;
             r = constructor_specifiers(d_syntax[d_skip], s);
         } else if (specifiers) {
-            bool saved_friend = friend_allowed;
-            bool outer_explicit = explicit_allowed;
-            friend_allowed = ft.friend_class != 0;
-            explicit_allowed = outer_explicit || conversion;
+            scoped_value friend_ok(friend_allowed, ft.friend_class != 0);
+            scoped_value explicit_ok(explicit_allowed,
+                                     explicit_allowed || conversion);
             r = decl_specifier_seq(d_syntax[d_skip], s, false);
-            explicit_allowed = outer_explicit;
-            friend_allowed = saved_friend;
         }
         qualified_type type = s.type;
         if (r == analysis_result::well_formed && conversion) {
@@ -566,13 +563,11 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
             ft.definition, true, type,
             instantiations.at_index(index).specialization);
     } else {
-        bool saved_friend = friend_allowed;
-        friend_allowed = ft.friend_class != 0;
+        scoped_value saved_friend(friend_allowed, ft.friend_class != 0);
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
         scoped_value<entity_index> access(access_class, template_entity);
         r = function_definition(ft.definition);
-        friend_allowed = saved_friend;
     }
     member_template_declarator(0);
     instantiations.at_index(index).defining = false;
@@ -1179,18 +1174,17 @@ bool semantic_analysis::define_deferred_member_class(entity_index c,
     enter_instantiation(context, outer, d.declaration);
     /* [temp.deduct]/8: defining a member class specialization is outside the
        immediate context of any enclosing substitution or instantiation */
-    unsigned saved_substituting = substituting;
-    substituting = 0;
-    instantiating = 0;
-    class_instantiating = 0;
-    bool outer_postpone = postpone_member_bodies;
-    if (templated_class(outer) || !entity_table[outer].defined)
-        postpone_member_bodies = true;
-    type_index type = 0;
-    /* a failure leaves the class incomplete, for its use to report */
-    (void)class_specifier(ClassSpecifier(d.specifier), type);
-    postpone_member_bodies = outer_postpone;
-    substituting = saved_substituting;
+    {
+        scoped_value outside(substituting, 0u);
+        instantiating = 0;
+        class_instantiating = 0;
+        scoped_value postpone(postpone_member_bodies);
+        if (templated_class(outer) || !entity_table[outer].defined)
+            postpone_member_bodies = true;
+        type_index type = 0;
+        /* a failure leaves the class incomplete, for its use to report */
+        (void)class_specifier(ClassSpecifier(d.specifier), type);
+    }
     leave_instantiation(context);
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
        definitions of this member class that were skipped while it was
@@ -1313,9 +1307,9 @@ analysis_result semantic_analysis::define_class_outside(SyntaxRef at,
                                                         entity_index &c)
 {
     unsigned saved = substituting;
-    substituting = 0;
-    analysis_result r = define_class_instantiation(at, index, c);
-    substituting = saved;
+    analysis_result r = with_value(substituting, 0, [&] {
+        return define_class_instantiation(at, index, c);
+    });
     /* (one only refused has no error of its own to keep: the substitution's
        failures stay the substitution's) */
     if (saved && r == analysis_result::ill_formed)

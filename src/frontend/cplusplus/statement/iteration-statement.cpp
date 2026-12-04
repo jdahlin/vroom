@@ -211,10 +211,8 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
         if (!init_syntax.is(syntax_kind::expression_statement) ||
             (has_cond && cond.is(syntax_kind::condition)))
             statement_scope = open_scope(0, false);
-        bool claimable = declarations_claimable;
-        declarations_claimable = false;
-        result = statement(init_syntax, init);
-        declarations_claimable = claimable;
+        result = with_value(declarations_claimable, false,
+                            [&] { return statement(init_syntax, init); });
         if (has_cond)
             result = worse(result, condition(cond, false, m));
         if (has_step) {
@@ -419,32 +417,24 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     SyntaxElement range_declaration = n[declaration];
     SyntaxElement initializer = n[declaration + 2];
     token_index at = n[declaration + 1].token();
-    entity_index outer = current_scope;
+    scoped_value outer(current_scope);
     entity_index statement_scope = open_scope(0, false);
     owned_array<uint32_t> items;
     analysis_result result = analysis_result::well_formed;
     /* the init-statement */
     if (declaration == 3) {
-        bool claimable = declarations_claimable;
-        declarations_claimable = false;
         uint32_t init = 0;
-        result = statement(n[2], init);
-        declarations_claimable = claimable;
+        result = with_value(declarations_claimable, false,
+                            [&] { return statement(n[2], init); });
         if (result != analysis_result::well_formed) {
-            current_scope = outer;
             return result;
         }
         items.append(init);
     } else if (declaration != 2) {
-        current_scope = outer;
         return not_supported_because(
             n, "stmt.ranged",
             "an unexpected part before the for-range-declaration");
     }
-    auto failed = [&](analysis_result r) {
-        current_scope = outer;
-        return r;
-    };
     expression_meaning m;
     analysis_result r = analysis_result::well_formed;
     if (initializer.is(syntax_kind::braced_init_list)) {
@@ -454,17 +444,17 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         owned_array<uint32_t> packs;
         VTRY_SET(r, list_clauses(initializer.index(), clauses, packs));
         if (r != analysis_result::well_formed)
-            return failed(r);
+            return r;
         /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
            once for each element of the pack; clause_packs holds them only
            while the clauses are analysed */
         const owned_array<uint32_t> *saved_packs = clause_packs;
         /* [dcl.type.auto.deduct]/4: nothing is deduced from {} */
         if (clauses.empty())
-            return failed(ill_formed(n,
-                                     "the element type cannot be deduced from "
-                                     "an empty braced range",
-                                     "dcl.type.auto.deduct"));
+            return ill_formed(n,
+                              "the element type cannot be deduced from "
+                              "an empty braced range",
+                              "dcl.type.auto.deduct");
         qualified_type elem;
         for (size_t i = 0; i < clauses.size(); i++) {
             /* [temp.deduct.call]/1: a braced-init-list element is a
@@ -477,7 +467,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
             r = clause_expression(clauses, i, item);
             clause_packs = saved_packs;
             if (r != analysis_result::well_formed)
-                return failed(r);
+                return r;
             qualified_type t = item.type;
             const struct type &tr = type_table[t.unqualified()];
             if (tr.kind == type_kind::array)
@@ -490,15 +480,15 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
             if (!elem.unqualified())
                 elem = t;
             else if (t != elem)
-                return failed(not_supported_because(
+                return not_supported_because(
                     n, "stmt.ranged",
-                    "a braced range with elements of different types"));
+                    "a braced range with elements of different types");
         }
         if (!elem.unqualified())
-            return failed(ill_formed(n,
-                                     "the element type cannot be deduced "
-                                     "from a braced range of braced lists",
-                                     "dcl.type.auto.deduct"));
+            return ill_formed(n,
+                              "the element type cannot be deduced "
+                              "from a braced range of braced lists",
+                              "dcl.type.auto.deduct");
         entity_index std_ns =
             entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
         entity_index ilist_tmpl = 0;
@@ -509,9 +499,9 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         if (ilist_tmpl)
             ct = class_template_of(ilist_tmpl);
         if (!ct)
-            return failed(not_supported_because(
+            return not_supported_because(
                 n, "stmt.ranged",
-                "a braced range with no std::initializer_list template"));
+                "a braced range with no std::initializer_list template");
         template_argument targ;
         targ.kind = template_argument::kind_t::type;
         targ.type = elem;
@@ -520,7 +510,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         r = instantiate_class(initializer.index(), ct, &targ, 1, ilist_class);
         require_complete_class--;
         if (r != analysis_result::well_formed || !ilist_class)
-            return failed(r);
+            return r;
         qualified_type ilist_type = entity_table[ilist_class].type;
         initialized_value ilist_val;
         clause_packs = &packs;
@@ -528,7 +518,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                                       false, ilist_val);
         clause_packs = saved_packs;
         if (r != analysis_result::well_formed)
-            return failed(r);
+            return r;
         m.type = ilist_type;
         m.category = value_category::prvalue;
         m.evaluation = ilist_val.evaluation;
@@ -539,14 +529,14 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
            parentheses" */
         r = expression(initializer, m);
         if (r != analysis_result::well_formed)
-            return failed(r);
+            return r;
     }
     qualified_type forwarding = reference_to(placeholder_type(false), true);
     uint32_t declared = 0;
     expression_meaning range;
     r = exposition_variable(n, at, m, forwarding, false, declared, range);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     items.append(declared);
     /* begin-expr and end-expr */
     expression_meaning first = range, last = range;
@@ -557,11 +547,11 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
            where N is the array bound.  If R is an array of unknown bound
            or an array of incomplete type, the program is ill-formed" */
         if (!record.bound_known || !size_of_type(record.operand))
-            return failed(ill_formed(n,
-                                     "if R is an array of unknown bound or an "
-                                     "array of incomplete type, the program "
-                                     "is ill-formed",
-                                     "stmt.ranged"));
+            return ill_formed(n,
+                              "if R is an array of unknown bound or an "
+                              "array of incomplete type, the program "
+                              "is ill-formed",
+                              "stmt.ranged");
         expression_meaning bound = integer_constant(
             fundamental_type::unsigned_long_int, record.bound, at);
         expression_meaning base = range;
@@ -582,16 +572,16 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
             require_complete(c);
             if (entity_table[c].kind != entity_kind::class_type ||
                 !entity_table[c].details().size)
-                return failed(not_supported_because(
+                return not_supported_because(
                     n, "stmt.ranged",
-                    "a range of an incomplete or unanalysed class"));
+                    "a range of an incomplete or unanalysed class");
             bool ambiguous = false;
             member = class_member_lookup(c, begin_name, ambiguous) &&
                      class_member_lookup(c, end_name, ambiguous);
             if (ambiguous)
-                return failed(
-                    not_supported_because(n, "class.member.lookup",
-                                          "an ambiguous begin or end member"));
+                return not_supported_because(
+                    n, "class.member.lookup",
+                    "an ambiguous begin or end member");
         }
         /* /1.3: "otherwise, begin-expr and end-expr are begin(range) and
            end(range), respectively, where begin and end are looked up in
@@ -602,18 +592,18 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
             r = range_call(n, at, range, end_name, member, last);
     }
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     /* auto begin = begin-expr ; auto end = end-expr ; */
     expression_meaning begin, end;
     r = exposition_variable(n, at, first, placeholder_type(false), false,
                             declared, begin);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     items.append(declared);
     r = exposition_variable(n, at, last, placeholder_type(false), false,
                             declared, end);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     items.append(declared);
     /* begin != end */
     expression_meaning left = begin, right = end, condition;
@@ -622,28 +612,27 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     if (r == analysis_result::well_formed)
         r = contextual_bool(n, condition);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     /* ++begin */
     expression_meaning step = begin;
     r = increment_of(n, at, SyntaxElement(), false, false, step);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     /* for-range-declaration = * begin ; */
     expression_meaning element = begin;
     r = indirection_of(n, at, SyntaxElement(), element);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     uint32_t variable = 0;
     r = for_range_declaration(range_declaration, element, variable);
     if (r != analysis_result::well_formed)
-        return failed(r);
+        return r;
     uint32_t body = 0;
     function_state.loops++;
     function_state.breakable++;
     result = substatement(n[n.size() - 1], statement_scope, body);
     function_state.loops--;
     function_state.breakable--;
-    current_scope = outer;
     uint32_t pair[2] = {variable, body};
     uint32_t loop_body = statement_node(semantic_kind::block, at);
     semantics.set_list(loop_body, {pair, 2});
@@ -712,14 +701,12 @@ analysis_result semantic_analysis::for_range_declaration(
         }
     }
     size_t first = block_variables.size();
-    bool claimable = declarations_claimable;
-    declarations_claimable = false;
-    if (binding)
-        r = structured_binding_declaration(at, 1, s, element);
-    else
-        r = declare_with_initializer(at, at[lead + 1], SyntaxElement(), true, s,
-                                     false, element);
-    declarations_claimable = claimable;
+    r = with_value(declarations_claimable, false, [&] {
+        if (binding)
+            return structured_binding_declaration(at, 1, s, element);
+        return declare_with_initializer(at, at[lead + 1], SyntaxElement(), true,
+                                        s, false, element);
+    });
     if (r != analysis_result::well_formed) {
         block_variables.resize(first);
         hold_names(at);

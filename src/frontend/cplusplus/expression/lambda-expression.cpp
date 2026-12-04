@@ -381,14 +381,9 @@ analysis_result semantic_analysis::lambda_expression(LambdaExpression n,
         !tokens.files.behavior.has(language_feature::unevaluated_lambdas))
         return ill_formed(n, "lambda expression in an unevaluated operand",
                           "expr.prim.lambda");
-    unsigned outer_unevaluated = unevaluated;
-    unsigned outer_operator = unevaluated_operator;
-    unevaluated = 0;
-    unevaluated_operator = 0;
-    analysis_result r = lambda_expression_analysed(n, m);
-    unevaluated = outer_unevaluated;
-    unevaluated_operator = outer_operator;
-    return r;
+    scoped_value evaluated(unevaluated, 0u);
+    scoped_value evaluated_operator(unevaluated_operator, 0u);
+    return lambda_expression_analysed(n, m);
 }
 
 analysis_result
@@ -1026,9 +1021,8 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
        body is the program's, not a deduction failure (as
        define_class_outside) */
     unsigned outer_substituting = substituting;
-    substituting = 0;
-    analysis_result r = analyse_function_body(n, body);
-    substituting = outer_substituting;
+    analysis_result r = with_value(
+        substituting, 0, [&] { return analyse_function_body(n, body); });
     if (outer_substituting && r == analysis_result::ill_formed)
         definition_failures++;
     if (r == analysis_result::well_formed)
@@ -1121,12 +1115,11 @@ analysis_result semantic_analysis::generic_lambda(SyntaxRef n, SyntaxRef list,
        it records for claims is the template's, which clang has none of */
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    entity_index outer = current_scope;
-    current_scope = scope;
     qualified_type type;
     owned_array<parameter_meaning> call_parameters;
-    r = lambda_call_type(n, declarator, l, type, call_parameters);
-    current_scope = outer;
+    r = with_value(current_scope, scope, [&] {
+        return lambda_call_type(n, declarator, l, type, call_parameters);
+    });
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
     uint32_t defaults = 0;

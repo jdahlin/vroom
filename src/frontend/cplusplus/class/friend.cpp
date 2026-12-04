@@ -275,18 +275,18 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
                     id = part;
     }
     specified s;
-    bool outer = friend_allowed;
-    friend_allowed = true;
-    uint32_t outer_naming = naming_friend;
-    if (id && id[0].is_token()) {
-        naming_friend = tokens.identifier(id[0].token());
-        declaring_specializations++;
+    analysis_result r;
+    {
+        scoped_value allowed(friend_allowed, true);
+        scoped_value naming(naming_friend);
+        if (id && id[0].is_token()) {
+            naming_friend = tokens.identifier(id[0].token());
+            declaring_specializations++;
+        }
+        r = decl_specifier_seq(seq, s, false);
+        if (id && id[0].is_token())
+            declaring_specializations--;
     }
-    analysis_result r = decl_specifier_seq(seq, s, false);
-    if (id && id[0].is_token())
-        declaring_specializations--;
-    naming_friend = outer_naming;
-    friend_allowed = outer;
     if (r != analysis_result::well_formed)
         return r;
     if (!s.friend_ || !s.has_type || s.declares_class || s.declares_enumeration)
@@ -643,13 +643,12 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             "a friend declaration with a member-declarator list");
     }
     specified s;
-    bool outer = friend_allowed;
-    friend_allowed = true;
     /* [dcl.spec.auto]/3: a friend function's
        return type can be a placeholder */
     placeholder_allowed = true;
-    analysis_result r = decl_specifier_seq(tail[0], s, false);
-    friend_allowed = outer;
+    analysis_result r = with_value(friend_allowed, true, [&] {
+        return decl_specifier_seq(tail[0], s, false);
+    });
     if (r != analysis_result::well_formed)
         return r;
     bool defines_class = false;
@@ -1514,16 +1513,14 @@ analysis_result semantic_analysis::friend_function_body(
     entity_index c, FunctionDefinition definition, entity_index f)
 {
     current_declaration = definition;
-    entity_index scope = current_scope;
-    current_scope = c;
+    scoped_value in_class(current_scope, c);
     scoped_value<entity_index> grant_class(defining_class, c);
     specified s;
-    bool outer = friend_allowed;
-    friend_allowed = true;
     placeholder_allowed = true;
-    analysis_result r =
-        decl_specifier_seq(definition.decl_specifier_seq().index(), s, false);
-    friend_allowed = outer;
+    analysis_result r = with_value(friend_allowed, true, [&] {
+        return decl_specifier_seq(definition.decl_specifier_seq().index(), s,
+                                  false);
+    });
     qualified_type type = s.type;
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
@@ -1552,7 +1549,6 @@ analysis_result semantic_analysis::friend_function_body(
             r = analyse_any_function_body(definition, body);
         }
     }
-    current_scope = scope;
     return r;
 }
 

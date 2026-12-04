@@ -881,23 +881,21 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
             if (!body || !declared_by(e, body))
                 continue;
             (*defining_bodies)[i] = nullptr;
-            SyntaxRef outer_declaration = current_declaration;
+            scoped_value declaration(current_declaration);
             function_context outer_function = std::move(function_state);
             function_state = function_context();
             owned_array<entity_index> outer_variables =
                 static_cast<owned_array<entity_index> &&>(block_variables);
             block_variables = owned_array<entity_index>();
-            entity_index outer_scope = current_scope;
+            scoped_value in_scope(current_scope);
             /* [basic.def.odr]/4: the body is not the unevaluated operand
                that needs its type: what it names is odr-used */
             scoped_value<unsigned> evaluated(unevaluated, 0);
             /* the outcome is kept on the member (defined, unsupported_body) */
             (void)instantiated_member_body(x.enclosing, body);
-            current_declaration = outer_declaration;
             function_state = std::move(outer_function);
             block_variables =
                 static_cast<owned_array<entity_index> &&>(outer_variables);
-            current_scope = outer_scope;
             return !contains_placeholder(entity_table[e].type);
         }
     }
@@ -936,12 +934,11 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
         if (taken.member_definition) {
             /* [temp.inst]/4: a definition written outside the class, needed
                here for the type its return statements deduce */
-            entity_index outer_scope = current_scope;
+            scoped_value in_scope(current_scope);
             entity_table[e].member_definition_needed = true;
             /* the outcome is kept on the member and its refusals */
             (void)define_template_member(taken.member_definition - 1,
                                          taken.instantiation, true);
-            current_scope = outer_scope;
         } else {
             instantiation_context context;
             enter_instantiation(context, taken.scope, taken.declaration);
@@ -1136,16 +1133,16 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
         parameters.append(parameter);
     uint32_t cv = function_cv, empty_pack = function_empty_pack;
     qualified_type returned;
-    entity_index outer = current_scope;
-    /* [basic.lookup.qual]/3: names following the qualified declarator-id,
-       the trailing-return-type's among them, are looked up in the scope of
-       the member's class or namespace */
-    if (m.qualifier && entity_table[outer].enclosing != m.qualifier)
-        current_scope = m.qualifier;
-    else if (!m.qualifier && m.namespace_qualifier)
-        current_scope = m.namespace_qualifier;
-    open_parameter_scope();
     {
+        scoped_value in_scope(current_scope);
+        /* [basic.lookup.qual]/3: names following the qualified
+           declarator-id, the trailing-return-type's among them, are looked
+           up in the scope of the member's class or namespace */
+        if (m.qualifier && entity_table[current_scope].enclosing != m.qualifier)
+            current_scope = m.qualifier;
+        else if (!m.qualifier && m.namespace_qualifier)
+            current_scope = m.namespace_qualifier;
+        open_parameter_scope();
         /* [expr.prim.this]/2: "the expression this is a prvalue of type
            "pointer to cv-qualifier-seq X" between the optional
            cv-qualifier-seq and the end of the function-definition", and
@@ -1179,7 +1176,6 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
         }
         r = type_id(trailing[1]).into(returned);
     }
-    current_scope = outer;
     function_parameters.clear();
     for (const parameter_meaning &parameter : parameters)
         function_parameters.append(parameter);

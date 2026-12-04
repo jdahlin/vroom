@@ -1,4 +1,5 @@
 /* vcc code generator: emitting records, local labels and reachability */
+#include <bit>
 #include "../../../codegen/codegen-internal.h"
 
 /* ---------------- local labels and reachability ---------------- */
@@ -22,7 +23,7 @@ static void kv_join(codegen_context *e, uint32_t l)
         return;
     }
     for (uint16_t m = e->known_values_valid; m; m &= m - 1) {
-        int k = __builtin_ctz(m);
+        int k = std::countr_zero(static_cast<unsigned>(m));
 
         if (!(st->valid >> k & 1) || st->values[k] != e->known_values[k])
             e->known_values_valid &= static_cast<uint16_t>(~(1u << k));

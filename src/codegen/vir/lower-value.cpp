@@ -1,4 +1,5 @@
 /* The walker's lowering interface for values: conversions, registers, integer and floating point operations. */
+#include <bit>
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -179,7 +180,7 @@ VPRIV int virbuild_treg(codegen_context *e)
 
     for (int w = 0; w < 3; w++)
         if (~V->live_names[w]) {
-            int k = __builtin_ctzll(~V->live_names[w]);
+            int k = std::countr_zero(static_cast<uint64_t>(~V->live_names[w]));
 
             V->live_names[w] |= 1ull << k;
             return w * 64 + k;
@@ -223,14 +224,15 @@ VPRIV int virbuild_nfree(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
 
-    return 192 - __builtin_popcountll(V->live_names[0]) -
-           __builtin_popcountll(V->live_names[1]) -
-           __builtin_popcountll(V->live_names[2]);
+    return 192 - std::popcount(static_cast<uint64_t>(V->live_names[0])) -
+           std::popcount(static_cast<uint64_t>(V->live_names[1])) -
+           std::popcount(static_cast<uint64_t>(V->live_names[2]));
 }
 
 VPRIV int virbuild_nffree(codegen_context *e)
 {
-    return 63 - __builtin_popcountll(e->vir_builder->live_float_names);
+    return 63 - std::popcount(
+                    static_cast<uint64_t>(e->vir_builder->live_float_names));
 }
 
 VPRIV void virbuild_mov(codegen_context *e, int rd, int rs)
@@ -421,7 +423,8 @@ VPRIV codegen_value virbuild_bin(codegen_context *e, int op, int size, bool sgn,
         !(static_cast<uint64_t>(b.integer) &
           (static_cast<uint64_t>(b.integer) - 1))) {
         vop = vir::VIR_OP_SHL;
-        b.integer = __builtin_ctzll(static_cast<uint64_t>(b.integer));
+        b.integer = std::countr_zero(
+            static_cast<uint64_t>(static_cast<uint64_t>(b.integer)));
     }
     if ((vop == vir::VIR_OP_SHL || vop == vir::VIR_OP_ASHR ||
          vop == vir::VIR_OP_LSHR) &&
@@ -3812,10 +3815,11 @@ VPRIV codegen_value virbuild_pcmpstr(codegen_context *e, uint32_t n)
         int r = virbuild_treg(e);
         virbuild_register_write(
             e, r,
-            virbuild_insn_append(e, vir::VIR_OP_CRC32C64, vir::VIR_TYPE_I64,
-                                 static_cast<uint32_t>(__builtin_ctz(
-                                     static_cast<unsigned>(size))),
-                                 seed, bytes, 0));
+            virbuild_insn_append(
+                e, vir::VIR_OP_CRC32C64, vir::VIR_TYPE_I64,
+                static_cast<uint32_t>(std::countr_zero(
+                    static_cast<unsigned>(static_cast<unsigned>(size)))),
+                seed, bytes, 0));
         return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                            .register_number = static_cast<uint8_t>(r));
     }

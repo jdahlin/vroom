@@ -319,10 +319,9 @@ analysis_result semantic_analysis::parameter_declaration(
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
     specified s;
-    bool outer_specifiers = parameter_specifiers;
-    parameter_specifiers = true;
-    analysis_result r = decl_specifier_seq(at(0), s, true);
-    parameter_specifiers = outer_specifiers;
+    analysis_result r = with_value(parameter_specifiers, true, [&] {
+        return decl_specifier_seq(at(0), s, true);
+    });
     if (r != analysis_result::well_formed)
         return r;
     /* [dcl.type]/3: "at least one defining-type-specifier that is not a

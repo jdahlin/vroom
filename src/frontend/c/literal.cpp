@@ -1,4 +1,5 @@
 /* vcc front end: literals: numbers, characters, strings */
+#include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -282,11 +283,12 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
                              "invalid suffix on bit-precise integer constant");
         unsigned bits;
         if (v >> 64) {
-            bits = 128 - static_cast<unsigned>(
-                             __builtin_clzll(static_cast<uint64_t>(v >> 64)));
+            bits = 128 -
+                   static_cast<unsigned>(std::countl_zero(
+                       static_cast<uint64_t>(static_cast<uint64_t>(v >> 64))));
         } else if (v) {
-            bits = 64 - static_cast<unsigned>(
-                            __builtin_clzll(static_cast<uint64_t>(v)));
+            bits = 64 - static_cast<unsigned>(std::countl_zero(
+                            static_cast<uint64_t>(static_cast<uint64_t>(v))));
         } else {
             bits = 1;
         }
