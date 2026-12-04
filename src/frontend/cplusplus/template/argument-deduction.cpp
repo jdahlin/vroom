@@ -448,6 +448,19 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     entity_table[x.template_entity].details().expression &&
                     y.template_entity != x.template_entity)
                     return false;
+                /* (... and one naming a type parameter only, (T::v) against
+                   true ? T::v : T::v: two structures, two entities; a type
+                   parameter is its position there, so U::v of another
+                   declaration is T::v) */
+                if (exact && !ordering && !matching_partial &&
+                    y.kind == template_argument::kind_t::value &&
+                    y.template_entity &&
+                    y.template_entity != x.template_entity &&
+                    entity_table[y.template_entity].kind ==
+                        entity_kind::dependent_value &&
+                    structured_dependent_value(x.template_entity) &&
+                    structured_dependent_value(y.template_entity))
+                    return false;
                 continue;
             }
             /* /8's TT<i>: a non-type parameter's value from A's (of the

@@ -496,6 +496,16 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
         if (x.entity && !entity_table[x.entity].instantiation &&
             !entity_table[x.entity].template_record)
             return expression_node_make(tag_entity, 0, x.entity.index(), 0);
+        /* (a template's own type parameter, T::v: by its position, as a
+           non-type parameter's, [temp.over.link]/6) */
+        if (x.entity && entity_table[x.entity].template_record &&
+            !entity_table[x.entity].held_by_template) {
+            const struct type &of =
+                type_table[entity_table[x.entity].type.unqualified()];
+            if (of.kind == type_kind::template_parameter)
+                return expression_node_make(
+                    tag_type_parameter, entity_table[of.entity].value, 0, 0);
+        }
         return expression_node_make(tag_identifier, 0, identifier, 0);
     }
     if (k.literal != literal_kind::none) {

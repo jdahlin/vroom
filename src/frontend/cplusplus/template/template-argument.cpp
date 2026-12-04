@@ -346,6 +346,20 @@ static uint64_t dependent_comparison_value(SyntaxElement op)
     return 0;
 }
 
+/* whether dependent value e is the one of an expression's structure
+   (dependent_value_entity: expression_structure, one entity per structure,
+   [temp.over.link]/5), not one of the forms keyed otherwise (sizeof(T) by
+   its type) nor one made fresh for an expression kept only as written */
+bool semantic_analysis::structured_dependent_value(entity_index e)
+{
+    if (entity_table[e].value)
+        return false;
+    for (entity_index d : dependent_values_like(0, entity_table[e].name))
+        if (d == e)
+            return true;
+    return false;
+}
+
 static size_t dependent_value_bucket(uint64_t value, uint32_t name)
 {
     uint64_t h = (value ^ (static_cast<uint64_t>(name) << 40) ^ name) *

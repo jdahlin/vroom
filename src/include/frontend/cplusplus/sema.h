@@ -3951,6 +3951,9 @@ class semantic_analysis
            word its position */
         tag_sizeof_parameter,
         tag_alignof_parameter,
+        /* a type template-parameter's name (T in T::v): word its position
+           ([temp.over.link]/6: the names do not matter) */
+        tag_type_parameter,
         tag_literal = 16,
     };
     /* the parts of structure s: its tag, word, a and b */
@@ -7856,6 +7859,7 @@ class semantic_analysis
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
+    bool structured_dependent_value(entity_index e);
     bool
     written_type_arguments(SyntaxElement id, owned_array<qualified_type> &out,
                            owned_array<entity_index> *template_names = nullptr);
