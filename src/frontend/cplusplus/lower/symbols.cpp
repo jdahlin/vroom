@@ -248,6 +248,20 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
             }
     if (!declaring_symbols)
         used_symbols[e] = 1;
+    /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
+       object variant of a structor with internal linkage and no virtual
+       base is not an alias but the base object one itself (clang replaces
+       a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
+       or D1 symbol (function_definition) */
+    if (variant == 1 && x.special != special_member::none && !x.inline_ &&
+        target_id != pp::PP_DARWIN && target_id != pp::PP_WIN64 &&
+        !PP_IS_WASM(target_id) && !with_virtual_bases(e)) {
+        int storage = cc::AST_STORAGE_NONE;
+        uint32_t linkage_flags = 0;
+        symbol_linkage(e, storage, linkage_flags);
+        if (storage == cc::AST_STORAGE_STATIC)
+            variant = 2;
+    }
     uint32_t *slot = &symbols[e];
     if (x.special != special_member::none && variant == 1)
         slot = &complete_symbols[e];

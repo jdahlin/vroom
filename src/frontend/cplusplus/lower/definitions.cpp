@@ -356,6 +356,10 @@ bool c_lowering::function_definition(entity_index e)
     uint32_t complete = symbol(e, body.at, 1);
     if (!complete)
         return false;
+    /* (internal linkage: the base object variant is the complete one too,
+       symbol) */
+    if (complete == s)
+        return true;
     /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
        object variant is an alias of the base object one; when weak
        (an explicit instantiation definition), both are in one COMDAT
