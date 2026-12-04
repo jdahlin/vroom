@@ -120,8 +120,16 @@ VPRIV void virbuild_block_order_compute(codegen_context *e)
     while (sp) {
         uint32_t b = stk[sp - 1], k = it[sp - 1];
 
-        if (k < virbuild_block_successor_count(V, b)) {
-            uint32_t t = *virbuild_block_successor_pointer(V, b, k);
+        uint32_t count = virbuild_block_successor_count(V, b);
+        if (k < count) {
+            /* an invoke's unwind block first: the normal block, visited
+               last, comes right after the invoke in reverse postorder, so
+               the `proj`s of its result follow it (SPEC-vir.md 8.8; the
+               allocator's 15.1 precondition) and the call falls through */
+            uint32_t j = k;
+            if (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE)
+                j = count - 1 - k;
+            uint32_t t = *virbuild_block_successor_pointer(V, b, j);
 
             it[sp - 1]++;
             if (!V->blocks[t].is_reachable) {
@@ -270,8 +278,24 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 live += V->forward[p] == p;
             if (!live)
                 continue;
-            /* (an invoke's targets take no parameters, 8.8: its normal edge gets a block of its own like any
-               other; a landing pad cannot, and values reach it through slots) */
+            /* an invoke's normal block has the invoke's block as its only
+               predecessor (8.8): its parameters are the values the edge
+               passes, and the `proj`s of the invoke's result stay right
+               after it (no edge block between them; the allocator's 15.1
+               precondition) */
+            if (V->insns[V->blocks[b].terminator].insn.op ==
+                    vir::VIR_OP_INVOKE &&
+                !V->blocks[t].is_landing_pad &&
+                V->blocks[t].predecessor_count == 1) {
+                for (uint32_t p = V->blocks[t].first_parameter; p;
+                     p = V->insns[p].next)
+                    if (V->forward[p] == p)
+                        V->forward[p] = virbuild_value_resolve(
+                            V, V->extra[V->insns[p].insn.b]);
+                continue;
+            }
+            /* (an invoke's targets take no parameters, 8.8: a landing pad
+               cannot take them, and values reach it through slots) */
             if (V->insns[V->blocks[b].terminator].insn.op ==
                     vir::VIR_OP_INVOKE &&
                 V->blocks[t].is_landing_pad) {
