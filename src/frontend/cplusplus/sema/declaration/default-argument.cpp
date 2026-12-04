@@ -416,6 +416,14 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     for (size_t i = 0; i < count; i++)
         default_argument_nodes.append(nodes[i]);
     entity_table[f].set(&entity_details::default_arguments, trailing);
+    for (const InheritedDefaults &later : inherited_defaults)
+        if (later.base == f) {
+            entity_table[later.inherited].set(
+                &entity_details::first_default,
+                entity_table[f].details().first_default);
+            entity_table[later.inherited].set(
+                &entity_details::default_arguments, trailing);
+        }
     return analysis_result::well_formed;
 }
 

@@ -3923,6 +3923,14 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
                   entity_table[k].details().first_default);
             f.set(&entity_details::default_arguments,
                   entity_table[k].details().default_arguments);
+            /* (a nested class's base may be a member class whose
+               defaults wait for the enclosing class's end) */
+            if (!is_namespace(entity_table[c].enclosing)) {
+                InheritedDefaults later;
+                later.inherited = e;
+                later.base = k;
+                inherited_defaults.append(later);
+            }
             entity_index last = entity_table[c].details().first_constructor;
             if (!last) {
                 entity_table[c].set(&entity_details::first_constructor, e);

@@ -4359,6 +4359,14 @@ class semantic_analysis
         bool unknown = false;
     };
     owned_array<BlockDefaultSave> block_default_saves;
+    /* [namespace.udecl]/16: constructors inherited before their base
+       constructor's default arguments were analysed (a member of a class
+       still being defined): each copies the defaults once they are */
+    struct InheritedDefaults {
+        entity_index inherited{};
+        entity_index base{};
+    };
+    owned_array<InheritedDefaults> inherited_defaults;
     void block_defaults_open(entity_index f);
     void block_defaults_restore(entity_index scope);
     /* ... of the member function f declared by declaration: kept for then */

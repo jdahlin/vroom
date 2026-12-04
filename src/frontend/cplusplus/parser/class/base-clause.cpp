@@ -117,12 +117,27 @@ void parser::add_argument_bases(scope_index derived, token_index first,
        searched as an unqualified one is */
     scope_index qualifier = {};
     bool qualified = false;
+    /* only the base's own arguments: a class named inside one of them
+       (Decl in Checker<check::ASTDecl<Decl>>) is no base of the
+       specialization, whose bases are its arguments at most (a pack
+       expansion of its parameters: class Checker : CHECKs...) */
+    int depth = 0;
     for (position = first; position < end; position++) {
         if (at(preprocessing_op_or_punc::LESS)) {
             arguments = true;
             qualified = false;
+            depth++;
+            continue;
         }
-        if (!arguments)
+        if (at(preprocessing_op_or_punc::GREATER)) {
+            depth--;
+            continue;
+        }
+        if (at(preprocessing_op_or_punc::GREATER_GREATER)) {
+            depth -= 2;
+            continue;
+        }
+        if (!arguments || depth != 1)
             continue;
         if (at(preprocessing_op_or_punc::COLON_COLON) && !qualified)
             qualifier = {};
