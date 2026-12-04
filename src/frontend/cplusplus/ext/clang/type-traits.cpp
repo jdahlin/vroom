@@ -801,6 +801,23 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
                                                 int64_t &value)
 {
     auto kind = static_cast<unary_trait_kind>(which);
+    /* only the traits below complete the class: another (__is_class of
+       pair<T, U> with T incomplete) must not instantiate it,
+       [temp.inst]/2 */
+    switch (kind) {
+    case unary_trait_kind::is_empty:
+    case unary_trait_kind::is_polymorphic:
+    case unary_trait_kind::is_abstract:
+    case unary_trait_kind::is_final:
+    case unary_trait_kind::is_aggregate:
+    case unary_trait_kind::is_implicit_lifetime:
+    case unary_trait_kind::is_destructible:
+    case unary_trait_kind::is_nothrow_destructible:
+    case unary_trait_kind::is_trivially_destructible:
+        break;
+    default:
+        return false;
+    }
     const struct type &outer = type_table[t.unqualified()];
     qualified_type e = t;
     while (type_table[e.unqualified()].kind == type_kind::array)
@@ -809,9 +826,16 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
     if (ek.kind != type_kind::class_type ||
         entity_table[ek.entity].kind != entity_kind::class_type)
         return false;
-    complete_for_trait(ek.entity);
+    bool destructible = kind == unary_trait_kind::is_destructible ||
+                        kind == unary_trait_kind::is_nothrow_destructible ||
+                        kind == unary_trait_kind::is_trivially_destructible;
+    /* of an array the answer is the array's, whatever its element: the
+       element class is not instantiated (clang's), unless T[N]'s
+       destructibility asks for the element's */
+    if (outer.kind != type_kind::array || (destructible && outer.bound_known))
+        complete_for_trait(ek.entity);
     const entity &c = entity_table[ek.entity];
-    if (c.defined || c.details().size)
+    if (outer.kind != type_kind::array && (c.defined || c.details().size))
         return false;
     switch (kind) {
     case unary_trait_kind::is_empty:
