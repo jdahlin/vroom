@@ -136,8 +136,15 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
         const lambda_context &l = lambdas[k];
         /* [expr.prim.lambda.capture]/7: a variable declared in this
            lambda's own body is not captured by it (an inner [&] lambda's
-           reference to it is to the local, not to a copy) */
-        if (owner && entity_table[owner].enclosing == l.closure)
+           reference to it is to the local, not to a copy); nor one of a
+           function nested in that body, a member function of a local
+           class, whose block scope is no enclosing scope of this lambda's
+           ([basic.scope.block]) */
+        bool declared_inside = false;
+        for (entity_index s = owner; s; s = entity_table[s].enclosing)
+            if (s == l.closure)
+                declared_inside = true;
+        if (declared_inside)
             break;
         size_t last = end;
         if (k + 1 < count)
